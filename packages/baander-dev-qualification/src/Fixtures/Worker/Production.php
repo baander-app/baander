@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace Baander\DevQualification\Fixtures\Worker;
 
 use Baander\DevQualification\Fixtures\Runtime;
+use Baander\Filesystem\AtomicFile;
 
 final class Production
 {
     /** curl's CURLE_SSL_CONNECT_ERROR: the TLS handshake failed. */
     private const int CURL_SSL_CONNECT_ERROR = 35;
+    /** Names the file that records the image ID whose production probes last passed. */
+    private const string PROBE_RECEIPT = 'BAANDER_TEST_PRODUCTION_PROBE_RECEIPT';
 
     /** @param array<string,mixed> $config */
     public static function validateConfiguration(array $config, string $appHome): void
@@ -86,61 +89,9 @@ final class Production
             );
             self::validateConfiguration($information[0]['Config'], $runtime->layout()->root);
 
-            $resources->runContainer($resources->id . '-runtime', [
-                '--network',
-                'none',
-                '--entrypoint',
-                '/usr/local/bin/php',
-                $identity,
-                '-r',
-                self::RUNTIME_PROBE,
-            ]);
-            $resources->runContainer($resources->id . '-platform', [
-                '--network',
-                'none',
-                '--entrypoint',
-                '/usr/bin/composer',
-                $identity,
-                'check-platform-reqs',
-                '--no-dev',
-            ]);
-            $resources->runContainer($resources->id . '-file', [
-                '--network',
-                'none',
-                '--cap-drop',
-                'ALL',
-                '--security-opt',
-                'no-new-privileges',
-                '--entrypoint',
-                '/usr/local/bin/php',
-                $identity,
-                '-r',
-                self::FILE_PROBE,
-            ]);
-            // The build's disc library gate runs in the runtime stage; the
-            // worker target adds layers after it, and only a gate run in the
-            // final image catches one that reinstalls Debian's package.
-            $resources->runContainer($resources->id . '-disc-library', [
-                '--network',
-                'none',
-                '--entrypoint',
-                '/usr/local/bin/disc-library-gate',
-                $identity,
-                'image',
-            ]);
-            // Outbound HTTPS goes through PHP's curl extension, which takes its groups from the
-            // image's OpenSSL and its configuration: no application code sets a group list.
-            self::validateOutboundKeyExchange($resources->runContainer($resources->id . '-outbound-tls', [
-                '--network',
-                'none',
-                '--entrypoint',
-                '/bin/sh',
-                $identity,
-                '-c',
-                self::OUTBOUND_TLS_SERVER,
-                'outbound-tls',
-                self::OUTBOUND_TLS_PROBE,
-            ])->stdout);
+            if (!self::probeOnce($runtime->environment, $identity, static fn() => self::probe($resources, $identity))) {
+                fwrite(STDERR, 'Production image probes skipped: their receipt names image ' . $identity . ".\n");
+            }
             $runtime->run(
                 [PHP_BINARY, 'scripts/test-worker-operator-container.php'],
                 env: array_replace(
@@ -160,6 +111,88 @@ final class Production
         } finally {
             $resources->close();
         }
+    }
+
+    /**
+     * Runs the image probes unless the receipt file the environment names holds this image ID and a
+     * newline; only a pass of every probe rewrites the receipt, by rename. The probes depend on the
+     * image and the Docker daemon alone, so a receipt belongs to one job's workspace, whose drills
+     * share a daemon. Without the variable every call probes.
+     *
+     * @param array<string,string> $environment
+     * @param callable():void $probes
+     * @return bool whether the probes ran
+     */
+    public static function probeOnce(array $environment, string $identity, callable $probes): bool
+    {
+        $receipt = $environment[self::PROBE_RECEIPT] ?? '';
+        if ($receipt !== '' && is_file($receipt) && file_get_contents($receipt) === $identity . "\n") {
+            return false;
+        }
+        $probes();
+        if ($receipt !== '') {
+            AtomicFile::write($receipt, $identity . "\n");
+        }
+        return true;
+    }
+
+    private static function probe(Resources $resources, string $identity): void
+    {
+        $resources->runContainer($resources->id . '-runtime', [
+            '--network',
+            'none',
+            '--entrypoint',
+            '/usr/local/bin/php',
+            $identity,
+            '-r',
+            self::RUNTIME_PROBE,
+        ]);
+        $resources->runContainer($resources->id . '-platform', [
+            '--network',
+            'none',
+            '--entrypoint',
+            '/usr/bin/composer',
+            $identity,
+            'check-platform-reqs',
+            '--no-dev',
+        ]);
+        $resources->runContainer($resources->id . '-file', [
+            '--network',
+            'none',
+            '--cap-drop',
+            'ALL',
+            '--security-opt',
+            'no-new-privileges',
+            '--entrypoint',
+            '/usr/local/bin/php',
+            $identity,
+            '-r',
+            self::FILE_PROBE,
+        ]);
+        // The build's disc library gate runs in the runtime stage; the
+        // worker target adds layers after it, and only a gate run in the
+        // final image catches one that reinstalls Debian's package.
+        $resources->runContainer($resources->id . '-disc-library', [
+            '--network',
+            'none',
+            '--entrypoint',
+            '/usr/local/bin/disc-library-gate',
+            $identity,
+            'image',
+        ]);
+        // Outbound HTTPS goes through PHP's curl extension, which takes its groups from the
+        // image's OpenSSL and its configuration: no application code sets a group list.
+        self::validateOutboundKeyExchange($resources->runContainer($resources->id . '-outbound-tls', [
+            '--network',
+            'none',
+            '--entrypoint',
+            '/bin/sh',
+            $identity,
+            '-c',
+            self::OUTBOUND_TLS_SERVER,
+            'outbound-tls',
+            self::OUTBOUND_TLS_PROBE,
+        ])->stdout);
     }
 
     private const string RUNTIME_PROBE = <<<'PHP_CODE'

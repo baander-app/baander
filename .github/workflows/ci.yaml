@@ -251,12 +251,14 @@ jobs:
                 run: |
                     BAANDER_TEST_IMAGE="${CI_IMAGE}-worker" \
                     BAANDER_TEST_POSTGRES_IMAGE="$REGISTRY/$POSTGRES_IMAGE:latest" \
+                    BAANDER_TEST_PRODUCTION_PROBE_RECEIPT="$PWD/var/test-runs/production-probes/receipt" \
                       bash scripts/test-worker-production-container.sh
 
             -   name: Independent web and worker media ownership in Chromium
                 run: |
                     BAANDER_TEST_IMAGE="${CI_IMAGE}-worker" \
                     BAANDER_TEST_POSTGRES_IMAGE="$REGISTRY/$POSTGRES_IMAGE:latest" \
+                    BAANDER_TEST_PRODUCTION_PROBE_RECEIPT="$PWD/var/test-runs/production-probes/receipt" \
                     BAANDER_TEST_BROWSER_ENGINE=chromium \
                     BAANDER_TEST_ARTIFACTS="$PWD/var/test-runs/two-command-chromium" \
                     BAANDER_TEST_BROWSER_CLIENT_CONTROLS=1 \
@@ -267,6 +269,7 @@ jobs:
                 run: |
                     BAANDER_TEST_IMAGE="${CI_IMAGE}-worker" \
                     BAANDER_TEST_POSTGRES_IMAGE="$REGISTRY/$POSTGRES_IMAGE:latest" \
+                    BAANDER_TEST_PRODUCTION_PROBE_RECEIPT="$PWD/var/test-runs/production-probes/receipt" \
                     BAANDER_TEST_BROWSER_ENGINE=chromium \
                     BAANDER_TEST_ARTIFACTS="$PWD/var/test-runs/movie-endpoint-chromium" \
                       bash scripts/test-movie-endpoint-browser.sh
@@ -275,6 +278,7 @@ jobs:
                 run: |
                     BAANDER_TEST_IMAGE="${CI_IMAGE}-worker" \
                     BAANDER_TEST_POSTGRES_IMAGE="$REGISTRY/$POSTGRES_IMAGE:latest" \
+                    BAANDER_TEST_PRODUCTION_PROBE_RECEIPT="$PWD/var/test-runs/production-probes/receipt" \
                     BAANDER_TEST_BROWSER_ENGINE=firefox \
                     BAANDER_TEST_ARTIFACTS="$PWD/var/test-runs/two-command-firefox" \
                     BAANDER_TEST_BROWSER_CLIENT_CONTROLS=1 \

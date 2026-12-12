@@ -81,6 +81,24 @@ extension, with its default groups, must complete a request to that server, and 
 same request restricted to `X25519` must fail its handshake. Outbound HTTPS takes its
 groups from the image's OpenSSL and its configuration, so a change to either that
 drops the group from the default offer fails the step.
+
+These probes depend only on the image and the Docker daemon that runs them, and one
+CI job runs four drills against the same worker image on one daemon.
+`BAANDER_TEST_PRODUCTION_PROBE_RECEIPT` lets such a job run the probes once. Set it to
+a file path, and once the runtime, Composer platform, coroutine file, disc library and
+outbound key-exchange probes have all passed, the runner writes the image ID and a
+newline to that file. It writes a temporary file beside the receipt and renames it
+into place, so a reader never sees a partial receipt. A later run whose image has the
+same ID skips the five probes, says so on standard error and starts the drill. A run
+against another image probes again and rewrites the receipt. A failed probe writes no
+receipt. The image configuration check runs every time, and without the variable
+every run probes. Give the receipt a directory of its own: the runner creates missing
+directories with mode 0700 and refuses a receipt directory that another user owns or
+can write, as well as any path through a symbolic link. CI points the four steps that
+use the worker image at `var/test-runs/production-probes/receipt` in the job
+workspace, so the first of them probes and the receipt travels with the uploaded test
+artifacts.
+
 The runner then uses `BAANDER_TEST_USE_IMAGE=1` with container controller mode to
 run the lifecycle against that exact immutable image. This skips the fixture rebuild and injects no
 source, dependencies, keys or cache into the worker. Test preparation and Docker

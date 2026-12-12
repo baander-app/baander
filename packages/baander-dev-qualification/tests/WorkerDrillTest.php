@@ -30,6 +30,9 @@ use RuntimeException;
 
 final class WorkerDrillTest extends TestCase
 {
+    private const string PROBED_IMAGE = 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+    private const string OTHER_IMAGE = 'sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+
     /** @return iterable<string,array{list<array{name:string}>|false,list<string>}> */
     public static function registeredConsumerSets(): iterable
     {
@@ -345,6 +348,82 @@ final class WorkerDrillTest extends TestCase
         }
     }
 
+    public function testAProbeReceiptForTheSameImageSkipsTheProductionProbes(): void
+    {
+        self::withProbeReceipt(static function (string $receipt): void {
+            $environment = ['BAANDER_TEST_PRODUCTION_PROBE_RECEIPT' => $receipt];
+            $probes = 0;
+            $probe = static function () use (&$probes): void {
+                ++$probes;
+            };
+            self::assertTrue(Production::probeOnce($environment, self::PROBED_IMAGE, $probe));
+            self::assertSame(self::PROBED_IMAGE . "\n", file_get_contents($receipt));
+            self::assertFalse(Production::probeOnce($environment, self::PROBED_IMAGE, $probe));
+            self::assertSame(1, $probes);
+        });
+    }
+
+    public function testAProbeReceiptForAnotherImageIsReplacedByRenameOnceTheProbesPass(): void
+    {
+        self::withProbeReceipt(static function (string $receipt): void {
+            file_put_contents($receipt, self::OTHER_IMAGE . "\n");
+            $reader = fopen($receipt, 'rb');
+            $probes = 0;
+            $probe = static function () use (&$probes): void {
+                ++$probes;
+            };
+            try {
+                self::assertTrue(Production::probeOnce(['BAANDER_TEST_PRODUCTION_PROBE_RECEIPT' => $receipt], self::PROBED_IMAGE, $probe));
+                self::assertSame(1, $probes);
+                self::assertSame(self::PROBED_IMAGE . "\n", file_get_contents($receipt));
+                // A write in place would show the new ID through the handle opened before it.
+                self::assertSame(self::OTHER_IMAGE . "\n", stream_get_contents($reader));
+                $entries = scandir(dirname($receipt));
+                self::assertSame(['.', '..', 'receipt'], $entries);
+            } finally {
+                fclose($reader);
+            }
+        });
+    }
+
+    public function testAFailingProductionProbeWritesNoReceipt(): void
+    {
+        self::withProbeReceipt(static function (string $receipt): void {
+            $environment = ['BAANDER_TEST_PRODUCTION_PROBE_RECEIPT' => $receipt];
+            $failing = static function (): void {
+                throw new RuntimeException('Disc library gate failed');
+            };
+            foreach ([null, self::OTHER_IMAGE . "\n"] as $before) {
+                if ($before !== null) {
+                    file_put_contents($receipt, $before);
+                }
+                $refusal = null;
+                try {
+                    Production::probeOnce($environment, self::PROBED_IMAGE, $failing);
+                } catch (RuntimeException $error) {
+                    $refusal = $error->getMessage();
+                }
+                self::assertSame('Disc library gate failed', $refusal);
+                if ($before === null) {
+                    self::assertFileDoesNotExist($receipt);
+                } else {
+                    self::assertSame($before, file_get_contents($receipt));
+                }
+            }
+        });
+    }
+
+    public function testWithoutAProbeReceiptEveryCallRunsTheProductionProbes(): void
+    {
+        $probes = 0;
+        $probe = static function () use (&$probes): void {
+            ++$probes;
+        };
+        self::assertTrue(Production::probeOnce([], self::PROBED_IMAGE, $probe));
+        self::assertTrue(Production::probeOnce([], self::PROBED_IMAGE, $probe));
+        self::assertSame(2, $probes);
+    }
+
     public function testLegacySupervisorRelocatesEachDeclaredProgramDirectoryAtArgumentBoundaries(): void
     {
         $source = <<<'INI'
@@ -440,6 +519,21 @@ final class WorkerDrillTest extends TestCase
             $runtime->cleaning = true;
             $runtime->run(['rm', '-rf', '--', $directory]);
             $runtime->close();
+        }
+    }
+
+    /** @param callable(string):void $test receives a receipt path inside a private temporary directory */
+    private static function withProbeReceipt(callable $test): void
+    {
+        $directory = sys_get_temp_dir() . '/baander-probe-receipt-' . bin2hex(random_bytes(8));
+        mkdir($directory, 0700);
+        try {
+            $test($directory . '/receipt');
+        } finally {
+            foreach (array_diff(scandir($directory), ['.', '..']) as $name) {
+                unlink($directory . '/' . $name);
+            }
+            rmdir($directory);
         }
     }
 }
