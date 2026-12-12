@@ -144,7 +144,7 @@ final class PasswordAuthenticator extends AbstractAuthenticator
 
         // The epoch comes from the same read as the password hash just checked, so a password
         // change committed after that read makes issuance refuse the login.
-        $verifiedHash = $user->getPassword();
+        $verifiedHash = $user->getPassword() ?? throw new \LogicException('A verified password login has a password.');
         $request->attributes->set(VerifiedPasswordLogin::class, new VerifiedPasswordLogin(
             $user->getId(),
             $proofKey,
@@ -157,7 +157,7 @@ final class PasswordAuthenticator extends AbstractAuthenticator
         ));
 
         return new SelfValidatingPassport(
-            new UserBadge($user->getEmail(), fn (): SecurityUser => new SecurityUser(
+            new UserBadge($address->toString(), fn (): SecurityUser => new SecurityUser(
                 $user->getId()->toString(),
                 $user->getEmail(),
                 $user->getPassword(),
@@ -234,7 +234,10 @@ final class PasswordAuthenticator extends AbstractAuthenticator
             throw new BadCredentialsException(AuthenticationFailureMessage::INVALID_CREDENTIALS);
         }
 
-        if (!$this->passwordHasher->verify($password, $user->getPassword())) {
+        // An account without a password, one that signs in with passkeys only, costs the same
+        // hash check and fails it.
+        $hash = $user->getPassword();
+        if (!$this->passwordHasher->verify($password, $hash ?? $this->dummyHash()) || $hash === null) {
             $this->logger->debug('Password authentication failed: invalid password.', ['email' => $address->toString()]);
             throw new BadCredentialsException(AuthenticationFailureMessage::INVALID_CREDENTIALS);
         }

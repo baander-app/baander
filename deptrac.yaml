@@ -35,10 +35,10 @@ deptrac:
       groups:
         Shared: ['Shared Domain', 'Shared Application', 'Shared Infrastructure', 'Shared Live Snapshot Infrastructure', 'Shared Interface']
         Activity: ['Activity Episode Advance Contract', 'Activity Viewing State Contract', 'Activity Watched Mark Move Contract', 'Activity Artist Merge Contract', 'Activity Album Merge Contract', 'Activity Domain', 'Activity Application', 'Activity Infrastructure', 'Activity Resources', 'Activity Interface']
-        Auth: ['Auth Live Authority Contract', 'Auth Domain', 'Auth Identity Contract', 'Auth User Identifier Contract', 'Auth Device Approval Event Contract', 'Auth WebSocket Contract', 'Auth Self-Registration Contract', 'Auth Application', 'Auth Infrastructure', 'Auth Resources', 'Auth Interface']
+        Auth: ['Auth Live Authority Contract', 'Auth Domain', 'Auth Identity Contract', 'Auth User Identifier Contract', 'Auth Device Approval Event Contract', 'Auth WebSocket Contract', 'Auth Self-Registration Contract', 'Auth Guest Account Contract', 'Auth Application', 'Auth Infrastructure', 'Auth Resources', 'Auth Interface']
         Catalog: ['Catalog Disc Title Contract', 'Catalog Movie Discovery Contract', 'Catalog Movie Resource Contract', 'Catalog Member Viewing Contract', 'Catalog Watchable Title Adapter', 'Catalog Watchable Title Contract', 'Catalog Video Contract', 'Catalog Video Refresh Contract', 'Catalog Song Availability Contract', 'Catalog Song Lookup Contract', 'Catalog Movie Contract', 'Catalog Director Contract', 'Catalog Person Contract', 'Catalog Domain', 'Catalog Application', 'Catalog Infrastructure', 'Catalog Video Match Adapters', 'Catalog Persistence Associations', 'Catalog Resources', 'Catalog Interface']
         Filesystem: ['Filesystem Infrastructure', 'Filesystem Application', 'Filesystem Command', 'Filesystem Mime', 'Filesystem Watcher']
-        Library: ['Library Intro Settings Contract', 'Library Live Audience Contract', 'Library File Availability Contract', 'Library Type Lookup Contract', 'Library Read Scope Contract', 'Library Content Stats Contract', 'Library Files Discovered Contract', 'Library Disc Backup Contract', 'Library Provisioning Contract', 'Library Media Files Contract', 'Library Domain', 'Library Application', 'Library Infrastructure', 'Library Resources', 'Library Interface']
+        Library: ['Library Intro Settings Contract', 'Library Live Audience Contract', 'Library File Availability Contract', 'Library Type Lookup Contract', 'Library Read Scope Contract', 'Library Content Stats Contract', 'Library Files Discovered Contract', 'Library Disc Backup Contract', 'Library Provisioning Contract', 'Library Media Files Contract', 'Library Access Grant Contract', 'Library Domain', 'Library Application', 'Library Infrastructure', 'Library Resources', 'Library Interface']
         Lyrics: ['Lyrics Fetch Request Contract', 'Lyrics Album Merge Contract', 'Lyrics Domain', 'Lyrics Application', 'Lyrics Infrastructure', 'Lyrics Resources', 'Lyrics Interface']
         Media: ['Media Video Quality Contract', 'Media Playback Access Contract', 'Media Image Contract', 'Media Domain', 'Media Application', 'Media Infrastructure', 'Media Resources', 'Media Interface']
         Metadata: ['Metadata Sync Contract', 'Metadata MusicBrainz Lookup Contract', 'Metadata Video Provider Contract', 'Metadata Video Provider Data', 'Metadata Person Provider Contract', 'Metadata Domain', 'Metadata Application', 'Metadata Infrastructure', 'Metadata Interface']
@@ -263,6 +263,11 @@ deptrac:
         - type: classLike
           value: '^App\\Auth\\Application\\Port\\SelfRegistrationInterface$'
 
+    - name: 'Auth Guest Account Contract'
+      collectors:
+        - type: classLike
+          value: '^App\\Auth\\Application\\Port\\GuestAccountsInterface$'
+
     - name: 'Auth Application'
       collectors:
         - type: bool
@@ -280,6 +285,8 @@ deptrac:
               value: '^App\\Auth\\Application\\(Port\\CurrentUserAuthorityReader|DTO\\CurrentUserAuthority)$'
             - type: classLike
               value: '^App\\Auth\\Application\\Port\\SelfRegistrationInterface$'
+            - type: classLike
+              value: '^App\\Auth\\Application\\Port\\GuestAccountsInterface$'
 
     - name: 'Auth Infrastructure'
       collectors:
@@ -534,6 +541,11 @@ deptrac:
         - type: classLike
           value: '^App\\Library\\Application\\Port\\(LibraryProvisioningInterface|ProvisionedLibraryScan)$'
 
+    - name: 'Library Access Grant Contract'
+      collectors:
+        - type: classLike
+          value: '^App\\Library\\Application\\Command\\GrantLibraryAccessCommand$'
+
     - name: 'Library Media Files Contract'
       collectors:
         - type: classLike
@@ -586,6 +598,8 @@ deptrac:
               value: '^App\\Library\\Application\\Port\\LibraryAudienceReader$'
             - type: classLike
               value: '^App\\Library\\Application\\Port\\LibraryTypeLookupInterface$'
+            - type: classLike
+              value: '^App\\Library\\Application\\Command\\GrantLibraryAccessCommand$'
 
     - name: 'Library Infrastructure'
       collectors:
@@ -1531,11 +1545,15 @@ deptrac:
     'Auth Domain':
       - Core
       - 'Shared Domain'
+    'Auth Guest Account Contract':
+      - Core
+      - 'Shared Domain'
     'Auth Application':
       - Core
       - 'Rate Limiter Contracts'
       - 'Auth WebSocket Contract'
       - 'Auth Self-Registration Contract'
+      - 'Library Access Grant Contract'
       - 'UserPreference Settings Contract'
       - 'Auth Identity Contract'
       - 'Auth User Identifier Contract'
@@ -1549,6 +1567,7 @@ deptrac:
       - 'Public HTTP Client'
       - 'Rate Limiter Contracts'
       - 'Auth Live Authority Contract'
+      - 'Auth Guest Account Contract'
       - 'Auth WebSocket Contract'
       - 'UserPreference Settings Contract'
       - 'Shared Application'
@@ -1800,6 +1819,8 @@ deptrac:
       - Core
       - 'Shared Domain'
       - 'Library Files Discovered Contract'
+    'Library Access Grant Contract':
+      - Core
     'Library Domain':
       - Core
       - 'Shared Domain'
@@ -1811,6 +1832,7 @@ deptrac:
       - 'Shared Application'
     'Library Application':
       - 'Library Intro Settings Contract'
+      - 'Library Access Grant Contract'
       - 'Transcode Disc Probe Contract'
       - Core
       - 'Library Type Contract'
@@ -1850,6 +1872,7 @@ deptrac:
       - 'Shared Interface'
     'Library Interface':
       - Core
+      - 'Library Access Grant Contract'
       - 'Library Type Contract'
       - 'Library Read Scope Contract'
       - 'Library Resources'
@@ -2037,6 +2060,7 @@ deptrac:
       - 'Shared Domain'
     'Party Application':
       - Core
+      - 'Auth Guest Account Contract'
       - 'Party Domain'
       - 'Shared Domain'
       - 'Shared Application'

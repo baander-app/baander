@@ -69,10 +69,13 @@ final readonly class EmailVerificationIssuer
 
     private static function addressToVerify(User $user): ?Email
     {
+        $pending = $user->getPendingEmail();
+        $current = $user->getEmail();
+
         return match (true) {
-            $user->getPendingEmail() !== null => Email::fromString($user->getPendingEmail()),
-            $user->isEmailVerified() => null,
-            default => Email::fromString($user->getEmail()),
+            $pending !== null => Email::fromString($pending),
+            $user->isEmailVerified(), $current === null => null,
+            default => Email::fromString($current),
         };
     }
 }

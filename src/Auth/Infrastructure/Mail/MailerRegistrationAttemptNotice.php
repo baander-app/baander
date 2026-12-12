@@ -25,7 +25,7 @@ final readonly class MailerRegistrationAttemptNotice implements RegistrationAtte
     {
         $this->mailer->send(new CredentialEmail(
             userId: $owner->getId()->toString(),
-            address: $owner->getEmail(),
+            address: $owner->getEmail() ?? throw new \LogicException('A registration attempt is told to the account found by its address.'),
             name: $owner->getName(),
             template: 'email/auth/registration_attempt',
             subjectKey: 'registration_attempt_email.subject',

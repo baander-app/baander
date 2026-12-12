@@ -21,8 +21,10 @@ final class UserState
         public readonly Uuid $id,
         public readonly PublicId $publicId,
         public string $name,
-        public string $email,
-        public string $password,
+        /** Null for a guest account until the guest confirms an address. */
+        public ?string $email,
+        /** The password hash; null while the account signs in only by passkey, or not at all. */
+        public ?string $password,
         /** The TOTP secret sealed by the application's TOTP cipher; null while TOTP is off. */
         public ?string $totpSecretCiphertext,
         public readonly DateTimeImmutable $createdAt,
@@ -37,6 +39,9 @@ final class UserState
          * value no longer counts. Only the repository moves it.
          */
         public readonly int $credentialEpoch = 0,
+        public bool $guest = false,
+        /** When a guest account's access ends; null for a guest that never expires and for every other account. */
+        public ?DateTimeImmutable $guestExpiresAt = null,
     ) {
     }
 }

@@ -33,7 +33,7 @@ make exec cmd="php bin/console app:user:enable aB3dE5fG7hJ9kL1mN3pQr"
 
 ## Details
 
-With `--json` the command prints only the user as the API's `data` object, the same user resource `POST /api/admin/users/{publicId}/enable` returns: `publicId`, `name`, `email`, `emailVerifiedAt`, `roles`, `disabled`, `createdAt` and `updatedAt`.
+With `--json` the command prints only the user as the API's `data` object, the same user resource `POST /api/admin/users/{publicId}/enable` returns: `publicId`, `name`, `email`, `emailVerifiedAt`, `roles`, `disabled`, `guest`, `guestExpiresAt`, `createdAt` and `updatedAt`.
 
 ## Exit codes
 

@@ -11,7 +11,6 @@ use App\Auth\Domain\Model\User;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Notification\Application\DTO\SeedDefaultPreferencesCommand;
 use App\Shared\Application\Port\TransactionPortInterface;
-use App\Shared\Domain\Model\Email;
 use InvalidArgumentException;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -55,7 +54,7 @@ final class CreateUserHandler
             $command->getRoles(),
         );
 
-        return $this->transaction->run(function () use ($user): User {
+        return $this->transaction->run(function () use ($user, $command): User {
             $this->userRepository->save($user);
 
             $this->bus->dispatch(new SeedDefaultPreferencesCommand(
@@ -65,7 +64,7 @@ final class CreateUserHandler
             $this->eventDispatcher->dispatch(new UserCreatedByOperator(
                 userId: $user->getId(),
                 publicId: $user->getPublicId(),
-                email: Email::fromString($user->getEmail()),
+                email: $command->getEmail(),
                 name: $user->getName(),
                 roles: $user->getRoles(),
             ));

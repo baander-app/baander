@@ -25,8 +25,9 @@ class UserEntity
     #[ORM\Column(type: 'text')]
     private string $name;
 
-    #[ORM\Column(type: 'citext')]
-    private string $email;
+    /** Null for a guest account until the guest confirms an address. */
+    #[ORM\Column(type: 'citext', nullable: true)]
+    private ?string $email;
 
     #[ORM\Column(type: 'datetime_immutable', nullable: true)]
     private ?\DateTimeImmutable $emailVerifiedAt = null;
@@ -35,8 +36,8 @@ class UserEntity
     #[ORM\Column(type: 'text', nullable: true)]
     private ?string $pendingEmail = null;
 
-    #[ORM\Column(type: 'text')]
-    private string $password;
+    #[ORM\Column(type: 'text', nullable: true)]
+    private ?string $password;
 
     /** The sealed TOTP secret (libsodium secretbox, nonce first); null while TOTP is off. */
     #[ORM\Column(type: 'binary', nullable: true)]
@@ -70,12 +71,19 @@ class UserEntity
     #[ORM\Column(type: 'boolean', options: ['default' => false])]
     private bool $disabled = false;
 
+    #[ORM\Column(type: 'boolean', options: ['default' => false])]
+    private bool $guest = false;
+
+    /** When a guest account's access ends; null for a guest that never expires and for every other account. */
+    #[ORM\Column(type: 'datetime_immutable', nullable: true)]
+    private ?\DateTimeImmutable $guestExpiresAt = null;
+
     /** @param array<array-key, string> $roles */
     public function __construct(
         PublicId $publicId,
         string $name,
-        string $email,
-        string $password,
+        ?string $email,
+        ?string $password,
         ?Uuid $id = null,
         array $roles = ['ROLE_USER'],
     ) {
@@ -110,12 +118,12 @@ class UserEntity
         $this->updatedAt = new \DateTimeImmutable();
     }
 
-    public function getEmail(): string
+    public function getEmail(): ?string
     {
         return $this->email;
     }
 
-    public function setEmail(string $email): void
+    public function setEmail(?string $email): void
     {
         $this->email = $email;
         $this->updatedAt = new \DateTimeImmutable();
@@ -152,12 +160,12 @@ class UserEntity
         $this->pendingEmail = $pendingEmail;
     }
 
-    public function getPassword(): string
+    public function getPassword(): ?string
     {
         return $this->password;
     }
 
-    public function setPassword(string $password): void
+    public function setPassword(?string $password): void
     {
         $this->password = $password;
         $this->updatedAt = new \DateTimeImmutable();
@@ -215,5 +223,21 @@ class UserEntity
     {
         $this->disabled = $disabled;
         $this->updatedAt = new \DateTimeImmutable();
+    }
+
+    public function isGuest(): bool
+    {
+        return $this->guest;
+    }
+
+    public function getGuestExpiresAt(): ?\DateTimeImmutable
+    {
+        return $this->guestExpiresAt;
+    }
+
+    public function setGuest(bool $guest, ?\DateTimeImmutable $expiresAt): void
+    {
+        $this->guest = $guest;
+        $this->guestExpiresAt = $expiresAt;
     }
 }

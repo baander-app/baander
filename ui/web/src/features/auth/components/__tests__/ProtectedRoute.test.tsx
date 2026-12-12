@@ -65,6 +65,8 @@ const REGISTRANT: UserResource = {
   createdAt: '2026-11-22T09:00:00+00:00',
   roles: ['ROLE_USER'],
   totpEnabled: false,
+  guest: false,
+  guestExpiresAt: null,
   pendingEmail: null,
 }
 
@@ -103,7 +105,7 @@ function signInAs(profile: UserResource) {
     user: {
       publicId: profile.publicId,
       name: profile.name,
-      email: profile.email,
+      email: profile.email ?? '',
       roles: profile.roles,
       emailVerifiedAt: profile.emailVerifiedAt,
     },

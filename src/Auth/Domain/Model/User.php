@@ -48,6 +48,35 @@ final class User
     }
 
     /**
+     * A guest account a super admin creates for a friend: verified, so the member routes answer
+     * it, with only the user role and no address or password. The guest sets up a passkey or a
+     * password through a setup link.
+     */
+    public static function createGuest(string $name, ?DateTimeImmutable $expiresAt): self
+    {
+        if (trim($name) === '') {
+            throw new InvalidArgumentException('Name cannot be empty.');
+        }
+
+        $now = new DateTimeImmutable();
+
+        return new self(new UserState(
+            id: new Uuid(),
+            publicId: new PublicId(),
+            name: $name,
+            email: null,
+            password: null,
+            totpSecretCiphertext: null,
+            createdAt: $now,
+            updatedAt: $now,
+            emailVerifiedAt: $now,
+            roles: ['ROLE_USER'],
+            guest: true,
+            guestExpiresAt: $expiresAt,
+        ));
+    }
+
+    /**
      * Reconstitute a User from persistence.
      *
      * This is intended for use by the repository layer only.
@@ -84,7 +113,7 @@ final class User
      */
     public function requestEmailChange(Email $address): void
     {
-        $pending = $address->equals(Email::fromString($this->state->email)) ? null : $address->toString();
+        $pending = $this->hasEmail($address) ? null : $address->toString();
         if ($pending === $this->state->pendingEmail) {
             return;
         }
@@ -126,7 +155,7 @@ final class User
      */
     public function assignVerifiedEmail(Email $address): void
     {
-        if ($address->equals(Email::fromString($this->state->email))) {
+        if ($this->hasEmail($address)) {
             return;
         }
 
@@ -176,14 +205,69 @@ final class User
         return $this->state->name;
     }
 
-    public function getEmail(): string
+    /** Null for a guest account until the guest confirms an address. */
+    public function getEmail(): ?string
     {
         return $this->state->email;
     }
 
-    public function getPassword(): string
+    /** The password hash; null when the account has no password. */
+    public function getPassword(): ?string
     {
         return $this->state->password;
+    }
+
+    public function isGuest(): bool
+    {
+        return $this->state->guest;
+    }
+
+    /** When a guest account's access ends; null for a guest that never expires and for every other account. */
+    public function getGuestExpiresAt(): ?DateTimeImmutable
+    {
+        return $this->state->guestExpiresAt;
+    }
+
+    public function isGuestExpiredAt(DateTimeImmutable $at): bool
+    {
+        return $this->state->guest && $this->state->guestExpiresAt !== null && $this->state->guestExpiresAt <= $at;
+    }
+
+    /**
+     * Gives a guest account the time again, counted from the later of now and its current
+     * expiry, so extending a guest who still has time adds to it.
+     *
+     * @throws \LogicException when the account is not a guest account
+     */
+    public function extendGuestAccess(GuestAccountExpiry $expiry, DateTimeImmutable $now): void
+    {
+        if (!$this->state->guest) {
+            throw new \LogicException('Only a guest account has an expiry.');
+        }
+
+        $current = $this->state->guestExpiresAt;
+        $expiresAt = $expiry->after($current !== null && $current > $now ? $current : $now);
+        if ($expiresAt == $current) {
+            return;
+        }
+
+        $this->state->guestExpiresAt = $expiresAt;
+        $this->state->updatedAt = new DateTimeImmutable();
+    }
+
+    /**
+     * Removes the password and the TOTP secret, so the account signs in with neither; a new
+     * setup link does this, and the caller removes the passkeys and sessions with it.
+     */
+    public function removeSignInCredentials(): void
+    {
+        if ($this->state->password === null && $this->state->totpSecretCiphertext === null) {
+            return;
+        }
+
+        $this->state->password = null;
+        $this->state->totpSecretCiphertext = null;
+        $this->state->updatedAt = new DateTimeImmutable();
     }
 
     public function getPendingEmail(): ?string
@@ -316,6 +400,9 @@ final class User
                 throw new InvalidArgumentException(sprintf('Unknown role "%s". Allowed roles: %s.', $role, implode(', ', self::ROLES)));
             }
         }
+        if ($this->state->guest && $roles !== ['ROLE_USER']) {
+            throw new InvalidArgumentException('A guest account has only the ROLE_USER role.');
+        }
 
         $current = $this->state->roles;
         $requested = $roles;
@@ -355,5 +442,10 @@ final class User
     public function getState(): UserState
     {
         return $this->state;
+    }
+
+    private function hasEmail(Email $address): bool
+    {
+        return $this->state->email !== null && $address->equals(Email::fromString($this->state->email));
     }
 }

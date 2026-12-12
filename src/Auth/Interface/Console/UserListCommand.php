@@ -64,7 +64,7 @@ final class UserListCommand extends Command
             $users,
             ['Email', 'Name', 'Roles', 'Disabled', 'Public ID', 'Created'],
             static fn (array $user): array => [
-                $user['email'],
+                $user['email'] ?? '-',
                 $user['name'],
                 implode(', ', $user['roles']),
                 AdminCommandSupport::yesNo($user['disabled']),

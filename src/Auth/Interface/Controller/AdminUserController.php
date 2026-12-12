@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace App\Auth\Interface\Controller;
 
 use App\Auth\Application\Command\User\ChangeEmailCommand;
+use App\Auth\Application\Command\User\CreateGuestAccountCommand;
 use App\Auth\Application\Command\User\CreateUserCommand;
 use App\Auth\Application\Command\User\DeleteUserCommand;
 use App\Auth\Application\Command\User\DisableUserCommand;
 use App\Auth\Application\Command\User\EnableUserCommand;
+use App\Auth\Application\Command\User\ExtendGuestAccountCommand;
+use App\Auth\Application\Command\User\IssueGuestSetupLinkCommand;
 use App\Auth\Application\Command\User\MarkEmailVerifiedCommand;
 use App\Auth\Application\Command\User\RenameUserCommand;
 use App\Auth\Application\Command\User\ResetUserTotpCommand;
@@ -21,10 +24,13 @@ use App\Auth\Application\Port\UserPortInterface;
 use App\Auth\Application\Query\User\ListUsersQuery;
 use App\Auth\Application\Service\UserLookup;
 use App\Auth\Interface\Request\Admin\AdminAssignRolesRequest;
+use App\Auth\Interface\Request\Admin\AdminCreateGuestRequest;
 use App\Auth\Interface\Request\Admin\AdminCreateUserRequest;
+use App\Auth\Interface\Request\Admin\AdminExtendGuestRequest;
 use App\Auth\Interface\Request\Admin\AdminResetPasswordRequest;
 use App\Auth\Interface\Request\Admin\AdminUpdateUserRequest;
 use App\Auth\Interface\Resource\AdminUserResource;
+use App\Auth\Interface\Resource\GuestSetupLinkResource;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Interface\Attribute\CliCounterpart;
@@ -596,6 +602,161 @@ final class AdminUserController
         // The same use case as `app:user:disable`: it also ends the user's sessions, and
         // disabling a disabled user succeeds without change.
         $user = $this->dispatch(new DisableUserCommand($publicId));
+
+        return $this->successResponse(AdminUserResource::from($user));
+    }
+
+    #[OA\Operation\Post(
+        path: '/api/admin/users/guests',
+        summary: 'Create a guest account',
+        description: 'Creates a verified account with ROLE_USER only and no email address or password, grants it the named libraries, and returns its setup link. The friend opens the link to choose a passkey or a password. The account is disabled when its expiry passes.',
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\MediaType\Json(
+                schema: new OA\Schema(ref: AdminCreateGuestRequest::class),
+            ),
+        ),
+        responses: [
+            new OA\Response(
+                response: '201',
+                description: 'Guest account created',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(
+                        type: 'object',
+                        properties: [
+                            'data' => new OA\Schema(ref: GuestSetupLinkResource::class),
+                        ],
+                    ),
+                ),
+            ),
+            new OA\Response(
+                response: '403',
+                description: 'The signed-in user is not a super admin',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
+            new OA\Response(
+                response: '404',
+                description: 'No library has one of the public IDs or slugs; no account was created',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
+            new OA\Response(
+                response: '422',
+                description: 'Validation error',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ValidationError::class),
+                ),
+            ),
+        ],
+    )]
+    #[Route('/guests', name: 'create_guest', methods: ['POST'])]
+    #[IsGranted('ROLE_SUPER_ADMIN')]
+    #[CliCounterpart('app:user:guest:create')]
+    public function createGuest(#[MapRequestPayload] AdminCreateGuestRequest $request): JsonResponse
+    {
+        $link = $this->dispatch(CreateGuestAccountCommand::fromInput(trim($request->name), $request->expiry, array_values($request->libraries)));
+
+        return $this->successResponse(GuestSetupLinkResource::from($link), Response::HTTP_CREATED);
+    }
+
+    #[OA\Operation\Post(
+        path: '/api/admin/users/{publicId}/setup-link',
+        summary: 'Issue a new setup link for a guest account',
+        description: 'The earlier link stops working. The guest\'s passkeys, password and TOTP are removed and every session of the guest ends, so the friend sets the account up again through the new link.',
+        responses: [
+            new OA\Response(
+                response: '200',
+                description: 'Setup link issued',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(
+                        type: 'object',
+                        properties: [
+                            'data' => new OA\Schema(ref: GuestSetupLinkResource::class),
+                        ],
+                    ),
+                ),
+            ),
+            new OA\Response(
+                response: '404',
+                description: 'User not found',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
+            new OA\Response(
+                response: '409',
+                description: 'The account is not a guest account (`details.reason` `not_a_guest_account`)',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
+        ],
+    )]
+    #[Route('/{publicId}/setup-link', name: 'setup_link', methods: ['POST'])]
+    #[IsGranted('ROLE_SUPER_ADMIN')]
+    #[CliCounterpart('app:user:guest:link')]
+    public function issueSetupLink(string $publicId): JsonResponse
+    {
+        $link = $this->dispatch(new IssueGuestSetupLinkCommand($this->publicIdentifier($publicId)));
+
+        return $this->successResponse(GuestSetupLinkResource::from($link));
+    }
+
+    #[OA\Operation\Post(
+        path: '/api/admin/users/{publicId}/extend',
+        summary: 'Extend a guest account',
+        description: 'Counts the new expiry from the later of now and the current one; `never` removes the expiry. A guest account its expiry disabled stays disabled until it is enabled.',
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\MediaType\Json(
+                schema: new OA\Schema(ref: AdminExtendGuestRequest::class),
+            ),
+        ),
+        responses: [
+            new OA\Response(
+                response: '200',
+                description: 'Guest account extended',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(
+                        type: 'object',
+                        properties: [
+                            'data' => new OA\Schema(ref: AdminUserResource::class),
+                        ],
+                    ),
+                ),
+            ),
+            new OA\Response(
+                response: '404',
+                description: 'User not found',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
+            new OA\Response(
+                response: '409',
+                description: 'The account is not a guest account (`details.reason` `not_a_guest_account`)',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
+            new OA\Response(
+                response: '422',
+                description: 'Validation error',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ValidationError::class),
+                ),
+            ),
+        ],
+    )]
+    #[Route('/{publicId}/extend', name: 'extend_guest', methods: ['POST'])]
+    #[IsGranted('ROLE_SUPER_ADMIN')]
+    #[CliCounterpart('app:user:guest:extend')]
+    public function extendGuest(string $publicId, #[MapRequestPayload] AdminExtendGuestRequest $request): JsonResponse
+    {
+        $user = $this->dispatch(ExtendGuestAccountCommand::fromInput($this->publicIdentifier($publicId), $request->expiry));
 
         return $this->successResponse(AdminUserResource::from($user));
     }

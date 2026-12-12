@@ -35,6 +35,9 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * earlier would let a reconnect pass on a token the commit has not yet revoked. Disabling a
  * disabled account leaves it unchanged and closes any connection still open, which is how an
  * operator retries a close that failed. The install's only enabled super admin is not disabled.
+ *
+ * The guest expiry disables through here with a guard, checked under the user row's lock: a
+ * guest extended since the expiry query found it stays enabled, and nothing is closed.
  */
 final readonly class DisableUserHandler
 {
@@ -50,7 +53,7 @@ final readonly class DisableUserHandler
     }
 
     /**
-     * @return User the disabled user
+     * @return User the disabled user; still enabled when the guard refused the disable
      *
      * @throws UserNotFoundException when no user has the email address or public ID
      * @throws LastSuperAdminException when the user is the only enabled super admin
@@ -62,7 +65,10 @@ final readonly class DisableUserHandler
         $user = $this->userLookup->byIdentifier($command->getIdentifier());
         if (!$user->isDisabled()) {
             // The revoked token ids are not needed: the connections close by user below.
-            $this->transaction->run(fn (): RevokedSessions => $this->endSessions($user));
+            $sessions = $this->transaction->run(fn (): ?RevokedSessions => $this->endSessions($user, $command->getOnlyIfGuestExpiredAt()));
+            if ($sessions === null) {
+                return $user;
+            }
         }
 
         $this->closeLiveConnections($user, $command->getIdentifier());
@@ -70,14 +76,25 @@ final readonly class DisableUserHandler
         return $user;
     }
 
-    private function endSessions(User $user): RevokedSessions
+    /** @return RevokedSessions|null null when the guard refused the disable */
+    private function endSessions(User $user, ?\DateTimeImmutable $onlyIfGuestExpiredAt): ?RevokedSessions
     {
         $this->superAdminContinuity->assertAnotherRemains($user);
+        if ($onlyIfGuestExpiredAt !== null && !$this->guestExpiredAt($user, $onlyIfGuestExpiredAt)) {
+            return null;
+        }
 
         return $this->credentialChangeRevoker->revokeSessions($user, null, function () use ($user): void {
             $user->disable();
             $this->userRepository->save($user);
         });
+    }
+
+    private function guestExpiredAt(User $user, \DateTimeImmutable $at): bool
+    {
+        $locked = $this->userRepository->lockAndFind($user->getId());
+
+        return $locked !== null && !$locked->isDisabled() && $locked->isGuestExpiredAt($at);
     }
 
     private function closeLiveConnections(User $user, string $identifier): void

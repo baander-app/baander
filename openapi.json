@@ -3943,6 +3943,207 @@
                 }
             }
         },
+        "/api/admin/users/guests": {
+            "post": {
+                "tags": [
+                    "Admin / Users"
+                ],
+                "summary": "Create a guest account",
+                "description": "Creates a verified account with ROLE_USER only and no email address or password, grants it the named libraries, and returns its setup link. The friend opens the link to choose a passkey or a password. The account is disabled when its expiry passes.",
+                "operationId": "post_admin_users_create_guest",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AdminCreateGuestRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "description": "Guest account created",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/GuestSetupLinkResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The signed-in user is not a super admin",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No library has one of the public IDs or slugs; no account was created",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/users/{publicId}/setup-link": {
+            "post": {
+                "tags": [
+                    "Admin / Users"
+                ],
+                "summary": "Issue a new setup link for a guest account",
+                "description": "The earlier link stops working. The guest's passkeys, password and TOTP are removed and every session of the guest ends, so the friend sets the account up again through the new link.",
+                "operationId": "post_admin_users_setup_link",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Setup link issued",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/GuestSetupLinkResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "User not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The account is not a guest account (`details.reason` `not_a_guest_account`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/users/{publicId}/extend": {
+            "post": {
+                "tags": [
+                    "Admin / Users"
+                ],
+                "summary": "Extend a guest account",
+                "description": "Counts the new expiry from the later of now and the current one; `never` removes the expiry. A guest account its expiry disabled stays disabled until it is enabled.",
+                "operationId": "post_admin_users_extend_guest",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AdminExtendGuestRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Guest account extended",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/AdminUserResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "User not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The account is not a guest account (`details.reason` `not_a_guest_account`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/admin/users/{publicId}/enable": {
             "post": {
                 "tags": [
@@ -4206,6 +4407,385 @@
                         }
                     }
                 }
+            }
+        },
+        "/api/auth/guest-setup/inspect": {
+            "post": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Show what a guest setup link sets up",
+                "description": "Spends nothing.",
+                "operationId": "post_auth_guest_setup_inspect",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GuestSetupTokenRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The link sets up this guest account",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "name": {
+                                                    "type": "string",
+                                                    "description": "The guest account's display name"
+                                                },
+                                                "expiresAt": {
+                                                    "type": "string",
+                                                    "format": "date-time",
+                                                    "description": "When the link stops working"
+                                                }
+                                            },
+                                            "required": [
+                                                "name",
+                                                "expiresAt"
+                                            ]
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "410": {
+                        "description": "The link was used (`details.reason` `used`), expired (`expired`), or is not valid (`invalid`): unknown, replaced by a newer link, or for a disabled account",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": []
+            }
+        },
+        "/api/auth/guest-setup/passkey/options": {
+            "post": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Start a guest's passkey setup",
+                "description": "Returns the options for navigator.credentials.create(); spends nothing.",
+                "operationId": "post_auth_guest_setup_passkey_options",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GuestSetupTokenRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Registration options",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "challengeKey": {
+                                                    "type": "string",
+                                                    "description": "Send it back with the attestation"
+                                                },
+                                                "options": {
+                                                    "type": "object",
+                                                    "description": "PublicKeyCredentialCreationOptions"
+                                                }
+                                            },
+                                            "required": [
+                                                "challengeKey",
+                                                "options"
+                                            ]
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "410": {
+                        "description": "The link was used (`details.reason` `used`), expired (`expired`), or is not valid (`invalid`): unknown, replaced by a newer link, or for a disabled account",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The passkey challenge store is unavailable; retry after the Retry-After delay.",
+                        "headers": {
+                            "Retry-After": {
+                                "description": "Seconds to wait before retrying",
+                                "schema": {
+                                    "type": "integer",
+                                    "example": 1
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": []
+            }
+        },
+        "/api/auth/guest-setup/passkey": {
+            "post": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Set up a guest account with a passkey",
+                "description": "Requires a DPoP proof carrying a server-issued nonce, as password login does; a nonce challenge leaves the link unspent for the retry. Spends the link, stores the credential and starts the first session in one transaction, so of two concurrent uses one signs in and the other is refused with `used`. The tokens are bound to the proof key, and the answer carries the next nonce in the DPoP-Nonce header.",
+                "operationId": "post_auth_guest_setup_passkey",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GuestPasskeySetupRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The guest is set up and signed in",
+                        "headers": {
+                            "DPoP-Nonce": {
+                                "description": "The nonce for the next DPoP proof",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/TokenResource"
+                                                },
+                                                {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "user": {
+                                                            "$ref": "#/components/schemas/UserResource"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "user"
+                                                    ]
+                                                }
+                                            ]
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "DPoP nonce challenge (use_dpop_nonce) with a DPoP-Nonce header, or an invalid proof; a missing proof returns an ApiError. Or the challenge is unknown, spent or issued for another account (`details.reason` `invalid_challenge`), or the ceremony was refused (`details.reason` `passkey_registration_failed`); why it was refused is logged, not returned.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/OAuthError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/ApiError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "410": {
+                        "description": "The link was used (`details.reason` `used`), expired (`expired`), or is not valid (`invalid`): unknown, replaced by a newer link, or for a disabled account",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The passkey challenge store is unavailable; retry after the Retry-After delay.",
+                        "headers": {
+                            "Retry-After": {
+                                "description": "Seconds to wait before retrying",
+                                "schema": {
+                                    "type": "integer",
+                                    "example": 1
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": []
+            }
+        },
+        "/api/auth/guest-setup/password": {
+            "post": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Set up a guest account with a password",
+                "description": "Requires a DPoP proof carrying a server-issued nonce, as password login does; a nonce challenge leaves the link unspent for the retry. Spends the link, stores the credential and starts the first session in one transaction, so of two concurrent uses one signs in and the other is refused with `used`. The tokens are bound to the proof key, and the answer carries the next nonce in the DPoP-Nonce header. The address is held as pending and sent a verification link; the guest signs in with it once the link is used. The answer is the same whether or not another account uses the address.",
+                "operationId": "post_auth_guest_setup_password",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GuestPasswordSetupRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The guest is set up and signed in",
+                        "headers": {
+                            "DPoP-Nonce": {
+                                "description": "The nonce for the next DPoP proof",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/TokenResource"
+                                                },
+                                                {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "user": {
+                                                            "$ref": "#/components/schemas/UserResource"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "user"
+                                                    ]
+                                                }
+                                            ]
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "DPoP nonce challenge (use_dpop_nonce) with a DPoP-Nonce header, or an invalid proof; a missing proof returns an ApiError.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/OAuthError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/ApiError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "410": {
+                        "description": "The link was used (`details.reason` `used`), expired (`expired`), or is not valid (`invalid`): unknown, replaced by a newer link, or for a disabled account",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": []
             }
         },
         "/api/live/recovery": {
@@ -31565,6 +32145,60 @@
                     "password"
                 ]
             },
+            "AdminCreateGuestRequest": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255,
+                        "default": "",
+                        "example": "Alice"
+                    },
+                    "expiry": {
+                        "type": "string",
+                        "description": "How long the guest account lasts before it is disabled",
+                        "enum": [
+                            "day",
+                            "week",
+                            "month",
+                            "never"
+                        ],
+                        "default": ""
+                    },
+                    "libraries": {
+                        "type": "array",
+                        "description": "Public IDs or slugs of the libraries the guest may see",
+                        "items": {
+                            "type": "string"
+                        },
+                        "default": []
+                    }
+                },
+                "required": [
+                    "name",
+                    "expiry"
+                ]
+            },
+            "AdminExtendGuestRequest": {
+                "type": "object",
+                "properties": {
+                    "expiry": {
+                        "type": "string",
+                        "description": "How much longer the guest account lasts, counted from the later of now and its current expiry; `never` removes the expiry",
+                        "enum": [
+                            "day",
+                            "week",
+                            "month",
+                            "never"
+                        ],
+                        "default": ""
+                    }
+                },
+                "required": [
+                    "expiry"
+                ]
+            },
             "SetAdminUserSettingRequest": {
                 "type": "object",
                 "properties": {
@@ -31585,6 +32219,81 @@
                 },
                 "required": [
                     "value"
+                ]
+            },
+            "GuestSetupTokenRequest": {
+                "type": "object",
+                "properties": {
+                    "token": {
+                        "type": "string",
+                        "description": "The token from the setup link's fragment",
+                        "maxLength": 255,
+                        "default": ""
+                    }
+                },
+                "required": [
+                    "token"
+                ]
+            },
+            "GuestPasskeySetupRequest": {
+                "type": "object",
+                "properties": {
+                    "token": {
+                        "type": "string",
+                        "description": "The token from the setup link's fragment",
+                        "maxLength": 255,
+                        "default": ""
+                    },
+                    "challengeKey": {
+                        "type": "string",
+                        "description": "Key returned by /api/auth/guest-setup/passkey/options",
+                        "default": ""
+                    },
+                    "response": {
+                        "type": "object",
+                        "description": "WebAuthn attestation from navigator.credentials.create()",
+                        "default": []
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "A name for the passkey",
+                        "maxLength": 255,
+                        "default": "Passkey"
+                    }
+                },
+                "required": [
+                    "token",
+                    "challengeKey",
+                    "response"
+                ]
+            },
+            "GuestPasswordSetupRequest": {
+                "type": "object",
+                "properties": {
+                    "token": {
+                        "type": "string",
+                        "description": "The token from the setup link's fragment",
+                        "maxLength": 255,
+                        "default": ""
+                    },
+                    "email": {
+                        "type": "string",
+                        "format": "email",
+                        "description": "The address the guest signs in with once its verification link is used",
+                        "default": ""
+                    },
+                    "password": {
+                        "type": "string",
+                        "minLength": 8,
+                        "maxLength": 255,
+                        "default": "",
+                        "example": "********"
+                    }
+                },
+                "required": [
+                    "token",
+                    "email",
+                    "password"
                 ]
             },
             "CreateClientRequest": {
@@ -36382,7 +37091,8 @@
                     "email": {
                         "type": "string",
                         "format": "email",
-                        "description": "Email address"
+                        "description": "Email address; null for a guest account set up without one",
+                        "nullable": true
                     },
                     "emailVerifiedAt": {
                         "type": "string",
@@ -36401,6 +37111,16 @@
                         "type": "boolean",
                         "description": "Whether the account is disabled"
                     },
+                    "guest": {
+                        "type": "boolean",
+                        "description": "Whether this is a guest account, which a super admin created for a friend"
+                    },
+                    "guestExpiresAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When the guest account is disabled; null for a member, or a guest account that never expires",
+                        "nullable": true
+                    },
                     "createdAt": {
                         "type": "string",
                         "format": "date-time"
@@ -36416,8 +37136,34 @@
                     "email",
                     "roles",
                     "disabled",
+                    "guest",
+                    "guestExpiresAt",
                     "createdAt",
                     "updatedAt"
+                ]
+            },
+            "GuestSetupLinkResource": {
+                "type": "object",
+                "description": "A guest account and the setup link a super admin hands to the friend",
+                "properties": {
+                    "user": {
+                        "$ref": "#/components/schemas/AdminUserResource"
+                    },
+                    "setupUrl": {
+                        "type": "string",
+                        "format": "uri",
+                        "description": "Opens the setup page, where the friend chooses a passkey or a password; it works once"
+                    },
+                    "setupLinkExpiresAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When the link stops working, 24 hours after it was issued"
+                    }
+                },
+                "required": [
+                    "user",
+                    "setupUrl",
+                    "setupLinkExpiresAt"
                 ]
             },
             "AdminUserSettingResource": {
@@ -36524,6 +37270,125 @@
                     "value",
                     "resetValue",
                     "source"
+                ]
+            },
+            "TokenResource": {
+                "type": "object",
+                "properties": {
+                    "accessToken": {
+                        "type": "string",
+                        "description": "OAuth 2.0 access token"
+                    },
+                    "tokenType": {
+                        "type": "string",
+                        "description": "Token type, always DPoP: the access token is bound to the client's DPoP key (RFC 9449)"
+                    },
+                    "expiresIn": {
+                        "type": "integer",
+                        "description": "Seconds until token expiry"
+                    },
+                    "refreshToken": {
+                        "type": "string",
+                        "description": "OAuth 2.0 refresh token",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "accessToken",
+                    "tokenType",
+                    "expiresIn"
+                ]
+            },
+            "UserResource": {
+                "type": "object",
+                "description": "The full profile of the account; GET /api/auth/me answers a delegated token with a narrower profile",
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "description": "Public identifier",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "Display name"
+                    },
+                    "email": {
+                        "type": "string",
+                        "format": "email",
+                        "description": "Email address; null for a guest account set up without one",
+                        "nullable": true
+                    },
+                    "emailVerifiedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When the email was verified",
+                        "nullable": true
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "roles": {
+                        "type": "array",
+                        "description": "Assigned roles",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "totpEnabled": {
+                        "type": "boolean",
+                        "description": "Whether TOTP is on, so a sensitive change needs a code"
+                    },
+                    "guest": {
+                        "type": "boolean",
+                        "description": "Whether this is a guest account, which a super admin created for a friend"
+                    },
+                    "guestExpiresAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When the guest account is disabled; null for a member, or a guest account that never expires",
+                        "nullable": true
+                    },
+                    "pendingEmail": {
+                        "type": "string",
+                        "format": "email",
+                        "description": "The address an email change waits to confirm through the link sent to it",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "publicId",
+                    "name",
+                    "email",
+                    "createdAt",
+                    "roles",
+                    "totpEnabled",
+                    "guest",
+                    "guestExpiresAt"
+                ]
+            },
+            "OAuthError": {
+                "type": "object",
+                "description": "OAuth2 error response",
+                "properties": {
+                    "error": {
+                        "type": "string",
+                        "example": "invalid_grant"
+                    },
+                    "error_description": {
+                        "type": "string",
+                        "example": "The provided authorization code is invalid."
+                    },
+                    "error_uri": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "error",
+                    "error_description"
                 ]
             },
             "LiveRecoveryResource": {
@@ -36747,28 +37612,6 @@
                     "expires_in"
                 ]
             },
-            "OAuthError": {
-                "type": "object",
-                "description": "OAuth2 error response",
-                "properties": {
-                    "error": {
-                        "type": "string",
-                        "example": "invalid_grant"
-                    },
-                    "error_description": {
-                        "type": "string",
-                        "example": "The provided authorization code is invalid."
-                    },
-                    "error_uri": {
-                        "type": "string",
-                        "nullable": true
-                    }
-                },
-                "required": [
-                    "error",
-                    "error_description"
-                ]
-            },
             "OAuthTokenResource": {
                 "type": "object",
                 "description": "Successful token response (RFC 6749 section 5.1) with a DPoP-bound access token (RFC 9449).",
@@ -36880,90 +37723,6 @@
                     "clientName",
                     "scopes",
                     "expiresAt"
-                ]
-            },
-            "TokenResource": {
-                "type": "object",
-                "properties": {
-                    "accessToken": {
-                        "type": "string",
-                        "description": "OAuth 2.0 access token"
-                    },
-                    "tokenType": {
-                        "type": "string",
-                        "description": "Token type, always DPoP: the access token is bound to the client's DPoP key (RFC 9449)"
-                    },
-                    "expiresIn": {
-                        "type": "integer",
-                        "description": "Seconds until token expiry"
-                    },
-                    "refreshToken": {
-                        "type": "string",
-                        "description": "OAuth 2.0 refresh token",
-                        "nullable": true
-                    }
-                },
-                "required": [
-                    "accessToken",
-                    "tokenType",
-                    "expiresIn"
-                ]
-            },
-            "UserResource": {
-                "type": "object",
-                "description": "The full profile of the account; GET /api/auth/me answers a delegated token with a narrower profile",
-                "properties": {
-                    "publicId": {
-                        "type": "string",
-                        "description": "Public identifier",
-                        "minLength": 21,
-                        "maxLength": 21,
-                        "pattern": "^[0-9a-zA-Z_-]{21}$"
-                    },
-                    "name": {
-                        "type": "string",
-                        "description": "Display name"
-                    },
-                    "email": {
-                        "type": "string",
-                        "format": "email",
-                        "description": "Email address"
-                    },
-                    "emailVerifiedAt": {
-                        "type": "string",
-                        "format": "date-time",
-                        "description": "When the email was verified",
-                        "nullable": true
-                    },
-                    "createdAt": {
-                        "type": "string",
-                        "format": "date-time"
-                    },
-                    "roles": {
-                        "type": "array",
-                        "description": "Assigned roles",
-                        "items": {
-                            "type": "string"
-                        }
-                    },
-                    "totpEnabled": {
-                        "type": "boolean",
-                        "description": "Whether TOTP is on, so a sensitive change needs a code"
-                    },
-                    "pendingEmail": {
-                        "type": "string",
-                        "format": "email",
-                        "description": "The address an email change waits to confirm through the link sent to it",
-                        "nullable": true
-                    }
-                },
-                "required": [
-                    "publicId",
-                    "name",
-                    "email",
-                    "createdAt",
-                    "roles",
-                    "totpEnabled"
                 ]
             },
             "LoginRequest": {
@@ -43743,12 +44502,12 @@
             "description": "User management for administrators"
         },
         {
-            "name": "Live Updates",
-            "description": "Authenticated live update recovery endpoints"
-        },
-        {
             "name": "Auth",
             "description": "User registration, login, and profile management"
+        },
+        {
+            "name": "Live Updates",
+            "description": "Authenticated live update recovery endpoints"
         },
         {
             "name": "Admin - Album"

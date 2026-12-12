@@ -87,6 +87,7 @@ final readonly class PasswordChanger
     {
         $user->changePassword($password->hash);
         $this->userRepository->save($user);
-        $this->eventDispatcher->dispatch(new PasswordChanged($user->getId(), Email::fromString($user->getEmail())));
+        $email = $user->getEmail();
+        $this->eventDispatcher->dispatch(new PasswordChanged($user->getId(), $email === null ? null : Email::fromString($email)));
     }
 }

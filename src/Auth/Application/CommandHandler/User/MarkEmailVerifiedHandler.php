@@ -39,14 +39,16 @@ final readonly class MarkEmailVerifiedHandler
     public function __invoke(MarkEmailVerifiedCommand $command): User
     {
         $user = $this->userLookup->byIdentifier($command->identifier);
-        if ($user->isEmailVerified()) {
+        $email = $user->getEmail();
+        // An account without an address, a guest's, has nothing to verify.
+        if ($user->isEmailVerified() || $email === null) {
             return $user;
         }
 
-        $this->transaction->run(function () use ($user): void {
+        $this->transaction->run(function () use ($user, $email): void {
             $user->verifyEmail();
             $this->userRepository->save($user);
-            $this->eventDispatcher->dispatch(new EmailVerified(userId: $user->getId(), email: Email::fromString($user->getEmail())));
+            $this->eventDispatcher->dispatch(new EmailVerified(userId: $user->getId(), email: Email::fromString($email)));
         });
 
         return $user;

@@ -39,8 +39,10 @@ final readonly class StepUpVerifier
     {
         $this->throttle->acquire($user->getId());
 
-        // A wrong password never reaches the code check, so it cannot spend a step.
-        if (!$this->passwordHasher->verify($password, $user->getPassword()) || !$this->totpConfirms($user, $totpCode)) {
+        // A wrong password never reaches the code check, so it cannot spend a step. An account
+        // without a password, one that signs in with passkeys only, has none to confirm with.
+        $hash = $user->getPassword();
+        if ($hash === null || !$this->passwordHasher->verify($password, $hash) || !$this->totpConfirms($user, $totpCode)) {
             throw StepUpFailedException::create();
         }
     }

@@ -130,7 +130,7 @@ final class TotpController
 
         return $this->successResponse([
             'secret' => $secret,
-            'provisioningUri' => $this->buildProvisioningUri($secret, $user->getEmail()),
+            'provisioningUri' => $this->buildProvisioningUri($secret, $user->getUserIdentifier()),
         ]);
     }
 
@@ -334,12 +334,12 @@ final class TotpController
         );
     }
 
-    private function buildProvisioningUri(string $secret, string $email): string
+    private function buildProvisioningUri(string $secret, string $account): string
     {
         return sprintf(
             'otpauth://totp/%s:%s?secret=%s&issuer=%s',
             rawurlencode($this->appName),
-            rawurlencode($email),
+            rawurlencode($account),
             $secret,
             rawurlencode($this->appName),
         );

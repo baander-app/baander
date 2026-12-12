@@ -58,6 +58,10 @@ final class MutationRouteInventoryTest extends TestCase
             'admin_login_blocks_delete', 'admin_login_blocks_delete_all',
             'admin_oauth_clients_create', 'admin_oauth_clients_replace_keys', 'admin_oauth_clients_revoke', 'admin_oauth_clients_rotate_secret',
         ],
+        'guest accounts, GuestAccountTest' => ['admin_users_create_guest', 'admin_users_setup_link', 'admin_users_extend_guest'],
+        'guest setup links, GuestSetupLinkTest and GuestSetupRedemptionTest' => [
+            'auth_guest_setup_inspect', 'auth_guest_setup_passkey_options', 'auth_guest_setup_passkey', 'auth_guest_setup_password',
+        ],
         'WebSocket ticket issuance, OAuthFirewallAcceptanceTest' => ['auth_websocket_ticket'],
         'authentication and OAuth' => [
             'auth_login_login', 'auth_logout', 'auth_refresh', 'auth_register', 'auth_email_verify',

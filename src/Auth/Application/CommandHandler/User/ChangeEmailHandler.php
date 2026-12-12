@@ -45,9 +45,9 @@ final readonly class ChangeEmailHandler
     {
         $user = $this->users->byIdentifier($command->identifier);
         $email = new Email($command->email);
-        $previous = Email::fromString($user->getEmail());
+        $previous = self::address($user->getEmail());
 
-        if ($email->equals($previous)) {
+        if ($previous !== null && $email->equals($previous)) {
             return $user;
         }
 
@@ -59,8 +59,16 @@ final readonly class ChangeEmailHandler
             $user->assignVerifiedEmail($email);
             $this->userRepository->save($user);
         });
-        $this->notice->deliver($user, $previous);
+        // A guest account set up without an address has no previous address to tell.
+        if ($previous !== null) {
+            $this->notice->deliver($user, $previous);
+        }
 
         return $user;
+    }
+
+    private static function address(?string $email): ?Email
+    {
+        return $email === null ? null : Email::fromString($email);
     }
 }

@@ -27,6 +27,8 @@ function profile(overrides: Partial<UserResource> = {}): UserResource {
     createdAt: '2026-10-01T09:00:00+00:00',
     roles: ['ROLE_USER'],
     totpEnabled: false,
+    guest: false,
+    guestExpiresAt: null,
     pendingEmail: null,
     ...overrides,
   }
@@ -41,7 +43,7 @@ function signIn(user: UserResource) {
     user: {
       publicId: user.publicId,
       name: user.name,
-      email: user.email,
+      email: user.email ?? '',
       roles: user.roles,
       emailVerifiedAt: user.emailVerifiedAt,
     },

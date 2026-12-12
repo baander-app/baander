@@ -54,7 +54,7 @@ final class UserRenameCommand extends Command
             return AdminCommandSupport::json($io, $user);
         }
 
-        $io->success(sprintf('User %s is now named "%s".', $user['email'], $user['name']));
+        $io->success(sprintf('User %s is now named "%s".', $user['email'] ?? $user['publicId'], $user['name']));
 
         return Command::SUCCESS;
     }

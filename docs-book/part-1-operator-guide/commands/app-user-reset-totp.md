@@ -39,7 +39,7 @@ Confirm the request with the user through a channel you trust before you run the
 
 An administrator cannot reset their own TOTP through the admin API; they turn it off with a current code (`POST /api/auth/totp/disable`). The console has no such limit.
 
-With `--json` the command prints only the user as the API's `data` object, the same user resource `POST /api/admin/users/{publicId}/reset-totp` returns: `publicId`, `name`, `email`, `emailVerifiedAt`, `roles`, `disabled`, `createdAt` and `updatedAt`.
+With `--json` the command prints only the user as the API's `data` object, the same user resource `POST /api/admin/users/{publicId}/reset-totp` returns: `publicId`, `name`, `email`, `emailVerifiedAt`, `roles`, `disabled`, `guest`, `guestExpiresAt`, `createdAt` and `updatedAt`.
 
 ## Exit codes
 

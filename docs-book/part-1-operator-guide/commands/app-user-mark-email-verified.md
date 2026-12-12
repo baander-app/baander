@@ -39,7 +39,7 @@ Confirm that the address belongs to the user before you run the command. An acco
 
 Running the command for a verified address changes nothing and succeeds.
 
-With `--json` the command prints only the user as the API's `data` object, the same user resource `POST /api/admin/users/{publicId}/verify-email` returns: `publicId`, `name`, `email`, `emailVerifiedAt`, `roles`, `disabled`, `createdAt` and `updatedAt`.
+With `--json` the command prints only the user as the API's `data` object, the same user resource `POST /api/admin/users/{publicId}/verify-email` returns: `publicId`, `name`, `email`, `emailVerifiedAt`, `roles`, `disabled`, `guest`, `guestExpiresAt`, `createdAt` and `updatedAt`.
 
 ## Exit codes
 

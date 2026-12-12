@@ -24,7 +24,7 @@ final readonly class MailerPasswordResetDelivery implements PasswordResetDeliver
     {
         $this->mailer->send(new CredentialEmail(
             userId: $user->getId()->toString(),
-            address: $user->getEmail(),
+            address: $user->getEmail() ?? throw new \LogicException('A password reset goes to an account found by its address.'),
             name: $user->getName(),
             template: 'email/auth/password_reset',
             subjectKey: 'password_reset_email.subject',

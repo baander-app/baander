@@ -223,7 +223,7 @@ final class PasskeyController
         try {
             $result = $this->passkeyService->createRegistrationOptions(
                 userId: $userId,
-                username: $user->getEmail(),
+                username: $owner->getEmail() ?? $owner->getName(),
                 existingCredentialIds: $existingCredentialIds,
             );
         } catch (PasskeyChallengeUnavailableException) {
@@ -620,7 +620,7 @@ final class PasskeyController
             $owner = $this->users->findByUuid($userUuid) ?? throw new \UnexpectedValueException('User not found.');
             $signal = $this->passkeyService->createAllAcceptedCredentialsSignal(
                 $owner->getPublicId()->toString(),
-                $user->getEmail(),
+                $owner->getEmail() ?? $owner->getName(),
                 $remainingCredentialIds,
             );
             $signalData = $this->jsonEncoder->decode($signal, 'json');

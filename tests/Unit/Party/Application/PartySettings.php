@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Party\Application;
 
+use App\Auth\Application\Port\GuestAccountsInterface;
 use App\Party\Application\Service\HostingEligibility;
 use App\Party\Application\Service\PartyLimits;
 use App\Party\Application\Settings\PartySettingDefinitions;
@@ -28,6 +29,8 @@ final class PartySettings
     private array $system = [];
     /** @var array<string, array<string, mixed>> stored user values, by user ID and key */
     private array $users = [];
+    /** @var array<string, true> the guest accounts, by user ID */
+    private array $guests = [];
     private readonly SystemSettings $systemSettings;
     private readonly UserSettingsContract $userSettings;
 
@@ -56,6 +59,12 @@ final class PartySettings
         $this->userSettings->set($userId->toString(), $key, $value);
     }
 
+    /** Makes the account a guest account, as a super admin's creation does. */
+    public function markGuest(Uuid $userId): void
+    {
+        $this->guests[$userId->toString()] = true;
+    }
+
     public function systemSettings(): SystemSettings
     {
         return $this->systemSettings;
@@ -73,7 +82,24 @@ final class PartySettings
 
     public function hosting(): HostingEligibility
     {
-        return new HostingEligibility($this->userSettings);
+        return new HostingEligibility($this->userSettings, $this->guestAccounts());
+    }
+
+    private function guestAccounts(): GuestAccountsInterface
+    {
+        $guests = &$this->guests;
+
+        return new class ($guests) implements GuestAccountsInterface {
+            /** @param array<string, true> $guests */
+            public function __construct(private array &$guests)
+            {
+            }
+
+            public function isGuest(Uuid $userId): bool
+            {
+                return isset($this->guests[$userId->toString()]);
+            }
+        };
     }
 
     private function systemStore(): SystemSettingStoreInterface

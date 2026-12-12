@@ -91,4 +91,12 @@ interface UserRepositoryInterface
      * row stays locked until the transaction ends, so issuance waiting on it sees the change.
      */
     public function advanceCredentialEpoch(Uuid $id): int;
+
+    /**
+     * The public IDs of the enabled guest accounts whose expiry is at or before the given time,
+     * the longest expired first.
+     *
+     * @return list<PublicId>
+     */
+    public function findExpiredGuestPublicIds(\DateTimeImmutable $at): array;
 }

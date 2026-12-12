@@ -6,6 +6,7 @@ namespace App\Auth\Infrastructure\Security\Passkey;
 
 use App\Auth\Application\Exception\PasskeyChallengeUnavailableException;
 use App\Auth\Application\Port\PasskeyChallengeStoreInterface;
+use App\Auth\Application\Port\PasskeyRegistrationInterface;
 use App\Auth\Application\Port\PasskeyVerifierInterface;
 use App\Shared\Application\Http\PublicOrigins;
 use App\Shared\Domain\Model\PublicId;
@@ -14,6 +15,7 @@ use Psr\EventDispatcher\EventDispatcherInterface;
 use Psr\Log\LoggerInterface;
 use Random\RandomException;
 use RuntimeException;
+use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 use Symfony\Component\Serializer\Exception\ExceptionInterface as SerializerExceptionInterface;
 use Symfony\Component\Serializer\Normalizer\AbstractObjectNormalizer;
 use Symfony\Component\Serializer\Encoder\JsonEncoder;
@@ -63,7 +65,8 @@ use Webauthn\TrustPath\EmptyTrustPath;
  * included; a browser runs a ceremony for this relying party from no other origin. Sign-in is
  * discoverable: its options name no account and list no credential.
  */
-final class PasskeyService implements PasskeyVerifierInterface
+#[AsAlias(PasskeyRegistrationInterface::class)]
+final class PasskeyService implements PasskeyVerifierInterface, PasskeyRegistrationInterface
 {
     private const int CHALLENGE_TTL_SECONDS = 300;
     private const string LOGIN_CEREMONY = 'login';

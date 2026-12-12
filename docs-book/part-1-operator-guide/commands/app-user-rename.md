@@ -27,7 +27,7 @@ The name is stored as given, including any leading or trailing spaces. A name th
 
 Renaming a user to the name they already have succeeds and changes nothing.
 
-With `--json` the command prints only the user as the API's `data` object, the same user resource `PATCH /api/admin/users/{publicId}` returns: `publicId`, `name`, `email`, `emailVerifiedAt`, `roles`, `disabled`, `createdAt` and `updatedAt`.
+With `--json` the command prints only the user as the API's `data` object, the same user resource `PATCH /api/admin/users/{publicId}` returns: `publicId`, `name`, `email`, `emailVerifiedAt`, `roles`, `disabled`, `guest`, `guestExpiresAt`, `createdAt` and `updatedAt`.
 
 ## Exit codes
 

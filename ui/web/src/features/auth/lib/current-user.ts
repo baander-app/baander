@@ -13,7 +13,8 @@ export function applyCurrentUser(resource: GetAuthMe200Data): void {
   if (user === null || user.publicId !== resource.publicId || !('roles' in resource)) return
 
   updateUser({
-    email: resource.email,
+    // A guest account set up without an address has none; the store holds an empty one.
+    email: resource.email ?? '',
     name: resource.name,
     emailVerifiedAt: resource.emailVerifiedAt ?? null,
     totpEnabled: resource.totpEnabled,

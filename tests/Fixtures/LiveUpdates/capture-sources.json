@@ -565,6 +565,13 @@
     },
     {
       "parent": "users",
+      "child": "guest_setup_tokens",
+      "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "users",
       "child": "layout_preferences",
       "foreign_key": "user_id",
       "action": "CASCADE",
@@ -1588,6 +1595,12 @@
       "reason": "Secret challenge storage; verification outcome changes users and is captured there."
     },
     {
+      "table": "guest_setup_tokens",
+      "mapping": "src/Auth/Infrastructure/Doctrine/Entity/GuestSetupTokenEntity.php",
+      "classification": "excluded",
+      "reason": "Secret challenge storage; a setup changes users, passkeys and sessions, which are captured there."
+    },
+    {
       "table": "episode_person_credit_state",
       "mapping": "src/Catalog/Infrastructure/Doctrine/Entity/EpisodePersonCreditStateEntity.php",
       "classification": "excluded",
@@ -2598,7 +2611,7 @@
       "mapping": "src/Auth/Infrastructure/Doctrine/Entity/UserEntity.php",
       "classification": "capture",
       "operations": ["INSERT", "UPDATE", "DELETE"],
-      "relevant_columns": ["id", "public_id", "name", "email", "email_verified_at", "pending_email", "created_at", "roles", "disabled"],
+      "relevant_columns": ["id", "public_id", "name", "email", "email_verified_at", "pending_email", "created_at", "roles", "disabled", "guest", "guest_expires_at"],
       "excluded_columns": ["password", "totp_secret_ciphertext", "totp_last_used_step", "updated_at", "credential_epoch"],
       "families": ["account", "admin-users", "activity"],
       "scope_routes": ["self", "admin"],

@@ -54,6 +54,10 @@ Application console commands run inside `web`. The control and execution worker 
 | [app:user:delete](app-user-delete.md) | Delete a user account |
 | [app:user:disable](app-user-disable.md) | Disable a user account and end their sessions |
 | [app:user:enable](app-user-enable.md) | Enable a previously disabled user account |
+| [app:user:guest:create](app-user-guest-create.md) | Create a guest account and print its setup link |
+| [app:user:guest:expire](app-user-guest-expire.md) | Disable the guest accounts whose expiry has passed |
+| [app:user:guest:extend](app-user-guest-extend.md) | Give a guest account more time, or remove its expiry |
+| [app:user:guest:link](app-user-guest-link.md) | Issue a new setup link for a guest account, replacing its sign-in |
 | [app:user:list](app-user-list.md) | List users, newest first |
 | [app:user:mark-email-verified](app-user-mark-email-verified.md) | Mark a user's email address verified |
 | [app:user:rename](app-user-rename.md) | Change a user's display name |

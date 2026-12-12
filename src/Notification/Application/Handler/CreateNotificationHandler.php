@@ -102,13 +102,15 @@ final class CreateNotificationHandler
             return;
         }
 
-        if ($user === null || !$user->isEmailVerified()) {
+        // A guest account set up without an address gets its notifications in the app and by push only.
+        $email = $user?->getEmail();
+        if ($user === null || $email === null || !$user->isEmailVerified()) {
             return;
         }
 
         $this->bus->dispatch(new SendEmailCommand(
             userId: $userId,
-            userEmail: $user->getEmail(),
+            userEmail: $email,
             category: $category,
             titleKey: $content['titleKey'],
             titleParameters: $content['parameters']['title'],

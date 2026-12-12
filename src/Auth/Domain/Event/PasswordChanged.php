@@ -14,7 +14,8 @@ final readonly class PasswordChanged extends AbstractDomainEvent
 {
     public function __construct(
         private readonly Uuid $userId,
-        private readonly Email $email,
+        /** Null for a guest account whose address is not verified yet. */
+        private readonly ?Email $email,
         ?DateTimeImmutable $occurredAt = null,
     ) {
         parent::__construct($occurredAt);
@@ -25,7 +26,7 @@ final readonly class PasswordChanged extends AbstractDomainEvent
     {
         return new self(
             Uuid::fromString($payload['user_id']),
-            Email::fromString($payload['email']),
+            $payload['email'] === null ? null : Email::fromString($payload['email']),
             new DateTimeImmutable($payload['occurred_at']),
         );
     }
@@ -35,7 +36,7 @@ final readonly class PasswordChanged extends AbstractDomainEvent
     {
         return [
             'user_id' => $this->userId->toString(),
-            'email' => $this->email->toString(),
+            'email' => $this->email?->toString(),
             'occurred_at' => $this->occurredAt->format(DateTimeImmutable::ATOM),
         ];
     }
@@ -50,7 +51,7 @@ final readonly class PasswordChanged extends AbstractDomainEvent
         return $this->userId;
     }
 
-    public function getEmail(): Email
+    public function getEmail(): ?Email
     {
         return $this->email;
     }

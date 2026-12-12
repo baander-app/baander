@@ -294,6 +294,18 @@ final class UserRepository implements UserRepositoryInterface
         return (int) $epoch;
     }
 
+    public function findExpiredGuestPublicIds(\DateTimeImmutable $at): array
+    {
+        /** @var list<array{publicId: PublicId}> $rows */
+        $rows = $this->entityManager->createQuery(
+            'SELECT u.publicId FROM ' . UserEntity::class . ' u WHERE u.guest = true AND u.disabled = false AND u.guestExpiresAt <= :at ORDER BY u.guestExpiresAt',
+        )
+            ->setParameter('at', $at, 'datetime_immutable')
+            ->getArrayResult();
+
+        return array_column($rows, 'publicId');
+    }
+
     private function syncToEntity(User $user, UserEntity $entity): void
     {
         $entity->setName($user->getName());
@@ -303,6 +315,7 @@ final class UserRepository implements UserRepositoryInterface
         $entity->setTotpSecretCiphertext($user->getTotpSecretCiphertext());
         $entity->setRoles($user->getRoles());
         $entity->setDisabled($user->isDisabled());
+        $entity->setGuest($user->isGuest(), $user->getGuestExpiresAt());
         // The domain clears verification when the address changes, so copy it both ways.
         $entity->setEmailVerifiedAt($user->getEmailVerifiedAt());
         $entity->setTimestamps($user->getCreatedAt(), $user->getUpdatedAt());

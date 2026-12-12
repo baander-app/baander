@@ -30,6 +30,8 @@ final class UserEntityMapping
             disabled: $entity->isDisabled(),
             pendingEmail: $entity->getPendingEmail(),
             credentialEpoch: $entity->getCredentialEpoch(),
+            guest: $entity->isGuest(),
+            guestExpiresAt: $entity->getGuestExpiresAt(),
         ));
     }
 }

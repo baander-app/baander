@@ -263,9 +263,97 @@ export interface AdminResetPasswordRequest {
   password: string;
 }
 
+/**
+ * How long the guest account lasts before it is disabled
+ */
+export type AdminCreateGuestRequestExpiry = typeof AdminCreateGuestRequestExpiry[keyof typeof AdminCreateGuestRequestExpiry];
+
+
+export const AdminCreateGuestRequestExpiry = {
+  day: 'day',
+  week: 'week',
+  month: 'month',
+  never: 'never',
+} as const;
+
+export interface AdminCreateGuestRequest {
+  /**
+     * @minLength 1
+     * @maxLength 255
+     */
+  name: string;
+  /** How long the guest account lasts before it is disabled */
+  expiry: AdminCreateGuestRequestExpiry;
+  /** Public IDs or slugs of the libraries the guest may see */
+  libraries?: string[];
+}
+
+/**
+ * How much longer the guest account lasts, counted from the later of now and its current expiry; `never` removes the expiry
+ */
+export type AdminExtendGuestRequestExpiry = typeof AdminExtendGuestRequestExpiry[keyof typeof AdminExtendGuestRequestExpiry];
+
+
+export const AdminExtendGuestRequestExpiry = {
+  day: 'day',
+  week: 'week',
+  month: 'month',
+  never: 'never',
+} as const;
+
+export interface AdminExtendGuestRequest {
+  /** How much longer the guest account lasts, counted from the later of now and its current expiry; `never` removes the expiry */
+  expiry: AdminExtendGuestRequestExpiry;
+}
+
 export interface SetAdminUserSettingRequest {
   /** New value; validated against the setting definition */
   value: boolean | number | string;
+}
+
+export interface GuestSetupTokenRequest {
+  /**
+     * The token from the setup link's fragment
+     * @maxLength 255
+     */
+  token: string;
+}
+
+/**
+ * WebAuthn attestation from navigator.credentials.create()
+ */
+export type GuestPasskeySetupRequestResponse = { [key: string]: unknown };
+
+export interface GuestPasskeySetupRequest {
+  /**
+     * The token from the setup link's fragment
+     * @maxLength 255
+     */
+  token: string;
+  /** Key returned by /api/auth/guest-setup/passkey/options */
+  challengeKey: string;
+  /** WebAuthn attestation from navigator.credentials.create() */
+  response: GuestPasskeySetupRequestResponse;
+  /**
+     * A name for the passkey
+     * @maxLength 255
+     */
+  name?: string;
+}
+
+export interface GuestPasswordSetupRequest {
+  /**
+     * The token from the setup link's fragment
+     * @maxLength 255
+     */
+  token: string;
+  /** The address the guest signs in with once its verification link is used */
+  email: string;
+  /**
+     * @minLength 8
+     * @maxLength 255
+     */
+  password: string;
 }
 
 export interface CreateClientRequest {
@@ -3370,8 +3458,11 @@ export interface AdminUserResource {
   publicId: string;
   /** Display name */
   name: string;
-  /** Email address */
-  email: string;
+  /**
+     * Email address; null for a guest account set up without one
+     * @nullable
+     */
+  email: string | null;
   /**
      * When the email was verified
      * @nullable
@@ -3381,8 +3472,26 @@ export interface AdminUserResource {
   roles: string[];
   /** Whether the account is disabled */
   disabled: boolean;
+  /** Whether this is a guest account, which a super admin created for a friend */
+  guest: boolean;
+  /**
+     * When the guest account is disabled; null for a member, or a guest account that never expires
+     * @nullable
+     */
+  guestExpiresAt: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+/**
+ * A guest account and the setup link a super admin hands to the friend
+ */
+export interface GuestSetupLinkResource {
+  user: AdminUserResource;
+  /** Opens the setup page, where the friend chooses a passkey or a password; it works once */
+  setupUrl: string;
+  /** When the link stops working, 24 hours after it was issued */
+  setupLinkExpiresAt: string;
 }
 
 export type AdminUserSettingResourceType = typeof AdminUserSettingResourceType[keyof typeof AdminUserSettingResourceType];
@@ -3426,6 +3535,72 @@ export interface AdminUserSettingResource {
   /** The value the setting would have after a reset */
   resetValue: boolean | number | string;
   source: AdminUserSettingResourceSource;
+}
+
+export interface TokenResource {
+  /** OAuth 2.0 access token */
+  accessToken: string;
+  /** Token type, always DPoP: the access token is bound to the client's DPoP key (RFC 9449) */
+  tokenType: string;
+  /** Seconds until token expiry */
+  expiresIn: number;
+  /**
+     * OAuth 2.0 refresh token
+     * @nullable
+     */
+  refreshToken?: string | null;
+}
+
+/**
+ * The full profile of the account; GET /api/auth/me answers a delegated token with a narrower profile
+ */
+export interface UserResource {
+  /**
+     * Public identifier
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  publicId: string;
+  /** Display name */
+  name: string;
+  /**
+     * Email address; null for a guest account set up without one
+     * @nullable
+     */
+  email: string | null;
+  /**
+     * When the email was verified
+     * @nullable
+     */
+  emailVerifiedAt?: string | null;
+  createdAt: string;
+  /** Assigned roles */
+  roles: string[];
+  /** Whether TOTP is on, so a sensitive change needs a code */
+  totpEnabled: boolean;
+  /** Whether this is a guest account, which a super admin created for a friend */
+  guest: boolean;
+  /**
+     * When the guest account is disabled; null for a member, or a guest account that never expires
+     * @nullable
+     */
+  guestExpiresAt: string | null;
+  /**
+     * The address an email change waits to confirm through the link sent to it
+     * @nullable
+     */
+  pendingEmail?: string | null;
+}
+
+/**
+ * OAuth2 error response
+ */
+export interface OAuthError {
+  error: string;
+  error_description: string;
+  /** @nullable */
+  error_uri?: string | null;
 }
 
 export type LiveRecoveryResourceVersion = typeof LiveRecoveryResourceVersion[keyof typeof LiveRecoveryResourceVersion];
@@ -3585,16 +3760,6 @@ export interface PushedAuthorizationRequestResource {
   expires_in: number;
 }
 
-/**
- * OAuth2 error response
- */
-export interface OAuthError {
-  error: string;
-  error_description: string;
-  /** @nullable */
-  error_uri?: string | null;
-}
-
 export type OAuthTokenResourceTokenType = typeof OAuthTokenResourceTokenType[keyof typeof OAuthTokenResourceTokenType];
 
 
@@ -3639,52 +3804,6 @@ export interface PendingDeviceAuthorizationResource {
   scopes: string[];
   /** @nullable */
   expiresAt: string | null;
-}
-
-export interface TokenResource {
-  /** OAuth 2.0 access token */
-  accessToken: string;
-  /** Token type, always DPoP: the access token is bound to the client's DPoP key (RFC 9449) */
-  tokenType: string;
-  /** Seconds until token expiry */
-  expiresIn: number;
-  /**
-     * OAuth 2.0 refresh token
-     * @nullable
-     */
-  refreshToken?: string | null;
-}
-
-/**
- * The full profile of the account; GET /api/auth/me answers a delegated token with a narrower profile
- */
-export interface UserResource {
-  /**
-     * Public identifier
-     * @minLength 21
-     * @maxLength 21
-     * @pattern ^[0-9a-zA-Z_-]{21}$
-     */
-  publicId: string;
-  /** Display name */
-  name: string;
-  /** Email address */
-  email: string;
-  /**
-     * When the email was verified
-     * @nullable
-     */
-  emailVerifiedAt?: string | null;
-  createdAt: string;
-  /** Assigned roles */
-  roles: string[];
-  /** Whether TOTP is on, so a sensitive change needs a code */
-  totpEnabled: boolean;
-  /**
-     * The address an email change waits to confirm through the link sent to it
-     * @nullable
-     */
-  pendingEmail?: string | null;
 }
 
 export interface LoginRequest {
@@ -8057,6 +8176,18 @@ export type PostAdminUsersDisable200 = {
   data?: AdminUserResource;
 };
 
+export type PostAdminUsersCreateGuest201 = {
+  data?: GuestSetupLinkResource;
+};
+
+export type PostAdminUsersSetupLink200 = {
+  data?: GuestSetupLinkResource;
+};
+
+export type PostAdminUsersExtendGuest200 = {
+  data?: AdminUserResource;
+};
+
 export type PostAdminUsersEnable200 = {
   data?: AdminUserResource;
 };
@@ -8071,6 +8202,49 @@ export type PutAdminUserSettingsSet200 = {
 
 export type DeleteAdminUserSettingsReset200 = {
   data?: AdminUserSettingResource;
+};
+
+export type PostAuthGuestSetupInspect200Data = {
+  /** The guest account's display name */
+  name: string;
+  /** When the link stops working */
+  expiresAt: string;
+};
+
+export type PostAuthGuestSetupInspect200 = {
+  data?: PostAuthGuestSetupInspect200Data;
+};
+
+/**
+ * PublicKeyCredentialCreationOptions
+ */
+export type PostAuthGuestSetupPasskeyOptions200DataOptions = { [key: string]: unknown };
+
+export type PostAuthGuestSetupPasskeyOptions200Data = {
+  /** Send it back with the attestation */
+  challengeKey: string;
+  /** PublicKeyCredentialCreationOptions */
+  options: PostAuthGuestSetupPasskeyOptions200DataOptions;
+};
+
+export type PostAuthGuestSetupPasskeyOptions200 = {
+  data?: PostAuthGuestSetupPasskeyOptions200Data;
+};
+
+export type PostAuthGuestSetupPasskey200Data = TokenResource & {
+  user: UserResource;
+};
+
+export type PostAuthGuestSetupPasskey200 = {
+  data?: PostAuthGuestSetupPasskey200Data;
+};
+
+export type PostAuthGuestSetupPassword200Data = TokenResource & {
+  user: UserResource;
+};
+
+export type PostAuthGuestSetupPassword200 = {
+  data?: PostAuthGuestSetupPassword200Data;
 };
 
 export type GetOauthClientsIndex200 = {
@@ -18547,6 +18721,235 @@ export const usePostAdminUsersDisable = <TError = ErrorType<ApiError>,
       return useMutation(getPostAdminUsersDisableMutationOptions(options), queryClient);
     }
 
+export const getPostAdminUsersCreateGuestUrl = () => {
+
+
+
+
+  return `/api/admin/users/guests`
+}
+
+/**
+ * Creates a verified account with ROLE_USER only and no email address or password, grants it the named libraries, and returns its setup link. The friend opens the link to choose a passkey or a password. The account is disabled when its expiry passes.
+ * @summary Create a guest account
+ */
+export const postAdminUsersCreateGuest = async (adminCreateGuestRequest: AdminCreateGuestRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostAdminUsersCreateGuest201> => {
+
+  return customInstance<PostAdminUsersCreateGuest201>(getPostAdminUsersCreateGuestUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(adminCreateGuestRequest)
+  }
+);}
+
+
+
+
+
+export const getPostAdminUsersCreateGuestMutationKey = () => ['postAdminUsersCreateGuest'] as const;
+
+export const getPostAdminUsersCreateGuestMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postAdminUsersCreateGuest>>, TError,PostAdminUsersCreateGuestMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postAdminUsersCreateGuest>>, TError,PostAdminUsersCreateGuestMutationVariables, TContext> => {
+
+const mutationKey = getPostAdminUsersCreateGuestMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postAdminUsersCreateGuest>>, PostAdminUsersCreateGuestMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  postAdminUsersCreateGuest(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostAdminUsersCreateGuestMutationResult = NonNullable<Awaited<ReturnType<typeof postAdminUsersCreateGuest>>>
+    export type PostAdminUsersCreateGuestMutationBody = BodyType<AdminCreateGuestRequest>
+    export type PostAdminUsersCreateGuestMutationError = ErrorType<ApiError | ValidationError>
+    export type PostAdminUsersCreateGuestMutationVariables = {data: BodyType<AdminCreateGuestRequest>}
+
+    /**
+ * Creates a verified account with ROLE_USER only and no email address or password, grants it the named libraries, and returns its setup link. The friend opens the link to choose a passkey or a password. The account is disabled when its expiry passes.
+ * @summary Create a guest account
+ */
+export const usePostAdminUsersCreateGuest = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postAdminUsersCreateGuest>>, TError,PostAdminUsersCreateGuestMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postAdminUsersCreateGuest>>,
+        TError,
+        PostAdminUsersCreateGuestMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostAdminUsersCreateGuestMutationOptions(options), queryClient);
+    }
+
+export const getPostAdminUsersSetupLinkUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/admin/users/${encodeURIComponent(String(publicId))}/setup-link`
+}
+
+/**
+ * The earlier link stops working. The guest's passkeys, password and TOTP are removed and every session of the guest ends, so the friend sets the account up again through the new link.
+ * @summary Issue a new setup link for a guest account
+ */
+export const postAdminUsersSetupLink = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<PostAdminUsersSetupLink200> => {
+
+  return customInstance<PostAdminUsersSetupLink200>(getPostAdminUsersSetupLinkUrl(publicId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getPostAdminUsersSetupLinkMutationKey = () => ['postAdminUsersSetupLink'] as const;
+
+export const getPostAdminUsersSetupLinkMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postAdminUsersSetupLink>>, TError,PostAdminUsersSetupLinkMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postAdminUsersSetupLink>>, TError,PostAdminUsersSetupLinkMutationVariables, TContext> => {
+
+const mutationKey = getPostAdminUsersSetupLinkMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postAdminUsersSetupLink>>, PostAdminUsersSetupLinkMutationVariables> = (props) => {
+          const {publicId} = props ?? {};
+
+          return  postAdminUsersSetupLink(publicId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostAdminUsersSetupLinkMutationResult = NonNullable<Awaited<ReturnType<typeof postAdminUsersSetupLink>>>
+
+    export type PostAdminUsersSetupLinkMutationError = ErrorType<ApiError>
+    export type PostAdminUsersSetupLinkMutationVariables = {publicId: string}
+
+    /**
+ * The earlier link stops working. The guest's passkeys, password and TOTP are removed and every session of the guest ends, so the friend sets the account up again through the new link.
+ * @summary Issue a new setup link for a guest account
+ */
+export const usePostAdminUsersSetupLink = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postAdminUsersSetupLink>>, TError,PostAdminUsersSetupLinkMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postAdminUsersSetupLink>>,
+        TError,
+        PostAdminUsersSetupLinkMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostAdminUsersSetupLinkMutationOptions(options), queryClient);
+    }
+
+export const getPostAdminUsersExtendGuestUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/admin/users/${encodeURIComponent(String(publicId))}/extend`
+}
+
+/**
+ * Counts the new expiry from the later of now and the current one; `never` removes the expiry. A guest account its expiry disabled stays disabled until it is enabled.
+ * @summary Extend a guest account
+ */
+export const postAdminUsersExtendGuest = async (publicId: string,
+    adminExtendGuestRequest: AdminExtendGuestRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostAdminUsersExtendGuest200> => {
+
+  return customInstance<PostAdminUsersExtendGuest200>(getPostAdminUsersExtendGuestUrl(publicId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(adminExtendGuestRequest)
+  }
+);}
+
+
+
+
+
+export const getPostAdminUsersExtendGuestMutationKey = () => ['postAdminUsersExtendGuest'] as const;
+
+export const getPostAdminUsersExtendGuestMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postAdminUsersExtendGuest>>, TError,PostAdminUsersExtendGuestMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postAdminUsersExtendGuest>>, TError,PostAdminUsersExtendGuestMutationVariables, TContext> => {
+
+const mutationKey = getPostAdminUsersExtendGuestMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postAdminUsersExtendGuest>>, PostAdminUsersExtendGuestMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  postAdminUsersExtendGuest(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostAdminUsersExtendGuestMutationResult = NonNullable<Awaited<ReturnType<typeof postAdminUsersExtendGuest>>>
+    export type PostAdminUsersExtendGuestMutationBody = BodyType<AdminExtendGuestRequest>
+    export type PostAdminUsersExtendGuestMutationError = ErrorType<ApiError | ValidationError>
+    export type PostAdminUsersExtendGuestMutationVariables = {publicId: string;data: BodyType<AdminExtendGuestRequest>}
+
+    /**
+ * Counts the new expiry from the later of now and the current one; `never` removes the expiry. A guest account its expiry disabled stays disabled until it is enabled.
+ * @summary Extend a guest account
+ */
+export const usePostAdminUsersExtendGuest = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postAdminUsersExtendGuest>>, TError,PostAdminUsersExtendGuestMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postAdminUsersExtendGuest>>,
+        TError,
+        PostAdminUsersExtendGuestMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostAdminUsersExtendGuestMutationOptions(options), queryClient);
+    }
+
 export const getPostAdminUsersEnableUrl = (publicId: string,) => {
 
 
@@ -18888,6 +19291,310 @@ export const useDeleteAdminUserSettingsReset = <TError = ErrorType<ApiError>,
         TContext
       > => {
       return useMutation(getDeleteAdminUserSettingsResetMutationOptions(options), queryClient);
+    }
+
+export const getPostAuthGuestSetupInspectUrl = () => {
+
+
+
+
+  return `/api/auth/guest-setup/inspect`
+}
+
+/**
+ * Spends nothing.
+ * @summary Show what a guest setup link sets up
+ */
+export const postAuthGuestSetupInspect = async (guestSetupTokenRequest: GuestSetupTokenRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostAuthGuestSetupInspect200> => {
+
+  return customInstance<PostAuthGuestSetupInspect200>(getPostAuthGuestSetupInspectUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(guestSetupTokenRequest)
+  }
+);}
+
+
+
+
+
+export const getPostAuthGuestSetupInspectMutationKey = () => ['postAuthGuestSetupInspect'] as const;
+
+export const getPostAuthGuestSetupInspectMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postAuthGuestSetupInspect>>, TError,PostAuthGuestSetupInspectMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postAuthGuestSetupInspect>>, TError,PostAuthGuestSetupInspectMutationVariables, TContext> => {
+
+const mutationKey = getPostAuthGuestSetupInspectMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postAuthGuestSetupInspect>>, PostAuthGuestSetupInspectMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  postAuthGuestSetupInspect(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostAuthGuestSetupInspectMutationResult = NonNullable<Awaited<ReturnType<typeof postAuthGuestSetupInspect>>>
+    export type PostAuthGuestSetupInspectMutationBody = BodyType<GuestSetupTokenRequest>
+    export type PostAuthGuestSetupInspectMutationError = ErrorType<ApiError | ValidationError>
+    export type PostAuthGuestSetupInspectMutationVariables = {data: BodyType<GuestSetupTokenRequest>}
+
+    /**
+ * Spends nothing.
+ * @summary Show what a guest setup link sets up
+ */
+export const usePostAuthGuestSetupInspect = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postAuthGuestSetupInspect>>, TError,PostAuthGuestSetupInspectMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postAuthGuestSetupInspect>>,
+        TError,
+        PostAuthGuestSetupInspectMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostAuthGuestSetupInspectMutationOptions(options), queryClient);
+    }
+
+export const getPostAuthGuestSetupPasskeyOptionsUrl = () => {
+
+
+
+
+  return `/api/auth/guest-setup/passkey/options`
+}
+
+/**
+ * Returns the options for navigator.credentials.create(); spends nothing.
+ * @summary Start a guest's passkey setup
+ */
+export const postAuthGuestSetupPasskeyOptions = async (guestSetupTokenRequest: GuestSetupTokenRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostAuthGuestSetupPasskeyOptions200> => {
+
+  return customInstance<PostAuthGuestSetupPasskeyOptions200>(getPostAuthGuestSetupPasskeyOptionsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(guestSetupTokenRequest)
+  }
+);}
+
+
+
+
+
+export const getPostAuthGuestSetupPasskeyOptionsMutationKey = () => ['postAuthGuestSetupPasskeyOptions'] as const;
+
+export const getPostAuthGuestSetupPasskeyOptionsMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postAuthGuestSetupPasskeyOptions>>, TError,PostAuthGuestSetupPasskeyOptionsMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postAuthGuestSetupPasskeyOptions>>, TError,PostAuthGuestSetupPasskeyOptionsMutationVariables, TContext> => {
+
+const mutationKey = getPostAuthGuestSetupPasskeyOptionsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postAuthGuestSetupPasskeyOptions>>, PostAuthGuestSetupPasskeyOptionsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  postAuthGuestSetupPasskeyOptions(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostAuthGuestSetupPasskeyOptionsMutationResult = NonNullable<Awaited<ReturnType<typeof postAuthGuestSetupPasskeyOptions>>>
+    export type PostAuthGuestSetupPasskeyOptionsMutationBody = BodyType<GuestSetupTokenRequest>
+    export type PostAuthGuestSetupPasskeyOptionsMutationError = ErrorType<ApiError | ValidationError>
+    export type PostAuthGuestSetupPasskeyOptionsMutationVariables = {data: BodyType<GuestSetupTokenRequest>}
+
+    /**
+ * Returns the options for navigator.credentials.create(); spends nothing.
+ * @summary Start a guest's passkey setup
+ */
+export const usePostAuthGuestSetupPasskeyOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postAuthGuestSetupPasskeyOptions>>, TError,PostAuthGuestSetupPasskeyOptionsMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postAuthGuestSetupPasskeyOptions>>,
+        TError,
+        PostAuthGuestSetupPasskeyOptionsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostAuthGuestSetupPasskeyOptionsMutationOptions(options), queryClient);
+    }
+
+export const getPostAuthGuestSetupPasskeyUrl = () => {
+
+
+
+
+  return `/api/auth/guest-setup/passkey`
+}
+
+/**
+ * Requires a DPoP proof carrying a server-issued nonce, as password login does; a nonce challenge leaves the link unspent for the retry. Spends the link, stores the credential and starts the first session in one transaction, so of two concurrent uses one signs in and the other is refused with `used`. The tokens are bound to the proof key, and the answer carries the next nonce in the DPoP-Nonce header.
+ * @summary Set up a guest account with a passkey
+ */
+export const postAuthGuestSetupPasskey = async (guestPasskeySetupRequest: GuestPasskeySetupRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostAuthGuestSetupPasskey200> => {
+
+  return customInstance<PostAuthGuestSetupPasskey200>(getPostAuthGuestSetupPasskeyUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(guestPasskeySetupRequest)
+  }
+);}
+
+
+
+
+
+export const getPostAuthGuestSetupPasskeyMutationKey = () => ['postAuthGuestSetupPasskey'] as const;
+
+export const getPostAuthGuestSetupPasskeyMutationOptions = <TError = ErrorType<OAuthError | ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postAuthGuestSetupPasskey>>, TError,PostAuthGuestSetupPasskeyMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postAuthGuestSetupPasskey>>, TError,PostAuthGuestSetupPasskeyMutationVariables, TContext> => {
+
+const mutationKey = getPostAuthGuestSetupPasskeyMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postAuthGuestSetupPasskey>>, PostAuthGuestSetupPasskeyMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  postAuthGuestSetupPasskey(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostAuthGuestSetupPasskeyMutationResult = NonNullable<Awaited<ReturnType<typeof postAuthGuestSetupPasskey>>>
+    export type PostAuthGuestSetupPasskeyMutationBody = BodyType<GuestPasskeySetupRequest>
+    export type PostAuthGuestSetupPasskeyMutationError = ErrorType<OAuthError | ApiError | ValidationError>
+    export type PostAuthGuestSetupPasskeyMutationVariables = {data: BodyType<GuestPasskeySetupRequest>}
+
+    /**
+ * Requires a DPoP proof carrying a server-issued nonce, as password login does; a nonce challenge leaves the link unspent for the retry. Spends the link, stores the credential and starts the first session in one transaction, so of two concurrent uses one signs in and the other is refused with `used`. The tokens are bound to the proof key, and the answer carries the next nonce in the DPoP-Nonce header.
+ * @summary Set up a guest account with a passkey
+ */
+export const usePostAuthGuestSetupPasskey = <TError = ErrorType<OAuthError | ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postAuthGuestSetupPasskey>>, TError,PostAuthGuestSetupPasskeyMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postAuthGuestSetupPasskey>>,
+        TError,
+        PostAuthGuestSetupPasskeyMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostAuthGuestSetupPasskeyMutationOptions(options), queryClient);
+    }
+
+export const getPostAuthGuestSetupPasswordUrl = () => {
+
+
+
+
+  return `/api/auth/guest-setup/password`
+}
+
+/**
+ * Requires a DPoP proof carrying a server-issued nonce, as password login does; a nonce challenge leaves the link unspent for the retry. Spends the link, stores the credential and starts the first session in one transaction, so of two concurrent uses one signs in and the other is refused with `used`. The tokens are bound to the proof key, and the answer carries the next nonce in the DPoP-Nonce header. The address is held as pending and sent a verification link; the guest signs in with it once the link is used. The answer is the same whether or not another account uses the address.
+ * @summary Set up a guest account with a password
+ */
+export const postAuthGuestSetupPassword = async (guestPasswordSetupRequest: GuestPasswordSetupRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostAuthGuestSetupPassword200> => {
+
+  return customInstance<PostAuthGuestSetupPassword200>(getPostAuthGuestSetupPasswordUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(guestPasswordSetupRequest)
+  }
+);}
+
+
+
+
+
+export const getPostAuthGuestSetupPasswordMutationKey = () => ['postAuthGuestSetupPassword'] as const;
+
+export const getPostAuthGuestSetupPasswordMutationOptions = <TError = ErrorType<OAuthError | ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postAuthGuestSetupPassword>>, TError,PostAuthGuestSetupPasswordMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postAuthGuestSetupPassword>>, TError,PostAuthGuestSetupPasswordMutationVariables, TContext> => {
+
+const mutationKey = getPostAuthGuestSetupPasswordMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postAuthGuestSetupPassword>>, PostAuthGuestSetupPasswordMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  postAuthGuestSetupPassword(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostAuthGuestSetupPasswordMutationResult = NonNullable<Awaited<ReturnType<typeof postAuthGuestSetupPassword>>>
+    export type PostAuthGuestSetupPasswordMutationBody = BodyType<GuestPasswordSetupRequest>
+    export type PostAuthGuestSetupPasswordMutationError = ErrorType<OAuthError | ApiError | ValidationError>
+    export type PostAuthGuestSetupPasswordMutationVariables = {data: BodyType<GuestPasswordSetupRequest>}
+
+    /**
+ * Requires a DPoP proof carrying a server-issued nonce, as password login does; a nonce challenge leaves the link unspent for the retry. Spends the link, stores the credential and starts the first session in one transaction, so of two concurrent uses one signs in and the other is refused with `used`. The tokens are bound to the proof key, and the answer carries the next nonce in the DPoP-Nonce header. The address is held as pending and sent a verification link; the guest signs in with it once the link is used. The answer is the same whether or not another account uses the address.
+ * @summary Set up a guest account with a password
+ */
+export const usePostAuthGuestSetupPassword = <TError = ErrorType<OAuthError | ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postAuthGuestSetupPassword>>, TError,PostAuthGuestSetupPasswordMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postAuthGuestSetupPassword>>,
+        TError,
+        PostAuthGuestSetupPasswordMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostAuthGuestSetupPasswordMutationOptions(options), queryClient);
     }
 
 export const getGetLiveRecoveryUrl = () => {

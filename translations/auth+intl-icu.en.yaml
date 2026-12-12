@@ -29,6 +29,9 @@ errors:
   totp_code_invalid: "That code was not accepted. Wait for the next code and try again."
   totp_not_enabled: "Two-factor authentication is not on for this account."
   invalid_token: "Invalid or expired token."
+  guest_setup_used: "This setup link has already been used."
+  guest_setup_expired: "This setup link has expired. Ask for a new one."
+  guest_setup_invalid: "This setup link is not valid. Ask for a new one."
 
 success:
   token_revoked: "Token revoked successfully."

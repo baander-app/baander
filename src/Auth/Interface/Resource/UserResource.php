@@ -22,9 +22,10 @@ use OpenApi\Spec as OA;
         ),
         'name' => new OA\Schema(description: 'Display name', type: 'string'),
         'email' => new OA\Schema(
-            description: 'Email address',
+            description: 'Email address; null for a guest account set up without one',
             type: 'string',
             format: 'email',
+            nullable: true,
         ),
         'emailVerifiedAt' => new OA\Schema(
             description: 'When the email was verified',
@@ -42,6 +43,13 @@ use OpenApi\Spec as OA;
             description: 'Whether TOTP is on, so a sensitive change needs a code',
             type: 'boolean',
         ),
+        'guest' => new OA\Schema(description: 'Whether this is a guest account, which a super admin created for a friend', type: 'boolean'),
+        'guestExpiresAt' => new OA\Schema(
+            description: 'When the guest account is disabled; null for a member, or a guest account that never expires',
+            type: 'string',
+            format: 'date-time',
+            nullable: true,
+        ),
         'pendingEmail' => new OA\Schema(
             description: 'The address an email change waits to confirm through the link sent to it',
             type: 'string',
@@ -49,7 +57,7 @@ use OpenApi\Spec as OA;
             nullable: true,
         ),
     ],
-    required: ['publicId', 'name', 'email', 'createdAt', 'roles', 'totpEnabled'],
+    required: ['publicId', 'name', 'email', 'createdAt', 'roles', 'totpEnabled', 'guest', 'guestExpiresAt'],
     component: 'UserResource',
 )]
 final class UserResource extends AbstractResource
@@ -66,14 +74,16 @@ final class UserResource extends AbstractResource
             'createdAt' => $source->getCreatedAt()->format(\DateTimeInterface::ATOM),
             'roles' => $source->getRoles(),
             'totpEnabled' => $source->hasTotp(),
+            'guest' => $source->isGuest(),
+            'guestExpiresAt' => $source->getGuestExpiresAt()?->format(\DateTimeInterface::ATOM),
             'pendingEmail' => $source->getPendingEmail(),
         ];
     }
 
     /**
      * The profile a delegated token reads: the email fields only with the email scope, and
-     * never the roles, which a delegated token does not carry, the account's TOTP state or an
-     * unconfirmed email change.
+     * never the roles, which a delegated token does not carry, the account's TOTP state, an
+     * unconfirmed email change or whether it is a guest account.
      *
      * @param list<string> $scopes
      *
@@ -82,7 +92,7 @@ final class UserResource extends AbstractResource
     public static function forDelegatedToken(User $user, array $scopes): array
     {
         $profile = self::from($user);
-        unset($profile['roles'], $profile['totpEnabled'], $profile['pendingEmail']);
+        unset($profile['roles'], $profile['totpEnabled'], $profile['pendingEmail'], $profile['guest'], $profile['guestExpiresAt']);
         if (!in_array('email', $scopes, true)) {
             unset($profile['email'], $profile['emailVerifiedAt']);
         }
@@ -93,7 +103,7 @@ final class UserResource extends AbstractResource
     /**
      * @deprecated Use from() instead. Kept for backward compatibility during migration.
      */
-    /** @return array{publicId: string, name: string, email: string, emailVerifiedAt: string|null, createdAt: string, roles: array<array-key, string>, totpEnabled: bool, pendingEmail: string|null} */
+    /** @return array{publicId: string, name: string, email: string|null, emailVerifiedAt: string|null, createdAt: string, roles: array<array-key, string>, totpEnabled: bool, guest: bool, guestExpiresAt: string|null, pendingEmail: string|null} */
     public static function fromDomain(User $user): array
     {
         return self::from($user);

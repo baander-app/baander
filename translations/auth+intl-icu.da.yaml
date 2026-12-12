@@ -29,6 +29,9 @@ errors:
   totp_code_invalid: "Koden blev ikke godkendt. Vent på den næste kode, og prøv igen."
   totp_not_enabled: "Totrinsgodkendelse er ikke slået til for denne konto."
   invalid_token: "Ugyldigt eller udløbet token."
+  guest_setup_used: "Dette opsætningslink er allerede brugt."
+  guest_setup_expired: "Dette opsætningslink er udløbet. Bed om et nyt."
+  guest_setup_invalid: "Dette opsætningslink er ikke gyldigt. Bed om et nyt."
 
 success:
   token_revoked: "Token tilbagekaldt."

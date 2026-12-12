@@ -42,7 +42,7 @@ The roles replace the user's current ones; any role not named is removed. A role
 
 The command acts with full authority and can change any user's roles, a super admin's included, except that it does not demote the only enabled super admin: a set of roles without `ROLE_SUPER_ADMIN` for that user is refused, and their roles stay as they were. The admin API refuses it the same way, with `409` and `details.reason` `last_super_admin`. Make another user a super admin first. A disabled super admin does not count, and an install with no enabled super admin refuses nothing. Demotions, deletions and disables take turns, so two super admins who demote each other at the same moment leave one of them a super admin.
 
-With `--json` the command prints only the user as the API's `data` object, the same user resource `POST /api/admin/users/{publicId}/roles` returns: `publicId`, `name`, `email`, `emailVerifiedAt`, `roles`, `disabled`, `createdAt` and `updatedAt`.
+With `--json` the command prints only the user as the API's `data` object, the same user resource `POST /api/admin/users/{publicId}/roles` returns: `publicId`, `name`, `email`, `emailVerifiedAt`, `roles`, `disabled`, `guest`, `guestExpiresAt`, `createdAt` and `updatedAt`.
 
 ## Exit codes
 

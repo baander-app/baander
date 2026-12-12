@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Party\Application\Service;
 
+use App\Auth\Application\Port\GuestAccountsInterface;
 use App\Party\Application\Settings\PartySettingDefinitions;
 use App\Shared\Domain\Model\Uuid;
 use App\UserPreference\Application\Port\UserSettingsContractInterface;
@@ -17,21 +18,16 @@ final readonly class HostingEligibility
 {
     public function __construct(
         private UserSettingsContractInterface $settings,
+        private GuestAccountsInterface $guests,
     ) {
     }
 
     public function mayHost(Uuid $userId): bool
     {
-        if ($this->isGuest($userId)) {
+        if ($this->guests->isGuest($userId)) {
             return false;
         }
 
         return $this->settings->setting($userId->toString(), PartySettingDefinitions::MAY_HOST)->value === true;
-    }
-
-    /** Auth marks no account as a guest account yet, so no user is one. */
-    private function isGuest(Uuid $userId): bool
-    {
-        return false;
     }
 }

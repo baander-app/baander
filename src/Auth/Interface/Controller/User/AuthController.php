@@ -730,7 +730,7 @@ final class AuthController
         try {
             $signal = $this->passkeyService->createCurrentUserDetailsSignal(
                 $user->getPublicId()->toString(),
-                $user->getEmail(),
+                $user->getEmail() ?? $user->getName(),
                 $user->getName(),
             );
             $signalData = $this->jsonEncoder->decode($signal, 'json');

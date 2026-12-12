@@ -75,7 +75,7 @@ final readonly class VerifyEmailHandler
         $userId = Uuid::fromString($command->userId);
         // An unusable token is still deleted: the transaction commits and the caller is told
         // only that the token is invalid.
-        /** @var array{User, Email, RevokedSessions}|null $changed the user whose pending address took effect, their previous address and the sessions the change ended */
+        /** @var array{User, Email|null, RevokedSessions}|null $changed the user whose pending address took effect, their previous address (none for a guest account set up without one) and the sessions the change ended */
         $changed = null;
         $verified = $this->transaction->run(function () use ($token, $userId, $command, &$changed): bool {
             $now = new \DateTimeImmutable();
@@ -89,7 +89,8 @@ final readonly class VerifyEmailHandler
                 return false;
             }
 
-            if (Email::fromString($user->getEmail())->equals($address)) {
+            $current = $user->getEmail();
+            if ($current !== null && Email::fromString($current)->equals($address)) {
                 $this->verifyCurrentAddress($user, $address);
 
                 return true;
@@ -106,7 +107,7 @@ final readonly class VerifyEmailHandler
                 return false;
             }
 
-            $previousAddress = Email::fromString($user->getEmail());
+            $previousAddress = $current === null ? null : Email::fromString($current);
             $sessions = $this->credentialChangeRevoker->revokeSessions(
                 $user,
                 $command->currentAccessTokenId,
@@ -127,7 +128,9 @@ final readonly class VerifyEmailHandler
 
         [$user, $previousAddress, $sessions] = $changed;
         $this->credentialChangeRevoker->closeConnections($sessions);
-        $this->emailChangeNotice->deliver($user, $previousAddress);
+        if ($previousAddress !== null) {
+            $this->emailChangeNotice->deliver($user, $previousAddress);
+        }
 
         return true;
     }

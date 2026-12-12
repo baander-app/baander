@@ -16,7 +16,6 @@ use App\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Notification\Application\DTO\SeedDefaultPreferencesCommand;
 use App\Shared\Application\Port\SleeperInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
-use App\Shared\Domain\Model\Email;
 use App\UserPreference\Application\Port\UserSettingsContractInterface;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -99,7 +98,7 @@ final class RegisterUserHandler
             $this->eventDispatcher->dispatch(new UserRegistered(
                 userId: $user->getId(),
                 publicId: $user->getPublicId(),
-                email: Email::fromString($user->getEmail()),
+                email: $command->getEmail(),
                 name: $user->getName(),
             ));
 

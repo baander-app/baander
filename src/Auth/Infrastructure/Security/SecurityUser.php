@@ -15,8 +15,10 @@ final class SecurityUser implements UserInterface, PasswordAuthenticatedUserInte
      */
     public function __construct(
         private readonly string $id,
-        private readonly string $email,
-        private readonly string $password,
+        /** Null for a guest account set up without an address. */
+        private readonly ?string $email,
+        /** Null for an account that signs in with passkeys only. */
+        private readonly ?string $password,
         private array $roles = ['ROLE_USER'],
     ) {
     }
@@ -26,12 +28,12 @@ final class SecurityUser implements UserInterface, PasswordAuthenticatedUserInte
         return $this->id;
     }
 
-    public function getEmail(): string
+    public function getEmail(): ?string
     {
         return $this->email;
     }
 
-    public function getPassword(): string
+    public function getPassword(): ?string
     {
         return $this->password;
     }
@@ -46,8 +48,9 @@ final class SecurityUser implements UserInterface, PasswordAuthenticatedUserInte
         // No sensitive data to clear beyond the password hash itself.
     }
 
+    /** The email address, or the user's UUID for an account without one. */
     public function getUserIdentifier(): string
     {
-        return $this->email;
+        return $this->email ?? $this->id;
     }
 }
