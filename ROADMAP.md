@@ -4606,8 +4606,8 @@ Integration also settled three behaviours the plan does not state:
 - During a skip or start wait, the disc menu and pop-up menu read the wait's target
   as the position.
 
-Open: Skip Intro begins no wait at input, because its target is unknown until the
-server answers. An episode the player advances to on its own shows black, because
+Open at that checkpoint: Skip Intro began no wait at input (resolved in `7f1c97c02`,
+below). An episode the player advances to on its own shows black, because
 the successor answer carries no still. Series extras have no backdrop to show. The
 host's `node_modules` needs a `yarn install` to match `yarn.lock`.
 
@@ -4642,3 +4642,113 @@ daemon ID). The owner chose to repoint only the gateway record; its previous
 contents are kept as `state.json.bak-20261211-rancher-path` beside it. Open: the
 persistent instance's record still names the removed CLI, so its lifecycle commands
 may refuse until that record is repointed too.
+
+### Code review and browser checks (2026-12-11 and 2026-12-12)
+
+`ce-code-review` ran over the work's 70 files against base `7a0ae1bd7`, with seven
+reviewers and one validator, and returned "Not ready". Three commits applied its
+findings:
+
+- `a863782ba`: the subtitle exception names its preparation stage, so the busy-answer
+  listener no longer writes `preparing_subtitles` by hand. PHPStan on both files was
+  clean, the listener's unit tests passed (OK, 11 tests, 51 assertions),
+  `composer check:imports` found 0 of 5,801 files to fix, and Deptrac reported 0
+  violations.
+- `7f1c97c02`: Skip Intro begins its skip wait at the click. A seek-intro intent that
+  the session refuses before sending it (`PlaybackIntentRefused`) ends that wait
+  without an error.
+- `bade66c42`: a skip whose transcode session expires before it accepts the seek
+  ends its wait once the replacement session plays. Against the previous hook, the
+  new test's skip to 0 failed with the wait still shown and its skip to 150 passed;
+  with the change both pass.
+
+On that tree, `vitest run` over `src/features/catalog`, `session`, `player`,
+`movies`, `tv` and `tests/features/catalog` passed 1,876 tests and failed 1, the
+host-only `MoviePlayerOverlay` volume test named above. Typecheck exited 0 and ESLint
+reported 0 errors.
+
+On 2026-12-12 the owner settled two points the checks raised. The waiting screen also
+covers an audio track or offset change, which rebuilds the stream as a quality
+change does. The spinner keeps its 0.5 s threshold, although copy skips on the
+preview show it; the plan's R1, R5, AE1 and KTD8 now say so.
+
+A worker agent wrote `ui/web/tests/e2e/playback-destinations/playback-waiting.spec.ts`
+(`cea2449e2`) and ran it against `bade66c42` with `--retries=0`. Its results, not
+rerun here except where stated:
+
+| Scenario | Chromium | Firefox |
+|---|---|---|
+| Copy skip: time and placeholder move within 100 ms | 19–31 ms | 23–25 ms |
+| Copy skip shows no spinner | fails: spinner in 6 of 6 skips | fails: 4 of 4 |
+| Long skip: the line matches the signing answer's stage | 0 mismatches in 8 and 8 checks | 0 in 10 |
+| Three right-arrow presses during a wait | no frame from an earlier target | same |
+| Busy start: starting line, then the slot line | lines correct; Play to screen 214 ms | lines correct; 297 ms |
+| Pause during a wait | fails: the pause is lost | fails |
+| Quality change keeps the captured frame | frame correct; screen after 197–309 ms | frame correct; 368 ms |
+| Skip Intro: time and placeholder move within 100 ms | 24 ms | 30 ms |
+
+The ten copy skips waited 1.3 to 2.8 s, and the spinner appeared in each at 502 to
+539 ms. The busy start ran while four other members' 4K encodes held every slot; the
+worker measured 67 ms from Play to the screen without that load. It also found that
+a quality change's time readout fell back to the old source's start in Chromium
+while the element was emptied.
+
+`1548acaaf` fixes the pause, the readout and the change's start point. While a wait
+shows, the play/pause control reads the session's desired state, because the waiting
+player reports itself paused. A change begins its wait at the input, with the cursor
+as the wait's target. On that tree the same `vitest run` passed 1,879 tests and
+failed 1 (the volume test); typecheck exited 0 and ESLint reported 0 errors. Against
+that source on the worktree preview, the encoded scenario ran twice in Chromium and
+once in Firefox. The pause during a wait held in all three runs: the picture arrived
+paused at the target and the session held `paused`. The quality change showed the
+captured frame and ended at the new picture in Firefox and in the second Chromium
+run. In the first Chromium run the change failed 1.75 s after the input with "The
+play() request was interrupted by a call to pause()".
+
+The worker reran the timing spec at `bade66c42` (`--repeat-each=3 --retries=0`, six
+tests passed in each browser) while the host's load average was between 19 and 45:
+
+| Browser | Delivery and fixture | Play to picture (ms) | Skip to picture (ms) |
+|---|---|---|---|
+| Chromium | copy, 180 s H.264 | 4425, 4402, 4651 | 1196, 1160, 1504 |
+| Chromium | encoded, 960 s 4K HEVC, 360p | 8237, 8200, 8714 | 8274, 7631, 7572 |
+| Firefox | copy, 180 s H.264 | 4531, 5166, 5338 | 1407, 2206, 2128 |
+| Firefox | encoded, 960 s 4K HEVC, 360p | 8366, 8263, 8105 | 8479, 7196, 7264 |
+
+The plan changes what the viewer sees during a wait, not its length, and these runs
+were not made under the baseline's load, so the two tables are not a speed
+comparison.
+
+`make ci` with image `baander-ci-waiting:local`, on this work's tree before its
+rebase onto `5cb21bb1b`, passed `composer validate`, PHPStan, Deptrac and
+`composer check:imports` (0 of 5,801 files to fix), then stopped at `composer check:tooling-architecture`. That step's Deptrac
+configuration reports 6 violations in `packages/baander-dev-qualification`: the
+qualification fixtures' `Application` and `Qualification` classes depend on
+`Acceptance\MediaClient`. The violations come from the qualification commits
+`b06d7de2f` and `bb3865d4e`, and this work touches none of that package. The three
+steps after it, run separately on the same tree, passed:
+`composer check:tooling-format` (0 of 589 files to fix), the tooling PHPStan (no
+errors) and `make phpunit` (17,845 tests selected in 1,596 files; all four lanes
+exited 0, in 3,990.5 s).
+
+Open:
+
+- `make ci` fails at `composer check:tooling-architecture` on the qualification
+  package's 6 violations named above.
+- A quality, subtitle or audio change misses R1's 100 ms: 124.5 and 100.9 ms in
+  Chromium and 360 ms in Firefox after `1548acaaf`. Beginning the wait at the input
+  did not close the gap. The time between the option's release and the render that
+  mounts the screen has not been profiled.
+- The play/pause failure of the first Chromium run, seen once in two runs of a
+  quality change after a paused wait was resumed.
+- The busy start's acknowledgement under load (214 and 297 ms).
+- Not covered by a browser check: a skip that waits past 20 s and ends at its target,
+  a wait past 30 s that shows the longer line and then the error with Retry (AE8), a
+  disc title without a preview (AE5), artwork and still at a start (AE6), and a
+  superseded skip whose stage must not show for the newer target (AE4).
+- The manual skip check on a 4K HEVC title from the media library was not done; the
+  browser runs used the 960 s 4K HEVC fixture.
+- Remove the inert subtitle readiness gate in
+  `src/Transcode/Infrastructure/Swoole/TranscodeSessionSubscriber.php`:
+  `$subtitleQueue` is never filled, so the gate always passes (the plan's deferred
+  item).
