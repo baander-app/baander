@@ -240,6 +240,42 @@ A session in which signed-in users watch one video together. One member is the h
 
 The host's permission for one user, named by public ID, to join a watch party. A user joins only with an invitation or as an existing member; the party's public ID alone admits no one. An invitation lasts until the host revokes it or until its party or its user is deleted, and joining and leaving do not use it up. Revoking it also removes the user from the party when they had joined. The party's creator holds one from the party's creation, and invitations follow the party's current host, not the host who issued them.
 
+### Jam
+
+A party in which members listen to songs together, each on their own device. It follows the rules of a **Watch party**, with a host and **Party invitations**, but plays songs from its **Party queue** instead of video. A party is a jam or a watch party from its start and never changes kind.
+
+### Party queue
+
+The up-next list of a **Watch party** or **Jam**. Any member adds items they can see in their own libraries, each item names who added it, and the host reorders, removes and skips items. When an item ends, the next one starts for every member after a countdown the host can cancel.
+
+### Join request
+
+A signed-in user's request to join a party whose link they opened without a **Party invitation**. The link shows them only the host's name and the party kind. The host admits or declines the request; admitting issues the invitation, and a declined user cannot ask again in that party.
+
+### Party playback grant
+
+The access a party gives its members to its current and queued items: they can play them and see their titles and artwork even when the items sit in a library they cannot otherwise see. It covers nothing else in that library and ends when the member leaves or the party ends.
+
+### Stepped out
+
+The state of a party member who paused, sought or rewound for themselves alone. Their playback no longer follows the party, the host's "Wait for everyone" does not hold playback for them, and returning to the party takes them to its live position.
+
+### Hosting permission
+
+A user's permission to start parties, shown as "May host parties". It is on by default for ordinary accounts and never on for a **Guest account**, and a super admin changes it per user. When the host leaves, the host role passes only to a member who holds it.
+
+### Guest account
+
+A limited account that a super admin creates for someone who joins parties, such as a member's friend. It has a display name and an expiry, sees only the libraries it was granted, and never holds the **Hosting permission**. Its holder sets it up through a one-time link that stops working once used or after 24 hours.
+
+### Party recap
+
+What a party played and who added each item. Every member sees it when the party ends, and it stays available for 30 days, or for as long as its **Party room** exists. A jam's recap can be saved as a playlist that holds the songs the saver can see on their own.
+
+### Party room
+
+A named room that a host owns, with a permanent link, in which parties take place one after another. Anyone who held an invitation to an earlier party in the room joins later ones straight from the link; anyone else sends a **Join request**.
+
 ## Rate limiting
 
 ### Declared front proxy
