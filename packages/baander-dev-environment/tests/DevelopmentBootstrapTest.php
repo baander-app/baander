@@ -404,7 +404,7 @@ final class DevelopmentBootstrapTest extends DevDataTestCase
     {
         $runner = $this->inventoryRunner();
         $docker = new Client($runner, Target::fromArray($this->instance['docker']), []);
-        mkdir($this->root . '/checkpoint');
+        mkdir($this->root . '/checkpoint', 0700);
         $receipt = $this->root . '/checkpoint/restore-' . hash('xxh128', 'fixture-project-adopted-var') . '-resources.json';
         AtomicFile::write($receipt, 'retained unresolved receipt');
         $this->expectExceptionMessage('Recover the unresolved adoption helper before retrying: ' . $receipt);
