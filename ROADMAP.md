@@ -2167,6 +2167,9 @@ Open:
   `2ea76dc13` (2026-12-05) the Dockerfile has two, in `builder-libbluray` and
   `base`, both on the same pinned image. Whether identical repeated declarations
   should pass is a decision for the dependency tooling.
+  Resolved by `210086be7` (2026-12-12): a `php-base` stage holds the one `FROM php:`
+  line, and `check:php-dependencies:local` now records "Dockerfile runtime-php" as
+  evidence, with no gap.
 
 ## Watch parties and jams, 2026-12-12
 
@@ -2455,9 +2458,9 @@ Open:
 
 On GitHub the `quality-gate` job of `ci.yaml` takes about four hours (runs
 48905100046 and 48953720595), because its checks run one after another in one job.
-The other jobs of the workflow finish within 30 minutes. A plan to shorten the whole
-test suite without losing coverage is in preparation; this section records what has
-landed.
+The other jobs of the workflow finish within 30 minutes. The
+[plan](docs/plans/2026-12-12-1939-perf-test-suite-running-time-plan.md) shortens the
+whole test suite without losing coverage; this section records what has landed.
 
 ### BuildKit cache saved after the image build (`5473df2f5`)
 
@@ -2483,6 +2486,71 @@ verified the effect yet: the first `master` run after the push saves a fresh cac
 and the build time of the run after it shows whether the layers are reused. A failed
 cache upload on Forgejo now fails before the checks, so that run skips the steps
 that need every earlier step to pass.
+
+### Phase A: checks that never reached their suites (`522262b7d`..`abe861859`)
+
+Three checks in `quality-gate` failed on `master` for reasons outside what they test,
+so their own suites never ran:
+
+- **Backend coverage budget** (`522262b7d`). In run 48953720595 the "PHPUnit with
+  coverage" step ended with "Backend exit 124; elapsed 3656.2s": with coverage the
+  two database lanes need longer than the default hour. CI now sets
+  `BAANDER_TEST_TIMEOUT=5400`, the value `make phpunit` already uses, and
+  `PublicationWorkflowTest` requires at least 5,400 s on every backend coverage step.
+- **PHP tooling regressions.** In run 48953720595 the step ended 13 s after it
+  started, when `check:php-dependencies:local` exited 2; none of the tooling
+  architecture, format, PHPUnit or PHPStan commands ran. The four findings and the
+  gap behind it are fixed: one `php-base` stage holds the Dockerfile's single
+  `FROM php:` line (`210086be7`); the fork inventory records the current
+  `ApiServer` and `ServerStopCommand` hashes and their changed behaviour
+  (`7505a8757`); the `presetGateway` and `presetRedis` images are pinned by digest
+  to the same images as `nginx` and `developmentRedis` (`505fa8680`, with a
+  `PresetGeneratorTest` case for each pair); and the dependency checks run in their
+  own "Dependency checks" step, so a failing one leaves the tooling suite to run
+  (`6a2ab349c`). `QualificationMaintenancePollTest` back-dates its cold-start marker,
+  so its timeline no longer depends on host speed (`c4b05ddec`).
+- **Web server drain on stop (PID 1)** (`66c2cf01b`). Runs 48905100046 and
+  48953720595 failed it because `app:serve` could not read
+  `config/secrets/oauth/access-token.secret`: with the checkout baked into the image,
+  the drill copied only `storage/` to the web container, and `.dockerignore` keeps
+  `config/secrets/` out of the image. The copy now includes `config/secrets`.
+
+`abe861859` moves the `nginx:stable-alpine` pin from nginx 1.30.8 to 1.30.9
+(`sha256:f0727776…`), after Dependency advisories run 49019849902 reported the tag
+had moved; Docker Hub lists the new index's amd64 image as `1.30.9-alpine`'s.
+
+Checks run on these commits before the rebase onto `4009c4012`, in the local CI
+image `baander-ci-perf-u1:local` (built from this Dockerfile change on `785bcc760`)
+with the tree mounted: `check:js-dependencies:local` and
+`check:php-dependencies:local` exited 0, the latter with no finding or gap, also
+after the nginx move; `check:tooling-architecture` and `check:tooling-format`
+exited 0; the tooling suite passed (2,194 tests, 18,782 assertions, 7 skipped, in
+59:08), its `registry-python-subject` group passed (2 tests), and tooling PHPStan
+reported no errors; `PresetGeneratorTest` OK (8 tests), `QualificationMaintenancePollTest`
+OK (5 tests), `PublicationWorkflowTest` OK (121 tests, 3,089 assertions); `make
+phpstan` on that test: no errors; `check:imports`: 0 of 5,839 files to fix. The drain
+drill (`BAANDER_TEST_CHECKOUT_IN_IMAGE=1`) failed with "app:serve did not answer
+/live." before its fix and exited 0 with 29 PASS lines after it.
+After the rebase, a CI image built from the rebased tree, which also carries
+`7b10d7039`'s tmpfs PECL scratch, built (`baander-ci-perf-a:local`). In it
+`check:php-dependencies:local` and `check:js-dependencies:local` exited 0 with no
+finding or gap; `ApplicationBuildContractTest` OK (20 tests), the dependency tooling
+tests OK (111 tests), `PresetGeneratorTest` OK (8 tests) and `PublicationWorkflowTest`
+OK (121 tests); the drain drill exited 0 with 29 PASS lines. The full tooling suite
+was not rerun after the rebase, and no forge has run these commits yet. The digest
+drift check was not rerun after the nginx move: Docker Hub answered 429 Too Many
+Requests to this host.
+
+Open:
+
+- Record the first `master` run in which "PHP tooling regressions" reaches PHPUnit,
+  and whether "Web server drain on stop (PID 1)" and "PHPUnit with coverage" pass
+  there.
+- A local `--image-drift` run on 2026-12-12 found four more pins whose tags have
+  moved: `buildpack-deps:trixie` (`docker/ffmpeg/Dockerfile:2`), `docker:cli`
+  (`.github/workflows/runner.yaml:27`), `nginx:alpine` and `nginx:alpine3.24`
+  (`docker/nginx/Dockerfile` and `Dockerfile.test`). Each needs its new image
+  reviewed before its pin moves; the next Dependency advisories run reports them.
 
 ## One-gigabyte worker footprint, 2026-12-10
 
@@ -3032,6 +3100,8 @@ Open:
   and `presetRedis` (`redis:7-alpine`) entries are not pinned by digest. The
   committer saw the failure in the dependency tooling suite (111 tests, one
   failure); the update agent reported the same failure on clean `cf19409f6`.
+  Resolved by `505fa8680` (2026-12-12): both entries are pinned by digest, and the
+  tooling suite passed with no failure (2,194 tests, 7 skipped).
 
 ## Developer documentation moved into the manual, 2026-12-10
 
