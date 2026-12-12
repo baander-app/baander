@@ -32,6 +32,18 @@ final class PresetGeneratorTest extends TestCase
         }
     }
 
+    /**
+     * The preset roles have no environment override, unlike nginx and developmentRedis, so a
+     * generated preset does not depend on the shell it runs in; the pairs still name one image.
+     */
+    public function testThePresetImagesAreTheRepositoryGatewayAndRedisImages(): void
+    {
+        $images = (string) file_get_contents(dirname(__DIR__, 2) . '/baander-configuration/resources/tooling-defaults.json')
+            |> (static fn(string $json): array => json_decode($json, true, flags: JSON_THROW_ON_ERROR)['images']);
+        self::assertSame($images['nginx']['reference'], $images['presetGateway']['reference']);
+        self::assertSame($images['developmentRedis']['reference'], $images['presetRedis']['reference']);
+    }
+
     public function testABetweenStepsSizeInterpolatesEverySettingBetweenItsBracketingSteps(): void
     {
         $twelve = Generator::preset(12, 'remux');

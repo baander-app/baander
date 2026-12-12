@@ -132,8 +132,8 @@ php scripts/build-application.php --target production --revision "$revision" --t
 php scripts/build-application.php --target worker --revision "$revision" --tag baander-worker:local
 php scripts/build-application.php --target dev-operator --revision "$revision" --tag baander-operator:local
 docker build --file docker/postgres/Dockerfile --tag baander-database:local docker/
-docker pull nginx:stable-alpine
-docker pull redis:7-alpine
+docker pull nginx:stable-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+docker pull redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
 ```
 
 The `dev-operator` target holds the trusted worker controller and the Docker client
@@ -141,7 +141,7 @@ on the production application layer. Keep the checkout and `public/` unchanged
 between the three application builds, so that all three contain the same code.
 The deployment resolves each image reference to an immutable image ID on the
 selected daemon; it never builds or pulls an image itself, which is why the gateway
-and Redis images are pulled here.
+and Redis images are pulled here, by the digests the example presets name.
 
 ### 4. Write the private configuration
 
@@ -168,8 +168,8 @@ Edit `/srv/baander/preset.json`:
         "worker": "baander-worker:local",
         "operator": "baander-operator:local",
         "postgres": "baander-database:local",
-        "gateway": "nginx:stable-alpine",
-        "redis": "redis:7-alpine"
+        "gateway": "nginx:stable-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3",
+        "redis": "redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe"
     }
 }
 ```

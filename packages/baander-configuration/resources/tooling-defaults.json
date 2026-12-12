@@ -62,13 +62,13 @@
             ]
         },
         "presetGateway": {
-            "reference": "nginx:stable-alpine",
+            "reference": "nginx:stable-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3",
             "capabilities": [
                 "http"
             ]
         },
         "presetRedis": {
-            "reference": "redis:7-alpine",
+            "reference": "redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe",
             "capabilities": [
                 "redis"
             ]

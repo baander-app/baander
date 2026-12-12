@@ -65,8 +65,11 @@ are:
 | `presetGateway` | none |
 | `presetRedis` | none |
 
-The `presetGateway` and `presetRedis` roles name the gateway and Redis tags the preset
+The `presetGateway` and `presetRedis` roles name the gateway and Redis images the preset
 generator writes into a new preset, beside the `application` and `postgres` references.
+Both are pinned by digest to the same images as `nginx` and `developmentRedis`, and
+`PresetGeneratorTest` fails when a pair differs. They take no environment override, so a
+generated preset does not depend on the shell that runs the generator.
 
 The `ffmpeg` role names the static FFmpeg image; the default pins it by digest. Application
 builds pass it to the Dockerfile as the `FFMPEG_IMAGE` build argument, and the

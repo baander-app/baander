@@ -26,8 +26,8 @@
         "worker": "baander-worker:local",
         "operator": "baander-operator:local",
         "postgres": "baander-database:latest",
-        "gateway": "nginx:stable-alpine",
-        "redis": "redis:7-alpine"
+        "gateway": "nginx:stable-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3",
+        "redis": "redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe"
     },
     "environment": {
         "DB_USERNAME": "baander",
