@@ -2359,9 +2359,6 @@ recap. Every queue change is a timeline turn, and `party.state` carries the queu
   regenerated identically.
 
 Open:
-- The following episodes skip episodes the host has already watched, because they come
-  from the host's "next unwatched" lookup; the requirement asks for the series' following
-  episodes. The plan's queue unit gained a step for it, and a follow-up fixes it.
 - Creating a party while live in another one answers 500; the membership unit's
   leave-first refusal replaces it.
 - A sign request for an item outside the party is not yet refused; that needs the party
@@ -2369,6 +2366,11 @@ Open:
 - `party.state` carries the whole queue, up to 500 items, on every push.
 - An add replayed after its media became invisible answers 404 rather than the stored
   revision.
+
+Resolved by `ee1490e4f`: the following episodes are the series' next episodes in order,
+including those the host has already watched. Checks: 8 party, episode-lookup, autoplay and
+viewing functional and integration files passed 40 and 31 tests, and the Catalog, Party and
+Session unit tests passed 1880; PHPStan, the import check and Deptrac passed.
 
 ## Non-security digests on xxh3, 2026-12-12
 
