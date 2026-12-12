@@ -167,7 +167,7 @@ final class ShutdownWorkflow
         $errors = $this->temporary . '/web-tar.stderr';
         try {
             $process = $this->docker->start(
-                ['exec', '-w', $this->appDirectory, $this->id . '-client', 'tar', '-cf', '-', $this->baked() ? 'storage' : '.'],
+                ['exec', '-w', $this->appDirectory, $this->id . '-client', 'tar', '-cf', '-', ...($this->baked() ? ['storage', 'config/secrets'] : ['.'])],
                 timeout: $this->runtime->configuration->budgets->seconds('process'),
                 logPath: $archive,
                 stderrLogPath: $errors,
