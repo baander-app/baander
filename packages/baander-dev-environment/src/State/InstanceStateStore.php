@@ -24,7 +24,7 @@ final class InstanceStateStore
 
     public function scope(): string
     {
-        return substr(hash('sha256', $this->root), 0, 12);
+        return substr(hash('xxh128', $this->root), 0, 12);
     }
 
     /** The Compose project of an instance. Every volume named for it starts with this name. */

@@ -49,7 +49,7 @@ final class DevelopmentStateTest extends TestCase
     {
         mkdir($this->root . '/work');
         symlink($this->root . '/work', $this->root . '/alias');
-        $expected = 'preview-' . substr(hash('sha256', "repository\0" . $this->root . '/work'), 0, 16);
+        $expected = 'preview-' . substr(hash('xxh128', "repository\0" . $this->root . '/work'), 0, 16);
         self::assertSame($expected, ProcessEnvironment::previewId($this->root . '/alias', 'repository'));
         self::assertNotSame($expected, ProcessEnvironment::previewId($this->root . '/work', 'other'));
         self::assertNotSame($expected, ProcessEnvironment::previewId($this->root . '/other', 'repository'));

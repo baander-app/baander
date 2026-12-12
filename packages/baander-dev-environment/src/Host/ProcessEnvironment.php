@@ -10,7 +10,7 @@ final class ProcessEnvironment
 {
     public static function previewId(string $worktree, string $repository): string
     {
-        return 'preview-' . substr(hash('sha256', $repository . "\0" . Paths::resolvedPath($worktree)), 0, 16);
+        return 'preview-' . substr(hash('xxh128', $repository . "\0" . Paths::resolvedPath($worktree)), 0, 16);
     }
 
     /** @param array<string,string>|null $source
