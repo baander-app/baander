@@ -78,8 +78,8 @@ composer run-script --timeout=7200 test:tooling
 bash scripts/test-worker-operator-cleanup.sh
 ```
 
-CI runs the PHP tooling suite and the operator cleanup test that the script runs,
-`packages/baander-dev-qualification/tests/WorkerCleanupTest.php`, as separate commands. The cleanup test
+CI runs the PHP tooling suite, which includes the operator cleanup test that the
+script runs, `packages/baander-dev-qualification/tests/WorkerCleanupTest.php`. The cleanup test
 uses a disposable Docker CLI stub to check enumeration failures, removal failures,
 retained resources, browser-hook cleanup and preservation of an earlier failure exit
 code. It does not prove cleanup against a real daemon; the production operator drill

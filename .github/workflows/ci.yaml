@@ -315,14 +315,6 @@ jobs:
                 if: ${{ !cancelled() }}
                 run: docker compose version
 
-            -   name: Backend runner regressions
-                if: ${{ !cancelled() }}
-                run: |
-                    docker run --rm --network none --entrypoint php "$CI_IMAGE" \
-                      vendor/bin/phpunit --configuration phpunit-tooling.xml.dist packages/baander-images/tests/RetainBuildEvidenceTest.php
-                    docker run --rm --network none --entrypoint php "$CI_IMAGE" \
-                      vendor/bin/phpunit --configuration phpunit-tooling.xml.dist packages/baander-dev-qualification/tests/WorkerCleanupTest.php
-
             -   name: Dependency checks
                 if: ${{ !cancelled() }}
                 run: |

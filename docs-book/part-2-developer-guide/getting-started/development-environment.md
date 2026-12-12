@@ -406,8 +406,9 @@ its owned runtime resources and retains evidence in the workspace. A failed run
 disables its timer, preserves resources and writes `failure-context.json` for
 inspection. Source media hashes and unrelated Docker inventories are checked.
 
-CI runs `bash scripts/test-dev-environment-container.sh --components-only` for
-component safety and worker source-admission checks. Those checks do not qualify
+CI runs `bash scripts/test-dev-environment-container.sh --components-only`, which runs
+the development database drill and the worker source-admission drill; the development
+tooling tests run with the rest of the PHP tooling suite. Those checks do not qualify
 the host or replace the integrated run. Current delivery evidence is recorded in
 [ROADMAP.md](../../../ROADMAP.md#local-development-workflow).
 

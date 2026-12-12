@@ -958,7 +958,6 @@ SH;
             'client drift' => ['frontend-quality', 'Web checks', 'yarn generate:check'],
             'Deptrac' => ['quality-gate', 'Deptrac', 'vendor/bin/deptrac analyse'],
             'backend unit' => ['quality-gate', 'PHPUnit with coverage', 'scripts/test-backend-container.sh'],
-            'backend runner' => ['quality-gate', 'Backend runner regressions', 'packages/baander-images/tests/RetainBuildEvidenceTest.php'],
             'JavaScript dependencies' => ['quality-gate', 'Dependency checks', 'composer check:js-dependencies:local'],
             'PHP dependencies' => ['quality-gate', 'Dependency checks', 'composer run-script --timeout=720 check:php-dependencies:local'],
             'PHP tooling format' => ['quality-gate', 'PHP tooling regressions', 'composer check:tooling-format'],
