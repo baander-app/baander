@@ -24,13 +24,14 @@ The aggregate is deliberately simple — it's a log table with Doctrine FKs to b
 
 ## Events
 
-None.
+Publishes none. `PartyHistoryListener` consumes Party's `PartyItemCompleted` on outbox replay: `RecordPartyHistoryHandler` marks the episodes or movie of a finished party video watched, clearing their resume positions, or records a play of a finished jam song, for each member who followed it, counts party playback in their history and has the item in one of their own libraries.
 
 ## Interactions
 
 - **Auth** — `MediaActivityEntity` references `UserEntity`
 - **Catalog** — `MediaActivityEntity` references `SongEntity`, `AlbumEntity`, `ArtistEntity`, `MovieEntity`; Catalog's artist and album merges move activities through the two merge ports, as statements inside the merge's transaction
 - **Recommendation** — reads activity data for collaborative filtering
+- **Party** — party history arrives through `PartyItemCompleted`; a progress report or song play that names the current item of the sender's party is dropped, after a check through Party's `WatchMembershipPortInterface`
 
 ---
 

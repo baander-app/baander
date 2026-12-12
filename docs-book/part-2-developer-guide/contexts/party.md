@@ -32,6 +32,7 @@ The Party context implements synchronized watch-party playback. A user creates a
 | `MemberLeft` | Emitted when a member's participation ends: the member left, or the host revoked their invitation |
 | `PartySessionEnded` | Emitted when a party is closed |
 | `PartyTimelineChanged` | Emitted after a turn on an active party that changed what members see or carried a command; carries the new revision, the play state, the position at the turn's instant, the anchor position and that instant |
+| `PartyItemCompleted` | Emitted when a turn plays the current item to its end while at least one member follows it; carries the item's video or song, the users following it then and the instant it ended. Activity writes [party history](#party-history) from it |
 
 Invitations raise no events of their own.
 
@@ -58,9 +59,17 @@ Changes to a party's members, invitations and host are serialized on the party's
 
 No change deletes a participation. A leave or a revoke ends it by setting `left_at` and `left_reason` (`left` or `removed`), and the row stays as the record that the user took part. A user is a member while their participation is live, or after it ended only because the party ended (`PartyParticipant::isMember()`); the member-scoped reads, `PartyMemberPortInterface::isMember()` and `WebSocketIdentityLookupInterface::partyIdForMember()`, apply the same rule.
 
-Party events leave the handler after the transaction commits. `MemberLeft` is dispatched only when a leave or a revoke ended a member's participation, and before `PartySessionEnded` when a leave also ends the party. `LivePartyRoomListener` sends a removed member a `party.notice` and takes the member's sockets out of the party's room on `MemberLeft`; run inside the transaction, it would act before the participation's end is visible, and a socket joining meanwhile would stay in the room.
+Party events leave the handler after the transaction commits, except `PartyItemCompleted`, which the turn dispatches inside its transaction so that the outbox captures it with the item's end. `MemberLeft` is dispatched only when a leave or a revoke ended a member's participation, and before `PartySessionEnded` when a leave also ends the party. `LivePartyRoomListener` sends a removed member a `party.notice` and takes the member's sockets out of the party's room on `MemberLeft`; run inside the transaction, it would act before the participation's end is visible, and a socket joining meanwhile would stay in the room.
 
 Two guarantees rest on this order. While the party has a host, the host is a member: concurrent leaves, a transfer and a revoke cannot leave the host role with a user who is no longer a member. Once a revoke has answered, the revoked user is no longer a member and has no socket in the party's room, even when a join ran beside it. The WebSocket controller completes the second: after a socket enters the room on `party.join`, it reads the membership again and takes the socket out when the user is no longer a member ([Rooms](../architecture/real-time-patterns.md#rooms)).
+
+### Party History
+
+Party playback reaches a member's history only through `PartyItemCompleted`. When `PartyTimeline` ends an item at its length, on a following member's report that its media ended, or at the end of a party without a host, it marks the item played and records the completion with the members following at that instant: live, neither stepped out nor away. An item that is skipped, or that the party ends before it ends, records nothing.
+
+The outbox relay hands the event to `PartyHistoryListener` in Activity Infrastructure, one of the durable listeners of [Durable Event Replay](../development/cqrs-and-messaging.md#durable-event-replay). Its `RecordPartyHistoryHandler` skips each member whose `party.count_in_history` setting is off. For a video, it marks watched, at the item's end, the episodes or movie that the video plays in the member's own libraries, and clears their resume positions, as a mark set by hand does. For a song in one of the member's own libraries, it records a play. The history commits in the replay's transaction together with the event's receipt, so a completion the relay delivers again writes nothing twice.
+
+Party tabs post no viewing progress and no plays. A report that arrives anyway, for the current item of a party its sender takes part in, is dropped: `RecordVideoProgressHandler` answers `recorded: false`, and `POST /api/activity/play` answers `204` without recording the song. A party therefore never records a resume position.
 
 ## Ports
 
@@ -77,6 +86,7 @@ Two guarantees rest on this order. While the party has a host, the host is a mem
 | `PartyClockPortInterface` | The database clock (`clock_timestamp()`) that every timeline instant is read from | `DatabasePartyClock` |
 | `PartyCommandReceiptPortInterface` | The request IDs of accepted commands, each with the revision it produced | `PartyCommandReceipts` |
 | `PartyMediaDurationPortInterface` | The catalogue length of an item's media, which ends the item on the timeline | `CatalogPartyMediaDurations` |
+| `WatchMembershipPortInterface` | Whether a user takes live part in an active party whose current item is a given video or song; Activity and Session use it to drop the user's own reports about that item | `WatchMembershipLookup` |
 
 ## API Endpoints
 

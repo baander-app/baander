@@ -16,6 +16,7 @@ No value objects.
 |---------|---------|---------|
 | `RecordPlayCommand` | `RecordPlayHandler` | Records a play event |
 | `ToggleLoveCommand` | `ToggleLoveHandler` | Toggles the loved/favorite state on a play |
+| `RecordPartyHistoryCommand` | `RecordPartyHistoryHandler` | Writes a party item that played to its end into the history of the members who followed it, each with `party.count_in_history` on and the item in one of their own libraries: marks a video's episodes or movie watched and clears their resume positions, or records a play of a song through `RecordPlayCommand`. `PartyHistoryListener` dispatches it when the outbox relay replays Party's `PartyItemCompleted` ([Party History](party.md#party-history)) |
 
 ## Ports
 
@@ -35,7 +36,7 @@ All endpoints are prefixed with `/api` and served by `ActivityController`, `User
 |--------|------|---------|
 | GET | `/api/activity/history` | List play history (offset-paginated with `limit` and `offset`) |
 | GET | `/api/activity/loved` | List loved/favorited items |
-| POST | `/api/activity/play` | Record a play (`PlayActivityRequest` → `RecordPlayCommand`) |
+| POST | `/api/activity/play` | Record a play (`PlayActivityRequest` → `RecordPlayCommand`); answers `204` without recording a song that is the current item of a party the caller takes part in |
 | POST | `/api/activity/love/{publicId}` | Toggle the loved flag on an activity (`ToggleLoveCommand`) |
 | GET | `/api/user/recent` | List recently played items (`UserRecentController`; optional `limit` and `mediaType`) |
 | GET | `/api/admin/activity/summary` | Play, track, artist, and listening-time summary (`ActivityAdminController`, `ROLE_ADMIN`; CLI: `app:activity:summary`) |
@@ -52,6 +53,8 @@ All endpoints are prefixed with `/api` and served by `ActivityController`, `User
 | Depends on | Auth | `AuthenticatedUserIdentityInterface`; `MediaActivityEntity` references `UserEntity` |
 | Depends on | Library | `LibraryReadScopeProviderInterface` in `ActivityEnrichmentService` |
 | Depends on | Media | `ImagePortInterface` in `ActivityEnrichmentService` |
+| Depends on | Party | `PartyItemCompleted`, replayed from the outbox, for party history; `WatchMembershipPortInterface` to drop a play of the song a party is playing |
+| Depends on | UserPreference | `UserSettingsContractInterface` for the `party.count_in_history` setting |
 | Depended on by | Recommendation | Uses activity data (`ActivityPortInterface`) for suggestions |
 | Depended on by | Catalog | `ArtistMergeService` and `AlbumMergeService` keep play history with the artist, album and song that survive a merge, through the two merge ports, as statements inside the merge's transaction |
 

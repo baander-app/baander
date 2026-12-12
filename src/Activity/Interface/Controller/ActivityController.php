@@ -17,6 +17,7 @@ use App\Catalog\Application\Port\AlbumPortInterface;
 use App\Catalog\Application\Port\ArtistPortInterface;
 use App\Catalog\Application\Port\MoviePortInterface;
 use App\Catalog\Application\Port\SongPortInterface;
+use App\Party\Application\Port\WatchMembershipPortInterface;
 use App\Shared\Application\Http\PublicOrigins;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
@@ -51,6 +52,7 @@ final class ActivityController
         private readonly MoviePortInterface $moviePort,
         private readonly ActivityIdentityProjectionPortInterface $identities,
         private readonly PublicOrigins $publicOrigins,
+        private readonly WatchMembershipPortInterface $parties,
     ) {
     }
 
@@ -241,6 +243,10 @@ final class ActivityController
                 ),
             ),
             new OA\Response(
+                response: '204',
+                description: 'Not recorded: the song is the current item of a party the user takes part in, which records its plays itself',
+            ),
+            new OA\Response(
                 response: '401',
                 description: 'Not authenticated',
                 content: new OA\MediaType\Json(
@@ -301,6 +307,10 @@ final class ActivityController
         // At least one media reference required
         if ($songUuid === null && $movieUuid === null) {
             return $this->errorResponse('Either songId or movieId must be provided.');
+        }
+
+        if ($songUuid !== null && $this->parties->isWatching(Uuid::fromString($user->getId()), $songUuid)) {
+            return $this->noContent();
         }
 
         $albumUuid = null;

@@ -35,7 +35,8 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
  * Runs turns on party timelines. A turn locks the party's row, reads the database clock,
  * settles everything due, applies its change, settles again at the same instant, schedules the
  * next deadline, advances the revision once when members see a change or the turn carried a
- * command, and saves what changed. Its events leave after the commit.
+ * command, and saves what changed. Its events leave after the commit, except the completion of
+ * an item played to its end, which the outbox captures in the turn's own transaction.
  */
 final readonly class PartyTimelines
 {
@@ -88,8 +89,10 @@ final readonly class PartyTimelines
 
     /**
      * Takes one turn on the party inside the caller's open transaction, for a change another
-     * context's transaction makes, and dispatches none of the turn's events: that transaction can
-     * still roll back, so the live room learns of the change from the committed revision instead.
+     * context's transaction makes, and dispatches none of the events a turn sends after its commit:
+     * that transaction can still roll back, so the live room learns of the change from the
+     * committed revision instead. The completion of an item that ends in the turn still goes to the
+     * outbox, in that transaction, and rolls back with it.
      *
      * @template T
      *
@@ -146,6 +149,10 @@ final readonly class PartyTimelines
         if ($commanded) {
             $revision = $session->getRevision();
             $this->receipts->record($sessionId, $requestId, $revision, $turn->now);
+        }
+        // Captured with the item's end, so history is written exactly when that end commits.
+        foreach ($turn->timeline->completed() as $completed) {
+            $this->events->dispatch($completed);
         }
 
         return [

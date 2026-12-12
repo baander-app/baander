@@ -104,14 +104,32 @@ final class WatchMembershipLookupTest extends TestCase
         self::assertTrue($this->lookup->isWatching($host, $video));
     }
 
+    public function testAJamWhoseCurrentItemIsTheSongIsWatchedForThatSong(): void
+    {
+        $host = Uuid::v7();
+        $member = Uuid::v7();
+        $song = Uuid::v7();
+        $this->started(PartyKind::Jam, MediaKind::Song, $song, $host, $member);
+
+        self::assertTrue($this->lookup->isWatching($host, $song));
+        self::assertTrue($this->lookup->isWatching($member, $song));
+        self::assertFalse($this->lookup->isWatching(Uuid::v7(), $song));
+        self::assertFalse($this->lookup->isWatching($member, Uuid::v7()));
+    }
+
     /** A stored watch party whose current item is the video, with its host and the members taking part. */
     private function party(Uuid $host, Uuid $video, Uuid ...$members): SyncedPartySession
     {
+        return $this->started(PartyKind::WatchParty, MediaKind::Video, $video, $host, ...$members);
+    }
+
+    private function started(PartyKind $kind, MediaKind $mediaKind, Uuid $media, Uuid $host, Uuid ...$members): SyncedPartySession
+    {
         $sessions = new SyncedPartySessionRepository($this->manager);
         $participants = new PartyParticipantRepository($this->manager);
-        $party = SyncedPartySession::create($host, PartyKind::WatchParty);
+        $party = SyncedPartySession::create($host, $kind);
         $sessions->save($party);
-        $item = PartyItem::queue($party, MediaKind::Video, $video, $host, position: 0);
+        $item = PartyItem::queue($party, $mediaKind, $media, $host, position: 0);
         (new PartyItemRepository($this->manager))->save($item);
         $party->cue($item);
         $sessions->save($party);

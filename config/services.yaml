@@ -1861,6 +1861,8 @@ services:
         tags: [{ name: baander.notification_replay_listeners, priority: 10 }]
     App\Auth\Infrastructure\Event\AdminAlertSubscriber:
         tags: [{ name: baander.notification_replay_listeners, priority: 0 }]
+    App\Activity\Infrastructure\Event\PartyHistoryListener:
+        tags: [{ name: baander.notification_replay_listeners, priority: -10 }]
     App\Shared\Application\Port\SleeperInterface:
         alias: App\Shared\Infrastructure\Swoole\AsyncSleeper
     App\Shared\Application\Port\DeliveryIntentResolverInterface:

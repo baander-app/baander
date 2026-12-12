@@ -16853,9 +16853,9 @@ export const getPostActivityPlayUrl = () => {
 /**
  * @summary Record a play event for a song or movie
  */
-export const postActivityPlay = async (postActivityPlayBody: PostActivityPlayBody, options?: Parameters<typeof customInstance>[1]): Promise<PostActivityPlay200 | PostActivityPlay201> => {
+export const postActivityPlay = async (postActivityPlayBody: PostActivityPlayBody, options?: Parameters<typeof customInstance>[1]): Promise<PostActivityPlay200 | PostActivityPlay201 | void> => {
 
-  return customInstance<PostActivityPlay200 | PostActivityPlay201>(getPostActivityPlayUrl(),
+  return customInstance<PostActivityPlay200 | PostActivityPlay201 | void>(getPostActivityPlayUrl(),
   {
     ...options,
     method: 'POST',

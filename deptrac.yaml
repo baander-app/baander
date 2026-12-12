@@ -43,7 +43,7 @@ deptrac:
         Media: ['Media Video Quality Contract', 'Media Playback Access Contract', 'Media Image Contract', 'Media Domain', 'Media Application', 'Media Infrastructure', 'Media Resources', 'Media Interface']
         Metadata: ['Metadata Sync Contract', 'Metadata MusicBrainz Lookup Contract', 'Metadata Video Provider Contract', 'Metadata Video Provider Data', 'Metadata Person Provider Contract', 'Metadata Domain', 'Metadata Application', 'Metadata Infrastructure', 'Metadata Interface']
         Notification: ['Notification Domain', 'Notification Application', 'Notification Infrastructure', 'Notification Resources', 'Notification Interface']
-        Party: ['Party Watch Membership Contract', 'Party Domain', 'Party Application', 'Party Infrastructure', 'Party Resources', 'Party Interface']
+        Party: ['Party Watch Membership Contract', 'Party Item Completed Event Contract', 'Party Domain', 'Party Application', 'Party Infrastructure', 'Party Resources', 'Party Interface']
         Playlist: ['Playlist Live Audience Contract', 'Playlist Deletion Preview Contract', 'Playlist Album Merge Contract', 'Playlist Domain', 'Playlist Application', 'Playlist Infrastructure', 'Playlist Resources', 'Playlist Interface']
         Recommendation: ['Recommendation Artist Merge Contract', 'Recommendation Domain', 'Recommendation Application', 'Recommendation Infrastructure', 'Recommendation Resources', 'Recommendation Interface']
         Transcode: ['Transcode Credit Frames Contract', 'Transcode Quality Contract', 'Transcode Fingerprint Contract', 'Transcode Timeline Preview Contract', 'Transcode Playback Access Contract', 'Transcode Audio Rendition Contract', 'Transcode Delivery Contract', 'Transcode Probe Contract', 'Transcode Domain', 'Transcode Application', 'Transcode Infrastructure', 'Transcode Resources', 'Transcode Interface']
@@ -797,8 +797,20 @@ deptrac:
     # =============================================
     - name: 'Party Domain'
       collectors:
+        - type: bool
+          must:
+            - type: classLike
+              value: '^App\\Party\\Domain\\'
+          must_not:
+            - type: classLike
+              value: '^App\\Party\\Domain\\Event\\PartyItemCompleted$'
+
+    # A party item's completion is a published event contract: Activity writes party history
+    # from it without reaching into the rest of Party Domain.
+    - name: 'Party Item Completed Event Contract'
+      collectors:
         - type: classLike
-          value: '^App\\Party\\Domain\\'
+          value: '^App\\Party\\Domain\\Event\\PartyItemCompleted$'
 
     - name: 'Party Watch Membership Contract'
       collectors:
@@ -1490,6 +1502,9 @@ deptrac:
       - 'Session Viewing Authority Contract'
       - 'Activity Viewing State Contract'
       - 'Catalog Watchable Title Contract'
+      - 'Catalog Song Lookup Contract'
+      - 'Library Read Scope Contract'
+      - 'UserPreference Settings Contract'
       - 'Party Watch Membership Contract'
       - 'Activity Watched Mark Move Contract'
       - Core
@@ -1497,6 +1512,7 @@ deptrac:
       - 'Shared Domain'
       - 'Shared Application'
     'Activity Infrastructure':
+      - 'Party Item Completed Event Contract'
       - 'Activity Movie History Contract'
       - 'Activity Movie Love Contract'
       - 'Activity Episode Advance Contract'
@@ -1524,6 +1540,7 @@ deptrac:
       - Core
       - 'Activity Resources'
       - 'Auth Identity Contract'
+      - 'Party Watch Membership Contract'
       - 'Activity Application'
       - 'Shared Domain'
       - 'Shared Application'
@@ -2055,8 +2072,12 @@ deptrac:
     # --- Party ---
     'Party Watch Membership Contract':
       - 'Shared Domain'
+    'Party Item Completed Event Contract':
+      - Core
+      - 'Shared Domain'
     'Party Domain':
       - Core
+      - 'Party Item Completed Event Contract'
       - 'Shared Domain'
     'Party Application':
       - Core

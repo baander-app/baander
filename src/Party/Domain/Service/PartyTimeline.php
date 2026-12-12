@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Party\Domain\Service;
 
+use App\Party\Domain\Event\PartyItemCompleted;
 use App\Party\Domain\Exception\NotAPartyMemberException;
 use App\Party\Domain\Exception\PartyControlDeniedException;
 use App\Party\Domain\Exception\PartyEndedException;
@@ -12,6 +13,7 @@ use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\SyncedPartySession;
 use App\Party\Domain\ValueObject\DeadlineKind;
 use App\Party\Domain\ValueObject\LeaveReason;
+use App\Party\Domain\ValueObject\MediaKind;
 use App\Party\Domain\ValueObject\MemberState;
 use App\Party\Domain\ValueObject\PartyAction;
 use App\Party\Domain\ValueObject\PartyKind;
@@ -60,6 +62,9 @@ final class PartyTimeline
 
     /** @var list<Uuid> the users who left the party through leave() */
     private array $departed = [];
+
+    /** @var list<PartyItemCompleted> the items the turn played to their end */
+    private array $completed = [];
 
     /**
      * @param list<PartyParticipant>     $members    the party's live participants, and those whose participation ended with the party
@@ -282,6 +287,12 @@ final class PartyTimeline
     public function departed(): array
     {
         return $this->departed;
+    }
+
+    /** @return list<PartyItemCompleted> the items the turn played to their end, each with the members who followed it then */
+    public function completed(): array
+    {
+        return $this->completed;
     }
 
     public function member(Uuid $userId): ?PartyParticipant
@@ -543,6 +554,7 @@ final class PartyTimeline
         $item = $this->currentItem();
         if ($item?->isQueued() === true) {
             $item->markPlayed();
+            $this->recordCompletion($item, $at);
         }
 
         $this->session->clearStateDeadline();
@@ -560,6 +572,26 @@ final class PartyTimeline
                 self::after($at, self::countdownSeconds($this->session->getKind())),
             );
         }
+    }
+
+    /** An item nobody followed at its end, or whose media is gone, leaves nothing to record. */
+    private function recordCompletion(PartyItem $item, DateTimeImmutable $at): void
+    {
+        $media = $item->getMediaId();
+        $followers = array_values(array_filter($this->liveMembers(), static fn (PartyParticipant $member): bool => $member->isFollowing()));
+        if ($media === null || $followers === []) {
+            return;
+        }
+
+        $video = $item->getMediaKind() === MediaKind::Video;
+        $this->completed[] = new PartyItemCompleted(
+            sessionId: $this->session->getId(),
+            itemId: $item->getId(),
+            videoId: $video ? $media : null,
+            songId: $video ? null : $media,
+            followerIds: array_map(static fn (PartyParticipant $member): Uuid => $member->getUserId(), $followers),
+            occurredAt: $at,
+        );
     }
 
     /**

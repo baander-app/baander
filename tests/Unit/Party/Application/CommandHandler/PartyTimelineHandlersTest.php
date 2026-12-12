@@ -15,6 +15,7 @@ use App\Party\Application\Exception\PartyRefusal;
 use App\Party\Application\Exception\PartyRefusedException;
 use App\Party\Application\Port\PartySessionPortInterface;
 use App\Party\Application\Service\PartyTimelines;
+use App\Party\Domain\Event\PartyItemCompleted;
 use App\Party\Domain\Event\PartySessionEnded;
 use App\Party\Domain\Event\PartyTimelineChanged;
 use App\Party\Domain\Model\PartyItem;
@@ -109,7 +110,11 @@ final class PartyTimelineHandlersTest extends TestCase
 
         $events = $this->createStub(EventDispatcherInterface::class);
         $events->method('dispatch')->willReturnCallback(function (object $event): object {
-            self::assertFalse($this->inTransaction, 'The events leave after the commit.');
+            self::assertSame(
+                $event instanceof PartyItemCompleted,
+                $this->inTransaction,
+                'The outbox captures an item\'s completion in the turn\'s transaction; the other events leave after the commit.',
+            );
             $this->dispatched[] = $event;
 
             return $event;
@@ -236,6 +241,26 @@ final class PartyTimelineHandlersTest extends TestCase
         self::assertSame(PlaybackState::Stopped, $result->session->getPlaybackState());
         self::assertSame(100.0, $result->session->getAnchorPosition());
         self::assertSame(PlaybackState::Stopped, $this->session?->getPlaybackState(), 'The settled party is stored.');
+    }
+
+    public function testAnItemThatPlayedToItsEndIsRecordedInTheTurnWithTheMembersFollowingIt(): void
+    {
+        $this->turns->advance(50.0);
+        foreach ([$this->anna, $this->ben] as $member) {
+            $participation = $this->participants->stored($member, $this->sessionId());
+            $participation?->renewLease($this->turns->now);
+            $this->participants->put($participation ?? self::fail('No participation.'));
+        }
+        $this->turns->advance(55.0);
+
+        ($this->settle)(new SettlePartyCommand($this->sessionId()));
+
+        self::assertSame([PartyItemCompleted::class, PartyTimelineChanged::class], array_map(get_class(...), $this->dispatched));
+        $completed = $this->dispatched[0];
+        self::assertInstanceOf(PartyItemCompleted::class, $completed);
+        $followers = array_map(static fn (Uuid $id): string => $id->toString(), $completed->getFollowerIds());
+        self::assertEqualsCanonicalizing([$this->anna->toString(), $this->ben->toString()], $followers);
+        self::assertEquals($this->turns->now->modify('-5 seconds'), $completed->occurredAt(), 'The 100 s item ended 5 s before the turn.');
     }
 
     public function testReadingAPartyThatHasNothingDueWritesNothing(): void

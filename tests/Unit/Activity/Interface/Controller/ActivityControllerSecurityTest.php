@@ -18,6 +18,7 @@ use App\Catalog\Application\Port\SongAvailabilityPortInterface;
 use App\Catalog\Application\Port\SongPortInterface;
 use App\Library\Application\Port\LibraryReadScopeProviderInterface;
 use App\Media\Application\Port\ImagePortInterface;
+use App\Party\Application\Port\WatchMembershipPortInterface;
 use App\Shared\Application\Http\PublicOrigins;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
@@ -79,6 +80,7 @@ final class ActivityControllerSecurityTest extends TestCase
             moviePort: $this->moviePort,
             identities: $this->users(),
             publicOrigins: new PublicOrigins('https://baander.app'),
+            parties: $this->createStub(WatchMembershipPortInterface::class),
         );
 
         $translator = $this->createStub(TranslatorInterface::class);

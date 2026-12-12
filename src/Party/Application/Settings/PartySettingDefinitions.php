@@ -78,7 +78,6 @@ final class PartySettingDefinitions implements SettingDefinitionProviderInterfac
             group: self::GROUP,
             default: true,
             editRole: SettingDefinition::ROLE_USER,
-            enforced: false,
         );
 
         yield new SettingDefinition(

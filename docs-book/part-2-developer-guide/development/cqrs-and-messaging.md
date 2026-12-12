@@ -178,10 +178,12 @@ Tests use this table too, while the ordinary transports are in-memory. See [Test
 Live domain events enter the outbox. For `LibraryDirectoryIndexed`, a Library
 dispatcher converts the committed event into a `FilesDiscovered` message and
 sends it to `async`. Other events continue through the private
-notification dispatcher, where notification and admin-alert listeners run. Party
-and transcode listeners stay on the live dispatcher. A notification event's receipt,
-notification records and channel delivery intents commit in one transaction;
-replaying the same outbox ID skips an already committed receipt.
+notification dispatcher, where notification and admin-alert listeners run, and
+Activity's `PartyHistoryListener` writes a finished party item into its members'
+history. The other Party listeners and the transcode listeners stay on the live
+dispatcher. An event's receipt commits in one transaction with what its listeners
+write: notification records, channel delivery intents and party history.
+Replaying the same outbox ID skips an already committed receipt.
 
 Committed email, push and webhook intents use the versioned JSON codec and are
 handed to Redis `async`. A lost acknowledgement can repeat that handoff, so the

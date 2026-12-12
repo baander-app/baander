@@ -713,8 +713,15 @@ position. Playing past 90% clears it. By default, a report must be newer than th
 saved observation. An operator can allow a report a few seconds behind to
 update the position. The saved observation time stays at its latest value, and
 a report from before a clear cannot restore the position. If a device reports
-a time in the future, the server uses the time it received the report. Watch-party playback leaves
-personal progress unchanged.
+a time in the future, the server uses the time it received the report.
+
+Party playback never records a resume position: the server drops a member's
+progress report for the current item of a party they take part in. When a party
+plays a movie or episode to its end, each member who was following it gets the
+[watched mark](#watched-state) if their "Count party playback in history"
+setting is on and the title is in one of their own libraries. That mark clears
+the title's resume positions, as a mark set by hand does. A party that stops
+before the end changes no member's position.
 
 ### Watched state
 

@@ -21,6 +21,7 @@ use App\Catalog\Domain\Model\Song;
 use App\Library\Application\Port\LibraryReadScopeProviderInterface;
 use App\Media\Application\Port\ImagePortInterface;
 use App\Media\Domain\Model\Image;
+use App\Party\Application\Port\WatchMembershipPortInterface;
 use App\Shared\Application\Http\PublicOrigins;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
@@ -94,6 +95,7 @@ final class ActivityCoverUrlOriginTest extends TestCase
             moviePort: $this->createStub(MoviePortInterface::class),
             identities: $this->identities(),
             publicOrigins: $publicOrigins,
+            parties: $this->createStub(WatchMembershipPortInterface::class),
         );
     }
 

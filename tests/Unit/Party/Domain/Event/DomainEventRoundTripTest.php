@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Party\Domain\Event;
 
 use App\Party\Domain\Event\MemberJoined;
 use App\Party\Domain\Event\MemberLeft;
+use App\Party\Domain\Event\PartyItemCompleted;
 use App\Party\Domain\Event\PartySessionCreated;
 use App\Party\Domain\Event\PartySessionEnded;
 use App\Party\Domain\Event\PartyTimelineChanged;
@@ -129,6 +130,34 @@ final class DomainEventRoundTripTest extends TestCase
         $this->assertSame(40.0, $restored->getAnchorPosition());
         $this->assertEquals($observedAt, $restored->getObservedAt(), 'The instant keeps its microseconds.');
         $this->assertSame($occurredAt->format(DateTimeImmutable::ATOM), $restored->occurredAt()->format(DateTimeImmutable::ATOM));
+    }
+
+    public function testPartyItemCompletedRoundTripsWithItsFollowersAndTheInstantToTheMicrosecond(): void
+    {
+        $endedAt = new DateTimeImmutable('2026-12-12T20:40:00.250000+00:00');
+        $followers = [Uuid::v4(), Uuid::v4()];
+        $original = new PartyItemCompleted(
+            sessionId: Uuid::v4(),
+            itemId: Uuid::v4(),
+            videoId: null,
+            songId: Uuid::v4(),
+            followerIds: $followers,
+            occurredAt: $endedAt,
+        );
+
+        $json = json_encode($original->toPayload(), JSON_THROW_ON_ERROR);
+        $restored = PartyItemCompleted::fromPayload(json_decode($json, true, flags: JSON_THROW_ON_ERROR));
+
+        $this->assertSame('party.item_completed', $restored->eventName());
+        $this->assertTrue($original->getSessionId()->equals($restored->getSessionId()));
+        $this->assertTrue($original->getItemId()->equals($restored->getItemId()));
+        $this->assertNull($restored->getVideoId());
+        $this->assertTrue($original->getSongId()?->equals($restored->getSongId()));
+        $this->assertSame(
+            array_map(static fn (Uuid $id): string => $id->toString(), $followers),
+            array_map(static fn (Uuid $id): string => $id->toString(), $restored->getFollowerIds()),
+        );
+        $this->assertEquals($endedAt, $restored->occurredAt());
     }
 
     public function testAPartyThatEndedWithoutAHostRoundTripsWithoutOne(): void

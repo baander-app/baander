@@ -46,15 +46,16 @@ Members connect over the application WebSocket: a single-use ticket from `POST /
 | `MemberLeft` | — | `LivePartyRoomListener` (Party Infrastructure), which tells a removed member why with `party.notice` and takes the member's sockets out of the party's room |
 | `MemberJoined` | — | none |
 | `PartyTimelineChanged` | — | `LivePartyRoomListener` (Party Infrastructure), which sends `party.state` to the party's room |
+| `PartyItemCompleted` | — | `PartyHistoryListener` (Activity Infrastructure), on outbox replay, which writes the item into the history of the members who followed it to its end |
 
-Invitations raise no events of their own. A revoke that ends a member's participation raises `MemberLeft`, as a leave does.
+Invitations raise no events of their own. A revoke that ends a member's participation raises `MemberLeft`, as a leave does. A turn dispatches `PartyItemCompleted` inside its transaction, so the outbox captures it with the item's end; the other events leave after the commit.
 
 The listener reaches sockets only from an HTTP worker of the web server. `PartyRoomReconciler` runs once a second in HTTP worker 0: it takes users who are no longer live members out of the party rooms with the notice for their leave reason, settles parties whose deadline has passed, and sends `party.state` for each revision newer than the last it sent, so what a console process changes and deadlines that fall due with no request reach the rooms too.
 
 ## Interactions
 
 - **Transcode** — party creation checks the video through Transcode's `PlaybackAccessInterface`, the authority that also guards stream signing; a party names no transcode job
-- **Auth** — `PartyAccountDeparture` implements Shared's `AccountDepartureParticipantInterface`. When Auth deletes or disables a user, it takes the user out of their party inside Auth's transaction, after Auth locked the user's row, with the reason `account_deleted` or `access_ended`. The leave is a turn through `PartyTimelines::takeWithinTransaction()`, which dispatches no events because the transaction can still roll back; `PartyRoomReconciler` delivers the change once it commits
+- **Auth** — `PartyAccountDeparture` implements Shared's `AccountDepartureParticipantInterface`. When Auth deletes or disables a user, it takes the user out of their party inside Auth's transaction, after Auth locked the user's row, with the reason `account_deleted` or `access_ended`. The leave is a turn through `PartyTimelines::takeWithinTransaction()`, which sends none of a turn's after-commit events because the transaction can still roll back; `PartyRoomReconciler` delivers the change once it commits
 - **Catalog** — `CatalogPartyMediaDurations` reads the video and song lengths that end items on the timeline through Catalog's `VideoPortInterface` and `SongLookupInterface`
 
 ---

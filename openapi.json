@@ -2465,6 +2465,9 @@
                             }
                         }
                     },
+                    "204": {
+                        "description": "Not recorded: the song is the current item of a party the user takes part in, which records its plays itself"
+                    },
                     "401": {
                         "description": "Not authenticated",
                         "content": {

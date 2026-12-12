@@ -20,4 +20,11 @@ interface WatchableTitlePortInterface
 
     /** Requires the same transaction and parent lock as forProgress(). */
     public function forMark(Uuid $memberId, string $kind, PublicId $titleId): ?WatchableTargets;
+
+    /**
+     * The episodes or movies the video file plays in the member's libraries, with every linked
+     * version of them, as forMark() gives them for each such title; null when there are none.
+     * Requires the caller's transaction, and locks each title's movie or series as forMark() does.
+     */
+    public function forVideo(Uuid $memberId, Uuid $videoId): ?WatchableTargets;
 }

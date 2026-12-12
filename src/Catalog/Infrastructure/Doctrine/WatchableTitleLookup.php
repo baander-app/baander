@@ -94,6 +94,42 @@ final readonly class WatchableTitleLookup implements WatchableTitlePortInterface
         return new WatchableTargets($targets, array_values($videos));
     }
 
+    public function forVideo(Uuid $memberId, Uuid $videoId): ?WatchableTargets
+    {
+        // Ordered by movie or series, so two callers lock shared parents in the same order.
+        /** @var list<array{kind: 'episode'|'movie', parent_id: string, title_id: string}> $titles */
+        $titles = $this->connection->fetchAllAssociative(<<<'SQL'
+            SELECT 'movie' AS kind, placement.movie_id AS parent_id, movie.public_id AS title_id
+            FROM video_placements placement
+            JOIN movies movie ON movie.id = placement.movie_id
+            WHERE placement.video_id = :video AND placement.extra_kind IS NULL
+            UNION
+            SELECT 'episode', placement.series_id, episode.public_id
+            FROM video_placements placement
+            JOIN video_placement_episode link ON link.placement_id = placement.id
+            JOIN tv_episodes episode ON episode.id = link.episode_id AND episode.series_id = placement.series_id
+            WHERE placement.video_id = :video AND placement.extra_kind IS NULL
+            ORDER BY parent_id, title_id
+            SQL, ['video' => $videoId->toString()]);
+
+        $targets = [];
+        $videos = [];
+        foreach ($titles as $title) {
+            $owned = $this->forMark($memberId, $title['kind'], PublicId::fromString($title['title_id']));
+            if ($owned === null) {
+                continue;
+            }
+            foreach ($owned->targets as $target) {
+                $targets[$target->kind . ':' . $target->id->toString()] = $target;
+            }
+            foreach ($owned->videoIds as $video) {
+                $videos[$video->toString()] = $video;
+            }
+        }
+
+        return $targets === [] ? null : new WatchableTargets(array_values($targets), array_values($videos));
+    }
+
     /** @return array{parent_id: string, library_id: string, target_id: string, kind: string, parent_kind?: string}|null */
     private function lockedParent(Uuid $memberId, string $kind, PublicId $titleId): ?array
     {

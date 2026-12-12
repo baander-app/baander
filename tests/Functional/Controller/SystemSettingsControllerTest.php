@@ -105,9 +105,8 @@ final class SystemSettingsControllerTest extends TestCase
             'key',
         );
         sort($unenforcedKeys);
-        // The admin page marks these "Not yet enforced": nothing counts party playback in history
-        // or a party's transcode slots yet.
-        $this->assertSame(['party.count_in_history', 'party.max_transcode_slots'], $unenforcedKeys);
+        // The admin page marks this "Not yet enforced": nothing counts a party's transcode slots yet.
+        $this->assertSame(['party.max_transcode_slots'], $unenforcedKeys);
     }
 
     public function testPatchStoresTypedValuesAndReturnsTheSettings(): void
