@@ -647,12 +647,12 @@ export function useBaanderPlayer({
         endWaiting(request)
       })
     }
-    const beginChangeWaiting = (change: WaitingChange | undefined) => {
-      if (!callbacks.current.waiting) return
+    const beginChangeWaiting = (change: WaitingChange | undefined, position: number) => {
+      if (!callbacks.current.waiting) return null
       const frame = captureDisplayedFrame(video)
       holdWait(
         updateWaiting((current) =>
-          beginChangeWait(current, change, performance.now())
+          beginChangeWait(current, change, position, performance.now())
         )
       )
       const request = heldWait
@@ -668,6 +668,7 @@ export function useBaanderPlayer({
       } catch {
         // A canvas holding media from another origin cannot be encoded; the wait shows no frame.
       }
+      return request
     }
     // The quality menu offers the source quality only where this destination plays it. A decision
     // that ended before judging it, such as for an unavailable track, keeps the last answer.
@@ -2658,6 +2659,17 @@ export function useBaanderPlayer({
         audioStreamIndex: selection.audioStreamIndex,
         audioOffsetMs: selection.audioOffsetMs
       }
+      // The change shows at the input; the queued mutation replaces the picture under it.
+      const wait = beginChangeWaiting(
+        subtitleIntentRevision !== undefined
+          ? 'subtitles'
+          : patch.quality !== undefined
+            ? 'quality'
+            : patch.audioStreamIndex !== undefined || patch.audioOffsetMs !== undefined
+              ? 'audio'
+              : undefined,
+        cursor()
+      )
       setError(null)
       setSettings((current) => ({
         ...current,
@@ -2684,15 +2696,9 @@ export function useBaanderPlayer({
           presentationRestore = restoring
           recoveringPresentation = false
           const sessionId = presentationSessionId ?? snapshot?.sessionId
-          beginChangeWaiting(
-            subtitleIntentRevision !== undefined
-              ? 'subtitles'
-              : patch.quality !== undefined
-                ? 'quality'
-                : patch.audioStreamIndex !== undefined || patch.audioOffsetMs !== undefined
-                  ? 'audio'
-                  : undefined
-          )
+          // The replacement attaches new media at the cursor, so the wait accepts whichever
+          // generation it reports.
+          updateWaiting((current) => acceptWaitGeneration(current, wait, 0))
           preparePresentationReplacement(position, paused)
           if (sessionId) {
             await retirePresentationSession(sessionId)
@@ -2837,7 +2843,14 @@ export function useBaanderPlayer({
           throw error
         }
       }
-      await enqueuePresentationMutation(mutate)
+      try {
+        await enqueuePresentationMutation(mutate)
+      } catch (error) {
+        // A change that ended before replacing the picture, such as one aborted in the queue,
+        // ends the wait it began; a newer change has taken the wait over from it.
+        endWaiting(wait)
+        throw error
+      }
     }
 
     subtitleCommandRef.current = async (id, persist, rendererSupported = true, offsetMs = subtitleTimingOffset, callerSignal, expectedRevision) => {

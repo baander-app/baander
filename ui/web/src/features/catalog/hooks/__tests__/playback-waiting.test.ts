@@ -171,17 +171,18 @@ describe('playback waiting', () => {
     expect(abandonUnjoinedWait(held)).toBe(held)
   })
 
-  it('begins a change with its kind and keeps the start time of a wait in progress', () => {
-    const change = beginChangeWait(null, 'quality', 1000)
+  it('begins a change at its position, reached only once the player accepts the replacement, and keeps the start time of a wait in progress', () => {
+    const change = beginChangeWait(null, 'quality', 455, 1000)
 
-    expect(change).toMatchObject({ cause: 'change', change: 'quality', target: null, startedAt: 1000, joined: true })
-    expect(waitReached(change, change.request, 1)).toBe(true)
+    expect(change).toMatchObject({ cause: 'change', change: 'quality', target: 455, startedAt: 1000, joined: true, generation: null })
+    expect(waitReached(change, change.request, 1)).toBe(false)
+    expect(waitReached(acceptWaitGeneration(change, change.request, 0), change.request, 1)).toBe(true)
     const skip = joinWait(null, 'skip', 610, 2000)
-    expect(beginChangeWait(skip, 'subtitles', 2100)).toMatchObject({ cause: 'change', startedAt: 2000 })
+    expect(beginChangeWait(skip, 'subtitles', 455, 2100)).toMatchObject({ cause: 'change', startedAt: 2000 })
   })
 
   it('holds the captured frame only for the change it was captured for', () => {
-    const change = beginChangeWait(null, 'quality', 1000)
+    const change = beginChangeWait(null, 'quality', 455, 1000)
     const skipped = requestWait(change, 'skip', 610, 1050)
 
     expect(attachWaitPicture(change, change.request, 'blob:frame')?.picture).toBe('blob:frame')

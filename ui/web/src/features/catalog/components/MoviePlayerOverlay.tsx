@@ -422,7 +422,8 @@ export function MoviePlayerOverlay({
         : (destination?.observedVolume ?? 1)
     )
   )
-  const playing = selected && snapshot?.observedState === 'playing'
+  // The player reports paused while it waits, so the toggle follows the state the viewer asked for.
+  const playing = selected && (shownWait ? snapshot?.desiredState : snapshot?.observedState) === 'playing'
   const disabled = !connected || !selected
   const submit = (intent: PlaybackIntent) =>
     requestPlayback(intent).catch(useVideoPresentation.getState().reportError)

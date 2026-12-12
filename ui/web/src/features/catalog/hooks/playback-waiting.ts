@@ -116,14 +116,20 @@ export function joinWait(
   return freshWait(targetCause(current, cause), target, current.startedAt, true)
 }
 
-/** A quality, subtitle or audio change. A wait in progress keeps its start time. */
+/**
+ * A quality, subtitle or audio change, which keeps the position as its target. A wait in progress
+ * keeps its start time. The old picture plays on until the player replaces it, so no generation
+ * counts before the player accepts the replacement's.
+ */
 export function beginChangeWait(
   current: PlaybackWaiting | null,
   change: WaitingChange | undefined,
+  position: number,
   at: number
 ): PlaybackWaiting {
   return {
-    ...freshWait('change', null, current?.startedAt ?? at, true),
+    ...freshWait('change', position, current?.startedAt ?? at, true),
+    generation: null,
     ...(change ? { change } : {})
   }
 }

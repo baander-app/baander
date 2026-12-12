@@ -33,6 +33,7 @@ const { playback, session, request, intros, nextEpisode, information } = vi.hois
           observedVolume: 1
         }
       ],
+      desiredState: 'playing',
       observedState: 'playing'
     },
     endpoint: { incarnationId: 'local' } as { incarnationId: string } | null,
@@ -120,6 +121,7 @@ beforeEach(() => {
   })
   information.data = undefined
   information.previewUrl = null
+  session.snapshot.desiredState = 'playing'
   session.snapshot.observedState = 'playing'
   session.endpoint = { incarnationId: 'local' }
   playback.videoId = 'video'
@@ -555,6 +557,28 @@ describe('waiting screen', () => {
 
     expect(request).toHaveBeenLastCalledWith({ action: 'seek', position: 23 })
     expect(screen.getByText(/^0:23 \/ 3:00/)).toBeInTheDocument()
+  })
+
+  it('pauses at a press during a wait, while the waiting player reports itself paused', () => {
+    session.snapshot.observedState = 'paused'
+    playback.waiting = skipTo(60)
+    renderOverlay()
+
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument()
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'k' })
+
+    expect(request).toHaveBeenLastCalledWith({ action: 'pause' })
+  })
+
+  it('keeps the time at the position of a change while the element empties for the new source', () => {
+    playback.currentTime = 24
+    playback.waiting = {
+      cause: 'change', change: 'quality', target: 39, stage: null, startedAt: performance.now(),
+      request: 1, joined: true, generation: null, picture: null
+    }
+    renderOverlay()
+
+    expect(screen.getByText(/^0:39 \/ 3:00/)).toBeInTheDocument()
   })
 
   it('keeps the controls up during a wait and lets them fade once it ends', () => {

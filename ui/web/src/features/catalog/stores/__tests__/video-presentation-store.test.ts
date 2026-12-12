@@ -100,7 +100,7 @@ describe('video presentation waiting', () => {
     const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
     store().select('video-1')
     store().updateWaiting((current) => {
-      const change = beginChangeWait(current, 'quality', 1000)
+      const change = beginChangeWait(current, 'quality', 455, 1000)
       return attachWaitPicture(change, change.request, 'blob:frame')
     })
 
@@ -113,7 +113,7 @@ describe('video presentation waiting', () => {
   it('releases a captured frame that the next wait does not hold', () => {
     const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
     store().updateWaiting((current) => {
-      const change = beginChangeWait(current, 'quality', 1000)
+      const change = beginChangeWait(current, 'quality', 455, 1000)
       return attachWaitPicture(change, change.request, 'blob:frame')
     })
 

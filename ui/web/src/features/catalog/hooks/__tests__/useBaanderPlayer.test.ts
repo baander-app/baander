@@ -4187,6 +4187,29 @@ describe('useBaanderPlayer sessions and source end', () => {
       }
     })
 
+    it('shows a quality change at its position on the input, and ends that wait when the presentation is lost before the change runs', async () => {
+      let controls = true
+      const { rendered, state } = await mount({
+        seekable: 223.59,
+        waiting: waitingPort,
+        canControlPresentation: () => controls
+      })
+      state.time = 70
+      let change!: Promise<void>
+      let atInput: PlaybackWaiting | null = null
+      act(() => {
+        change = rendered.result.current.presentationCommands.setQuality('480p')
+        atInput = presentation().waiting
+        controls = false
+      })
+
+      expect(atInput).toMatchObject({ cause: 'change', change: 'quality', target: 70, generation: null })
+      await act(async () => {
+        await expect(change).rejects.toMatchObject({ name: 'AbortError' })
+      })
+      expect(presentation().waiting).toBeNull()
+    })
+
     it('ends the wait of a presentation change that fails', async () => {
       const { rendered } = await mount({ seekable: 223.59, waiting: waitingPort })
       vi.mocked(negotiateMediaDelivery).mockRejectedValueOnce(new Error('The quality could not be negotiated.'))
