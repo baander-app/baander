@@ -4,7 +4,15 @@ import reactHooks from 'eslint-plugin-react-hooks'
 import reactRefresh from 'eslint-plugin-react-refresh'
 import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
+import { assetImportInRoot } from './eslint/asset-import-in-root.js'
 import { encodedApiPath } from './eslint/encoded-api-path.js'
+
+const baander = {
+  rules: {
+    'asset-import-in-root': assetImportInRoot,
+    'encoded-api-path': encodedApiPath,
+  },
+}
 
 export default defineConfig([
   globalIgnores(['dist']),
@@ -22,15 +30,16 @@ export default defineConfig([
     },
   },
   {
+    files: ['**/*.{ts,tsx}'],
+    plugins: { baander },
+    rules: {
+      'baander/asset-import-in-root': 'error',
+    },
+  },
+  {
     files: ['src/**/*.{ts,tsx}'],
     ignores: ['src/shared/api-client/gen/**', 'src/**/__tests__/**', 'src/**/*.test.{ts,tsx}'],
-    plugins: {
-      baander: {
-        rules: {
-          'encoded-api-path': encodedApiPath,
-        },
-      },
-    },
+    plugins: { baander },
     rules: {
       'baander/encoded-api-path': 'error',
     },
