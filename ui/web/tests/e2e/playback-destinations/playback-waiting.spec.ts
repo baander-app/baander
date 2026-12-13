@@ -555,11 +555,18 @@ test('a start with every video slot busy says it is starting, then that it waits
     const jobs = (await fixture.request<{ jobs: FixtureJob[] }>({ op: 'inspect', run })).receipt.jobs
     return jobs.filter(job => job.outcome === 'accepted' || job.outcome === 'ready').length
   }
+  // A holder leaves its page as a closed tab does: the close report and the stream release go out
+  // as keepalive requests. Closing the context at once aborts them in flight, and the server then
+  // frees the slot only when the holder's playback registration lapses, a minute or more later.
+  const left: BrowserContext[] = []
   const release = async () => {
     for (const holder of holders.splice(0)) {
       await holder.page.goto('about:blank').catch(error => failures.push(error))
-      await holder.context.close().catch(error => failures.push(error))
+      left.push(holder.context)
     }
+  }
+  const closeHolders = async () => {
+    for (const holder of left.splice(0)) await holder.close().catch(error => failures.push(error))
   }
 
   try {
@@ -647,6 +654,7 @@ test('a start with every video slot busy says it is starting, then that it waits
     failures.push(error)
   } finally {
     await release()
+    await closeHolders()
     await cleanUp(page, context, fixture, run, diagnostics, testInfo, failures)
   }
   if (failures.length > 0) throw new AggregateError(failures, 'Busy start waiting checks or fixture cleanup failed.')
