@@ -177,12 +177,12 @@ caused it.
 | Checkout credentials | `Authorization: token <workflow token>` | Basic authentication as `x-access-token` with the workflow token |
 | Caches and coverage baselines | Forgejo generic packages through `scripts/ci-package-store.php` | `actions/cache` |
 | Artifacts | `.github/actions/forgejo-upload-artifact` and `.github/actions/forgejo-download-artifact` | `actions/upload-artifact` v7.0.2 and `actions/download-artifact` v8.0.2 |
-| Host disk cleanup | None | Before the CI image build, the CI quality gate, the application build and the static FFmpeg build |
+| Host disk cleanup | None | Before the CI image build, every CI check job, the application build and the static FFmpeg build |
 
 Registry login passes `secrets.REGISTRY_TOKEN || github.token` as the password, with
 `github.actor` as the user. Job timeouts are the same on both forges.
 
-The CI image build, the CI quality gate and the production build in `ci.yaml` and
+The CI image build, the CI check jobs and the production build in `ci.yaml` and
 the static FFmpeg build in `ffmpeg.yaml` need the disk that a
 hosted runner's preinstalled toolchains occupy. On GitHub they first run a
 short-lived `Free host disk on GitHub` container through the mounted Docker socket. It bind-mounts the host's
@@ -286,7 +286,7 @@ from the gates alone and no coverage comment appears.
 
 A fork pull request on GitHub therefore pulls the runner, PostgreSQL and FFmpeg
 images without logging in. Those three packages must be public: the runner image
-for its jobs to start, the other two for the quality gate and the image builds.
+for its jobs to start, the other two for the CI check jobs and the image builds.
 
 ## Caches and coverage baselines
 
@@ -325,7 +325,8 @@ and exports a new one to `/tmp/buildkit-cache-new`, which then replaces the rest
 directory. The local cache exporter does not remove old blobs from its destination,
 so exporting over the restored cache would grow it on every save; with the swap,
 each save holds only what the latest build used. On `master` the `build` job saves
-the cache right after the swap, before any check runs. A failed build saves nothing;
+the cache right after the swap, before any check runs, when the run's commit is still
+the head of `master` (see [Publication](#publication)). A failed build saves nothing;
 a check that fails later cannot prevent the save, so later runs restore this build's
 layers even when this run fails. The build uses a named `docker-container`
 builder on the job's own daemon so it can export that cache; the default `docker`
@@ -338,6 +339,52 @@ whether the build passes or fails. When a build fails, `build-application.php`
 prints the last 100 lines of its log before its error message; those lines hold
 BuildKit's summary of the failed step. Without `--log`, the tool keeps the log only
 after a failure, in a temporary directory that the error message names.
+
+## The check jobs
+
+After the `build` job, the checks of the CI and worker images run in parallel jobs.
+Each needs only `build`, so a failing job stops no other:
+
+| Job | Checks |
+| --- | --- |
+| `quality-gate` | Backend stack isolation, the backend suite with coverage, Messenger without Swoole, the coverage metrics, baseline and pull-request comment |
+| `static-checks` | Xdebug runtime contract, Composer platform requirements, PHPStan, OpenAPI drift, Deptrac, imports, Docker Compose availability, dependency checks |
+| `tooling-regressions` | The PHP tooling suite and its static checks in the CI image |
+| `tooling-runner-image` | The tooling suite in the runner's tooling image (Python-free workflow contracts) |
+| `development-safety` | Development instance safety and source admission |
+| `browser-playback` | The full-stack browser playback checks |
+| `worker-chromium` | The worker inventory, the production worker lifecycle, and the Chromium worker drills |
+| `worker-firefox` | The Firefox worker drill |
+| `worker-runtime-drills` | Container startup, transport redelivery, worker command and operator lifecycles, dependency outages |
+| `web-runtime-drills` | Outbox replay, producer rollback, web server mail and streaming, security boundaries, WebSocket proxy logging, drain on stop |
+
+Every check job starts with the same steps as `quality-gate`: checkout, the
+standalone tooling, the registry login, the database and fixture image pulls, the
+movie player build and the image receive below. Each keeps its evidence
+(`var/test-runs/` and `var/test-isolation/`) as `<job>-<run-id>-<attempt>`; the
+backend run keeps `backend-verification`.
+
+## Publication
+
+The `production-image` job has no `needs`, so it runs while the checks do. It builds
+the web frontend and the production image cold, without importing the BuildKit
+cache: code that runs in a check job cannot reach the published image through a
+shared cache. It collects and verifies the packaged inventory, then uploads the image
+for one day, on GitHub as `production-image.tar.zst` and on Forgejo as
+`production-image`, the way `build` hands on the CI images.
+
+`build-and-push` needs every check job, the frontend, DSP and registry jobs, and
+`production-image`. It receives the production image the same way a check job
+receives the CI images and builds nothing. On `master` it pushes the revision tag,
+then moves `latest`, and stores the backend coverage baseline from the metrics that
+`quality-gate` handed on as `backend-coverage-metrics`. A commit therefore becomes the
+baseline only when every job passed.
+
+Three `master` writes can roll state back when an older run is re-run: the BuildKit
+cache, the backend coverage baseline and `latest`. Before them, the step `Check that
+this run's commit is the head of master` asks the forge for the head of `master`
+with `git ls-remote`. When a newer commit is there, it prints a notice and the three
+writes are skipped. The revision tag names one commit, so it is pushed either way.
 
 ## The image handoff
 
@@ -367,9 +414,9 @@ attempt that built the image. The builder name carries the attempt and the job, 
 one job's removal never takes another job's builder on a shared daemon.
 
 On Forgejo the images stay on the daemons that built or loaded them. The final
-`cleanup` job runs after every consumer, whatever their result, and removes the
-run's CI, worker and WebSocket proxy images and its `baander-tooling` image on its own
-daemon. On a layout with several daemons it cannot reach the others, so every Forgejo
+`cleanup` job runs after every consumer and after publication, whatever their
+result, and removes the run's CI, worker, production and WebSocket proxy images and
+its `baander-tooling` image on its own daemon. On a layout with several daemons it cannot reach the others, so every Forgejo
 job that handles these images first removes, on its own daemon, the `baander-ci` and
 `baander-tooling` images built more than a day ago. No CI run lasts that long, and the
 repository names select no other image. GitHub discards its runners, so neither step
@@ -383,9 +430,13 @@ Both forges keep the same artifacts. Evidence stays for 14 days:
 | --- | --- | --- |
 | `ci-images.tar.zst` (GitHub), `ci-images` (Forgejo) | `ci.yaml` | One day; the CI and worker images for the jobs of the run |
 | `image-builds-<run-id>-<attempt>` | `ci.yaml` | Always; the BuildKit logs of the CI and worker image builds |
-| `backend-verification` | `ci.yaml` | Always; `var/test-runs/`, `var/test-isolation/` and `coverage/` |
+| `backend-verification` | `ci.yaml` | Always; the backend run's `var/test-runs/`, `var/test-isolation/` and `coverage/` |
+| `<job>-<run-id>-<attempt>` | `ci.yaml` | Always; each other check job's `var/test-runs/` and `var/test-isolation/` |
 | `registry-packaged-inventory` | `ci.yaml` | Always; fails when the inventory is missing |
+| `production-image.tar.zst` (GitHub), `production-image` (Forgejo) | `ci.yaml` | One day; the production image for `build-and-push` |
+| `backend-coverage-metrics` | `ci.yaml` | One day, on `master`; the backend coverage metrics for the baseline store |
 | `application-packaged-inventory-production` | `ci.yaml` | Always |
+| `application-publication-production-<run-id>-<attempt>` | `ci.yaml` | Always; the registry receipts of a `master` push |
 | `public-website-<sha>` | `website.yaml` | After a successful build; the archive and its SHA-256 sum |
 | `registry-nightly-<run-id>-<attempt>` | `registry-nightly.yaml` | Always; the nightly evidence directory |
 
@@ -457,8 +508,8 @@ run directly on the hosted runners. The CI image build resolves `baander-postgre
 and the CI and production image builds copy from `ffmpeg-baander-static`, so all
 three images must exist in a forge's registry before that forge's first CI run.
 
-`build-and-push` runs on pull requests too: it builds the production image and
-verifies its packaged inventory, but pushes only from `master`.
+`production-image` and `build-and-push` run on pull requests too: the production
+image is built and its packaged inventory verified, but only `master` pushes it.
 
 ## Staged rollout
 
@@ -478,7 +529,7 @@ Forgejo's registry already holds every image, so Forgejo needs no staging.
   `REGISTRY_OWNER` (the image owner), and the secret `REGISTRY_TOKEN` (a token that
   can push to that registry). The shared workflows read the same variables and
   secrets as the earlier Forgejo-only workflows, so none needs removing.
-- `BAANDER_TEST_DOCKER_SOCKET_PATH` is optional. The CI quality gate defaults it to
+- `BAANDER_TEST_DOCKER_SOCKET_PATH` is optional. The CI check jobs default it to
   `/var/run/docker.sock`; set it for a runner whose daemon socket lives elsewhere.
 - The secret `DOCKERHUB_TOKEN` and the variable or secret `DOCKERHUB_USERNAME` are
   optional. With them, the image-drift check reads Docker Hub under that account's rate

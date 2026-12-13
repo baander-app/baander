@@ -93,7 +93,7 @@ production build.
 
 CI now includes a blocking operator lifecycle step that uses container mode and
 `BAANDER_TEST_CHECKOUT_IN_IMAGE=1` to copy source and dependencies from the built
-image. Its `quality-gate` job sets `BAANDER_TEST_DOCKER_SOCKET_PATH` from the
+image. Every check job in `ci.yaml` sets `BAANDER_TEST_DOCKER_SOCKET_PATH` from the
 repository variable of the same name, defaulting to `/var/run/docker.sock`. Set
 that variable for a runner with a different daemon-host socket path. Adding that
 gate does not establish a passing CI run on either forge. Status does not certify

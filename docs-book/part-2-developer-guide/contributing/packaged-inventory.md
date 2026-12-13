@@ -83,23 +83,27 @@ failures return a nonzero status; keep the partial output and log to diagnose th
 
 ## CI retention and publication
 
-The quality gate collects the worker inventory immediately after its existing
-worker build. Its bundle is retained under
-`var/test-runs/application-inventory-worker/` in the `backend-verification` artifact.
+The `worker-chromium` job of `ci.yaml` collects the worker inventory from the worker
+image the `build` job built, before its first worker drill. Its bundle is retained
+under `var/test-runs/application-inventory-worker/` in that job's evidence artifact,
+`worker-chromium-<run-id>-<attempt>`.
 
-The production job loads its built image locally and collects
-`var/test-runs/application-inventory-production/` before publishing. Pull requests
-use this same collection path. On master, integrity verification must pass before
-the job pushes the built image's revision and `latest` tags. It does not rebuild
-between collection and publication. The production bundle is retained in the
-`application-packaged-inventory-production` artifact.
+The `production-image` job of `ci.yaml` builds the production image, collects
+`var/test-runs/application-inventory-production/` from it and hands the verified
+image to `build-and-push`. Pull requests use this same collection path. Integrity
+verification must pass before the image is handed on. On `master`, `build-and-push`
+pushes that image's revision and `latest` tags without rebuilding it; `latest` moves
+only while the run's commit is the head of `master`. The production bundle is retained in
+the `application-packaged-inventory-production` artifact.
 
 Both uploads run with `always()` and use the existing 14-day artifact retention,
 so available diagnostics and partial bundles survive collection or verification
 failures. After a successful revision-tag push, `published-image-inspect.json`
 records the local image's repository digests; `push-revision.log` and
-`push-latest.log` retain the registry publication receipts. These publication files
-are supplemental receipts, outside the inventory checksum manifest. Compare their
+`push-latest.log` retain the registry publication receipts. `build-and-push` keeps
+these publication files in its own artifact,
+`application-publication-production-<run-id>-<attempt>`. They are supplemental
+receipts, outside the inventory checksum manifest. Compare their
 image identity with `image-inspect.json` when following a bundle to the published
 image. An upload with no output files does not establish a successful collection.
 
