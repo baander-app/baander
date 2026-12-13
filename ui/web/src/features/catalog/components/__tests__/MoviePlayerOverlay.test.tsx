@@ -763,6 +763,15 @@ describe('Retry after a playback failure', () => {
     view.rerender(overlay())
   }
 
+  /** The next load stays pending until the returned function rejects it. */
+  function pendingLoad(): (reason: unknown) => void {
+    let fail: (reason: unknown) => void = () => {}
+    loadVideo.mockReturnValue(new Promise<void>((_, reject) => {
+      fail = reject
+    }))
+    return fail
+  }
+
   it('starts the failed title again at the position the viewer last saw, behind a start wait', async () => {
     failAt(750, 'Playback of this video was cancelled.')
 
@@ -774,6 +783,36 @@ describe('Retry after a playback failure', () => {
       { titleKind: 'movie', titleId: 'title', videoId: 'video', startSeconds: 750 },
       { abandon: expect.any(AbortSignal) }
     )
+  })
+
+  it('ends the start wait and reports the reason when the load of a Retry fails', async () => {
+    const failure = new Error('Playback could not start.')
+    const failLoad = pendingLoad()
+    failAt(750, 'This video could not be played.')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    const wait = playback.waiting
+    failLoad(failure)
+
+    await waitFor(() => expect(playback.reportError).toHaveBeenCalledExactlyOnceWith(failure))
+    expect(playback.abandonWaiting).toHaveBeenCalledExactlyOnceWith(wait?.startedAt)
+    expect(playback.waiting).toBeNull()
+  })
+
+  it('neither ends a wait nor reports an error when the load of a Retry fails after the viewer left', async () => {
+    const failLoad = pendingLoad()
+    failAt(750, 'This video could not be played.')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+    const load = loadVideo.mock.results[0].value as Promise<void>
+    failLoad(new Error('Playback could not start.'))
+    // Rejection reactions run in the order they were attached, so the overlay's handler has run
+    // once this one has.
+    await load.catch(() => undefined)
+
+    expect(playback.abandonWaiting).not.toHaveBeenCalled()
+    expect(playback.reportError).not.toHaveBeenCalled()
   })
 
   it('offers no Retry for an error the player did not fail with', () => {
