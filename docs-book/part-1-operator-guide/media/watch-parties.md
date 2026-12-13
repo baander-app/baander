@@ -48,7 +48,7 @@ The host decides who may join. An invitation names one user by public ID, and on
 
 Invite and revoke return `204 No Content`. Inviting a user who is already invited changes nothing, and so does revoking a user who holds no invitation. A public ID that belongs to no user returns `404 Not Found` with the message `User not found.`, and the host cannot invite or revoke themself: that returns `422 Unprocessable Entity`. A new invitation to a running party gives the invited user a notification in the **Party** category, which a new account receives in the app and by push and not by email. The list has one entry per invited user, oldest first, with the user's public ID as `userId` and the time of the invitation as `invitedAt`.
 
-An invitation lasts until the host revokes it, or until its session or its user is deleted. Joining and leaving do not use it up: an invited user who leaves can join again without a second invitation. The session's creator holds an invitation from the session's creation, so a creator who hands the host role to another member and then leaves can also join again. Ending the session removes neither its members nor its invitations, and the invitation routes keep working afterwards.
+An invitation lasts until the host revokes it, or until its session or its user is deleted. Joining and leaving do not use it up: an invited user who leaves can join again without a second invitation. The session's creator holds an invitation from the session's creation, so a creator who hands the host role to another member and then leaves can also join again. Ending the session removes neither its members nor its invitations, and the invitation routes keep working afterwards, until the [purge](#after-a-party-ends) deletes the session 30 days after its end.
 
 Revoking the invitation of a user who has joined removes that user from the session, and so does removing them as a member. Their membership ends, their WebSocket connections get a `removed` notice and leave the session's room, and the remaining members receive the same leave event as when a member leaves. A removed user cannot join or ask to join again until the host invites them again. Revoking the invitation of a user who has not joined, or who has left, only withdraws it; they may still ask to join. A user an administrator removed cannot be invited back by a host: the invite returns `409 Conflict` with the reason `party_invitee_removed_by_administrator`.
 
@@ -69,14 +69,14 @@ A signed-in user with the session's link who holds no invitation asks to join. A
 
 ## Joining and Leaving
 
-- **Link preview**: `GET /api/party/sessions/{publicId}/preview` — the host's name, the session's kind and where you stand: `member`, `invited`, `can_ask`, `requested`, `barred` with who barred you, or `ended`
+- **Link preview**: `GET /api/party/sessions/{publicId}/preview` — the host's name, the session's kind and where you stand: `member`, `invited`, `can_ask`, `requested`, `barred` with who barred you, or `ended`, with `recap` saying whether you read the party's [recap](#after-a-party-ends)
 - **Join**: `POST /api/party/sessions/{publicId}/join`, with an optional `deviceId`
 - **Leave**: `POST /api/party/sessions/{publicId}/leave`
 - **List sessions**: `GET /api/party/sessions/` — only the active parties you host or have joined
 
 Parties are invite-only. A user joins a session as an existing member or with an [invitation](#invitations), and a successful join creates or reconnects the member; a join with a `deviceId` makes that device the one that plays the party for the member. A refused join returns `409 Conflict` with the first reason that holds: the session has ended (`party_ended`), the host declined the user's request (`party_join_declined`) or removed them (`party_removed_by_host`), an administrator removed them (`party_removed_by_administrator`), they hold no invitation (`party_not_invited`), parties are switched off, the session is full (`party_full`), or they take part in another party (`party_in_another_party`), which they leave first. A full session takes back a member who has not left it, such as one whose connection dropped. A session that does not exist returns `404 Not Found`. Joining a party is separate from opening a media stream.
 
-The host and members read `GET /api/party/sessions/{publicId}` to inspect session state and its members. For any other signed-in user, that route and every other route that names a session, except the preview, the join and the requests to join, return the `404 Not Found` of a session that does not exist. A leave, a playback command, a step out or return, or a report from a user who is not a member changes nothing and reaches no member.
+The host and members read `GET /api/party/sessions/{publicId}` to inspect session state and its members. For any other signed-in user, that route and every other route that names a session, except the preview, the join, the requests to join and the [recap](#after-a-party-ends), return the `404 Not Found` of a session that does not exist. A leave, a playback command, a step out or return, or a report from a user who is not a member changes nothing and reaches no member.
 
 ## During a Session
 
@@ -109,6 +109,17 @@ Members encode under a limit per party, the **Transcode slots per party** settin
 A party writes its members' watch history itself, and only when an item plays to its end. Each member who was following the party at that moment, neither stepped out nor away, gets the item in their history if their **Count party playback in history** setting is on (the default) and the item is in one of their own libraries. A movie or episode is marked watched, which clears its resume position as marking it watched by hand does. A song counts as a play. History is written once the [outbox relay](../workers/background-work.md) delivers the item's end, so a stopped relay delays it.
 
 Nothing else from a party reaches a member's history. An item that is skipped, or that the party ends before it ends, records nothing, and no member's resume position changes. The server drops a member's own progress reports and plays for the item the party is playing.
+
+## After a Party Ends
+
+- **Recap**: `GET /api/party/sessions/{publicId}/recap` — what the party played and skipped, in queue order, with each item's title, its artist or series and the name of the member who added it
+- **Save as playlist**: `POST /api/party/sessions/{publicId}/recap/playlist`, with a `name` — a jam's recap becomes a private playlist of the caller's
+
+Everyone who took part in a party reads its recap for 30 days after it ends, whether they stayed to the end or left before. A member the host or an administrator removed does not. For anyone else, and after the 30 days, the recap route returns the `404 Not Found` of a session that does not exist, and the link preview shows only that the party ended. The recap leaves out the item the party stood on when it ended and the items still waiting. An item whose adder's account was deleted keeps the name the adder had; its `addedBy` is null, and clients show the adder as a former member.
+
+Saving a jam's recap creates a playlist with the songs the caller can see in their own libraries, each once, in the order the jam reached them. The response lists the other items as unavailable: songs another member added from a library the caller cannot see, and songs whose media was deleted. A watch party's recap does not save as a playlist and returns `422`. The new playlist counts against the caller's limit of 1000 playlists; a caller at the limit gets `409 Conflict` with the reason `playlist_limit`.
+
+A daily job deletes every party that ended 30 or more days ago, with its queue, members, invitations and requests to join. Playlists saved from its recap stay. After that, every route that names the party, its link preview included, returns `404 Not Found`. [app:party:purge](../commands/app-party-purge.md) runs the same purge at once and describes its schedule.
 
 ## Real-Time Communication
 

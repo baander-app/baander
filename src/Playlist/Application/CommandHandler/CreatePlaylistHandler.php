@@ -7,6 +7,7 @@ namespace App\Playlist\Application\CommandHandler;
 use App\Playlist\Application\Command\CreatePlaylistCommand;
 use App\Playlist\Application\Exception\PlaylistLimitReachedException;
 use App\Playlist\Application\PlaylistLimits;
+use App\Playlist\Application\Port\PlaylistSongVisibilityInterface;
 use App\Playlist\Domain\Event\PlaylistCreated;
 use App\Playlist\Domain\Model\Playlist;
 use App\Playlist\Domain\Repository\PlaylistRepositoryInterface;
@@ -20,11 +21,13 @@ final class CreatePlaylistHandler
         private readonly PlaylistRepositoryInterface $playlistRepository,
         private readonly EventDispatcherInterface $eventDispatcher,
         private readonly TransactionPortInterface $transaction,
+        private readonly PlaylistSongVisibilityInterface $songVisibility,
     ) {
     }
 
     /**
-     * @throws PlaylistLimitReachedException when the owner already keeps the most playlists allowed
+     * @throws PlaylistLimitReachedException when the owner already keeps the most playlists allowed,
+     *                                       or the songs the owner sees exceed a playlist's limit
      */
     #[AsMessageHandler]
     public function __invoke(CreatePlaylistCommand $command): Playlist
@@ -38,6 +41,7 @@ final class CreatePlaylistHandler
             $command->isSmart(),
             $command->getSmartRules(),
         );
+        $this->addVisibleSongs($playlist, $command);
 
         // The owner's lock makes concurrent creates count in turn, so none passes the cap.
         $this->transaction->run(function () use ($playlist): void {
@@ -57,5 +61,22 @@ final class CreatePlaylistHandler
         ));
 
         return $playlist;
+    }
+
+    /** Appends the command's songs the owner sees, each once, in the command's order. */
+    private function addVisibleSongs(Playlist $playlist, CreatePlaylistCommand $command): void
+    {
+        $scope = $command->getScope();
+        if ($scope === null) {
+            return;
+        }
+
+        $songs = $this->songVisibility->visibleSongs($command->getSongIds(), $scope);
+        if (count($songs) > PlaylistLimits::SONGS_PER_PLAYLIST) {
+            throw PlaylistLimitReachedException::songs();
+        }
+        foreach ($songs as $position => $songId) {
+            $playlist->addSong($songId, $position);
+        }
     }
 }

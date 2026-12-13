@@ -189,6 +189,11 @@ final class PartyCreationRace
                 throw new \LogicException('A creation reads no member views.');
             }
 
+            public function recapItems(SyncedPartySession $session): array
+            {
+                throw new \LogicException('A creation reads no recap.');
+            }
+
             /** @return list<PartyInvitationView> */
             public function invitations(array $invitations): array
             {

@@ -12,6 +12,7 @@ use App\Party\Domain\Model\PartyItem;
 use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\SyncedPartySession;
 use App\Party\Domain\Model\SyncedPartySessionState;
+use App\Party\Domain\ValueObject\ItemState;
 use App\Party\Domain\ValueObject\MediaKind;
 use App\Party\Domain\ValueObject\MemberRole;
 use App\Party\Domain\ValueObject\PartyKind;
@@ -316,6 +317,24 @@ final class PartyPublicIdentityTest extends TestCase
             ['publicId' => $rows[0]['public_id'], 'mediaKind' => 'video', 'mediaId' => $rows[0]['media_public_id'], 'state' => 'played', 'title' => 'First', 'subtitle' => null, 'addedBy' => $adder->toString(), 'addedByName' => 'Host'],
             ['publicId' => $rows[1]['public_id'], 'mediaKind' => 'video', 'mediaId' => null, 'state' => 'skipped', 'title' => 'Gone', 'subtitle' => 'Show', 'addedBy' => null, 'addedByName' => 'Left'],
         ], $output['queue']);
+    }
+
+    public function testARecapHoldsThePlayedAndSkippedItemsInQueueOrder(): void
+    {
+        $session = SyncedPartySession::create(new Uuid(), PartyKind::Jam);
+        $row = static fn (string $state, string $title): array => ['public_id' => (new PublicId())->toString(), 'media_kind' => 'song', 'state' => $state, 'title' => $title, 'subtitle' => null, 'added_by_name' => 'Host', 'media_public_id' => (new PublicId())->toString(), 'added_by_public_id' => null];
+        $connection = $this->createMock(Connection::class);
+        $connection->expects($this->once())->method('fetchAllAssociative')->willReturn([
+            $row('played', 'First'),
+            $row('skipped', 'Second'),
+            $row('queued', 'Current'),
+            $row('queued', 'Waiting'),
+        ]);
+
+        $items = self::identities($connection)->recapItems($session);
+
+        self::assertSame(['First', 'Second'], array_column($items, 'title'));
+        self::assertSame([ItemState::Played, ItemState::Skipped], array_column($items, 'state'));
     }
 
     public function testAListedPartyReadsNoQueue(): void

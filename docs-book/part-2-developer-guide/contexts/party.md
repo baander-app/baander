@@ -1,6 +1,6 @@
 # Party
 
-The Party context implements synchronized watch-party playback. A user creates a party session and becomes its host, the host invites the users who may join, and the members watch media together on a timeline the server holds, with WebSocket-based real-time state broadcasting. Only its members see a party. Any other signed-in user with the party's link reads its preview, which names the host and the party's kind, joins with an invitation and may otherwise ask to join; every other route and WebSocket message that names the party answers them as it answers for a party that does not exist.
+The Party context implements synchronized watch-party playback. A user creates a party session and becomes its host, the host invites the users who may join, and the members watch media together on a timeline the server holds, with WebSocket-based real-time state broadcasting. Only its members see a party. Any other signed-in user with the party's link reads its preview, which names the host and the party's kind, joins with an invitation and may otherwise ask to join; every other route and WebSocket message that names the party answers them as it answers for a party that does not exist. After a party ends, everyone who took part and was not removed reads its [recap](#recap-and-retention) for 30 days, and a daily purge then deletes the party.
 
 ## Domain Models
 
@@ -61,8 +61,10 @@ The Party context implements synchronized watch-party playback. A user creates a
 | `SettlePartyCommand` | `SettlePartyHandler` | Apply everything due on the timeline and answer the party as it then stands; the party read, the `party.state` sent after a join and the party room reconciler use it |
 | `TransferHostCommand` | `TransferHostHandler` | Transfer the host role to another live member who may host |
 | `EndPartySessionCommand` | `EndPartySessionHandler` | Close and end a party session |
+| `SavePartyRecapAsPlaylistCommand` | `SavePartyRecapAsPlaylistHandler` | Save a jam's recap as a private playlist of the caller's, through Playlist's `PlaylistCreationPortInterface`, and answer which recap items it took and which are unavailable |
+| `PurgeEndedPartiesCommand` | `PurgeEndedPartiesHandler` | Delete the parties that ended 30 or more days ago, 100 per statement, with the cancellation checkpoint before each batch. Scheduled daily, and run by `app:party:purge` |
 
-Every handler above except the creation takes one turn on the party timeline through `PartyTimelines`, as [Real-Time Patterns](../architecture/real-time-patterns.md#turns) describes.
+Every handler above except the creation, the recap save and the purge takes one turn on the party timeline through `PartyTimelines`, as [Real-Time Patterns](../architecture/real-time-patterns.md#turns) describes.
 
 ### Membership Changes
 
@@ -72,7 +74,7 @@ User rows are locked before the party's row. A join and a creation lock the join
 
 A user takes live part in one party at most. A join or a creation by a user who takes live part in another party is refused with `party_in_another_party`, and the partial unique index `uniq_party_participants_live` turns a concurrent second join into the same refusal (`PartyMemberService::join`).
 
-No change deletes a participation. A leave, a revoke or a removal ends it by setting `left_at` and `left_reason` (`left`, `removed` or `removed_by_administrator`), and the row stays as the record that the user took part. A user is a member while their participation is live, or after it ended only because the party ended (`PartyParticipant::isMember()`); the member-scoped reads, `PartyMemberPortInterface::isMember()` and `WebSocketIdentityLookupInterface::partyIdForMember()`, apply the same rule.
+No membership change deletes a participation; only the [purge](#recap-and-retention) deletes it, with its party. A leave, a revoke or a removal ends it by setting `left_at` and `left_reason` (`left`, `removed` or `removed_by_administrator`), and the row stays as the record that the user took part. A user is a member while their participation is live, or after it ended only because the party ended (`PartyParticipant::isMember()`); the member-scoped reads, `PartyMemberPortInterface::isMember()` and `WebSocketIdentityLookupInterface::partyIdForMember()`, apply the same rule.
 
 Party events leave the handler after the transaction commits, except `PartyItemCompleted`, which the turn dispatches inside its transaction so that the outbox captures it with the item's end. `MemberLeft` is dispatched only when a leave, a revoke or a removal ended a member's participation, and before `PartySessionEnded` when a leave also ends the party. `LivePartyRoomListener` sends a removed member a `party.notice` and takes the member's sockets out of the party's room on `MemberLeft`; run inside the transaction, it would act before the participation's end is visible, and a socket joining meanwhile would stay in the room.
 
@@ -109,7 +111,7 @@ A start that names a party needs the grant whatever the caller's own access, and
 
 | Port | Purpose | Implemented By |
 |------|---------|----------------|
-| `SyncedPartySessionRepositoryInterface` | Domain repository contract for `SyncedPartySession` persistence and queries | `SyncedPartySessionRepository` |
+| `SyncedPartySessionRepositoryInterface` | Domain repository contract for `SyncedPartySession` persistence and queries, and the batch delete of ended parties (`purgeEnded`) | `SyncedPartySessionRepository` |
 | `PartyParticipantRepositoryInterface` | Domain repository contract for `PartyParticipant` persistence and queries | `PartyParticipantRepository` |
 | `PartyInvitationRepositoryInterface` | Domain repository contract for `PartyInvitation` persistence and queries | `PartyInvitationRepository` |
 | `PartySessionPortInterface` | Session lifecycle operations (create, end, query) and the row lock that serializes membership changes and timeline turns (`lockByUuid`) | `PartySessionService` |
@@ -118,7 +120,7 @@ A start that names a party needs the grant whatever the caller's own access, and
 | `PartyUserLockPortInterface` | The user row locks a turn takes: `FOR SHARE` on an enabled joiner, `FOR KEY SHARE` on a user a turn refers to | `PartyUserLocks` |
 | `PartyMembershipReadPortInterface` | The party's pending requests, the caller's pending invitations to live parties, and the people the caller took part in parties with, most recent first | `PartyMembershipReads` |
 | `PartyMediaPortInterface` | Resolves a video, episode, song or album to the media a member can see in their own libraries, and finds the episodes that follow an episode | `CatalogPartyMedia` |
-| `PartyPublicIdentityPortInterface` | Resolves public and internal identifiers for party sessions, members, invitations and users, and builds the party's view, with its queue when the whole party is read, at the database instant it was read at | `PartyPublicIdentity` |
+| `PartyPublicIdentityPortInterface` | Resolves public and internal identifiers for party sessions, members, invitations and users, and builds the party's view, with its queue when the whole party is read, at the database instant it was read at, and the recap's played and skipped items | `PartyPublicIdentity` |
 | `PartyClockPortInterface` | The database clock (`clock_timestamp()`) that every timeline instant is read from | `DatabasePartyClock` |
 | `PartyCommandReceiptPortInterface` | The request IDs of accepted commands, each with the revision it produced | `PartyCommandReceipts` |
 | `PartyMediaDurationPortInterface` | The catalogue length of an item's media, which ends the item on the timeline | `CatalogPartyMediaDurations` |
@@ -142,6 +144,8 @@ Parties are invite-only. The session list returns only the active parties the ca
 | GET | `/api/party/sessions/{publicId}/preview` | `PartySessionController` | Read the party's link preview (any signed-in user) |
 | GET | `/api/party/sessions/{publicId}` | `PartySessionController` | Get a party session, its timeline and its members, after applying what fell due on the timeline (host and members only) |
 | DELETE | `/api/party/sessions/{publicId}` | `PartySessionController` | End a party session (host only) |
+| GET | `/api/party/sessions/{publicId}/recap` | `PartyRecapController` | Read an ended party's recap (those who took part and were not removed, for 30 days after the end) |
+| POST | `/api/party/sessions/{publicId}/recap/playlist` | `PartyRecapController` | Save a jam's recap as a playlist of the caller's |
 
 ### Party Members
 
@@ -229,6 +233,16 @@ Every member who takes part adds to the queue. Only the host moves and removes i
 
 These routes take the same commands as the socket's `party.command`, `party.step`, `party.return`, `party.report` and `party.time` ([Real-Time Patterns](../architecture/real-time-patterns.md#party-sync-protocol)). A command, a step out and a return carry a client-chosen `requestId` and answer with `requestId`, the `revision` the command produced and the `party`; the same request ID sent again changes nothing and answers with the same revision. A report answers with the party.
 
+### Recap and Retention
+
+`PartyRecaps` holds the recap rule: a user reads an ended party's recap when they hold a participation in it, whether it is live, ended with the party or ended by their own leave, that was not ended by a removal (`removed` or `removed_by_administrator`), and the party ended less than 30 days ago on the database clock. The preview's `recap` field applies the same rule. Both recap routes settle the party first, as the preview does, and answer anyone the rule refuses with the missing-party `404`.
+
+`PartyRecapResource` gives the party's `publicId`, `kind` and `endedAt`, and its `items`: those the party played or skipped, in queue order, in the shape of the party's `queue`. The item the party stood on when it ended stays `queued` and is left out, as are the items still waiting. An item's `addedBy` is null once its adder's account is deleted, and `addedByName` keeps the name the item recorded.
+
+Saving a recap answers `201` with `PartyRecapPlaylistResource`: the new playlist's `playlistId`, and the recap items' public IDs as `saved` and `unavailable`. `PlaylistCreationPortInterface::createWithSongs` dispatches Playlist's `CreatePlaylistCommand` with the songs and the saver's own library scope, so the playlist takes the songs the saver sees, each once, in recap order, under the playlist API's limits. A song that appears twice in the recap is saved once, and both of its items count as saved. A watch party's recap answers `422`, and a saver at the playlist limit gets Playlist's `409` with the reason `playlist_limit`.
+
+`PurgeEndedPartiesCommand` is a schedulable command, seeded as the daily job **Purge ended parties** at 04:45 UTC. Its handler deletes the ended parties past the 30 days in statements of up to 100, oldest end first; the foreign keys of `party_items`, `party_participants`, `party_invitations`, `party_bars`, `party_join_requests`, `party_events` and `party_command_receipts` cascade. It returns the line the scheduler records as the job's result and `app:party:purge` prints. Nothing marks a party as a standing room, so every ended party is purged.
+
 ### Answers by Caller
 
 The table gives the answer of each route that names a session, by caller. Paths are relative to `/api/party/sessions`, and a caller who is not signed in gets `401` from every route.
@@ -237,6 +251,7 @@ The table gives the answer of each route that names a session, by caller. Paths 
 |-------|----------------------|------------------|------|
 | `GET /{publicId}`, `GET /{publicId}/members/`, `PATCH /{publicId}/members/me` | `404` | `200` | `200` |
 | `GET /{publicId}/preview` | `200` | `200` | `200` |
+| `GET /{publicId}/recap`, `POST /{publicId}/recap/playlist` | `404`; a user who took part and left before the end, and was not removed, gets the member's answer | `200` and `201` for an ended party within 30 days of its end; `404` while it runs or after the 30 days; `422` for saving a watch party's recap | As for a member |
 | `POST /{publicId}/join` | Invited: `200`. Otherwise `409` with the first reason that holds: `party_ended`, a bar's code, `party_not_invited`, `parties_switched_off`, `party_full`, `party_in_another_party` | `200`, or `409` when the party is ended | `200`, or `409` when the party is ended |
 | `POST /{publicId}/requests/`, `DELETE /{publicId}/requests/me` | `200` and `204`; the ask answers `409` for a bar, an ended party or switched-off parties | As for a non-member; a member's ask records nothing | As for a member |
 | `GET /{publicId}/requests/` | `404` | `403` | `200`; an ended party lists none |
@@ -254,9 +269,9 @@ The table gives the answer of each route that names a session, by caller. Paths 
 
 A member who is not the host has control of playback while the host shares control. `GET /api/party/time` names no session and answers `200` to every signed-in user.
 
-Every `404` in the non-member column is the response a missing party gets, with the body `{"error":{"message":"Resource not found.","code":404}}`, and the request changes and broadcasts nothing. The preview, the join and the request routes are the exceptions: they answer a party that exists to any signed-in user, because the link is how a user comes to a party. They show only the host's name and the party's kind, and a join refused for a user without an invitation says why. The host's `404` for an unknown user is a different answer: it carries `User not found.`, and only the host can reach it.
+Every `404` in the non-member column is the response a missing party gets, with the body `{"error":{"message":"Resource not found.","code":404}}`, and the request changes and broadcasts nothing. The recap routes answer a user who took part in the party by the [recap rule](#recap-and-retention) instead. The preview, the join and the request routes are the exceptions: they answer a party that exists to any signed-in user, because the link is how a user comes to a party. They show only the host's name and the party's kind, and a join refused for a user without an invitation says why. The host's `404` for an unknown user is a different answer: it carries `User not found.`, and only the host can reach it.
 
-A non-member takes the missing-party path by construction. Every route but the preview, the join, the ask and the withdrawal resolves the party and requires the caller's member row first, through `PartyMembershipTrait::belongsTo` or, in `PATCH /{publicId}/members/me`, by reading that row, and answers a caller without one with `notFound()` before it dispatches a command. A member who has left is such a caller, so a second leave answers `404`. Join cannot decide in front of the dispatch, because its decision needs the row locks of [Membership Changes](#membership-changes): `JoinPartySessionHandler` decides under them. A join to a party that does not exist answers `PartyNotFoundException`, whose message, `Resource not found.`, is not translated, so `ExceptionSubscriber` renders the body `notFound()` returns in every language.
+A non-member takes the missing-party path by construction. Every route but the preview, the join, the ask, the withdrawal and the recap routes resolves the party and requires the caller's member row first, through `PartyMembershipTrait::belongsTo` or, in `PATCH /{publicId}/members/me`, by reading that row, and answers a caller without one with `notFound()` before it dispatches a command. A member who has left is such a caller, so a second leave answers `404`. Join cannot decide in front of the dispatch, because its decision needs the row locks of [Membership Changes](#membership-changes): `JoinPartySessionHandler` decides under them. A join to a party that does not exist answers `PartyNotFoundException`, whose message, `Resource not found.`, is not translated, so `ExceptionSubscriber` renders the body `notFound()` returns in every language.
 
 Refusals use the shared outcome exceptions: `NotFoundException` for `404`, `ConflictException` for `409`, `InvalidInputException` for `422`, and Symfony's `AccessDeniedException` for `403`. No party route answers a refusal with `500`. A member returning to a full party is let in; an invited user who is not yet a member gets `409` from it. A joiner whose account was disabled or deleted while the join waited gets `403`. `PartyTimelines` turns the timeline's own refusals into these: an ended party into `PartyRefusedException` with `party_ended`, a caller who no longer takes part into `PartyNotFoundException`, and a command that needs control or the host role into `AccessDeniedException`.
 
@@ -280,6 +295,8 @@ A member or invited user requests a single-use ticket from `POST /api/ws/tickets
 | Depends on | Auth | User identification and authentication; `PeopleDirectoryInterface` finds people to invite by display name |
 | Depends on | Media | `PartyItemDisplayLookup` reads artwork images through `ImagePortInterface` and resolves their files through `StoragePortInterface` |
 | Depends on | Transcode | `PartyPlaybackEndListener` ends ungranted playbacks through `PartyPlaybackEndPortInterface` |
+| Depends on | Playlist | `SavePartyRecapAsPlaylistHandler` creates the saved playlist through `PlaylistCreationPortInterface` |
+| Depends on | Scheduler | `PurgeEndedPartiesCommand` implements `SchedulableCommandInterface` |
 | Used by | Notification | Maps `PartyInvitationIssued` to the Party notification category |
 | Used by | Media, Transcode, Catalog | Read `PartyPlaybackGrantPortInterface` once a caller's own libraries refuse media that a request plays through a party |
 

@@ -21035,6 +21035,156 @@
                 }
             }
         },
+        "/api/party/sessions/{publicId}/recap": {
+            "get": {
+                "tags": [
+                    "Party"
+                ],
+                "summary": "Read an ended party's recap",
+                "description": "Lists what the party played and skipped, in queue order, with each item's title, subtitle and adder as they were when it was added. The preview's `recap` field says whether the caller reads it.",
+                "operationId": "get_party_recap_show",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PartyRecapResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The session does not exist, has not ended, ended more than 30 days ago, or the caller took no part in it or was removed from it",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/party/sessions/{publicId}/recap/playlist": {
+            "post": {
+                "tags": [
+                    "Party"
+                ],
+                "summary": "Save a jam's recap as a playlist",
+                "description": "Creates a private playlist of the caller's from the songs of the recap they see in their own libraries, each once, in the order the jam reached them. The other items, songs another member brought from a library the caller cannot see among them, are listed as unavailable.",
+                "operationId": "post_party_recap_playlist",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SavePartyRecapRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PartyRecapPlaylistResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The caller does not read the session's recap: it does not exist, has not ended, ended more than 30 days ago, or the caller took no part in it or was removed from it",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The caller already owns the most playlists an owner may keep (`error.details.reason` `playlist_limit`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation error, or the party is a watch party, whose recap does not save as a playlist",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/party/sessions/": {
             "post": {
                 "tags": [
@@ -35281,6 +35431,22 @@
                     "index"
                 ]
             },
+            "SavePartyRecapRequest": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "The new playlist's name",
+                        "minLength": 1,
+                        "maxLength": 255,
+                        "default": "",
+                        "example": "Friday jam"
+                    }
+                },
+                "required": [
+                    "name"
+                ]
+            },
             "CreatePartySessionRequest": {
                 "type": "object",
                 "description": "Starts a party from an item, or from the caller's current playback; name exactly one of `item` and `playback`.",
@@ -42047,6 +42213,145 @@
                     "isActive",
                     "createdAt",
                     "updatedAt"
+                ]
+            },
+            "PartyRecapResource": {
+                "type": "object",
+                "description": "What an ended party played and skipped, with who added each item",
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "description": "Party session public ID",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "kind": {
+                        "type": "string",
+                        "description": "Only a jam's recap saves as a playlist",
+                        "enum": [
+                            "watch_party",
+                            "jam"
+                        ]
+                    },
+                    "endedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When the party ended; the recap is readable for 30 days after it"
+                    },
+                    "items": {
+                        "type": "array",
+                        "description": "The items the party played or skipped, in queue order. The item the party stood on when it ended and those still waiting are not part of it",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "publicId": {
+                                    "type": "string",
+                                    "minLength": 21,
+                                    "maxLength": 21,
+                                    "pattern": "^[0-9a-zA-Z_-]{21}$"
+                                },
+                                "mediaKind": {
+                                    "type": "string",
+                                    "enum": [
+                                        "video",
+                                        "song"
+                                    ]
+                                },
+                                "mediaId": {
+                                    "type": "string",
+                                    "description": "Public ID of the video or song; null once the media is gone, which makes the item unavailable",
+                                    "nullable": true,
+                                    "minLength": 21,
+                                    "maxLength": 21,
+                                    "pattern": "^[0-9a-zA-Z_-]{21}$"
+                                },
+                                "state": {
+                                    "type": "string",
+                                    "enum": [
+                                        "played",
+                                        "skipped"
+                                    ]
+                                },
+                                "title": {
+                                    "type": "string",
+                                    "description": "The title the item had when it was added"
+                                },
+                                "subtitle": {
+                                    "type": "string",
+                                    "description": "The song's artist, or the series an episode belongs to, when it was added",
+                                    "nullable": true
+                                },
+                                "addedBy": {
+                                    "type": "string",
+                                    "description": "Public ID of the member who added the item; null once their account is gone, when clients show them as a former member",
+                                    "nullable": true,
+                                    "minLength": 21,
+                                    "maxLength": 21,
+                                    "pattern": "^[0-9a-zA-Z_-]{21}$"
+                                },
+                                "addedByName": {
+                                    "type": "string",
+                                    "description": "The name of the member who added the item, when they added it",
+                                    "nullable": true
+                                }
+                            },
+                            "required": [
+                                "publicId",
+                                "mediaKind",
+                                "mediaId",
+                                "state",
+                                "title",
+                                "subtitle",
+                                "addedBy",
+                                "addedByName"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "publicId",
+                    "kind",
+                    "endedAt",
+                    "items"
+                ]
+            },
+            "PartyRecapPlaylistResource": {
+                "type": "object",
+                "description": "The playlist a jam's recap was saved as, and which of the recap's items it took",
+                "properties": {
+                    "playlistId": {
+                        "type": "string",
+                        "description": "The new playlist's public ID",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "saved": {
+                        "type": "array",
+                        "description": "Public IDs of the recap items whose songs the playlist holds, in recap order. A song the recap lists twice is in the playlist once",
+                        "items": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    "unavailable": {
+                        "type": "array",
+                        "description": "Public IDs of the recap items the playlist left out, in recap order: songs the caller cannot see in their own libraries, and songs that are gone",
+                        "items": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                },
+                "required": [
+                    "playlistId",
+                    "saved",
+                    "unavailable"
                 ]
             },
             "PartyPendingInvitationResource": {

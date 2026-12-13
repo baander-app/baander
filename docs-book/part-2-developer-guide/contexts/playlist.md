@@ -25,7 +25,7 @@ The Playlist context manages user-created playlists: ordered song collections wh
 
 | Command | Handler | Purpose |
 |---------|---------|---------|
-| `CreatePlaylistCommand` | `CreatePlaylistHandler` | Create a new playlist |
+| `CreatePlaylistCommand` | `CreatePlaylistHandler` | Create a new playlist; with songs and a read scope, it starts with the songs the scope shows, each once, in the given order |
 | `UpdatePlaylistCommand` | `UpdatePlaylistHandler` | Update playlist metadata |
 | `AddSongCommand` | `AddSongHandler` | Add a song to a playlist |
 | `RemoveSongCommand` | `RemoveSongHandler` | Remove a song from a playlist |
@@ -43,7 +43,8 @@ The Playlist context manages user-created playlists: ordered song collections wh
 | `AlbumPlaylistMergePortInterface` | Published contract for Catalog's album merge (the `Playlist Album Merge Contract` Deptrac layer): inside the merge's transaction, locks in ID order the playlists that hold a duplicate song and raises their `persistence_version`, then makes each entry of a duplicate an entry of the kept song with the entry's ID, position and creation time; a playlist that holds both keeps the kept song's entry | `AlbumPlaylistMerge` |
 | `PlaylistAudienceReader` | Resolves readable playlist IDs for a principal during live-update audience routing | `DoctrinePlaylistAudienceReader` |
 | `PlaylistCollaboratorResolverInterface` | Turns a user's public id into the user id, through the Auth user-identifier contract's public-id lookup only | `PlaylistCollaboratorResolver` |
-| `PlaylistSongVisibilityInterface` | Answers whether a song is visible under a read scope, through the Catalog song-lookup contract | `PlaylistSongVisibility` |
+| `PlaylistSongVisibilityInterface` | Answers whether a song is visible under a read scope, and which of a list of songs are, through the Catalog song-lookup contract | `PlaylistSongVisibility` |
+| `PlaylistCreationPortInterface` | Published contract for creating a playlist from another context (the `Playlist Creation Contract` Deptrac layer, with `CreatedPlaylist`): a private playlist of the owner's, holding the given songs the owner sees in their own libraries, under the playlist API's limits | `PlaylistCreation` |
 
 ## API Endpoints
 
@@ -119,6 +120,7 @@ retried as conflicts.
 | Depends on | Library | Uses `LibraryReadScopeProviderInterface` to scope visible songs and counts |
 | Depends on | Catalog | References songs and checks visibility and availability (`SongPortInterface`, `SongLookupInterface`, `SongAvailabilityPortInterface`) |
 | Depended on by | Catalog | `AlbumMergeService` folds a duplicate song's entries into the kept song through `AlbumPlaylistMergePortInterface`. A save that read a playlist before the merge raised its version answers its existing 409 |
+| Depended on by | Party | Saving a jam's recap creates the playlist through `PlaylistCreationPortInterface` |
 
 ## Infrastructure
 
@@ -153,4 +155,5 @@ the in-memory object.
 | `DoctrinePlaylistAudienceReader` | Implements `PlaylistAudienceReader` for live-update audience routing |
 | `PlaylistCollaboratorResolver` | Adapter for the collaborator resolver port |
 | `PlaylistSongVisibility` | Adapter for the song visibility port |
+| `PlaylistCreation` | Implements `PlaylistCreationPortInterface`: dispatches `CreatePlaylistCommand` with the owner's scope from `LibraryReadScopeProviderInterface` |
 | `PlaylistVoter` | Authorization voter evaluating `VIEW`, `EDIT_SONGS`, `EDIT`, `DELETE`, `MANAGE_COLLABORATORS`, and `LEAVE` on `Playlist` aggregates |

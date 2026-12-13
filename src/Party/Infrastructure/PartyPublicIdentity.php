@@ -109,6 +109,12 @@ final readonly class PartyPublicIdentity implements PartyPublicIdentityPortInter
         return is_string($name) ? $name : null;
     }
 
+    public function recapItems(SyncedPartySession $session): array
+    {
+        return array_filter($this->queue($session), static fn (PartyQueueItemView $item): bool => $item->state !== ItemState::Queued)
+            |> array_values(...);
+    }
+
     /**
      * Every item of the party's queue in queue order, read in one statement.
      *

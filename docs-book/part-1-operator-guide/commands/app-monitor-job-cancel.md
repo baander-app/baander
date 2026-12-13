@@ -50,6 +50,7 @@ These jobs have checkpoints:
 | `BulkFetchLyricsCommand` | The admin **Fetch Missing Lyrics** button or [app:lyrics:fetch](app-lyrics-fetch.md) | Its next song. The fetches it already queued are skipped when they come due, also when the job is cancelled after it finished |
 | `BatchExtractCoversCommand` | The admin cover extraction or [app:album:extract-covers](app-album-extract-covers.md) | Its next page of 500 albums |
 | `ScanLibraryCommand` | A library scan from the admin panel, one job per library with **Scan all**, or [app:library:scan](app-library-scan.md) | Its next directory (an album or a movie folder) |
+| `PurgeEndedPartiesCommand` | The daily purge of ended parties, or [app:party:purge](app-party-purge.md) | Its next batch of 100 parties |
 
 A cancelled library scan marks the library's scan `failed`, which ends its claim, so the next scan can start. The directories it queued for ingestion before it stopped are still ingested; the next scan picks up the rest.
 

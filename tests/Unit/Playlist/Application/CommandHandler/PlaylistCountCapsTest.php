@@ -68,6 +68,33 @@ final class PlaylistCountCapsTest extends TestCase
         $this->creator($repository)(new CreatePlaylistCommand('One too many', Uuid::v4()));
     }
 
+    public function testAPlaylistCreatedWithSongsHoldsThoseItsOwnerSeesInTheGivenOrder(): void
+    {
+        [$first, $hidden, $second] = [Uuid::v4(), Uuid::v4(), Uuid::v4()];
+        $scope = LibraryReadScope::restricted([Uuid::v4()]);
+        $visibility = $this->createMock(PlaylistSongVisibilityInterface::class);
+        $visibility->expects(self::once())->method('visibleSongs')->with([$second, $hidden, $first, $second], $scope)->willReturn([$second, $first]);
+        $repository = $this->createStub(PlaylistRepositoryInterface::class);
+        $repository->method('countOwnedBy')->willReturn(0);
+
+        $playlist = $this->creator($repository, $visibility)(new CreatePlaylistCommand('Saved', Uuid::v4(), songIds: [$second, $hidden, $first, $second], scope: $scope));
+
+        self::assertEquals([new PlaylistSong($second, 0), new PlaylistSong($first, 1)], $playlist->getSongs());
+    }
+
+    public function testAPlaylistCreatedWithMoreSongsThanAPlaylistHoldsIsRefused(): void
+    {
+        $songs = array_map(static fn (): Uuid => Uuid::v4(), range(0, 10000));
+        $visibility = $this->createStub(PlaylistSongVisibilityInterface::class);
+        $visibility->method('visibleSongs')->willReturn($songs);
+        $repository = $this->createMock(PlaylistRepositoryInterface::class);
+        $repository->expects(self::never())->method('save');
+
+        $this->expectExceptionObject(PlaylistLimitReachedException::songs());
+
+        $this->creator($repository, $visibility)(new CreatePlaylistCommand('Too long', Uuid::v4(), songIds: $songs, scope: LibraryReadScope::unrestricted()));
+    }
+
     public function testThe10001stSongIsRefusedAndAnExistingSongStaysIdempotent(): void
     {
         $owner = Uuid::v4();
@@ -117,7 +144,7 @@ final class PlaylistCountCapsTest extends TestCase
         self::assertCount(50, $playlist->collaboratorIds());
     }
 
-    private function creator(PlaylistRepositoryInterface $repository): CreatePlaylistHandler
+    private function creator(PlaylistRepositoryInterface $repository, ?PlaylistSongVisibilityInterface $visibility = null): CreatePlaylistHandler
     {
         $transaction = $this->createStub(TransactionPortInterface::class);
         $transaction->method('run')->willReturnCallback(function (callable $operation): mixed {
@@ -129,7 +156,7 @@ final class PlaylistCountCapsTest extends TestCase
             }
         });
 
-        return new CreatePlaylistHandler($repository, new EventDispatcher(), $transaction);
+        return new CreatePlaylistHandler($repository, new EventDispatcher(), $transaction, $visibility ?? $this->createStub(PlaylistSongVisibilityInterface::class));
     }
 
     /**

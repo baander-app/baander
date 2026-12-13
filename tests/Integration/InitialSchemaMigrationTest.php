@@ -114,7 +114,7 @@ final class InitialSchemaMigrationTest extends TestCase
         );
         $factory = $this->factory();
         $factory->getMetadataStorage()->ensureInitialized();
-        self::assertCount(90, $factory->getMigrationRepository()->getMigrations());
+        self::assertCount(91, $factory->getMigrationRepository()->getMigrations());
         self::assertSame(0, $this->migrate($factory));
         self::assertSame([
             'DoctrineMigrations\\Version20261017000000',
@@ -207,6 +207,7 @@ final class InitialSchemaMigrationTest extends TestCase
             'DoctrineMigrations\\Version20261212200000',
             'DoctrineMigrations\\Version20261212221500',
             'DoctrineMigrations\\Version20261213010000',
+            'DoctrineMigrations\\Version20261213030000',
         ], $this->connection->fetchFirstColumn('SELECT version FROM doctrine_migration_versions ORDER BY version'));
         self::assertSame(131, (int) $this->connection->fetchOne("SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'doctrine_migration_versions'"));
         foreach ([
@@ -749,15 +750,15 @@ SQL, [$jobs[0], $runtimeSession, $desired, str_repeat('a', 32)]);
         self::assertSame(0, $this->migrate($this->factory()));
         $seeds = $this->connection->fetchAllAssociative('SELECT * FROM scheduled_jobs ORDER BY id');
         $sweep = '01a23840-8197-7059-95b0-8e961a61be72';
-        // The guest expiry job's migration comes later, so the rollback reverses it as well.
-        $guestExpiry = '01a26b47-f78b-7f57-b360-5b8b5a6a64e9';
+        // The guest expiry and party purge jobs' migrations come later, so the rollback reverses them as well.
+        $later = ['01a26b47-f78b-7f57-b360-5b8b5a6a64e9', '01a26cc6-149d-7017-9a53-d08aaa81235b'];
         self::assertContains($sweep, array_column($seeds, 'id'));
-        self::assertContains($guestExpiry, array_column($seeds, 'id'));
+        self::assertSame($later, array_intersect(array_column($seeds, 'id'), $later) |> array_values(...));
 
         self::assertSame(0, $this->migrate($this->factory(), 'DoctrineMigrations\\Version20261202174500'));
 
         self::assertSame(
-            array_values(array_filter($seeds, static fn (array $job): bool => !in_array($job['id'], [$sweep, $guestExpiry], true))),
+            array_values(array_filter($seeds, static fn (array $job): bool => !in_array($job['id'], [$sweep, ...$later], true))),
             $this->connection->fetchAllAssociative('SELECT * FROM scheduled_jobs ORDER BY id'),
         );
     }
@@ -890,6 +891,7 @@ SQL, [$jobs[0], $runtimeSession, $desired, str_repeat('a', 32)]);
             ['01a23741-0a32-7784-8a82-34c2f58e393f', '0 * * * *', 'App\\Transcode\\Application\\Command\\CleanupOrphanedJobsCommand', [], null, false],
             ['01a23840-8197-7059-95b0-8e961a61be72', '30 4 * * *', 'App\\Transcode\\Application\\Command\\SweepTranscodeCacheCommand', [], '04:30:00', false],
             ['01a26b47-f78b-7f57-b360-5b8b5a6a64e9', '* * * * *', 'App\\Auth\\Application\\Command\\User\\DisableExpiredGuestAccountsCommand', [], null, false],
+            ['01a26cc6-149d-7017-9a53-d08aaa81235b', '45 4 * * *', 'App\\Party\\Application\\Command\\PurgeEndedPartiesCommand', [], '04:45:00', false],
         ];
         self::assertCount(count($expected), $jobs);
         foreach ($jobs as $index => $job) {

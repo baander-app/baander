@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
+use App\Party\Application\Command\PurgeEndedPartiesCommand;
+use App\Shared\Application\DTO\InlineJobRun;
+use App\Shared\Application\Port\JobMonitorAdministrationInterface;
 use App\Tests\Fixtures\AdminCliParity\ParityFixtureController;
 use App\Tests\Support\AdminCliParity\AdminCliParityChecker;
 use App\Tests\Support\AdminCliParity\AdminRouteClassifier;
@@ -11,6 +14,8 @@ use App\Tests\Support\Console\CommandDocsLocator;
 use App\Tests\Support\Console\ProjectCommands;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouteCollection;
 use Symfony\Component\Routing\RouterInterface;
@@ -64,6 +69,29 @@ final class AdminCliParityTest extends KernelTestCase
         );
 
         self::assertSame([], $violations, implode("\n", $violations));
+    }
+
+    /**
+     * A scheduled job and its console counterpart are two entry points of one use case: the
+     * command runs, as an inline job, the message the daily schedule dispatches.
+     */
+    public function test_the_party_purge_command_runs_the_message_of_its_daily_schedule(): void
+    {
+        self::bootKernel();
+        $messages = [];
+        $jobs = $this->createStub(JobMonitorAdministrationInterface::class);
+        $jobs->method('runInline')->willReturnCallback(static function (object $message) use (&$messages): InlineJobRun {
+            $messages[] = $message;
+
+            return new InlineJobRun('party-purge', 'Deleted 0 parties that ended 30 or more days ago.');
+        });
+        self::getContainer()->set(JobMonitorAdministrationInterface::class, $jobs);
+
+        $purge = new CommandTester((new Application(self::$kernel))->find('app:party:purge'));
+
+        self::assertSame(Command::SUCCESS, $purge->execute([]), $purge->getDisplay());
+        self::assertEquals([new PurgeEndedPartiesCommand()], $messages);
+        self::assertStringContainsString('Deleted 0 parties that ended 30 or more days ago. Job ID: party-purge', $purge->getDisplay());
     }
 
     public function test_an_unmarked_admin_route_fails_with_its_name(): void

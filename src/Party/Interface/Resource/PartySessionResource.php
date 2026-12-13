@@ -229,8 +229,12 @@ final class PartySessionResource extends AbstractResource
         return $instant?->setTimezone(new DateTimeZone('UTC'))->format(\DateTimeInterface::RFC3339_EXTENDED);
     }
 
-    /** @return array<string, mixed> */
-    private static function queueItem(PartyQueueItemView $item): array
+    /**
+     * A queue item with what it showed when it was added; a recap lists its items the same way.
+     *
+     * @return array<string, mixed>
+     */
+    public static function queueItem(PartyQueueItemView $item): array
     {
         return [
             'publicId' => $item->publicId->toString(),

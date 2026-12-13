@@ -6,6 +6,7 @@ namespace App\Party\Application\Port;
 
 use App\Party\Application\DTO\PartyInvitationView;
 use App\Party\Application\DTO\PartyMemberView;
+use App\Party\Application\DTO\PartyQueueItemView;
 use App\Party\Application\DTO\PartySessionView;
 use App\Party\Domain\Model\PartyInvitation;
 use App\Party\Domain\Model\PartyParticipant;
@@ -26,6 +27,13 @@ interface PartyPublicIdentityPortInterface
     public function session(SyncedPartySession $session, DateTimeImmutable $observedAt, ?array $participants = null): PartySessionView;
 
     public function member(PartyParticipant $participant, SyncedPartySession $session): PartyMemberView;
+
+    /**
+     * The items the party played or skipped, in queue order, read in one statement.
+     *
+     * @return list<PartyQueueItemView>
+     */
+    public function recapItems(SyncedPartySession $session): array;
 
     /**
      * The session's participants with their roles and users' public IDs, in the given order. All

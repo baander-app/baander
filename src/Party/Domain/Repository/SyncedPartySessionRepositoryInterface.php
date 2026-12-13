@@ -54,4 +54,13 @@ interface SyncedPartySessionRepositoryInterface
     public function findActiveSessionsForMember(Uuid $userId): array;
 
     public function delete(SyncedPartySession $session): void;
+
+    /**
+     * Deletes, in one statement, up to the limit of the parties that ended the given number of
+     * days or more before the database clock, oldest end first, with every row that belongs to
+     * them. A party a concurrent transaction holds waits for it.
+     *
+     * @return int the parties deleted
+     */
+    public function purgeEnded(int $days, int $limit): int;
 }

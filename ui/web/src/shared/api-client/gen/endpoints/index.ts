@@ -1399,6 +1399,15 @@ export interface MovePartyItemRequest {
   index: number;
 }
 
+export interface SavePartyRecapRequest {
+  /**
+     * The new playlist's name
+     * @minLength 1
+     * @maxLength 255
+     */
+  name: string;
+}
+
 /**
  * A watch party plays videos and episodes, a jam songs and albums
  */
@@ -6368,6 +6377,118 @@ export interface PartySessionResource {
   updatedAt: string;
 }
 
+/**
+ * Only a jam's recap saves as a playlist
+ */
+export type PartyRecapResourceKind = typeof PartyRecapResourceKind[keyof typeof PartyRecapResourceKind];
+
+
+export const PartyRecapResourceKind = {
+  watch_party: 'watch_party',
+  jam: 'jam',
+} as const;
+
+export type PartyRecapResourceItemsItemMediaKind = typeof PartyRecapResourceItemsItemMediaKind[keyof typeof PartyRecapResourceItemsItemMediaKind];
+
+
+export const PartyRecapResourceItemsItemMediaKind = {
+  video: 'video',
+  song: 'song',
+} as const;
+
+export type PartyRecapResourceItemsItemState = typeof PartyRecapResourceItemsItemState[keyof typeof PartyRecapResourceItemsItemState];
+
+
+export const PartyRecapResourceItemsItemState = {
+  played: 'played',
+  skipped: 'skipped',
+} as const;
+
+export type PartyRecapResourceItemsItem = {
+  /**
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  publicId: string;
+  mediaKind: PartyRecapResourceItemsItemMediaKind;
+  /**
+     * Public ID of the video or song; null once the media is gone, which makes the item unavailable
+     * @minLength 21
+     * @maxLength 21
+     * @nullable
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  mediaId: string | null;
+  state: PartyRecapResourceItemsItemState;
+  /** The title the item had when it was added */
+  title: string;
+  /**
+     * The song's artist, or the series an episode belongs to, when it was added
+     * @nullable
+     */
+  subtitle: string | null;
+  /**
+     * Public ID of the member who added the item; null once their account is gone, when clients show them as a former member
+     * @minLength 21
+     * @maxLength 21
+     * @nullable
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  addedBy: string | null;
+  /**
+     * The name of the member who added the item, when they added it
+     * @nullable
+     */
+  addedByName: string | null;
+};
+
+/**
+ * What an ended party played and skipped, with who added each item
+ */
+export interface PartyRecapResource {
+  /**
+     * Party session public ID
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  publicId: string;
+  /** Only a jam's recap saves as a playlist */
+  kind: PartyRecapResourceKind;
+  /** When the party ended; the recap is readable for 30 days after it */
+  endedAt: string;
+  /** The items the party played or skipped, in queue order. The item the party stood on when it ended and those still waiting are not part of it */
+  items: PartyRecapResourceItemsItem[];
+}
+
+/**
+ * The playlist a jam's recap was saved as, and which of the recap's items it took
+ */
+export interface PartyRecapPlaylistResource {
+  /**
+     * The new playlist's public ID
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  playlistId: string;
+  /**
+     * Public IDs of the recap items whose songs the playlist holds, in recap order. A song the recap lists twice is in the playlist once
+     * @items.minLength 21
+     * @items.maxLength 21
+     * @items.pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  saved: string[];
+  /**
+     * Public IDs of the recap items the playlist left out, in recap order: songs the caller cannot see in their own libraries, and songs that are gone
+     * @items.minLength 21
+     * @items.maxLength 21
+     * @items.pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  unavailable: string[];
+}
+
 export type PartyPendingInvitationResourceKind = typeof PartyPendingInvitationResourceKind[keyof typeof PartyPendingInvitationResourceKind];
 
 
@@ -11333,6 +11454,14 @@ export type PostPartyQueueRemove200Data = {
 
 export type PostPartyQueueRemove200 = {
   data?: PostPartyQueueRemove200Data;
+};
+
+export type GetPartyRecapShow200 = {
+  data?: PartyRecapResource;
+};
+
+export type PostPartyRecapPlaylist201 = {
+  data?: PartyRecapPlaylistResource;
 };
 
 export type PostPartySessionCreate201 = {
@@ -38117,6 +38246,197 @@ export const usePostPartyQueueRemove = <TError = ErrorType<ApiError | Validation
         TContext
       > => {
       return useMutation(getPostPartyQueueRemoveMutationOptions(options), queryClient);
+    }
+
+export const getGetPartyRecapShowUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/party/sessions/${encodeURIComponent(String(publicId))}/recap`
+}
+
+/**
+ * Lists what the party played and skipped, in queue order, with each item's title, subtitle and adder as they were when it was added. The preview's `recap` field says whether the caller reads it.
+ * @summary Read an ended party's recap
+ */
+export const getPartyRecapShow = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<GetPartyRecapShow200> => {
+
+  return customInstance<GetPartyRecapShow200>(getGetPartyRecapShowUrl(publicId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPartyRecapShowQueryKey = (publicId: string,) => {
+    return [
+    `/api/party/sessions/${publicId}/recap`
+    ] as const;
+    }
+
+
+export const getGetPartyRecapShowQueryOptions = <TData = Awaited<ReturnType<typeof getPartyRecapShow>>, TError = ErrorType<ApiError>>(publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyRecapShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPartyRecapShowQueryKey(publicId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPartyRecapShow>>> = ({ signal }) => getPartyRecapShow(publicId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: publicId !== null && publicId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPartyRecapShow>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPartyRecapShowQueryResult = NonNullable<Awaited<ReturnType<typeof getPartyRecapShow>>>
+export type GetPartyRecapShowQueryError = ErrorType<ApiError>
+
+
+/**
+ * Lists what the party played and skipped, in queue order, with each item's title, subtitle and adder as they were when it was added. The preview's `recap` field says whether the caller reads it.
+ * @summary Read an ended party's recap
+ */
+export function useGetPartyRecapShow<TData = Awaited<ReturnType<typeof getPartyRecapShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyRecapShow>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartyRecapShow>>,
+          TError,
+          Awaited<ReturnType<typeof getPartyRecapShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Lists what the party played and skipped, in queue order, with each item's title, subtitle and adder as they were when it was added. The preview's `recap` field says whether the caller reads it.
+ * @summary Read an ended party's recap
+ */
+export function useGetPartyRecapShow<TData = Awaited<ReturnType<typeof getPartyRecapShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyRecapShow>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartyRecapShow>>,
+          TError,
+          Awaited<ReturnType<typeof getPartyRecapShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Lists what the party played and skipped, in queue order, with each item's title, subtitle and adder as they were when it was added. The preview's `recap` field says whether the caller reads it.
+ * @summary Read an ended party's recap
+ */
+export function useGetPartyRecapShow<TData = Awaited<ReturnType<typeof getPartyRecapShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyRecapShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Lists what the party played and skipped, in queue order, with each item's title, subtitle and adder as they were when it was added. The preview's `recap` field says whether the caller reads it.
+ * @summary Read an ended party's recap
+ */
+export function useGetPartyRecapShow<TData = Awaited<ReturnType<typeof getPartyRecapShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyRecapShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPartyRecapShowQueryOptions(publicId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPostPartyRecapPlaylistUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/party/sessions/${encodeURIComponent(String(publicId))}/recap/playlist`
+}
+
+/**
+ * Creates a private playlist of the caller's from the songs of the recap they see in their own libraries, each once, in the order the jam reached them. The other items, songs another member brought from a library the caller cannot see among them, are listed as unavailable.
+ * @summary Save a jam's recap as a playlist
+ */
+export const postPartyRecapPlaylist = async (publicId: string,
+    savePartyRecapRequest: SavePartyRecapRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostPartyRecapPlaylist201> => {
+
+  return customInstance<PostPartyRecapPlaylist201>(getPostPartyRecapPlaylistUrl(publicId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(savePartyRecapRequest)
+  }
+);}
+
+
+
+
+
+export const getPostPartyRecapPlaylistMutationKey = () => ['postPartyRecapPlaylist'] as const;
+
+export const getPostPartyRecapPlaylistMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPartyRecapPlaylist>>, TError,PostPartyRecapPlaylistMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postPartyRecapPlaylist>>, TError,PostPartyRecapPlaylistMutationVariables, TContext> => {
+
+const mutationKey = getPostPartyRecapPlaylistMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postPartyRecapPlaylist>>, PostPartyRecapPlaylistMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  postPartyRecapPlaylist(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostPartyRecapPlaylistMutationResult = NonNullable<Awaited<ReturnType<typeof postPartyRecapPlaylist>>>
+    export type PostPartyRecapPlaylistMutationBody = BodyType<SavePartyRecapRequest>
+    export type PostPartyRecapPlaylistMutationError = ErrorType<ApiError | ValidationError>
+    export type PostPartyRecapPlaylistMutationVariables = {publicId: string;data: BodyType<SavePartyRecapRequest>}
+
+    /**
+ * Creates a private playlist of the caller's from the songs of the recap they see in their own libraries, each once, in the order the jam reached them. The other items, songs another member brought from a library the caller cannot see among them, are listed as unavailable.
+ * @summary Save a jam's recap as a playlist
+ */
+export const usePostPartyRecapPlaylist = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPartyRecapPlaylist>>, TError,PostPartyRecapPlaylistMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postPartyRecapPlaylist>>,
+        TError,
+        PostPartyRecapPlaylistMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostPartyRecapPlaylistMutationOptions(options), queryClient);
     }
 
 export const getPostPartySessionCreateUrl = () => {

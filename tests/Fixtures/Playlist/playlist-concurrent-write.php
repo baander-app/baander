@@ -13,6 +13,7 @@ use App\Playlist\Application\CommandHandler\AddCollaboratorHandler;
 use App\Playlist\Application\CommandHandler\CreatePlaylistHandler;
 use App\Playlist\Application\CommandHandler\ReorderSongsHandler;
 use App\Playlist\Application\Port\PlaylistCollaboratorResolverInterface;
+use App\Playlist\Application\Port\PlaylistSongVisibilityInterface;
 use App\Playlist\Infrastructure\Doctrine\Repository\PlaylistRepository;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\NotFoundException;
@@ -89,7 +90,7 @@ final class PlaylistWriteRace
 
     public static function creator(EntityManager $manager): CreatePlaylistHandler
     {
-        return new CreatePlaylistHandler(self::repository($manager), new EventDispatcher(), self::transaction($manager));
+        return new CreatePlaylistHandler(self::repository($manager), new EventDispatcher(), self::transaction($manager), self::songlessVisibility());
     }
 
     public static function transaction(EntityManager $manager): DoctrineTransaction
@@ -112,6 +113,27 @@ final class PlaylistWriteRace
         };
 
         return new DoctrineTransaction($registry, new Swoole());
+    }
+
+    /** The race creates playlists without songs, so it asks no song's visibility. */
+    public static function songlessVisibility(): PlaylistSongVisibilityInterface
+    {
+        return new class implements PlaylistSongVisibilityInterface {
+            public function findVisibleSongId(PublicId $songId, LibraryReadScope $scope): ?Uuid
+            {
+                throw new \LogicException('Song visibility lookup is outside this persistence fixture.');
+            }
+
+            public function isVisible(Uuid $songId, LibraryReadScope $scope): bool
+            {
+                throw new \LogicException('Song visibility lookup is outside this persistence fixture.');
+            }
+
+            public function visibleSongs(array $songIds, LibraryReadScope $scope): array
+            {
+                throw new \LogicException('Song visibility lookup is outside this persistence fixture.');
+            }
+        };
     }
 
     public static function repository(EntityManager $manager): PlaylistRepository

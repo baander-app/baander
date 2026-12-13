@@ -26,4 +26,23 @@ final class PlaylistSongVisibility implements PlaylistSongVisibilityInterface
     {
         return $this->songs->visibleSongIds([$songId], $scope) !== [];
     }
+
+    public function visibleSongs(array $songIds, LibraryReadScope $scope): array
+    {
+        if ($songIds === []) {
+            return [];
+        }
+
+        $visible = array_map(static fn (Uuid $songId): string => $songId->toString(), $this->songs->visibleSongIds($songIds, $scope))
+            |> array_flip(...);
+        $songs = [];
+        foreach ($songIds as $songId) {
+            $key = $songId->toString();
+            if (isset($visible[$key])) {
+                $songs[$key] ??= $songId;
+            }
+        }
+
+        return array_values($songs);
+    }
 }

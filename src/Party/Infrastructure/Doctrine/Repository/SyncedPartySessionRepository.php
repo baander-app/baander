@@ -164,6 +164,27 @@ final class SyncedPartySessionRepository implements SyncedPartySessionRepository
         }
     }
 
+    public function purgeEnded(int $days, int $limit): int
+    {
+        // SQL because DQL has neither clock_timestamp() nor a limited DELETE. The foreign keys of
+        // the party's own tables cascade. The table holds the running parties and those that ended
+        // within the recap's 30 days, and the purge runs daily, so a scan serves it without an
+        // index on ended_at.
+        return (int) $this->entityManager->getConnection()->executeStatement(
+            <<<'SQL'
+                DELETE FROM party_sessions
+                WHERE id IN (
+                    SELECT id FROM party_sessions
+                    WHERE ended_at <= clock_timestamp() - make_interval(days => :days)
+                    ORDER BY ended_at, id
+                    LIMIT :limit
+                )
+                SQL,
+            ['days' => $days, 'limit' => $limit],
+            ['days' => Types::INTEGER, 'limit' => Types::INTEGER],
+        );
+    }
+
     private function findEntityOrCreate(SyncedPartySession $session): SyncedPartySessionEntity
     {
         $existing = $this->entityManager

@@ -9,11 +9,9 @@ use App\Party\Application\DTO\PartyViewerStatus;
 use App\Party\Application\Port\PartyInvitationPortInterface;
 use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
-use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\SyncedPartySession;
 use App\Party\Domain\Repository\PartyBarRepositoryInterface;
 use App\Party\Domain\Repository\PartyJoinRequestRepositoryInterface;
-use App\Party\Domain\ValueObject\LeaveReason;
 use App\Shared\Domain\Model\Uuid;
 use DateTimeImmutable;
 
@@ -25,9 +23,6 @@ use DateTimeImmutable;
  */
 final readonly class PartyLinkPreviews
 {
-    /** How long after its end a party's recap stays readable to its members. */
-    public const int RECAP_DAYS = 30;
-
     public function __construct(
         private PartyMemberPortInterface $members,
         private PartyInvitationPortInterface $invitations,
@@ -52,7 +47,7 @@ final readonly class PartyLinkPreviews
 
         $endedAt = $session->getEndedAt();
         if ($endedAt !== null) {
-            return $preview(PartyViewerStatus::Ended, recap: self::readsRecap($participant, $endedAt, $now));
+            return $preview(PartyViewerStatus::Ended, recap: PartyRecaps::isReadable($participant, $endedAt, $now));
         }
         if ($participant?->isLive() === true) {
             return $preview(PartyViewerStatus::Member);
@@ -72,14 +67,6 @@ final readonly class PartyLinkPreviews
         }
 
         return $preview(PartyViewerStatus::CanAsk);
-    }
-
-    /** A member reads the recap for 30 days after the end, unless they were removed from the party. */
-    private static function readsRecap(?PartyParticipant $participant, DateTimeImmutable $endedAt, DateTimeImmutable $now): bool
-    {
-        $removed = in_array($participant?->getLeaveReason(), [LeaveReason::Removed, LeaveReason::RemovedByAdministrator], true);
-
-        return $participant !== null && !$removed && $endedAt->modify(sprintf('+%d days', self::RECAP_DAYS)) > $now;
     }
 
     private function hostName(SyncedPartySession $session): ?string

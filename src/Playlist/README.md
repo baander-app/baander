@@ -17,6 +17,7 @@ The `Playlist` aggregate manages an ordered list of songs. Operations are pure C
 |------|---------|
 | `PlaylistPortInterface` | Playlist CRUD and song management |
 | `AlbumPlaylistMergePortInterface` | Lets Catalog's album merge move a duplicate song's entries to the kept song, after locking the playlists that hold one and raising their version, inside the merge's transaction |
+| `PlaylistCreationPortInterface` | Lets Party save a jam's recap as a private playlist of the saver's, holding the songs the saver sees in their own libraries |
 
 ## Events
 
@@ -31,6 +32,7 @@ The `Playlist` aggregate manages an ordered list of songs. Operations are pure C
 
 - **Auth** — `PlaylistEntity` and `PlaylistCollaboratorEntity` reference `UserEntity` via Doctrine FK
 - **Catalog** — `PlaylistSongEntity` stores a scalar `song_id`; `PlaylistForeignKeys` declares the `fk_playlist_song_song_id` constraint (`ON DELETE CASCADE`). Scoped song counts ask `Catalog\Application\Port\SongLookupInterface` for the visible subset of the owner's playlist songs. An album merge folds a duplicate song's entries into the kept song through `AlbumPlaylistMergePortInterface`
+- **Party** — saving a jam's recap creates a playlist through `PlaylistCreationPortInterface`, whose adapter dispatches `CreatePlaylistCommand` with the songs and the saver's scope from Library's `LibraryReadScopeProviderInterface`
 
 ---
 

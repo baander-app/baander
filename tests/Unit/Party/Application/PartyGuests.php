@@ -256,6 +256,11 @@ final class PartyGuests
                 throw new \LogicException('Not read by the handlers.');
             }
 
+            public function recapItems(SyncedPartySession $session): never
+            {
+                throw new \LogicException('Not read by the handlers.');
+            }
+
             /** @param list<PartyInvitation> $invitations */
             public function invitations(array $invitations): never
             {

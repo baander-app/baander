@@ -177,6 +177,12 @@ Application console commands run inside `web`. The control and execution worker 
 | [app:radio:station:list](app-radio-station-list.md) | List the synced stations, optionally by country or search text |
 | [app:radio:sync](app-radio-sync.md) | Sync stations for every country a user subscribes to |
 
+## Watch Parties
+
+| Command | Description |
+|---------|-------------|
+| [app:party:purge](app-party-purge.md) | Delete the watch parties and jams that ended 30 or more days ago |
+
 ## Recommendations
 
 | Command | Description |
