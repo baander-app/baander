@@ -2727,6 +2727,15 @@ one-line change to the enum, cleared by moving `ui/web/node_modules/.vitest-cach
 test failed with the room code removed from the web list and passed after a warm run and a changed
 enum.
 
+### Lint rule for imports Vite access-checks (`74d75e8f6`)
+
+`baander/asset-import-in-root` reports a `?raw`, `?url` or `?inline` import, an SVG or WebAssembly
+import, or an `import.meta.glob` loading them, that resolves outside `ui/web`; the message names the
+`node:fs` read that replaced the refusal test's import. Its tests printed "Tests 12 passed (12)"
+with the existing rule's, `yarn lint` on the tree printed the same 12 warnings as before and no
+error, and in a throwaway copy holding the old import and a `?raw` glob of server files ESLint
+printed 2 errors.
+
 ### Party screens in a browser, 2026-12-13
 
 On this worktree's preview, in Chromium at 1280 and 390 px: the admin parties page and the
