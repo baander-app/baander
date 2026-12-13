@@ -96,23 +96,25 @@ bash scripts/test-backend-container.sh --coverage-text=coverage/report.txt --cov
 ```
 
 It requires the host tooling baseline above, Docker and the Docker Compose plugin.
-`BAANDER_TEST_PROCESSES` defaults to `2` and accepts integers from `1` through
-`8`; `1` is the diagnostic setting and runs one lane at a time.
-`BAANDER_TEST_TIMEOUT` bounds the complete run, including setup, and defaults to
-`3600` seconds. `make phpunit`, the coverage run that `make ci` uses, defaults it
-to `5400` seconds, and CI's "PHPUnit with coverage" step sets the same value: with
-coverage the two database lanes need longer than an hour.
-After an interruption or
-timeout, cleanup runs under a separate shared total budget, `120` seconds by default
-(`BAANDER_CLEANUP_TIMEOUT`). Ownership receipts that cleanup could not resolve stay
-in the run artifacts; keep them and their saved transport material to clean up
-against the recorded daemon. A cleanup failure fails an otherwise successful run.
-Messaging has a finite `600`-second catalog budget, overridable through
-`tooling.budgets.messaging`.
-`BAANDER_TEST_IMAGE` selects the application runtime, and `BAANDER_TEST_POSTGRES_IMAGE` selects the
-extension-capable database image. CI uses `BAANDER_TEST_CHECKOUT_IN_IMAGE=1`
-with its freshly built image; local runs copy the current source and installed
-dependencies into each container.
+The coordinator reads these environment settings:
+
+| Setting | Default | Effect |
+|---------|---------|--------|
+| `BAANDER_TEST_PROCESSES` | `2` | Workers, `1` through `8`. The value sets the ordinary lane's ParaTest processes and the number of stack lanes. `1` is the diagnostic setting and runs one lane at a time. |
+| `BAANDER_TEST_TIMEOUT` | `3600` | Seconds for the complete run, including setup. `make phpunit`, the coverage run that `make ci` uses, defaults it to `5400`, and CI's "PHPUnit with coverage" step sets the same value: with coverage the database lanes need longer than an hour. |
+| `BAANDER_CLEANUP_TIMEOUT` | `120` | Seconds that all cleanup after an interruption or timeout shares. |
+| `BAANDER_TEST_ARTIFACTS` | `var/test-runs` | The parent directory of the run's artifact directory. |
+| `BAANDER_TEST_IMAGE` | the catalog's application image | The application runtime. |
+| `BAANDER_TEST_POSTGRES_IMAGE` | a build from the checkout | The extension-capable database image. |
+| `BAANDER_TEST_CHECKOUT_IN_IMAGE` | unset | `1` runs the source in the image. CI sets it for its freshly built image; local runs copy the current source and installed dependencies into each container. |
+| `BAANDER_TEST_DISABLE_SWOOLE` | `0` | `1` removes the dedicated Swoole loader in each disposable app container, as [Messenger without Swoole](workers-and-messaging.md#messenger-without-swoole) describes. |
+| `BAANDER_TEST_LANES` | unset | A comma-separated lane selection: `ordinary`, `native` and `stack-1` up to one stack lane per worker. A selection makes the run a backend shard. Any other name is a usage error before the first Docker call. |
+| `BAANDER_TEST_RUN_ID` | random | The run id that discovery records, 32 lowercase hexadecimal digits. All shards of one run set the same id. |
+
+Ownership receipts that cleanup could not resolve stay in the run artifacts; keep
+them and their saved transport material to clean up against the recorded daemon. A
+cleanup failure fails an otherwise successful run. Messaging has a finite
+`600`-second catalog budget, overridable through `tooling.budgets.messaging`.
 
 Unless `BAANDER_TEST_POSTGRES_IMAGE` or the `tooling` object in `dev.local.json` selects
 a database image, the backend coordinator (`make phpunit`, `make ci`) and the stack
@@ -151,10 +153,28 @@ The coordinator discovers the selection once and splits it into three kinds of l
    signal and fixed-resource tests. They run on one worker in a privileged
    container with networking disabled, and that worker starts afresh for every
    file. Add new native tests to this manifest.
-3. Functional and integration files are dealt round-robin to at most the requested
-   number of independent app/PostgreSQL/Redis stacks declared in `compose.test.yaml`.
+3. Functional and integration files are spread over at most the requested number
+   of independent app/PostgreSQL/Redis stacks declared in `compose.test.yaml`.
    Each stack uses a unique disposable Compose project and runs one worker with a
    fresh process for every file.
+
+The stack lanes are balanced by weight, longest first: the coordinator takes the
+files from the heaviest to the lightest and gives each one to the stack lane with
+the least weight so far. Files of equal weight go in path order, and lanes of equal
+weight are filled lowest number first. The same files and weights always give the
+same lanes. The weights, in seconds per file, come from
+`scripts/backend-test-weights.json`; a file without an entry counts the median
+weight. A coordinator test fails when an entry names a file that does not exist.
+Regenerate the weights from a full coverage run's artifact directory:
+
+```bash
+php scripts/generate-backend-test-weights.php --per-file-seconds=4.6 var/test-runs/<run> > scripts/backend-test-weights.json
+```
+
+A file's weight is the sum of its test case times in the stack lanes' JUnit reports
+plus `--per-file-seconds`, the fixed cost each file pays for its fresh worker. To
+measure that cost, subtract a stack lane's JUnit total from the `Time:` line that
+ParaTest prints at the end of its lane log, and divide by the lane's file count.
 
 The database lanes take the longest. With two or more workers, the coordinator starts
 them first, then runs the ordinary lane and the native lane one after the other while
@@ -213,6 +233,35 @@ one base path, and every coverage file, the uncovered-file seed included, must m
 the digest in its record. Merging retains uncovered executable lines and exclusions.
 Validate the standard reports with `php scripts/validate-backend-coverage.php coverage`
 before using `coverage/metrics.json`.
+
+One run's lanes can also run as backend shards: separate coordinator runs, each of
+which starts only the lanes that `BAANDER_TEST_LANES` selects. All shards of a run
+need the same arguments, `BAANDER_TEST_PROCESSES`, random seed and
+`BAANDER_TEST_RUN_ID`, so they discover the same files and write the same lane
+manifests. A shard prints its selection, seed and run id after discovery, writes
+every lane's manifest and runs only its own lanes. It fails when one of them fails,
+and it neither finalizes nor publishes reports. `make ci` refuses to start while
+`BAANDER_TEST_LANES` is set. A merge then joins the shards:
+
+```bash
+export BAANDER_TEST_PROCESSES=4 BAANDER_TEST_RUN_ID="$(openssl rand -hex 16)"
+BAANDER_TEST_LANES=ordinary,native,stack-1 make phpunit PHPUNIT_OPTIONS='--random-seed 1'
+BAANDER_TEST_LANES=stack-2,stack-3,stack-4 make phpunit PHPUNIT_OPTIONS='--random-seed 1'
+php scripts/merge-backend-shards.php var/test-runs/<first shard> var/test-runs/<second shard>
+```
+
+The merge takes the shards' artifact directories. It accepts them only when every
+shard's `timing.json` shows status `0` and the same image ID, and that ID must also
+be the image the merge resolves from `BAANDER_TEST_IMAGE`. In a fresh container of
+that image, the backend runner checks that the shards' `discovery.json` and lane
+manifests are byte-identical and that every lane ran in exactly one shard. The error
+names any lane that no shard ran. The runner then joins the shards' lane reports
+into one run directory, and finalization checks every lane's status, run id,
+identities and digests as it does for a single run, and publishes the coverage
+reports. The merged artifact directory has a single run's layout, so
+`compare-backend-runs.php` reads it. Its `timing.json` lists each shard's artifact
+directory, status, elapsed time and lanes, and gives the slowest shard's elapsed time
+as the run's.
 
 Runner regressions use `composer run-script --timeout=7200 test:tooling` and the
 `BackendTestRunnerTest` PHPUnit file. The destructive isolation probe,

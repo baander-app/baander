@@ -420,6 +420,122 @@ PHP_SOURCE;
         self::assertFileDoesNotExist($this->directory . '/finalize.json');
     }
 
+    public function testShardsOfOneDiscoveryMergeIntoTheReportsOfASingleRun(): void
+    {
+        mkdir($this->directory . '/src');
+        mkdir($this->directory . '/tests');
+        foreach (['First' => 1, 'Second' => 2, 'Unloaded' => 3] as $name => $value) {
+            file_put_contents($this->directory . '/src/' . $name . '.php', "<?php\nfunction shard" . $name . "(): int\n{\n    return " . $value . ";\n}\n");
+        }
+        foreach (['First', 'Second'] as $name) {
+            file_put_contents($this->directory . '/tests/Shard' . $name . 'Test.php', <<<PHP_SOURCE
+                <?php
+                final class Shard{$name}Test extends \\PHPUnit\\Framework\\TestCase
+                {
+                    public function testCovers(): void
+                    {
+                        require_once dirname(__DIR__) . '/src/{$name}.php';
+                        self::assertGreaterThan(0, shard{$name}());
+                    }
+                }
+                PHP_SOURCE);
+        }
+        $configuration = $this->directory . '/phpunit.xml';
+        file_put_contents($configuration, '<phpunit executionOrder="random"><testsuites><testsuite name="Fixtures"><directory>' . $this->directory . '/tests</directory></testsuite></testsuites><source><include><directory>' . $this->directory . '/src</directory></include></source></phpunit>');
+        $runId = str_repeat('0123456789abcdef', 2);
+        $discover = function (string $run, string $reports) use ($configuration, $runId): void {
+            $this->runHelper(['discover', $run, '-c', $configuration, '--random-seed=4242', '--run-id=' . $runId, '--coverage-text=' . $reports . '/report.txt', '--coverage-clover=' . $reports . '/clover.xml']);
+            $tests = array_keys(\BackendTestRunner::readJson($run . '/discovery.json')['files']);
+            sort($tests);
+            foreach (['first' => $tests[0], 'second' => $tests[1]] as $lane => $file) {
+                \BackendTestRunner::writeJson($run . '/' . $lane . '.json', ['files' => [$file], 'processes' => 1, 'batch' => 1, 'services' => true, 'privileged' => true]);
+            }
+        };
+        $single = $this->directory . '/single';
+        $discover($single, $this->directory . '/single-reports');
+        $shards = [$this->directory . '/shard-1', $this->directory . '/shard-2'];
+        foreach ($shards as $shard) {
+            $discover($shard, $this->directory . '/merged-reports');
+        }
+        self::assertSame($runId, \BackendTestRunner::readJson($shards[0] . '/discovery.json')['runId']);
+        self::assertFileEquals($shards[0] . '/discovery.json', $shards[1] . '/discovery.json');
+        foreach (['first' => [$single, $shards[0]], 'second' => [$single, $shards[1]]] as $lane => $runs) {
+            foreach ($runs as $run) {
+                $this->runHelper(['run', $run, $lane], ['XDEBUG_MODE' => 'coverage']);
+            }
+        }
+        $merged = $this->directory . '/merged';
+        $this->runHelper(['merge', $merged, ...$shards]);
+        foreach ([$single, $merged] as $run) {
+            $this->runHelper(['finalize', $run]);
+        }
+        self::assertSame(\BackendTestRunner::readJson($single . '/finalize.json'), \BackendTestRunner::readJson($merged . '/finalize.json'));
+        self::assertSame(2, \BackendTestRunner::readJson($merged . '/finalize.json')['count']);
+        $report = static fn(string $path): string => preg_replace(['/ (?:generated|timestamp)="\d+"/', '/^\s+\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/m'], '', (string) file_get_contents($path));
+        foreach (['report.txt', 'clover.xml'] as $name) {
+            self::assertSame($report($this->directory . '/single-reports/' . $name), $report($this->directory . '/merged-reports/' . $name), $name);
+        }
+        self::assertMatchesRegularExpression('/Lines:\s+66\.66% \(2\/3\)/', (string) file_get_contents($this->directory . '/merged-reports/report.txt'));
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function shardsThatDoNotFormOneRun(): iterable
+    {
+        yield 'lane that no shard ran' => ['missing lane', 'Lanes that no shard ran: second'];
+        yield 'lane in two shards' => ['lane twice', 'Lane ran in more than one shard: first'];
+        yield 'different discovery' => ['different discovery', 'Shard discoveries differ: shard-2'];
+        yield 'changed lane manifest' => ['changed manifest', 'Shard lane manifests differ: shard-2'];
+        yield 'another stack lane count' => ['extra lane', 'Shard lane manifests differ: shard-2'];
+        yield 'changed report' => ['changed report', 'Changed JUnit artifact: second'];
+    }
+
+    #[DataProvider('shardsThatDoNotFormOneRun')]
+    public function testMergeRejectsShardsThatDoNotFormOneRun(string $case, string $message): void
+    {
+        $shards = [$this->directory . '/shard-1', $this->directory . '/shard-2'];
+        foreach ($shards as $index => $shard) {
+            mkdir($shard);
+            \BackendTestRunner::writeJson($shard . '/discovery.json', ['files' => ['/first.php' => ['A::test'], '/second.php' => ['B::test']], 'coverage' => false, 'runId' => $case === 'different discovery' && $index === 1 ? 'other' : 'current', 'reports' => []]);
+            foreach (['first', 'second'] as $lane) {
+                \BackendTestRunner::writeJson($shard . '/' . $lane . '.json', ['files' => ['/' . $lane . '.php'], 'processes' => $case === 'changed manifest' && $index === 1 ? 2 : 1, 'batch' => 1]);
+            }
+        }
+        if ($case === 'extra lane') {
+            \BackendTestRunner::writeJson($shards[1] . '/third.json', ['files' => [], 'processes' => 1, 'batch' => 1]);
+        }
+        foreach (['first' => [$shards[0], 'A'], 'second' => [$shards[1], 'B']] as $lane => [$shard, $class]) {
+            if ($case === 'missing lane' && $lane === 'second') {
+                continue;
+            }
+            $this->writeLaneResult($shard, $lane, $class);
+        }
+        if ($case === 'lane twice') {
+            $this->writeLaneResult($shards[1], 'first', 'A');
+        }
+        if ($case === 'changed report') {
+            file_put_contents($shards[1] . '/second.junit.xml', '<testsuite/>');
+        }
+        $merged = $this->directory . '/merged';
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage($message);
+        try {
+            \BackendTestRunner::merge($merged, $shards);
+            \BackendTestRunner::seedUncoveredFiles($merged);
+            \BackendTestRunner::finalize($merged);
+        } finally {
+            if ($case !== 'changed report') {
+                self::assertFileDoesNotExist($merged . '/discovery.json');
+            }
+        }
+    }
+
+    private function writeLaneResult(string $run, string $lane, string $class): void
+    {
+        $report = $run . '/' . $lane . '.junit.xml';
+        file_put_contents($report, '<testsuite><testcase classname="' . $class . '" name="test"/></testsuite>');
+        \BackendTestRunner::writeJson($run . '/' . $lane . '.result.json', ['status' => 0, 'runId' => 'current', 'identities' => [$class . '::test'], 'count' => 1, 'hashes' => ['junit' => hash_file('xxh3', $report)]]);
+    }
+
     /**
      * @param list<string> $files
      * @return array{files: list<string>, useAnnotationsForIgnoringCode: bool, ignoreDeprecatedCode: bool}
@@ -469,10 +585,13 @@ PHP_SOURCE;
         (new Serializer())->serialize($path, $coverage);
     }
 
-    /** @param list<string> $arguments */
-    private function runHelper(array $arguments): void
+    /**
+     * @param list<string> $arguments
+     * @param array<string, string> $environment
+     */
+    private function runHelper(array $arguments, array $environment = []): void
     {
-        $process = new Process([PHP_BINARY, dirname(__DIR__, 5) . '/scripts/backend-test-runner.php', ...$arguments]);
+        $process = new Process([PHP_BINARY, dirname(__DIR__, 5) . '/scripts/backend-test-runner.php', ...$arguments], env: $environment);
         $process->setTimeout(120);
         $process->run();
         self::assertSame(0, $process->getExitCode(), $process->getOutput() . $process->getErrorOutput());

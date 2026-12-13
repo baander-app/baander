@@ -159,6 +159,7 @@ CI_STATIC_CHECKS = \
 # image. The suite runs in this shell rather than through $(MAKE), so that after Ctrl-C the
 # shell outlives it and still removes the image.
 ci: ## Run static and backend checks in disposable CI containers
+	@if [ -n "$${BAANDER_TEST_LANES:-}" ]; then echo 'make ci runs every backend lane; unset BAANDER_TEST_LANES' >&2; exit 2; fi
 	@kept="$$(mktemp -d)" || exit 1; \
 	$(STATIC_CHECK) $(STATIC_IMAGE) --keep-image "$$kept" $(CI_STATIC_CHECKS) \
 		&& BAANDER_TEST_IMAGE="$$(cat "$$kept/image")" $(PHPUNIT); \

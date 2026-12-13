@@ -13,6 +13,7 @@ use Baander\Process\Execution\CommandFailure;
 use Baander\Process\Execution\CompletionPolicy;
 use Baander\Process\Execution\EngineExecutor;
 use Baander\Process\Execution\ExecutionContext;
+use Baander\Process\Execution\ProcessResult;
 use Baander\Process\Execution\ProcessSpec;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -21,6 +22,8 @@ use RuntimeException;
 
 final class BackendCoordinatorTest extends TestCase
 {
+    private const string RUN_ID = '0123456789abcdef0123456789abcdef';
+
     private string $directory;
     private EngineExecutor $executor;
 
@@ -96,6 +99,145 @@ final class BackendCoordinatorTest extends TestCase
         self::assertCount(2, $lanes);
         self::assertArrayHasKey('native', $lanes);
         self::assertArrayHasKey('stack-1', $lanes);
+    }
+
+    /**
+     * @param array<string,float|int> $weights
+     * @param list<string>|null $files the weighted files when null
+     * @return array<string,list<string>> files by stack lane
+     */
+    private static function stackLanes(array $weights, int $workers, ?array $files = null): array
+    {
+        $files ??= array_keys($weights);
+        $lanes = Coordinator::partition($files, [], $workers, '/srv/baander', $weights);
+        $assigned = array_merge(...array_column($lanes, 'files'));
+        sort($files);
+        sort($assigned);
+        self::assertSame($files, $assigned, 'Every file lands in exactly one lane.');
+        return array_map(static fn(array $lane): array => $lane['files'], $lanes);
+    }
+
+    public function testHeaviestServiceFilesAreSpreadFirst(): void
+    {
+        $weights = [
+            'tests/Integration/ATest.php' => 10,
+            'tests/Integration/BTest.php' => 9,
+            'tests/Integration/CTest.php' => 8,
+            'tests/Integration/DTest.php' => 3,
+            'tests/Integration/ETest.php' => 2,
+            'tests/Integration/FTest.php' => 1,
+        ];
+        self::assertSame(
+            [
+                'stack-1' => ['tests/Integration/ATest.php', 'tests/Integration/FTest.php'],
+                'stack-2' => ['tests/Integration/BTest.php', 'tests/Integration/ETest.php'],
+                'stack-3' => ['tests/Integration/CTest.php', 'tests/Integration/DTest.php'],
+            ],
+            self::stackLanes($weights, 3),
+        );
+    }
+
+    public function testEqualWeightsFallBackToPathOrderAndThenTheLowestLane(): void
+    {
+        $weights = [
+            'tests/Integration/BTest.php' => 5,
+            'tests/Integration/ATest.php' => 5,
+            'tests/Integration/CTest.php' => 5,
+            'tests/Functional/DTest.php' => 2,
+        ];
+        self::assertSame(
+            [
+                'stack-1' => ['tests/Integration/ATest.php', 'tests/Integration/CTest.php'],
+                'stack-2' => ['tests/Functional/DTest.php', 'tests/Integration/BTest.php'],
+            ],
+            self::stackLanes($weights, 2),
+        );
+    }
+
+    public function testTheSameInputAlwaysGivesTheSamePartition(): void
+    {
+        $weights = [];
+        for ($index = 0; $index < 40; ++$index) {
+            $weights['tests/Integration/Case' . $index . 'Test.php'] = ($index * 7) % 11 + 0.5;
+        }
+        $files = array_keys($weights);
+        $first = Coordinator::partition($files, [], 4, '/srv/baander', $weights);
+        self::assertSame($first, Coordinator::partition(array_reverse($files), [], 4, '/srv/baander', array_reverse($weights, true)));
+        self::assertSame($first, Coordinator::partition($files, [], 4, '/srv/baander', $weights));
+    }
+
+    public function testAFileWithoutAWeightGetsTheMedianWeight(): void
+    {
+        // The median of 2, 5, 7 and 14 is 6. As zero, the mean (7) or the largest weight the
+        // unweighted file would land elsewhere.
+        $weights = [
+            'tests/Integration/ATest.php' => 5,
+            'tests/Integration/BTest.php' => 2,
+            'tests/Integration/CTest.php' => 7,
+            'tests/Integration/DTest.php' => 14,
+        ];
+        self::assertSame(
+            [
+                'stack-1' => ['tests/Integration/BTest.php', 'tests/Integration/DTest.php'],
+                'stack-2' => ['tests/Integration/ATest.php', 'tests/Integration/CTest.php', 'tests/Integration/UTest.php'],
+            ],
+            self::stackLanes($weights, 2, [...array_keys($weights), 'tests/Integration/UTest.php']),
+        );
+    }
+
+    public function testWeightsApplyToAbsolutePathsUnderTheApplicationRoot(): void
+    {
+        $lanes = Coordinator::partition(
+            ['/srv/baander/tests/Integration/ATest.php', '/srv/baander/tests/Integration/BTest.php', '/srv/baander/tests/Integration/CTest.php'],
+            [],
+            2,
+            '/srv/baander',
+            ['tests/Integration/ATest.php' => 1, 'tests/Integration/BTest.php' => 1, 'tests/Integration/CTest.php' => 3],
+        );
+        self::assertSame(['/srv/baander/tests/Integration/CTest.php'], $lanes['stack-1']['files']);
+        self::assertSame(['/srv/baander/tests/Integration/ATest.php', '/srv/baander/tests/Integration/BTest.php'], $lanes['stack-2']['files']);
+    }
+
+    public function testWeightManifestNamesExistingTestsWithPositiveWeights(): void
+    {
+        $root = dirname(__DIR__, 4);
+        $weights = json_decode(file_get_contents($root . '/scripts/backend-test-weights.json'), true, flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($weights);
+        foreach ($weights as $path => $seconds) {
+            self::assertFileExists($root . '/' . $path);
+            self::assertStringEndsWith('Test.php', $path);
+            self::assertTrue(is_int($seconds) || is_float($seconds), $path);
+            self::assertGreaterThan(0, $seconds, $path);
+        }
+    }
+
+    public function testGeneratorWeighsEachStackFileByItsTestTimePlusThePerFileConstant(): void
+    {
+        $run = $this->directory . '/artifacts/run';
+        mkdir($run, 0700, true);
+        $root = dirname(__DIR__, 4);
+        $layout = json_decode(file_get_contents($root . '/packages/baander-configuration/resources/application-layout.json'), true, flags: JSON_THROW_ON_ERROR)['root'];
+        $manifest = static fn(bool $services): string => json_encode(['files' => [], 'processes' => 1, 'batch' => 1, 'services' => $services, 'privileged' => true], JSON_THROW_ON_ERROR);
+        file_put_contents($run . '/stack-1.json', $manifest(true));
+        file_put_contents($run . '/ordinary.json', $manifest(false));
+        file_put_contents($run . '/stack-1.result.json', '{"status":0}');
+        $case = static fn(string $file, string $time): string => '<testcase name="test" class="A" classname="A" file="' . $layout . '/' . $file . '" time="' . $time . '"/>';
+        file_put_contents(
+            $run . '/stack-1.junit.xml',
+            '<testsuites><testsuite name="" time="4.75"><testsuite name="A" file="' . $layout . '/tests/Integration/ATest.php">'
+            . $case('tests/Integration/ATest.php', '1.25') . $case('tests/Support/InheritedCases.php', '2.5')
+            . '</testsuite>' . $case('tests/Functional/BTest.php', '1.0') . '</testsuite></testsuites>',
+        );
+        file_put_contents($run . '/ordinary.junit.xml', '<testsuites><testsuite>' . $case('tests/Unit/OrdinaryTest.php', '9.0') . '</testsuite></testsuites>');
+        $result = $this->executor->run(
+            new ProcessSpec([PHP_BINARY, $root . '/scripts/generate-backend-test-weights.php', '--per-file-seconds=4.5', $this->directory . '/artifacts']),
+            new CompletionPolicy(null),
+        );
+        self::assertSame(0, $result->exitCode, $result->stderr);
+        self::assertSame(
+            ['tests/Functional/BTest.php' => 5.5, 'tests/Integration/ATest.php' => 8.3],
+            json_decode($result->stdout, true, flags: JSON_THROW_ON_ERROR),
+        );
     }
 
     /** @return iterable<string,array{list<string>}> */
@@ -513,6 +655,179 @@ final class BackendCoordinatorTest extends TestCase
         $result = $this->executor->run(new ProcessSpec([PHP_BINARY, dirname(__DIR__, 4) . '/scripts/test-backend-container.php'], environment: $environment, processGroup: true, replaceEnvironment: true), new CompletionPolicy(null));
         self::assertSame(0, $result->exitCode, $result->stdout . $result->stderr);
         self::assertSame(['ordinary', 'stack-1'], $this->startedLanes());
+    }
+
+    /** Several coordinator runs in one test take longer than the 120-second bound one run gets. */
+    private function allowSeveralRuns(): void
+    {
+        $this->executor->close();
+        $this->executor = new EngineExecutor(ExecutionContext::bounded(300, getenv()));
+    }
+
+    /**
+     * @param array<string,string> $environment
+     * @param list<string> $arguments
+     */
+    private function backend(array $environment, string $script = 'test-backend-container.php', array $arguments = []): ProcessResult
+    {
+        return $this->executor->run(new ProcessSpec([PHP_BINARY, dirname(__DIR__, 4) . '/scripts/' . $script, ...$arguments], environment: $environment, processGroup: true, replaceEnvironment: true), new CompletionPolicy(null));
+    }
+
+    /** @return array<string,mixed> */
+    private static function timing(string $artifacts): array
+    {
+        return json_decode(file_get_contents($artifacts . '/timing.json'), true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    /** @return array<int,list<string>> the backend runner commands of one mode by their position among all Docker commands */
+    private function runnerCommands(string $mode): array
+    {
+        return array_filter($this->commands(), static function (array $arguments) use ($mode): bool {
+            $runner = array_search('scripts/backend-test-runner.php', $arguments, true);
+            return $runner !== false && ($arguments[$runner + 1] ?? null) === $mode;
+        });
+    }
+
+    public function testALaneSelectionRunsOnlyItsLanesAndLeavesFinalizationToTheMerge(): void
+    {
+        $environment = array_replace($this->fakeEnvironment(services: true), ['BACKEND_SERVICES' => 'mixed', 'BAANDER_TEST_LANES' => 'stack-2, ordinary', 'BAANDER_TEST_RUN_ID' => self::RUN_ID]);
+        $result = $this->backend($environment);
+        self::assertSame(0, $result->exitCode, $result->stdout . $result->stderr);
+        self::assertStringContainsString('Lane selection: stack-2, ordinary (lanes of this run: ordinary, stack-1, stack-2); seed 1; run id ' . self::RUN_ID, $result->stdout);
+        self::assertSame(['stack-2', 'ordinary'], $this->startedLanes());
+        self::assertContains('--run-id=' . self::RUN_ID, current($this->runnerCommands('discover')));
+        self::assertSame([], $this->runnerCommands('finalize'));
+        $run = glob($this->directory . '/artifacts/*')[0];
+        foreach (['ordinary', 'stack-1', 'stack-2'] as $lane) {
+            self::assertFileExists($run . '/run/' . $lane . '.json');
+        }
+        self::assertFileDoesNotExist($run . '/run/stack-1.result.json');
+        self::assertSame(['status' => 0, 'image' => 'sha256:' . str_repeat('a', 64), 'lanes' => ['ordinary', 'stack-2']], array_intersect_key(self::timing($run), ['status' => true, 'image' => true, 'lanes' => true]));
+    }
+
+    public function testASelectedLaneThatFailsFailsTheShard(): void
+    {
+        $result = $this->backend(array_replace($this->fakeEnvironment('run'), ['BAANDER_TEST_LANES' => 'ordinary']));
+        self::assertSame(5, $result->exitCode, $result->stdout . $result->stderr);
+        self::assertSame([], $this->runnerCommands('finalize'));
+        self::assertSame(5, self::timing(glob($this->directory . '/artifacts/*')[0])['status']);
+    }
+
+    /** @return iterable<string,array{array<string,string>}> */
+    public static function invalidShardSettings(): iterable
+    {
+        yield 'stack lane beyond the workers' => [['BAANDER_TEST_LANES' => 'ordinary,stack-3']];
+        yield 'unknown lane' => [['BAANDER_TEST_LANES' => 'finalize']];
+        yield 'short run id' => [['BAANDER_TEST_RUN_ID' => '0123']];
+        yield 'uppercase run id' => [['BAANDER_TEST_RUN_ID' => strtoupper(self::RUN_ID)]];
+    }
+
+    /** @param array<string,string> $settings */
+    #[DataProvider('invalidShardSettings')]
+    public function testInvalidShardSettingsAreUsageErrorsBeforeAnyDockerCall(array $settings): void
+    {
+        $result = $this->backend(array_replace($this->fakeEnvironment(), $settings));
+        self::assertSame(2, $result->exitCode, $result->stdout . $result->stderr);
+        self::assertFileDoesNotExist($this->directory . '/commands.jsonl');
+        self::assertDirectoryDoesNotExist($this->directory . '/artifacts');
+    }
+
+    public function testShardsWithDifferentWorkerCountsWriteDifferentManifests(): void
+    {
+        $this->allowSeveralRuns();
+        $environment = array_replace($this->fakeEnvironment(services: true), ['BACKEND_SERVICES' => 'mixed', 'BAANDER_TEST_LANES' => 'ordinary']);
+        $manifests = [];
+        foreach (['1', '2'] as $workers) {
+            $artifacts = $this->directory . '/workers-' . $workers;
+            $result = $this->backend(array_replace($environment, ['BAANDER_TEST_PROCESSES' => $workers, 'BAANDER_TEST_ARTIFACTS' => $artifacts]));
+            self::assertSame(0, $result->exitCode, $result->stdout . $result->stderr);
+            foreach (glob(glob($artifacts . '/*')[0] . '/run/*.json') as $path) {
+                if (!str_ends_with($path, '.result.json') && basename($path) !== 'discovery.json') {
+                    $manifests[$workers][basename($path)] = file_get_contents($path);
+                }
+            }
+        }
+        self::assertSame(['ordinary.json', 'stack-1.json'], array_keys($manifests['1']));
+        self::assertSame(['ordinary.json', 'stack-1.json', 'stack-2.json'], array_keys($manifests['2']));
+    }
+
+    public function testShardsMergeIntoOneFinalizedRunTimedByTheSlowestShard(): void
+    {
+        $this->allowSeveralRuns();
+        $environment = array_replace($this->fakeEnvironment(services: true), ['BACKEND_SERVICES' => 'mixed', 'BACKEND_COVERAGE' => '1', 'BAANDER_TEST_RUN_ID' => self::RUN_ID]);
+        $shards = [];
+        foreach (['ordinary,stack-1', 'stack-2'] as $index => $selection) {
+            $result = $this->backend(array_replace($environment, ['BAANDER_TEST_LANES' => $selection, 'BAANDER_TEST_ARTIFACTS' => $this->directory . '/shard-' . $index]));
+            self::assertSame(0, $result->exitCode, $result->stdout . $result->stderr);
+            $shards[] = glob($this->directory . '/shard-' . $index . '/*')[0];
+        }
+        $result = $this->backend(array_replace($environment, ['BAANDER_TEST_ARTIFACTS' => $this->directory . '/merged']), 'merge-backend-shards.php', $shards);
+        self::assertSame(0, $result->exitCode, $result->stdout . $result->stderr);
+        $merges = $this->runnerCommands('merge');
+        self::assertCount(1, $merges);
+        $merge = current($merges);
+        self::assertSame([Runtime::RUN_DIRECTORY, '/tmp/baander-shards/1', '/tmp/baander-shards/2'], array_slice($merge, array_search('merge', $merge, true) + 1));
+        $finalizations = $this->runnerCommands('finalize');
+        self::assertCount(1, $finalizations);
+        self::assertGreaterThan(array_key_first($merges), array_key_first($finalizations));
+        $merged = glob($this->directory . '/merged/*')[0];
+        foreach (['ordinary', 'stack-1', 'stack-2'] as $lane) {
+            self::assertFileExists($merged . '/run/' . $lane . '.result.json');
+        }
+        self::assertDirectoryExists($shards[0] . '/run/phpunit-cache');
+        self::assertDirectoryDoesNotExist($merged . '/shards/1/phpunit-cache');
+        $timings = array_map(self::timing(...), $shards);
+        $timing = self::timing($merged);
+        self::assertSame(0, $timing['status']);
+        $slowest = max(array_column($timings, 'elapsed'));
+        self::assertSame($slowest, $timing['elapsed']);
+        self::assertSame(['ordinary', 'stack-1', 'stack-2'], $timing['lanes']);
+        self::assertSame(
+            [
+                ['artifacts' => $shards[0], 'status' => 0, 'elapsed' => $timings[0]['elapsed'], 'lanes' => ['ordinary', 'stack-1']],
+                ['artifacts' => $shards[1], 'status' => 0, 'elapsed' => $timings[1]['elapsed'], 'lanes' => ['stack-2']],
+            ],
+            $timing['shards'],
+        );
+    }
+
+    /** @return iterable<string,array{array<string,mixed>,string}> */
+    public static function shardsThatCannotMerge(): iterable
+    {
+        yield 'timed out shard' => [['status' => 124], 'Shard did not pass: %s/second (status 124)'];
+        yield 'shard on another image' => [['image' => 'sha256:' . str_repeat('c', 64)], 'Shards ran on different images'];
+    }
+
+    /** @param array<string,mixed> $change */
+    #[DataProvider('shardsThatCannotMerge')]
+    public function testMergeRejectsShardsBeforeAnyDockerCall(array $change, string $message): void
+    {
+        $this->writeShard('first', []);
+        $this->writeShard('second', $change);
+        $result = $this->backend(array_replace($this->fakeEnvironment(), ['BAANDER_TEST_ARTIFACTS' => $this->directory . '/merged']), 'merge-backend-shards.php', [$this->directory . '/first', $this->directory . '/second']);
+        self::assertSame(1, $result->exitCode, $result->stdout . $result->stderr);
+        self::assertStringContainsString(sprintf($message, $this->directory), $result->stderr);
+        self::assertFileDoesNotExist($this->directory . '/commands.jsonl');
+        self::assertDirectoryDoesNotExist($this->directory . '/merged');
+    }
+
+    public function testMergeRunsOnTheShardsImage(): void
+    {
+        $other = ['image' => 'sha256:' . str_repeat('c', 64)];
+        $this->writeShard('first', $other);
+        $this->writeShard('second', $other);
+        $result = $this->backend(array_replace($this->fakeEnvironment(), ['BAANDER_TEST_ARTIFACTS' => $this->directory . '/merged']), 'merge-backend-shards.php', [$this->directory . '/first', $this->directory . '/second']);
+        self::assertSame(1, $result->exitCode, $result->stdout . $result->stderr);
+        self::assertStringContainsString("The merge image sha256:" . str_repeat('a', 64) . " is not the shards' image sha256:" . str_repeat('c', 64), $result->stderr);
+        self::assertSame([], $this->runnerCommands('merge'));
+    }
+
+    /** @param array<string,mixed> $change */
+    private function writeShard(string $name, array $change): void
+    {
+        mkdir($this->directory . '/' . $name . '/run', 0700, true);
+        $timing = array_replace(['status' => 0, 'elapsed' => 12.5, 'workers' => 2, 'image' => 'sha256:' . str_repeat('a', 64), 'lanes' => [$name === 'first' ? 'ordinary' : 'stack-1']], $change);
+        file_put_contents($this->directory . '/' . $name . '/timing.json', json_encode($timing, JSON_THROW_ON_ERROR));
     }
 
     public function testDefaultDatabaseImageIsBuiltFromTheCheckout(): void

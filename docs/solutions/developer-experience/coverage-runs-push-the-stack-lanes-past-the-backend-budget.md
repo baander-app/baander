@@ -2,7 +2,7 @@
 title: Coverage runs push the stack lanes past the backend budget
 date: 2026-11-20
 category: developer-experience
-module: Backend test coordinator (make ci, make phpunit, test-functional-container.sh)
+module: Backend test coordinator (make ci, make phpunit, test-functional-container.sh, merge-backend-shards.php)
 problem_type: developer_experience
 component: testing_framework
 related_components: [development_workflow]
@@ -11,7 +11,7 @@ applies_when:
   - "make ci or make phpunit ends with Backend exit 124 and \"docker timed out\" for a stack lane"
   - A backend run reports passing lanes but one or more stack lanes never finished
   - Judging whether a branch that adds functional or integration tests is ready to merge
-tags: [make-ci, coverage, xdebug, stack-lane, backend-timeout, exit-124, test-functional-container, test-isolation]
+tags: [make-ci, coverage, xdebug, stack-lane, backend-timeout, exit-124, test-functional-container, test-isolation, backend-shard, lane-weights]
 ---
 
 # Coverage runs push the stack lanes past the backend budget
@@ -20,11 +20,11 @@ tags: [make-ci, coverage, xdebug, stack-lane, backend-timeout, exit-124, test-fu
 
 On 2026-11-20, two `make ci` runs of the auth hardening, at `e7ec54519` and at the merge `3473a20c3`, ended with `Backend exit 124` after about 3,660 seconds. The ordinary and native lanes passed. One stack lane timed out in the first run and both in the second, with tests still running: the PostgreSQL log showed statements up to the cutoff.
 
-The first diagnosis was wrong. Each stack lane's manifest (`var/test-runs/<run>/run/stack-N.json`) records `"processes": 1`, and that looked like the cause. It is not: `Coordinator::partition` gives every stack lane one process by design (`packages/baander-tooling/src/Backend/Coordinator.php:66-76`), and `scripts/test-functional-container.sh` uses the same coordinator and the same split.
+The first diagnosis was wrong. Each stack lane's manifest (`var/test-runs/<run>/run/stack-N.json`) records `"processes": 1`, and that looked like the cause. It is not: `Coordinator::partition` gives every stack lane one process by design (`packages/baander-dev-ci/src/Backend/Coordinator.php:72-81`), and `scripts/test-functional-container.sh` uses the same coordinator and the same split.
 
-The difference is coverage. `make ci` runs `make phpunit`, which passes `--coverage-text` and `--coverage-clover` (`Makefile:133-134`), and its lane logs print `Runtime: PHP 8.5.12 with Xdebug 3.5.0`. The functional runner runs without coverage and prints `Runtime: PHP 8.5.12`. With the same 174 and 173 files per lane and two workers, the coverage run passed `stack-2` in 1,995 seconds in the first run and lost `stack-1` to the budget. In the second it lost both. The same files run without coverage at `233446bc5` finished the lanes in 1,643 and 1,577 seconds.
+The difference is coverage. `make ci` runs `make phpunit`, which passes `--coverage-text` and `--coverage-clover` (`Makefile:104-105`), and its lane logs print `Runtime: PHP 8.5.12 with Xdebug 3.5.0`. The functional runner runs without coverage and prints `Runtime: PHP 8.5.12`. With the same 174 and 173 files per lane and two workers, the coverage run passed `stack-2` in 1,995 seconds in the first run and lost `stack-1` to the budget. In the second it lost both. The same files run without coverage at `233446bc5` finished the lanes in 1,643 and 1,577 seconds.
 
-The budget is `BAANDER_TEST_TIMEOUT`, 3,600 seconds by default for the whole run including setup (`packages/baander-tooling/resources/tooling-defaults.json:74`; `docs-book/part-2-developer-guide/testing/backend-runners.md`). The CI workflow's "PHPUnit with coverage" step runs the same coverage command under the same default (`.github/workflows/ci.yaml:329-335`). Functional and integration test files grew from 330 at `44e315ee3` to 351 at `43e0bb7cd`. CI run 43826408058 on `44e315ee3` passed its quality gate on 2026-11-16, its step 41 taking 2,276 of 3,600 seconds (per the "Master CI" note in `ROADMAP.md`); whether the coverage step still fits has not been checked.
+The budget is `BAANDER_TEST_TIMEOUT`, 3,600 seconds by default for the whole run including setup (`packages/baander-configuration/resources/tooling-defaults.json:86`; `docs-book/part-2-developer-guide/testing/backend-runners.md`). The CI workflow's "PHPUnit with coverage" step runs the same coverage command under the same default (`.github/workflows/ci.yaml:366-373`). Functional and integration test files grew from 330 at `44e315ee3` to 351 at `43e0bb7cd`. CI run 43826408058 on `44e315ee3` passed its quality gate on 2026-11-16, its step 41 taking 2,276 of 3,600 seconds (per the "Master CI" note in `ROADMAP.md`); whether the coverage step still fits has not been checked.
 
 ## Guidance
 
@@ -43,6 +43,7 @@ The budget is `BAANDER_TEST_TIMEOUT`, 3,600 seconds by default for the whole run
 3. **For a coverage figure, give the run more room.** Raise `BAANDER_TEST_TIMEOUT`. `BAANDER_TEST_PROCESSES` (default 2, at most 8) also sets the number of stack lanes, so a higher value spreads the same files over more lanes; this was not tried on 2026-11-20.
 
    Since 2026-12-02 `make phpunit` defaults `BAANDER_TEST_TIMEOUT` to 5,400 seconds, the coordinator starts the stack lanes before the ordinary and native lanes, and lane logs show ParaTest's progress. Before that, a run at `24b1cf157` was killed at 3,675 seconds with no progress printed, and a run with the stack lanes started first was still killed at 3,670 seconds with them at 93% and 95%, under host load 6 to 9. The longer coverage runs also hid seven failing database tests, fixed in `3934394be`.
+4. **Balance the stack lanes and split them into shards.** Since 2026-12-12 the coordinator no longer deals the stack files round-robin. It fills the stack lanes longest first from the committed weights in `scripts/backend-test-weights.json`: each file's JUnit test time from a full coverage run plus a fixed cost per file. Regenerate the weights with `scripts/generate-backend-test-weights.php` when the lanes of a full run drift apart. Summed over the weights generated from the local run of 2026-12-12, the four stack lanes come to 2,212 to 2,217 seconds each, where round-robin dealing gives 1,919 to 2,440. Those sums are weights, not measured lane times. A run's lanes can also run as backend shards, separate coordinator runs that each start some lanes and have their own `BAANDER_TEST_TIMEOUT`. `scripts/merge-backend-shards.php` joins them into one finalized run with one coverage report. The merged `timing.json` gives the slowest shard's elapsed time. `docs-book/part-2-developer-guide/testing/backend-runners.md` describes both.
 
 ## Why This Matters
 
@@ -63,4 +64,4 @@ The rerun without coverage at `233446bc5` passed 3,950 tests in 347 files in 1,7
 ## Related
 
 - [Rebuild the local CI image and run WebKit harnesses in the Playwright image](local-gate-images-and-webkit-harness-runs.md)
-- `docs-book/part-2-developer-guide/testing/backend-runners.md` documents the budget, the worker count and `make phpunit` coverage.
+- `docs-book/part-2-developer-guide/testing/backend-runners.md` documents the budget, the worker count, `make phpunit` coverage, the lane weights and backend shards.

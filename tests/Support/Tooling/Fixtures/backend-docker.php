@@ -187,9 +187,10 @@ if ($command === 'exec') {
             mkdir($run . '/phpunit-cache/code-coverage', 0700, true);
             file_put_contents($run . '/phpunit-cache/code-coverage/warmed', 'static analysis');
         }
+        $runId = array_find($arguments, static fn(string $argument): bool => str_starts_with($argument, '--run-id='));
         file_put_contents(
             $run . '/discovery.json',
-            json_encode(['files' => $files, 'coverage' => $coverage, 'runId' => 'fixture', 'reports' => []], JSON_THROW_ON_ERROR),
+            json_encode(['files' => $files, 'seed' => 1, 'coverage' => $coverage, 'runId' => $runId === null ? 'fixture' : substr($runId, strlen('--run-id=')), 'reports' => []], JSON_THROW_ON_ERROR),
         );
     } elseif ($mode === 'run') {
         $lane = $arguments[$position + 3];
@@ -216,6 +217,15 @@ if ($command === 'exec') {
             ),
         );
         echo "lane output retained\n";
+    } elseif ($mode === 'merge') {
+        // The union of the shards' run directories; the real merge also checks that they agree.
+        foreach (array_slice($arguments, $position + 3) as $shard) {
+            foreach (glob($directory . '/containers/' . $app . $shard . '/*') ?: [] as $path) {
+                if (is_file($path)) {
+                    copy($path, $run . '/' . basename($path));
+                }
+            }
+        }
     }
     exit(0);
 }

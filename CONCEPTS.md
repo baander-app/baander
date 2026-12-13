@@ -1256,12 +1256,13 @@ handler. Rotating `APP_SECRET` invalidates the envelopes already queued.
 
 ### Backend shard
 
-A selected subset of one backend run's **test lanes** that a single job runs on
-its own. Every shard of a run discovers the same files with the same seed and run
-id, so all shards write identical lane manifests; a shard runs only its selected
-lanes and does not finalize. A merge accepts the shards only when their discoveries
-and manifests match, their lanes are disjoint and together cover every manifest,
-and every lane passed. It then finalizes them as one run with one coverage report.
+A backend coordinator run that starts only the **test lanes** `BAANDER_TEST_LANES`
+selects. All shards of one run use the same arguments, worker count, random seed and
+run id (`BAANDER_TEST_RUN_ID`), so they discover the same files and write identical
+lane manifests. A shard writes every lane's manifest, runs only its own lanes and
+does not finalize. `scripts/merge-backend-shards.php` accepts the shards only when
+each passed on one image, their discoveries and manifests match, and every lane ran
+in exactly one of them. It then finalizes them as one run with one coverage report.
 
 ### Test lane
 

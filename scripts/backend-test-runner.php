@@ -104,10 +104,17 @@ final class BackendTestRunner
         $selectionOptions = ['--testsuite', '--exclude-testsuite'];
         $flags = ['--no-progress', '--display-all-issues', '--no-coverage', '--do-not-record-test-run-history', '--resolve-dependencies', '--do-not-resolve-dependencies'];
         $discoveryArguments = [];
+        $runId = bin2hex(random_bytes(16));
         for ($i = 0; $i < count($input); $i++) {
             $argument = $input[$i];
             [$option, $value] = array_pad(explode('=', $argument, 2), 2, null);
-            if (in_array($option, ['-c', '--configuration', ...$valueOptions, ...$selectionOptions, '--colors', '--coverage-text', '--coverage-clover'], true)) {
+            if ($option === '--run-id') {
+                // Shards of one run pin the same id, so their discoveries are identical.
+                if (preg_match('/^[0-9a-f]{32}$/D', (string) $value) !== 1) {
+                    throw new RuntimeException('A run id is 32 lowercase hexadecimal digits.');
+                }
+                $runId = $value;
+            } elseif (in_array($option, ['-c', '--configuration', ...$valueOptions, ...$selectionOptions, '--colors', '--coverage-text', '--coverage-clover'], true)) {
                 $value ??= $input[++$i] ?? null;
                 if ($value === null || $value === '') {
                     throw new RuntimeException('Missing option value: ' . $option);
@@ -188,7 +195,7 @@ final class BackendTestRunner
             }
             $coverageFilter = self::coverageFilter($configuration, $filters);
         }
-        self::writeJson($directory . '/discovery.json', ['files' => $files, 'arguments' => $arguments, 'config' => $configuration, 'seed' => $seed, 'coverage' => $reports !== [], 'reports' => $reports, 'coverageFilter' => $coverageFilter, 'runId' => bin2hex(random_bytes(16))]);
+        self::writeJson($directory . '/discovery.json', ['files' => $files, 'arguments' => $arguments, 'config' => $configuration, 'seed' => $seed, 'coverage' => $reports !== [], 'reports' => $reports, 'coverageFilter' => $coverageFilter, 'runId' => $runId]);
     }
 
     /**
@@ -341,6 +348,64 @@ final class BackendTestRunner
             $lanes[] = $lane;
         }
         return $lanes;
+    }
+
+    /**
+     * Joins the run directories of shards, each of which ran some lanes of one discovery, into
+     * one run directory for finalize(). The shards must hold byte-equal discoveries and lane
+     * manifests, and every lane must have run in exactly one of them; nothing is written
+     * otherwise. finalize() then checks each lane's status, run id, identities and digests.
+     *
+     * @param list<string> $shards
+     */
+    public static function merge(string $directory, array $shards): void
+    {
+        if ($shards === []) {
+            throw new RuntimeException('A merge needs at least one shard.');
+        }
+        $discovery = null;
+        $manifests = null;
+        $owners = [];
+        foreach ($shards as $shard) {
+            self::readJson($shard . '/discovery.json');
+            $current = (string) file_get_contents($shard . '/discovery.json');
+            if (($discovery ??= $current) !== $current) {
+                throw new RuntimeException('Shard discoveries differ: ' . basename($shard));
+            }
+            $lanes = [];
+            foreach (self::lanes($shard) as $lane) {
+                $lanes[$lane] = (string) file_get_contents($shard . '/' . $lane . '.json');
+            }
+            ksort($lanes, SORT_STRING);
+            if (($manifests ??= $lanes) !== $lanes) {
+                throw new RuntimeException('Shard lane manifests differ: ' . basename($shard));
+            }
+            foreach (array_keys($lanes) as $lane) {
+                if (!is_file($shard . '/' . $lane . '.result.json')) {
+                    continue;
+                }
+                if (isset($owners[$lane])) {
+                    throw new RuntimeException('Lane ran in more than one shard: ' . $lane);
+                }
+                $owners[$lane] = $shard;
+            }
+        }
+        $unclaimed = array_diff(array_keys($manifests), array_keys($owners));
+        if ($unclaimed !== []) {
+            throw new RuntimeException('Lanes that no shard ran: ' . implode(', ', $unclaimed));
+        }
+        if (!is_dir($directory) && !mkdir($directory, 0700, true)) {
+            throw new RuntimeException('Cannot create run directory.');
+        }
+        file_put_contents($directory . '/discovery.json', $discovery);
+        foreach ($manifests as $lane => $manifest) {
+            file_put_contents($directory . '/' . $lane . '.json', $manifest);
+            foreach (['.junit.xml', '.cov', '.result.json'] as $suffix) {
+                if (is_file($owners[$lane] . '/' . $lane . $suffix) && !copy($owners[$lane] . '/' . $lane . $suffix, $directory . '/' . $lane . $suffix)) {
+                    throw new RuntimeException('Cannot copy shard artifact: ' . $lane . $suffix);
+                }
+            }
+        }
     }
 
     /** @return list<string> the absolute paths of the files that serialized coverage has data for */
@@ -543,11 +608,12 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
         match ($mode) {
             'discover' => BackendTestRunner::discover($directory, array_slice($_SERVER['argv'], 3)),
             'run' => BackendTestRunner::run($directory, $_SERVER['argv'][3] ?? ''),
+            'merge' => BackendTestRunner::merge($directory, array_slice($_SERVER['argv'], 3)),
             'finalize' => (static function (string $directory): void {
                 BackendTestRunner::seedUncoveredFiles($directory);
                 BackendTestRunner::finalize($directory);
             })($directory),
-            default => throw new RuntimeException('Expected discover, run or finalize.'),
+            default => throw new RuntimeException('Expected discover, run, merge or finalize.'),
         };
     } catch (Throwable $error) {
         fwrite(STDERR, $error->getMessage() . PHP_EOL);
