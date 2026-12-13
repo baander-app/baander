@@ -6,6 +6,7 @@ namespace App\Shared\Application\Port;
 
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Domain\Model\Uuid;
+use Closure;
 use Symfony\Component\Messenger\Exception\HandlerFailedException;
 
 /**
@@ -38,11 +39,14 @@ interface PartySocketInterface
     public function run(Uuid $userId, Uuid $sessionId, string $type, array $payload): array;
 
     /**
-     * @return array<string, mixed> the `party.state` message with the party as it stands now
+     * Reads the party as it stands now, once, for any number of recipients. A member's entry in the
+     * party carries what only that member may see, so each recipient gets their own message.
+     *
+     * @return Closure(Uuid): array<string, mixed> the `party.state` message for the recipient with the user ID
      *
      * @throws HandlerFailedException when the party cannot be read
      */
-    public function state(Uuid $sessionId): array;
+    public function state(Uuid $sessionId): Closure;
 
     /** The party clock's instant now, in the format of the party state's `anchorAt`. */
     public function time(): string;

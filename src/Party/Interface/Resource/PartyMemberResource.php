@@ -25,6 +25,7 @@ use OpenApi\Spec as OA;
             maxLength: PublicId::LENGTH,
             pattern: PublicId::SCHEMA_PATTERN,
         ),
+        'displayName' => new OA\Schema(description: 'The member\'s display name', type: 'string'),
         'sessionId' => new OA\Schema(
             description: 'Session public ID',
             type: 'string',
@@ -64,6 +65,11 @@ use OpenApi\Spec as OA;
             nullable: true,
         ),
         'loaded' => new OA\Schema(description: 'Whether the following device has loaded the current item', type: 'boolean'),
+        'followDevice' => new OA\Schema(
+            description: 'The playback client ID of the device that plays the party for the member, which the `deviceId` of a join or report named. Only the member sees it, in their own entry; it is null in every other member\'s entry, and while no device follows',
+            type: 'string',
+            nullable: true,
+        ),
     ],
     component: 'PartyMemberResource',
 )]
@@ -78,6 +84,7 @@ final class PartyMemberResource extends AbstractResource
         return [
             'publicId' => $source->getPublicId()->toString(),
             'userId' => $view->userId->toString(),
+            'displayName' => $view->displayName,
             'sessionId' => $view->sessionId->toString(),
             'role' => $view->role->value,
             'audioProfileId' => $source->getAudioProfileId(),
@@ -86,6 +93,7 @@ final class PartyMemberResource extends AbstractResource
             'state' => $source->getMemberState()->value,
             'syncHealth' => $source->getSyncHealth()?->value,
             'loaded' => $source->hasLoadedItem(),
+            'followDevice' => $view->followDevice(),
         ];
     }
 }

@@ -13,6 +13,7 @@ use App\Party\Application\Port\PartySessionPortInterface;
 use App\Party\Application\Exception\PartyNotFoundException;
 use App\Party\Application\Exception\PartyRefusal;
 use App\Party\Application\Exception\PartyRefusedException;
+use App\Party\Domain\Event\MemberJoined;
 use App\Party\Domain\Event\MemberLeft;
 use App\Party\Domain\Event\PartySessionEnded;
 use App\Party\Domain\Event\PartyTimelineChanged;
@@ -63,12 +64,13 @@ final class PartyLiveRoomWiringTest extends TestCase
     /** What the reconciler built by reconciler() logged. */
     private PartyRoomReconcilerLog $reconcilerLog;
 
-    public function testTheListenerHearsALeaveAnEndAndATimelineChange(): void
+    public function testTheListenerHearsAJoinALeaveAnEndAndATimelineChange(): void
     {
         $dispatcher = self::getContainer()->get('event_dispatcher');
         self::assertInstanceOf(EventDispatcherInterface::class, $dispatcher);
 
         $listeners = [
+            MemberJoined::class => 'onMemberJoined',
             MemberLeft::class => 'onMemberLeft',
             PartySessionEnded::class => 'onSessionEnded',
             PartyTimelineChanged::class => 'onTimelineChanged',
@@ -172,14 +174,16 @@ final class PartyLiveRoomWiringTest extends TestCase
 
         $told = ['type' => 'party.member_event', 'sessionId' => $party, 'action' => 'join', 'userId' => $guest->getPublicId()->toString(), 'role' => 'member'];
         $frames = $this->partyJoin($controller, 2, $party);
-        // The host's socket in the room hears the party's new state; the joiner is told it joined,
-        // and gets the party's state, before both hear who joined.
-        self::assertSame([[1, 'party.state'], [2, 'party.joined'], [2, 'party.state'], [1, 'party.member_event'], [2, 'party.member_event']], self::kinds($frames));
-        self::assertSame($frames[2]['payload']['party']['revision'], $frames[0]['payload']['party']['revision']);
-        self::assertSame(['type' => 'party.joined', 'sessionId' => $party, 'role' => 'member'], $frames[1]['payload']);
-        self::assertSame($party, $frames[2]['payload']['party']['publicId']);
-        self::assertSame($told, $frames[3]['payload']);
+        // The host's socket in the room hears the party's new state. The joiner's socket, not yet in
+        // the room, hears that the account joined; it is then told it joined, and gets the party's
+        // state, before both hear who joined.
+        self::assertSame([[1, 'party.state'], [2, 'party.notice'], [2, 'party.joined'], [2, 'party.state'], [1, 'party.member_event'], [2, 'party.member_event']], self::kinds($frames));
+        self::assertSame($frames[3]['payload']['party']['revision'], $frames[0]['payload']['party']['revision']);
+        self::assertSame(['type' => 'party.notice', 'sessionId' => $party, 'notice' => 'joined'], $frames[1]['payload']);
+        self::assertSame(['type' => 'party.joined', 'sessionId' => $party, 'role' => 'member'], $frames[2]['payload']);
+        self::assertSame($party, $frames[3]['payload']['party']['publicId']);
         self::assertSame($told, $frames[4]['payload']);
+        self::assertSame($told, $frames[5]['payload']);
         self::assertEqualsCanonicalizing([1, 2], $registry->getRoomMembers($room));
         self::assertEqualsCanonicalizing(
             [$host->getPublicId()->toString(), $guest->getPublicId()->toString()],
@@ -663,11 +667,12 @@ final class PartyLiveRoomWiringTest extends TestCase
         self::answer($this->send($controller, 5, ['type' => 'party.join', 'sessionId' => $party]), 5, 'party.joined');
         $left = static fn (User $user): array => ['type' => 'party.member_event', 'sessionId' => $party, 'action' => 'leave', 'userId' => $user->getPublicId()->toString()];
 
-        // The leaver is told nothing; the sockets left in the room hear that they left, and the party's new state.
+        // The leaver's socket is told it left; the sockets left in the room hear that they left, and the party's new state.
         $frames = $this->send($controller, 2, ['type' => 'party.leave', 'sessionId' => $party]);
+        self::assertSame(['type' => 'party.notice', 'sessionId' => $party, 'notice' => 'left'], self::answer($frames, 2, 'party.notice'));
         self::assertSame($left($guest), self::answer($frames, 1, 'party.member_event'));
         self::assertSame($left($guest), self::answer($frames, 5, 'party.member_event'));
-        self::assertEqualsCanonicalizing([[1, 'party.member_event'], [1, 'party.state'], [5, 'party.member_event'], [5, 'party.state']], self::kinds($frames));
+        self::assertEqualsCanonicalizing([[2, 'party.notice'], [1, 'party.member_event'], [1, 'party.state'], [5, 'party.member_event'], [5, 'party.state']], self::kinds($frames));
         self::assertEqualsCanonicalizing([1, 5], $registry->getRoomMembers($room));
         self::assertEqualsCanonicalizing(
             [$host->getPublicId()->toString(), $second->getPublicId()->toString()],
@@ -675,12 +680,84 @@ final class PartyLiveRoomWiringTest extends TestCase
         );
 
         $frames = $this->send($controller, 1, ['type' => 'party.leave', 'sessionId' => $party]);
-        self::assertSame(['fd' => 5, 'payload' => $left($host)], $frames[0]);
-        self::assertSame([[5, 'party.member_event'], [5, 'party.state']], self::kinds($frames));
+        self::assertSame(['fd' => 1, 'payload' => ['type' => 'party.notice', 'sessionId' => $party, 'notice' => 'left']], $frames[0]);
+        self::assertSame(['fd' => 5, 'payload' => $left($host)], $frames[1]);
+        self::assertSame([[1, 'party.notice'], [5, 'party.member_event'], [5, 'party.state']], self::kinds($frames));
         self::assertSame([5], $registry->getRoomMembers($room));
         $session = $this->session($party, $second);
         self::assertSame($second->getPublicId()->toString(), $session['hostUserId']);
         self::assertSame([$second->getPublicId()->toString()], array_column($session['members'], 'userId'));
+    }
+
+    public function testALeaveFromOneSocketTellsEveryOtherSocketOfTheAccountThatItLeft(): void
+    {
+        [$controller, $registry, $party, , $guest] = $this->partyWithItsRoomAndTwoUsersWhoAreNotMembers();
+        // Another tab of the guest's, open but not following the party.
+        $controller->onOpen(7, $guest->getId()->toString(), 'token-7');
+
+        $frames = $this->send($controller, 2, ['type' => 'party.leave', 'sessionId' => $party]);
+
+        $left = ['type' => 'party.notice', 'sessionId' => $party, 'notice' => 'left'];
+        self::assertEqualsCanonicalizing([['fd' => 2, 'payload' => $left], ['fd' => 7, 'payload' => $left]], self::notices($frames), 'Every socket of the guest hears that they left, and no other socket does.');
+        self::assertSame([1], $registry->getRoomMembers($this->room($party)));
+    }
+
+    public function testAJoinTellsTheAccountsSocketsOutsideThePartysRoomThatItJoinedAndNoneInTheRoom(): void
+    {
+        $registry = $this->liveSockets();
+        $controller = self::getContainer()->get(WebSocketController::class);
+        self::assertInstanceOf(WebSocketController::class, $controller);
+        $host = $this->createTestUser();
+        $guest = $this->createTestUser();
+        $controller->onOpen(1, $host->getId()->toString(), 'token-1');
+        $this->pushed = [];
+
+        // Starting a party joins it: the host's open tab hears so.
+        $party = $this->party($host);
+        $joined = ['type' => 'party.notice', 'sessionId' => $party, 'notice' => 'joined'];
+        self::assertSame([['fd' => 1, 'payload' => $joined]], self::notices($this->pushed));
+        self::answer($this->partyJoin($controller, 1, $party), 1, 'party.joined');
+        $this->invite($host, $guest, $party);
+
+        // The guest joins from one socket, has another tab open outside the room, and a third
+        // socket that entered the room meanwhile, as a second tab's join can.
+        foreach ([2, 3, 4] as $fd) {
+            $controller->onOpen($fd, $guest->getId()->toString(), 'token-' . $fd);
+        }
+        $registry->joinRoom($this->room($party), 4);
+
+        $frames = $this->partyJoin($controller, 2, $party);
+
+        self::assertEqualsCanonicalizing([['fd' => 2, 'payload' => $joined], ['fd' => 3, 'payload' => $joined]], self::notices($frames), 'The guest\'s sockets outside the room hear that the guest joined; the one in the room and the host\'s do not.');
+        self::answer($frames, 2, 'party.joined');
+        self::assertEqualsCanonicalizing([1, 2, 4], $registry->getRoomMembers($this->room($party)));
+    }
+
+    public function testEachSocketSeesTheFollowingDeviceOfItsOwnUserAndNoOtherMembers(): void
+    {
+        [$controller, , $party, $host, $guest] = $this->partyWithItsRoomAndTwoUsersWhoAreNotMembers();
+        $hostId = $host->getPublicId()->toString();
+        $guestId = $guest->getPublicId()->toString();
+        $devices = static fn (array $message): array => array_column($message['party']['members'], 'followDevice', 'userId');
+
+        // A member without a following device adopts the first device that reports.
+        $this->send($controller, 1, ['type' => 'party.report', 'sessionId' => $party, 'deviceId' => 'host-tv', 'health' => 'in_sync']);
+        $this->send($controller, 2, ['type' => 'party.report', 'sessionId' => $party, 'deviceId' => 'guest-phone', 'health' => 'in_sync']);
+
+        $frames = $this->command($controller, 1, $party, 'start');
+        foreach (['the room\'s state' => self::roomState($frames, 1), 'the answer' => self::reply($frames, 1)] as $message => $state) {
+            self::assertSame('host-tv', $devices($state)[$hostId], 'The host reads their own device in ' . $message . '.');
+            self::assertNull($devices($state)[$guestId], 'The host reads the guest\'s device in ' . $message . '.');
+        }
+        $guestState = self::roomState($frames, 2);
+        self::assertNull($devices($guestState)[$hostId], 'The guest reads the host\'s device in the room\'s state.');
+        self::assertSame('guest-phone', $devices($guestState)[$guestId]);
+
+        // Another tab of the guest's enters the room and reads which of the guest's devices plays.
+        $controller->onOpen(6, $guest->getId()->toString(), 'token-6');
+        $entered = self::answer($this->partyJoin($controller, 6, $party), 6, 'party.state');
+        self::assertNull($devices($entered)[$hostId]);
+        self::assertSame('guest-phone', $devices($entered)[$guestId]);
     }
 
     public function testAHostWhoLeavesHandsThePartyAndItsPlaybackToTheEarliestMember(): void
@@ -751,6 +828,16 @@ final class PartyLiveRoomWiringTest extends TestCase
         self::assertCount(1, $matching, sprintf('Socket %d got %d %s frames among %s.', $fd, count($matching), $type, json_encode(self::kinds($frames))));
 
         return $matching[0]['payload'];
+    }
+
+    /**
+     * @param list<array{fd: int, payload: mixed}> $frames
+     *
+     * @return list<array{fd: int, payload: mixed}> the `party.notice` frames, in pushing order
+     */
+    private static function notices(array $frames): array
+    {
+        return array_values(array_filter($frames, static fn (array $frame): bool => ($frame['payload']['type'] ?? null) === 'party.notice'));
     }
 
     /**

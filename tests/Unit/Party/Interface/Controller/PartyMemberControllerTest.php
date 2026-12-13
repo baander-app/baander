@@ -296,6 +296,7 @@ final class PartyMemberControllerTest extends TestCase
             $session->roleOf($participant->getUserId()),
             new PublicId(),
             $session->getPublicId(),
+            'Test User',
         );
         $identities->method('member')->willReturnCallback($view);
         $identities->method('members')->willReturnCallback(

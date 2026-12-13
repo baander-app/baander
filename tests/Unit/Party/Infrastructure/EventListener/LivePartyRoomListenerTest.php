@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Party\Infrastructure\EventListener;
 use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
+use App\Party\Domain\Event\MemberJoined;
 use App\Party\Domain\Event\MemberLeft;
 use App\Party\Domain\Event\PartyJoinRequestSettled;
 use App\Party\Domain\Event\PartyJoinRequested;
@@ -34,7 +35,7 @@ use Symfony\Component\EventDispatcher\EventDispatcher;
 
 final class LivePartyRoomListenerTest extends TestCase
 {
-    public function testAMemberWhoLeftIsTakenOutOfTheRoomAndToldNothing(): void
+    public function testAMemberWhoLeftIsToldSoOnEveryDeviceBeforeTheirSocketsLeaveTheRoom(): void
     {
         $userId = Uuid::generate();
         $session = SyncedPartySession::create($userId, PartyKind::WatchParty);
@@ -45,8 +46,52 @@ final class LivePartyRoomListenerTest extends TestCase
             ->dispatch(new MemberLeft($session->getId(), $userId));
 
         self::assertSame([
+            ['notify', $userId->toString(), $session->getPublicId()->toString(), 'left'],
             ['removeMember', $session->getId()->toString(), $userId->toString(), $session->getPublicId()->toString(), $userPublicId->toString()],
         ], $rooms->calls);
+    }
+
+    public function testAMemberWhoseAccountWasDeletedIsTakenOutOfTheRoomAndToldNothing(): void
+    {
+        $userId = Uuid::generate();
+        $session = SyncedPartySession::create(Uuid::generate(), PartyKind::WatchParty);
+        $userPublicId = new PublicId();
+        $rooms = new RecordingLivePartyRooms();
+
+        $this->dispatcher($rooms, $session, $userPublicId, [self::left($userId, $session, LeaveReason::AccountDeleted)])
+            ->dispatch(new MemberLeft($session->getId(), $userId));
+
+        self::assertSame([
+            ['removeMember', $session->getId()->toString(), $userId->toString(), $session->getPublicId()->toString(), $userPublicId->toString()],
+        ], $rooms->calls);
+    }
+
+    public function testAUserWhoJoinsOrStartsAPartyIsToldSoOnTheirSocketsOutsideItsRoom(): void
+    {
+        $userId = Uuid::generate();
+        $session = SyncedPartySession::create(Uuid::generate(), PartyKind::Jam);
+        $rooms = new RecordingLivePartyRooms();
+
+        $this->dispatcher($rooms, $session)->dispatch(new MemberJoined($session->getId(), $userId, 'member'));
+
+        self::assertSame([
+            ['notifyOutsideRoom', $session->getId()->toString(), $userId->toString(), $session->getPublicId()->toString(), 'joined'],
+        ], $rooms->calls);
+    }
+
+    public function testAJoinNoticeThatCannotBeSentIsLoggedAndTheJoinStands(): void
+    {
+        $session = SyncedPartySession::create(Uuid::generate(), PartyKind::Jam);
+        $rooms = $this->createStub(LivePartyRoomsPortInterface::class);
+        $rooms->method('notifyOutsideRoom')->willThrowException(new \RuntimeException('The socket server is away.'));
+        $logger = new ListenerRecordingLogger();
+
+        $this->dispatcher($rooms, $session, logger: $logger)
+            ->dispatch(new MemberJoined($session->getId(), Uuid::generate(), 'member'));
+
+        self::assertCount(1, $logger->records);
+        self::assertSame('error', $logger->records[0][0]);
+        self::assertSame('joined', $logger->records[0][2]['notice']);
     }
 
     public function testARemovedMemberIsToldSoBeforeTheirSocketsLeaveTheRoom(): void
@@ -106,14 +151,15 @@ final class LivePartyRoomListenerTest extends TestCase
     public function testEachChangeOfThePartyTimelineSendsTheRoomThePartysStateAsItsMembersReadIt(): void
     {
         $sessionId = Uuid::generate();
-        $state = ['type' => 'party.state', 'sessionId' => 'party-public-id', 'party' => ['revision' => 4]];
+        $member = Uuid::generate();
+        $state = static fn (Uuid $recipient): array => ['type' => 'party.state', 'sessionId' => 'party-public-id', 'party' => ['revision' => 4, 'readBy' => $recipient->toString()]];
         $parties = $this->createMock(PartySocketInterface::class);
         $parties->expects(self::once())->method('state')->with($sessionId)->willReturn($state);
-        $rooms = new RecordingLivePartyRooms();
+        $rooms = new RecordingLivePartyRooms(recipient: $member);
 
         $this->dispatcher($rooms, parties: $parties)->dispatch(self::changed($sessionId));
 
-        self::assertSame([['broadcastState', $sessionId->toString(), $state]], $rooms->calls);
+        self::assertSame([['broadcastState', $sessionId->toString(), $state($member)]], $rooms->calls);
     }
 
     public function testAStateThatCannotBeReadIsLoggedAndTheChangeStands(): void
@@ -294,6 +340,7 @@ final class LivePartyRoomListenerTest extends TestCase
             $logger ?? new NullLogger(),
         );
         $dispatcher = new EventDispatcher();
+        $dispatcher->addListener(MemberJoined::class, $listener->onMemberJoined(...));
         $dispatcher->addListener(MemberLeft::class, $listener->onMemberLeft(...));
         $dispatcher->addListener(PartySessionEnded::class, $listener->onSessionEnded(...));
         $dispatcher->addListener(PartyTimelineChanged::class, $listener->onTimelineChanged(...));

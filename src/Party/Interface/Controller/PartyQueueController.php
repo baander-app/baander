@@ -255,7 +255,8 @@ final class PartyQueueController
             return $this->notFound();
         }
 
-        $result = $this->commandBus->dispatch($command($session->getId(), Uuid::fromString($user->getId()), $requestId))->last(HandledStamp::class)?->getResult();
+        $userId = Uuid::fromString($user->getId());
+        $result = $this->commandBus->dispatch($command($session->getId(), $userId, $requestId))->last(HandledStamp::class)?->getResult();
         if (!$result instanceof PartyTurnResult) {
             throw new \UnexpectedValueException('The party handler answered no turn.');
         }
@@ -263,7 +264,7 @@ final class PartyQueueController
         return $this->successResponse([
             'requestId' => $requestId->toString(),
             'revision' => $result->commandRevision,
-            'party' => PartySessionResource::from($this->identities->session($result->session, $result->observedAt, $result->members)),
+            'party' => PartySessionResource::from($this->identities->session($result->session, $result->observedAt, $result->members, $userId)),
         ]);
     }
 }

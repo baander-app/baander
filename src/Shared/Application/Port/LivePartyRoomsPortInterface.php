@@ -31,10 +31,11 @@ interface LivePartyRoomsPortInterface
     public function close(Uuid $sessionId): void;
 
     /**
-     * Sends every socket in the party's room one `party.state` message. The message is built
-     * only when the room holds a socket, so a party nobody follows live costs no read.
+     * Sends every socket in the party's room one `party.state` message, the one for the socket's
+     * user. The party is read only when the room holds a socket, so a party nobody follows live
+     * costs no read, and once however many users the room holds.
      *
-     * @param Closure(): array<string, mixed> $state builds the `party.state` message, whose `party` carries the revision
+     * @param Closure(): (Closure(Uuid): array<string, mixed>) $state reads the party and answers the `party.state` message for a user, whose `party` carries the revision
      */
     public function broadcastState(Uuid $sessionId, Closure $state): void;
 
@@ -43,6 +44,12 @@ interface LivePartyRoomsPortInterface
      * with the party's public ID as `sessionId` and what the user is told as `notice`.
      */
     public function notify(Uuid $userId, PublicId $sessionPublicId, string $notice): void;
+
+    /**
+     * Sends every socket of the user that is not in the party's room the `party.notice` message
+     * notify() sends. A socket in the room follows the party already.
+     */
+    public function notifyOutsideRoom(Uuid $sessionId, Uuid $userId, PublicId $sessionPublicId, string $notice): void;
 
     /**
      * The users with at least one socket in a party's room, each once, by the party's ID.

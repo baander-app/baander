@@ -23,10 +23,12 @@ interface PartyPublicIdentityPortInterface
      * queue.
      *
      * @param ?list<PartyParticipant> $participants
+     * @param ?Uuid                   $viewer       the user the party is shown to, who sees their own following device
      */
-    public function session(SyncedPartySession $session, DateTimeImmutable $observedAt, ?array $participants = null): PartySessionView;
+    public function session(SyncedPartySession $session, DateTimeImmutable $observedAt, ?array $participants = null, ?Uuid $viewer = null): PartySessionView;
 
-    public function member(PartyParticipant $participant, SyncedPartySession $session): PartyMemberView;
+    /** @param ?Uuid $viewer the user the member is shown to; the member alone sees their following device */
+    public function member(PartyParticipant $participant, SyncedPartySession $session, ?Uuid $viewer = null): PartyMemberView;
 
     /**
      * The items the party played or skipped, in queue order, read in one statement.
@@ -36,14 +38,15 @@ interface PartyPublicIdentityPortInterface
     public function recapItems(SyncedPartySession $session): array;
 
     /**
-     * The session's participants with their roles and users' public IDs, in the given order. All
-     * users are resolved in one lookup.
+     * The session's participants with their roles and their users' public IDs and display names,
+     * in the given order. All users are resolved in one lookup.
      *
      * @param list<PartyParticipant> $participants
+     * @param ?Uuid                  $viewer       the user the members are shown to, who sees their own following device
      *
      * @return list<PartyMemberView>
      */
-    public function members(array $participants, SyncedPartySession $session): array;
+    public function members(array $participants, SyncedPartySession $session, ?Uuid $viewer = null): array;
 
     /**
      * The invitations with their users' public IDs, in the given order. All users are resolved

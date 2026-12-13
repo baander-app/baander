@@ -6416,6 +6416,8 @@ export interface PartyMemberResource {
      * @pattern ^[0-9a-zA-Z_-]{21}$
      */
   userId?: string;
+  /** The member's display name */
+  displayName?: string;
   /**
      * Session public ID
      * @minLength 21
@@ -6446,6 +6448,11 @@ export interface PartyMemberResource {
   syncHealth?: PartyMemberResourceSyncHealth;
   /** Whether the following device has loaded the current item */
   loaded?: boolean;
+  /**
+     * The playback client ID of the device that plays the party for the member, which the `deviceId` of a join or report named. Only the member sees it, in their own entry; it is null in every other member's entry, and while no device follows
+     * @nullable
+     */
+  followDevice?: string | null;
 }
 
 /**

@@ -6,10 +6,12 @@ import { withNoopGuard } from '@/shared/stores/with-noop-guard'
 
 /** What the server tells one user about a party in a `party.notice` message. */
 export const PARTY_NOTICES = [
+  'left',
   'removed',
   'removed_by_administrator',
   'access_ended',
   'party_ended',
+  'joined',
   'join_request',
   'join_request_cancelled',
   'admitted',

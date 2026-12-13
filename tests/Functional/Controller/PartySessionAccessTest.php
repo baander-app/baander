@@ -6,6 +6,7 @@ namespace App\Tests\Functional\Controller;
 
 use App\Auth\Domain\Model\User;
 use App\Catalog\Infrastructure\Doctrine\Entity\VideoEntity;
+use App\Library\Application\Port\LibraryAccessPortInterface;
 use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
 use App\Shared\Application\Http\BaanderHeader;
 use App\Shared\Domain\Model\PublicId;
@@ -119,6 +120,42 @@ final class PartySessionAccessTest extends TestCase
             self::assertSame($expected, $sessionMemberIds);
             $listedMemberIds = $this->sorted(array_column($members, 'userId'));
             self::assertSame($expected, $listedMemberIds);
+        }
+    }
+
+    public function testEachMemberIsShownByDisplayNameAndOnlyTheMemberSeesTheDeviceThatPlaysThePartyForThem(): void
+    {
+        $host = $this->createTestUser(name: 'Signe Holm');
+        self::getContainer()->get(LibraryAccessPortInterface::class)->grant($host->getId(), $this->library->getId());
+        $guest = $this->createTestUser(name: 'Åse Lindqvist');
+        $party = $this->createParty($host, $this->video);
+        $this->invite($host, $guest, $party);
+        $hostId = $host->getPublicId()->toString();
+        $guestId = $guest->getPublicId()->toString();
+
+        $joined = $this->assertJsonResponse($this->authenticatedRequest('POST', self::URI . $party . '/join', $guest, ['deviceId' => 'guest-phone']), 200, 'data')['data'];
+        self::assertSame('Åse Lindqvist', $joined['displayName']);
+        self::assertSame('guest-phone', $joined['followDevice'], 'The joiner sees the device their join named.');
+        $this->assertJsonResponse($this->authenticatedRequest('POST', self::URI . $party . '/join', $host, ['deviceId' => 'host-tv']), 200);
+
+        $names = self::byUser([$hostId => 'Signe Holm', $guestId => 'Åse Lindqvist']);
+        $readers = [
+            'the host' => [$host, self::byUser([$hostId => 'host-tv', $guestId => null]), 'guest-phone'],
+            'the guest' => [$guest, self::byUser([$hostId => null, $guestId => 'guest-phone']), 'host-tv'],
+        ];
+        foreach ($readers as $reader => [$user, $devices, $hidden]) {
+            $session = $this->authenticatedRequest('GET', self::URI . $party, $user);
+            $list = $this->authenticatedRequest('GET', $this->membersUri($party), $user);
+            $views = [
+                'the party' => $this->assertJsonResponse($session, 200, 'data')['data']['members'],
+                'the member list' => $this->assertJsonResponse($list, 200, 'data')['data'],
+            ];
+            foreach ($views as $view => $members) {
+                self::assertSame($names, array_column($members, 'displayName', 'userId') |> self::byUser(...), $reader . ' reading ' . $view);
+                self::assertSame($devices, array_column($members, 'followDevice', 'userId') |> self::byUser(...), $reader . ' reading ' . $view);
+            }
+            self::assertStringNotContainsString($hidden, (string) $session->getContent(), $reader . ' sees another member\'s device in the party.');
+            self::assertStringNotContainsString($hidden, (string) $list->getContent(), $reader . ' sees another member\'s device in the member list.');
         }
     }
 
@@ -699,6 +736,18 @@ final class PartySessionAccessTest extends TestCase
         ksort($headers);
 
         return $headers;
+    }
+
+    /**
+     * @param array<string, ?string> $values
+     *
+     * @return array<string, ?string> the values ordered by the user public ID they are keyed by
+     */
+    private static function byUser(array $values): array
+    {
+        ksort($values);
+
+        return $values;
     }
 
     /** @return list<string> the members' user public IDs, sorted, as a member reads them: the host unless another is named */

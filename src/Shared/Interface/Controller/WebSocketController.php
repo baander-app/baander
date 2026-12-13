@@ -461,7 +461,7 @@ final class WebSocketController extends AbstractWebSocketController
             'sessionId' => $sessionId,
             'role' => $role,
         ]);
-        $this->pushPartyState($fd, $sessionUuid);
+        $this->pushPartyState($fd, $sessionUuid, $userUuid);
 
         // Broadcast member event to room
         $this->pusher->broadcast($room, [
@@ -474,13 +474,14 @@ final class WebSocketController extends AbstractWebSocketController
     }
 
     /**
-     * Sends a joined socket the party's timeline, so its player can follow without waiting for the
-     * next change. A party that cannot be read leaves the socket joined and is logged.
+     * Sends a joined socket the party's timeline as its user sees it, so its player can follow
+     * without waiting for the next change. A party that cannot be read leaves the socket joined and
+     * is logged.
      */
-    private function pushPartyState(int $fd, Uuid $sessionId): void
+    private function pushPartyState(int $fd, Uuid $sessionId, Uuid $userId): void
     {
         try {
-            $this->pusher->pushToConnection($fd, $this->parties->state($sessionId));
+            $this->pusher->pushToConnection($fd, $this->parties->state($sessionId)($userId));
         } catch (Throwable $e) {
             $this->logger?->error('Party state read failed', ['fd' => $fd, 'sessionId' => $sessionId->toString(), 'exception' => $e]);
         }

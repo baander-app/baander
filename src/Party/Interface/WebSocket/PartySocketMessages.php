@@ -22,7 +22,8 @@ use Symfony\Component\Messenger\Stamp\HandledStamp;
 /**
  * The party messages of the application WebSocket, run through the same commands as the party
  * playback routes. A `party.state` answer carries the party as `party` in the shape the party
- * read answers with over HTTP, and for a command its `requestId` and the `revision` it produced.
+ * read answers with over HTTP to its recipient, and for a command its `requestId` and the
+ * `revision` it produced.
  */
 final readonly class PartySocketMessages implements PartySocketInterface
 {
@@ -43,16 +44,16 @@ final readonly class PartySocketMessages implements PartySocketInterface
         $command = $this->command($type, $payload)($userId, $sessionId)
             ?? throw new InvalidInputException(sprintf('%s is not run as a party message.', $type));
         $result = $this->dispatch($command);
-        $state = $this->message($result);
+        $state = $this->messages($result)($userId);
 
         return $command instanceof SteerPartyCommand
             ? [...$state, 'requestId' => $command->requestId->toString(), 'revision' => $result->commandRevision]
             : $state;
     }
 
-    public function state(Uuid $sessionId): array
+    public function state(Uuid $sessionId): Closure
     {
-        return $this->dispatch(new SettlePartyCommand($sessionId)) |> $this->message(...);
+        return $this->dispatch(new SettlePartyCommand($sessionId)) |> $this->messages(...);
     }
 
     public function time(): string
@@ -166,16 +167,21 @@ final readonly class PartySocketMessages implements PartySocketInterface
     }
 
     /**
+     * The party the turn left, read once, as a `party.state` message for each recipient.
+     *
      * @param PartyTurnResult<mixed> $result
      *
-     * @return array<string, mixed>
+     * @return Closure(Uuid): array<string, mixed> the message for the recipient with the user ID
      */
-    private function message(PartyTurnResult $result): array
+    private function messages(PartyTurnResult $result): Closure
     {
-        return [
+        $party = $this->identities->session($result->session, $result->observedAt, $result->members);
+        $sessionId = $result->session->getPublicId()->toString();
+
+        return static fn (Uuid $recipient): array => [
             'type' => 'party.state',
-            'sessionId' => $result->session->getPublicId()->toString(),
-            'party' => PartySessionResource::from($this->identities->session($result->session, $result->observedAt, $result->members)),
+            'sessionId' => $sessionId,
+            'party' => PartySessionResource::from($party->seenBy($recipient)),
         ];
     }
 

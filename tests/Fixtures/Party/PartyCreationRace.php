@@ -174,17 +174,17 @@ final class PartyCreationRace
     private static function anonymousUsers(): PartyPublicIdentityPortInterface
     {
         return new class implements PartyPublicIdentityPortInterface {
-            public function session(SyncedPartySession $session, DateTimeImmutable $observedAt, ?array $participants = null): PartySessionView
+            public function session(SyncedPartySession $session, DateTimeImmutable $observedAt, ?array $participants = null, ?Uuid $viewer = null): PartySessionView
             {
                 throw new \LogicException('A creation reads no party view.');
             }
 
-            public function member(PartyParticipant $participant, SyncedPartySession $session): PartyMemberView
+            public function member(PartyParticipant $participant, SyncedPartySession $session, ?Uuid $viewer = null): PartyMemberView
             {
                 throw new \LogicException('A creation reads no member view.');
             }
 
-            public function members(array $participants, SyncedPartySession $session): array
+            public function members(array $participants, SyncedPartySession $session, ?Uuid $viewer = null): array
             {
                 throw new \LogicException('A creation reads no member views.');
             }

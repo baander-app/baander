@@ -11,16 +11,20 @@ use Closure;
 
 /**
  * Live party rooms that record every call in order, as plain strings and arrays, and build a
- * broadcast state as a room with sockets would.
+ * broadcast state as a room with sockets would, for one user in the room.
  */
 final class RecordingLivePartyRooms implements LivePartyRoomsPortInterface
 {
     /** @var list<list<mixed>> each call: the method name, then its arguments */
     public array $calls = [];
 
-    /** @param array<string, list<Uuid>> $occupants what occupants() answers */
+    /**
+     * @param array<string, list<Uuid>> $occupants what occupants() answers
+     * @param Uuid                      $recipient the user in the room a broadcast state is built for
+     */
     public function __construct(
         public array $occupants = [],
+        public Uuid $recipient = new Uuid(),
     ) {
     }
 
@@ -36,12 +40,17 @@ final class RecordingLivePartyRooms implements LivePartyRoomsPortInterface
 
     public function broadcastState(Uuid $sessionId, Closure $state): void
     {
-        $this->calls[] = ['broadcastState', $sessionId->toString(), $state()];
+        $this->calls[] = ['broadcastState', $sessionId->toString(), $state()($this->recipient)];
     }
 
     public function notify(Uuid $userId, PublicId $sessionPublicId, string $notice): void
     {
         $this->calls[] = ['notify', $userId->toString(), $sessionPublicId->toString(), $notice];
+    }
+
+    public function notifyOutsideRoom(Uuid $sessionId, Uuid $userId, PublicId $sessionPublicId, string $notice): void
+    {
+        $this->calls[] = ['notifyOutsideRoom', $sessionId->toString(), $userId->toString(), $sessionPublicId->toString(), $notice];
     }
 
     public function occupants(): array

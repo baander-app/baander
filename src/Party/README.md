@@ -33,7 +33,7 @@ After a session ends, everyone who took part reads its recap through `PartyRecap
 
 Super admins oversee every party through `AdminPartyController` under `/api/admin/parties`, and the console through `app:party:list`, `app:party:show`, `app:party:end` and `app:party:member:remove`. A read returns the host, kind, current item, members, running time and the transcode slots in use, without a lock or a settle, so the reader takes no part in the party and its members see no change. Ending a party and removing a member dispatch the host's commands with `byAdministrator`; the members' notices, `party_ended` and `removed_by_administrator`, name no administrator, and the handlers log the actor. An ordinary administrator gets `403`.
 
-Members connect over the application WebSocket: a single-use ticket from `POST /api/ws/tickets`, an upgrade at `/api/ws`, then `party.join` with the session's public ID to enter the party's room, which receives the party's `party.state` after each change. The shared `WebSocketController` handles the `party.*` messages, and the rooms live in `Shared\Infrastructure\Swoole\WebSocketConnectionRegistry`.
+Members connect over the application WebSocket: a single-use ticket from `POST /api/ws/tickets`, an upgrade at `/api/ws`, then `party.join` with the session's public ID to enter the party's room, which receives the party's `party.state` after each change. Each socket gets the party as its user reads it: every member with their display name, and the user's own following device but no other member's. The shared `WebSocketController` handles the `party.*` messages, and the rooms live in `Shared\Infrastructure\Swoole\WebSocketConnectionRegistry`.
 
 ## Ports
 
@@ -56,8 +56,8 @@ Members connect over the application WebSocket: a single-use ticket from `POST /
 |-------|----------|-----------|
 | `PartySessionCreated` | — | none |
 | `PartySessionEnded` | — | `LivePartyRoomListener` (Party Infrastructure), which tells the members the end took out with `party.notice` and closes the party's room |
-| `MemberLeft` | — | `LivePartyRoomListener` (Party Infrastructure), which tells a removed member why with `party.notice` and takes the member's sockets out of the party's room |
-| `MemberJoined` | — | none |
+| `MemberLeft` | — | `LivePartyRoomListener` (Party Infrastructure), which tells the member why with `party.notice`, `left` after their own leave, and takes the member's sockets out of the party's room |
+| `MemberJoined` | — | `LivePartyRoomListener` (Party Infrastructure), which tells the user's sockets outside the party's room with the `party.notice` `joined`, so another open tab can follow the party |
 | `PartyTimelineChanged` | — | `LivePartyRoomListener` (Party Infrastructure), which sends `party.state` to the party's room |
 | `PartyItemCompleted` | — | `PartyHistoryListener` (Activity Infrastructure), on outbox replay, which writes the item into the history of the members who followed it to its end |
 | `PartyInvitationIssued` | Party | `NotificationBridgeSubscriber` (Notification Infrastructure), on outbox replay, which gives the invited user a Party notification |

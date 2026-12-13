@@ -259,7 +259,7 @@ final class PartyPlaybackController
             ended: $payload->ended,
         ));
 
-        return $this->successResponse($this->party($result));
+        return $this->successResponse($this->party($result, $user));
     }
 
     #[OA\Operation\Get(
@@ -306,7 +306,7 @@ final class PartyPlaybackController
         return $this->successResponse([
             'requestId' => $steer->requestId->toString(),
             'revision' => $result->commandRevision,
-            'party' => $this->party($result),
+            'party' => $this->party($result, $user),
         ]);
     }
 
@@ -319,12 +319,14 @@ final class PartyPlaybackController
     }
 
     /**
+     * The party the turn left, as the caller sees it.
+     *
      * @param PartyTurnResult<mixed> $result
      *
      * @return array<string, mixed>
      */
-    private function party(PartyTurnResult $result): array
+    private function party(PartyTurnResult $result, AuthenticatedUserIdentityInterface $user): array
     {
-        return PartySessionResource::from($this->identities->session($result->session, $result->observedAt, $result->members));
+        return PartySessionResource::from($this->identities->session($result->session, $result->observedAt, $result->members, Uuid::fromString($user->getId())));
     }
 }

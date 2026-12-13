@@ -14,7 +14,7 @@ use Closure;
  * Changes party rooms in the connection registry and pushes to them and to their members.
  * Its tables are shared by every worker, so the worker that runs the leave, the end or the
  * change of the party, or the reconciler in worker 0, reaches sockets other workers own
- * without fanning out.
+ * without fanning out. A party's state goes to each user in the room as that user may see it.
  */
 final readonly class SwooleLivePartyRooms implements LivePartyRoomsPortInterface
 {
@@ -62,12 +62,18 @@ final readonly class SwooleLivePartyRooms implements LivePartyRoomsPortInterface
             return;
         }
 
-        $room = WebSocketRooms::party($sessionId->toString());
-        if ($this->registry->getRoomMembers($room) === []) {
+        $fds = $this->registry->getRoomMembers(WebSocketRooms::party($sessionId->toString()));
+        if ($fds === []) {
             return;
         }
 
-        $this->pusher->broadcast($room, $state());
+        $messageFor = $state();
+        foreach ($this->connectionsByUser($fds) as $userId => $userFds) {
+            $message = $messageFor(Uuid::fromString($userId));
+            foreach ($userFds as $fd) {
+                $this->pusher->pushToConnection($fd, $message);
+            }
+        }
     }
 
     public function notify(Uuid $userId, PublicId $sessionPublicId, string $notice): void
@@ -76,11 +82,20 @@ final readonly class SwooleLivePartyRooms implements LivePartyRoomsPortInterface
             return;
         }
 
-        $this->pusher->push($userId->toString(), [
-            'type'      => 'party.notice',
-            'sessionId' => $sessionPublicId->toString(),
-            'notice'    => $notice,
-        ]);
+        $this->pusher->push($userId->toString(), self::notice($sessionPublicId, $notice));
+    }
+
+    public function notifyOutsideRoom(Uuid $sessionId, Uuid $userId, PublicId $sessionPublicId, string $notice): void
+    {
+        if (!$this->insideTheServer()) {
+            return;
+        }
+
+        $inRoom = $this->registry->getRoomMembers(WebSocketRooms::party($sessionId->toString()));
+        $message = self::notice($sessionPublicId, $notice);
+        foreach (array_diff($this->registry->getUserConnectionFds($userId->toString()), $inRoom) as $fd) {
+            $this->pusher->pushToConnection($fd, $message);
+        }
     }
 
     public function occupants(): array
@@ -98,8 +113,7 @@ final readonly class SwooleLivePartyRooms implements LivePartyRoomsPortInterface
     }
 
     /**
-     * The users the connections belong to, each once. A membership whose connection is gone
-     * names nobody.
+     * The users the connections belong to, each once.
      *
      * @param list<int> $fds
      *
@@ -107,15 +121,41 @@ final readonly class SwooleLivePartyRooms implements LivePartyRoomsPortInterface
      */
     private function usersOf(array $fds): array
     {
-        $users = [];
+        return array_map(
+            static fn (string $userId): Uuid => Uuid::fromString($userId),
+            array_keys($this->connectionsByUser($fds)),
+        );
+    }
+
+    /**
+     * The connections by the user they belong to. A membership whose connection is gone names
+     * nobody.
+     *
+     * @param list<int> $fds
+     *
+     * @return array<string, list<int>>
+     */
+    private function connectionsByUser(array $fds): array
+    {
+        $byUser = [];
         foreach ($fds as $fd) {
             $userId = $this->registry->getConnection($fd)['user_id'] ?? null;
             if ($userId !== null) {
-                $users[$userId] ??= Uuid::fromString($userId);
+                $byUser[$userId][] = $fd;
             }
         }
 
-        return array_values($users);
+        return $byUser;
+    }
+
+    /** @return array{type: string, sessionId: string, notice: string} */
+    private static function notice(PublicId $sessionPublicId, string $notice): array
+    {
+        return [
+            'type'      => 'party.notice',
+            'sessionId' => $sessionPublicId->toString(),
+            'notice'    => $notice,
+        ];
     }
 
     /**

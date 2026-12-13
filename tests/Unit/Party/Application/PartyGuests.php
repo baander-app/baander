@@ -241,17 +241,17 @@ final class PartyGuests
             {
             }
 
-            public function session(SyncedPartySession $session, \DateTimeImmutable $observedAt, ?array $participants = null): never
+            public function session(SyncedPartySession $session, \DateTimeImmutable $observedAt, ?array $participants = null, ?Uuid $viewer = null): never
             {
                 throw new \LogicException('Not read by the handlers.');
             }
 
-            public function member(PartyParticipant $participant, SyncedPartySession $session): never
+            public function member(PartyParticipant $participant, SyncedPartySession $session, ?Uuid $viewer = null): never
             {
                 throw new \LogicException('Not read by the handlers.');
             }
 
-            public function members(array $participants, SyncedPartySession $session): never
+            public function members(array $participants, SyncedPartySession $session, ?Uuid $viewer = null): never
             {
                 throw new \LogicException('Not read by the handlers.');
             }

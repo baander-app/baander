@@ -16,6 +16,7 @@ use App\Shared\Application\Port\PartySocketInterface;
 use App\Shared\Application\Port\ServerDrainStateInterface;
 use App\Shared\Application\Port\WorkerTimerInterface;
 use App\Shared\Domain\Model\Uuid;
+use Closure;
 use Psr\Log\LoggerInterface;
 use Swoole\Timer;
 use SwooleBundle\SwooleBundle\Bridge\Symfony\Container\CoWrapper;
@@ -243,7 +244,7 @@ final class PartyRoomReconciler implements EventSubscriberInterface, WorkerTimer
             return;
         }
 
-        $this->rooms->broadcastState($partyId, fn (): array => $this->parties->state($partyId));
+        $this->rooms->broadcastState($partyId, fn (): Closure => $this->parties->state($partyId));
         $this->sent[$key] = $revision;
     }
 

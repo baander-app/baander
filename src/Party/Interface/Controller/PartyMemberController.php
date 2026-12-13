@@ -111,7 +111,7 @@ final class PartyMemberController
             return $this->notFound();
         }
 
-        return $this->identities->members($this->memberPort->findMembersBySession($session->getId()), $session)
+        return $this->identities->members($this->memberPort->findMembersBySession($session->getId()), $session, Uuid::fromString($user->getId()))
             |> PartyMemberResource::collection(...)
             |> $this->successResponse(...);
     }
@@ -212,7 +212,7 @@ final class PartyMemberController
         $member->setSubtitleTrack($payload->subtitleTrackId);
         $this->memberPort->save($member);
 
-        return $this->successResponse(PartyMemberResource::from($this->identities->member($member, $session)));
+        return $this->successResponse(PartyMemberResource::from($this->identities->member($member, $session, $member->getUserId())));
     }
 
     #[OA\Operation\Post(

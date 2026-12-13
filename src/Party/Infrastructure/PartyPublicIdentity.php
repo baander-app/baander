@@ -31,7 +31,7 @@ final readonly class PartyPublicIdentity implements PartyPublicIdentityPortInter
     ) {
     }
 
-    public function session(SyncedPartySession $session, DateTimeImmutable $observedAt, ?array $participants = null): PartySessionView
+    public function session(SyncedPartySession $session, DateTimeImmutable $observedAt, ?array $participants = null, ?Uuid $viewer = null): PartySessionView
     {
         $hostUserId = $session->getHostUserId();
         $host = $hostUserId === null ? null : $this->publicId('users', $hostUserId);
@@ -43,42 +43,43 @@ final readonly class PartyPublicIdentity implements PartyPublicIdentityPortInter
             $item?->mediaKind === MediaKind::Video ? $item->mediaId : null,
             $observedAt,
             $item,
-            $participants === null ? null : $this->members($participants, $session),
+            $participants === null ? null : $this->members($participants, $session, $viewer),
             $participants === null ? null : $this->queue($session),
         );
     }
 
-    public function member(PartyParticipant $participant, SyncedPartySession $session): PartyMemberView
+    public function member(PartyParticipant $participant, SyncedPartySession $session, ?Uuid $viewer = null): PartyMemberView
     {
-        return new PartyMemberView(
-            $participant,
-            $session->roleOf($participant->getUserId()),
-            $this->userPublicId($participant->getUserId()),
-            $session->getPublicId(),
-        );
+        return $this->members([$participant], $session, $viewer)[0];
     }
 
-    public function members(array $participants, SyncedPartySession $session): array
+    public function members(array $participants, SyncedPartySession $session, ?Uuid $viewer = null): array
     {
-        $users = $this->userPublicIds(array_map(
+        $users = $this->users(array_map(
             static fn (PartyParticipant $participant): Uuid => $participant->getUserId(),
             $participants,
         ));
 
         return array_map(
-            static fn (PartyParticipant $participant): PartyMemberView => new PartyMemberView(
-                $participant,
-                $session->roleOf($participant->getUserId()),
-                $users[$participant->getUserId()->toString()] ?? throw new NotFoundException('Party user not found.'),
-                $session->getPublicId(),
-            ),
+            static function (PartyParticipant $participant) use ($users, $session, $viewer): PartyMemberView {
+                [$publicId, $name] = $users[$participant->getUserId()->toString()] ?? throw new NotFoundException('Party user not found.');
+
+                return new PartyMemberView(
+                    $participant,
+                    $session->roleOf($participant->getUserId()),
+                    $publicId,
+                    $session->getPublicId(),
+                    $name,
+                    $viewer,
+                );
+            },
             $participants,
         );
     }
 
     public function invitations(array $invitations): array
     {
-        $users = $this->userPublicIds(array_map(
+        $users = $this->users(array_map(
             static fn (PartyInvitation $invitation): Uuid => $invitation->getUserId(),
             $invitations,
         ));
@@ -86,7 +87,7 @@ final readonly class PartyPublicIdentity implements PartyPublicIdentityPortInter
         return array_map(
             static fn (PartyInvitation $invitation): PartyInvitationView => new PartyInvitationView(
                 $invitation,
-                $users[$invitation->getUserId()->toString()] ?? throw new NotFoundException('Party user not found.'),
+                ($users[$invitation->getUserId()->toString()] ?? throw new NotFoundException('Party user not found.'))[0],
             ),
             $invitations,
         );
@@ -198,26 +199,29 @@ final readonly class PartyPublicIdentity implements PartyPublicIdentityPortInter
     }
 
     /**
-     * The public IDs of the users with the given IDs, read in one statement.
+     * The public IDs and display names of the users with the given IDs, read in one statement.
      *
      * @param list<Uuid> $ids
      *
-     * @return array<string, PublicId> by internal ID; an ID without a user has no entry
+     * @return array<string, array{PublicId, string}> by internal ID; an ID without a user has no entry
      */
-    private function userPublicIds(array $ids): array
+    private function users(array $ids): array
     {
         if ($ids === []) {
             return [];
         }
 
-        /** @var array<string, string> $rows */
-        $rows = $this->connection->fetchAllKeyValue(
-            'SELECT id, public_id FROM users WHERE id IN (:ids)',
+        /** @var array<string, array{public_id: string, name: string}> $rows */
+        $rows = $this->connection->fetchAllAssociativeIndexed(
+            'SELECT id, public_id, name FROM users WHERE id IN (:ids)',
             ['ids' => array_map(static fn (Uuid $id): string => $id->toString(), $ids)],
             ['ids' => ArrayParameterType::STRING],
         );
 
-        return array_map(PublicId::fromString(...), $rows);
+        return array_map(
+            static fn (array $row): array => [PublicId::fromString($row['public_id']), $row['name']],
+            $rows,
+        );
     }
 
     /** @param 'users'|'videos' $table */

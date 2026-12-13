@@ -131,8 +131,9 @@ final class PartySessionController
 
         $session = $this->unwrapResult($envelope);
         $members = $this->memberPort->findMembersBySession($session->getId());
+        $party = $this->identities->session($session, $this->clock->now(), $members, Uuid::fromString($user->getId()));
 
-        return $this->created(['data' => PartySessionResource::from($this->identities->session($session, $this->clock->now(), $members))]);
+        return $this->created(['data' => PartySessionResource::from($party)]);
     }
 
     #[OA\Operation\Get(
@@ -334,7 +335,9 @@ final class PartySessionController
         /** @var PartyTurnResult<mixed> $party */
         $party = $this->unwrapResult($this->commandBus->dispatch(new SettlePartyCommand($session->getId())));
 
-        return $this->successResponse(PartySessionResource::from($this->identities->session($party->session, $party->observedAt, $party->members)));
+        $view = $this->identities->session($party->session, $party->observedAt, $party->members, Uuid::fromString($user->getId()));
+
+        return $this->successResponse(PartySessionResource::from($view));
     }
 
     #[OA\Operation\Post(
@@ -432,7 +435,9 @@ final class PartySessionController
             deviceId: $payload?->deviceId,
         )));
 
-        return $this->successResponse(PartyMemberResource::from($this->identities->member($membership->participant, $session)));
+        $member = $this->identities->member($membership->participant, $session, Uuid::fromString($user->getId()));
+
+        return $this->successResponse(PartyMemberResource::from($member));
     }
 
     #[OA\Operation\Post(

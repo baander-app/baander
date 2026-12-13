@@ -277,7 +277,7 @@ final class PartyRoomReconcilerTest extends TestCase
     /** @return iterable<string, array{LeaveReason, ?string}> why a member's participation ended, and the notice they get */
     public static function leaveReasons(): iterable
     {
-        yield 'left' => [LeaveReason::Left, null];
+        yield 'left' => [LeaveReason::Left, 'left'];
         yield 'removed by the host' => [LeaveReason::Removed, 'removed'];
         yield 'removed by an administrator' => [LeaveReason::RemovedByAdministrator, 'removed_by_administrator'];
         yield 'access ended' => [LeaveReason::AccessEnded, 'access_ended'];
@@ -358,7 +358,10 @@ final class PartyRoomReconcilerTest extends TestCase
 
         $this->reconciler(unnamed: [$unnamed->toString()])->tick();
 
+        // The notice goes out before the name is looked up; the sockets of the user who cannot be
+        // named stay in the room until a later tick.
         self::assertSame([
+            ['notify', $unnamed->toString(), $publicId, 'left'],
             ['notify', $removed->toString(), $publicId, 'removed'],
             ['removeMember', $party, $removed->toString(), $publicId, self::userPublicId($removed)->toString()],
         ], $this->rooms->callsOf('notify', 'removeMember', 'close'));
@@ -403,13 +406,14 @@ final class PartyRoomReconcilerTest extends TestCase
             ? throw new NotFoundException('Party user not found.')
             : self::userPublicId($id));
         $parties = $this->createStub(PartySocketInterface::class);
-        $parties->method('state')->willReturnCallback(function (Uuid $id): array {
+        $parties->method('state')->willReturnCallback(function (Uuid $id): \Closure {
             $key = $id->toString();
             if (isset($this->unreadable[$key])) {
                 throw $this->unreadable[$key];
             }
+            $state = $this->state($key, $this->parties[$key]->getRevision());
 
-            return $this->state($key, $this->parties[$key]->getRevision());
+            return static fn (): array => $state;
         });
         $bus = new MessageBus([new HandleMessageMiddleware(new HandlersLocator([
             SettlePartyCommand::class => [function (SettlePartyCommand $command): PartyTurnResult {

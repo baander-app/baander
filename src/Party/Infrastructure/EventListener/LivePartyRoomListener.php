@@ -7,6 +7,7 @@ namespace App\Party\Infrastructure\EventListener;
 use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
+use App\Party\Domain\Event\MemberJoined;
 use App\Party\Domain\Event\MemberLeft;
 use App\Party\Domain\Event\PartyJoinRequestSettled;
 use App\Party\Domain\Event\PartyJoinRequested;
@@ -19,6 +20,7 @@ use App\Shared\Domain\Model\Uuid;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Application\Port\LivePartyRoomsPortInterface;
 use App\Shared\Application\Port\PartySocketInterface;
+use Closure;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
@@ -29,9 +31,11 @@ use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
  * members are told so before the room empties. A change made where these calls do nothing, such as
  * in a console process, reaches the room through the party room reconciler instead.
  *
- * Requests to join are told to the people they concern, on every device: the host hears of a new
- * or withdrawn request, and the requester of the host's answer. Those notices are not repeated
- * by the reconciler; the host's list of requests and the requester's link preview show the same.
+ * A user who joins or starts a party is told so on each of their sockets outside its room, so
+ * another of their open tabs can follow the party. Requests to join are told to the people they
+ * concern, on every device: the host hears of a new or withdrawn request, and the requester of the
+ * host's answer. The reconciler repeats none of these notices: the user's list of parties, the
+ * host's list of requests and the requester's link preview show the same over HTTP.
  */
 final readonly class LivePartyRoomListener
 {
@@ -64,6 +68,20 @@ final readonly class LivePartyRoomListener
             $this->rooms->notify($userId, $session->getPublicId(), $notice->value);
         }
         $this->rooms->removeMember($sessionId, $userId, $session->getPublicId(), $userPublicId);
+    }
+
+    #[AsEventListener(event: MemberJoined::class)]
+    public function onMemberJoined(MemberJoined $event): void
+    {
+        $sessionId = $event->getSessionId();
+        try {
+            $session = $this->sessions->findByUuid($sessionId);
+            if ($session !== null) {
+                $this->rooms->notifyOutsideRoom($sessionId, $event->getUserId(), $session->getPublicId(), PartyNotice::Joined->value);
+            }
+        } catch (\Throwable $error) {
+            $this->logUndelivered($sessionId, PartyNotice::Joined, $error);
+        }
     }
 
     #[AsEventListener(event: PartySessionEnded::class)]
@@ -111,7 +129,7 @@ final readonly class LivePartyRoomListener
     {
         $sessionId = $event->getSessionId();
         try {
-            $this->rooms->broadcastState($sessionId, fn (): array => $this->parties->state($sessionId));
+            $this->rooms->broadcastState($sessionId, fn (): Closure => $this->parties->state($sessionId));
         } catch (\Throwable $error) {
             $this->logger->error('The party state did not reach its live room; the party room reconciler sends it.', [
                 'session_id' => $sessionId->toString(),
@@ -133,11 +151,16 @@ final readonly class LivePartyRoomListener
                 $this->rooms->notify($recipient, $session->getPublicId(), $notice->value);
             }
         } catch (\Throwable $error) {
-            $this->logger->error('A party notice did not reach its user.', [
-                'session_id' => $sessionId->toString(),
-                'notice' => $notice->value,
-                'exception' => $error,
-            ]);
+            $this->logUndelivered($sessionId, $notice, $error);
         }
+    }
+
+    private function logUndelivered(Uuid $sessionId, PartyNotice $notice, \Throwable $error): void
+    {
+        $this->logger->error('A party notice did not reach its user.', [
+            'session_id' => $sessionId->toString(),
+            'notice' => $notice->value,
+            'exception' => $error,
+        ]);
     }
 }

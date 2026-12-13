@@ -73,6 +73,7 @@ final class PartySessionControllerTest extends TestCase
             $session->roleOf($participant->getUserId()),
             $this->hostPublicId,
             $session->getPublicId(),
+            'Test User',
         );
         $this->identities->method('session')->willReturnCallback(fn (SyncedPartySession $session, DateTimeImmutable $observedAt, ?array $participants = null): PartySessionView => new PartySessionView(
             $session,

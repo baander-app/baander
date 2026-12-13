@@ -88,18 +88,25 @@ final class SwooleLivePartyRoomsTest extends TestCase
         self::assertSame([], $this->pushed);
     }
 
-    public function testSendsTheStateToEverySocketInTheRoomAndChangesNoMembership(): void
+    public function testSendsEverySocketInTheRoomTheStateAsItsUserReadsItReadingThePartyOnceAndChangesNoMembership(): void
     {
-        $state = ['type' => 'party.state', 'sessionId' => str_repeat('s', 21), 'party' => ['revision' => 7]];
+        $reads = 0;
+        $state = static function () use (&$reads): \Closure {
+            ++$reads;
 
-        $this->rooms(inHttpWorker: true)->broadcastState(Uuid::fromString(self::SESSION), static fn (): array => $state);
+            return static fn (Uuid $recipient): array => ['type' => 'party.state', 'sessionId' => str_repeat('s', 21), 'party' => ['revision' => 7, 'readBy' => $recipient->toString()]];
+        };
 
-        $fds = array_column($this->pushed, 'fd');
-        sort($fds);
-        self::assertSame([1, 2, 3], $fds);
+        $this->rooms(inHttpWorker: true)->broadcastState(Uuid::fromString(self::SESSION), $state);
+
+        self::assertSame(1, $reads);
+        self::assertCount(3, $this->pushed);
+        $readers = [];
         foreach ($this->pushed as $push) {
-            self::assertSame($state, $push['payload']);
+            $readers[$push['fd']] = $push['payload']['party']['readBy'];
         }
+        ksort($readers);
+        self::assertSame([1 => self::LEAVER, 2 => self::LEAVER, 3 => self::MEMBER], $readers);
         $members = $this->registry->getRoomMembers(WebSocketRooms::party(self::SESSION));
         sort($members);
         self::assertSame([1, 2, 3], $members);
@@ -129,6 +136,19 @@ final class SwooleLivePartyRoomsTest extends TestCase
         self::assertSame([1, 2, 3], $members);
     }
 
+    public function testANoticeOutsideTheRoomReachesOnlyTheUsersSocketsThatAreNotInThePartysRoom(): void
+    {
+        $this->rooms(inHttpWorker: true)->notifyOutsideRoom(Uuid::fromString(self::SESSION), Uuid::fromString(self::LEAVER), new PublicId(str_repeat('s', 21)), 'joined');
+
+        self::assertSame([[
+            'fd' => 4,
+            'payload' => ['type' => 'party.notice', 'sessionId' => str_repeat('s', 21), 'notice' => 'joined'],
+        ]], $this->pushed);
+        $members = $this->registry->getRoomMembers(WebSocketRooms::party(self::SESSION));
+        sort($members);
+        self::assertSame([1, 2, 3], $members);
+    }
+
     public function testListsEachUserWithASocketInAPartysRoomOnceByParty(): void
     {
         $this->registry->addConnection(6, self::MEMBER, 0, 'token-6');
@@ -152,6 +172,7 @@ final class SwooleLivePartyRoomsTest extends TestCase
             self::fail('A state was built outside the server.');
         });
         $rooms->notify(Uuid::fromString(self::LEAVER), new PublicId(str_repeat('s', 21)), 'removed');
+        $rooms->notifyOutsideRoom(Uuid::fromString(self::SESSION), Uuid::fromString(self::LEAVER), new PublicId(str_repeat('s', 21)), 'joined');
 
         $members = $this->registry->getRoomMembers(WebSocketRooms::party(self::SESSION));
         sort($members);

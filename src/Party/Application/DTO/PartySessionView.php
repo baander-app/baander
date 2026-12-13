@@ -6,6 +6,7 @@ namespace App\Party\Application\DTO;
 
 use App\Party\Domain\Model\SyncedPartySession;
 use App\Shared\Domain\Model\PublicId;
+use App\Shared\Domain\Model\Uuid;
 use DateTimeImmutable;
 
 final readonly class PartySessionView
@@ -27,5 +28,22 @@ final readonly class PartySessionView
         public ?array $members = null,
         public ?array $queue = null,
     ) {
+    }
+
+    /** The party as shown to the user, who sees the following device of their own member entry only. */
+    public function seenBy(Uuid $viewer): self
+    {
+        return new self(
+            $this->model,
+            $this->hostUserId,
+            $this->videoId,
+            $this->observedAt,
+            $this->currentItem,
+            $this->members === null ? null : array_map(
+                static fn (PartyMemberView $member): PartyMemberView => $member->seenBy($viewer),
+                $this->members,
+            ),
+            $this->queue,
+        );
     }
 }
