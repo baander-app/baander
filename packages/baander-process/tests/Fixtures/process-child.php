@@ -51,12 +51,16 @@ switch ($argv[1]) {
         // /proc then shows the leader in state Z, as during a multithreaded exit_group,
         // although the process exits, with status 0, only when the second thread returns.
         // A process inside exit_group takes no further signals; ignoring SIGTERM models that.
-        pcntl_signal(SIGTERM, SIG_IGN);
+        // libc's signal() does it without pcntl, which the tooling image does not load:
+        // SIGTERM is 15 and SIG_IGN is the handler address 1 on Linux.
         $libc = FFI::cdef(<<<'C'
+            void *signal(int number, void *handler);
             int pthread_create(unsigned long *thread, void *attributes, void *start, unsigned long argument);
             void pthread_exit(void *value);
             void *dlsym(void *handle, const char *symbol);
             C);
+        $ignore = 1;
+        $libc->signal(15, $libc->cast('void *', $ignore));
         $thread = $libc->new('unsigned long');
         $libc->pthread_create(FFI::addr($thread), null, $libc->dlsym(null, 'usleep'), 300_000);
         echo json_encode(['leaderExited' => hrtime(true)], JSON_THROW_ON_ERROR);

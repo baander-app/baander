@@ -9,6 +9,7 @@
  * @method int waitpid(int $pid, \FFI\CData $status, int $options)
  * @method int pthread_create(\FFI\CData $thread, ?\FFI\CData $attributes, ?\FFI\CData $start, int $argument)
  * @method void pthread_exit(?\FFI\CData $value)
+ * @method \FFI\CData|null signal(int $number, ?\FFI\CData $handler)
  * @method \FFI\CData|null dlsym(?\FFI\CData $handle, string $symbol)
  * @method \FFI\CData|null XOpenDisplay(?string $name)
  * @method int XCloseDisplay(\FFI\CData $display)
