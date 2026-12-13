@@ -49,9 +49,10 @@ jobs:
             -   name: Free host disk on GitHub
                 # The hosted runner ships toolchains this job never uses. The
                 # job runs in a container, so a sibling container removes them
-                # from the host through the Docker socket. On a self-hosted
-                # runner this would delete host directories, so it runs on
-                # GitHub only.
+                # from the host through the Docker socket. The find takes 1.4 to
+                # 3.4 minutes, so it runs only when the host has less than
+                # 40 GiB (41943040 KiB) available. On a self-hosted runner this
+                # would delete host directories, so it runs on GitHub only.
                 if: github.server_url == 'https://github.com'
                 run: |
                     docker run --rm \
@@ -62,7 +63,7 @@ jobs:
                       -v /:/host:ro \
                       --entrypoint /bin/sh \
                       "$REGISTRY/${IMAGE_NAME%/*}/baander-runner:f46c6148ad63d4b84a401383457dad6e84b3ea87" \
-                      -c 'find /cleanup -mindepth 2 -delete; df -h /host'
+                      -c 'df -h /host; set -- $(df -Pk /host | tail -n 1); if [ "$4" -ge 41943040 ]; then echo "At least 40 GiB free; nothing deleted."; else find /cleanup -mindepth 2 -delete; df -h /host; fi'
 
             -   name: Checkout
                 env:
@@ -298,9 +299,10 @@ jobs:
             -   name: Free host disk on GitHub
                 # The hosted runner ships toolchains this job never uses. The
                 # job runs in a container, so a sibling container removes them
-                # from the host through the Docker socket. On a self-hosted
-                # runner this would delete host directories, so it runs on
-                # GitHub only.
+                # from the host through the Docker socket. The find takes 1.4 to
+                # 3.4 minutes, so it runs only when the host has less than
+                # 40 GiB (41943040 KiB) available. On a self-hosted runner this
+                # would delete host directories, so it runs on GitHub only.
                 if: github.server_url == 'https://github.com'
                 run: |
                     docker run --rm \
@@ -311,7 +313,7 @@ jobs:
                       -v /:/host:ro \
                       --entrypoint /bin/sh \
                       "$REGISTRY/${IMAGE_NAME%/*}/baander-runner:f46c6148ad63d4b84a401383457dad6e84b3ea87" \
-                      -c 'find /cleanup -mindepth 2 -delete; df -h /host'
+                      -c 'df -h /host; set -- $(df -Pk /host | tail -n 1); if [ "$4" -ge 41943040 ]; then echo "At least 40 GiB free; nothing deleted."; else find /cleanup -mindepth 2 -delete; df -h /host; fi'
 
             -   name: Checkout
                 env:
@@ -491,9 +493,10 @@ jobs:
             -   name: Free host disk on GitHub
                 # The hosted runner ships toolchains this job never uses. The
                 # job runs in a container, so a sibling container removes them
-                # from the host through the Docker socket. On a self-hosted
-                # runner this would delete host directories, so it runs on
-                # GitHub only.
+                # from the host through the Docker socket. The find takes 1.4 to
+                # 3.4 minutes, so it runs only when the host has less than
+                # 40 GiB (41943040 KiB) available. On a self-hosted runner this
+                # would delete host directories, so it runs on GitHub only.
                 if: github.server_url == 'https://github.com'
                 run: |
                     docker run --rm \
@@ -504,7 +507,7 @@ jobs:
                       -v /:/host:ro \
                       --entrypoint /bin/sh \
                       "$REGISTRY/${IMAGE_NAME%/*}/baander-runner:f46c6148ad63d4b84a401383457dad6e84b3ea87" \
-                      -c 'find /cleanup -mindepth 2 -delete; df -h /host'
+                      -c 'df -h /host; set -- $(df -Pk /host | tail -n 1); if [ "$4" -ge 41943040 ]; then echo "At least 40 GiB free; nothing deleted."; else find /cleanup -mindepth 2 -delete; df -h /host; fi'
 
             -   name: Checkout
                 env:
@@ -704,9 +707,10 @@ jobs:
             -   name: Free host disk on GitHub
                 # The hosted runner ships toolchains this job never uses. The
                 # job runs in a container, so a sibling container removes them
-                # from the host through the Docker socket. On a self-hosted
-                # runner this would delete host directories, so it runs on
-                # GitHub only.
+                # from the host through the Docker socket. The find takes 1.4 to
+                # 3.4 minutes, so it runs only when the host has less than
+                # 40 GiB (41943040 KiB) available. On a self-hosted runner this
+                # would delete host directories, so it runs on GitHub only.
                 if: github.server_url == 'https://github.com'
                 run: |
                     docker run --rm \
@@ -717,7 +721,7 @@ jobs:
                       -v /:/host:ro \
                       --entrypoint /bin/sh \
                       "$REGISTRY/${IMAGE_NAME%/*}/baander-runner:f46c6148ad63d4b84a401383457dad6e84b3ea87" \
-                      -c 'find /cleanup -mindepth 2 -delete; df -h /host'
+                      -c 'df -h /host; set -- $(df -Pk /host | tail -n 1); if [ "$4" -ge 41943040 ]; then echo "At least 40 GiB free; nothing deleted."; else find /cleanup -mindepth 2 -delete; df -h /host; fi'
 
             -   name: Checkout
                 env:
@@ -964,9 +968,10 @@ jobs:
             -   name: Free host disk on GitHub
                 # The hosted runner ships toolchains this job never uses. The
                 # job runs in a container, so a sibling container removes them
-                # from the host through the Docker socket. On a self-hosted
-                # runner this would delete host directories, so it runs on
-                # GitHub only.
+                # from the host through the Docker socket. The find takes 1.4 to
+                # 3.4 minutes, so it runs only when the host has less than
+                # 40 GiB (41943040 KiB) available. On a self-hosted runner this
+                # would delete host directories, so it runs on GitHub only.
                 if: github.server_url == 'https://github.com'
                 run: |
                     docker run --rm \
@@ -977,7 +982,7 @@ jobs:
                       -v /:/host:ro \
                       --entrypoint /bin/sh \
                       "$REGISTRY/${IMAGE_NAME%/*}/baander-runner:f46c6148ad63d4b84a401383457dad6e84b3ea87" \
-                      -c 'find /cleanup -mindepth 2 -delete; df -h /host'
+                      -c 'df -h /host; set -- $(df -Pk /host | tail -n 1); if [ "$4" -ge 41943040 ]; then echo "At least 40 GiB free; nothing deleted."; else find /cleanup -mindepth 2 -delete; df -h /host; fi'
 
             -   name: Checkout
                 env:
@@ -1163,9 +1168,10 @@ jobs:
             -   name: Free host disk on GitHub
                 # The hosted runner ships toolchains this job never uses. The
                 # job runs in a container, so a sibling container removes them
-                # from the host through the Docker socket. On a self-hosted
-                # runner this would delete host directories, so it runs on
-                # GitHub only.
+                # from the host through the Docker socket. The find takes 1.4 to
+                # 3.4 minutes, so it runs only when the host has less than
+                # 40 GiB (41943040 KiB) available. On a self-hosted runner this
+                # would delete host directories, so it runs on GitHub only.
                 if: github.server_url == 'https://github.com'
                 run: |
                     docker run --rm \
@@ -1176,7 +1182,7 @@ jobs:
                       -v /:/host:ro \
                       --entrypoint /bin/sh \
                       "$REGISTRY/${IMAGE_NAME%/*}/baander-runner:f46c6148ad63d4b84a401383457dad6e84b3ea87" \
-                      -c 'find /cleanup -mindepth 2 -delete; df -h /host'
+                      -c 'df -h /host; set -- $(df -Pk /host | tail -n 1); if [ "$4" -ge 41943040 ]; then echo "At least 40 GiB free; nothing deleted."; else find /cleanup -mindepth 2 -delete; df -h /host; fi'
 
             -   name: Checkout
                 env:
@@ -1335,9 +1341,10 @@ jobs:
             -   name: Free host disk on GitHub
                 # The hosted runner ships toolchains this job never uses. The
                 # job runs in a container, so a sibling container removes them
-                # from the host through the Docker socket. On a self-hosted
-                # runner this would delete host directories, so it runs on
-                # GitHub only.
+                # from the host through the Docker socket. The find takes 1.4 to
+                # 3.4 minutes, so it runs only when the host has less than
+                # 40 GiB (41943040 KiB) available. On a self-hosted runner this
+                # would delete host directories, so it runs on GitHub only.
                 if: github.server_url == 'https://github.com'
                 run: |
                     docker run --rm \
@@ -1348,7 +1355,7 @@ jobs:
                       -v /:/host:ro \
                       --entrypoint /bin/sh \
                       "$REGISTRY/${IMAGE_NAME%/*}/baander-runner:f46c6148ad63d4b84a401383457dad6e84b3ea87" \
-                      -c 'find /cleanup -mindepth 2 -delete; df -h /host'
+                      -c 'df -h /host; set -- $(df -Pk /host | tail -n 1); if [ "$4" -ge 41943040 ]; then echo "At least 40 GiB free; nothing deleted."; else find /cleanup -mindepth 2 -delete; df -h /host; fi'
 
             -   name: Checkout
                 env:
@@ -1504,9 +1511,10 @@ jobs:
             -   name: Free host disk on GitHub
                 # The hosted runner ships toolchains this job never uses. The
                 # job runs in a container, so a sibling container removes them
-                # from the host through the Docker socket. On a self-hosted
-                # runner this would delete host directories, so it runs on
-                # GitHub only.
+                # from the host through the Docker socket. The find takes 1.4 to
+                # 3.4 minutes, so it runs only when the host has less than
+                # 40 GiB (41943040 KiB) available. On a self-hosted runner this
+                # would delete host directories, so it runs on GitHub only.
                 if: github.server_url == 'https://github.com'
                 run: |
                     docker run --rm \
@@ -1517,7 +1525,7 @@ jobs:
                       -v /:/host:ro \
                       --entrypoint /bin/sh \
                       "$REGISTRY/${IMAGE_NAME%/*}/baander-runner:f46c6148ad63d4b84a401383457dad6e84b3ea87" \
-                      -c 'find /cleanup -mindepth 2 -delete; df -h /host'
+                      -c 'df -h /host; set -- $(df -Pk /host | tail -n 1); if [ "$4" -ge 41943040 ]; then echo "At least 40 GiB free; nothing deleted."; else find /cleanup -mindepth 2 -delete; df -h /host; fi'
 
             -   name: Checkout
                 env:
@@ -1670,9 +1678,10 @@ jobs:
             -   name: Free host disk on GitHub
                 # The hosted runner ships toolchains this job never uses. The
                 # job runs in a container, so a sibling container removes them
-                # from the host through the Docker socket. On a self-hosted
-                # runner this would delete host directories, so it runs on
-                # GitHub only.
+                # from the host through the Docker socket. The find takes 1.4 to
+                # 3.4 minutes, so it runs only when the host has less than
+                # 40 GiB (41943040 KiB) available. On a self-hosted runner this
+                # would delete host directories, so it runs on GitHub only.
                 if: github.server_url == 'https://github.com'
                 run: |
                     docker run --rm \
@@ -1683,7 +1692,7 @@ jobs:
                       -v /:/host:ro \
                       --entrypoint /bin/sh \
                       "$REGISTRY/${IMAGE_NAME%/*}/baander-runner:f46c6148ad63d4b84a401383457dad6e84b3ea87" \
-                      -c 'find /cleanup -mindepth 2 -delete; df -h /host'
+                      -c 'df -h /host; set -- $(df -Pk /host | tail -n 1); if [ "$4" -ge 41943040 ]; then echo "At least 40 GiB free; nothing deleted."; else find /cleanup -mindepth 2 -delete; df -h /host; fi'
 
             -   name: Checkout
                 env:
@@ -1893,9 +1902,10 @@ jobs:
             -   name: Free host disk on GitHub
                 # The hosted runner ships toolchains this job never uses. The
                 # job runs in a container, so a sibling container removes them
-                # from the host through the Docker socket. On a self-hosted
-                # runner this would delete host directories, so it runs on
-                # GitHub only.
+                # from the host through the Docker socket. The find takes 1.4 to
+                # 3.4 minutes, so it runs only when the host has less than
+                # 40 GiB (41943040 KiB) available. On a self-hosted runner this
+                # would delete host directories, so it runs on GitHub only.
                 if: github.server_url == 'https://github.com'
                 run: |
                     docker run --rm \
@@ -1906,7 +1916,7 @@ jobs:
                       -v /:/host:ro \
                       --entrypoint /bin/sh \
                       "$REGISTRY/${IMAGE_NAME%/*}/baander-runner:f46c6148ad63d4b84a401383457dad6e84b3ea87" \
-                      -c 'find /cleanup -mindepth 2 -delete; df -h /host'
+                      -c 'df -h /host; set -- $(df -Pk /host | tail -n 1); if [ "$4" -ge 41943040 ]; then echo "At least 40 GiB free; nothing deleted."; else find /cleanup -mindepth 2 -delete; df -h /host; fi'
 
             -   name: Checkout
                 env:
@@ -2085,9 +2095,10 @@ jobs:
             -   name: Free host disk on GitHub
                 # The hosted runner ships toolchains this job never uses. The
                 # job runs in a container, so a sibling container removes them
-                # from the host through the Docker socket. On a self-hosted
-                # runner this would delete host directories, so it runs on
-                # GitHub only.
+                # from the host through the Docker socket. The find takes 1.4 to
+                # 3.4 minutes, so it runs only when the host has less than
+                # 40 GiB (41943040 KiB) available. On a self-hosted runner this
+                # would delete host directories, so it runs on GitHub only.
                 if: github.server_url == 'https://github.com'
                 run: |
                     docker run --rm \
@@ -2098,7 +2109,7 @@ jobs:
                       -v /:/host:ro \
                       --entrypoint /bin/sh \
                       "$REGISTRY/${IMAGE_NAME%/*}/baander-runner:f46c6148ad63d4b84a401383457dad6e84b3ea87" \
-                      -c 'find /cleanup -mindepth 2 -delete; df -h /host'
+                      -c 'df -h /host; set -- $(df -Pk /host | tail -n 1); if [ "$4" -ge 41943040 ]; then echo "At least 40 GiB free; nothing deleted."; else find /cleanup -mindepth 2 -delete; df -h /host; fi'
 
             -   name: Checkout
                 env:
@@ -2254,9 +2265,10 @@ jobs:
             -   name: Free host disk on GitHub
                 # The hosted runner ships toolchains this job never uses. The
                 # job runs in a container, so a sibling container removes them
-                # from the host through the Docker socket. On a self-hosted
-                # runner this would delete host directories, so it runs on
-                # GitHub only.
+                # from the host through the Docker socket. The find takes 1.4 to
+                # 3.4 minutes, so it runs only when the host has less than
+                # 40 GiB (41943040 KiB) available. On a self-hosted runner this
+                # would delete host directories, so it runs on GitHub only.
                 if: github.server_url == 'https://github.com'
                 run: |
                     docker run --rm \
@@ -2267,7 +2279,7 @@ jobs:
                       -v /:/host:ro \
                       --entrypoint /bin/sh \
                       "$REGISTRY/${IMAGE_NAME%/*}/baander-runner:f46c6148ad63d4b84a401383457dad6e84b3ea87" \
-                      -c 'find /cleanup -mindepth 2 -delete; df -h /host'
+                      -c 'df -h /host; set -- $(df -Pk /host | tail -n 1); if [ "$4" -ge 41943040 ]; then echo "At least 40 GiB free; nothing deleted."; else find /cleanup -mindepth 2 -delete; df -h /host; fi'
 
             -   name: Checkout
                 env:
@@ -2450,9 +2462,10 @@ jobs:
             -   name: Free host disk on GitHub
                 # The hosted runner ships toolchains this job never uses. The
                 # job runs in a container, so a sibling container removes them
-                # from the host through the Docker socket. On a self-hosted
-                # runner this would delete host directories, so it runs on
-                # GitHub only.
+                # from the host through the Docker socket. The find takes 1.4 to
+                # 3.4 minutes, so it runs only when the host has less than
+                # 40 GiB (41943040 KiB) available. On a self-hosted runner this
+                # would delete host directories, so it runs on GitHub only.
                 if: github.server_url == 'https://github.com'
                 run: |
                     docker run --rm \
@@ -2463,7 +2476,7 @@ jobs:
                       -v /:/host:ro \
                       --entrypoint /bin/sh \
                       "$REGISTRY/${IMAGE_NAME%/*}/baander-runner:f46c6148ad63d4b84a401383457dad6e84b3ea87" \
-                      -c 'find /cleanup -mindepth 2 -delete; df -h /host'
+                      -c 'df -h /host; set -- $(df -Pk /host | tail -n 1); if [ "$4" -ge 41943040 ]; then echo "At least 40 GiB free; nothing deleted."; else find /cleanup -mindepth 2 -delete; df -h /host; fi'
 
             -   name: Checkout
                 env:
@@ -2664,7 +2677,7 @@ jobs:
                       -v /:/host:ro \
                       --entrypoint /bin/sh \
                       "$REGISTRY/${IMAGE_NAME%/*}/baander-runner:f46c6148ad63d4b84a401383457dad6e84b3ea87" \
-                      -c 'find /cleanup -mindepth 2 -delete; df -h /host'
+                      -c 'df -h /host; set -- $(df -Pk /host | tail -n 1); if [ "$4" -ge 41943040 ]; then echo "At least 40 GiB free; nothing deleted."; else find /cleanup -mindepth 2 -delete; df -h /host; fi'
 
             -   name: Checkout
                 env:

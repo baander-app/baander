@@ -988,8 +988,35 @@ SH;
             foreach (['/usr/share/dotnet', '/usr/local/lib/android', '/opt/ghc', '/opt/hostedtoolcache'] as $directory) {
                 self::assertNotEmpty(preg_grep('~^' . preg_quote($directory, '~') . ':/~', $arguments), $directory);
             }
-            self::assertStringContainsString('df ', implode(' ', $arguments));
+            self::assertSame('/bin/sh', $arguments[array_search('--entrypoint', $arguments, true) + 1]);
+            $script = $arguments[array_search('-c', $arguments, true) + 1];
+            // 40 GiB is 41943040 KiB, the unit of df -Pk.
+            self::assertFalse($this->cleanupDeletes($script, '41943040'), $jobName . ' keeps the toolchains at 40 GiB free.');
+            self::assertTrue($this->cleanupDeletes($script, '41943039'), $jobName . ' deletes below 40 GiB free.');
+            self::assertTrue($this->cleanupDeletes($script, 'unknown'), $jobName . ' deletes when df reports no number.');
         }
+    }
+
+    private function cleanupDeletes(string $script, string $availableKib): bool
+    {
+        $tools = $this->directory . '/cleanup-tools';
+        new Filesystem()->mkdir($tools);
+        file_put_contents($tools . '/df', "#!/bin/sh\necho 'Filesystem 1024-blocks Used Available Capacity Mounted on'\necho \"/dev/root 152043520 37748736 \$AVAILABLE_KIB 25% /host\"\n");
+        file_put_contents($tools . '/find', "#!/bin/sh\nprintf '%s\\n' \"\$@\" > \"\$FIND_LOG\"\n");
+        chmod($tools . '/df', 0755);
+        chmod($tools . '/find', 0755);
+        $log = $this->directory . '/cleanup-find-' . $availableKib;
+        new Filesystem()->remove($log);
+        new Process(['/bin/sh', '-c', $script], $this->directory, [
+            'PATH' => $tools . ':' . getenv('PATH'),
+            'AVAILABLE_KIB' => $availableKib,
+            'FIND_LOG' => $log,
+        ])->mustRun();
+        if (!is_file($log)) {
+            return false;
+        }
+        self::assertSame(['/cleanup', '-mindepth', '2', '-delete'], file($log, FILE_IGNORE_NEW_LINES));
+        return true;
     }
 
     public function testAudioCoreJobsSkipOnForgejoAndKeepTheirHostedLabelsOnGitHub(): void

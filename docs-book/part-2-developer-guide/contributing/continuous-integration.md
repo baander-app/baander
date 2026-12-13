@@ -186,10 +186,17 @@ The CI image build, the CI check jobs and the production build in `ci.yaml` and
 the static FFmpeg build in `ffmpeg.yaml` need the disk that a
 hosted runner's preinstalled toolchains occupy. On GitHub they first run a
 short-lived `Free host disk on GitHub` container through the mounted Docker socket. It bind-mounts the host's
-preinstalled .NET, Android, GHC and hosted-toolcache directories, deletes their
-contents and reports the host's free space. A plain `run:` step would only reach
-the job container. The step is GitHub-only, because on the self-hosted Forgejo host
-it would delete real directories.
+preinstalled .NET, Android, GHC and hosted-toolcache directories and reports the
+host's free space. A plain `run:` step would only reach the job container. The step is
+GitHub-only, because on the self-hosted Forgejo host it would delete real directories.
+
+In `ci.yaml` the container deletes those directories' contents only when the host has
+less than 40 GiB available, and then reports the free space again. The deletion is a
+`find -delete` over the toolchain trees. In GitHub run 49063154645 it took between
+1.4 and 3.4 minutes per job, and afterwards `quality-gate`'s 145 GB runner disk had
+110 GB available. A job on a runner with 40 GiB or more available skips that time.
+If `df` prints no number, the container deletes as before. The static FFmpeg build
+in `ffmpeg.yaml` still deletes unconditionally.
 
 ### Checkout
 
