@@ -38,7 +38,7 @@ final class ShutdownWorkflow
     {
         $this->runtime = new Runtime($root, environment: array_replace(getenv(), ['LC_ALL' => 'C']), budget: 'webShutdown');
         $this->docker = $this->runtime->docker();
-        $this->id = 'baander-web-shutdown-' . time() . '-' . getmypid();
+        $this->id = 'baander-web-shutdown-' . time() . '-' . bin2hex(random_bytes(4));
         $this->image = $this->runtime->image('application')->id;
         $this->appDirectory = $this->baked() ? $this->runtime->layout()->root : '/tmp/baander-web-shutdown';
         $this->resources = $this->runtime->resources(Runtime::artifacts($root, $this->id));

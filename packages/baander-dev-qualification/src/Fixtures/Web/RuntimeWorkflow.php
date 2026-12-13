@@ -33,7 +33,7 @@ final class RuntimeWorkflow
     {
         $this->runtime = new Runtime($root, budget: $capacity ? 'liveCapacity' : ($security ? 'webSecurity' : 'webRuntime'));
         $this->docker = $this->runtime->docker();
-        $this->id = ($security ? 'baander-security-' : 'baander-web-') . time() . '-' . getmypid();
+        $this->id = ($security ? 'baander-security-' : 'baander-web-') . time() . '-' . bin2hex(random_bytes(4));
         $this->appDirectory = ($this->runtime->environment['BAANDER_TEST_CHECKOUT_IN_IMAGE'] ?? '0') === '1'
             ? $this->runtime->layout()->root
             : '/tmp/baander-' . ($security ? 'security' : 'web') . '-runtime';

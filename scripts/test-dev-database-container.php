@@ -256,7 +256,7 @@ function drillRemoveTree(string $root): void
 try {
     Requirements::check();
     chdir(dirname(__DIR__));
-    $name = 'baander-dev-database-' . time() . '-' . getmypid();
+    $name = 'baander-dev-database-' . time() . '-' . bin2hex(random_bytes(4));
     $invocationEnvironment = getenv();
     $commandEnvironment = ProcessEnvironment::clean($invocationEnvironment);
     $tooling = ToolingConfiguration::resolve(environment: $invocationEnvironment);
