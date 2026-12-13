@@ -25,6 +25,9 @@ final class BackendTestRunner
     /** The serialized coverage and result record of the filter files that no lane loaded. */
     public const string UNCOVERED = 'uncovered';
 
+    /** The suffixes of a lane's reports; Runtime::LANE_REPORTS copies the same files out of a lane. */
+    private const array LANE_REPORTS = ['.junit.xml', '.cov', '.result.json'];
+
     public static function readJson(string $path): array
     {
         if (!is_file($path)) {
@@ -279,7 +282,7 @@ final class BackendTestRunner
         $config = dirname(__DIR__) . '/.backend-lane-' . $discovery['runId'] . '-' . $lane . '.xml';
         self::laneConfiguration($discovery, $manifest['files'], $config, $discovery['coverage'] ? $directory . '/' . self::COVERAGE_CACHE : null);
         $prefix = $directory . '/' . $lane;
-        foreach (['.junit.xml', '.cov', '.result.json'] as $suffix) {
+        foreach (self::LANE_REPORTS as $suffix) {
             if (is_file($prefix . $suffix)) {
                 unlink($prefix . $suffix);
             }
@@ -400,7 +403,7 @@ final class BackendTestRunner
         file_put_contents($directory . '/discovery.json', $discovery);
         foreach ($manifests as $lane => $manifest) {
             file_put_contents($directory . '/' . $lane . '.json', $manifest);
-            foreach (['.junit.xml', '.cov', '.result.json'] as $suffix) {
+            foreach (self::LANE_REPORTS as $suffix) {
                 if (is_file($owners[$lane] . '/' . $lane . $suffix) && !copy($owners[$lane] . '/' . $lane . $suffix, $directory . '/' . $lane . $suffix)) {
                     throw new RuntimeException('Cannot copy shard artifact: ' . $lane . $suffix);
                 }
@@ -522,6 +525,12 @@ final class BackendTestRunner
         return $coverage->getData();
     }
 
+    public static function finalizeRun(string $directory): void
+    {
+        self::seedUncoveredFiles($directory);
+        self::finalize($directory);
+    }
+
     public static function finalize(string $directory): void
     {
         $discovery = self::readJson($directory . '/discovery.json');
@@ -609,10 +618,7 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
             'discover' => BackendTestRunner::discover($directory, array_slice($_SERVER['argv'], 3)),
             'run' => BackendTestRunner::run($directory, $_SERVER['argv'][3] ?? ''),
             'merge' => BackendTestRunner::merge($directory, array_slice($_SERVER['argv'], 3)),
-            'finalize' => (static function (string $directory): void {
-                BackendTestRunner::seedUncoveredFiles($directory);
-                BackendTestRunner::finalize($directory);
-            })($directory),
+            'finalize' => BackendTestRunner::finalizeRun($directory),
             default => throw new RuntimeException('Expected discover, run, merge or finalize.'),
         };
     } catch (Throwable $error) {

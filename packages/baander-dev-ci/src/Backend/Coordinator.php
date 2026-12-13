@@ -12,7 +12,6 @@ use Throwable;
 
 final class Coordinator
 {
-    /** Where the merge container receives the shards' run directories. */
     private const string SHARD_DIRECTORY = '/tmp/baander-shards';
 
     public static function positiveInteger(string $value, string $name, ?int $maximum = null): int
@@ -258,13 +257,12 @@ final class Coordinator
             if ($selection === null) {
                 $runtime->docker(['cp', $run . '/.', $discovery . ':' . Runtime::RUN_DIRECTORY]);
                 self::finalize($runtime, $discovery, $artifacts, $selected, $root, $statuses);
-            } elseif (array_any($statuses, static fn(int $code): bool => $code !== 0)) {
-                // A shard leaves finalization and the reports to the merge of all shards.
-                throw new RuntimeException('Backend shard failed; inspect lane logs', current(array_filter($statuses, static fn(int $code): bool => $code !== 0)));
+            } elseif (array_any($statuses, self::failed(...))) {
+                throw new RuntimeException('Backend shard failed; inspect lane logs', array_find($statuses, self::failed(...)));
             }
             $status = 0;
         } catch (Throwable $error) {
-            $status = $error->getCode() > 0 && $error->getCode() <= 255 ? $error->getCode() : 1;
+            $status = self::exitStatus($error);
             fwrite(STDERR, $error->getMessage() . "\n");
         } finally {
             foreach ($pending as $lane) {
@@ -295,8 +293,8 @@ final class Coordinator
         $run = $artifacts . '/run';
         $result = $runtime->helper($app, ['finalize', Runtime::RUN_DIRECTORY], $artifacts . '/finalize.log', false);
         $runtime->docker(['cp', $app . ':' . Runtime::RUN_DIRECTORY . '/.', $run]);
-        if ($result->exitCode !== 0 || array_any($statuses, static fn(int $code): bool => $code !== 0)) {
-            throw new RuntimeException('Backend validation failed; inspect lane and finalize logs', $result->exitCode !== 0 ? $result->exitCode : current(array_filter($statuses, static fn(int $code): bool => $code !== 0)));
+        if ($result->exitCode !== 0 || array_any($statuses, self::failed(...))) {
+            throw new RuntimeException('Backend validation failed; inspect lane and finalize logs', $result->exitCode !== 0 ? $result->exitCode : array_find($statuses, self::failed(...)));
         }
         foreach ($discovery['reports'] ?? [] as $option => $target) {
             $destination = str_starts_with($target, '/') ? $target : $root . '/' . $target;
@@ -320,7 +318,16 @@ final class Coordinator
         }
     }
 
-    /** The status after cleanup: a cleanup failure fails an otherwise successful run. */
+    private static function failed(int $status): bool
+    {
+        return $status !== 0;
+    }
+
+    private static function exitStatus(Throwable $error): int
+    {
+        return $error->getCode() > 0 && $error->getCode() <= 255 ? $error->getCode() : 1;
+    }
+
     private static function cleanup(Runtime $runtime, int $status): int
     {
         try {
@@ -344,11 +351,10 @@ final class Coordinator
      * slowest shard's.
      *
      * @param list<string> $arguments the shards' artifact directories
-     * @param array<string,string>|null $environment
      */
-    public static function merge(array $arguments, string $root, ?array $environment = null): int
+    public static function merge(array $arguments, string $root): int
     {
-        $environment ??= getenv();
+        $environment = getenv();
         if ($arguments === []) {
             throw new InvalidArgumentException('Usage: merge-backend-shards.php SHARD_ARTIFACTS...');
         }
@@ -382,7 +388,7 @@ final class Coordinator
             self::finalize($runtime, $app, $artifacts, $discovery, $root, []);
             $status = 0;
         } catch (Throwable $error) {
-            $status = $error->getCode() > 0 && $error->getCode() <= 255 ? $error->getCode() : 1;
+            $status = self::exitStatus($error);
             fwrite(STDERR, $error->getMessage() . "\n");
         } finally {
             $status = self::cleanup($runtime, $status);
@@ -427,7 +433,6 @@ final class Coordinator
         ];
     }
 
-    /** Copies a shard's run directory without subdirectories such as the coverage cache. */
     private static function stageShard(string $run, string $staged): void
     {
         mkdir($staged, 0700, true);
