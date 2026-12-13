@@ -1744,6 +1744,20 @@ Open:
   for a native pause to commit. Neither has been reproduced: the leased runtime case
   passed 10 of 10 runs beside 48 busy loops on this host. Since `cf941bdfd` the native
   lane no longer shares a runner with the ordinary lane.
+- In run 49088829026 (`0c908102d`), the PID 1 drain drill failed its file response
+  check: the drain window closed after 1.5 s, more than 0.3 s before the file response
+  finished; the old message printed neither time. The window closes once
+  `/proc/net/tcp` shows no unacknowledged byte of the connection, so the response's
+  tail can still sit in the client's receive buffer, which the drill's client empties at
+  2 MB/s. In the five GitHub runs before it the file finished 1.75 to 1.84 s after the
+  stop and the window closed after 1.7 or 1.8 s. Resolved by `516d38e0e`: the check
+  allows one second, two megabytes in that buffer, and its message prints both times.
+- In the same run, the worker operator lifecycle and standalone worker outage drills
+  failed while pulling their images: Docker Hub refused `docker:29.7.2-cli` and
+  `redis:7-alpine` with "You have reached your unauthenticated pull rate limit". CI
+  logs in only to `ghcr.io`, so every Docker Hub pull counts against the hosted
+  runner's shared address. A Docker Hub login with a read-only token, which needs a
+  repository secret, or a pull-through mirror would lift the limit; neither is decided.
 
 ## One-gigabyte worker footprint, 2026-12-10
 
