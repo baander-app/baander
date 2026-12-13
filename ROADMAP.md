@@ -2568,10 +2568,65 @@ reports `no_stream`.
 - Not verified: playback in a browser against a running server.
 
 Open:
-- The server does not accept the sync health `no_stream` yet; the plan's controller unit
-  gained the server step, and a worker builds it.
 - A guest outside a video's libraries cannot read their subtitle preference (404), so they
   start party videos with subtitles off; a `party` parameter on that read is not built.
+
+Resolved by `7516624b2`: the server accepts the sync health `no_stream`.
+
+### Party history setting checkpoint (U18, `c42c2a073`)
+
+Settings has a Party section with "Count party playback in history" (`party.count_in_history`).
+The video viewing reporter no longer reads the party list before each report, because a tab
+that plays the party records no viewing; episode autoplay is off while this tab plays the
+party.
+
+- The web typecheck, lint (12 warnings, none in this commit's files), generate:check and
+  the full web suite (4727 tests in 404 files) passed on this commit before the rebase onto
+  `2e969cfb8`, whose commits touch no web, server or schema file.
+- Not verified: the settings page in a browser.
+
+### No-stream sync health checkpoint (U14, `7516624b2`)
+
+A member whose stream start the server refuses with `party_no_stream_free` reports
+`no_stream`, and every member's row shows them without a stream until their player reports
+again. `no_stream` never starts or extends a buffering hold. Migration
+`Version20261213050000` widens `chk_party_participants_sync_health`; its `down()` clears a
+stored `no_stream` to NULL.
+
+- The unit and static-rule suites ran on this commit: the ordinary lane passed 11892 tests,
+  and the native lane failed 1 of 1060, `StreamedResponseProcessorTest`'s ranged-file cut
+  (curl exit 52 against 18, under load from a parallel web run), which passed alone
+  afterwards (5 tests). 47 party and schema functional and integration files passed 358 and
+  355 tests. PHPStan, the import check, Deptrac and the OpenAPI check passed.
+- Not verified: the player's report against a running server.
+
+Open:
+- `StreamedResponseProcessorTest::testARangedFileResponseCutMidLoopIsShorterThanItsContentLength`
+  depends on timing: it failed once under a parallel web run and passed alone.
+
+### Guest setup page checkpoint (U20, `899cf681a`)
+
+`/guest-setup` reads the token from the address fragment, shows the guest's name, offers a
+passkey first and a password with an email address second, and lands on
+`/party/invitations`. Used, expired and invalid links show their message; a signed-in
+visitor is asked to sign out first. The auth store's `completeGuestSetup` starts the session
+with the same steps as login, which now shares them.
+
+- The web typecheck, lint (12 warnings, none in this commit's files) and the full web suite
+  (4749 tests in 406 files) passed on this commit, and generate:check passed once the
+  client change before it was committed.
+- Not verified: setup with a real passkey or password in a browser.
+
+Open:
+- The web login page has no passkey sign-in, so a guest who chose a passkey cannot sign in
+  again on the web after their session ends (the same gap as "login has no passkey
+  control").
+
+### Live-updates census timeout (`9dba9094b`)
+
+GitHub's frontend-quality job on `b6be89a95` timed out the census that parses every source
+file (5623 ms against the 5 s default); that test now allows 30 s. The census file passed
+13 tests here.
 
 ## Non-security digests on xxh3, 2026-12-12
 
