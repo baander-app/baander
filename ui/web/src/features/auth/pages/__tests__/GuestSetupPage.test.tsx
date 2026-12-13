@@ -193,11 +193,11 @@ describe('GuestSetupPage', () => {
         challengeKey: 'challenge-key-1',
         response: {
           id: 'credential-1',
-          rawId: btoa('\x01\x02\x03\x04'),
+          rawId: 'AQIDBA',
           type: 'public-key',
           response: {
-            attestationObject: btoa('\x05\x06'),
-            clientDataJSON: btoa('\x07\x08'),
+            attestationObject: 'BQY',
+            clientDataJSON: 'Bwg',
           },
         },
       },

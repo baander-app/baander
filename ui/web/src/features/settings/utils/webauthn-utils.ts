@@ -39,8 +39,13 @@ export interface SerializedCredential {
   };
 }
 
-export function base64ToArrayBuffer(base64: string): ArrayBuffer {
-  const binary = atob(base64);
+/**
+ * Decodes base64url, the encoding of every binary field in the server's WebAuthn options, padded or
+ * not; standard base64 decodes too.
+ */
+export function base64UrlToArrayBuffer(base64Url: string): ArrayBuffer {
+  const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+  const binary = atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '='));
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) {
     bytes[i] = binary.charCodeAt(i);
@@ -48,27 +53,28 @@ export function base64ToArrayBuffer(base64: string): ArrayBuffer {
   return bytes.buffer as ArrayBuffer;
 }
 
-export function arrayBufferToBase64(buffer: ArrayBuffer): string {
+/** Encodes base64url without padding, the only form the server's WebAuthn decoder accepts. */
+export function arrayBufferToBase64Url(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
   let binary = '';
   for (let i = 0; i < bytes.length; i++) {
     binary += String.fromCharCode(bytes[i]);
   }
-  return btoa(binary);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 /** Decodes the base64 fields of the server's registration options for the browser. */
 export function creationOptionsFromJSON(options: PublicKeyCredentialCreationOptionsJSON): PublicKeyCredentialCreationOptions {
   return {
     ...options,
-    challenge: base64ToArrayBuffer(options.challenge),
+    challenge: base64UrlToArrayBuffer(options.challenge),
     user: {
       ...options.user,
-      id: base64ToArrayBuffer(options.user.id),
+      id: base64UrlToArrayBuffer(options.user.id),
     },
     excludeCredentials: options.excludeCredentials?.map((credential) => ({
       ...credential,
-      id: base64ToArrayBuffer(credential.id),
+      id: base64UrlToArrayBuffer(credential.id),
       transports: credential.transports as AuthenticatorTransport[] | undefined,
     })),
   } as PublicKeyCredentialCreationOptions;
@@ -78,11 +84,11 @@ export function publicKeyCredentialToJSON(cred: PublicKeyCredential): Serialized
   const response = cred.response as AuthenticatorAttestationResponse;
   return {
     id: cred.id,
-    rawId: arrayBufferToBase64(cred.rawId),
+    rawId: arrayBufferToBase64Url(cred.rawId),
     type: cred.type,
     response: {
-      attestationObject: arrayBufferToBase64(response.attestationObject),
-      clientDataJSON: arrayBufferToBase64(response.clientDataJSON),
+      attestationObject: arrayBufferToBase64Url(response.attestationObject),
+      clientDataJSON: arrayBufferToBase64Url(response.clientDataJSON),
     },
   };
 }

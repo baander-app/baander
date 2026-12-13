@@ -106,8 +106,8 @@ describe('usePasskeyRegistration', () => {
           id: 'mock-credential-id',
           type: 'public-key',
           response: expect.objectContaining({
-            attestationObject: btoa('\0'.repeat(8)),
-            clientDataJSON: btoa('\0'.repeat(8)),
+            attestationObject: 'AAAAAAAAAAA',
+            clientDataJSON: 'AAAAAAAAAAA',
           }),
         }),
       }),

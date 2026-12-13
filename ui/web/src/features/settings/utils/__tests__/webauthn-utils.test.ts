@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
-  base64ToArrayBuffer,
-  arrayBufferToBase64,
+  arrayBufferToBase64Url,
+  base64UrlToArrayBuffer,
   creationOptionsFromJSON,
   publicKeyCredentialToJSON,
 } from '../webauthn-utils';
@@ -13,60 +13,52 @@ function toBuffer(bytes: number[]): ArrayBuffer {
   return buffer;
 }
 
-describe('base64ToArrayBuffer', () => {
-  it('converts a base64 string to ArrayBuffer', () => {
-    const result = base64ToArrayBuffer('SGVsbG8=');
-    expect(new Uint8Array(result)).toEqual(new Uint8Array([72, 101, 108, 108, 111]));
+describe('base64UrlToArrayBuffer', () => {
+  it('decodes base64url without padding', () => {
+    expect(new Uint8Array(base64UrlToArrayBuffer('-_8'))).toEqual(new Uint8Array([0xfb, 0xff]));
+    expect(new Uint8Array(base64UrlToArrayBuffer('SGVsbG8'))).toEqual(new Uint8Array([72, 101, 108, 108, 111]));
   });
 
-  it('handles empty string', () => {
-    const result = base64ToArrayBuffer('');
-    expect(result.byteLength).toBe(0);
+  it('decodes padded and standard base64 too', () => {
+    expect(new Uint8Array(base64UrlToArrayBuffer('+/8='))).toEqual(new Uint8Array([0xfb, 0xff]));
+    expect(new Uint8Array(base64UrlToArrayBuffer('AA=='))).toEqual(new Uint8Array([0]));
   });
 
-  it('handles single byte', () => {
-    const result = base64ToArrayBuffer('AA==');
-    expect(new Uint8Array(result)).toEqual(new Uint8Array([0]));
+  it('handles an empty string', () => {
+    expect(base64UrlToArrayBuffer('').byteLength).toBe(0);
   });
 });
 
-describe('arrayBufferToBase64', () => {
-  it('converts ArrayBuffer to base64 string', () => {
-    expect(arrayBufferToBase64(toBuffer([72, 101, 108, 108, 111]))).toBe('SGVsbG8=');
+describe('arrayBufferToBase64Url', () => {
+  it('encodes base64url without padding, as the server decodes it', () => {
+    expect(arrayBufferToBase64Url(toBuffer([0xfb, 0xff]))).toBe('-_8');
+    expect(arrayBufferToBase64Url(toBuffer([72, 101, 108, 108, 111]))).toBe('SGVsbG8');
+    expect(arrayBufferToBase64Url(toBuffer([0]))).toBe('AA');
   });
 
-  it('handles empty ArrayBuffer', () => {
-    expect(arrayBufferToBase64(new ArrayBuffer(0))).toBe('');
-  });
-
-  it('handles single byte', () => {
-    expect(arrayBufferToBase64(toBuffer([0]))).toBe('AA==');
+  it('handles an empty ArrayBuffer', () => {
+    expect(arrayBufferToBase64Url(new ArrayBuffer(0))).toBe('');
   });
 });
 
 describe('round-trip encoding', () => {
-  it('preserves data through base64ToArrayBuffer -> arrayBufferToBase64', () => {
-    const original = 'SGVsbG8gV29ybGQ=';
-    expect(arrayBufferToBase64(base64ToArrayBuffer(original))).toBe(original);
-  });
-
   it('preserves all byte values 0-255', () => {
     const bytes = Array.from({ length: 256 }, (_, i) => i);
     const buffer = toBuffer(bytes);
-    const encoded = arrayBufferToBase64(buffer);
-    const decoded = base64ToArrayBuffer(encoded);
-    expect(new Uint8Array(decoded)).toEqual(new Uint8Array(buffer));
+    const encoded = arrayBufferToBase64Url(buffer);
+    expect(encoded).toMatch(/^[A-Za-z0-9_-]+$/);
+    expect(new Uint8Array(base64UrlToArrayBuffer(encoded))).toEqual(new Uint8Array(buffer));
   });
 });
 
 describe('creationOptionsFromJSON', () => {
   it('decodes the challenge, the user ID and each excluded credential ID, keeping the rest', () => {
     const options = creationOptionsFromJSON({
-      challenge: arrayBufferToBase64(toBuffer([1, 2, 3])),
+      challenge: arrayBufferToBase64Url(toBuffer([1, 2, 3])),
       rp: { name: 'Bånder', id: 'baander.app' },
-      user: { id: arrayBufferToBase64(toBuffer([4, 5])), name: 'guest@baander.app', displayName: 'Guest' },
+      user: { id: arrayBufferToBase64Url(toBuffer([4, 5])), name: 'guest@baander.app', displayName: 'Guest' },
       pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
-      excludeCredentials: [{ id: arrayBufferToBase64(toBuffer([6])), type: 'public-key', transports: ['internal'] }],
+      excludeCredentials: [{ id: arrayBufferToBase64Url(toBuffer([6])), type: 'public-key', transports: ['internal'] }],
     });
 
     expect(new Uint8Array(options.challenge as ArrayBuffer)).toEqual(new Uint8Array([1, 2, 3]));
@@ -107,9 +99,9 @@ describe('publicKeyCredentialToJSON', () => {
 
     expect(result.id).toBe('test-cred-id');
     expect(result.type).toBe('public-key');
-    expect(result.rawId).toBe(arrayBufferToBase64(rawId));
-    expect(result.response.attestationObject).toBe(arrayBufferToBase64(attestationObject));
-    expect(result.response.clientDataJSON).toBe(arrayBufferToBase64(clientDataJSON));
+    expect(result.rawId).toBe(arrayBufferToBase64Url(rawId));
+    expect(result.response.attestationObject).toBe(arrayBufferToBase64Url(attestationObject));
+    expect(result.response.clientDataJSON).toBe(arrayBufferToBase64Url(clientDataJSON));
   });
 
   it('produces only string values (no ArrayBuffers)', () => {
