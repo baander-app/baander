@@ -225,11 +225,17 @@ final class PartyRoomTest extends TestCase
         self::assertSame(['ended', true], [$preview['status'], $preview['recap']]);
 
         $past = $this->pastParties($ben, $room);
-        self::assertSame([[$first, 'watch_party']], array_map(static fn (array $party): array => [$party['publicId'], $party['kind']], $past));
+        self::assertSame([[$first, 'watch_party', false]], array_map(static fn (array $party): array => [$party['publicId'], $party['kind'], $party['endedByAdministrator']], $past));
         self::assertNotNull($past[0]['startedAt']);
         self::assertNotNull($past[0]['endedAt']);
         self::assertSame($past, $this->pastParties($anna, $room));
         self::assertSame([], $this->pastParties($cleo, $room), 'A user who took no part lists no recap.');
+
+        $this->entityManager->getConnection()->executeStatement(
+            'UPDATE party_sessions SET ended_by_administrator = true WHERE public_id = :party',
+            ['party' => $first],
+        );
+        self::assertTrue($this->pastParties($ben, $room)[0]['endedByAdministrator'], 'The recap heading says a super admin ended it.');
     }
 
     public function testDeletingTheOwnersAccountDeletesTheRoomAndItsRecapsWhileItsPartyRunsOnWithoutIt(): void
@@ -301,6 +307,35 @@ final class PartyRoomTest extends TestCase
         $running = $this->assertJsonResponse($this->authenticatedRequest('GET', '/api/admin/parties/' . $second, $superAdmin), 200, 'data')['data'];
         self::assertSame([null, null, null], [$running['endedAt'], $running['roomId'], $running['roomName']]);
         self::assertSame([], $this->rooms($anna));
+    }
+
+    public function testThePartyNamesItsRoomToItsMembersWhileTheRoomExists(): void
+    {
+        $library = $this->library();
+        $video = $this->video($library);
+        $anna = $this->person('Anna', $library);
+        $ben = $this->person('Ben', $library);
+        $cleo = $this->person('Cleo', $library);
+        $room = $this->createRoom($anna, 'Friday films');
+        $started = $this->assertJsonResponse($this->start($anna, $room, $video), 201, 'data')['data'];
+        $party = $started['publicId'];
+        $this->invite($anna, $ben, $party);
+        $this->join($ben, $party);
+        $elsewhere = $this->createParty($cleo, $video);
+
+        self::assertSame([$room, 'Friday films'], [$started['roomId'], $started['roomName']]);
+        $this->assertJsonResponse($this->authenticatedRequest('PATCH', self::ROOMS_URI . '/' . $room, $anna, ['name' => 'Film club']), 200, 'data');
+        $shown = $this->session($ben, $party);
+        self::assertSame([$room, 'Film club'], [$shown['roomId'], $shown['roomName']], 'The party names the room as it is called now.');
+        $listed = array_column($this->assertJsonResponse($this->authenticatedRequest('GET', self::PARTY_SESSIONS_URI, $ben), 200, 'data')['data'], null, 'publicId');
+        self::assertSame([$room, 'Film club'], [$listed[$party]['roomId'], $listed[$party]['roomName']]);
+        $outside = $this->session($cleo, $elsewhere);
+        self::assertSame([null, null], [$outside['roomId'], $outside['roomName']], 'A party started outside a room names none.');
+
+        $this->assertNoContentResponse($this->authenticatedRequest('DELETE', self::ROOMS_URI . '/' . $room, $anna));
+
+        $withoutRoom = $this->session($ben, $party);
+        self::assertSame([true, null, null], [$withoutRoom['isActive'], $withoutRoom['roomId'], $withoutRoom['roomName']]);
     }
 
     public function testTheConsoleListsRoomsAsTheApiDoesAndDeletesOneWhenForced(): void
@@ -377,6 +412,12 @@ final class PartyRoomTest extends TestCase
     private function roomPreview(User $user, string $room): array
     {
         return $this->assertJsonResponse($this->authenticatedRequest('GET', self::ROOMS_URI . '/' . $room . '/preview', $user), 200, 'data')['data'];
+    }
+
+    /** @return array<string, mixed> the whole party as the member reads it */
+    private function session(User $user, string $party): array
+    {
+        return $this->assertJsonResponse($this->authenticatedRequest('GET', self::PARTY_SESSIONS_URI . $party, $user), 200, 'data')['data'];
     }
 
     /** @return list<array<string, mixed>> */

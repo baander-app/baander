@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
 import { audioService } from '@/features/player/services/audio-service'
-import { getGetUserSettingsIndexQueryKey, type PartyMediaReference } from '@/shared/api-client/gen/endpoints'
+import { getGetPartyRoomIndexQueryKey, getGetUserSettingsIndexQueryKey, type PartyMediaReference } from '@/shared/api-client/gen/endpoints'
 import { PartyInviteButton } from '../../components/PartyInviteButton'
 import { usePartyItemActions } from '../../hooks/use-party-item-actions'
 import type { PartyPlayback } from '../../services/party-entry'
@@ -25,6 +25,7 @@ import {
   renderRoutes,
   setWindowWidth,
 } from './party-entry-harness'
+import { OTHER_ROOM_ID, ROOM_ID, room } from './party-entry-server'
 import { partyState } from '../../__tests__/party-fixtures'
 
 vi.mock('../../components/PartyStage', () => ({
@@ -167,6 +168,58 @@ describe('starting a watch party from a video', () => {
       `/api/party/sessions/${OTHER_PARTY_ID}/leave`,
       '/api/party/sessions/',
     ])
+  })
+})
+
+describe('starting a party in a room', () => {
+  it('starts a watch party in the room the host chooses', async () => {
+    fakeServer.rooms = [room(), room({ publicId: OTHER_ROOM_ID, name: 'Sunday jams' })]
+    renderPage(<ItemActions item={{ type: 'video', id: VIDEO_ID }} />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Start a watch party in a room…' }))
+    const prompt = await screen.findByRole('dialog', { name: 'Start a watch party in a room' })
+    expect(within(prompt).getAllByRole('listitem').map(row => row.textContent)).toEqual([
+      expect.stringContaining('Friday films'),
+      expect.stringContaining('Sunday jams'),
+    ])
+    expect(fakeServer.sent('POST', '/api/party/sessions/')).toEqual([])
+
+    await userEvent.click(within(prompt).getByRole('button', { name: 'Start in Sunday jams' }))
+
+    expect(audioService.resumeContextIfNeeded).toHaveBeenCalledOnce()
+    await waitFor(() => expect(location()).toBe(`/party/${PARTY_ID}`))
+    expect(fakeServer.sent('POST', '/api/party/sessions/').map(request => request.body)).toEqual([{
+      kind: 'watch_party',
+      item: { type: 'video', id: VIDEO_ID },
+      roomId: OTHER_ROOM_ID,
+    }])
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('says a party already runs in the room the host chose', async () => {
+    fakeServer.rooms = [room()]
+    fakeServer.refusals.set('POST /api/party/sessions/', 'party_room_busy')
+    renderPage(<ItemActions item={{ type: 'video', id: VIDEO_ID }} />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Start a watch party in a room…' }))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Start in Friday films' }))
+
+    await waitFor(() => expect(toasts.error).toHaveBeenCalledWith(
+      'A party is already running in this room. End it before you start another.',
+    ))
+    expect(fakeServer.sent('POST', '/api/party/sessions/').map(request => request.body)).toEqual([
+      expect.objectContaining({ roomId: ROOM_ID }),
+    ])
+    expect(location()).toBe('/movies')
+    expect(usePartyStore.getState().sessionId).toBeNull()
+  })
+
+  it('offers no room to a host without rooms', async () => {
+    const { client } = renderPage(<ItemActions item={{ type: 'video', id: VIDEO_ID }} />)
+
+    expect(await screen.findByRole('button', { name: 'Start a watch party' })).toBeInTheDocument()
+    await waitFor(() => expect(client.getQueryState(getGetPartyRoomIndexQueryKey())?.status).toBe('success'))
+    expect(screen.queryByRole('button', { name: /in a room/ })).toBeNull()
   })
 })
 

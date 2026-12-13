@@ -168,6 +168,7 @@ describe('feature query descriptors', () => {
 
   it('reads every party key on demand in the sessions family, each through one descriptor', () => {
     const party = 'partyFriday0000000001'
+    const room = 'roomFridayFilms000001'
     for (const key of [
       generated.getGetPartySessionIndexQueryKey(),
       generated.getGetPartySessionShowQueryKey(party),
@@ -178,13 +179,22 @@ describe('feature query descriptors', () => {
       generated.getGetPartyRecapShowQueryKey(party),
       generated.getGetPartySessionInvitationsQueryKey(),
       generated.getGetPartyPeopleSearchQueryKey({ q: 'Bjørn' }),
-      generated.getGetPartyPlaybackTimeQueryKey()
+      generated.getGetPartyPlaybackTimeQueryKey(),
+      generated.getGetPartyRoomIndexQueryKey(),
+      generated.getGetPartyRoomMemberIndexQueryKey(room),
+      generated.getGetPartyRoomRecapsQueryKey(room)
     ]) {
       expect(
         matches(key).map((descriptor) => [descriptor.family, descriptor.refreshPolicy]),
         JSON.stringify(key)
       ).toEqual([['sessions', 'demand']])
     }
+  })
+
+  it('samples a party room link every five seconds in the sessions family, through one descriptor', () => {
+    const key = generated.getGetPartyRoomPreviewQueryKey('roomFridayFilms000001')
+    expect(matches(key).map((descriptor) => [descriptor.family, descriptor.refreshPolicy, descriptor.sampleIntervalMs]))
+      .toEqual([['sessions', 'sampled', 5000]])
   })
 
   it('preserves distinct sampling cadences within the same wire family', () => {
@@ -197,6 +207,8 @@ describe('feature query descriptors', () => {
       [['debug', 'spans', 20], 10000],
       [['analytics-summary'], 30000],
       [['job-list'], 5000],
+      [['/api/admin/parties'], 5000],
+      [['/api/admin/party-rooms'], 5000],
       [['admin', 'activity', 'summary'], 30000]
     ]
     for (const [key, interval] of samples) {

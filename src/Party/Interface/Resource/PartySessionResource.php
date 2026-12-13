@@ -159,6 +159,15 @@ use OpenApi\Spec as OA;
             type: 'string',
             format: 'date-time',
         ),
+        'roomId' => new OA\Schema(
+            description: 'Public ID of the party room the party runs in; null without one, and once the room is deleted',
+            type: 'string',
+            nullable: true,
+            minLength: PublicId::LENGTH,
+            maxLength: PublicId::LENGTH,
+            pattern: PublicId::SCHEMA_PATTERN,
+        ),
+        'roomName' => new OA\Schema(description: 'The party room\'s name as it is now; null when `roomId` is', type: 'string', nullable: true),
     ],
     required: [
         'publicId',
@@ -180,6 +189,8 @@ use OpenApi\Spec as OA;
         'isActive',
         'createdAt',
         'updatedAt',
+        'roomId',
+        'roomName',
     ],
     component: 'PartySessionResource',
 )]
@@ -211,6 +222,8 @@ final class PartySessionResource extends AbstractResource
             'isActive' => $source->isActive(),
             'createdAt' => $source->getCreatedAt()->format(\DateTimeInterface::ATOM),
             'updatedAt' => $source->getUpdatedAt()->format(\DateTimeInterface::ATOM),
+            'roomId' => $view->roomId?->toString(),
+            'roomName' => $view->roomName,
         ];
 
         if ($view->members !== null) {

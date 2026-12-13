@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { Link } from 'react-router-dom'
 import styled from 'styled-components'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
 import { Button } from '@/shared/components/ui/button'
@@ -7,6 +8,7 @@ import { useTranslation } from '@/shared/i18n'
 import { textRole } from '@/shared/theme'
 import { useParty } from '../hooks/use-party'
 import { usePendingAction } from '../hooks/use-pending-action'
+import { partyRoomRoute } from '../party-route'
 import { hasControl, inReadyCheck, isHost, memberName, partyMembers } from '../party-state'
 import { leaveParty } from '../services/party-actions'
 import { usePartyViewStore } from '../stores/party-view-store'
@@ -38,6 +40,17 @@ const Title = styled.h2`
   margin: 0;
   ${textRole('subtitle')}
   color: var(--color-foreground);
+`
+
+const RoomLink = styled(Link)`
+  display: flex;
+  min-width: 0;
+  color: var(--color-foreground);
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
 `
 
 const Reconnecting = styled.p`
@@ -116,6 +129,14 @@ export function PartyPanel() {
           <ItemLine>
             <Muted>{t('party.hostedBy')}</Muted>
             <ItemName element="span" textRole="caption" text={hostName} />
+          </ItemLine>
+        )}
+        {party.roomId !== null && party.roomName !== null && (
+          <ItemLine>
+            <Muted>{t('party.rooms.panel')}</Muted>
+            <RoomLink to={partyRoomRoute(party.roomId)}>
+              <ItemName element="span" textRole="caption" text={party.roomName} />
+            </RoomLink>
           </ItemLine>
         )}
       </Header>

@@ -16,6 +16,7 @@ final readonly class PartyRoomPastParty
         public PartyKind $kind,
         public DateTimeImmutable $startedAt,
         public DateTimeImmutable $endedAt,
+        public bool $endedByAdministrator,
     ) {
     }
 }

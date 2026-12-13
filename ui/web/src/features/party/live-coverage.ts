@@ -98,4 +98,66 @@ export const partyLiveCoverage = [
       ],
     },
   },
+  {
+    id: 'party.room-link',
+    family: 'sessions',
+    policy: {
+      kind: 'sampled',
+      intervalMs: 5000,
+      reason: 'Party tables are excluded from live capture, and no socket tells a user outside a room\'s party that a party started in it. The room link samples the room while it is visible, reads it again when the window takes focus, after each of the user\'s own requests, when the user\'s socket hears a notice about the room\'s party, and when a request to join lapses.',
+    },
+    audiences: ['user'],
+    sourceTables: [],
+    deploymentTables: [],
+    sources: ['/api/party/rooms/{publicId}/preview'],
+    keyVariants: ['getGetPartyRoomPreviewQueryKey(publicId)'],
+    dependentFamilies: [],
+    mirrors: [],
+    responseCaches: ['authoritative-read'],
+    consumers: ['src/features/party/pages/PartyRoomPage.tsx#useGetPartyRoomPreview:generated'],
+    coverageVerification: ['tests/live-updates/coverage.test.ts'],
+    behaviorVerification: {
+      unitProofs: [
+        'src/features/party/hooks/__tests__/party-room-sampling.test.ts',
+        'src/features/party/pages/__tests__/PartyRoomPage.test.tsx',
+      ],
+    },
+  },
+  {
+    id: 'party.room-reads',
+    family: 'sessions',
+    policy: {
+      kind: 'demand',
+      reason: 'Party tables are excluded from live capture. The user\'s rooms are read when a view that offers starting a party, the room list or a room link opens, and after each change the user makes to them; the people a room remembers when the room list opens and after a Forget; a room\'s past parties when its link opens and when the party running in it changes.',
+    },
+    audiences: ['user'],
+    sourceTables: [],
+    deploymentTables: [],
+    sources: [
+      '/api/party/rooms',
+      '/api/party/rooms/{publicId}/members',
+      '/api/party/rooms/{publicId}/recaps',
+    ],
+    keyVariants: [
+      'getGetPartyRoomIndexQueryKey()',
+      'getGetPartyRoomMemberIndexQueryKey(publicId)',
+      'getGetPartyRoomRecapsQueryKey(publicId)',
+    ],
+    dependentFamilies: [],
+    mirrors: [],
+    responseCaches: ['authoritative-read'],
+    consumers: [
+      'src/features/party/hooks/use-party-rooms.ts#useGetPartyRoomIndex:generated',
+      'src/features/party/pages/PartyRoomsPage.tsx#useGetPartyRoomMemberIndex:generated',
+      'src/features/party/pages/PartyRoomPage.tsx#useGetPartyRoomRecaps:generated',
+    ],
+    coverageVerification: ['tests/live-updates/coverage.test.ts'],
+    behaviorVerification: {
+      unitProofs: [
+        'src/features/party/hooks/__tests__/party-room-sampling.test.ts',
+        'src/features/party/pages/__tests__/PartyRoomsPage.test.tsx',
+        'src/features/party/pages/__tests__/PartyRoomPage.test.tsx',
+      ],
+    },
+  },
 ] as const satisfies readonly LiveCoverageDescriptor[]

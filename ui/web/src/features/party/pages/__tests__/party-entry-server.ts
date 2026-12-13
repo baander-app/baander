@@ -2,11 +2,17 @@ import { AxiosError } from 'axios'
 import type {
   PartyLinkPreviewResource,
   PartyPendingInvitationResource,
+  PartyRoomMemberResource,
+  PartyRoomPastPartyResource,
+  PartyRoomResource,
   UserSettingResource,
 } from '@/shared/api-client/gen/endpoints'
 import { OTHER_PARTY_ID, PARTY_ID, partyState } from '../../__tests__/party-fixtures'
 
 export { OTHER_PARTY_ID, PARTY_ID }
+
+export const ROOM_ID = 'roomFridayFilms000001'
+export const OTHER_ROOM_ID = 'roomSundayJams0000001'
 
 export interface RecordedRequest {
   method: string
@@ -69,6 +75,19 @@ export function preview(overrides: Partial<PartyLinkPreviewResource> = {}): Part
   }
 }
 
+export function room(overrides: Partial<PartyRoomResource> = {}): PartyRoomResource {
+  return {
+    publicId: ROOM_ID,
+    name: 'Friday films',
+    ownerUserId: 'anna0000000000000001',
+    ownerName: 'Anna',
+    runningPartyId: null,
+    createdAt: '2026-12-01T18:00:00+00:00',
+    updatedAt: '2026-12-01T18:00:00+00:00',
+    ...overrides,
+  }
+}
+
 function mayHostSetting(value: boolean): UserSettingResource {
   return {
     key: 'party.may_host',
@@ -96,6 +115,16 @@ export const fakeServer = {
   refusals: new Map<string, string>(),
   /** Requests by `METHOD path` that wait until the test releases them. */
   holds: new Map<string, Promise<void>>(),
+  /** The signed-in user's own rooms, as the room list answers them. */
+  rooms: [] as PartyRoomResource[],
+  /** The party running in a room, by room; a room without one waits. */
+  roomParties: new Map<string, PartyLinkPreviewResource>(),
+  /** The people each room remembers. */
+  roomMembers: new Map<string, PartyRoomMemberResource[]>(),
+  /** Each room's past parties the user reads the recap of. */
+  roomRecaps: new Map<string, PartyRoomPastPartyResource[]>(),
+  /** Rooms of other owners, known to their link only. */
+  otherRooms: [] as PartyRoomResource[],
 
   reset(): void {
     this.requests = []
@@ -105,6 +134,11 @@ export const fakeServer = {
     this.created = partyState({ kind: 'jam' })
     this.refusals = new Map()
     this.holds = new Map()
+    this.rooms = []
+    this.roomParties = new Map()
+    this.roomMembers = new Map()
+    this.roomRecaps = new Map()
+    this.otherRooms = []
   },
 
   sent(method: string, path: string): RecordedRequest[] {
@@ -176,7 +210,67 @@ export const fakeServer = {
     if (method === 'POST' && url === '/api/party/sessions/') {
       return { data: this.created }
     }
+    const answered = this.handleRoom(method, url, body)
+    if (answered !== undefined) {
+      return answered.response
+    }
     return { data: {} }
+  },
+
+  /** The party room routes; undefined for any other route. */
+  handleRoom(method: string, url: string, body: unknown): { response: unknown } | undefined {
+    if (url === '/api/party/rooms') {
+      if (method === 'GET') {
+        return { response: { data: this.rooms } }
+      }
+      const created = room({
+        publicId: `roomCreated${String(this.rooms.length).padStart(10, '0')}`,
+        name: (body as { name: string }).name,
+      })
+      this.rooms = [...this.rooms, created]
+      return { response: { data: created } }
+    }
+    const roomRoute = /^\/api\/party\/rooms\/([^/]+)(\/preview|\/members|\/recaps|\/members\/[^/]+)?$/.exec(url)
+    if (roomRoute === null) {
+      return undefined
+    }
+    const [, roomId, rest = ''] = roomRoute
+    const known = [...this.rooms, ...this.otherRooms].find(candidate => candidate.publicId === roomId)
+    if (known === undefined) {
+      throw missing()
+    }
+    if (rest === '/preview') {
+      const party = this.roomParties.get(roomId) ?? null
+      return {
+        response: {
+          data: {
+            publicId: known.publicId,
+            name: known.name,
+            ownerName: known.ownerName,
+            status: party === null ? 'waiting' : 'running',
+            party,
+          },
+        },
+      }
+    }
+    if (rest === '/members') {
+      return { response: { data: this.roomMembers.get(roomId) ?? [] } }
+    }
+    if (rest === '/recaps') {
+      return { response: { data: this.roomRecaps.get(roomId) ?? [] } }
+    }
+    if (rest.startsWith('/members/')) {
+      const userId = rest.slice('/members/'.length)
+      this.roomMembers.set(roomId, (this.roomMembers.get(roomId) ?? []).filter(person => person.userId !== userId))
+      return { response: undefined }
+    }
+    if (method === 'PATCH') {
+      const renamed = { ...known, name: (body as { name: string }).name }
+      this.rooms = this.rooms.map(candidate => (candidate.publicId === roomId ? renamed : candidate))
+      return { response: { data: renamed } }
+    }
+    this.rooms = this.rooms.filter(candidate => candidate.publicId !== roomId)
+    return { response: undefined }
   },
 
   previewOf(partyId: string): Partial<PartyLinkPreviewResource> {

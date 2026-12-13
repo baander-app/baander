@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AxiosError, AxiosHeaders } from 'axios'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { customInstance } from '@/shared/api-client/axios-instance'
-import type { PartyOverviewResource } from '@/shared/api-client/gen/endpoints'
+import type { PartyOverviewResource, PartyRoomResource } from '@/shared/api-client/gen/endpoints'
 import { render } from '../../../../../tests/test-utils'
 import { AdminPartiesPage } from '../AdminPartiesPage'
 
@@ -63,8 +63,30 @@ const JAM: PartyOverviewResource = {
   transcodeSlotsInUse: 0,
 }
 
+const FRIDAY_FILMS: PartyRoomResource = {
+  publicId: 'roomFridayFilms000001',
+  name: 'Friday films',
+  ownerUserId: 'AnnaPublicIdentity001',
+  ownerName: 'Anna',
+  runningPartyId: 'WatchPartyPublicId001',
+  createdAt: '2026-12-01T18:00:00+00:00',
+  updatedAt: '2026-12-01T18:00:00+00:00',
+}
+
+const SUNDAY_JAMS: PartyRoomResource = {
+  publicId: 'roomSundayJams0000001',
+  name: 'Sunday jams',
+  ownerUserId: 'DeePublicIdentity0001',
+  ownerName: 'Dee',
+  runningPartyId: null,
+  createdAt: '2026-12-02T18:00:00+00:00',
+  updatedAt: '2026-12-02T18:00:00+00:00',
+}
+
 /** The fake server's running parties; ending or removing changes them as the server would. */
 let parties: PartyOverviewResource[]
+/** The fake server's party rooms; deleting one also takes it off the party that ran in it. */
+let rooms: PartyRoomResource[]
 let listFailure: Error | null
 let actionFailure: AxiosError | null
 
@@ -87,6 +109,17 @@ function serve() {
       if (listFailure) throw listFailure
 
       return { data: parties }
+    }
+    if (method === 'GET' && url === '/api/admin/party-rooms') {
+      return { data: rooms }
+    }
+    const room = /^\/api\/admin\/party-rooms\/([^/]+)$/.exec(url)
+    if (method === 'DELETE' && room) {
+      if (actionFailure) throw actionFailure
+      rooms = rooms.filter((candidate) => candidate.publicId !== room[1])
+      parties = parties.map((party) => party.roomId === room[1] ? { ...party, roomId: null, roomName: null } : party)
+
+      return undefined
     }
     const member = /^\/api\/admin\/parties\/([^/]+)\/members\/([^/]+)$/.exec(url)
     if (method === 'DELETE' && member) {
@@ -128,6 +161,10 @@ async function partyCard(kind: string) {
   return (await screen.findByRole('heading', { name: kind })).closest('section') as HTMLElement
 }
 
+async function roomsSection() {
+  return screen.findByRole('region', { name: 'Party rooms' })
+}
+
 function fact(card: HTMLElement, label: string) {
   const term = within(card).getByText(label, { selector: 'dt' })
 
@@ -137,6 +174,7 @@ function fact(card: HTMLElement, label: string) {
 describe('AdminPartiesPage', () => {
   beforeEach(() => {
     parties = [WATCH_PARTY, JAM]
+    rooms = []
     listFailure = null
     actionFailure = null
     request.mockReset()
@@ -172,6 +210,71 @@ describe('AdminPartiesPage', () => {
     expect(fact(jam, 'Running for')).toHaveTextContent('00:59')
     expect(fact(jam, 'Members')).toHaveTextContent('1 of 4')
     expect(within(jam).getByText('Nothing is playing.')).toBeInTheDocument()
+  })
+
+  it('names the room a party runs in', async () => {
+    parties = [{ ...WATCH_PARTY, roomId: FRIDAY_FILMS.publicId, roomName: 'Friday films' }, JAM]
+    renderPage()
+
+    expect(fact(await partyCard('Watch party'), 'Room')).toHaveTextContent('Friday films')
+    expect(fact(await partyCard('Jam'), 'Room')).toHaveTextContent('None')
+  })
+
+  it('lists every party room with its owner and whether a party runs in it', async () => {
+    rooms = [FRIDAY_FILMS, SUNDAY_JAMS]
+    renderPage()
+
+    const section = await roomsSection()
+    const rows = await within(section).findAllByRole('listitem')
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringMatching(/^Friday films.*Owner.*Anna.*Party.*Running/),
+      expect.stringMatching(/^Sunday jams.*Owner.*Dee.*Party.*Waiting/),
+    ])
+  })
+
+  it('deletes a room only after confirmation, then refreshes the rooms and the parties', async () => {
+    const user = userEvent.setup()
+    rooms = [FRIDAY_FILMS, SUNDAY_JAMS]
+    parties = [{ ...WATCH_PARTY, roomId: FRIDAY_FILMS.publicId, roomName: 'Friday films' }, JAM]
+    renderPage()
+    const section = await roomsSection()
+
+    await user.click(await within(section).findByRole('button', { name: 'Delete the room Friday films' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Delete this room?' })
+    expect(within(dialog).getByText('Friday films')).toBeInTheDocument()
+    expect(within(dialog).getByText(/the recaps of its past parties are deleted with it/)).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(calls('DELETE', '/api/admin/party-rooms/roomFridayFilms000001')).toHaveLength(0)
+
+    await user.click(within(section).getByRole('button', { name: 'Delete the room Friday films' }))
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete room' }))
+
+    await waitFor(() => expect(within(section).queryByText('Friday films')).not.toBeInTheDocument())
+    expect(calls('DELETE', '/api/admin/party-rooms/roomFridayFilms000001')).toHaveLength(1)
+    expect(within(section).getByText('Sunday jams')).toBeInTheDocument()
+    await waitFor(async () => expect(fact(await partyCard('Watch party'), 'Room')).toHaveTextContent('None'))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('keeps the room confirmation open with the reason when the server refuses the delete', async () => {
+    const user = userEvent.setup()
+    rooms = [FRIDAY_FILMS]
+    actionFailure = notFound('No party room has the public ID.')
+    renderPage()
+    const section = await roomsSection()
+
+    await user.click(await within(section).findByRole('button', { name: 'Delete the room Friday films' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Delete this room?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Delete room' }))
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('The room was not deleted: No party room has the public ID.')
+  })
+
+  it('says when nobody has a party room', async () => {
+    renderPage()
+
+    expect(await within(await roomsSection()).findByText('Nobody has a party room.')).toBeInTheDocument()
   })
 
   it('ends a party only after confirmation, then refreshes the list', async () => {

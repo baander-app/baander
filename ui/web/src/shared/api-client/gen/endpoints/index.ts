@@ -6616,6 +6616,19 @@ export interface PartySessionResource {
   createdAt: string;
   /** Last update timestamp */
   updatedAt: string;
+  /**
+     * Public ID of the party room the party runs in; null without one, and once the room is deleted
+     * @minLength 21
+     * @maxLength 21
+     * @nullable
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  roomId: string | null;
+  /**
+     * The party room's name as it is now; null when `roomId` is
+     * @nullable
+     */
+  roomName: string | null;
 }
 
 /**
@@ -6799,6 +6812,8 @@ export interface PartyRoomPastPartyResource {
   kind: PartyRoomPastPartyResourceKind;
   startedAt: string;
   endedAt: string;
+  /** Whether a super admin ended the party */
+  endedByAdministrator: boolean;
 }
 
 export type PartyPendingInvitationResourceKind = typeof PartyPendingInvitationResourceKind[keyof typeof PartyPendingInvitationResourceKind];

@@ -24,7 +24,7 @@ export type PartyPlayback = NonNullable<CreatePartySessionRequestPlayback>
 /** Joining a party, starting one from an item, or turning the user's playback into one. */
 export type PartyEntry =
   | { action: 'join'; partyId: string }
-  | { action: 'start'; kind: PartyKind; item: PartyMediaReference }
+  | { action: 'start'; kind: PartyKind; item: PartyMediaReference; roomId?: string }
   | { action: 'invite'; kind: PartyKind; playback: PartyPlayback }
 
 export interface PartyEntryRequest {
@@ -65,6 +65,7 @@ async function enter(entry: PartyEntry): Promise<string> {
     ? {
         kind: entry.kind,
         item: entry.item,
+        ...(entry.roomId === undefined ? {} : { roomId: entry.roomId }),
       }
     : {
         kind: entry.kind,

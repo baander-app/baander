@@ -23,8 +23,9 @@ use OpenApi\Spec as OA;
         'kind' => new OA\Schema(type: 'string', enum: ['watch_party', 'jam']),
         'startedAt' => new OA\Schema(type: 'string', format: 'date-time'),
         'endedAt' => new OA\Schema(type: 'string', format: 'date-time'),
+        'endedByAdministrator' => new OA\Schema(description: 'Whether a super admin ended the party', type: 'boolean'),
     ],
-    required: ['publicId', 'kind', 'startedAt', 'endedAt'],
+    required: ['publicId', 'kind', 'startedAt', 'endedAt', 'endedByAdministrator'],
     component: 'PartyRoomPastPartyResource',
 )]
 final class PartyRoomPastPartyResource extends AbstractResource
@@ -38,6 +39,7 @@ final class PartyRoomPastPartyResource extends AbstractResource
             'kind' => $source->kind->value,
             'startedAt' => $source->startedAt->format(\DateTimeInterface::ATOM),
             'endedAt' => $source->endedAt->format(\DateTimeInterface::ATOM),
+            'endedByAdministrator' => $source->endedByAdministrator,
         ];
     }
 }

@@ -70,7 +70,7 @@ const PARTY: PartySessionResource = {
   revision: 1, controlShared: false, waitForEveryone: true, playbackState: 'playing', anchorPosition: 0,
   anchorAt: null, currentPosition: 0, serverTime: '2026-12-12T20:00:00+00:00', stateDeadlineKind: null,
   stateDeadlineAt: null, currentItem: null, isActive: true, members: PARTY_MEMBERS, queue: [],
-  createdAt: '2026-12-12T19:30:00+00:00', updatedAt: '2026-12-12T19:30:00+00:00',
+  createdAt: '2026-12-12T19:30:00+00:00', updatedAt: '2026-12-12T19:30:00+00:00', roomId: null, roomName: null,
 }
 
 export function PartyMembers() {

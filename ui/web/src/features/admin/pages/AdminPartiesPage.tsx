@@ -7,6 +7,7 @@ import { Skeleton } from '@/shared/components/ui/skeleton'
 import { AdminPageHeader } from '../components/layout/AdminPageHeader'
 import { PartyActionDialog, type PartyAction } from '../components/parties/PartyActionDialog'
 import { PartyOverviewCard } from '../components/parties/PartyOverviewCard'
+import { PartyRoomsSection } from '../components/parties/PartyRoomsSection'
 import { useAdminParties } from '../hooks/use-admin-parties'
 
 const Container = styled.div`
@@ -50,7 +51,10 @@ interface ActionDialogState {
   open: boolean
 }
 
-/** Super admins see every running party here without joining it, and end it or remove a member. */
+/**
+ * Super admins see every running party here without joining it, and end it or remove a member.
+ * Below the parties they see every party room, and delete one.
+ */
 export function AdminPartiesPage() {
   const { t } = useTranslation()
   const parties = useAdminParties()
@@ -94,6 +98,8 @@ export function AdminPartiesPage() {
           ))}
         </PartyStack>
       )}
+
+      <PartyRoomsSection />
 
       <PartyActionDialog
         action={dialog?.action ?? null}

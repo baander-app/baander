@@ -2,9 +2,12 @@ import { Popover } from 'radix-ui'
 import { NotificationBell } from '@/features/notification/components/NotificationBell'
 import { NotificationPopout } from '@/features/notification/components/NotificationPopout'
 import { useNotificationStore } from '@/features/notification/stores/notification-store'
+import { useMayHostParties } from '@/features/party/hooks/use-may-host'
+import { PARTY_ROOMS_ROUTE } from '@/features/party/party-route'
 import styled from 'styled-components'
 import { NavLink } from 'react-router-dom'
 import { useMediaModeStore, type MediaType } from '../stores/media-mode-store'
+import { useTranslation } from '@/shared/i18n'
 import { textRole } from '@/shared/theme'
 
 const FooterWrapper = styled.div`
@@ -80,7 +83,14 @@ export function SidebarPinnedFooter({ collapsed = false }: { collapsed?: boolean
   const isOpen = useNotificationStore((s) => s.isPopoutOpen)
   const setOpen = useNotificationStore((s) => s.setPopoutOpen)
   const activeMedia = useMediaModeStore((s) => s.activeMedia)
-  const links = PINNED_FOOTER_LINKS[activeMedia]
+  const { t } = useTranslation()
+  const mayHost = useMayHostParties()
+  const partyRooms: PinnedLink = {
+    label: t('party.rooms.navigation'),
+    route: PARTY_ROOMS_ROUTE,
+    icon: 'users',
+  }
+  const links = mayHost ? [...PINNED_FOOTER_LINKS[activeMedia], partyRooms] : PINNED_FOOTER_LINKS[activeMedia]
 
   return (
     <FooterWrapper data-sidebar-utilities data-collapsed={collapsed}>

@@ -34,6 +34,8 @@ export function partyState(overrides: Partial<PartySessionResource> = {}): Party
     queue: [],
     createdAt: '2026-12-12T19:30:00+00:00',
     updatedAt: '2026-12-12T19:59:50+00:00',
+    roomId: null,
+    roomName: null,
     ...overrides,
   }
 }

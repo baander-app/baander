@@ -407,6 +407,31 @@ export const adminLiveCoverage = [
     },
   },
   {
+    id: "admin.party-rooms",
+    family: "admin-runtime",
+    policy: {
+      kind: "sampled",
+      intervalMs: 5000,
+      reason: "Party tables are excluded from live capture, so the party-room oversight list samples while it is visible; deleting a room refreshes it at once.",
+    },
+    audiences: ["admin"],
+    sourceTables: [],
+    deploymentTables: [],
+    sources: ["/api/admin/party-rooms"],
+    keyVariants: ["getGetAdminPartyRoomsListQueryKey()"],
+    dependentFamilies: [],
+    mirrors: [],
+    responseCaches: ["authoritative-read"],
+    consumers: ["src/features/admin/hooks/use-admin-party-rooms.ts#useGetAdminPartyRoomsList:generated"],
+    coverageVerification: ["tests/live-updates/coverage.test.ts"],
+    behaviorVerification: {
+      unitProofs: [
+        "src/features/admin/hooks/__tests__/use-admin-party-rooms.test.ts",
+        "src/features/admin/pages/__tests__/AdminPartiesPage.test.tsx",
+      ],
+    },
+  },
+  {
     id: "admin.admin-spans",
     family: "admin-runtime",
     policy: {

@@ -3,6 +3,7 @@ import type {
   PartySessionResource,
   PartySessionResourceQueueItem,
 } from '@/shared/api-client/gen/endpoints'
+import { partyRoomRoute } from './party-route'
 
 /** What a member's row says about how they follow the party. */
 export type PartyMemberRowState =
@@ -92,4 +93,9 @@ export function nextItem(party: PartySessionResource): PartyQueueItem | null {
 /** The address a party's link opens: the party route of this web app. */
 export function partyLink(publicId: string): string {
   return `${window.location.origin}/party/${encodeURIComponent(publicId)}`
+}
+
+/** The permanent address of a party room: the room's route of this web app. */
+export function partyRoomLink(roomId: string): string {
+  return `${window.location.origin}${partyRoomRoute(roomId)}`
 }

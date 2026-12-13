@@ -18,6 +18,8 @@ final readonly class PartySessionView
      * @param ?PartyItemView             $currentItem the item the timeline stands on
      * @param ?list<PartyMemberView>     $members     the party's members, for a read of the whole party; null for a listing
      * @param ?list<PartyQueueItemView>  $queue       every item of the party's queue in queue order, for a read of the whole party; null for a listing
+     * @param ?PublicId                  $roomId      the party room the party runs in; null without one, and once the room is deleted
+     * @param ?string                    $roomName    the room's name as it is now; null when the room ID is
      */
     public function __construct(
         public SyncedPartySession $model,
@@ -27,6 +29,8 @@ final readonly class PartySessionView
         public ?PartyItemView $currentItem = null,
         public ?array $members = null,
         public ?array $queue = null,
+        public ?PublicId $roomId = null,
+        public ?string $roomName = null,
     ) {
     }
 
@@ -44,6 +48,8 @@ final readonly class PartySessionView
                 $this->members,
             ),
             $this->queue,
+            $this->roomId,
+            $this->roomName,
         );
     }
 }

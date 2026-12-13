@@ -275,7 +275,9 @@
         "runningTime": "Running for",
         "members": "Members",
         "memberCount": "{{members}} of {{max}}",
-        "transcodeSlots": "Transcode slots"
+        "transcodeSlots": "Transcode slots",
+        "room": "Room",
+        "noRoom": "None"
       },
       "membersHeading": "Members",
       "end": {
@@ -294,6 +296,26 @@
         "confirm": "Remove",
         "pending": "Removing…",
         "failed": "The member was not removed: {{reason}}"
+      },
+      "rooms": {
+        "title": "Party rooms",
+        "subtitle": "Every party room, with its owner and the party running in it.",
+        "loading": "Loading party rooms",
+        "loadFailed": "The party rooms could not be loaded.",
+        "empty": "Nobody has a party room.",
+        "owner": "Owner",
+        "party": "Party",
+        "running": "Running",
+        "waiting": "Waiting",
+        "delete": {
+          "action": "Delete",
+          "actionLabel": "Delete the room {{name}}",
+          "title": "Delete this room?",
+          "description": "Its link stops working, and the recaps of its past parties are deleted with it. A party running in it plays on without the room. The owner is not told.",
+          "confirm": "Delete room",
+          "pending": "Deleting…",
+          "failed": "The room was not deleted: {{reason}}"
+        }
       }
     },
     "unknownError": "Something went wrong. Try again.",
@@ -605,6 +627,65 @@
       "closePanel": "Close the party panel",
       "picture": "Small party video",
       "backToVideo": "Back to the video"
+    },
+    "rooms": {
+      "navigation": "Party rooms",
+      "title": "Party rooms",
+      "intro": "A room gives a group that meets again one permanent link. Everyone invited to one of its parties joins the later ones straight from the link.",
+      "loading": "Loading your rooms…",
+      "failed": "Your rooms could not be loaded.",
+      "empty": "You have no rooms yet.",
+      "nameLabel": "Room name",
+      "create": "Create room",
+      "creating": "Creating…",
+      "waiting": "Waiting for a party",
+      "running": "A party is on",
+      "copyLink": "Copy link",
+      "copyLabel": "Copy the link of {{name}}",
+      "copied": "Link copied",
+      "copyFailed": "The link could not be copied. Open the room and copy the address from your browser.",
+      "rename": "Rename",
+      "renameLabel": "Rename {{name}}",
+      "newName": "New name",
+      "save": "Save",
+      "saving": "Saving…",
+      "cancel": "Cancel",
+      "delete": "Delete",
+      "deleteLabel": "Delete {{name}}",
+      "deleteTitle": "Delete {{name}}?",
+      "deleteBody": "Its link stops working, and the recaps of its past parties are deleted with it. A party running in the room plays on without it.",
+      "deleteConfirm": "Delete room",
+      "deleting": "Deleting…",
+      "people": {
+        "title": "Remembered people",
+        "loading": "Loading the people this room remembers…",
+        "failed": "The people this room remembers could not be loaded.",
+        "empty": "Nobody yet. People you invite to a party in this room join its later parties straight from the link.",
+        "forget": "Forget",
+        "forgetLabel": "Forget {{name}}"
+      },
+      "link": {
+        "ownedBy": "{{name}}'s room",
+        "waiting": "No party is on right now. This page shows the next one as soon as it starts.",
+        "ownerHint": "To start a party here, choose Start a watch party in a room or Start a jam in a room from the menu of a movie, an episode, a song or an album.",
+        "past": "Past parties",
+        "pastFailed": "The room's past parties could not be loaded.",
+        "pastEnded": "Ended {{date}}",
+    "notFound": "This room link does not work. Ask the room's owner to send it again."
+      },
+      "start": {
+        "jam": "Start a jam in a room…",
+        "watchParty": "Start a watch party in a room…",
+        "jamTitle": "Start a jam in a room",
+        "watchPartyTitle": "Start a watch party in a room",
+        "body": "Everyone the room remembers joins straight from its link.",
+        "start": "Start",
+        "startLabel": "Start in {{name}}",
+        "loading": "Loading your rooms…",
+        "failed": "Your rooms could not be loaded.",
+        "cancel": "Cancel"
+      },
+      "panel": "Room"
     }
   },
   "settings": {

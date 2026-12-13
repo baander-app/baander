@@ -60,6 +60,8 @@ import { AdminSettingsPage } from '../admin/pages/AdminSettingsPage'
 import { AdminPartiesPage } from '../admin/pages/AdminPartiesPage'
 import { PartyLinkPage } from '../party/pages/PartyLinkPage'
 import { PartyInvitationsPage } from '../party/pages/PartyInvitationsPage'
+import { PartyRoomPage } from '../party/pages/PartyRoomPage'
+import { PartyRoomsPage } from '../party/pages/PartyRoomsPage'
 
 export const publicRoutes: RouteObject[] = [
   { path: '/login', element: <LoginPage /> },
@@ -131,8 +133,10 @@ export const protectedRoutes: RouteObject[] = [
           { path: '/equalizer', element: <EqualizerPage /> },
           { path: '/settings', element: <SettingsPage /> },
 
-          // -- Party routes: the party link, and the invitations a guest lands on after setup --
+          // -- Party routes: the party link, the invitations a guest lands on after setup, and party rooms --
           { path: '/party/invitations', element: <PartyInvitationsPage /> },
+          { path: '/party/rooms', element: <PartyRoomsPage /> },
+          { path: '/party/rooms/:publicId', element: <PartyRoomPage /> },
           { path: '/party/:publicId', element: <PartyLinkPage /> },
 
           // -- Backward-compat redirects --

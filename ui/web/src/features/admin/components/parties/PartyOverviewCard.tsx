@@ -156,6 +156,16 @@ export function PartyOverviewCard({ party, onEnd, onRemove }: PartyOverviewCardP
           )}
         </Fact>
         <Fact>
+          <FactLabel>{t('admin.parties.facts.room')}</FactLabel>
+          {party.roomName === null ? (
+            <MutedValue>{t('admin.parties.facts.noRoom')}</MutedValue>
+          ) : (
+            <FactValue>
+              <ContentText textRole="body-sm" text={party.roomName} />
+            </FactValue>
+          )}
+        </Fact>
+        <Fact>
           <FactLabel>{t('admin.parties.facts.playback')}</FactLabel>
           <FactValue>{t(`admin.parties.playback.${party.playbackState}`)}</FactValue>
         </Fact>

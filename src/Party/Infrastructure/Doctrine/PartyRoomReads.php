@@ -82,10 +82,10 @@ final readonly class PartyRoomReads implements PartyRoomReadPortInterface
     {
         // The recap rule of PartyRecaps::isReadable() for a room's party: the viewer took part and
         // was not removed; the room keeps the recap past its 30 days.
-        /** @var list<array{public_id: string, kind: string, created_at: string, ended_at: string}> $rows */
+        /** @var list<array{public_id: string, kind: string, created_at: string, ended_at: string, ended_by_administrator: bool}> $rows */
         $rows = $this->connection->fetchAllAssociative(
             <<<'SQL'
-                SELECT s.public_id, s.kind, s.created_at, s.ended_at
+                SELECT s.public_id, s.kind, s.created_at, s.ended_at, s.ended_by_administrator
                 FROM party_sessions s
                 JOIN party_participants p ON p.session_id = s.id AND p.user_id = :viewer
                 WHERE s.room_id = :room AND s.ended_at IS NOT NULL
@@ -106,6 +106,7 @@ final readonly class PartyRoomReads implements PartyRoomReadPortInterface
                 PartyKind::from($row['kind']),
                 $this->instant($row['created_at']),
                 $this->instant($row['ended_at']),
+                $row['ended_by_administrator'],
             ),
             $rows,
         );

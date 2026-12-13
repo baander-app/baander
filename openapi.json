@@ -43294,6 +43294,19 @@
                         "type": "string",
                         "format": "date-time",
                         "description": "Last update timestamp"
+                    },
+                    "roomId": {
+                        "type": "string",
+                        "description": "Public ID of the party room the party runs in; null without one, and once the room is deleted",
+                        "nullable": true,
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "roomName": {
+                        "type": "string",
+                        "description": "The party room's name as it is now; null when `roomId` is",
+                        "nullable": true
                     }
                 },
                 "required": [
@@ -43315,7 +43328,9 @@
                     "currentItem",
                     "isActive",
                     "createdAt",
-                    "updatedAt"
+                    "updatedAt",
+                    "roomId",
+                    "roomName"
                 ]
             },
             "PartyRecapResource": {
@@ -43558,13 +43573,18 @@
                     "endedAt": {
                         "type": "string",
                         "format": "date-time"
+                    },
+                    "endedByAdministrator": {
+                        "type": "boolean",
+                        "description": "Whether a super admin ended the party"
                     }
                 },
                 "required": [
                     "publicId",
                     "kind",
                     "startedAt",
-                    "endedAt"
+                    "endedAt",
+                    "endedByAdministrator"
                 ]
             },
             "PartyPendingInvitationResource": {

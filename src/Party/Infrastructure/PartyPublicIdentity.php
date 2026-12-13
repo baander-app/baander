@@ -36,6 +36,7 @@ final readonly class PartyPublicIdentity implements PartyPublicIdentityPortInter
         $hostUserId = $session->getHostUserId();
         $host = $hostUserId === null ? null : $this->publicId('users', $hostUserId);
         $item = $this->currentItem($session);
+        [$roomId, $roomName] = $this->room($session);
 
         return new PartySessionView(
             $session,
@@ -45,6 +46,8 @@ final readonly class PartyPublicIdentity implements PartyPublicIdentityPortInter
             $item,
             $participants === null ? null : $this->members($participants, $session, $viewer),
             $participants === null ? null : $this->queue($session),
+            $roomId,
+            $roomName,
         );
     }
 
@@ -188,6 +191,25 @@ final readonly class PartyPublicIdentity implements PartyPublicIdentityPortInter
             ItemState::from($row['state']),
             $row['media_id'] === null ? null : $this->durations->duration($kind, Uuid::fromString($row['media_id'])),
         );
+    }
+
+    /**
+     * The public ID and current name of the party room the party runs in; nulls without a room,
+     * and for a room deleted since the party was loaded.
+     *
+     * @return array{?PublicId, ?string}
+     */
+    private function room(SyncedPartySession $session): array
+    {
+        $roomId = $session->getRoomId();
+        if ($roomId === null) {
+            return [null, null];
+        }
+
+        /** @var array{public_id: string, name: string}|false $row */
+        $row = $this->connection->fetchAssociative('SELECT public_id, name FROM party_rooms WHERE id = :id', ['id' => $roomId->toString()]);
+
+        return $row === false ? [null, null] : [PublicId::fromString($row['public_id']), $row['name']];
     }
 
     /** @param 'users'|'videos' $table */

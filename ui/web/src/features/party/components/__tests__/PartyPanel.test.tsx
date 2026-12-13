@@ -300,6 +300,26 @@ describe('party panel', () => {
     await waitFor(() => expect(fakeServer.sent('POST', `/api/party/sessions/${PARTY_ID}/queue/itemDune000000000003/remove`)).toHaveLength(1))
   })
 
+  it('names the room the party runs in, linking to the room, and follows its renaming and deletion', async () => {
+    signIn(BEN_ID)
+    follow(playingParty({ roomId: 'roomFridayFilms000001', roomName: 'Friday films' }))
+    renderWithClient(<PartyPanel />)
+
+    await userEvent.click(await screen.findByRole('link', { name: 'Friday films' }))
+    expect(screen.getByRole('status', { name: 'Location' })).toHaveTextContent('/party/rooms/roomFridayFilms000001')
+
+    act(() => {
+      usePartyStore.getState().applyState(playingParty({ revision: 2, roomId: 'roomFridayFilms000001', roomName: 'Film club' }))
+    })
+    expect(screen.getByRole('link', { name: 'Film club' })).toBeInTheDocument()
+
+    act(() => {
+      usePartyStore.getState().applyState(playingParty({ revision: 3, roomId: null, roomName: null }))
+    })
+    expect(screen.queryByRole('link', { name: 'Film club' })).toBeNull()
+    expect(screen.queryByText('Room')).toBeNull()
+  })
+
   it('keeps the last party state on screen with a note while the socket reconnects', async () => {
     signIn(BEN_ID)
     follow(playingParty())
