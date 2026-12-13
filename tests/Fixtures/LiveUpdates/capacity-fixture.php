@@ -3,17 +3,22 @@
 declare(strict_types=1);
 
 use App\Auth\Infrastructure\Security\User\PasswordHasher;
+use App\Catalog\Application\Dto\VideoSourceMetadata;
+use App\Catalog\Domain\Service\VideoName\EpisodeNameParser;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
 use App\Tests\Fixtures\WebRuntime\HttpExchange;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Redis\RedisClientFactory;
+use App\Transcode\Domain\ValueObject\VideoProbeResult;
+use App\Transcode\Infrastructure\Preview\VideoTimelinePreview;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
 use Symfony\Component\Dotenv\Dotenv;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactory;
+use Symfony\Component\Process\Process;
 use Symfony\Component\Yaml\Yaml;
 
 require_once dirname(__DIR__, 3) . '/vendor/autoload.php';
@@ -26,7 +31,7 @@ final class LiveCapacityFixture
 {
     /** @var array<string, mixed> */
     private array $manifest = [];
-    private bool $projectorHeld = false;
+    private ?Connection $projectorPause = null;
     private readonly ScanFixture $scan;
     private ?SignedDpopProof $observerKey = null;
     private ?string $observerAccessToken = null;
@@ -71,6 +76,11 @@ final class LiveCapacityFixture
             'prepare-scan' => $this->scan->prepare($this->manifest, $this->save(...)),
             'scan-status' => $this->scan->status($this->manifest, $this->save(...)),
             'cleanup' => $this->cleanup((int) ($command['waitMs'] ?? 30_000)),
+            'party-people' => $this->partyPeople((array) ($command['people'] ?? [])),
+            'party-settings' => $this->partySettings((array) ($command['settings'] ?? [])),
+            'party-media' => $this->partyMedia($command),
+            'party-adopt' => $this->partyAdopt((string) ($command['name'] ?? '')),
+            'party-reports' => $this->partyReports((string) ($command['party'] ?? '')),
             default => throw new InvalidArgumentException('Unknown fixture operation.'),
         };
     }
@@ -165,12 +175,9 @@ final class LiveCapacityFixture
     public function close(): void
     {
         try {
-            if ($this->projectorHeld) {
-                $this->projector(false);
-            }
+            $this->releaseProjector();
         } finally {
             $this->connection->close();
-            $this->projectorHeld = false;
         }
     }
 
@@ -462,18 +469,46 @@ final class LiveCapacityFixture
     }
 
     /**
+     * Pauses the live projector by holding its advisory lock as a transaction lock on a dedicated
+     * connection whose transaction stays open until the release. The pooler runs in transaction
+     * mode and pins a backend only for a transaction, so a session lock and its unlock could land on
+     * different backends and leave the lock on a pooled one.
+     *
      * @return array<string, mixed>
      */
     private function projector(bool $hold): array
     {
-        if ($hold && !$this->projectorHeld) {
-            $this->connection->executeQuery("SELECT pg_advisory_lock(hashtextextended('baander.query-change-projector', 0))")->free();
-            $this->projectorHeld = true;
-        } elseif (!$hold && $this->projectorHeld) {
-            $this->connection->executeQuery("SELECT pg_advisory_unlock(hashtextextended('baander.query-change-projector', 0))")->free();
-            $this->projectorHeld = false;
+        if ($hold && $this->projectorPause === null) {
+            $pause = DriverManager::getConnection($this->connection->getParams());
+            try {
+                $pause->beginTransaction();
+                $pause->executeQuery("SELECT pg_advisory_xact_lock(hashtextextended('baander.query-change-projector', 0))")->free();
+            } catch (Throwable $error) {
+                $pause->close();
+                throw $error;
+            }
+            $this->projectorPause = $pause;
+        } elseif (!$hold) {
+            $this->releaseProjector();
         }
-        return ['held' => $this->projectorHeld, 'pid' => getmypid()];
+        return ['held' => $this->projectorPause !== null, 'pid' => getmypid()];
+    }
+
+    /** Ends the projector pause: the rollback drops the transaction lock, then the connection closes. */
+    private function releaseProjector(): void
+    {
+        $pause = $this->projectorPause;
+        $this->projectorPause = null;
+        if ($pause === null) {
+            return;
+        }
+        try {
+            if ($pause->isTransactionActive()) {
+                $pause->rollBack();
+            }
+        } finally {
+            $pause->close();
+        }
     }
 
     /**
@@ -516,7 +551,11 @@ final class LiveCapacityFixture
                 return ['complete' => false, 'manifestRetained' => true, 'scan' => $scan];
             }
         }
-        $ids = [...$this->userIds(), $this->manifest['observer']['id']];
+        $ids = [...$this->userIds(), $this->manifest['observer']['id'], ...array_column($this->manifest['partyUsers'] ?? [], 'id')];
+        $party = $this->cleanupParty($ids, $deadline);
+        if ($party !== null) {
+            return $party;
+        }
         $this->manifest['accessTokenIds'] = $this->connection->fetchFirstColumn('SELECT id FROM oauth_access_tokens WHERE user_id IN (?)', [$ids], [ArrayParameterType::STRING]);
         $this->manifest['refreshTokenIds'] = $this->connection->fetchFirstColumn('SELECT r.id FROM oauth_refresh_tokens r JOIN oauth_access_tokens a ON a.id = r.access_token_id WHERE a.user_id IN (?)', [$ids], [ArrayParameterType::STRING]);
         $this->save();
@@ -566,6 +605,434 @@ final class LiveCapacityFixture
         unlink($this->manifest['directory'] . '/manifest.json');
         rmdir($this->manifest['directory']);
         return ['complete' => true, 'survivors' => 0, 'sample' => $sample, 'manifestRetained' => false];
+    }
+
+    /**
+     * Gives the run's users the display names a party shows, and takes the hosting permission from
+     * those marked `mayHost: false`. A name carries the run's suffix, so the invite search finds the
+     * run's account and no other.
+     *
+     * @param array<array-key, mixed> $people
+     * @return array<string, mixed>
+     */
+    private function partyPeople(array $people): array
+    {
+        $named = [];
+        $this->connection->transactional(function () use ($people, &$named): void {
+            foreach ($people as $person) {
+                $user = $this->partyUser($person['index'] ?? null);
+                $name = trim((string) ($person['name'] ?? ''));
+                if ($name === '' || mb_strlen($name) > 200) {
+                    throw new InvalidArgumentException('A party person needs a name of 1 to 200 characters.');
+                }
+                $displayName = $name . ' ' . substr($this->manifest['run'], -6);
+                $this->connection->update('users', ['name' => $displayName, 'updated_at' => $this->now()], ['id' => $user['id']]);
+                if (array_key_exists('mayHost', $person)) {
+                    $this->connection->executeStatement(<<<'SQL'
+                        INSERT INTO user_settings (user_id, key, value, updated_at) VALUES (:user, 'party.may_host', :value, clock_timestamp())
+                        ON CONFLICT (user_id, key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at
+                        SQL, ['user' => $user['id'], 'value' => json_encode($person['mayHost'] === true)]);
+                }
+                $named[] = ['index' => $person['index'], 'id' => $user['id'], 'publicId' => $user['publicId'], 'email' => $user['email'], 'name' => $displayName];
+            }
+        });
+
+        return ['people' => $named];
+    }
+
+    /** @return array{id: string, publicId: string, email: string} */
+    private function partyUser(mixed $index): array
+    {
+        if ($index === 'observer') {
+            return $this->manifest['observer'];
+        }
+        if (!is_int($index) || !isset($this->manifest['users'][$index])) {
+            throw new InvalidArgumentException('Unknown owned user.');
+        }
+
+        return $this->manifest['users'][$index];
+    }
+
+    /**
+     * Sets the system's party settings for the run and keeps what each held before, which cleanup
+     * and `restore: true` put back. The settings are system-wide, so a run that changes them must
+     * not share the preview with another party check.
+     *
+     * @param array<array-key, mixed> $settings
+     * @return array<string, mixed>
+     */
+    private function partySettings(array $settings): array
+    {
+        $keys = ['party.enabled', 'party.max_members', 'party.max_concurrent', 'party.max_transcode_slots'];
+        if (($settings['restore'] ?? false) === true) {
+            $this->restorePartySettings();
+
+            return ['restored' => true];
+        }
+        foreach ($settings as $key => $value) {
+            if (!in_array($key, $keys, true) || !(is_bool($value) || is_int($value))) {
+                throw new InvalidArgumentException('Unknown party setting or value.');
+            }
+            if (!isset($this->manifest['partySettings'][$key])) {
+                $stored = $this->connection->fetchOne('SELECT value::text FROM system_settings WHERE key = ?', [$key]);
+                $this->manifest['partySettings'][$key] = ['present' => $stored !== false, 'json' => $stored === false ? null : $stored];
+                $this->save();
+            }
+            $this->connection->executeStatement(<<<'SQL'
+                INSERT INTO system_settings (key, value, updated_at) VALUES (:key, :value, clock_timestamp())
+                ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at
+                SQL, ['key' => $key, 'value' => json_encode($value, JSON_THROW_ON_ERROR)]);
+        }
+
+        return ['settings' => $settings];
+    }
+
+    private function restorePartySettings(): void
+    {
+        foreach ($this->manifest['partySettings'] ?? [] as $key => $original) {
+            if ($original['present']) {
+                $this->connection->executeStatement(
+                    'UPDATE system_settings SET value = :value, updated_at = clock_timestamp() WHERE key = :key',
+                    ['key' => $key, 'value' => $original['json']],
+                );
+            } else {
+                $this->connection->delete('system_settings', ['key' => $key]);
+            }
+        }
+        unset($this->manifest['partySettings']);
+        $this->save();
+    }
+
+    /**
+     * Generates a movie and a series of episodes, each with its own library, for watch parties.
+     * Codec `h264` plays as the original file; `mpeg4` needs an encode. Only the users in
+     * `access` see the libraries; everyone else plays them through a party.
+     *
+     * @param array<string, mixed> $command
+     * @return array<string, mixed>
+     */
+    private function partyMedia(array $command): array
+    {
+        if (isset($this->manifest['partyMedia'])) {
+            throw new InvalidArgumentException('Party media may be created once per run.');
+        }
+        $movieSeconds = (int) ($command['movieSeconds'] ?? 0);
+        $episodeSeconds = array_values(array_map(intval(...), (array) ($command['episodeSeconds'] ?? [])));
+        $codec = $command['codec'] ?? 'h264';
+        $access = array_map($this->partyUser(...), (array) ($command['access'] ?? [0]));
+        foreach ([$movieSeconds, ...$episodeSeconds] as $seconds) {
+            if ($seconds < 0 || $seconds > 1800) {
+                throw new InvalidArgumentException('Party media lasts 1 to 1800 seconds.');
+            }
+        }
+        if (!in_array($codec, ['h264', 'mpeg4'], true) || ($movieSeconds === 0 && $episodeSeconds === [])) {
+            throw new InvalidArgumentException('Party media needs a known codec and a movie or episodes.');
+        }
+        $directory = $this->manifest['mediaDirectory'] . '/party';
+        $media = ['directory' => $directory, 'libraries' => [], 'videos' => [], 'movie' => null, 'series' => null, 'episodes' => []];
+        if ($movieSeconds > 0) {
+            $media['libraries']['movie'] = $this->identity() + ['type' => 'movie', 'path' => $directory . '/movies'];
+            $media['movie'] = $this->identity() + ['title' => 'Party movie ' . $this->manifest['run'], 'seconds' => $movieSeconds, 'placement' => $this->identity(), 'video' => $this->identity() + ['path' => $directory . '/movies/party-movie.mp4']];
+        }
+        if ($episodeSeconds !== []) {
+            $media['libraries']['tv_show'] = $this->identity() + ['type' => 'tv_show', 'path' => $directory . '/tv'];
+            $media['series'] = $this->identity() + ['name' => 'Party series ' . $this->manifest['run'], 'season' => $this->identity()];
+            foreach ($episodeSeconds as $index => $seconds) {
+                $relative = sprintf('Party/Season 1/Party.S01E%02d.mp4', $index + 1);
+                $media['episodes'][] = $this->identity() + ['name' => 'Episode ' . ($index + 1), 'number' => $index + 1, 'seconds' => $seconds, 'relative' => $relative, 'placement' => $this->identity(), 'video' => $this->identity() + ['path' => $directory . '/tv/' . $relative]];
+            }
+        }
+        // Save ownership before any file or row exists, so an interrupted run stays removable.
+        $this->manifest['partyMedia'] = $media;
+        $this->save();
+
+        $videos = [];
+        if ($media['movie'] !== null) {
+            $videos[] = $this->partyVideo($media['movie']['video'], $movieSeconds, $codec) + $media['movie']['video'];
+        }
+        foreach ($media['episodes'] as $episode) {
+            $videos[] = $this->partyVideo($episode['video'], $episode['seconds'], $codec) + $episode['video'];
+        }
+        $this->manifest['partyMedia']['videos'] = array_map(static fn (array $video): array => ['id' => $video['id'], 'path' => $video['path'], 'previewIdentity' => $video['previewIdentity']], $videos);
+        $this->save();
+
+        $this->connection->transactional(function () use ($media, $videos, $access): void {
+            foreach ($media['libraries'] as $library) {
+                $this->insert('libraries', $library, ['name' => 'Party ' . $library['type'] . ' ' . $this->manifest['run'], 'slug' => 'party-' . str_replace('_', '-', $library['type']) . '-' . $this->manifest['run'], 'path' => $library['path'], 'type' => $library['type']]);
+                foreach ($access as $user) {
+                    $this->connection->insert('user_library_access', ['user_id' => $user['id'], 'library_id' => $library['id']]);
+                }
+            }
+            foreach ($videos as $video) {
+                $this->insert('videos', $video, ['path' => $video['path'], 'hash' => $video['hash'], 'duration' => $video['seconds'], 'height' => $video['height'], 'width' => $video['width'], 'video_bitrate' => $video['bitrate'], 'framerate' => 24, 'probe' => $video['probe']]);
+            }
+            if ($media['movie'] !== null) {
+                $movie = $media['movie'];
+                $library = $media['libraries']['movie'];
+                $this->insert('movies', $movie, ['library_id' => $library['id'], 'title' => $movie['title'], 'runtime' => max(1, intdiv($movie['seconds'], 60))]);
+                $this->connection->insert('movie_video', ['id' => (string) new Uuid(), 'movie_id' => $movie['id'], 'video_id' => $movie['video']['id'], 'sort_order' => 0]);
+                $this->partyPlacement($library, $movie['placement'], $movie['video'], 'party-movie.mp4', ['movie_id' => $movie['id']]);
+            }
+            if ($media['series'] !== null) {
+                $series = $media['series'];
+                $library = $media['libraries']['tv_show'];
+                $this->insert('tv_series', $series, ['library_id' => $library['id'], 'folder_path' => 'Party', 'name' => $series['name'], 'matched_provider' => 'local', 'provider_id' => $series['id']]);
+                $this->connection->insert('tv_seasons', ['id' => $series['season']['id'], 'public_id' => $series['season']['publicId'], 'series_id' => $series['id'], 'season_number' => 1]);
+                foreach ($media['episodes'] as $episode) {
+                    $this->connection->insert('tv_episodes', ['id' => $episode['id'], 'public_id' => $episode['publicId'], 'series_id' => $series['id'], 'season_id' => $series['season']['id'], 'episode_number' => $episode['number'], 'name' => $episode['name']]);
+                    $this->partyPlacement($library, $episode['placement'], $episode['video'], $episode['relative'], ['series_id' => $series['id'], 'raw_parse' => json_encode(new EpisodeNameParser()->parse($episode['relative'])->jsonSerialize(), JSON_THROW_ON_ERROR)]);
+                    $this->connection->insert('video_placement_episode', ['id' => (string) new Uuid(), 'placement_id' => $episode['placement']['id'], 'episode_id' => $episode['id'], 'sort_order' => 0]);
+                }
+            }
+        });
+
+        return [
+            'movie' => $media['movie'] === null ? null : ['publicId' => $media['movie']['publicId'], 'title' => $media['movie']['title'], 'videoPublicId' => $media['movie']['video']['publicId'], 'seconds' => $movieSeconds],
+            'series' => $media['series'] === null ? null : ['publicId' => $media['series']['publicId'], 'name' => $media['series']['name']],
+            'episodes' => array_map(static fn (array $episode): array => ['publicId' => $episode['publicId'], 'name' => $episode['name'], 'videoPublicId' => $episode['video']['publicId'], 'seconds' => $episode['seconds']], $media['episodes']),
+            'libraries' => array_map(static fn (array $library): array => ['id' => $library['id'], 'publicId' => $library['publicId'], 'type' => $library['type']], array_values($media['libraries'])),
+        ];
+    }
+
+    /**
+     * @param array{id: string, publicId: string, path: string} $video
+     * @return array<string, mixed>
+     */
+    private function partyVideo(array $video, int $seconds, string $codec): array
+    {
+        $path = $video['path'];
+        if (!is_dir(dirname($path)) && !mkdir(dirname($path), 0755, true)) {
+            throw new RuntimeException('Cannot create the party media directory.');
+        }
+        new Process([
+            '/usr/bin/ffmpeg', '-nostdin', '-v', 'error', '-y', '-filter_threads', '1',
+            '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=24',
+            '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-t', (string) $seconds,
+            '-c:v', $codec === 'mpeg4' ? 'mpeg4' : 'libx264', '-threads', '1',
+            ...($codec === 'mpeg4' ? [] : ['-preset', 'ultrafast']),
+            '-pix_fmt', 'yuv420p', '-g', '24', '-c:a', 'aac', '-movflags', '+faststart',
+            // The title makes every file's bytes, and so its hash, which videos keep unique, its own.
+            '-metadata', 'title=' . $this->manifest['run'] . ' ' . $video['publicId'],
+            $path,
+        ], timeout: 300)->mustRun();
+        if (!chmod($path, 0644)) {
+            throw new RuntimeException('Cannot publish the party video to source workers.');
+        }
+        $probe = new Process(['/usr/bin/ffprobe', '-v', 'error', '-show_format', '-show_streams', '-show_chapters', '-of', 'json', $path], timeout: 30);
+        $probe->mustRun();
+        $metadata = VideoProbeResult::fromProbeOutput(json_decode($probe->getOutput(), true, flags: JSON_THROW_ON_ERROR));
+        $hash = hash_file('xxh3', $path) ?: throw new RuntimeException('Cannot hash the party video.');
+
+        return [
+            'seconds' => $seconds, 'hash' => $hash, 'size' => (int) filesize($path), 'modifiedAt' => (int) filemtime($path),
+            'height' => $metadata->height, 'width' => $metadata->width, 'bitrate' => $metadata->videoBitrate,
+            'probe' => json_encode($metadata, JSON_THROW_ON_ERROR),
+            'previewIdentity' => VideoTimelinePreview::cacheIdentity(new VideoSourceMetadata(
+                videoId: Uuid::fromString($video['id']), publicId: $video['publicId'], filePath: $path,
+                filename: basename($path), size: (int) filesize($path), mimeType: 'video/mp4', hash: $hash,
+                containerFormat: $metadata->containerFormat, videoCodec: $metadata->videoCodec,
+                videoStreamIndex: $metadata->videoStreamIndex, audioStreams: [], width: $metadata->width,
+                height: $metadata->height, framerate: $metadata->framerate, duration: $metadata->duration,
+                containerStartTime: $metadata->containerStartTime, sourceTimestampOrigin: $metadata->sourceTimestampOrigin,
+            )),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $library
+     * @param array{id: string, publicId: string} $placement
+     * @param array<string, mixed> $video
+     * @param array<string, mixed> $owner
+     */
+    private function partyPlacement(array $library, array $placement, array $video, string $relative, array $owner): void
+    {
+        $this->connection->insert('video_placements', ['id' => $placement['id'], 'public_id' => $placement['publicId'], 'library_id' => $library['id'], 'video_id' => $video['id'], 'relative_path' => $relative, 'raw_parse' => '[]', 'created_at' => $this->now(), ...$owner]);
+        $this->connection->insert('library_file_index', ['id' => (string) new Uuid(), 'library_id' => $library['id'], 'path' => $video['path'], 'hash' => hash_file('xxh3', $video['path']), 'size' => (int) filesize($video['path']), 'extension' => 'mp4', 'modified_at' => (int) filemtime($video['path']), 'discovered_at' => $this->now()]);
+    }
+
+    /**
+     * Takes an account a browser check created through the application, such as a guest account,
+     * into the run, so cleanup deletes it with the run's users. Only an account whose name carries
+     * the run's ID qualifies.
+     *
+     * @return array<string, mixed>
+     */
+    private function partyAdopt(string $name): array
+    {
+        if (!str_contains($name, $this->manifest['run'])) {
+            throw new InvalidArgumentException('Only an account named for the run can join it.');
+        }
+        $user = $this->connection->fetchAssociative('SELECT id, public_id AS "publicId", guest FROM users WHERE name = ?', [$name]);
+        if ($user === false) {
+            throw new RuntimeException('No account has that name.');
+        }
+        $this->manifest['partyUsers'][] = ['id' => $user['id'], 'publicId' => $user['publicId']];
+        $this->save();
+
+        return ['id' => $user['id'], 'publicId' => $user['publicId'], 'guest' => (bool) $user['guest']];
+    }
+
+    /**
+     * The party's timeline and the latest sync report each member stored, on the database clock.
+     * A report renews the member's 60 s lease from the instant it arrived, so the lease expiry
+     * dates the report.
+     *
+     * @return array<string, mixed>
+     */
+    private function partyReports(string $party): array
+    {
+        $session = $this->connection->fetchAssociative(<<<'SQL'
+            SELECT s.id, s.public_id AS "party", s.kind, s.play_state AS "playState", s.anchor_position AS "anchorPosition",
+                   extract(epoch FROM s.anchor_at) * 1000 AS "anchorAtMs", s.revision, s.state_deadline_kind AS "deadlineKind",
+                   s.control_shared AS "controlShared", s.wait_for_everyone AS "waitForEveryone",
+                   extract(epoch FROM s.ended_at) * 1000 AS "endedAtMs", i.public_id AS "currentItem", i.state AS "currentItemState",
+                   h.public_id AS "host", extract(epoch FROM clock_timestamp()) * 1000 AS "nowMs"
+            FROM party_sessions s
+            LEFT JOIN party_items i ON i.id = s.current_item_id
+            LEFT JOIN users h ON h.id = s.host_user_id
+            WHERE s.public_id = ?
+            SQL, [$party]);
+        if ($session === false) {
+            throw new RuntimeException('No party has that public ID.');
+        }
+        $members = $this->connection->fetchAllAssociative(<<<'SQL'
+            SELECT u.id AS "userId", u.public_id AS "user", p.member_state AS "state", p.sync_health AS "health",
+                   p.reported_position AS "position", p.reported_drift AS "drift",
+                   extract(epoch FROM p.lease_expires_at) * 1000 AS "leaseExpiresAtMs",
+                   extract(epoch FROM p.joined_at) * 1000 AS "joinedAtMs", p.follow_device AS "device",
+                   p.item_loaded AS "loaded", p.left_reason AS "leftReason"
+            FROM party_participants p JOIN users u ON u.id = p.user_id
+            WHERE p.session_id = ?
+            ORDER BY p.joined_at
+            SQL, [$session['id']]);
+        $owned = [...$this->userIds(), $this->manifest['observer']['id'], ...array_column($this->manifest['partyUsers'] ?? [], 'id')];
+        if (array_intersect(array_column($members, 'userId'), $owned) === []) {
+            throw new RuntimeException('The party has no member from this run.');
+        }
+        $number = static fn (mixed $value): ?float => $value === null ? null : (float) $value;
+
+        return [
+            'party' => $session['party'], 'kind' => $session['kind'], 'playState' => $session['playState'],
+            'anchorPosition' => (float) $session['anchorPosition'], 'anchorAtMs' => $number($session['anchorAtMs']),
+            'revision' => (int) $session['revision'], 'deadlineKind' => $session['deadlineKind'],
+            'controlShared' => (bool) $session['controlShared'], 'waitForEveryone' => (bool) $session['waitForEveryone'],
+            'endedAtMs' => $number($session['endedAtMs']), 'currentItem' => $session['currentItem'],
+            'currentItemState' => $session['currentItemState'], 'host' => $session['host'], 'nowMs' => (float) $session['nowMs'],
+            'members' => array_map(static fn (array $member): array => [
+                'user' => $member['user'], 'state' => $member['state'], 'health' => $member['health'],
+                'position' => $number($member['position']), 'drift' => $number($member['drift']),
+                'leaseExpiresAtMs' => $number($member['leaseExpiresAtMs']), 'joinedAtMs' => (float) $member['joinedAtMs'],
+                'device' => $member['device'], 'loaded' => (bool) $member['loaded'], 'leftReason' => $member['leftReason'],
+            ], $members),
+        ];
+    }
+
+    /**
+     * Removes what the run's party checks left: every party a run user took part in, hosted or
+     * was invited to, the generated party media with its encodes and timeline previews, and the
+     * party settings the run changed. Null when it is done; the incomplete receipt otherwise.
+     *
+     * @param list<string> $ids
+     * @return array<string, mixed>|null
+     */
+    private function cleanupParty(array $ids, float $deadline): ?array
+    {
+        if (!isset($this->manifest['partyMedia']) && !isset($this->manifest['partySettings']) && !isset($this->manifest['partyUsers'])) {
+            $parties = (int) $this->connection->fetchOne('SELECT count(*) FROM party_participants WHERE user_id IN (?)', [$ids], [ArrayParameterType::STRING]);
+            if ($parties === 0) {
+                return null;
+            }
+        }
+        $this->connection->executeStatement(<<<'SQL'
+            DELETE FROM party_sessions WHERE id IN (
+                SELECT id FROM party_sessions WHERE host_user_id IN (:ids)
+                UNION SELECT session_id FROM party_participants WHERE user_id IN (:ids)
+                UNION SELECT session_id FROM party_invitations WHERE user_id IN (:ids)
+                UNION SELECT session_id FROM party_join_requests WHERE user_id IN (:ids)
+            )
+            SQL, ['ids' => $ids], ['ids' => ArrayParameterType::STRING]);
+        $media = $this->manifest['partyMedia'] ?? null;
+        if ($media !== null) {
+            $videoIds = array_column($media['videos'], 'id');
+            if ($videoIds !== []) {
+                $this->connection->executeStatement(<<<'SQL'
+                    UPDATE transcode_runtime_state r
+                    SET desired = jsonb_set(r.desired, '{status}', '"cancelled"'::jsonb),
+                        desired_revision = r.desired_revision + 1, updated_at = clock_timestamp()
+                    FROM transcode_jobs j WHERE r.job_id = j.id AND j.video_id IN (:videos)
+                    SQL, ['videos' => $videoIds], ['videos' => ArrayParameterType::STRING]);
+                do {
+                    $owners = (int) $this->connection->fetchOne(<<<'SQL'
+                        SELECT count(*) FROM transcode_runtime_state r JOIN transcode_jobs j ON j.id = r.job_id
+                        WHERE j.video_id IN (:videos) AND r.claim_token IS NOT NULL AND r.lease_expires_at > clock_timestamp()
+                        SQL, ['videos' => $videoIds], ['videos' => ArrayParameterType::STRING]);
+                    if ($owners === 0) {
+                        break;
+                    }
+                    usleep(100_000);
+                } while (microtime(true) < $deadline);
+                if ($owners > 0) {
+                    return ['complete' => false, 'manifestRetained' => true, 'ownedEncoders' => $owners];
+                }
+            }
+            $this->connection->transactional(function () use ($media, $videoIds): void {
+                $libraryIds = array_column($media['libraries'], 'id');
+                if ($libraryIds !== []) {
+                    $this->connection->executeStatement('DELETE FROM video_placements WHERE library_id IN (?)', [$libraryIds], [ArrayParameterType::STRING]);
+                    $this->connection->executeStatement('DELETE FROM library_file_index WHERE library_id IN (?)', [$libraryIds], [ArrayParameterType::STRING]);
+                }
+                if ($media['movie'] !== null) {
+                    $this->connection->delete('movies', ['id' => $media['movie']['id']]);
+                }
+                if ($media['series'] !== null) {
+                    $this->connection->delete('tv_series', ['id' => $media['series']['id']]);
+                }
+                if ($videoIds !== []) {
+                    $this->connection->executeStatement('DELETE FROM videos WHERE id IN (?)', [$videoIds], [ArrayParameterType::STRING]);
+                }
+                if ($libraryIds !== []) {
+                    $this->connection->executeStatement('DELETE FROM libraries WHERE id IN (?)', [$libraryIds], [ArrayParameterType::STRING]);
+                }
+            });
+            $convertRoot = rtrim((string) ($_SERVER['CONVERT_STORAGE_PATH'] ?? $_ENV['CONVERT_STORAGE_PATH'] ?? getenv('CONVERT_STORAGE_PATH')), '/');
+            foreach ($media['videos'] as $video) {
+                if ($convertRoot !== '' && Uuid::fromString($video['id'])->toString() === $video['id']) {
+                    VideoTimelinePreview::removeCachedSource($convertRoot . '/timeline-previews', $video['previewIdentity']);
+                    $this->removePartyTree($convertRoot . '/' . $video['id']);
+                }
+            }
+            $this->removePartyTree($media['directory']);
+            unset($this->manifest['partyMedia']);
+            $this->save();
+        }
+        if (isset($this->manifest['partySettings'])) {
+            $this->restorePartySettings();
+        }
+
+        return null;
+    }
+
+    private function removePartyTree(string $path): void
+    {
+        if (is_link($path)) {
+            throw new RuntimeException('Refusing a linked party media directory.');
+        }
+        if (!is_dir($path)) {
+            return;
+        }
+        foreach (new DirectoryIterator($path) as $entry) {
+            if ($entry->isDot()) {
+                continue;
+            }
+            if ($entry->isDir() && !$entry->isLink()) {
+                $this->removePartyTree($entry->getPathname());
+            } elseif (!unlink($entry->getPathname())) {
+                throw new RuntimeException('Cannot remove an owned party file.');
+            }
+        }
+        if (!rmdir($path)) {
+            throw new RuntimeException('Cannot remove an owned party directory.');
+        }
     }
 
     /**

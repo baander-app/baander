@@ -31,6 +31,48 @@ export interface FixtureResponse<T = FixtureReceipt> {
   error?: unknown
 }
 
+/** A run user renamed for a party: the name carries the run's suffix. */
+export interface PartyPerson { index: number | 'observer'; id: string; publicId: string; email: string; name: string }
+export interface PartyPeopleReceipt { people: PartyPerson[] }
+export interface PartyMediaTitle { publicId: string; videoPublicId: string; seconds: number }
+export interface PartyMediaReceipt {
+  movie: (PartyMediaTitle & { title: string }) | null
+  series: { publicId: string; name: string } | null
+  episodes: (PartyMediaTitle & { name: string })[]
+  libraries: { id: string; publicId: string; type: 'movie' | 'tv_show' }[]
+}
+/** A member's latest stored sync report; the lease runs 60 s from the report's arrival. */
+export interface PartyMemberReport {
+  user: string
+  state: 'following' | 'stepped_out' | 'away'
+  health: 'in_sync' | 'catching_up' | 'buffering' | 'no_stream' | null
+  position: number | null
+  drift: number | null
+  leaseExpiresAtMs: number | null
+  joinedAtMs: number
+  device: string | null
+  loaded: boolean
+  leftReason: string | null
+}
+/** A party's timeline and its members' stored reports, read on the database clock. */
+export interface PartyReportsReceipt {
+  party: string
+  kind: 'watch_party' | 'jam'
+  playState: 'playing' | 'paused' | 'stopped'
+  anchorPosition: number
+  anchorAtMs: number | null
+  revision: number
+  deadlineKind: string | null
+  controlShared: boolean
+  waitForEveryone: boolean
+  endedAtMs: number | null
+  currentItem: string | null
+  currentItemState: string | null
+  host: string | null
+  nowMs: number
+  members: PartyMemberReport[]
+}
+
 export const redact = (value: unknown): unknown => JSON.parse(JSON.stringify(value, (key, entry: unknown) =>
   /password|token|authorization|dpop/i.test(key) ? '[redacted]' : entry)) as unknown
 

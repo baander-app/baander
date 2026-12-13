@@ -1127,6 +1127,77 @@ Open items from the review, deferred as separate work:
 - Not yet confirmed: that a player reload reuses its transcode request ID for slot accounting, and
   that code outside the migrations tolerates the now nullable `users.email` and `users.password`.
 
+### Party browser tests and sync measurements (U21), 2026-12-13
+
+Seven browser specs in `ui/web/tests/e2e/party` cover a watch party's sync, a seek, a stall, stepping
+out, wait for everyone and an away host; a three-member jam that restores the personal queue paused;
+a guest from the setup link to in-sync playback, by passkey in Chromium and by password in both
+browsers; the refusals; a super admin's removal and end; and a join in an episode's last second.
+`tests/Fixtures/LiveUpdates/capacity-fixture.php` gained the party operations they use and a party
+cleanup, and its TV library now gets a valid slug. Its `projector` operation held the live projector's
+advisory lock as a session lock through the preview's transaction-mode pooler, so the unlock could
+run on another backend and the lock stayed held, stalling `query_change_inbox` and every later
+fixture cleanup; it now holds a transaction lock on a dedicated connection. The pool-safe SQL
+convention test scans the fixtures the browser tests start, and a learning in
+`docs/solutions/best-practices/` records the lock. The CONCEPTS.md party entries and the party
+documentation now match the code, including the operator page's Sync Accuracy section.
+
+Run here against this worktree's preview at `e64970d86` plus these commits (the rebase onto `7aff1fa90`
+during the run changed only `.worktreeinclude` and ROADMAP.md): the party specs passed,
+"20 passed, 3 flaky (33.0m)", all 12 Chromium and all 11 Firefox tests. Three first attempts failed
+and passed on retry: in Chromium the host's device did not load the first item within 30 s (join
+refusals), and a member took 6686 ms to come back after the stall against the 5000 ms bound; in
+Firefox the wait-for-everyone hold ended after 16.2 s. An earlier run on the same tree was stopped
+for low host memory after six Chromium tests. Also run here: PHPStan on the fixture, the scanner and
+its test ([OK] No errors), the import check (0 of 6095 files to fix), ESLint `--quiet` on the specs
+and `capacity-fixtures.ts` (exit 0), the web typecheck (exit 0), the party, player and catalog
+component web tests (866 tests in 61 files) and `PoolSafeSqlConventionTest` (OK, 38 tests, 242
+assertions).
+
+Measured from the server-stored reports in that run (steady windows of about 60 s; bound 0.5 s):
+
+| Measure | Chromium | Firefox |
+|---|---|---|
+| Largest reported drift, any member | 0.100 s | 0.081 s |
+| Largest difference between two members | 0.184 s | 0.162 s |
+| Back within the bound after a join | 0.50–3.85 s | 0.83–3.65 s |
+| After a seek (host, member) | 0.92 s, 1.88 s; 2.04 s, 2.01 s | 1.20 s, 1.22 s |
+| After a stall's release | 6.69 s (failed), 1.16 s | 2.31 s |
+| Late join: next episode in bound after its start | 0 s | 2.09 s |
+| Wait for everyone hold | 30.0 s | 30.0 s (16.2 s on the failed attempt) |
+| Member away after its device stopped reporting | 61.2 s | 61.3 s |
+
+Each member's reported drift and the server's reading of the same report, taken when the report
+arrives, differ by a median under 0.05 s; the server's reading of single reports reached
+0.66 s, which reads as reports that arrived late on a loaded host rather than drift (an inference,
+not measured). The constants in `party-sync-constants.ts` stayed as they were: tolerance 0.1 s,
+reports every 2 s, video rate nudge 0.05 and seek boundary 0.75 s, music 0.03 and 0.65 s.
+
+The browser-test worker reported, not rerun here: on its preview a paired rerun of the 26 existing
+browser tests that failed in its full run, with its fixture and with the `e348bf6bc` fixture, found
+none that failed only with its changes (22 failed both ways); the stalled-projection test passed
+twice in a row after the lock fix with no lock and no inbox rows left; `CapacityFixtureTest` passed
+(OK, 3 tests, 127 assertions); one Firefox jam run held 0.405–0.479 s steady drift and one Firefox
+join took 5030 ms.
+
+Open items:
+
+- In the failed Firefox attempt the hold ended after 16.2 s. The timeline ends a hold once no
+  following member reports `buffering`, and the attempt kept no record of the starved member's
+  reports, so whether his player stopped reporting `buffering` while still short of data is not
+  established. The spec should attach the recorder's reports when it fails.
+- Recovery after a stall once took 6.7 s in Chromium against the 5 s bound, and one Firefox jam run
+  (worker) came within 0.03 s of the drift bound; both are candidates for calibrating the music
+  constants before tightening any bound.
+- In one of the worker's Firefox attempts a member drifted to −8.4 s after another member was refused
+  a stream, while its page signed a stream about once a second; not diagnosed. In this run the same
+  member caught up from −0.38 s.
+- 22 existing browser specs fail on the worker's preview with and without the party changes (live
+  updates, playback destinations, styling and TV specs, listed in its report); not investigated.
+- Not run: the 10-minute end of a party whose members are all away, in a browser; Safari and WebKit;
+  the manual iOS background check.
+- The U21 specs, fixture changes and docs were not in the party code review, which ran before them.
+
 ## Non-security digests on xxh3, 2026-12-12
 
 Baander's PHP hashes with xxh3 wherever a digest needs no cryptographic property,

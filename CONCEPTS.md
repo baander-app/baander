@@ -234,11 +234,11 @@ An opaque marker of the complete playlist state returned with its displayed song
 
 ### Watch party
 
-A session in which signed-in users watch one video together. One member is the host, who alone steers playback, ends the party, hands the host role to another member and manages its invitations; when the host leaves, the earliest-joined remaining member becomes the host. Only its members see a party: to any other signed-in user it does not exist.
+A session in which signed-in users watch movies and episodes together, one after another from its **Party queue**. One member is the host, who steers playback, ends the party, hands the host role to another member, removes members and manages its invitations; a super admin can also end the party or remove a member. While the host has "Everyone controls playback" on, every member steers playback too. When the host leaves, or is **Away** while a present member holds the **Hosting permission**, the role passes to the earliest-joined present member who holds it. An away host keeps the role while no present member holds it. A party whose host left with no such member present plays out its current item if it is playing or holding it, and then ends. A signed-in user who is not a member and opens the party's link sees only the host's name and the party kind, and can send a **Join request**.
 
 ### Party invitation
 
-The host's permission for one user, named by public ID, to join a watch party. A user joins only with an invitation or as an existing member; the party's public ID alone admits no one. An invitation lasts until the host revokes it or until its party or its user is deleted, and joining and leaving do not use it up. Revoking it also removes the user from the party when they had joined. The party's creator holds one from the party's creation, and invitations follow the party's current host, not the host who issued them.
+The host's permission for one user, named by public ID, to join a party. A user joins only with an invitation, as an existing member, or as a **Remembered invitee** of the party's **Party room**; the party's public ID alone admits no one. An invitation lasts until the host revokes it, the user is removed from the party, or its party or its user is deleted; joining and leaving do not use it up. Revoking the invitation of a user who has not joined only withdraws it; revoking it for a member also removes them, as removing a member does. A removal bars the user from joining again. A new invitation from the host lifts a host's removal or a declined **Join request**, but a super admin's removal is final. Leaving bars no one, nor does a disabled, expired or deleted account. The party's creator holds one from the party's creation, and invitations follow the party's current host, not the host who issued them.
 
 ### Jam
 
@@ -246,7 +246,7 @@ A party in which members listen to songs together, each on their own device. It 
 
 ### Party queue
 
-The up-next list of a **Watch party** or **Jam**. Any member adds items they can see in their own libraries, each item names who added it, and the host reorders, removes and skips items. When an item ends, the next one starts for every member after a countdown the host can cancel.
+The up-next list of a **Watch party** or **Jam**. Any member adds items they can see in their own libraries, each item names who added it, and the host reorders and removes items. Skipping an item and cancelling the countdown belong to every member with control: the host, and every member while shared control is on. When an item ends, the next one starts for every member after a countdown, 10 seconds in a **Watch party** and 3 seconds in a **Jam**.
 
 ### Join request
 
@@ -254,7 +254,7 @@ A signed-in user's request to join a party whose link they opened without a **Pa
 
 ### Party playback grant
 
-The access a party gives its members to its current and queued items: they can play them from the party and see their titles and artwork even when the items sit in a library they cannot otherwise see. It covers nothing else in that library. It ends when the member leaves or the party ends: at once for converted streams, and within 5 minutes for a direct-play link already in hand.
+The access a party gives its members to its current and queued items: they can play them from the party and see their titles and artwork even when the items sit in a library they cannot otherwise see. It covers nothing else in that library. It ends when the member leaves or the party ends. Every request for the media checks it again, so no later request succeeds; a response already streaming is not cut off.
 
 ### Party timeline
 
@@ -262,7 +262,7 @@ The playback state the server holds for a party: its current item, whether it pl
 
 ### Following device
 
-The one device on which a party member plays the party: the device they joined from most recently. Their other devices show "Playing on another device" with "Play here"; choosing "Play here" on one of them makes it the following device. A user is in at most one party at a time.
+The one device on which a party member plays the party: the device a join or "Play here" names, or, when none names one, the first device to report. The web app names the browser it joins from. The member's other devices show "Playing on another device" with "Play here"; choosing "Play here" on one of them makes it the following device. A user is in at most one party at a time.
 
 ### Stepped out
 
@@ -270,7 +270,7 @@ The state of a party member who paused, sought or rewound for themselves alone. 
 
 ### Away
 
-The state of a party member whose **Following device** has had no connection for 60 seconds. The party does not wait for them, and an away host's role passes as it does when the host leaves. A party whose members are all away for 10 minutes ends with its **Party recap**. Reconnecting makes the member follow the party again.
+The state of a party member whose **Following device** has not reported for 60 seconds; an open connection that sends no report does not keep a member present. The party does not wait for them, and an away host's role passes as it does when the host leaves. A party whose members are all away for 10 minutes ends with its **Party recap**. The next report from the following device makes the member follow the party again.
 
 ### Party stage
 

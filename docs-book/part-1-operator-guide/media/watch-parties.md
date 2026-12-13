@@ -152,7 +152,13 @@ Joining, naming a following device and every report from that device keep a memb
 
 ### Sync Accuracy
 
-How closely members' players stay with the party's position is being measured with the party browser checks; this section will give the measured numbers once those checks are recorded.
+The party browser checks (`ui/web/tests/e2e/party`) measure sync from the reports that members' players store on the server. Each member plays in a browser of their own against a development preview. On 2026-12-13, in Chromium and Firefox:
+
+- Over about 60 seconds of steady playback, no member reported more than 0.1 seconds from the party's position, and two members' reports never differed by more than 0.19 seconds. The checks allow 0.5 seconds.
+- A member who joined a playing party was within 0.5 seconds of it 0.5 to 3.9 seconds later. After a seek, members were back within it after 0.9 to 2.0 seconds, and after a stalled stream recovered, after 1.2 to 6.7 seconds. The checks allow 5 seconds: the 6.7-second recovery, in Chromium, failed that check, and its retry recovered in 1.2 seconds.
+- A member who joined in the last second of an episode landed on the next one and was within the bound no later than 2.1 seconds after it started.
+
+The server compares a report with its own timeline when the report arrives, so a report that is late in transit reads as drift there: single reports reached 0.66 seconds by that measure, while the median gap between the two measures stayed below 0.05 seconds. Safari and iOS have not been measured.
 
 ## Playing Through the Party
 
