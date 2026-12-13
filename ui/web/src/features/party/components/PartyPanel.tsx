@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId } from 'react'
 import styled from 'styled-components'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
 import { Button } from '@/shared/components/ui/button'
@@ -6,6 +6,7 @@ import { Skeleton } from '@/shared/components/ui/skeleton'
 import { useTranslation } from '@/shared/i18n'
 import { textRole } from '@/shared/theme'
 import { useParty } from '../hooks/use-party'
+import { usePendingAction } from '../hooks/use-pending-action'
 import { hasControl, inReadyCheck, isHost, memberName, partyMembers } from '../party-state'
 import { leaveParty } from '../services/party-actions'
 import { usePartyViewStore } from '../stores/party-view-store'
@@ -58,20 +59,9 @@ const RowSkeleton = styled(Skeleton)`
 
 function LeaveButton({ sessionId }: { sessionId: string }) {
   const { t } = useTranslation()
-  const [pending, setPending] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const { pending, failed, run } = usePendingAction()
 
-  const leave = async () => {
-    setPending(true)
-    setFailed(false)
-    try {
-      await leaveParty(sessionId)
-    } catch {
-      setFailed(true)
-    } finally {
-      setPending(false)
-    }
-  }
+  const leave = () => run(() => leaveParty(sessionId))
 
   return (
     <>

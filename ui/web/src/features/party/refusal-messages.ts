@@ -1,6 +1,6 @@
 import { isAxiosError } from 'axios'
 import type { TFunction } from 'i18next'
-import type { ApiError } from '@/shared/api-client/gen/endpoints'
+import { apiErrorReason } from '@/features/auth/lib/parse-api-error'
 import type { PartyNoticeKind } from './stores/party-store'
 
 /**
@@ -51,10 +51,10 @@ export function isOwnPartyNotice(notice: PartyNoticeKind): notice is OwnPartyNot
 
 /** The refusal a failed party request answered with; null for any other failure. */
 export function partyRefusal(error: unknown): PartyRefusalCode | null {
-  if (!isAxiosError<ApiError | null>(error) || error.response?.status !== 409) {
+  if (!isAxiosError(error) || error.response?.status !== 409) {
     return null
   }
-  const reason = error.response.data?.error?.details?.reason
+  const reason = apiErrorReason(error)
   return isPartyRefusal(reason) ? reason : null
 }
 

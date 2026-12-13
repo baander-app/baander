@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQueryClient, type QueryKey } from '@tanstack/react-query'
 import type { TFunction } from 'i18next'
+import { VisuallyHidden } from 'radix-ui'
 import { toast } from 'sonner'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
 import {
@@ -15,7 +16,6 @@ import { nextItem } from '../party-state'
 import { openPartyView } from '../services/party-view'
 import { usePartyStore, type PartyMemberEvent, type PartyNoticeEvent } from '../stores/party-store'
 import { usePartyViewStore } from '../stores/party-view-store'
-import { VisuallyHidden } from './party-styles'
 
 interface Announcement {
   id: number
@@ -69,7 +69,7 @@ export function PartyAnnouncer() {
 
   useEffect(() => {
     viewOpenRef.current = viewOpen
-  })
+  }, [viewOpen])
 
   useEffect(() => {
     const names = new Map<string, string>()
@@ -198,8 +198,8 @@ export function PartyAnnouncer() {
   }, [queryClient, t])
 
   return (
-    <VisuallyHidden role="status" aria-live="polite" aria-atomic="true">
+    <VisuallyHidden.Root role="status" aria-live="polite" aria-atomic="true">
       {announcement !== null && <span key={announcement.id}>{announcement.text}</span>}
-    </VisuallyHidden>
+    </VisuallyHidden.Root>
   )
 }

@@ -1,3 +1,4 @@
+import { VisuallyHidden } from 'radix-ui'
 import styled from 'styled-components'
 import { useVideoPresentation } from '@/features/catalog/stores/video-presentation-store'
 import { Sheet, SheetContent, SheetTitle } from '@/shared/components/ui/sheet'
@@ -5,7 +6,6 @@ import { useTranslation } from '@/shared/i18n'
 import { useNarrowLayout, usePartyViewAvailable } from '../hooks/use-party-view'
 import { usePartyViewStore } from '../stores/party-view-store'
 import { PartyPanel } from './PartyPanel'
-import { VisuallyHidden } from './party-styles'
 
 /**
  * Beside the watch-party stage the sheet peeks at half the screen's height: the stage keeps the
@@ -48,7 +48,7 @@ export function PartySheet() {
         }}
       >
         <SheetTitle asChild>
-          <VisuallyHidden>{t('party.tab')}</VisuallyHidden>
+          <VisuallyHidden.Root>{t('party.tab')}</VisuallyHidden.Root>
         </SheetTitle>
         <PartyPanel />
       </Content>

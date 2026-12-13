@@ -6,6 +6,7 @@ import { Button } from '@/shared/components/ui/button'
 import { Switch } from '@/shared/components/ui/switch'
 import { useTranslation } from '@/shared/i18n'
 import { textRole } from '@/shared/theme'
+import { usePendingAction } from '../hooks/use-pending-action'
 import { endParty, steerParty } from '../services/party-actions'
 import { Actions, ErrorText, Muted, PanelSection, SectionLabel } from './party-styles'
 
@@ -60,24 +61,11 @@ interface PartyHostControlsProps {
  */
 export function PartyHostControls({ party, isHost }: PartyHostControlsProps) {
   const { t } = useTranslation()
-  const [pending, setPending] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const { pending, failed, run } = usePendingAction()
   const [confirmingEnd, setConfirmingEnd] = useState(false)
 
   if (!isHost) {
     return party.controlShared ? <Muted>{t('party.controls.sharedNoteMember')}</Muted> : null
-  }
-
-  const run = async (action: () => Promise<void>) => {
-    setPending(true)
-    setFailed(false)
-    try {
-      await action()
-    } catch {
-      setFailed(true)
-    } finally {
-      setPending(false)
-    }
   }
 
   const set = (action: SteerPartyRequestAction) => (enabled: boolean) => run(

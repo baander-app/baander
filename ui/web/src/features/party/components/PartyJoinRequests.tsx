@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   getGetPartyJoinRequestIndexQueryKey,
@@ -7,6 +7,7 @@ import {
 import { Button } from '@/shared/components/ui/button'
 import { useTranslation } from '@/shared/i18n'
 import { usePartyJoinRequests } from '../hooks/use-party-join-requests'
+import { usePendingAction } from '../hooks/use-pending-action'
 import { admitJoinRequest, declineJoinRequest } from '../services/party-actions'
 import {
   Actions,
@@ -26,20 +27,11 @@ interface PartyJoinRequestsProps {
 function JoinRequestRow({ sessionId, request }: PartyJoinRequestsProps & { request: PartyJoinRequestResource }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const [pending, setPending] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const { pending, failed, run } = usePendingAction()
 
   const answer = async (send: (sessionId: string, userId: string) => Promise<void>) => {
-    setPending(true)
-    setFailed(false)
-    try {
-      await send(sessionId, request.userId)
-    } catch {
-      setFailed(true)
-    } finally {
-      setPending(false)
-      await queryClient.invalidateQueries({ queryKey: getGetPartyJoinRequestIndexQueryKey(sessionId) })
-    }
+    await run(() => send(sessionId, request.userId))
+    await queryClient.invalidateQueries({ queryKey: getGetPartyJoinRequestIndexQueryKey(sessionId) })
   }
 
   return (

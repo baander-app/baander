@@ -8,6 +8,10 @@ function serverNow(): number {
   return activePartySocket()?.clock.serverNow() ?? Date.now()
 }
 
+function secondsBetween(now: number, target: number): number {
+  return Math.max(0, Math.ceil((target - now) / 1000))
+}
+
 /** Whole seconds from now until a server instant, counting down; null without an instant. */
 export function useSecondsUntil(instant: string | null): number | null {
   const [now, setNow] = useState(serverNow)
@@ -16,7 +20,12 @@ export function useSecondsUntil(instant: string | null): number | null {
     if (instant === null) {
       return undefined
     }
-    const tick = () => setNow(serverNow())
+    const target = Date.parse(instant)
+    // Keeping the earlier reading while the whole second is unchanged spares a render per tick.
+    const tick = () => {
+      const next = serverNow()
+      setNow(previous => secondsBetween(previous, target) === secondsBetween(next, target) ? previous : next)
+    }
     // The clock read at mount can be long past by the time an instant arrives.
     const first = window.setTimeout(tick, 0)
     const timer = window.setInterval(tick, TICK_MS)
@@ -33,5 +42,5 @@ export function useSecondsUntil(instant: string | null): number | null {
   if (!Number.isFinite(target)) {
     return null
   }
-  return Math.max(0, Math.ceil((target - now) / 1000))
+  return secondsBetween(now, target)
 }

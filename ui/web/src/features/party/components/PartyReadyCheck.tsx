@@ -1,7 +1,7 @@
-import { useState } from 'react'
 import { Button } from '@/shared/components/ui/button'
 import type { PartySessionResource } from '@/shared/api-client/gen/endpoints'
 import { useTranslation } from '@/shared/i18n'
+import { usePendingAction } from '../hooks/use-pending-action'
 import { readiness } from '../party-state'
 import { steerParty } from '../services/party-actions'
 import { Actions, ErrorText, Muted, PanelSection, SectionLabel } from './party-styles'
@@ -19,23 +19,12 @@ interface PartyReadyCheckProps {
  */
 export function PartyReadyCheck({ party, canControl }: PartyReadyCheckProps) {
   const { t } = useTranslation()
-  const [pending, setPending] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const { pending, failed, run } = usePendingAction()
   const { ready, total } = readiness(party)
   const everyoneReady = ready === total
   const starting = party.stateDeadlineKind === 'item_start'
 
-  const start = async () => {
-    setPending(true)
-    setFailed(false)
-    try {
-      await steerParty(party.publicId, 'start')
-    } catch {
-      setFailed(true)
-    } finally {
-      setPending(false)
-    }
-  }
+  const start = () => run(() => steerParty(party.publicId, 'start'))
 
   return (
     <PanelSection aria-label={t('party.ready.title')}>
