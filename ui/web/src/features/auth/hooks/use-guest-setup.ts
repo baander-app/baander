@@ -7,9 +7,9 @@ import {
 } from '@/shared/api-client/gen/endpoints'
 import { useTranslation } from '@/shared/i18n'
 import {
-  base64ToArrayBuffer,
+  creationOptionsFromJSON,
   publicKeyCredentialToJSON,
-  type PasskeyOptionsResponse,
+  type PublicKeyCredentialCreationOptionsJSON,
 } from '@/features/settings/utils/webauthn-utils'
 import { apiErrorReason, parseApiError, parseFieldViolations } from '../lib/parse-api-error'
 import { retryAfterSeconds } from '../lib/retry-after'
@@ -49,7 +49,6 @@ export interface GuestSetup {
   setUpPassword: (email: string, password: string) => Promise<void>
 }
 
-type CreationOptionsJSON = PasskeyOptionsResponse['options']
 
 function statusOf(err: unknown): number | undefined {
   return err instanceof AxiosError ? err.response?.status : undefined
@@ -62,23 +61,6 @@ function refusalOf(err: unknown): GuestSetupRefusal | null {
   const reason = apiErrorReason(err)
 
   return REFUSALS.find((refusal) => refusal === reason) ?? 'invalid'
-}
-
-/** Decodes the base64 fields of the server's registration options for the browser. */
-function creationOptions(options: CreationOptionsJSON): PublicKeyCredentialCreationOptions {
-  return {
-    ...options,
-    challenge: base64ToArrayBuffer(options.challenge),
-    user: {
-      ...options.user,
-      id: base64ToArrayBuffer(options.user.id),
-    },
-    excludeCredentials: options.excludeCredentials?.map((credential) => ({
-      ...credential,
-      id: base64ToArrayBuffer(credential.id),
-      transports: credential.transports as AuthenticatorTransport[] | undefined,
-    })),
-  } as PublicKeyCredentialCreationOptions
 }
 
 /** The browser's passkey prompt ended without a passkey, as when the guest closes it. */
@@ -151,8 +133,8 @@ export function useGuestSetup(token: string | null): GuestSetup {
       if (!answer.data) throw new Error('The passkey options answer carried no options')
 
       // The schema declares the options as an open object; they are the WebAuthn creation options.
-      const options = answer.data.options as unknown as CreationOptionsJSON
-      const credential = await navigator.credentials.create({ publicKey: creationOptions(options) })
+      const options = answer.data.options as unknown as PublicKeyCredentialCreationOptionsJSON
+      const credential = await navigator.credentials.create({ publicKey: creationOptionsFromJSON(options) })
       if (!credential) {
         setSettingUp(null)
         return

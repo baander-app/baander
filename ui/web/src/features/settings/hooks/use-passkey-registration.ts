@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { postPasskeyOptions, postPasskeyRegister } from '@/shared/api-client/gen/endpoints';
 import type { StepUpCredentials } from '../components/StepUpDialog';
 import {
-  base64ToArrayBuffer,
+  creationOptionsFromJSON,
   publicKeyCredentialToJSON,
   type PasskeyOptionsResponse,
 } from '../utils/webauthn-utils';
@@ -56,21 +56,7 @@ export function usePasskeyRegistration() {
       if (!current()) return false;
       const { challengeKey, options } = result.data;
 
-      const credential = await navigator.credentials.create({
-        publicKey: {
-          ...options,
-          challenge: base64ToArrayBuffer(options.challenge),
-          user: {
-            ...options.user,
-            id: base64ToArrayBuffer(options.user.id),
-          },
-          excludeCredentials: options.excludeCredentials?.map((cred) => ({
-            ...cred,
-            id: base64ToArrayBuffer(cred.id as string),
-            transports: cred.transports as AuthenticatorTransport[] | undefined,
-          })) as PublicKeyCredentialDescriptor[] | undefined,
-        } as PublicKeyCredentialCreationOptions,
-      });
+      const credential = await navigator.credentials.create({ publicKey: creationOptionsFromJSON(options) });
 
       // No credential means the browser's prompt ended without one, like a cancel.
       if (!current() || !credential) return false;

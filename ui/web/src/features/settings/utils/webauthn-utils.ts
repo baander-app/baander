@@ -9,7 +9,7 @@ interface PublicKeyCredentialDescriptorJSON {
   transports?: string[];
 }
 
-interface PublicKeyCredentialCreationOptionsJSON {
+export interface PublicKeyCredentialCreationOptionsJSON {
   challenge: string;
   rp: { name: string; id?: string };
   user: {
@@ -55,6 +55,23 @@ export function arrayBufferToBase64(buffer: ArrayBuffer): string {
     binary += String.fromCharCode(bytes[i]);
   }
   return btoa(binary);
+}
+
+/** Decodes the base64 fields of the server's registration options for the browser. */
+export function creationOptionsFromJSON(options: PublicKeyCredentialCreationOptionsJSON): PublicKeyCredentialCreationOptions {
+  return {
+    ...options,
+    challenge: base64ToArrayBuffer(options.challenge),
+    user: {
+      ...options.user,
+      id: base64ToArrayBuffer(options.user.id),
+    },
+    excludeCredentials: options.excludeCredentials?.map((credential) => ({
+      ...credential,
+      id: base64ToArrayBuffer(credential.id),
+      transports: credential.transports as AuthenticatorTransport[] | undefined,
+    })),
+  } as PublicKeyCredentialCreationOptions;
 }
 
 export function publicKeyCredentialToJSON(cred: PublicKeyCredential): SerializedCredential {

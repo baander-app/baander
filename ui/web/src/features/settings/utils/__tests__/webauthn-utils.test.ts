@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   base64ToArrayBuffer,
   arrayBufferToBase64,
+  creationOptionsFromJSON,
   publicKeyCredentialToJSON,
 } from '../webauthn-utils';
 
@@ -55,6 +56,37 @@ describe('round-trip encoding', () => {
     const encoded = arrayBufferToBase64(buffer);
     const decoded = base64ToArrayBuffer(encoded);
     expect(new Uint8Array(decoded)).toEqual(new Uint8Array(buffer));
+  });
+});
+
+describe('creationOptionsFromJSON', () => {
+  it('decodes the challenge, the user ID and each excluded credential ID, keeping the rest', () => {
+    const options = creationOptionsFromJSON({
+      challenge: arrayBufferToBase64(toBuffer([1, 2, 3])),
+      rp: { name: 'Bånder', id: 'baander.app' },
+      user: { id: arrayBufferToBase64(toBuffer([4, 5])), name: 'guest@baander.app', displayName: 'Guest' },
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+      excludeCredentials: [{ id: arrayBufferToBase64(toBuffer([6])), type: 'public-key', transports: ['internal'] }],
+    });
+
+    expect(new Uint8Array(options.challenge as ArrayBuffer)).toEqual(new Uint8Array([1, 2, 3]));
+    expect(new Uint8Array(options.user.id as ArrayBuffer)).toEqual(new Uint8Array([4, 5]));
+    expect(options.user.name).toBe('guest@baander.app');
+    expect(options.rp).toEqual({ name: 'Bånder', id: 'baander.app' });
+    expect(options.pubKeyCredParams).toEqual([{ type: 'public-key', alg: -7 }]);
+    expect(new Uint8Array(options.excludeCredentials?.[0].id as ArrayBuffer)).toEqual(new Uint8Array([6]));
+    expect(options.excludeCredentials?.[0].transports).toEqual(['internal']);
+  });
+
+  it('leaves excludeCredentials out when the server sends none', () => {
+    const options = creationOptionsFromJSON({
+      challenge: '',
+      rp: { name: 'Bånder' },
+      user: { id: '', name: 'guest@baander.app', displayName: 'Guest' },
+      pubKeyCredParams: [],
+    });
+
+    expect(options.excludeCredentials).toBeUndefined();
   });
 });
 
