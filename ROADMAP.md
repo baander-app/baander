@@ -2808,6 +2808,62 @@ beside them.
   matched `openapi.json`.
 - Not verified: any of the three in a browser; the browser tests rerun after integration.
 
+### Party code review, 2026-12-13
+
+A full `ce-code-review` covered the 800 files the party commits touched, diffed against a commit
+that holds `77ce620d8`'s tree with those files set back to their pre-party versions, since the
+commit range also holds other sessions' work. Twelve reviewers ran (correctness, security,
+adversarial, project standards, testing, maintainability, performance, API contract, data
+migration, reliability, frontend races and the learnings check); the cross-model pass is off in
+this checkout. The browser tests and sync docs (U21) were not in the diff. An independent validator
+confirmed all four primary findings, and each fix carries a test:
+
+- Guest expiry sweep (`9d9aaf33e`). One guest whose disable failed stopped the sweep, and the query
+  returns the longest expired first, so a guest failing every run kept the later ones enabled. Each
+  guest now fails on its own and the run still fails afterwards.
+- Host transfer to an away member (`93f28b1c3`). The transfer answered success and the turn's settle
+  passed the role straight on. It is now refused with 422; the member row disables "Make host" for
+  an away member.
+- Held personal start (`aa8d37681`). Any party update closed the "start your own playback?" question
+  in standby and elsewhere modes; it now stays open until the member answers or leaves.
+- Stale docs (`c9659cd0e`). Eight pages still described the deleted party position event and
+  classes.
+- `c999f47b4` ties `SteerPartyRequest::ACTIONS` to `PartyAction` with a test and corrects the
+  `PartyOverviewReads` docblock.
+
+Decided without the owner, taking the recommended option under the standing autonomy instruction:
+the away refusal stays, which adds a 422 cause to the transfer route; and any host's invitations
+and removals keep changing a party room's remembered list, as the "Remembered invitee" concept
+says, rather than the owner's alone.
+
+Verification, on the tree with the four fixes: PHPStan on the changed PHP, the import check (0
+of 6094 files to fix), the OpenAPI check, the unit and static-rule suites (OK, 11901 and 1061
+tests), 53 party, guest and OpenAPI functional files (OK, 351 and 402 tests), web typecheck and
+ESLint `--quiet` (exit 0), and the party and player web tests (559 tests in 30 files). The review's
+report step reported that each new fix test failed or errored against the old code; not rerun
+here. `c999f47b4` was checked on its own: PHPStan on its two files, and its test, which failed with
+an action removed from the constant.
+
+Open items from the review, deferred as separate work:
+
+- Guest expiry is enforced only by the minute sweep; sign-in, token refresh and setup links do not
+  read `guest_expires_at`, so an expired guest keeps access while the Scheduler is stopped.
+  Deferred: it changes the shared authentication checks.
+- An account departure stops counting the member's encode at once but leaves it running until the
+  idle-session expiry, so a party can briefly run more encodes than `party.max_transcode_slots`.
+- Party link and room link previews take the party's row lock in a full turn, and no rate limiter
+  guards those routes; contention is not measured.
+- Party socket errors carry a `reason` only for party refusals and never echo the request ID. The
+  web app sends party commands over HTTP, so only future native clients on the socket path are
+  affected; changing it changes the socket protocol and needs the owner.
+- A member with no following device renews no lease and shows as away after 60 s. Every web join
+  and start claims a device at once, so only other clients reach this.
+- The player package's `PartySyncBus` (with `BaanderPlayer.joinParty`) speaks a protocol no server
+  speaks since the rewrite; removing it narrows a capability and needs the owner.
+- `PartyPlaybackGrantTest` gates the suite on a wall-clock latency comparison.
+- Not yet confirmed: that a player reload reuses its transcode request ID for slot accounting, and
+  that code outside the migrations tolerates the now nullable `users.email` and `users.password`.
+
 ## Non-security digests on xxh3, 2026-12-12
 
 Baander's PHP now hashes with xxh3 wherever a digest needs no cryptographic
