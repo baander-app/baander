@@ -116,7 +116,8 @@ export function PartyMemberRow({ party, member, me, readyCheck }: PartyMemberRow
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem onSelect={() => setConfirming('host')}>
+            {/* The server refuses an away member as host: the role would pass straight back. */}
+            <DropdownMenuItem disabled={member.state === 'away'} onSelect={() => setConfirming('host')}>
               {t('party.people.makeHost')}
             </DropdownMenuItem>
             <DropdownMenuItem variant="destructive" onSelect={() => setConfirming('remove')}>

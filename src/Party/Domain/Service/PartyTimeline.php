@@ -850,8 +850,7 @@ final class PartyTimeline
     {
         $candidates = array_filter(
             $this->liveMembers(),
-            fn (PartyParticipant $member): bool => $member->getMemberState() !== MemberState::Away
-                && $member->isPresentAt($at)
+            fn (PartyParticipant $member): bool => $member->canHostAt($at)
                 && !$this->session->isHostedBy($member->getUserId()),
         );
         usort($candidates, static fn (PartyParticipant $a, PartyParticipant $b): int => $a->getJoinedAt() <=> $b->getJoinedAt());

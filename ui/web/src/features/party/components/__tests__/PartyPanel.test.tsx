@@ -239,6 +239,23 @@ describe('party panel', () => {
     expect(await within(row('Ben')).findByRole('alert')).toHaveTextContent('Ben may not host parties. Choose another member.')
   })
 
+  it('does not offer the host role to an away member', async () => {
+    const user = userEvent.setup()
+    signIn(HOST_ID)
+    follow(playingParty({
+      members: [
+        member(HOST_ID, 'Anna'),
+        member(BEN_ID, 'Ben', { state: 'away' }),
+      ],
+    }))
+    renderWithClient(<PartyPanel />)
+
+    await user.click(await screen.findByRole('button', { name: 'Actions for Ben' }))
+
+    expect(screen.getByRole('menuitem', { name: 'Make host' })).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByRole('menuitem', { name: 'Remove from party' })).not.toHaveAttribute('aria-disabled')
+  })
+
   it('leaves at once, without asking, and stops showing the party', async () => {
     signIn(BEN_ID)
     follow(playingParty())

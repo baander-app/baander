@@ -20311,7 +20311,7 @@
                         }
                     },
                     "422": {
-                        "description": "The request body is invalid, or the host named themself or a user who takes no live part in the session",
+                        "description": "The request body is invalid, or the host named themself, a user who takes no live part in the session, or a member who is away",
                         "content": {
                             "application/json": {
                                 "schema": {

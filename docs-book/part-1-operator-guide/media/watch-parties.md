@@ -106,7 +106,7 @@ The host and members read `GET /api/party/sessions/{publicId}` to inspect sessio
 - **Step out and return**: `POST /api/party/sessions/{publicId}/step-out` and `POST /api/party/sessions/{publicId}/return` — play on your own, then follow the party's live position again
 - **Playback reports**: `POST /api/party/sessions/{publicId}/reports` — clients report their player's sync health and position, and whether it has loaded or finished the item. The sync health is in sync (`in_sync`), catching up (`catching_up`), buffering (`buffering`) or without a stream (`no_stream`), and every member reads each member's latest one in the session state
 - **Clock sample**: `GET /api/party/time` — the server time that the party timeline runs on
-- **Transfer host**: `POST /api/party/sessions/{publicId}/members/transfer-host` — the host can transfer control to another member who may host parties. When the host leaves, is removed, or the host's player has not reported for 60 seconds, the host role passes to the earliest-joined member who is still present and may host parties, if there is one.
+- **Transfer host**: `POST /api/party/sessions/{publicId}/members/transfer-host` — the host can transfer control to another member who may host parties and is not away. When the host leaves, is removed, or the host's player has not reported for 60 seconds, the host role passes to the earliest-joined member who is still present and may host parties, if there is one.
 - **Member preferences**: `PATCH /api/party/sessions/{publicId}/members/me` — adjust audio/subtitle settings
 - **End session**: `DELETE /api/party/sessions/{publicId}` — only the host can end a session; a super admin can end any session [as an administrator](#administrators)
 

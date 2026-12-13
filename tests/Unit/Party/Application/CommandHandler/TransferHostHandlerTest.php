@@ -56,6 +56,7 @@ final class TransferHostHandlerTest extends TestCase
     private bool $locked = false;
     /** @var list<object> */
     private array $dispatched = [];
+    private PartyTurns $turns;
     private TransferHostHandler $handler;
 
     protected function setUp(): void
@@ -123,8 +124,9 @@ final class TransferHostHandlerTest extends TestCase
 
         $settings = new PartySettings();
         $settings->markGuest($this->userIds['visitor']);
+        $this->turns = new PartyTurns(new DateTimeImmutable());
         $this->handler = new TransferHostHandler(
-            new PartyTurns(new DateTimeImmutable())->timelines($sessions, new PartyMemberService($this->participants), $transaction, $events, $settings->hosting()),
+            $this->turns->timelines($sessions, new PartyMemberService($this->participants), $transaction, $events, $settings->hosting()),
             $identities,
             $settings->hosting(),
         );
@@ -162,6 +164,24 @@ final class TransferHostHandlerTest extends TestCase
         self::assertInstanceOf(PartyRefusedException::class, $refused);
         self::assertSame(PartyRefusal::MayNotHost, $refused->refusal);
         self::assertSame('The new host may not host parties. Choose another member.', $refused->getMessage());
+        self::assertTrue($this->session?->isHostedBy($this->userIds['host']), 'The session still names its host.');
+        self::assertSame(['host' => MemberRole::Host, 'guest' => MemberRole::Member, 'visitor' => MemberRole::Member], $this->roles());
+        self::assertSame([], $this->dispatched);
+    }
+
+    public function testTheHostCannotHandThePartyToAnAwayMember(): void
+    {
+        // The guest's lease lapsed a second ago while the host's still holds, so the turn finds the
+        // guest away; a granted role would pass straight back to the host, the earliest-joined
+        // present member who may host.
+        $guest = $this->participants->stored($this->userIds['guest'], $this->sessionId) ?? self::fail('The guest is not stored.');
+        $guest->renewLease($this->turns->now->modify('-61 seconds'));
+        $this->participants->put($guest);
+
+        $refused = $this->refusalOf($this->transfer(by: 'host', to: 'guest'));
+
+        self::assertSame(InvalidInputException::class, $refused::class);
+        self::assertSame('The new host is away. Hand the party over once they are back.', $refused->getMessage());
         self::assertTrue($this->session?->isHostedBy($this->userIds['host']), 'The session still names its host.');
         self::assertSame(['host' => MemberRole::Host, 'guest' => MemberRole::Member, 'visitor' => MemberRole::Member], $this->roles());
         self::assertSame([], $this->dispatched);

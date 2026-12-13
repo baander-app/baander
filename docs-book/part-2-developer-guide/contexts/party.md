@@ -60,7 +60,7 @@ The Party context implements synchronized watch-party playback. A user creates a
 | `SteerPartyCommand` | `SteerPartyHandler` | Apply a member's command to the party timeline: play, pause, seek, skip, start, cancel the countdown, change a setting, step out or return. A request ID makes it idempotent |
 | `ReportPartyPlaybackCommand` | `ReportPartyPlaybackHandler` | Apply a sync report from a member's player |
 | `SettlePartyCommand` | `SettlePartyHandler` | Apply everything due on the timeline and answer the party as it then stands; the party read, the `party.state` sent after a join and the party room reconciler use it |
-| `TransferHostCommand` | `TransferHostHandler` | Transfer the host role to another live member who may host |
+| `TransferHostCommand` | `TransferHostHandler` | Transfer the host role to another live member who is present and may host; an away member is refused, because the turn's settle would pass the role straight on |
 | `EndPartySessionCommand` | `EndPartySessionHandler` | Close and end a party session, by its host or, with `byAdministrator`, by an administrator who need not take part; the console's end names no user. Ending an ended party changes nothing |
 | `SavePartyRecapAsPlaylistCommand` | `SavePartyRecapAsPlaylistHandler` | Save a jam's recap as a private playlist of the caller's, through Playlist's `PlaylistCreationPortInterface`, and answer which recap items it took and which are unavailable |
 | `CreatePartyRoomCommand` | `CreatePartyRoomHandler` | Open a party room for a user who may host, under a name of 1 to 100 characters |
@@ -297,7 +297,7 @@ The table gives the answer of each route that names a session, by caller. Paths 
 | `POST /{publicId}/queue` | `404` | `200`; `404` for media the caller cannot see; `422` for media of another kind; `409` when the party is ended, parties are switched off or the queue is full | As for a member |
 | `POST /{publicId}/queue/{itemId}/move`, `POST /{publicId}/queue/{itemId}/remove` | `404` | `403` | `200`; `404` for an item the queue does not hold; `409` for an item that is not waiting or when the party is ended |
 | `DELETE /{publicId}` | `404` | `403` | `200` |
-| `POST /{publicId}/members/transfer-host` | `404` | `403` | `200`; `404` `User not found.` for an unknown user; `409` when the party is ended, or with `party_may_not_host` for a target who may not host; `422` for a target who is the host themself or is not a live member |
+| `POST /{publicId}/members/transfer-host` | `404` | `403` | `200`; `404` `User not found.` for an unknown user; `409` when the party is ended, or with `party_may_not_host` for a target who may not host; `422` for a target who is the host themself, is not a live member or is away |
 | `PUT`, `DELETE /{publicId}/invitations/{userPublicId}` | `404` | `403` | `204`; `404` `User not found.` for an unknown user; `409` `party_invitee_removed_by_administrator` for an invite; `422` when the host names themself |
 | `GET /{publicId}/invitations/` | `404` | `403` | `200` |
 

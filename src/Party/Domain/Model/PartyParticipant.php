@@ -121,6 +121,12 @@ final class PartyParticipant
         return $this->state->leaseExpiresAt !== null && $this->state->leaseExpiresAt > $at;
     }
 
+    /** Whether the participant may take the host role at the instant: not away, and the lease still holds. */
+    public function canHostAt(DateTimeImmutable $at): bool
+    {
+        return $this->state->memberState !== MemberState::Away && $this->isPresentAt($at);
+    }
+
     public function markAway(): void
     {
         $this->state->memberState = MemberState::Away;

@@ -296,7 +296,7 @@ final class PartyMemberController
             ),
             new OA\Response(
                 response: '422',
-                description: 'The request body is invalid, or the host named themself or a user who takes no live part in the session',
+                description: 'The request body is invalid, or the host named themself, a user who takes no live part in the session, or a member who is away',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(ref: ApiError::class),
                 ),
