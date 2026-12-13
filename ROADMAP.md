@@ -2155,9 +2155,15 @@ Checks run on the change, all on the daemon's default builder:
   and gaps as on the previous Dockerfile.
 - A lite `ce-code-review` returned no findings; `git diff --check` is clean.
 
-Not verified: CI, and builds of the `production`, `worker` and `dev-operator`
-targets. Builds from trees without this commit still share the old cache mount
-with each other until they move onto `master`.
+GitHub CI run 49063154645 on `d6b0bad53`, a later `master` that contains this
+change, built the `ci`, `worker` and `production` targets ("Build CI image",
+"Build production worker image" and "Build production image" succeeded), and its
+`quality-gate`, backend shard and runtime drill jobs passed. The run failed in
+`tooling-runner-image`: `ProcessRunnerTest` raised a `JsonException` in the
+pcntl-free tooling image, outside this change. The job output does not show whether
+the PECL and Xdebug steps ran or came from the BuildKit cache. Not verified: a
+`dev-operator` build. Builds from trees without this commit still share the old
+cache mount with each other until they move onto `master`.
 
 Open:
 
