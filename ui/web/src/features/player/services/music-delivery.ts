@@ -27,26 +27,36 @@ export function buildStreamUrl(publicId: string, format?: TranscodeFormat): stri
   return format ? `${url}&format=${format}` : url
 }
 
+/**
+ * The URL that plays the track in the element. With a party named, the delivery decision and the
+ * stream admit the track as the party's item when the caller's own libraries do not.
+ */
 export async function resolveMusicSource(
   element: HTMLAudioElement,
   id: string,
   signal: AbortSignal,
   format?: TranscodeFormat,
   failedSource?: string,
+  party?: string,
 ): Promise<string> {
   const capabilities = await detectDestinationCapabilities(element, 'track')
   signal.throwIfAborted()
   if (failedSource) capabilities.sourcePlaybackFailed = true
+  if (party !== undefined) capabilities.party = party
   const decision = await negotiateMediaDelivery({ kind: 'track', id, capabilities }, signal)
   signal.throwIfAborted()
   if (decision.kind === 'incompatible') throw new MediaCompatibilityError(decision.reason)
   const url = decision.kind === 'encoded'
-    ? buildStreamUrl(id, format ?? chooseTranscodeFormat(element))
+    ? withParty(buildStreamUrl(id, format ?? chooseTranscodeFormat(element)), party)
     : decision.url
   if (failedSource && sourceIdentity(url) === sourceIdentity(failedSource)) {
     throw new MediaCompatibilityError('browser_rejected_source')
   }
   return url
+}
+
+function withParty(url: string, party: string | undefined): string {
+  return party === undefined ? url : `${url}&party=${encodeURIComponent(party)}`
 }
 
 export function assignMusicSource(element: HTMLAudioElement, id: string, url: string): void {

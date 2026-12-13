@@ -375,12 +375,15 @@ export const catalogLiveCoverage = [
     sourceTables: ['videos', 'library_disc_backups', 'video_disc_titles'],
     deploymentTables: [],
     sources: ['/api/videos/{publicId}/playback-information'],
-    keyVariants: ["['catalog','video-playback-information',videoId]"],
+    keyVariants: [
+      "['catalog','video-playback-information',videoId]",
+      "['catalog','video-playback-information',videoId,party]"
+    ],
     dependentFamilies: [],
     mirrors: [],
     responseCaches: ['authoritative-read'],
     consumers: [
-      "src/features/catalog/hooks/use-video-playback-information.ts#useQuery:['catalog','video-playback-information',videoId]",
+      "src/features/catalog/hooks/use-video-playback-information.ts#useQuery:party===undefined?['catalog','video-playback-information',videoId]:['catalog','video-playback-information',videoId,party]",
       'src/features/catalog/hooks/use-video-playback-information.ts#AXIOS_INSTANCE.get:`/api/videos/${encodeURIComponent(videoId)}/playback-information`'
     ],
     coverageVerification: ['tests/live-updates/coverage.test.ts'],

@@ -16,6 +16,8 @@ export const PARTY_SYNC = {
     warmUpIntervalMs: 1_000,
     steadyIntervalMs: 30_000,
   },
+  /** How often the following device reports its position, drift and health to the server. */
+  reportIntervalMs: 2_000,
   /** Drift at or below this, in seconds, gets no correction. */
   toleranceSeconds: 0.1,
   video: {

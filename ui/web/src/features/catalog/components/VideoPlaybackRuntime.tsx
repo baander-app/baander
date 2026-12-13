@@ -7,6 +7,9 @@ import {
   type PlaybackObservation
 } from '@/features/session/services/playback-execution'
 import { usePlaybackSession } from '@/features/session/hooks/use-playback-session'
+import { registerPartyVideoOutput, type PartyVideoOutput } from '@/features/party/services/party-media-outputs'
+import { holdablePlaybackAdapter } from '@/features/party/services/party-playback-hold'
+import { createLogger } from '@/shared/lib/logger'
 import { useUserSetting } from '@/features/settings/hooks/use-user-settings'
 import { AUTO_SKIP_INTRO_KEY } from '@/features/settings/auto-skip-intro'
 import { EPISODE_AUTOPLAY_KEY } from '@/features/settings/episode-autoplay'
@@ -20,6 +23,8 @@ import { useVideoViewingReporter } from '../hooks/use-video-viewing-reporter'
 import { initialVideoSettings } from '../hooks/video-presentation'
 import { useVideoPresentation } from '../stores/video-presentation-store'
 import { EpisodeAutoplayNotice } from './EpisodeAutoplayNotice'
+
+const logger = createLogger('VideoPlaybackRuntime')
 
 const presentationWaiting: PlaybackWaitingPort = {
   read: () => useVideoPresentation.getState().waiting,
@@ -38,6 +43,11 @@ export function VideoPlaybackRuntime() {
   const resolvedSubtitle = useRef<{ videoId: string; key: string } | null>(null)
   const syncingSubtitle = useRef(false)
   const internalAdvance = useRef<{ generation: string; revision: number } | null>(null)
+  // The party whose item the player plays. A party's video belongs to the party, not to the
+  // personal playback session: it records no viewing, and its presentation stays in this tab.
+  const [followedParty, setFollowedParty] = useState<string | null>(null)
+  const partyRef = useRef<string | null>(null)
+  const mountedParty = useRef<string | null>(null)
   const { snapshot, endpoint, connected } = usePlaybackSession()
   const session = useRef({ snapshot, endpoint })
   useEffect(() => {
@@ -72,6 +82,7 @@ export function VideoPlaybackRuntime() {
     )
   }, [])
   const canControlPresentation = useCallback(() => {
+    if (partyRef.current !== null) return mountedVideo.current !== ''
     const { snapshot: current, endpoint: local } = session.current
     return Boolean(
       current &&
@@ -104,6 +115,7 @@ export function VideoPlaybackRuntime() {
     const { snapshot: current, endpoint: local } = session.current
     const media = current?.media
     return Boolean(
+      partyRef.current === null &&
       current &&
       local &&
       !current.transfer &&
@@ -137,12 +149,29 @@ export function VideoPlaybackRuntime() {
     onViewingAction: reports.action,
     canControlPresentation,
     waiting: presentationWaiting,
+    party: followedParty ?? undefined,
     onSubtitleSelection: (id, persist) => {
+      // In a party the member keeps their own subtitles: a choice applies here and nowhere else.
+      if (partyRef.current !== null) {
+        if (persist) selectLocalSubtitle.current?.(id).catch(useVideoPresentation.getState().reportError)
+        return
+      }
       if (!persist) resolvedSubtitle.current = { videoId, key: id }
       selectSessionSubtitle(id, persist).catch(useVideoPresentation.getState().reportError)
     }
   })
   const { execution, presentationCommands, selectSubtitle } = player
+  const playerState = useRef(player.state)
+  useEffect(() => {
+    playerState.current = player.state
+  }, [player.state])
+  const selectLocalSubtitle = useRef<((id: string) => Promise<void>) | null>(null)
+  useEffect(() => {
+    selectLocalSubtitle.current = (id) => selectSubtitle(id, false)
+    return () => {
+      selectLocalSubtitle.current = null
+    }
+  }, [selectSubtitle])
   useEffect(() => {
     const resolved = resolvedSubtitle.current
     if (!resolved || resolved.videoId !== videoId || syncingSubtitle.current || !snapshot || !endpoint ||
@@ -229,10 +258,12 @@ export function VideoPlaybackRuntime() {
 
   useEffect(() => {
     mountedVideo.current = videoId
+    mountedParty.current = followedParty
     return () => {
       mountedVideo.current = ''
+      mountedParty.current = null
     }
-  }, [videoId])
+  }, [videoId, followedParty])
 
   useEffect(() => {
     const parking = parkingRef.current
@@ -264,7 +295,14 @@ export function VideoPlaybackRuntime() {
   ])
 
   useEffect(() => {
+    const partyPresentation = () => Boolean(
+      followedParty !== null &&
+      partyRef.current === followedParty &&
+      videoId &&
+      useVideoPresentation.getState().videoId === videoId
+    )
     const ownsPresentation = () => {
+      if (followedParty !== null) return partyPresentation()
       const { snapshot: current, endpoint: local } = session.current
       return Boolean(
         videoId &&
@@ -301,12 +339,20 @@ export function VideoPlaybackRuntime() {
               id: Parameters<typeof presentationCommands.setSubtitle>[0]
             ) => {
               currentCommands()
-              selectSessionSubtitle(id).catch(useVideoPresentation.getState().reportError)
+              const selection = followedParty === null
+                ? selectSessionSubtitle(id)
+                : selectSubtitle(id, false)
+              selection.catch(useVideoPresentation.getState().reportError)
             },
             setSubtitleAppearance: (size: 'small' | 'normal' | 'large', background: boolean) =>
               currentCommands().setSubtitleAppearance?.(size, background),
             setSubtitleOffset: (ms: number) => {
               currentCommands()
+              if (followedParty !== null) {
+                selectSubtitle(player.settings?.subtitle ?? 'off', false, true, ms)
+                  .catch(useVideoPresentation.getState().reportError)
+                return
+              }
               const key = session.current.snapshot?.media?.selectedSubtitleKey ?? player.settings?.subtitle ?? 'off'
               selectSessionSubtitle(key, false, ms).catch(useVideoPresentation.getState().reportError)
             },
@@ -331,7 +377,7 @@ export function VideoPlaybackRuntime() {
           .publish({ commands: null, controlsAvailable: false })
       }
     }
-  }, [videoId, snapshot, endpoint, presentationCommands, selectSessionSubtitle, player.settings?.subtitle])
+  }, [videoId, snapshot, endpoint, presentationCommands, selectSessionSubtitle, selectSubtitle, followedParty, player.settings?.subtitle])
 
   useEffect(() => {
     let stoppedObservation: PlaybackObservation | null = null
@@ -507,8 +553,78 @@ export function VideoPlaybackRuntime() {
         return execution.execute(type, undefined, signal)
       }
     }
-    return registerPlaybackAdapter(adapter)
+    return registerPlaybackAdapter(holdablePlaybackAdapter(adapter))
   }, [execution, flushViewing, selectSubtitle])
+
+  useEffect(() => {
+    const element = () => host.querySelector('video')
+    // The party drives the same player through its execution, so every seek takes the player's
+    // restore path, and a join near the end lands through its tail path.
+    const output: PartyVideoOutput = {
+      load: async (nextVideo, nextParty, position, signal) => {
+        signal.throwIfAborted()
+        const settled = async (mounted: () => boolean) => {
+          while (!mounted()) {
+            signal.throwIfAborted()
+            await new Promise<void>((resolve) => window.setTimeout(resolve, 20))
+          }
+        }
+        // A player that failed to start stays failed, so trying the same video again mounts a new one.
+        if (mountedVideo.current === nextVideo && playerState.current === 'error') {
+          useVideoPresentation.getState().select('')
+          await settled(() => mountedVideo.current === '')
+        }
+        partyRef.current = nextParty
+        setFollowedParty(nextParty)
+        useVideoPresentation.getState().select(nextVideo)
+        await settled(() => mountedVideo.current === nextVideo && mountedParty.current === nextParty)
+        await execution.prepare(position, false, signal)
+      },
+      play: async (signal) => {
+        await execution.execute('play', undefined, signal)
+      },
+      pause: async (signal) => {
+        await execution.execute('pause', undefined, signal)
+      },
+      seek: async (position, signal) => {
+        await execution.execute('seek', position, signal)
+      },
+      setRate: (rate) => {
+        const video = element()
+        if (!video) return
+        video.preservesPitch = true
+        video.playbackRate = rate
+      },
+      setVolume: (volume) => {
+        if (mountedParty.current === null) return
+        execution.execute('volume', volume, new AbortController().signal).catch((error: unknown) => {
+          logger.warn('The party video volume did not change.', error)
+        })
+      },
+      observe: () => {
+        const observed = execution.observe()
+        const video = element()
+        return {
+          position: observed.position,
+          paused: observed.observedState !== 'playing',
+          ended: video?.ended === true,
+          buffering: video !== null && !video.paused && video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA,
+          settling: video?.seeking === true
+        }
+      },
+      stop: async (signal) => {
+        if (partyRef.current === null) return
+        try {
+          if (mountedParty.current !== null) await execution.execute('stop', undefined, signal)
+        } finally {
+          partyRef.current = null
+          setFollowedParty(null)
+          useVideoPresentation.getState().select('')
+        }
+      }
+    }
+    return registerPartyVideoOutput(output)
+  }, [execution, host])
 
   return (
     <>

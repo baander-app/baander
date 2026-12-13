@@ -32,6 +32,17 @@ const LEAVE_REASONS: ReadonlySet<string> = new Set(PARTY_LEAVE_REASONS)
 
 export type PartyCommand = Omit<SteerPartyRequest, 'requestId'>
 
+/**
+ * A device's sync health in a `party.report`. Besides the health the generated client knows, a
+ * member whose stream start the party refused because other members hold all its streams reports
+ * `no_stream`.
+ */
+export type PartySyncHealth = ReportPartyPlaybackRequest['health'] | 'no_stream'
+
+export type PartyPlaybackReport = Omit<ReportPartyPlaybackRequest, 'health'> & {
+  health: PartySyncHealth
+}
+
 export interface PartySocketOptions {
   transport?: SharedLiveTransport
   /** The local clock and timers the party clock runs on; the browser's by default. */
@@ -186,7 +197,7 @@ export class PartySocket {
   }
 
   /** Sends one `party.report` for the followed party; false when not sent. */
-  report(report: ReportPartyPlaybackRequest): boolean {
+  report(report: PartyPlaybackReport): boolean {
     const sessionId = usePartyStore.getState().sessionId
     return sessionId !== null && this.send({
       type: 'party.report',

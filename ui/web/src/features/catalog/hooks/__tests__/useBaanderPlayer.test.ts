@@ -17,8 +17,12 @@ let subtitleInformation: VideoPlaybackInformation | undefined
 const subtitleRuntime = vi.hoisted(() => ({
   fail: null as ((error: unknown) => void) | null,
   select: vi.fn(async () => {}),
-  clock: vi.fn()
+  clock: vi.fn(),
+  /** The party each renderer was created for. */
+  parties: [] as Array<string | undefined>
 }))
+/** The video and party each playback information read named. */
+const informationReads = vi.hoisted(() => [] as Array<[string, string | undefined]>)
 const streamRelease = vi.hoisted(() => ({
   tracked: [] as Array<string | null>,
   sent: 0,
@@ -32,7 +36,10 @@ vi.mock('../../services/transcode-session-release', () => ({
   }
 }))
 vi.mock('../use-video-playback-information', () => ({
-  useVideoPlaybackInformation: () => ({ data: subtitleInformation })
+  useVideoPlaybackInformation: (videoId: string, party?: string) => {
+    informationReads.push([videoId, party])
+    return { data: subtitleInformation }
+  }
 }))
 vi.mock('@/features/settings/api/subtitle-preferences-api', () => ({
   readSubtitlePreferences: vi.fn(async () => ({ version: 0, effectiveTrackKey: null })),
@@ -41,8 +48,9 @@ vi.mock('@/features/settings/api/subtitle-preferences-api', () => ({
 vi.mock('../subtitle-renderer', () => ({
   SubtitleRevisionError: class extends Error {},
   subtitleTrackLabel: (track: { title: string }) => track.title,
-  createSubtitleRenderer: (_video: unknown, onError: (error: unknown) => void) => {
+  createSubtitleRenderer: (_video: unknown, onError: (error: unknown) => void, _onNativeChoice: unknown, party?: string) => {
     subtitleRuntime.fail = onError
+    subtitleRuntime.parties.push(party)
     return {
       clear: vi.fn(),
       dispose: vi.fn(),
@@ -73,7 +81,8 @@ vi.mock('@/features/player/services/media-delivery', async (importOriginal) => {
       jobId: 'job-1'
     })),
     MediaCompatibilityError: class MediaCompatibilityError extends Error {},
-    transcodeSessionLimitError: actual.transcodeSessionLimitError
+    transcodeSessionLimitError: actual.transcodeSessionLimitError,
+    partyNoStreamError: actual.partyNoStreamError
   }
 })
 vi.mock('../native-playback', () => ({
@@ -229,6 +238,7 @@ interface Snapshot extends SignSnapshot {
   jobIds: string[]
 }
 type SignBody = {
+  party?: string
   refresh?: boolean
   jobIds?: string[]
   attachedSet?: string
@@ -411,6 +421,7 @@ describe('useBaanderPlayer sessions and source end', () => {
       onViewingTick?: (position: number, playing: boolean, videoId: string) => void
       onViewingAction?: (action: 'progress' | 'pause' | 'seek' | 'end', position: number, videoId: string) => void
       waiting?: PlaybackWaitingPort
+      party?: string
     } = {}
   ) => {
     // One ref object for the hook's lifetime: a new one on every render would remount the player.
@@ -426,7 +437,8 @@ describe('useBaanderPlayer sessions and source end', () => {
         onViewingTick: element.onViewingTick,
         onViewingAction: element.onViewingAction,
         canControlPresentation: element.canControlPresentation,
-        waiting: element.waiting
+        waiting: element.waiting,
+        party: element.party
       })
     )
     mounted.push(rendered)
@@ -1754,6 +1766,100 @@ describe('useBaanderPlayer sessions and source end', () => {
     expect(state.log).toEqual([29, 29.883, 'play'])
     expect(seeks()).toEqual([])
     expect(rendered.result.current.error).toBeNull()
+  })
+
+  describe('playing a party\'s item', () => {
+    const PARTY = 'partyFriday0000000001'
+
+    it('names the party in its delivery, signing, playback information and subtitle assets', async () => {
+      informationReads.length = 0
+      subtitleRuntime.parties.length = 0
+
+      await mount({ party: PARTY })
+
+      expect(vi.mocked(negotiateMediaDelivery).mock.calls[0][0]).toMatchObject({
+        kind: 'video',
+        id: 'video-1',
+        capabilities: { party: PARTY }
+      })
+      expect(signs[0]).toMatchObject({ party: PARTY })
+      expect(informationReads.at(-1)).toEqual(['video-1', PARTY])
+      expect(subtitleRuntime.parties.at(-1)).toBe(PARTY)
+    })
+
+    it('names no party for personal playback', async () => {
+      await mount()
+
+      expect(vi.mocked(negotiateMediaDelivery).mock.calls[0][0].capabilities).not.toHaveProperty('party')
+      expect(signs[0]).not.toHaveProperty('party')
+    })
+
+    it('starts with subtitles off when a guest of the party has no subtitle preference to read', async () => {
+      subtitleInformation = {
+        qualityChoices: [], audioTracks: [], chapters: [],
+        preview: { state: 'unavailable', url: null, interval: 0, width: 0, height: 0, columns: 0, count: 0 },
+        subtitleTracks: [{
+          key: 's2', index: 2, codec: 'subrip', sourceKind: 'embedded',
+          fontKeys: [], language: 'da', title: 'Dansk', isText: true,
+          isDefault: false, isForced: false, isSdh: false
+        }]
+      }
+      // The video is outside the member's own libraries, so the server knows no subtitle inventory.
+      vi.mocked(readSubtitlePreferences).mockRejectedValue(new Error('The subtitle inventory is not available.'))
+
+      const { rendered } = await mount({ party: PARTY })
+
+      expect(signs[0]).toMatchObject({ party: PARTY })
+      expect(rendered.result.current.error).toBeNull()
+      expect(rendered.result.current.settings.subtitle).toBe('off')
+    })
+
+    it('fails its start with the party\'s refusal when no stream of the party is free', async () => {
+      const message = 'No stream is free for this party. Try again when another member stops playing.'
+      sign = () => {
+        throw Object.assign(new Error('Request failed with status code 409'), {
+          isAxiosError: true,
+          response: {
+            status: 409,
+            data: { error: { message, code: 409, details: { reason: 'party_no_stream_free' } } }
+          }
+        })
+      }
+
+      const { rendered, execution } = await mount({ party: PARTY })
+
+      await expect(execution.prepare(0, false, signal())).rejects.toMatchObject({
+        name: 'PartyNoStreamError',
+        message
+      })
+      expect(rendered.result.current.error).toBe(message)
+    })
+
+    it('joins the party in the last half second of the video through the landing, and plays on from there', async () => {
+      server = {
+        ...first,
+        generation: 3,
+        startTime: 204,
+        position: 223.09,
+        status: 'paused',
+        renditionSet: 'job-1.3'
+      }
+      const { execution, state } = await mount({ seekable: 19.59, party: PARTY })
+
+      await act(async () => {
+        await execution.prepare(223.09, false, signal())
+      })
+
+      expect(execution.observe().position).toBeCloseTo(223.09)
+      expect(state.seeking).toBe(false)
+      await act(async () => {
+        await execution.execute('play', undefined, signal())
+      })
+      // A join this close to the end plays the rest; it does not start the video over.
+      expect(seeks()).not.toContain(0)
+      expect(state.log.at(-1)).toBe('play')
+      expect(state.time).toBeCloseTo(19.09)
+    })
   })
 
   it('lets a new seek supersede a restore that has not settled', async () => {

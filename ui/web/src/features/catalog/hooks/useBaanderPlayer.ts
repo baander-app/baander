@@ -35,7 +35,9 @@ import {
   detectDestinationCapabilities,
   negotiateMediaDelivery,
   MediaCompatibilityError,
+  partyNoStreamError,
   transcodeSessionLimitError,
+  type DestinationCapabilities,
   type NegotiatedDelivery
 } from '@/features/player/services/media-delivery'
 import { getPlaybackClientRequestId } from '@/features/session/services/playback-session-coordinator'
@@ -81,6 +83,12 @@ interface UseBaanderPlayerOptions {
   onCompleted?: () => void
   onSubtitleSelection?: (id: string, persist: boolean) => void
   canControlPresentation?: () => boolean
+  /**
+   * The party whose item this video plays. Its delivery, signing, playback information and
+   * subtitle assets then name the party, which admits the video when the caller's own libraries
+   * do not.
+   */
+  party?: string
   /** Where the player keeps the wait the viewer sees for the picture; without it the player keeps none. */
   waiting?: PlaybackWaitingPort
 }
@@ -272,9 +280,10 @@ export function useBaanderPlayer({
   onCompleted,
   onSubtitleSelection,
   canControlPresentation,
-  waiting
+  waiting,
+  party
 }: UseBaanderPlayerOptions) {
-  const information = useVideoPlaybackInformation(videoId)
+  const information = useVideoPlaybackInformation(videoId, party)
   const informationRef = useRef(information.data)
   useEffect(() => {
     informationRef.current = information.data
@@ -404,11 +413,27 @@ export function useBaanderPlayer({
     let subtitlesPrepared: Promise<void> | null = null
     let subtitlePreparationSignal: AbortSignal | null = null
     let subtitlePreparationReady = false
+    // A party member may watch a video outside their own libraries, where they keep no subtitle
+    // preference for it: the server refuses the read, and the video starts with subtitles off.
+    const readPreferences = (signal: AbortSignal) => {
+      const read = readSubtitlePreferences({ videoId, episodeId }, signal)
+      return party === undefined
+        ? read
+        : read.catch((error: unknown) => {
+            if (signal.aborted) throw error
+            return {
+              version: 0,
+              choice: null,
+              effectiveTrackKey: null,
+              source: 'source' as const
+            }
+          })
+    }
     const prepareSubtitles = (signal: AbortSignal) => {
       if (subtitlesPrepared && (subtitlePreparationReady || !subtitlePreparationSignal?.aborted)) return subtitlesPrepared
       subtitlePreparationSignal = signal
       subtitlePreparationReady = false
-      const pending = readSubtitlePreferences({ videoId, episodeId }, signal).then((preferences) => {
+      const pending = readPreferences(signal).then((preferences) => {
         signal.throwIfAborted()
         if (subtitlesPrepared === pending) subtitlePreparationReady = true
         subtitleVersion = preferences.version
@@ -425,6 +450,8 @@ export function useBaanderPlayer({
       subtitlesPrepared = pending
       return pending
     }
+    const partyCapabilities = (capabilities: DestinationCapabilities): DestinationCapabilities =>
+      party === undefined ? capabilities : { ...capabilities, party }
     const subtitleFields = () => ({
       selectedSubtitleKey: subtitlePreference === 'off' ? null : subtitlePreference,
       subtitleRendererSupported,
@@ -449,7 +476,7 @@ export function useBaanderPlayer({
         return
       }
       subtitleCommandRef.current?.(key, true).catch((error: unknown) => setError(String(error)))
-    })
+    }, party)
     let qualityPreference: QualityPreference = 'auto'
     let audioSelection: AudioPresentation = {
       audioStreamIndex: null,
@@ -923,7 +950,7 @@ export function useBaanderPlayer({
             {
               kind: 'video',
               id: videoId,
-              capabilities,
+              capabilities: partyCapabilities(capabilities),
               requestId,
               ...audioSelection,
               ...subtitleFields(),
@@ -978,6 +1005,7 @@ export function useBaanderPlayer({
                 ? apiPath`/api/transcode/${videoId}/manifest.mpd`
                 : apiPath`/api/transcode/${videoId}/master.m3u8`,
               requestId,
+              ...(party === undefined ? {} : { party }),
               ...audioSelection,
               selectedSubtitleKey: subtitleRendererSupported ? null : (subtitlePreference === 'off' ? null : subtitlePreference),
               subtitleOffsetMs: subtitleTimingOffset,
@@ -1378,7 +1406,7 @@ export function useBaanderPlayer({
         const refusal =
           error instanceof MediaCompatibilityError
             ? error
-            : transcodeSessionLimitError(error)
+            : transcodeSessionLimitError(error) ?? partyNoStreamError(error)
         if (refusal && active()) {
           terminalError = refusal
           setError(refusal.message)
@@ -2715,7 +2743,7 @@ export function useBaanderPlayer({
             {
               kind: 'video',
               id: videoId,
-              capabilities,
+              capabilities: partyCapabilities(capabilities),
               requestId,
               ...audio,
               ...subtitleFields(),
@@ -2808,7 +2836,7 @@ export function useBaanderPlayer({
               subtitleOffsetMs: subtitleTimingOffset
             }))
             if (owned()) {
-              const failure = transcodeSessionLimitError(error) ?? error
+              const failure = transcodeSessionLimitError(error) ?? partyNoStreamError(error) ?? error
               if (!requestSignal.aborted) setError(
                 failure instanceof Error
                   ? failure.message
@@ -2953,7 +2981,7 @@ export function useBaanderPlayer({
         )
         return
       }
-      const preferences = await readSubtitlePreferences({ videoId, episodeId }, abort.signal)
+      const preferences = await readPreferences(abort.signal)
       if (abort.signal.aborted || subtitlePreference !== undefined) return
       subtitleInventoryIdentity = identity
       subtitleVersion = preferences.version
@@ -3084,7 +3112,7 @@ export function useBaanderPlayer({
     }
     cleanupRef.current = cleanup
     return cleanup
-  }, [videoId, episodeId, containerRef, autoPlay, coordinated, recoverySupported])
+  }, [videoId, episodeId, containerRef, autoPlay, coordinated, recoverySupported, party])
 
   useEffect(() => {
     if (!information.data) return

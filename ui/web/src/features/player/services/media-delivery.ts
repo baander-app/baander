@@ -110,6 +110,30 @@ export function transcodeSessionLimitError(
     : null
 }
 
+/** A party's playback refused because other members' playbacks hold every stream the party has. */
+export class PartyNoStreamError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'PartyNoStreamError'
+  }
+}
+
+/** The party's no-stream refusal a failed start answered with, with the server's message; null otherwise. */
+export function partyNoStreamError(error: unknown): PartyNoStreamError | null {
+  if (error instanceof PartyNoStreamError) {
+    return error
+  }
+  if (conflictDetails(error)?.reason !== 'party_no_stream_free') {
+    return null
+  }
+  const message = isAxiosError<ApiError | null>(error) ? error.response?.data?.error?.message : undefined
+  return new PartyNoStreamError(
+    typeof message === 'string' && message !== ''
+      ? message
+      : 'No stream is free for this party. Try again when another member stops playing.'
+  )
+}
+
 const audioFormats = [
   ['audio/mpeg', 'mp3', 'mp3'],
   ['audio/flac', 'flac', 'flac'],

@@ -21,6 +21,9 @@ import {
 import { musicNavigation } from '../stores/player-intent-actions'
 import { isRecoveringPlayback } from '@/features/player/stores/player-playback-recovery'
 import { createLogger } from '@/shared/lib/logger'
+import { registerPartyMusicOutput } from '@/features/party/services/party-media-outputs'
+import { holdablePlaybackAdapter, usePartyPlaybackHold } from '@/features/party/services/party-playback-hold'
+import { createPartyMusicOutput } from '../services/party-music-output'
 
 const logger = createLogger('AudioPlayback')
 
@@ -34,8 +37,11 @@ const STALL_TIMEOUT_MS = 10_000
 export function useAudioPlayback() {
   const queryClient = useQueryClient()
   const { snapshot, endpoint, connected } = usePlaybackSession()
+  // While the party plays in this tab, the player bar shows the party's song and the personal
+  // session's snapshot waits; once the party lets go, the snapshot is shown again.
+  const partyPlaysHere = usePartyPlaybackHold() !== null
   useEffect(() => {
-    if (!snapshot || snapshot.activeIncarnationId === endpoint?.incarnationId) return
+    if (partyPlaysHere || !snapshot || snapshot.activeIncarnationId === endpoint?.incarnationId) return
     const state = usePlayerStore.getState()
     const known = new Map(state.queue.map(track => [track.publicId, track]))
     const sameQueue = state.queue.length === snapshot.queue.length
@@ -86,7 +92,7 @@ export function useAudioPlayback() {
       controller.abort()
       if (timer !== undefined) clearInterval(timer)
     }
-  }, [snapshot, endpoint?.incarnationId, connected, queryClient])
+  }, [snapshot, endpoint?.incarnationId, connected, queryClient, partyPlaysHere])
   const audioRefA = useRef<HTMLAudioElement | null>(null)
   const audioRefB = useRef<HTMLAudioElement | null>(null)
   const lifetimeRef = useRef<{ active: boolean; executionOwned: boolean } | null>(null)
@@ -430,7 +436,7 @@ export function useAudioPlayback() {
         for (const [name, listener] of Object.entries(listeners)) audio.removeEventListener(name, listener)
       }
     })
-    const unregisterAdapter = registerPlaybackAdapter(createMusicPlaybackAdapter({
+    const unregisterAdapter = registerPlaybackAdapter(holdablePlaybackAdapter(createMusicPlaybackAdapter({
       elements: [audioA, audioB], invalidate, connect,
       preparedAudio: id => candidate?.ready && candidate.nextId === id && valid(candidate) ? candidate.audio : undefined,
       transition: async (id, signal) => {
@@ -460,7 +466,21 @@ export function useAudioPlayback() {
         lifetime.executionOwned = owned
         usePlayerStore.getState().runtimeActions.setPlaybackExecutionActive(owned)
       },
-    }))
+    })))
+    const partyOutput = createPartyMusicOutput({
+      elements: [audioA, audioB],
+      active: () => {
+        const audio = active()
+        return audio === audioA || audio === audioB ? audio : null
+      },
+      connect,
+      invalidate,
+      disown: () => {
+        lifetime.executionOwned = false
+        usePlayerStore.getState().runtimeActions.setPlaybackExecutionActive(false)
+      },
+    })
+    const unregisterPartyOutput = registerPartyMusicOutput(partyOutput)
     const unsubscribe = usePlayerStore.subscribe((state, previous) => {
       if (state.volume !== previous.volume || state.muted !== previous.muted) syncVolume()
       if (!adopting && (state.queue !== previous.queue || state.currentTrack !== previous.currentTrack
@@ -472,6 +492,8 @@ export function useAudioPlayback() {
     return () => {
       lifetime.active = false
       unregisterAdapter()
+      unregisterPartyOutput()
+      partyOutput.dispose()
       lifetimeRef.current = null
       unsubscribe()
       invalidate()

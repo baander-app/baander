@@ -32,18 +32,20 @@ const { post, attachments, loader, clientIdentity, negotiate, detect } =
 vi.mock('@/features/catalog/hooks/use-video-playback-information', () => ({
   useVideoPlaybackInformation: () => ({ data: undefined })
 }))
-vi.mock('@/features/player/services/media-delivery', async (importOriginal) => ({
-  detectDestinationCapabilities: detect,
-  negotiateMediaDelivery: negotiate,
-  MediaCompatibilityError: class extends Error {
-    constructor(readonly reason: string) {
-      super(reason)
-    }
-  },
-  transcodeSessionLimitError: (
-    await importOriginal<typeof import('@/features/player/services/media-delivery')>()
-  ).transcodeSessionLimitError
-}))
+vi.mock('@/features/player/services/media-delivery', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/features/player/services/media-delivery')>()
+  return {
+    detectDestinationCapabilities: detect,
+    negotiateMediaDelivery: negotiate,
+    MediaCompatibilityError: class extends Error {
+      constructor(readonly reason: string) {
+        super(reason)
+      }
+    },
+    transcodeSessionLimitError: actual.transcodeSessionLimitError,
+    partyNoStreamError: actual.partyNoStreamError
+  }
+})
 vi.mock('@/features/session/services/playback-session-coordinator', () => ({
   getPlaybackClientRequestId: clientIdentity
 }))

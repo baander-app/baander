@@ -52,22 +52,32 @@ export interface VideoPlaybackInformation {
   }
 }
 
-export function useVideoPlaybackInformation(videoId: string) {
+/**
+ * The video's playback information and timeline preview. With a party named, the server admits
+ * the video as the party's item when the caller's own libraries do not.
+ */
+export function useVideoPlaybackInformation(videoId: string, party?: string) {
   const query = useQuery({
-    queryKey: ['catalog', 'video-playback-information', videoId],
+    queryKey: party === undefined
+      ? ['catalog', 'video-playback-information', videoId]
+      : ['catalog', 'video-playback-information', videoId, party],
     enabled: videoId.length > 0,
     queryFn: async ({ signal }) =>
       (
         await AXIOS_INSTANCE.get<{ data: VideoPlaybackInformation }>(
           `/api/videos/${encodeURIComponent(videoId)}/playback-information`,
-          { signal }
+          {
+            signal,
+            ...(party === undefined ? {} : { params: { party } })
+          }
         )
       ).data.data
   })
+  const partyQuery = party === undefined ? '' : `?party=${encodeURIComponent(party)}`
   // Only load the authenticated first-party preview endpoint, never a metadata-supplied URL.
   const preview = useImageBlob(
     query.data?.preview.state === 'ready'
-      ? `/api/videos/${encodeURIComponent(videoId)}/timeline-preview`
+      ? `/api/videos/${encodeURIComponent(videoId)}/timeline-preview` + partyQuery
       : null
   )
   return { ...query, previewUrl: preview.src }

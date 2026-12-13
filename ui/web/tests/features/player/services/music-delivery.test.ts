@@ -45,6 +45,30 @@ describe('music delivery integration', () => {
     expect(audio.play).not.toHaveBeenCalled()
   })
 
+  it('names the party in the delivery request and in a transcoded stream URL', async () => {
+    vi.mocked(negotiateMediaDelivery).mockResolvedValue({ kind: 'encoded', url: null, reason: null, selection: null, requestId: null, jobId: null })
+    const audio = { canPlayType: (type: string) => type === 'audio/mpeg' ? 'probably' : '' } as unknown as HTMLAudioElement
+
+    const url = await resolveMusicSource(audio, 'song_delivery', new AbortController().signal, undefined, undefined, 'partyJam0000000000001')
+
+    expect(vi.mocked(negotiateMediaDelivery).mock.calls[0][0]).toMatchObject({
+      kind: 'track',
+      id: 'song_delivery',
+      capabilities: { party: 'partyJam0000000000001' },
+    })
+    expect(url).toBe('/api/stream/track?id=song_delivery&format=mp3&party=partyJam0000000000001')
+  })
+
+  it('names no party for personal playback', async () => {
+    vi.mocked(negotiateMediaDelivery).mockResolvedValue({ kind: 'encoded', url: null, reason: null, selection: null, requestId: null, jobId: null })
+    const audio = { canPlayType: (type: string) => type === 'audio/mpeg' ? 'probably' : '' } as unknown as HTMLAudioElement
+
+    const url = await resolveMusicSource(audio, 'song_delivery', new AbortController().signal)
+
+    expect(vi.mocked(negotiateMediaDelivery).mock.calls[0][0].capabilities).not.toHaveProperty('party')
+    expect(url).toBe('/api/stream/track?id=song_delivery&format=mp3')
+  })
+
   it('does not classify signed stream copies as re-encoding', () => {
     expect(isTranscodedStream('https://baander.app/api/stream/original/track?id=song_delivery&format=mp4&mode=copy&signature=signed')).toBe(false)
   })

@@ -21,6 +21,7 @@ import { playbackPageId } from './playback-page-identity'
 import { CLOSE_REPORT_PATH, PlaybackCloseReporter } from './playback-close-reporter'
 import { observePlaybackDate, playbackClock } from './playback-clock'
 import { MediaCompatibilityError } from '@/features/player/services/media-delivery'
+import { routeIntentToParty } from '@/features/party/services/party-playback-hold'
 
 type RequestResult = NonNullable<PlaybackSnapshotResource['requestResult']>
 type TransferResult = NonNullable<PlaybackSnapshotResource['transferResult']>
@@ -170,7 +171,9 @@ export class PlaybackSessionCoordinator {
 
   start(): () => void {
     this.publish(false, null)
-    this.cleanup.push(registerPlaybackIntentHandler(intent => this.request(intent)))
+    // While the account takes part in a party, its playback controller sees each intent first: the
+    // personal transport steers the party's playback in the tab that plays it.
+    this.cleanup.push(registerPlaybackIntentHandler(intent => routeIntentToParty(intent) ? Promise.resolve() : this.request(intent)))
     this.cleanup.push(subscribeOwnership(() => {
       if (!this.current()) this.dispose()
     }))

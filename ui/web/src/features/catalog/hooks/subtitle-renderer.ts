@@ -34,11 +34,16 @@ export function subtitleTrackLabel(track: SubtitleTrack): string {
   ].filter(Boolean).join(' · ') || 'Subtitles'
 }
 
-/** Each replacement cancels preparation before releasing the previous renderer. */
+/**
+ * Renders the video's subtitles. Each replacement cancels preparation before releasing the
+ * previous renderer. With a party named, the asset grants admit the video as the party's item when
+ * the caller's own libraries do not.
+ */
 export function createSubtitleRenderer(
   video: HTMLVideoElement,
   onError: (error: unknown) => void,
-  onNativeChoice?: (key: string) => void
+  onNativeChoice?: (key: string) => void,
+  party?: string
 ) {
   let pending: AbortController | null = null
   let staging: AbortController | null = null
@@ -133,7 +138,10 @@ export function createSubtitleRenderer(
       const signed = await AXIOS_INSTANCE.post<SubtitleAssetGrant>(
         `/api/videos/${encodeURIComponent(videoId)}/subtitle-assets/${encodeURIComponent(key)}/sign`,
         {},
-        { signal }
+        {
+          signal,
+          ...(party === undefined ? {} : { params: { party } })
+        }
       )
       if (expectedRevision && signed.data.revision !== expectedRevision) throw new SubtitleRevisionError()
       if (expectedSourceRevision && signed.data.sourceRevision !== expectedSourceRevision) throw new SubtitleRevisionError()

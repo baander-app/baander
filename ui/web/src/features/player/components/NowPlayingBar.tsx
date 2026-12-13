@@ -14,12 +14,32 @@ import { textRole, wellColors, wellHandoffTransition, wellShading, wellYielded }
 import { ContentText } from '@/shared/typography'
 import { CoverArt } from '@/shared/components/cover-art'
 import { PlaybackDestinationSelector } from '@/features/session/components/PlaybackDestinationSelector'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/shared/components/ui/dialog'
+import { useParty } from '@/features/party/hooks/use-party'
+import { partyPlaybackActions, usePartyPlayback } from '@/features/party/hooks/use-party-playback'
+import type { PartyPlaybackMode } from '@/features/party/stores/party-playback-store'
 
 export function NowPlayingBar() {
   const activeRadioStation = useRadioStore((s) => s.activeStation)
+  const { mode } = usePartyPlayback()
 
-  if (activeRadioStation) return <RadioPlayerBar />
-  return <MusicPlayerBar />
+  return (
+    <>
+      <PartyStartPrompt />
+      {mode !== 'idle'
+        ? <PartyPlayerBar mode={mode} />
+        : activeRadioStation
+          ? <RadioPlayerBar />
+          : <MusicPlayerBar />}
+    </>
+  )
 }
 
 const PlayerContainer = styled.section`
@@ -226,5 +246,145 @@ function VolumeSlider() {
       </VolumeSliderWrap>
       <PlaybackDestinationSelector compact />
     </VolumeGroup>
+  )
+}
+
+const PartyStatus = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  min-width: 0;
+  ${textRole('caption')}
+  color: var(--well-secondary-text);
+`
+
+const PARTY_STATUS: Record<Exclude<PartyPlaybackMode, 'idle'>, string> = {
+  following: 'Playing with the party',
+  'stepped-out': 'Stepped out of the party',
+  elsewhere: 'Playing on another device',
+  standby: 'Not playing on any of your devices',
+}
+
+/**
+ * The player bar while the account takes part in a party. In the tab that plays the party it
+ * shows the party's item, and its transport steers the party or, without control, steps out; in
+ * another tab it offers to play the party here.
+ */
+function PartyPlayerBar({ mode }: { mode: Exclude<PartyPlaybackMode, 'idle'> }) {
+  const { party } = useParty()
+  const { needsGesture } = usePartyPlayback()
+  const isPlaying = usePlayerStore((s) => s.isPlaying)
+  const setIsPlaying = usePlayerStore((s) => s.setIsPlaying)
+  const playNext = usePlayerStore((s) => s.playNext)
+  const playPrevious = usePlayerStore((s) => s.playPrevious)
+  const paneHoldsWell = useNotificationStore((s) => s.isPopoutOpen)
+  const plays = mode === 'following' || mode === 'stepped-out'
+  const item = party?.currentItem ?? null
+  const queued = party?.queue?.find((entry) => entry.publicId === item?.publicId) ?? null
+  const jam = party?.kind === 'jam'
+  const title = queued?.title ?? (party === null ? 'Party' : jam ? 'Jam' : 'Watch party')
+
+  return (
+    <PlayerContainer aria-label="Party playback">
+      <PlayerContent>
+        <TransportControls role="group" aria-label="Playback controls">
+          {plays && jam && (
+            <Button variant="ghost" size="icon" onClick={playPrevious} aria-label="Previous">
+              <SkipBack size={16} />
+            </Button>
+          )}
+          {plays && (
+            <PlayButton
+              variant="secondary"
+              size="icon"
+              onClick={() => setIsPlaying(!isPlaying)}
+              aria-label={isPlaying ? 'Pause' : 'Play'}
+            >
+              {isPlaying ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
+            </PlayButton>
+          )}
+          {plays && jam && (
+            <Button variant="ghost" size="icon" onClick={playNext} aria-label="Next">
+              <SkipForward size={16} />
+            </Button>
+          )}
+        </TransportControls>
+
+        <TrackDisplay role="group" aria-label="Now playing" data-well={paneHoldsWell ? 'yielded' : 'held'}>
+          <CoverThumbnail>
+            <CoverArt iconSize={18} />
+          </CoverThumbnail>
+          <TrackInfo>
+            <TrackTitle textRole="body-sm" text={title} title={title} />
+            {queued?.subtitle && (
+              <TrackSubtitle>{queued.subtitle}</TrackSubtitle>
+            )}
+            <PartyStatus role="status">
+              <span>{PARTY_STATUS[mode]}</span>
+              {mode === 'stepped-out' && (
+                <Button variant="link" size="sm" onClick={partyPlaybackActions.backToParty}>
+                  Back to the party
+                </Button>
+              )}
+              {(mode === 'elsewhere' || mode === 'standby') && (
+                <Button variant="link" size="sm" onClick={partyPlaybackActions.playHere}>
+                  Play here
+                </Button>
+              )}
+              {plays && needsGesture && (
+                <Button variant="link" size="sm" onClick={partyPlaybackActions.resumeFromGesture}>
+                  Tap to play
+                </Button>
+              )}
+            </PartyStatus>
+            {plays && jam && <ProgressBar />}
+          </TrackInfo>
+        </TrackDisplay>
+
+        <VolumeSlider />
+      </PlayerContent>
+    </PlayerContainer>
+  )
+}
+
+/**
+ * Asks before personal playback starts while the account takes part in a party: leaving the
+ * party plays it, and a song in a jam or a video in a watch party can join the party's queue.
+ */
+function PartyStartPrompt() {
+  const { pendingStart } = usePartyPlayback()
+
+  return (
+    <Dialog
+      open={pendingStart !== null}
+      onOpenChange={(open) => {
+        if (!open) partyPlaybackActions.resolvePendingStart('cancel')
+      }}
+    >
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Leave the party to play this?</DialogTitle>
+          <DialogDescription>
+            {pendingStart?.addable
+              ? 'You can leave the party and play it on your own, or add it to the party instead.'
+              : 'Playing it on your own means leaving the party.'}
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => partyPlaybackActions.resolvePendingStart('cancel')}>
+            Cancel
+          </Button>
+          {pendingStart?.addable && (
+            <Button variant="secondary" onClick={() => partyPlaybackActions.resolvePendingStart('add')}>
+              Add to party
+            </Button>
+          )}
+          <Button onClick={() => partyPlaybackActions.resolvePendingStart('leave')}>
+            Leave and play
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

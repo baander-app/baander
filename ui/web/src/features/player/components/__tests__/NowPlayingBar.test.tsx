@@ -7,6 +7,13 @@ import { useRadioStore } from '@/features/radio/stores/radio-store'
 import type { RadioStation } from '@/features/radio/api/radio-api'
 import { useNotificationStore } from '@/features/notification/stores/notification-store'
 import '@/shared/i18n'
+import {
+  registerPartyPlaybackController,
+  type PartyPlaybackController,
+} from '@/features/party/services/party-playback-controller'
+import { usePartyPlaybackStore } from '@/features/party/stores/party-playback-store'
+import { usePartyStore } from '@/features/party/stores/party-store'
+import { PARTY_ID, partyState } from '@/features/party/__tests__/party-fixtures'
 
 vi.mock('@/shared/components/cover-art', () => ({ CoverArt: () => null }))
 vi.mock('@/features/radio/components/RadioPlayerBar', () => ({ RadioPlayerBar: () => <div data-testid="radio-bar" /> }))
@@ -122,5 +129,100 @@ describe('the well', () => {
 
     expect(screen.getByTestId('radio-bar')).toBeInTheDocument()
     expect(container.querySelector('[data-well]')).toBeNull()
+  })
+})
+
+describe('the party player bar', () => {
+  const controller = {
+    playHere: vi.fn(() => true),
+    backToParty: vi.fn(),
+    resolvePendingStart: vi.fn(async () => {}),
+  }
+  let unregister: () => void
+
+  beforeEach(() => {
+    unregister = registerPartyPlaybackController(controller as unknown as PartyPlaybackController)
+    usePartyStore.getState().follow(PARTY_ID)
+    usePartyStore.getState().applyState(partyState({
+      kind: 'jam',
+      videoId: null,
+      currentItem: {
+        publicId: 'itemHarbour0000000001',
+        mediaKind: 'song',
+        mediaId: 'songHarbour0000000001',
+        state: 'queued',
+        duration: 240,
+      },
+      queue: [
+        {
+          publicId: 'itemHarbour0000000001',
+          mediaKind: 'song',
+          mediaId: 'songHarbour0000000001',
+          state: 'queued',
+          title: 'Harbour Lights',
+          subtitle: 'The Quays',
+          addedBy: null,
+          addedByName: null,
+        },
+      ],
+    }))
+  })
+
+  afterEach(() => {
+    unregister()
+    usePartyPlaybackStore.getState().reset()
+    usePartyStore.getState().reset()
+  })
+
+  it('says the party plays on another device, and plays it here on a tap', async () => {
+    act(() => usePartyPlaybackStore.getState().setMode('elsewhere'))
+    render(<NowPlayingBar />)
+
+    expect(screen.getByRole('status')).toHaveTextContent('Playing on another device')
+    expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Play' })).toBeNull()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Play here' }))
+
+    expect(controller.playHere).toHaveBeenCalledOnce()
+  })
+
+  it('shows the jam\'s song in place of the personal track, and offers the way back after a step out', async () => {
+    act(() => usePartyPlaybackStore.getState().setMode('stepped-out'))
+    render(<NowPlayingBar />)
+
+    const nowPlaying = screen.getByRole('group', { name: 'Now playing' })
+    expect(within(nowPlaying).getByText('Harbour Lights')).toBeInTheDocument()
+    expect(within(nowPlaying).getByText('The Quays')).toBeInTheDocument()
+    expect(within(nowPlaying).queryByText('Song')).toBeNull()
+    expect(screen.getByRole('status')).toHaveTextContent('Stepped out of the party')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Back to the party' }))
+
+    expect(controller.backToParty).toHaveBeenCalledOnce()
+  })
+
+  it('asks before personal playback starts during the party, and adds it to the party on request', async () => {
+    act(() => {
+      usePartyPlaybackStore.getState().setMode('following')
+      usePartyPlaybackStore.getState().setPendingStart({
+        intent: {
+          action: 'load',
+          media: {
+            kind: 'song',
+            publicId: 'songTideOne0000000001',
+          },
+        },
+        addable: true,
+      })
+    })
+    render(<NowPlayingBar />)
+
+    const dialog = screen.getByRole('dialog', { name: 'Leave the party to play this?' })
+    expect(within(dialog).getByRole('button', { name: 'Leave and play' })).toBeInTheDocument()
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add to party' }))
+
+    expect(controller.resolvePendingStart).toHaveBeenCalledExactlyOnceWith('add')
   })
 })

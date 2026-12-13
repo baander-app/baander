@@ -17,6 +17,12 @@ import { MediaCompatibilityError, negotiateMediaDelivery } from '../../services/
 import translations from '@/shared/i18n/locales/en/translation.json'
 import { getPlaybackAdapter, registerPlaybackIntentHandler } from '@/features/session/services/playback-execution'
 import { PlaybackCommandRunner } from '@/features/session/services/playback-command-runner'
+import { setPartyPlaybackHold } from '@/features/party/services/party-playback-hold'
+import { partyMusicOutput } from '@/features/party/services/party-media-outputs'
+import { PartyPlaybackController } from '@/features/party/services/party-playback-controller'
+import type { PartySocket } from '@/features/party/services/party-socket'
+import { usePartyStore } from '@/features/party/stores/party-store'
+import { partyState } from '@/features/party/__tests__/party-fixtures'
 
 const renderHook: typeof renderBaseHook = (callback, options) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, queryFn: async () => null } } })
@@ -2287,6 +2293,210 @@ describe('useAudioPlayback', () => {
       expect(a.load).toHaveBeenCalledOnce()
       await loadMetadata(a, 200)
       expect(activityService.recordPlay).toHaveBeenCalledExactlyOnceWith({ songId: 't1', albumId: undefined })
+    })
+  })
+
+  describe('while a party plays here', () => {
+    afterEach(() => {
+      setPartyPlaybackHold(null)
+    })
+
+    const PARTY_SONG_URL = '/api/stream/track?id=songJam00000000000001&party=partyJam0000000000001'
+
+    /** The party takes the players and plays its song from 30 s, as its controller does. */
+    const playPartySong = async (audio: MockAudioElement) => {
+      setPartyPlaybackHold({
+        partyId: 'partyJam0000000000001',
+        takes: 'song',
+      })
+      const output = partyMusicOutput()!
+      output.claim()
+      await act(async () => {
+        await output.load('songJam00000000000001', PARTY_SONG_URL, 30, new AbortController().signal)
+        await output.play()
+      })
+      expect(audio.paused).toBe(false)
+      expect(usePlayerStore.getState().isPlaying).toBe(true)
+    }
+
+    it('keeps the party song playing when a personal snapshot change silences the playback it lost', async () => {
+      // This tab played the personal queue and paused it at 72 s when the member joined the jam.
+      seedQueue(0, 1)
+      const { client, snapshot } = renderController({
+        activeIncarnationId: 'local',
+        media: {
+          kind: 'song',
+          publicId: 't0',
+        },
+        queue: ['t0'],
+        position: 72,
+        desiredState: 'paused',
+        observedState: 'paused',
+        playbackState: 'paused',
+      })
+      const [audio] = capturedAudioElements
+      audio.src = '/api/stream/track?id=t0'
+      audio.currentTime = 72
+      vi.mocked(audio.play).mockImplementation(async () => {
+        audio.paused = false
+      })
+      for (const element of capturedAudioElements) {
+        vi.mocked(element.pause).mockImplementation(() => {
+          element.paused = true
+        })
+      }
+      const runner = await runnerWith('play', 'pause')
+      expect(audio.paused).toBe(true)
+
+      await playPartySong(audio)
+
+      // Another device takes the personal session over: the mirror shows its snapshot, and the
+      // session silences the playback this tab lost.
+      await act(async () => {
+        client.setQueryData(PLAYBACK_SESSION_KEY, {
+          ...snapshot,
+          revision: 2,
+          activeIncarnationId: 'remote',
+        })
+      })
+      await act(async () => {
+        await runner.silenceLostPlayback()
+      })
+
+      expect(audio.paused).toBe(false)
+      expect(audio.src).toBe(PARTY_SONG_URL)
+      expect(usePlayerStore.getState().isPlaying).toBe(true)
+      // The personal session hears its own playback as it was set aside, not the party's song.
+      expect(getPlaybackAdapter('song')!.observe()).toMatchObject({
+        observedState: 'paused',
+        position: 72,
+      })
+    })
+  })
+
+  describe('when the member leaves a jam', () => {
+    const PARTY = 'partyJam0000000000001'
+    const DEVICE = 'tabKitchen00000000001'
+    const MEMBER = 'memberBo0000000000001'
+    let controller: PartyPlaybackController | null = null
+
+    afterEach(() => {
+      controller?.dispose()
+      controller = null
+      usePartyStore.getState().reset()
+      setPartyPlaybackHold(null)
+    })
+
+    it('shows the personal queue at track 4, 1:12, paused', async () => {
+      // The member paused their own queue on its fourth track at 1:12, in this tab, and joined a jam.
+      const queue = ['t0', 't1', 't2', 't3', 't4'].map(track)
+      usePlayerStore.setState({
+        queue,
+        currentIndex: 3,
+        currentTrack: queue[3],
+        duration: 200,
+        isPlaying: false,
+      })
+      updateTime(72)
+      renderController({
+        activeIncarnationId: 'local',
+        media: {
+          kind: 'song',
+          publicId: 't3',
+        },
+        queue: queue.map(item => item.publicId),
+        currentTrackIndex: 3,
+        position: 72,
+        desiredState: 'paused',
+        observedState: 'paused',
+        playbackState: 'paused',
+      })
+      const [audio] = capturedAudioElements
+      audio.src = '/api/stream/track?id=t3'
+      audio.currentTime = 72
+      usePlayerStore.setState({ audioElement: audio as unknown as HTMLAudioElement })
+      vi.mocked(audio.play).mockImplementation(async () => {
+        audio.paused = false
+      })
+      for (const element of capturedAudioElements) {
+        vi.mocked(element.pause).mockImplementation(() => {
+          element.paused = true
+        })
+      }
+      const socket = {
+        clock: {
+          serverNow: () => Date.parse('2026-12-12T20:00:00.000Z'),
+          restart: vi.fn(),
+        },
+        report: vi.fn(() => true),
+        leave: vi.fn(() => {
+          usePartyStore.getState().unfollow()
+          return true
+        }),
+      }
+      controller = new PartyPlaybackController({
+        socket: () => socket as unknown as PartySocket,
+        deviceId: async () => DEVICE,
+        userId: () => MEMBER,
+        music: partyMusicOutput,
+        video: () => null,
+        songSource: async (_element, songId, partyId) => `/api/stream/track?id=${songId}&party=${partyId}`,
+        pausePersonal: async () => {},
+        stopRadio: vi.fn(),
+        resumeAudio: vi.fn(),
+        applyVolume: vi.fn(),
+        forward: vi.fn(async () => {}),
+        addToParty: vi.fn(async () => {}),
+        leaveOverHttp: vi.fn(async () => {}),
+        notify: vi.fn(),
+      })
+      controller.start()
+      usePartyStore.getState().follow(PARTY)
+      act(() => {
+        usePartyStore.getState().applyState(partyState({
+          publicId: PARTY,
+          kind: 'jam',
+          videoId: null,
+          currentItem: {
+            publicId: 'itemHarbour0000000001',
+            mediaKind: 'song',
+            mediaId: 'songHarbour0000000001',
+            state: 'queued',
+            duration: 240,
+          },
+          members: [
+            {
+              userId: MEMBER,
+              role: 'member',
+              state: 'following',
+              followDevice: DEVICE,
+            },
+          ],
+        }))
+      })
+      await vi.waitFor(() => expect(audio.paused).toBe(false))
+      expect(audio.src).toContain('id=songHarbour0000000001')
+      expect(usePlayerStore.getState().isPlaying).toBe(true)
+
+      await act(async () => {
+        await controller!.leave()
+      })
+
+      expect(socket.leave).toHaveBeenCalledOnce()
+      const state = usePlayerStore.getState()
+      expect(state.queue.map(item => item.publicId)).toEqual(['t0', 't1', 't2', 't3', 't4'])
+      expect(state.currentIndex).toBe(3)
+      expect(state.currentTrack?.publicId).toBe('t3')
+      expect(state.isPlaying).toBe(false)
+      expect(state.duration).toBe(200)
+      expect(getCurrentTime()).toBe(72)
+      expect(audio.src).toBe('/api/stream/track?id=t3')
+      expect(audio.currentTime).toBe(72)
+      expect(audio.paused).toBe(true)
+      expect(getPlaybackAdapter('song')!.observe()).toMatchObject({
+        observedState: 'paused',
+        position: 72,
+      })
     })
   })
 
