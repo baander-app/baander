@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Transcode\Application\Service;
 
+use App\Party\Application\DTO\PartyPlaybackCoverage;
 use App\Party\Application\DTO\PartyPlaybackGrant;
 use App\Party\Application\Port\PartyPlaybackGrantPortInterface;
 use App\Shared\Application\Exception\ConflictException;
@@ -12,6 +13,7 @@ use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Transcode\Application\DTO\PartyTranscodePlayback;
 use App\Transcode\Application\Port\PartyPlaybackEndPortInterface;
 use App\Transcode\Application\Port\PartyTranscodeSessionPort;
+use App\Transcode\Application\Port\PartyTranscodeSlotUsagePortInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
@@ -24,7 +26,7 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
  * Lock order: the user's advisory lock, then the party's advisory lock and FOR KEY SHARE on its row,
  * then the transcode share's row locks. Ending a playback takes no party lock.
  */
-final readonly class PartyTranscodeSlots implements PartyPlaybackEndPortInterface
+final readonly class PartyTranscodeSlots implements PartyPlaybackEndPortInterface, PartyTranscodeSlotUsagePortInterface
 {
     public function __construct(
         private PartyTranscodeSessionPort $store,
@@ -49,13 +51,15 @@ final readonly class PartyTranscodeSlots implements PartyPlaybackEndPortInterfac
         if (!$coverage->covers($userId, $grant->itemId)) {
             throw new AccessDeniedException('Video is not accessible.');
         }
-        $counted = $this->store->playbacks($grant->partyId)
-            |> (static fn (array $playbacks): array => array_filter($playbacks, static fn (PartyTranscodePlayback $playback): bool => $playback->itemId !== null && $coverage->covers($playback->userId, $playback->itemId)))
-            |> (static fn (array $playbacks): array => array_map(static fn (PartyTranscodePlayback $playback): string => $playback->playback(), $playbacks))
-            |> array_unique(...);
+        $counted = $this->holding($grant->partyId, $coverage);
         if (!in_array($userId->toString() . ' ' . $requestId, $counted, true)) {
             $this->parties->assertSlotFree(count($counted));
         }
+    }
+
+    public function slotsInUse(Uuid $partyId): int
+    {
+        return $this->holding($partyId, $this->parties->coverage($partyId)) |> count(...);
     }
 
     /** Records the party on the session the start admitted and its job, in the start's transaction. */
@@ -105,5 +109,20 @@ final readonly class PartyTranscodeSlots implements PartyPlaybackEndPortInterfac
                 $this->logger->warning('A party playback the grant no longer covers did not end.', ['session' => $playback->sessionId->toString(), 'exception' => $failure]);
             }
         }
+    }
+
+    /**
+     * The member playbacks that hold one of the party's slots: those with a live session for an
+     * item the coverage still grants its member.
+     *
+     * @return list<string> each playback once, as PartyTranscodePlayback::playback() names it
+     */
+    private function holding(Uuid $partyId, PartyPlaybackCoverage $coverage): array
+    {
+        return $this->store->playbacks($partyId)
+            |> (static fn (array $playbacks): array => array_filter($playbacks, static fn (PartyTranscodePlayback $playback): bool => $playback->itemId !== null && $coverage->covers($playback->userId, $playback->itemId)))
+            |> (static fn (array $playbacks): array => array_map(static fn (PartyTranscodePlayback $playback): string => $playback->playback(), $playbacks))
+            |> array_unique(...)
+            |> array_values(...);
     }
 }

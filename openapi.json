@@ -19026,6 +19026,212 @@
                 }
             }
         },
+        "/api/admin/parties": {
+            "get": {
+                "tags": [
+                    "Admin / Parties"
+                ],
+                "summary": "List the running parties",
+                "description": "Every party that has not ended, the oldest first, with its host, kind, current item, members, running time and the transcode slots its members hold. Reading does not make the caller a member, and the members see no change.",
+                "operationId": "get_admin_parties_list",
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/PartyOverviewResource"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The caller is not a super admin",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/parties/{publicId}": {
+            "get": {
+                "tags": [
+                    "Admin / Parties"
+                ],
+                "summary": "Get a party",
+                "description": "The party, running or ended, as the list shows it. Reading does not make the caller a member, and the members see no change.",
+                "operationId": "get_admin_parties_show",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PartyOverviewResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The caller is not a super admin",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No party has the public ID",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Admin / Parties"
+                ],
+                "summary": "End a party as an administrator",
+                "description": "Ends the party whoever hosts it, as the host's end does: every member is taken out of it, gets the `party_ended` notice and may open the recap. Ending a party that has ended changes nothing.",
+                "operationId": "delete_admin_parties_end",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "The party has ended"
+                    },
+                    "403": {
+                        "description": "The caller is not a super admin",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No party has the public ID",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/parties/{publicId}/members/{userPublicId}": {
+            "delete": {
+                "tags": [
+                    "Admin / Parties"
+                ],
+                "summary": "Remove a member as an administrator",
+                "description": "Removes the user from the party as an administrator: their participation ends, their invitation is withdrawn and they are barred from joining or asking to join again, which no host can lift. Their devices get the `removed_by_administrator` notice, which does not name the administrator, and the host role passes on when the user hosted the party. Naming a user who is not a member withdraws their invitation and bars nobody.",
+                "operationId": "delete_admin_parties_remove_member",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "userPublicId",
+                        "in": "path",
+                        "description": "The member's user public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "The user is not a member of the party any more"
+                    },
+                    "403": {
+                        "description": "The caller is not a super admin",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No party has the public ID, or no user has the user public ID",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/party/sessions/{publicId}/invitations/": {
             "get": {
                 "tags": [
@@ -41771,6 +41977,178 @@
                     "createdAt"
                 ]
             },
+            "PartyOverviewResource": {
+                "type": "object",
+                "description": "A party as a super admin oversees it. Reading it does not make the reader a member, and its members see no change.",
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "description": "Public identifier",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "kind": {
+                        "type": "string",
+                        "description": "What the party plays: videos in a watch party, songs in a jam",
+                        "enum": [
+                            "watch_party",
+                            "jam"
+                        ]
+                    },
+                    "hostUserId": {
+                        "type": "string",
+                        "description": "Host user public ID; null while nobody hosts the party, and once the host's account is gone",
+                        "nullable": true,
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "hostName": {
+                        "type": "string",
+                        "description": "The host's display name; null when `hostUserId` is",
+                        "nullable": true
+                    },
+                    "currentItem": {
+                        "type": "object",
+                        "description": "The queue item the timeline stands on, as it showed when it was added; null without one",
+                        "nullable": true,
+                        "properties": {
+                            "publicId": {
+                                "type": "string",
+                                "minLength": 21,
+                                "maxLength": 21,
+                                "pattern": "^[0-9a-zA-Z_-]{21}$"
+                            },
+                            "mediaKind": {
+                                "type": "string",
+                                "enum": [
+                                    "video",
+                                    "song"
+                                ]
+                            },
+                            "mediaId": {
+                                "type": "string",
+                                "description": "Public ID of the video or song; null once the media is gone",
+                                "nullable": true,
+                                "minLength": 21,
+                                "maxLength": 21,
+                                "pattern": "^[0-9a-zA-Z_-]{21}$"
+                            },
+                            "title": {
+                                "type": "string",
+                                "description": "The title the item had when it was added"
+                            },
+                            "subtitle": {
+                                "type": "string",
+                                "description": "The song's artist, or the series an episode belongs to, when it was added",
+                                "nullable": true
+                            }
+                        },
+                        "required": [
+                            "publicId",
+                            "mediaKind",
+                            "mediaId",
+                            "title",
+                            "subtitle"
+                        ]
+                    },
+                    "playbackState": {
+                        "type": "string",
+                        "description": "Playback state; a hold pauses the party",
+                        "enum": [
+                            "playing",
+                            "paused",
+                            "stopped"
+                        ]
+                    },
+                    "members": {
+                        "type": "array",
+                        "description": "The live members, or for an ended party those it ended with, in joining order",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "userId": {
+                                    "type": "string",
+                                    "description": "User public ID",
+                                    "minLength": 21,
+                                    "maxLength": 21,
+                                    "pattern": "^[0-9a-zA-Z_-]{21}$"
+                                },
+                                "name": {
+                                    "type": "string",
+                                    "description": "The user's display name"
+                                },
+                                "role": {
+                                    "type": "string",
+                                    "enum": [
+                                        "host",
+                                        "member"
+                                    ]
+                                },
+                                "state": {
+                                    "type": "string",
+                                    "description": "Following the party, stepped out to play on their own, or away because their following device stopped reporting",
+                                    "enum": [
+                                        "following",
+                                        "stepped_out",
+                                        "away"
+                                    ]
+                                },
+                                "joinedAt": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                }
+                            },
+                            "required": [
+                                "userId",
+                                "name",
+                                "role",
+                                "state",
+                                "joinedAt"
+                            ]
+                        }
+                    },
+                    "maxMembers": {
+                        "type": "integer",
+                        "description": "Maximum members allowed"
+                    },
+                    "startedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "endedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Null while the party runs",
+                        "nullable": true
+                    },
+                    "runningSeconds": {
+                        "type": "integer",
+                        "description": "Whole seconds from the party's start to its end, or while it runs to the server instant of the read",
+                        "minimum": 0
+                    },
+                    "transcodeSlotsInUse": {
+                        "type": "integer",
+                        "description": "The member playbacks that hold one of the party's transcode slots, counted as the `party.max_transcode_slots` limit counts them: one per playback whatever its number of quality tiers",
+                        "minimum": 0
+                    }
+                },
+                "required": [
+                    "publicId",
+                    "kind",
+                    "hostUserId",
+                    "hostName",
+                    "currentItem",
+                    "playbackState",
+                    "members",
+                    "maxMembers",
+                    "startedAt",
+                    "endedAt",
+                    "runningSeconds",
+                    "transcodeSlotsInUse"
+                ]
+            },
             "PartyInvitationResource": {
                 "type": "object",
                 "properties": {
@@ -46535,6 +46913,10 @@
         {
             "name": "Webhooks",
             "description": "Outgoing webhook management (admin only)"
+        },
+        {
+            "name": "Admin / Parties",
+            "description": "Super-admin oversight of parties"
         },
         {
             "name": "Party",

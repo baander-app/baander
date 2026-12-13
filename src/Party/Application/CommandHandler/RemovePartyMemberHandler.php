@@ -10,9 +10,11 @@ use App\Party\Application\Service\PartyGuestList;
 use App\Party\Application\Service\PartyTimelines;
 use App\Party\Domain\Service\PartyTimeline;
 use App\Party\Domain\ValueObject\BarSource;
+use App\Shared\Application\Actor;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Exception\NotFoundException;
 use DateTimeImmutable;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
@@ -25,13 +27,15 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
  * The removal is a turn on the party, so the standing rules pass the host role on after an
  * administrator removes the host, the revision advances and the room hears the new member list.
  * The user is resolved only after the caller is known to be the host, so a caller who is not
- * learns nothing about which users exist.
+ * learns nothing about which users exist. The log names the administrator who removed a user;
+ * the user and the party are told only that an administrator did.
  */
 final readonly class RemovePartyMemberHandler
 {
     public function __construct(
         private PartyTimelines $timelines,
         private PartyGuestList $guestList,
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -45,28 +49,38 @@ final readonly class RemovePartyMemberHandler
     #[AsMessageHandler]
     public function __invoke(RemovePartyMemberCommand $command): void
     {
-        $this->timelines->take(
+        $turn = $this->timelines->take(
             $command->sessionId,
             fn (PartyTimeline $timeline, DateTimeImmutable $now): bool => $this->remove($timeline, $now, $command),
         );
+
+        if ($command->byAdministrator) {
+            $this->logger->notice('An administrator removed a user from a party.', [
+                'actor' => $command->actorUserId?->toString() ?? Actor::CLI,
+                'party' => $turn->session->getPublicId()->toString(),
+                'user' => $command->userPublicId->toString(),
+                'member' => $turn->outcome === true,
+            ]);
+        }
     }
 
+    /** @return bool whether the user was a member */
     private function remove(PartyTimeline $timeline, DateTimeImmutable $now, RemovePartyMemberCommand $command): bool
     {
-        if (!$command->byAdministrator && !$timeline->session()->isHostedBy($command->actorUserId)) {
+        if ($command->byAdministrator) {
+            return $this->guestList->remove($timeline, $this->guestList->named($command->userPublicId), BarSource::RemovedByAdministrator, $now);
+        }
+
+        $host = $command->actorUserId;
+        if ($host === null || !$timeline->session()->isHostedBy($host)) {
             throw new AccessDeniedException('Only the host may remove members.');
         }
 
         $userId = $this->guestList->named($command->userPublicId);
-        if (!$command->byAdministrator && $userId->equals($command->actorUserId)) {
+        if ($userId->equals($host)) {
             throw new InvalidInputException('The host cannot remove themself. Leave the party instead.');
         }
 
-        return $this->guestList->remove(
-            $timeline,
-            $userId,
-            $command->byAdministrator ? BarSource::RemovedByAdministrator : BarSource::RemovedByHost,
-            $now,
-        );
+        return $this->guestList->remove($timeline, $userId, BarSource::RemovedByHost, $now);
     }
 }

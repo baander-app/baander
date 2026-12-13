@@ -14,12 +14,14 @@ use App\Shared\Domain\Model\Uuid;
 final readonly class RemovePartyMemberCommand
 {
     /**
-     * @param bool $byAdministrator whether an administrator removes the member, whose removal no host can lift; the actor
-     *                              then need not host the party
+     * @param ?Uuid $actorUserId     the host who removes the member, or the super admin who removes them as an
+     *                               administrator; null for an administrator at the console
+     * @param bool  $byAdministrator whether an administrator removes the member, whose removal no host can lift; the actor
+     *                               then need not host the party
      */
     public function __construct(
         public Uuid $sessionId,
-        public Uuid $actorUserId,
+        public ?Uuid $actorUserId,
         public PublicId $userPublicId,
         public bool $byAdministrator = false,
     ) {

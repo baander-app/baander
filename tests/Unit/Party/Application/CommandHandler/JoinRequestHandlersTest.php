@@ -33,6 +33,7 @@ use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Unit\Party\Application\PartyAuditLog;
 use App\Tests\Unit\Party\Application\PartyGuests;
 use App\Tests\Unit\Party\Application\PartySettings;
 use App\Tests\Unit\Party\Application\PartyTurns;
@@ -63,6 +64,7 @@ final class JoinRequestHandlersTest extends TestCase
     private CancelJoinRequestHandler $cancel;
     private AnswerJoinRequestHandler $answer;
     private RemovePartyMemberHandler $remove;
+    private PartyAuditLog $log;
 
     protected function setUp(): void
     {
@@ -120,7 +122,8 @@ final class JoinRequestHandlersTest extends TestCase
         $this->ask = new AskToJoinPartyHandler($timelines, $this->guests->invitations(), $requests, $guestList, $this->guests->userLocks(), $this->settings->limits(), $events);
         $this->cancel = new CancelJoinRequestHandler($timelines, $guestList, $requests, $events);
         $this->answer = new AnswerJoinRequestHandler($timelines, $guestList, $members, $this->settings->limits(), $events);
-        $this->remove = new RemovePartyMemberHandler($timelines, $guestList);
+        $this->log = new PartyAuditLog();
+        $this->remove = new RemovePartyMemberHandler($timelines, $guestList, $this->log);
     }
 
     public function testAUserWhoAsksWaitsFifteenMinutesAndTheHostHearsOfItAfterTheCommit(): void
@@ -357,6 +360,48 @@ final class JoinRequestHandlersTest extends TestCase
         self::assertSame(['guest' => $bar], $this->guests->barSources());
         self::assertSame([[MemberLeft::class, false], [PartyTimelineChanged::class, false]], $this->events());
         self::assertGreaterThan($revision, $this->session?->getRevision(), 'The room reads the members changed.');
+    }
+
+    public function testAnAdministratorsRemovalIsLoggedWithTheAdministratorAndTheHostsIsNot(): void
+    {
+        $administrator = Uuid::v4();
+
+        ($this->remove)($this->removing('guest'));
+        ($this->remove)(new RemovePartyMemberCommand($this->guests->sessionId, $administrator, $this->guests->publicIds['outsider'], byAdministrator: true));
+
+        self::assertSame(
+            [[
+                'notice',
+                'An administrator removed a user from a party.',
+                [
+                    'actor' => $administrator->toString(),
+                    'party' => $this->session?->getPublicId()->toString(),
+                    'user' => $this->guests->publicIds['outsider']->toString(),
+                    'member' => false,
+                ],
+            ]],
+            $this->log->records,
+        );
+    }
+
+    public function testTheConsoleRemovesAMemberAsAnAdministrator(): void
+    {
+        ($this->remove)(new RemovePartyMemberCommand($this->guests->sessionId, null, $this->guests->publicIds['guest'], byAdministrator: true));
+
+        self::assertSame(LeaveReason::RemovedByAdministrator, $this->participants->stored($this->guests->userIds['guest'], $this->guests->sessionId)->getLeaveReason());
+        self::assertSame(['guest' => 'removed_by_administrator'], $this->guests->barSources());
+        self::assertSame(['cli', true], [$this->log->records[0][2]['actor'] ?? null, $this->log->records[0][2]['member'] ?? null]);
+    }
+
+    public function testWithoutAUserOnlyAnAdministratorRemovesAMember(): void
+    {
+        $refused = $this->refusalOf(fn () => ($this->remove)(new RemovePartyMemberCommand($this->guests->sessionId, null, $this->guests->publicIds['guest'])));
+
+        self::assertInstanceOf(AccessDeniedException::class, $refused);
+        self::assertTrue($this->participants->stored($this->guests->userIds['guest'], $this->guests->sessionId)->isLive());
+        self::assertSame([], $this->guests->barSources());
+        self::assertSame([], $this->dispatched);
+        self::assertSame([], $this->log->records);
     }
 
     public function testAnAdministratorsBarOutlastsTheHostsRemoval(): void

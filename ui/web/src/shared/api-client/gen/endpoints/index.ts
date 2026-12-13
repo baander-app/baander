@@ -5911,6 +5911,157 @@ export interface NotificationResource {
   createdAt: string;
 }
 
+/**
+ * What the party plays: videos in a watch party, songs in a jam
+ */
+export type PartyOverviewResourceKind = typeof PartyOverviewResourceKind[keyof typeof PartyOverviewResourceKind];
+
+
+export const PartyOverviewResourceKind = {
+  watch_party: 'watch_party',
+  jam: 'jam',
+} as const;
+
+export type PartyOverviewResourceCurrentItemMediaKind = typeof PartyOverviewResourceCurrentItemMediaKind[keyof typeof PartyOverviewResourceCurrentItemMediaKind];
+
+
+export const PartyOverviewResourceCurrentItemMediaKind = {
+  video: 'video',
+  song: 'song',
+} as const;
+
+/**
+ * The queue item the timeline stands on, as it showed when it was added; null without one
+ * @nullable
+ */
+export type PartyOverviewResourceCurrentItem = {
+  /**
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  publicId: string;
+  mediaKind: PartyOverviewResourceCurrentItemMediaKind;
+  /**
+     * Public ID of the video or song; null once the media is gone
+     * @minLength 21
+     * @maxLength 21
+     * @nullable
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  mediaId: string | null;
+  /** The title the item had when it was added */
+  title: string;
+  /**
+     * The song's artist, or the series an episode belongs to, when it was added
+     * @nullable
+     */
+  subtitle: string | null;
+} | null;
+
+/**
+ * Playback state; a hold pauses the party
+ */
+export type PartyOverviewResourcePlaybackState = typeof PartyOverviewResourcePlaybackState[keyof typeof PartyOverviewResourcePlaybackState];
+
+
+export const PartyOverviewResourcePlaybackState = {
+  playing: 'playing',
+  paused: 'paused',
+  stopped: 'stopped',
+} as const;
+
+export type PartyOverviewResourceMembersItemRole = typeof PartyOverviewResourceMembersItemRole[keyof typeof PartyOverviewResourceMembersItemRole];
+
+
+export const PartyOverviewResourceMembersItemRole = {
+  host: 'host',
+  member: 'member',
+} as const;
+
+/**
+ * Following the party, stepped out to play on their own, or away because their following device stopped reporting
+ */
+export type PartyOverviewResourceMembersItemState = typeof PartyOverviewResourceMembersItemState[keyof typeof PartyOverviewResourceMembersItemState];
+
+
+export const PartyOverviewResourceMembersItemState = {
+  following: 'following',
+  stepped_out: 'stepped_out',
+  away: 'away',
+} as const;
+
+export type PartyOverviewResourceMembersItem = {
+  /**
+     * User public ID
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  userId: string;
+  /** The user's display name */
+  name: string;
+  role: PartyOverviewResourceMembersItemRole;
+  /** Following the party, stepped out to play on their own, or away because their following device stopped reporting */
+  state: PartyOverviewResourceMembersItemState;
+  joinedAt: string;
+};
+
+/**
+ * A party as a super admin oversees it. Reading it does not make the reader a member, and its members see no change.
+ */
+export interface PartyOverviewResource {
+  /**
+     * Public identifier
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  publicId: string;
+  /** What the party plays: videos in a watch party, songs in a jam */
+  kind: PartyOverviewResourceKind;
+  /**
+     * Host user public ID; null while nobody hosts the party, and once the host's account is gone
+     * @minLength 21
+     * @maxLength 21
+     * @nullable
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  hostUserId: string | null;
+  /**
+     * The host's display name; null when `hostUserId` is
+     * @nullable
+     */
+  hostName: string | null;
+  /**
+     * The queue item the timeline stands on, as it showed when it was added; null without one
+     * @nullable
+     */
+  currentItem: PartyOverviewResourceCurrentItem;
+  /** Playback state; a hold pauses the party */
+  playbackState: PartyOverviewResourcePlaybackState;
+  /** The live members, or for an ended party those it ended with, in joining order */
+  members: PartyOverviewResourceMembersItem[];
+  /** Maximum members allowed */
+  maxMembers: number;
+  startedAt: string;
+  /**
+     * Null while the party runs
+     * @nullable
+     */
+  endedAt: string | null;
+  /**
+     * Whole seconds from the party's start to its end, or while it runs to the server instant of the read
+     * @minimum 0
+     */
+  runningSeconds: number;
+  /**
+     * The member playbacks that hold one of the party's transcode slots, counted as the `party.max_transcode_slots` limit counts them: one per playback whatever its number of quality tiers
+     * @minimum 0
+     */
+  transcodeSlotsInUse: number;
+}
+
 export interface PartyInvitationResource {
   /**
      * Invited user public ID
@@ -11283,6 +11434,14 @@ export type PostWebhookRotateSecret200Data = {
 
 export type PostWebhookRotateSecret200 = {
   data: PostWebhookRotateSecret200Data;
+};
+
+export type GetAdminPartiesList200 = {
+  data?: PartyOverviewResource[];
+};
+
+export type GetAdminPartiesShow200 = {
+  data?: PartyOverviewResource;
 };
 
 export type GetPartyInvitationIndex200 = {
@@ -36216,6 +36375,388 @@ export const usePostWebhookRotateSecret = <TError = ErrorType<ApiError | Validat
         TContext
       > => {
       return useMutation(getPostWebhookRotateSecretMutationOptions(options), queryClient);
+    }
+
+export const getGetAdminPartiesListUrl = () => {
+
+
+
+
+  return `/api/admin/parties`
+}
+
+/**
+ * Every party that has not ended, the oldest first, with its host, kind, current item, members, running time and the transcode slots its members hold. Reading does not make the caller a member, and the members see no change.
+ * @summary List the running parties
+ */
+export const getAdminPartiesList = async ( options?: Parameters<typeof customInstance>[1]): Promise<GetAdminPartiesList200> => {
+
+  return customInstance<GetAdminPartiesList200>(getGetAdminPartiesListUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminPartiesListQueryKey = () => {
+    return [
+    `/api/admin/parties`
+    ] as const;
+    }
+
+
+export const getGetAdminPartiesListQueryOptions = <TData = Awaited<ReturnType<typeof getAdminPartiesList>>, TError = ErrorType<ApiError>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPartiesList>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminPartiesListQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminPartiesList>>> = ({ signal }) => getAdminPartiesList({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminPartiesList>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminPartiesListQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminPartiesList>>>
+export type GetAdminPartiesListQueryError = ErrorType<ApiError>
+
+
+/**
+ * Every party that has not ended, the oldest first, with its host, kind, current item, members, running time and the transcode slots its members hold. Reading does not make the caller a member, and the members see no change.
+ * @summary List the running parties
+ */
+export function useGetAdminPartiesList<TData = Awaited<ReturnType<typeof getAdminPartiesList>>, TError = ErrorType<ApiError>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPartiesList>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminPartiesList>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminPartiesList>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Every party that has not ended, the oldest first, with its host, kind, current item, members, running time and the transcode slots its members hold. Reading does not make the caller a member, and the members see no change.
+ * @summary List the running parties
+ */
+export function useGetAdminPartiesList<TData = Awaited<ReturnType<typeof getAdminPartiesList>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPartiesList>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminPartiesList>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminPartiesList>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Every party that has not ended, the oldest first, with its host, kind, current item, members, running time and the transcode slots its members hold. Reading does not make the caller a member, and the members see no change.
+ * @summary List the running parties
+ */
+export function useGetAdminPartiesList<TData = Awaited<ReturnType<typeof getAdminPartiesList>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPartiesList>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Every party that has not ended, the oldest first, with its host, kind, current item, members, running time and the transcode slots its members hold. Reading does not make the caller a member, and the members see no change.
+ * @summary List the running parties
+ */
+export function useGetAdminPartiesList<TData = Awaited<ReturnType<typeof getAdminPartiesList>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPartiesList>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminPartiesListQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetAdminPartiesShowUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/admin/parties/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * The party, running or ended, as the list shows it. Reading does not make the caller a member, and the members see no change.
+ * @summary Get a party
+ */
+export const getAdminPartiesShow = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<GetAdminPartiesShow200> => {
+
+  return customInstance<GetAdminPartiesShow200>(getGetAdminPartiesShowUrl(publicId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminPartiesShowQueryKey = (publicId: string,) => {
+    return [
+    `/api/admin/parties/${publicId}`
+    ] as const;
+    }
+
+
+export const getGetAdminPartiesShowQueryOptions = <TData = Awaited<ReturnType<typeof getAdminPartiesShow>>, TError = ErrorType<ApiError>>(publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPartiesShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminPartiesShowQueryKey(publicId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminPartiesShow>>> = ({ signal }) => getAdminPartiesShow(publicId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: publicId !== null && publicId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminPartiesShow>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminPartiesShowQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminPartiesShow>>>
+export type GetAdminPartiesShowQueryError = ErrorType<ApiError>
+
+
+/**
+ * The party, running or ended, as the list shows it. Reading does not make the caller a member, and the members see no change.
+ * @summary Get a party
+ */
+export function useGetAdminPartiesShow<TData = Awaited<ReturnType<typeof getAdminPartiesShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPartiesShow>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminPartiesShow>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminPartiesShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The party, running or ended, as the list shows it. Reading does not make the caller a member, and the members see no change.
+ * @summary Get a party
+ */
+export function useGetAdminPartiesShow<TData = Awaited<ReturnType<typeof getAdminPartiesShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPartiesShow>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminPartiesShow>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminPartiesShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The party, running or ended, as the list shows it. Reading does not make the caller a member, and the members see no change.
+ * @summary Get a party
+ */
+export function useGetAdminPartiesShow<TData = Awaited<ReturnType<typeof getAdminPartiesShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPartiesShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The party, running or ended, as the list shows it. Reading does not make the caller a member, and the members see no change.
+ * @summary Get a party
+ */
+export function useGetAdminPartiesShow<TData = Awaited<ReturnType<typeof getAdminPartiesShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPartiesShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminPartiesShowQueryOptions(publicId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getDeleteAdminPartiesEndUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/admin/parties/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * Ends the party whoever hosts it, as the host's end does: every member is taken out of it, gets the `party_ended` notice and may open the recap. Ending a party that has ended changes nothing.
+ * @summary End a party as an administrator
+ */
+export const deleteAdminPartiesEnd = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getDeleteAdminPartiesEndUrl(publicId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteAdminPartiesEndMutationKey = () => ['deleteAdminPartiesEnd'] as const;
+
+export const getDeleteAdminPartiesEndMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAdminPartiesEnd>>, TError,DeleteAdminPartiesEndMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteAdminPartiesEnd>>, TError,DeleteAdminPartiesEndMutationVariables, TContext> => {
+
+const mutationKey = getDeleteAdminPartiesEndMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteAdminPartiesEnd>>, DeleteAdminPartiesEndMutationVariables> = (props) => {
+          const {publicId} = props ?? {};
+
+          return  deleteAdminPartiesEnd(publicId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteAdminPartiesEndMutationResult = NonNullable<Awaited<ReturnType<typeof deleteAdminPartiesEnd>>>
+
+    export type DeleteAdminPartiesEndMutationError = ErrorType<ApiError>
+    export type DeleteAdminPartiesEndMutationVariables = {publicId: string}
+
+    /**
+ * Ends the party whoever hosts it, as the host's end does: every member is taken out of it, gets the `party_ended` notice and may open the recap. Ending a party that has ended changes nothing.
+ * @summary End a party as an administrator
+ */
+export const useDeleteAdminPartiesEnd = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAdminPartiesEnd>>, TError,DeleteAdminPartiesEndMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteAdminPartiesEnd>>,
+        TError,
+        DeleteAdminPartiesEndMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteAdminPartiesEndMutationOptions(options), queryClient);
+    }
+
+export const getDeleteAdminPartiesRemoveMemberUrl = (publicId: string,
+    userPublicId: string,) => {
+
+
+
+
+  return `/api/admin/parties/${encodeURIComponent(String(publicId))}/members/${encodeURIComponent(String(userPublicId))}`
+}
+
+/**
+ * Removes the user from the party as an administrator: their participation ends, their invitation is withdrawn and they are barred from joining or asking to join again, which no host can lift. Their devices get the `removed_by_administrator` notice, which does not name the administrator, and the host role passes on when the user hosted the party. Naming a user who is not a member withdraws their invitation and bars nobody.
+ * @summary Remove a member as an administrator
+ */
+export const deleteAdminPartiesRemoveMember = async (publicId: string,
+    userPublicId: string, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getDeleteAdminPartiesRemoveMemberUrl(publicId,userPublicId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteAdminPartiesRemoveMemberMutationKey = () => ['deleteAdminPartiesRemoveMember'] as const;
+
+export const getDeleteAdminPartiesRemoveMemberMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAdminPartiesRemoveMember>>, TError,DeleteAdminPartiesRemoveMemberMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteAdminPartiesRemoveMember>>, TError,DeleteAdminPartiesRemoveMemberMutationVariables, TContext> => {
+
+const mutationKey = getDeleteAdminPartiesRemoveMemberMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteAdminPartiesRemoveMember>>, DeleteAdminPartiesRemoveMemberMutationVariables> = (props) => {
+          const {publicId,userPublicId} = props ?? {};
+
+          return  deleteAdminPartiesRemoveMember(publicId,userPublicId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteAdminPartiesRemoveMemberMutationResult = NonNullable<Awaited<ReturnType<typeof deleteAdminPartiesRemoveMember>>>
+
+    export type DeleteAdminPartiesRemoveMemberMutationError = ErrorType<ApiError>
+    export type DeleteAdminPartiesRemoveMemberMutationVariables = {publicId: string;userPublicId: string}
+
+    /**
+ * Removes the user from the party as an administrator: their participation ends, their invitation is withdrawn and they are barred from joining or asking to join again, which no host can lift. Their devices get the `removed_by_administrator` notice, which does not name the administrator, and the host role passes on when the user hosted the party. Naming a user who is not a member withdraws their invitation and bars nobody.
+ * @summary Remove a member as an administrator
+ */
+export const useDeleteAdminPartiesRemoveMember = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAdminPartiesRemoveMember>>, TError,DeleteAdminPartiesRemoveMemberMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteAdminPartiesRemoveMember>>,
+        TError,
+        DeleteAdminPartiesRemoveMemberMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteAdminPartiesRemoveMemberMutationOptions(options), queryClient);
     }
 
 export const getGetPartyInvitationIndexUrl = (publicId: string,) => {

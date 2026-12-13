@@ -50,7 +50,7 @@ Invite and revoke return `204 No Content`. Inviting a user who is already invite
 
 An invitation lasts until the host revokes it, or until its session or its user is deleted. Joining and leaving do not use it up: an invited user who leaves can join again without a second invitation. The session's creator holds an invitation from the session's creation, so a creator who hands the host role to another member and then leaves can also join again. Ending the session removes neither its members nor its invitations, and the invitation routes keep working afterwards, until the [purge](#after-a-party-ends) deletes the session 30 days after its end.
 
-Revoking the invitation of a user who has joined removes that user from the session, and so does removing them as a member. Their membership ends, their WebSocket connections get a `removed` notice and leave the session's room, and the remaining members receive the same leave event as when a member leaves. A removed user cannot join or ask to join again until the host invites them again. Revoking the invitation of a user who has not joined, or who has left, only withdraws it; they may still ask to join. A user an administrator removed cannot be invited back by a host: the invite returns `409 Conflict` with the reason `party_invitee_removed_by_administrator`.
+Revoking the invitation of a user who has joined removes that user from the session, and so does removing them as a member. Their membership ends, their WebSocket connections get a `removed` notice and leave the session's room, and the remaining members receive the same leave event as when a member leaves. A removed user cannot join or ask to join again until the host invites them again. Revoking the invitation of a user who has not joined, or who has left, only withdraws it; they may still ask to join. A user an [administrator removed](#administrators) cannot be invited back by a host: the invite returns `409 Conflict` with the reason `party_invitee_removed_by_administrator`.
 
 Invitations have these limits:
 
@@ -86,7 +86,7 @@ The host and members read `GET /api/party/sessions/{publicId}` to inspect sessio
 - **Clock sample**: `GET /api/party/time` — the server time that the party timeline runs on
 - **Transfer host**: `POST /api/party/sessions/{publicId}/members/transfer-host` — the host can transfer control to another member who may host parties. When the host leaves, is removed, or the host's player has not reported for 60 seconds, the host role passes to the earliest-joined member who is still present and may host parties, if there is one.
 - **Member preferences**: `PATCH /api/party/sessions/{publicId}/members/me` — adjust audio/subtitle settings
-- **End session**: `DELETE /api/party/sessions/{publicId}` — only the host can end a session
+- **End session**: `DELETE /api/party/sessions/{publicId}` — only the host can end a session; a super admin can end any session [as an administrator](#administrators)
 
 The host controls playback, and every member does while the host shares control. A member without control who plays, pauses or seeks steps out instead: their own player goes its own way, and the party plays on. Skipping, starting the next item and cancelling the countdown answer such a member with `403 Forbidden`, and only the host changes the two settings, shared control and wait for everyone. The playback routes answer an ended session with `409 Conflict`.
 
@@ -124,6 +124,21 @@ A daily job deletes every party that ended 30 or more days ago, with its queue, 
 ## Real-Time Communication
 
 Watch parties use the application's single WebSocket connection: a client obtains a single-use ticket from `POST /api/ws/tickets` and upgrades at `/api/ws`. The web server refuses an upgrade on any other path. Clients send `party.join` with the session public ID to establish membership and join its broadcast room, even when they already joined over HTTP, and may name the device that plays the party with `deviceId`. A refused `party.join` gets an error whose `reason` carries the code the HTTP join returns, and a `party.join` for a session that does not exist gets the error `Invalid public identity`. After `party.joined`, the connection receives the session's state. From then on, each change to the session's timeline, including joins, leaves and members stepping out, sends every connection in the room a `party.state` message with the session's state and revision. A member whose participation ends for a reason other than their own leave, such as a removal or the end of the party, gets a `party.notice` naming the reason before their connections leave the room. The host's connections get a `party.notice` when a user asks to join or withdraws the request, and the asker's when the host admits or declines it. Once a second, HTTP worker 0 settles parties whose deadline has passed and sends the rooms what a console process changed, so a lone member whose player stops reporting turns away when the presence lease runs out, and the party ends 10 minutes later without a request. Playback commands, step out and return, reports and clock samples also travel over the socket as `party.command`, `party.step`, `party.return`, `party.report` and `party.time`. A connected socket alone does not establish that a client is applying the session's state or playing media. If updates fail, check session membership, client behavior and the WebSocket connection through [Monitoring](../operations/README.md) and [Troubleshooting](../operations/troubleshooting.md). See the [Real-Time Patterns](../../part-2-developer-guide/architecture/real-time-patterns.md) page in the Developer's Guide for implementation details.
+
+## Administrators
+
+Super admins oversee every party without taking part in it. Ordinary administrators get `403 Forbidden` from these routes, as other users do.
+
+- **List running parties**: `GET /api/admin/parties` — the parties that have not ended, the oldest first
+- **Show a party**: `GET /api/admin/parties/{publicId}` — a running or ended party
+- **End a party**: `DELETE /api/admin/parties/{publicId}`
+- **Remove a member**: `DELETE /api/admin/parties/{publicId}/members/{userPublicId}`
+
+Each party shows its host, its kind, the current item, its members with their roles and states, its member limit, its start and end, how long it has run, and the transcode slots in use. Slots are counted as the [per-party limit](#playing-through-the-party) counts them: one per member playback, however many quality tiers it encodes. Reading a party does not make the reader a member, and the members see no change.
+
+An administrator's end works as the host's end: every member gets the `party_ended` notice and may read the recap. Ending a party that has ended already changes nothing. An administrator's removal ends the member's participation and their transcodes, withdraws their invitation and bars them for good: they cannot join or ask to join again, and no host can invite them back. Their connections get the `removed_by_administrator` notice, and the other members see the same leave event as for any removal. Neither notice names the administrator; the server log records who acted. Both routes return `204 No Content`.
+
+The console commands [app:party:list](../commands/app-party-list.md), [app:party:show](../commands/app-party-show.md), [app:party:end](../commands/app-party-end.md) and [app:party:member:remove](../commands/app-party-member-remove.md) do the same without an administrator account. The web server tells the members of a change made at the console within about a second.
 
 ## Notes
 

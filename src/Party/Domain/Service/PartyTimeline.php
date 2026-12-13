@@ -325,6 +325,14 @@ final class PartyTimeline
         }
     }
 
+    /** An administrator ends the party at the instant, whoever hosts it. A party that has ended stays as it is. */
+    public function endByAdministrator(DateTimeImmutable $at): void
+    {
+        if ($this->session->isActive()) {
+            $this->endParty($at);
+        }
+    }
+
     /**
      * The earliest instant at which anything about the party falls due: its state deadline, the
      * playing item's end, the earliest live lease expiry, or the abandon instant, the latest

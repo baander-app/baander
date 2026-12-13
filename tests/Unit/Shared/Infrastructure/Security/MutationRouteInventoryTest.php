@@ -59,6 +59,7 @@ final class MutationRouteInventoryTest extends TestCase
             'admin_oauth_clients_create', 'admin_oauth_clients_replace_keys', 'admin_oauth_clients_revoke', 'admin_oauth_clients_rotate_secret',
         ],
         'guest accounts, GuestAccountTest' => ['admin_users_create_guest', 'admin_users_setup_link', 'admin_users_extend_guest'],
+        'party administration, AdminPartyTest' => ['admin_parties_end', 'admin_parties_remove_member'],
         'guest setup links, GuestSetupLinkTest and GuestSetupRedemptionTest' => [
             'auth_guest_setup_inspect', 'auth_guest_setup_passkey_options', 'auth_guest_setup_passkey', 'auth_guest_setup_password',
         ],

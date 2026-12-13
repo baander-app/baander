@@ -17,6 +17,7 @@ use App\Party\Domain\ValueObject\PlaybackState;
 use App\Party\Infrastructure\PartyMemberService;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Unit\Party\Application\PartyAuditLog;
 use App\Tests\Unit\Party\Application\PartySettings;
 use App\Tests\Unit\Party\Application\PartyTurns;
 use DateTimeImmutable;
@@ -29,6 +30,7 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
  * of it after the commit. The ports here keep the party and its participations in memory: a read
  * hands out a copy, so only what the handler saves is stored. A user takes part live in one party
  * at a time, so a participation the end left open would keep its user out of every other party.
+ * An administrator ends a party they take no part in, and the log names them.
  */
 final class EndPartySessionHandlerTest extends TestCase
 {
@@ -42,6 +44,7 @@ final class EndPartySessionHandlerTest extends TestCase
     private bool $saved = false;
     /** @var list<object> */
     private array $dispatched = [];
+    private PartyAuditLog $log;
     private EndPartySessionHandler $handler;
 
     protected function setUp(): void
@@ -93,8 +96,10 @@ final class EndPartySessionHandlerTest extends TestCase
         });
 
         $turns = new PartyTurns(new DateTimeImmutable());
+        $this->log = new PartyAuditLog();
         $this->handler = new EndPartySessionHandler(
             $turns->timelines($sessions, new PartyMemberService($this->participants), $transaction, $events, new PartySettings()->hosting()),
+            $this->log,
         );
     }
 
@@ -121,6 +126,48 @@ final class EndPartySessionHandlerTest extends TestCase
         self::assertInstanceOf(PartySessionEnded::class, $ended);
         self::assertTrue($ended->getSessionId()->equals($this->sessionId()));
         self::assertTrue($ended->getHostUserId()->equals($this->host));
+        self::assertSame([], $this->log->records, 'The host\'s end is no administrator\'s action.');
+    }
+
+    public function testAnAdministratorWhoTakesNoPartEndsThePartyOnceAndTheLogNamesThem(): void
+    {
+        $administrator = Uuid::v4();
+
+        ($this->handler)(new EndPartySessionCommand($this->sessionId(), $administrator, byAdministrator: true));
+        ($this->handler)(new EndPartySessionCommand($this->sessionId(), $administrator, byAdministrator: true));
+
+        self::assertFalse($this->session?->isActive());
+        foreach ([$this->host, $this->guest] as $user) {
+            self::assertSame(LeaveReason::PartyEnded, $this->participants->stored($user, $this->sessionId())?->getLeaveReason());
+        }
+        self::assertSame([PartyTimelineChanged::class, PartySessionEnded::class], array_map(get_class(...), $this->dispatched), 'The second end finds the party ended and changes nothing.');
+        self::assertSame(
+            [['notice', 'An administrator ended a party.', ['actor' => $administrator->toString(), 'party' => $this->session->getPublicId()->toString()]]],
+            $this->log->records,
+        );
+    }
+
+    public function testTheConsoleEndsThePartyAsAnAdministratorAndTheLogNamesTheConsole(): void
+    {
+        ($this->handler)(new EndPartySessionCommand($this->sessionId(), null, byAdministrator: true));
+
+        self::assertFalse($this->session?->isActive());
+        self::assertSame(0, $this->liveParticipations());
+        self::assertSame('cli', $this->log->records[0][2]['actor'] ?? null);
+    }
+
+    public function testWithoutAUserOnlyAnAdministratorEndsTheParty(): void
+    {
+        try {
+            ($this->handler)(new EndPartySessionCommand($this->sessionId(), null));
+            self::fail('Ending the party was not refused.');
+        } catch (AccessDeniedException) {
+        }
+
+        self::assertTrue($this->session?->isActive());
+        self::assertSame(2, $this->liveParticipations());
+        self::assertSame([], $this->dispatched);
+        self::assertSame([], $this->log->records);
     }
 
     public function testNoOpWhenSessionNotFound(): void

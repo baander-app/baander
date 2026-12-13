@@ -31,6 +31,7 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Unit\Party\Application\PartySettings;
 use Doctrine\ORM\EntityManager;
+use Psr\Log\NullLogger;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
@@ -155,7 +156,7 @@ final class PartyJoinRace
         return [
             'join' => new JoinPartySessionHandler($timelines, $members, $invitations, $events, $settings->limits(), $sessions, $userLocks, $guestList),
             'invite' => new InvitePartyMemberHandler($timelines, $guestList, $events),
-            'end' => new EndPartySessionHandler($timelines),
+            'end' => new EndPartySessionHandler($timelines, new NullLogger()),
         ];
     }
 }

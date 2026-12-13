@@ -181,7 +181,11 @@ Application console commands run inside `web`. The control and execution worker 
 
 | Command | Description |
 |---------|-------------|
+| [app:party:end](app-party-end.md) | End a watch party or jam as an administrator, whoever hosts it |
+| [app:party:list](app-party-list.md) | List the running watch parties and jams with their hosts, members and transcode slots in use |
+| [app:party:member:remove](app-party-member-remove.md) | Remove a user from a watch party or jam as an administrator and keep them out of it |
 | [app:party:purge](app-party-purge.md) | Delete the watch parties and jams that ended 30 or more days ago |
+| [app:party:show](app-party-show.md) | Show one watch party or jam with its members and the transcode slots they hold |
 
 ## Recommendations
 
