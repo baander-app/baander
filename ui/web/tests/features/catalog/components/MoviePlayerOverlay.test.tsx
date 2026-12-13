@@ -46,6 +46,11 @@ const { playback, session, request } = vi.hoisted(() => ({
 }))
 // Invite people has its own tests; here the overlay goes without it.
 vi.mock('@/features/party/components/PartyInviteButton', () => ({ PartyInviteButton: () => null }))
+// The overlay reads an episode only once the session advanced to it, which these tests never do.
+vi.mock('@/shared/api-client/gen/endpoints', async importOriginal => ({
+  ...await importOriginal<typeof import('@/shared/api-client/gen/endpoints')>(),
+  useTvEpisodeShow: () => ({ data: undefined })
+}))
 vi.mock('@/features/catalog/stores/video-presentation-store', () => ({
   useVideoPresentation: Object.assign(
     (selector: (state: typeof playback) => unknown) => selector(playback),

@@ -85,6 +85,8 @@ vi.mock('@/features/catalog/hooks/use-disc-menu-session', () => ({
 }))
 
 vi.mock('@/shared/api-client/gen/endpoints', () => ({
+  // The player reads an episode only once the session advanced to it, which a movie never does.
+  useTvEpisodeShow: () => ({ data: undefined }),
   useGetMovieShow: () => ({
     data: {
       data: {
