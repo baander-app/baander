@@ -30,6 +30,7 @@ import { useTvEpisodeShow } from '@/shared/api-client/gen/endpoints'
 import { usePlaybackSession } from '@/features/session/hooks/use-playback-session'
 import { PlaybackDestinationSelector } from '@/features/session/components/PlaybackDestinationSelector'
 import { useVideoPresentation } from '../stores/video-presentation-store'
+import { requestVideoPlayback } from '../services/video-playback'
 import { useVideoPresentationError } from '../hooks/use-video-presentation-error'
 import { activeIntroSegment, useVideoIntroSegments } from '../hooks/use-video-intro-segments'
 import { useVideoPlaybackInformation } from '../hooks/use-video-playback-information'
@@ -195,6 +196,12 @@ const Notice = styled.p`
   margin: var(--space-sm) 0;
   color: var(--color-foreground);
 `
+const ErrorRow = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+`
 
 interface MoviePlayerOverlayProps {
   title: string
@@ -354,7 +361,10 @@ export function MoviePlayerOverlay({
   )
   const localVideoId = useVideoPresentation((state) => state.videoId)
   const waiting = useVideoPresentation((state) => state.waiting)
+  const presentationState = useVideoPresentation((state) => state.state)
   const error = useVideoPresentationError(snapshot)
+  const retryLoad = useRef<AbortController | null>(null)
+  const positionBeforeError = useRef(0)
   const information = useVideoPlaybackInformation(videoId)
   const local =
     !!endpoint && snapshot?.activeIncarnationId === endpoint.incarnationId
@@ -386,6 +396,30 @@ export function MoviePlayerOverlay({
       : advancedEpisode?.videos.find(video => video.publicId === videoId)?.duration ?? 0
   const intro = activeIntroSegment(intros.data, currentTime, duration)
   const displayedTime = shownWait?.target ?? (local ? pendingSeekPosition : null) ?? currentTime
+  useEffect(() => {
+    if (!error) positionBeforeError.current = displayedTime
+  }, [error, displayedTime])
+  useEffect(() => () => retryLoad.current?.abort(), [])
+  const viewing = selected ? snapshot.media?.viewing : undefined
+  const canRetry = Boolean(viewing && error && presentationState === 'error')
+  const retry = () => {
+    if (!viewing || !error) return
+    const position = positionBeforeError.current
+    const presentation = useVideoPresentation.getState()
+    presentation.dismissError(error)
+    presentation.beginWaiting('start', position > 0 ? position : null)
+    const wait = useVideoPresentation.getState().waiting?.startedAt
+    retryLoad.current?.abort()
+    const abandon = (retryLoad.current = new AbortController()).signal
+    requestVideoPlayback(
+      { titleKind: viewing.titleKind, titleId: viewing.titleId, videoId, startSeconds: position },
+      { abandon }
+    ).catch((reason: unknown) => {
+      if (abandon.aborted) return
+      if (wait !== undefined) useVideoPresentation.getState().abandonWaiting(wait)
+      useVideoPresentation.getState().reportError(reason)
+    })
+  }
   const sprite = information.data?.preview
   const preview = sprite && sprite.count > 0 && information.previewUrl
     ? { sprite, url: information.previewUrl }
@@ -431,6 +465,7 @@ export function MoviePlayerOverlay({
     setActivity((value) => value + 1)
   }
   const close = async () => {
+    retryLoad.current?.abort()
     onLeave?.()
     if (endpoint) {
       try {
@@ -502,6 +537,7 @@ export function MoviePlayerOverlay({
       }
     : null
   const leaveForParty = () => {
+    retryLoad.current?.abort()
     onLeave?.()
     onClose()
   }
@@ -888,7 +924,12 @@ export function MoviePlayerOverlay({
               <Maximize size={20} />
             </CinemaButton>
           </Row>
-          {error ? <Notice role="alert">{error}</Notice> : null}
+          {error ? (
+            <ErrorRow>
+              <Notice role="alert">{error}</Notice>
+              {canRetry ? <Button variant="secondary" size="sm" onClick={retry}>Retry</Button> : null}
+            </ErrorRow>
+          ) : null}
           {discNotice ? <Notice role="status">{discNotice}</Notice> : null}
           {!volumeSupported ? (
             <Notice>Volume is controlled on the selected destination.</Notice>

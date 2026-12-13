@@ -52,7 +52,11 @@ export interface VideoPresentation extends VideoPresentationSettings {
   /** The wait for the picture the viewer is shown, from the input until a frame at its target plays. */
   waiting: PlaybackWaiting | null
   episodeCountdown: { generation: string; title: string; seconds: number; cancel: () => void } | null
-  select: (videoId: string, viewing?: PlaybackViewingContextResource) => void
+  /**
+   * Selects the video the player mounts; selecting '' unmounts it. A remount keeps the wait of the
+   * request it serves, so the screen stays up while a failed player is replaced.
+   */
+  select: (videoId: string, viewing?: PlaybackViewingContextResource, options?: { keepWaiting?: true }) => void
   publish: (
     values: Partial<
       Omit<
@@ -161,7 +165,7 @@ export const useVideoPresentation = create<VideoPresentation>()(
         waiting: null,
         episodeCountdown: null,
         // The wait a Play began belongs to the video it selects; closing the presentation ends it.
-        select: (videoId, viewing) => {
+        select: (videoId, viewing, options) => {
           const state = get()
           const selection: Partial<VideoPresentation> = state.videoId === videoId
             ? { error: null, viewing: viewing ?? null }
@@ -173,7 +177,7 @@ export const useVideoPresentation = create<VideoPresentation>()(
                 commands: null,
                 controlsAvailable: false
               }
-          replaceWaiting(selection, videoId === '' ? null : state.waiting)
+          replaceWaiting(selection, videoId === '' && !options?.keepWaiting ? null : state.waiting)
         },
         // The player's failure replaces its wait in the same update, so the error never shows
         // behind the waiting screen and the screen never clears before the error arrives.

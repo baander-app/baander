@@ -393,17 +393,25 @@ export function VideoPlaybackRuntime() {
       if (payload.media?.kind !== 'video')
         throw new Error('A video selection is required.')
       const next = payload.media.publicId
+      const mounted = async (video: string) => {
+        while (mountedVideo.current !== video) {
+          signal.throwIfAborted()
+          await new Promise<void>((resolve) => window.setTimeout(resolve, 20))
+        }
+      }
+      const replacingFailedPlayer = mountedVideo.current === next && playerState.current === 'error'
       if (mountedVideo.current) {
-        await execution.quiesce(signal)
+        if (!replacingFailedPlayer) await execution.quiesce(signal)
         await flushViewing(signal)
         signal.throwIfAborted()
       }
       stoppedObservation = null
-      useVideoPresentation.getState().select(next, payload.media.viewing)
-      while (mountedVideo.current !== next) {
-        signal.throwIfAborted()
-        await new Promise<void>((resolve) => window.setTimeout(resolve, 20))
+      if (replacingFailedPlayer) {
+        useVideoPresentation.getState().select('', undefined, { keepWaiting: true })
+        await mounted('')
       }
+      useVideoPresentation.getState().select(next, payload.media.viewing)
+      await mounted(next)
       // The player decides how to reach the cursor: a newer target supersedes a restore it is still
       // waiting for, and playing from the source end starts again at zero.
       if (payload.media.selectedSubtitleKey !== undefined && payload.media.selectedSubtitleKey !== null) {

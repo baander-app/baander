@@ -574,6 +574,31 @@ describe('VideoPlaybackRuntime', () => {
     expect(useVideoPresentation.getState().videoId).toBe('')
   })
 
+  it('mounts a new player when the video its player failed on is loaded again, keeping the wait', async () => {
+    await run('prepare', 10, 'playing')
+    Object.assign(playerState, { state: 'error', error: 'This video could not be played.' })
+    // Selecting the video with its title renders the runtime again, which takes up the failed player.
+    await act(async () => {
+      useVideoPresentation.getState().select('video-1', { titleKind: 'movie', titleId: 'movie-1' })
+    })
+    act(() => useVideoPresentation.getState().beginWaiting('start', 750, 1000))
+    const retried = useVideoPresentation.getState().waiting
+    execution.quiesce.mockClear()
+    execution.prepare.mockClear()
+    const selected: string[] = []
+    const unsubscribe = useVideoPresentation.subscribe((state, previous) => {
+      if (state.videoId !== previous.videoId) selected.push(state.videoId)
+    })
+
+    await run('prepare', 750, 'playing')
+    unsubscribe()
+
+    expect(selected).toEqual(['', 'video-1'])
+    expect(execution.quiesce).not.toHaveBeenCalled()
+    expect(execution.prepare).toHaveBeenCalledWith(750, true, expect.any(AbortSignal))
+    expect(useVideoPresentation.getState().waiting).toBe(retried)
+  })
+
   it('quiesces the mounted video before it prepares the next command', async () => {
     await run('prepare', 10, 'paused')
     execution.prepare.mockClear()

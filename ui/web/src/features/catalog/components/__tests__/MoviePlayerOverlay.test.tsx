@@ -6,7 +6,8 @@ import { PlaybackIntentRefused } from '@/features/session/services/playback-exec
 import { abandonInputWait, requestWait, type PlaybackWaiting } from '../../hooks/playback-waiting'
 import { MoviePlayerOverlay } from '../MoviePlayerOverlay'
 
-const { playback, session, request, intros, nextEpisode, information } = vi.hoisted(() => ({
+const { playback, session, request, loadVideo, intros, nextEpisode, information } = vi.hoisted(() => ({
+  loadVideo: vi.fn(),
   intros: { data: undefined as Array<{ episodePublicId: string; type: "intro"; start: number; end: number }> | undefined },
   request: vi.fn(),
   nextEpisode: { data: undefined as undefined | { data: { name: string; videos: []; stillUrl?: string | null } } },
@@ -48,6 +49,8 @@ const { playback, session, request, intros, nextEpisode, information } = vi.hois
     host: null as HTMLDivElement | null,
     episodeCountdown: null as { generation: string; title: string; seconds: number; cancel: () => void } | null,
     error: null as string | null,
+    state: null as string | null,
+    dismissError: vi.fn(),
     waiting: null as PlaybackWaiting | null,
     beginWaiting: vi.fn(),
     abandonWaiting: vi.fn(),
@@ -96,6 +99,9 @@ vi.mock('@/features/catalog/hooks/use-video-playback-information', () => ({
 vi.mock('@/shared/hooks/use-image-blob', () => ({
   useImageBlob: (url?: string | null) => ({ src: url ? `blob:${url}` : null, isLoading: false })
 }))
+vi.mock('@/features/catalog/services/video-playback', () => ({
+  requestVideoPlayback: loadVideo
+}))
 vi.mock('@/features/session/services/playback-execution', async importOriginal => ({
   ...await importOriginal<typeof import('@/features/session/services/playback-execution')>(),
   requestPlayback: request
@@ -122,6 +128,11 @@ beforeEach(() => {
   session.snapshot.activeIncarnationId = 'local'
   session.snapshot.transfer = null
   playback.error = null
+  playback.state = null
+  playback.dismissError.mockReset().mockImplementation((message: string) => {
+    if (playback.error === message) playback.error = null
+  })
+  loadVideo.mockReset().mockReturnValue(new Promise<void>(() => {}))
   playback.waiting = null
   // The store's own transition, applied to this fixture's state.
   playback.beginWaiting.mockReset().mockImplementation((cause: 'skip' | 'start', target: number | null) => {
@@ -735,5 +746,50 @@ describe('waiting screen', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('The video could not be prepared from 1:00.')
     expect(screen.queryByText('This is taking longer than usual…')).not.toBeInTheDocument()
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+})
+
+describe('Retry after a playback failure', () => {
+  const overlay = () => <MoviePlayerOverlay title="Fixture movie" videoId="video" onClose={vi.fn()} />
+
+  /** Plays at the given position, then fails there with the given message. */
+  function failAt(position: number, message: string, state = 'error') {
+    session.snapshot.media.viewing = { titleKind: 'movie', titleId: 'title' }
+    playback.currentTime = position
+    const view = render(overlay())
+    playback.error = message
+    playback.state = state
+    playback.currentTime = 0
+    view.rerender(overlay())
+  }
+
+  it('starts the failed title again at the position the viewer last saw, behind a start wait', async () => {
+    failAt(750, 'Playback of this video was cancelled.')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+
+    expect(playback.dismissError).toHaveBeenCalledWith('Playback of this video was cancelled.')
+    expect(playback.waiting).toMatchObject({ cause: 'start', target: 750 })
+    expect(loadVideo).toHaveBeenCalledWith(
+      { titleKind: 'movie', titleId: 'title', videoId: 'video', startSeconds: 750 },
+      { abandon: expect.any(AbortSignal) }
+    )
+  })
+
+  it('offers no Retry for an error the player did not fail with', () => {
+    failAt(750, 'Fullscreen is unavailable in this browser.', 'playing')
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Fullscreen is unavailable in this browser.')
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+  })
+
+  it('gives up the load of a Retry once the viewer leaves the player', async () => {
+    failAt(750, 'This video could not be played.')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+
+    const [, options] = loadVideo.mock.calls[0] as [unknown, { abandon: AbortSignal }]
+    expect(options.abandon.aborted).toBe(true)
   })
 })
