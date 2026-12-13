@@ -1,0 +1,22 @@
+name: Forgejo download artifact
+description: >-
+    Downloads an artifact of the current run on Forgejo through Forgejo's fork
+    of download-artifact, the counterpart of forgejo-upload-artifact. Upstream
+    releases refuse any server other than github.com, so workflows call this
+    action only on Forgejo and use the upstream action on GitHub.
+
+inputs:
+    name:
+        description: Artifact name.
+        required: true
+    path:
+        description: Directory the artifact's files are extracted into.
+        required: true
+
+runs:
+    using: composite
+    steps:
+        -   uses: https://code.forgejo.org/forgejo/download-artifact@d8d0a99033603453ad2255e58720b460a0555e1e # v4
+            with:
+                name: ${{ inputs.name }}
+                path: ${{ inputs.path }}

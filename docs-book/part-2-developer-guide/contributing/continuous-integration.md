@@ -176,14 +176,14 @@ caused it.
 | Registry login | The `REGISTRY_TOKEN` secret | The workflow token (`github.token`) |
 | Checkout credentials | `Authorization: token <workflow token>` | Basic authentication as `x-access-token` with the workflow token |
 | Caches and coverage baselines | Forgejo generic packages through `scripts/ci-package-store.php` | `actions/cache` |
-| Artifacts | `.github/actions/forgejo-upload-artifact` | `actions/upload-artifact` v7.0.2 |
-| Host disk cleanup | None | Before the CI quality gate, the application build and the static FFmpeg build |
+| Artifacts | `.github/actions/forgejo-upload-artifact` and `.github/actions/forgejo-download-artifact` | `actions/upload-artifact` v7.0.2 and `actions/download-artifact` v8.0.2 |
+| Host disk cleanup | None | Before the CI image build, the CI quality gate, the application build and the static FFmpeg build |
 
 Registry login passes `secrets.REGISTRY_TOKEN || github.token` as the password, with
 `github.actor` as the user. Job timeouts are the same on both forges.
 
-The CI quality gate and the production build in `ci.yaml` and the static FFmpeg
-build in `ffmpeg.yaml` need the disk that a
+The CI image build, the CI quality gate and the production build in `ci.yaml` and
+the static FFmpeg build in `ffmpeg.yaml` need the disk that a
 hosted runner's preinstalled toolchains occupy. On GitHub they first run a
 short-lived `Free host disk on GitHub` container through the mounted Docker socket. It bind-mounts the host's
 preinstalled .NET, Android, GHC and hosted-toolcache directories, deletes their
@@ -324,7 +324,7 @@ The CI image build reads the restored BuildKit layer cache from `/tmp/buildkit-c
 and exports a new one to `/tmp/buildkit-cache-new`, which then replaces the restored
 directory. The local cache exporter does not remove old blobs from its destination,
 so exporting over the restored cache would grow it on every save; with the swap,
-each save holds only what the latest build used. On `master` the quality gate saves
+each save holds only what the latest build used. On `master` the `build` job saves
 the cache right after the swap, before any check runs. A failed build saves nothing;
 a check that fails later cannot prevent the save, so later runs restore this build's
 layers even when this run fails. The build uses a named `docker-container`
@@ -333,19 +333,57 @@ driver may refuse `--cache-to type=local`. The builder's BuildKit image is pinne
 version and digest.
 
 The CI and worker image builds write their BuildKit logs to `var/test-runs/image-builds/`
-through `build-application.php --log`, so the `backend-verification` artifact carries
-them whether the build passes or fails. When a build fails, `build-application.php`
+through `build-application.php --log`, and the `build` job uploads that directory
+whether the build passes or fails. When a build fails, `build-application.php`
 prints the last 100 lines of its log before its error message; those lines hold
 BuildKit's summary of the failed step. Without `--log`, the tool keeps the log only
 after a failure, in a temporary directory that the error message names.
 
+## The image handoff
+
+The `build` job of `ci.yaml` builds the CI and worker images once, and the jobs that
+test them receive them as an artifact:
+
+1. `build` pulls `baander-postgres:latest`, resolves it to its digest and publishes
+   that reference as the job output `postgres-image`. Every consumer tests against
+   this digest, so a `:latest` that moves during the run or before a re-run cannot
+   split one run across two database images.
+2. `build` writes both images with `docker save | zstd` into one archive and uploads
+   it for one day: on GitHub as the unzipped file `ci-images.tar.zst`
+   (`archive: false`), on Forgejo as `ci-images` through the composite, stored
+   without zip compression. Both uploads set `overwrite`, because "re-run all jobs"
+   uploads into the same run again. The job output `image` carries the tag.
+3. A consumer first looks for the images on its own daemon. A Forgejo job that runs
+   on the daemon `build` used finds them there and downloads nothing. Otherwise it
+   downloads the archive and streams it through `zstd -d | docker load`.
+4. The `Confirm the CI images` step inspects both images. Every later check depends
+   on it, including the checks that run after an earlier check failed, so a missing
+   image stops the job instead of failing each check separately. When the download
+   fails, because the archive expired or a re-run of single jobs may not see it, the
+   job says to re-run all jobs.
+
+The tag `baander-ci:<run-id>` carries no attempt: `docker save` keeps the tag of the
+attempt that built the image. The builder name carries the attempt and the job, so
+one job's removal never takes another job's builder on a shared daemon.
+
+On Forgejo the images stay on the daemons that built or loaded them. The final
+`cleanup` job runs after every consumer, whatever their result, and removes the
+run's CI, worker and WebSocket proxy images and its `baander-tooling` image on its own
+daemon. On a layout with several daemons it cannot reach the others, so every Forgejo
+job that handles these images first removes, on its own daemon, the `baander-ci` and
+`baander-tooling` images built more than a day ago. No CI run lasts that long, and the
+repository names select no other image. GitHub discards its runners, so neither step
+runs there.
+
 ## Artifacts
 
-Both forges keep the same artifacts for 14 days:
+Both forges keep the same artifacts. Evidence stays for 14 days:
 
 | Artifact | Workflow | Kept |
 | --- | --- | --- |
-| `backend-verification` | `ci.yaml` | Always; `var/test-runs/` (with the image build logs), `var/test-isolation/` and `coverage/` |
+| `ci-images.tar.zst` (GitHub), `ci-images` (Forgejo) | `ci.yaml` | One day; the CI and worker images for the jobs of the run |
+| `image-builds-<run-id>-<attempt>` | `ci.yaml` | Always; the BuildKit logs of the CI and worker image builds |
+| `backend-verification` | `ci.yaml` | Always; `var/test-runs/`, `var/test-isolation/` and `coverage/` |
 | `registry-packaged-inventory` | `ci.yaml` | Always; fails when the inventory is missing |
 | `application-packaged-inventory-production` | `ci.yaml` | Always |
 | `public-website-<sha>` | `website.yaml` | After a successful build; the archive and its SHA-256 sum |
@@ -355,10 +393,12 @@ The GitHub-only `audio-core.yml` workflow separately uploads `baander_audio_core
 prebuilt binding artifacts (`linux-x64`, `win32-x64`, `darwin-x64`, `darwin-arm64`)
 with 30-day retention and attaches them to GitHub releases on `audio-core-v*` tags.
 
-GitHub uploads with `actions/upload-artifact`. Forgejo uploads through the
-`.github/actions/forgejo-upload-artifact` composite action, which wraps Forgejo's
-fork of `upload-artifact`. The fork exists because upstream releases from v4 on
-refuse any server other than github.com.
+GitHub uploads with `actions/upload-artifact` and downloads with
+`actions/download-artifact`. Forgejo uploads through the
+`.github/actions/forgejo-upload-artifact` composite action and downloads through
+`.github/actions/forgejo-download-artifact`, which wrap Forgejo's forks of the two
+actions. The forks exist because upstream releases from v4 on refuse any server other
+than github.com.
 
 ## Images and their visibility
 
@@ -413,7 +453,7 @@ qualified.
 
 The runner workflow builds inside the public `docker:cli` image, pinned by digest. Every other job
 runs inside `baander-runner`, except the GitHub-only Audio Core binding jobs, which
-run directly on the hosted runners. The CI quality gate pulls `baander-postgres`,
+run directly on the hosted runners. The CI image build resolves `baander-postgres`,
 and the CI and production image builds copy from `ffmpeg-baander-static`, so all
 three images must exist in a forge's registry before that forge's first CI run.
 
