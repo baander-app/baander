@@ -2693,6 +2693,43 @@ Open:
 - Five components copy text to the clipboard with their own copied and failed state; a shared
   hook could serve them.
 
+### Standing rooms on the server (U22, `6e8cc69c3`)
+
+A user who may host parties creates a named room with a permanent link; only the owner starts
+parties in it, one at a time (`party_room_busy` refuses a second start). People invited to an
+earlier party in the room join later parties straight from the link, and everyone else asks to
+join. The owner renames and deletes rooms and forgets remembered people; recaps of a room's
+parties stay readable while the room exists. Super admins list and delete rooms over HTTP and
+with `app:party:room:list` and `app:party:room:delete`.
+
+- On the integrated tree: the OpenAPI check matched, PHPStan on the changed PHP found no errors,
+  the import check and Deptrac found nothing, the unit and static-rule suites printed
+  OK (11898 tests) and OK (1061 tests), 49 party, schema and OpenAPI functional files printed
+  OK (350 tests) and OK (374 tests), and the web typecheck, lint (12 warnings, none in these files)
+  and the full web suite (4837 tests in 414 files) passed. The worker reported the red run and two
+  mutation checks; those were not rerun.
+- Not verified: the migration's `down()`; room screens, which the web unit builds.
+
+### Party refusal codes read from disk (`e1e7ba445`)
+
+The web test comparing party refusal codes with the server's enum imported the PHP file with
+`?raw`. Vite's `server.fs.allow` covers only `ui/web`, so the import worked only while Vite's
+import analysis marked it safe; once Vitest's module cache held the test, a changed enum failed
+with "Denied ID" and the file collected no tests. The comparison moved to
+`ui/web/tests/party/refusal-codes.test.ts`, which reads the enum with `node:fs`. Reproduced with a
+one-line change to the enum, cleared by moving `ui/web/node_modules/.vitest-cache` aside; the moved
+test failed with the room code removed from the web list and passed after a warm run and a changed
+enum.
+
+### Party screens in a browser, 2026-12-13
+
+On this worktree's preview, in Chromium at 1280 and 390 px: the admin parties page and the
+invitations page with nothing to show, the party link page for an unknown party, the Party
+history setting, the Create guest dialog, and the guest setup page with no token and with an
+invalid one. None showed a layout defect. Not covered: the stage, the panel with members and
+anything else that needs a running party; a pass meant to check the fallback font loaded the
+web font anyway, so the fallback font is unchecked.
+
 ## Non-security digests on xxh3, 2026-12-12
 
 Baander's PHP now hashes with xxh3 wherever a digest needs no cryptographic
