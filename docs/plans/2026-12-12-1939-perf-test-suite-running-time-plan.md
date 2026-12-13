@@ -66,7 +66,7 @@ The BuildKit cache never refreshed because its save step depended on every check
 - R6. On GitHub with a warm BuildKit cache, every `ci.yaml` job of a `master` push finishes within 70 minutes of the run's start.
 - R7. `build-and-push` runs only after every qualification check passed, on both forges.
 - R8. The split workflow runs correctly on Forgejo whatever its runner layout: one runner or several, one Docker daemon or several.
-- R9. Re-running the failed jobs of a run reuses that run's images, random seed and database image, and a backend merge never mixes results from different attempts.
+- R9. Re-running the failed jobs of a run reuses that run's images, random seed and database image, and a backend merge reads only successful shard outputs of the same run (the same image ID, seed, run id and database image digest), and never the output of a failed or incomplete shard attempt.
 - R10. The `master`-only writes (the coverage baseline, the BuildKit cache and the `:latest` image) happen only while the run's commit is the head of `master`. The coverage baseline is stored only after every qualification check passed, as it is today.
 
 **Duplicate runs**
@@ -682,11 +682,7 @@ These entries are review items left for the author. They do not block implementa
 
 ### From 2026-12-12 review
 
-- **R9 cannot hold when a failed backend shard is re-run** — Requirements, R9 (re-run reuse) (P2, coherence, confidence 75)
-
-  When one shard fails and only the failed jobs are re-run, the merge reads the passed shards' inputs from the first attempt and the re-run shard's input from the second. R9's first clause promises that re-run, and its last clause, "a backend merge never mixes results from different attempts", forbids that merge. The shard design (KTD16) is safe: every input comes from the same images, seed, run id and database digest, and a failed or partial attempt uploads no merge input. Only R9's wording overstates the rule.
-
-  Change: R9's last clause reads "a backend merge reads only successful shard outputs of the same run (the same image ID, seed, run id and database image digest), and never the output of a failed or incomplete shard attempt."
+- **R9 cannot hold when a failed backend shard is re-run.** Resolved on 2026-12-13: R9 now reads as the review proposed. The author's standing instruction since 2026-12-12 is to take the recommended option without a prompt.
 
 ---
 
