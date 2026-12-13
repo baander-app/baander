@@ -263,6 +263,15 @@ reports. The merged artifact directory has a single run's layout, so
 directory, status, elapsed time and lanes, and gives the slowest shard's elapsed time
 as the run's.
 
+CI runs the backend suite this way. The `build` job of `ci.yaml` draws the seed and
+the run id once and publishes them as job outputs, so a re-run of a failed shard
+discovers the same order. The `backend-shard` matrix runs three shards with
+`BAANDER_TEST_PROCESSES=4`: `ordinary,native`, `stack-1,stack-2` and
+`stack-3,stack-4`. A passing shard uploads its `timing.json` and the files of its
+`run/` directory as `backend-shard-input-<shard>`. `quality-gate` fails unless every
+shard passed, downloads those inputs and merges them, and publishes the coverage
+report.
+
 Runner regressions use `composer run-script --timeout=7200 test:tooling` and the
 `BackendTestRunnerTest` PHPUnit file. The destructive isolation probe,
 `php scripts/test-backend-stack-isolation.php`, creates two disposable stacks

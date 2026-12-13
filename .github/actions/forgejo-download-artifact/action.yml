@@ -7,8 +7,15 @@ description: >-
 
 inputs:
     name:
-        description: Artifact name.
-        required: true
+        description: Artifact name; the files are extracted into path.
+        required: false
+        default: ''
+    pattern:
+        description: >-
+            Glob of artifact names, used when name is empty; each artifact is
+            extracted into a directory of its own name under path.
+        required: false
+        default: ''
     path:
         description: Directory the artifact's files are extracted into.
         required: true
@@ -19,4 +26,5 @@ runs:
         -   uses: https://code.forgejo.org/forgejo/download-artifact@d8d0a99033603453ad2255e58720b460a0555e1e # v4
             with:
                 name: ${{ inputs.name }}
+                pattern: ${{ inputs.pattern }}
                 path: ${{ inputs.path }}

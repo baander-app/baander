@@ -343,11 +343,15 @@ after a failure, in a temporary directory that the error message names.
 ## The check jobs
 
 After the `build` job, the checks of the CI and worker images run in parallel jobs.
-Each needs only `build`, so a failing job stops no other:
+Each needs only `build`, so a failing job stops no other. `quality-gate` also needs
+the backend shards; it runs whatever their result and fails unless every shard
+passed:
 
 | Job | Checks |
 | --- | --- |
-| `quality-gate` | Backend stack isolation, the backend suite with coverage, Messenger without Swoole, the coverage metrics, baseline and pull-request comment |
+| `backend-runtime` | Backend stack isolation, Messenger without Swoole |
+| `backend-shard` | The backend suite with coverage, as three shards of its lanes |
+| `quality-gate` | The shard merge, the coverage metrics, the baseline and the pull-request comment |
 | `static-checks` | Xdebug runtime contract, Composer platform requirements, PHPStan, OpenAPI drift, Deptrac, imports, Docker Compose availability, dependency checks |
 | `tooling-regressions` | The PHP tooling suite and its static checks in the CI image |
 | `tooling-runner-image` | The tooling suite in the runner's tooling image (Python-free workflow contracts) |
@@ -358,11 +362,14 @@ Each needs only `build`, so a failing job stops no other:
 | `worker-runtime-drills` | Container startup, transport redelivery, worker command and operator lifecycles, dependency outages |
 | `web-runtime-drills` | Outbox replay, producer rollback, web server mail and streaming, security boundaries, WebSocket proxy logging, drain on stop |
 
-Every check job starts with the same steps as `quality-gate`: checkout, the
-standalone tooling, the registry login, the database and fixture image pulls, the
-movie player build and the image receive below. Each keeps its evidence
-(`var/test-runs/` and `var/test-isolation/`) as `<job>-<run-id>-<attempt>`; the
-backend run keeps `backend-verification`.
+Every check job starts with the same steps: checkout, the standalone tooling, the
+registry login, the database and fixture image pulls, the movie player build and the
+image receive below. `quality-gate` runs no fixture or browser and leaves out the
+fixture pulls and the movie player build. Each check job keeps its evidence
+(`var/test-runs/` and `var/test-isolation/`) as `<job>-<run-id>-<attempt>`, a shard
+as `backend-shard-<shard>-<run-id>-<attempt>` without its coverage data, and the
+merge as `backend-verification`. The [backend runner guide](../testing/backend-runners.md)
+describes the shards and the merge.
 
 ## Publication
 
@@ -430,7 +437,8 @@ Both forges keep the same artifacts. Evidence stays for 14 days:
 | --- | --- | --- |
 | `ci-images.tar.zst` (GitHub), `ci-images` (Forgejo) | `ci.yaml` | One day; the CI and worker images for the jobs of the run |
 | `image-builds-<run-id>-<attempt>` | `ci.yaml` | Always; the BuildKit logs of the CI and worker image builds |
-| `backend-verification` | `ci.yaml` | Always; the backend run's `var/test-runs/`, `var/test-isolation/` and `coverage/` |
+| `backend-shard-input-<shard>` | `ci.yaml` | One day; a passing shard's `timing.json` and `run/` files for the merge |
+| `backend-verification` | `ci.yaml` | Always; the shard merge's artifact directory without coverage data, and `coverage/` |
 | `<job>-<run-id>-<attempt>` | `ci.yaml` | Always; each other check job's `var/test-runs/` and `var/test-isolation/` |
 | `registry-packaged-inventory` | `ci.yaml` | Always; fails when the inventory is missing |
 | `production-image.tar.zst` (GitHub), `production-image` (Forgejo) | `ci.yaml` | One day; the production image for `build-and-push` |

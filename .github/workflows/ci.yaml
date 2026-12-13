@@ -43,6 +43,8 @@ jobs:
         outputs:
             image: ${{ steps.images.outputs.image }}
             postgres-image: ${{ steps.postgres.outputs.reference }}
+            backend-seed: ${{ steps.backend-run.outputs.seed }}
+            backend-run-id: ${{ steps.backend-run.outputs.id }}
         steps:
             -   name: Free host disk on GitHub
                 # The hosted runner ships toolchains this job never uses. The
@@ -111,6 +113,14 @@ jobs:
                     reference=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$REGISTRY/$POSTGRES_IMAGE:latest" | grep -F "$REGISTRY/$POSTGRES_IMAGE@sha256:" | head -n 1)
                     test -n "$reference"
                     echo "reference=$reference" >> "$GITHUB_OUTPUT"
+
+            # Re-running failed shards reuses this job's outputs, so every attempt
+            # of a shard discovers the same order under the same run id.
+            -   name: Choose the backend run's seed and id
+                id: backend-run
+                run: |
+                    echo "seed=$(od -An -N2 -tu2 /dev/urandom | tr -d ' ')" >> "$GITHUB_OUTPUT"
+                    echo "id=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')" >> "$GITHUB_OUTPUT"
 
             -   name: Restore BuildKit cache on Forgejo
                 if: github.server_url != 'https://github.com'
@@ -269,10 +279,10 @@ jobs:
                 if: always()
                 run: docker buildx rm "$CI_BUILDER" 2>/dev/null || true
 
-    quality-gate:
+    backend-runtime:
         needs: [ build ]
         runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
-        timeout-minutes: 150
+        timeout-minutes: 30
         env:
             BAANDER_TEST_DOCKER_SOCKET_PATH: ${{ vars.BAANDER_TEST_DOCKER_SOCKET_PATH || '/var/run/docker.sock' }}
             CI_IMAGE: ${{ needs.build.outputs.image }}
@@ -282,9 +292,8 @@ jobs:
         permissions:
             contents: read
             # Forgejo may scope its workflow token by these permissions; the
-            # job pulls the database image and fetches the coverage baseline.
+            # job pulls the database and fixture images from the registry.
             packages: read
-            pull-requests: write
         steps:
             -   name: Free host disk on GitHub
                 # The hosted runner ships toolchains this job never uses. The
@@ -413,16 +422,6 @@ jobs:
                     BAANDER_TEST_POSTGRES_IMAGE="$POSTGRES_REFERENCE" \
                       php scripts/test-backend-stack-isolation.php --artifacts var/test-isolation
 
-            -   name: PHPUnit with coverage
-                if: ${{ !cancelled() && steps.images.conclusion == 'success' }}
-                run: |
-                    BAANDER_TEST_TIMEOUT=5400 \
-                    BAANDER_TEST_IMAGE="$CI_IMAGE" \
-                    BAANDER_TEST_POSTGRES_IMAGE="$POSTGRES_REFERENCE" \
-                    BAANDER_TEST_CHECKOUT_IN_IMAGE=1 \
-                      bash scripts/test-backend-container.sh \
-                      --coverage-text=coverage/report.txt --coverage-clover=coverage/clover.xml
-
             -   name: Messenger without Swoole
                 if: ${{ !cancelled() && steps.images.conclusion == 'success' }}
                 run: |
@@ -436,8 +435,410 @@ jobs:
                       tests/Integration/MessengerJsonDeliveryTest.php \
                       tests/Integration/MessengerAdmissionLifecycleTest.php
 
-            -   name: Extract coverage metrics
+            -   name: Preserve backend-runtime evidence on GitHub
+                if: always() && github.server_url == 'https://github.com'
+                uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+                with:
+                    name: backend-runtime-${{ github.run_id }}-${{ github.run_attempt }}
+                    path: |
+                        var/test-runs/
+                        var/test-isolation/
+                    if-no-files-found: ignore
+                    retention-days: 14
+
+            -   name: Preserve backend-runtime evidence on Forgejo
+                if: always() && github.server_url != 'https://github.com'
+                uses: ./.github/actions/forgejo-upload-artifact
+                with:
+                    name: backend-runtime-${{ github.run_id }}-${{ github.run_attempt }}
+                    path: |
+                        var/test-runs/
+                        var/test-isolation/
+                    if-no-files-found: ignore
+                    retention-days: 14
+
+
+    backend-shard:
+        needs: [ build ]
+        runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
+        timeout-minutes: 120
+        strategy:
+            fail-fast: false
+            matrix:
+                # Disjoint lane groups that together cover every lane of a run
+                # with BAANDER_TEST_PROCESSES=4.
+                include:
+                    -   shard: 1
+                        lanes: ordinary,native
+                    -   shard: 2
+                        lanes: stack-1,stack-2
+                    -   shard: 3
+                        lanes: stack-3,stack-4
+        env:
+            BAANDER_TEST_DOCKER_SOCKET_PATH: ${{ vars.BAANDER_TEST_DOCKER_SOCKET_PATH || '/var/run/docker.sock' }}
+            CI_IMAGE: ${{ needs.build.outputs.image }}
+            POSTGRES_REFERENCE: ${{ needs.build.outputs.postgres-image }}
+            BACKEND_SEED: ${{ needs.build.outputs.backend-seed }}
+            BACKEND_RUN_ID: ${{ needs.build.outputs.backend-run-id }}
+        container:
+            image: ${{ github.server_url == 'https://github.com' && 'ghcr.io' || vars.REGISTRY_URL }}/${{ github.server_url == 'https://github.com' && 'baander-app' || vars.REGISTRY_OWNER }}/baander-runner:f46c6148ad63d4b84a401383457dad6e84b3ea87
+        permissions:
+            contents: read
+            # Forgejo may scope its workflow token by these permissions; the
+            # job pulls the database and fixture images from the registry.
+            packages: read
+        steps:
+            -   name: Free host disk on GitHub
+                # The hosted runner ships toolchains this job never uses. The
+                # job runs in a container, so a sibling container removes them
+                # from the host through the Docker socket. On a self-hosted
+                # runner this would delete host directories, so it runs on
+                # GitHub only.
+                if: github.server_url == 'https://github.com'
+                run: |
+                    docker run --rm \
+                      -v /usr/share/dotnet:/cleanup/dotnet \
+                      -v /usr/local/lib/android:/cleanup/android \
+                      -v /opt/ghc:/cleanup/ghc \
+                      -v /opt/hostedtoolcache:/cleanup/hostedtoolcache \
+                      -v /:/host:ro \
+                      --entrypoint /bin/sh \
+                      "$REGISTRY/${IMAGE_NAME%/*}/baander-runner:f46c6148ad63d4b84a401383457dad6e84b3ea87" \
+                      -c 'find /cleanup -mindepth 2 -delete; df -h /host'
+
+            -   name: Checkout
+                env:
+                    GIT_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                run: |
+                    if [ "$GITHUB_SERVER_URL" = https://github.com ]; then
+                        auth="basic $(printf 'x-access-token:%s' "$GIT_TOKEN" | base64 | tr -d '\n')"
+                    else
+                        auth="token $GIT_TOKEN"
+                    fi
+                    git config --global --add safe.directory "$PWD"
+                    git init -q
+                    git remote add origin ${{ github.event.repository.clone_url }}
+                    git -c http.extraHeader="Authorization: $auth" fetch -q origin "${{ github.event.pull_request.head.sha || github.sha }}"
+                    git checkout -q --detach "${{ github.event.pull_request.head.sha || github.sha }}"
+                    test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha || github.sha }}"
+
+            -   name: Remove stale CI images on Forgejo
+                # Every job of a run may land on another runner's daemon, where the
+                # cleanup job cannot reach the images a job loaded. Each job therefore
+                # removes, on its own daemon, this workflow's run-scoped images built
+                # more than a day ago; no CI run lasts that long.
+                if: github.server_url != 'https://github.com'
+                run: |
+                    cutoff=$(( $(date +%s) - 86400 ))
+                    for image in $(docker image ls --format '{{.Repository}}:{{.Tag}}' baander-ci) $(docker image ls --format '{{.Repository}}:{{.Tag}}' baander-tooling); do
+                        created=$(docker image inspect --format '{{.Created}}' "$image") || continue
+                        if [ "$(date -d "$created" +%s)" -lt "$cutoff" ]; then
+                            docker image rm "$image" || true
+                        fi
+                    done
+
+            -   name: Prepare standalone PHP tooling
+                run: composer --working-dir=scripts install --no-interaction --no-scripts --no-plugins
+
+            -   name: Login to Container Registry
+                if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+                env:
+                    REGISTRY_PASSWORD: ${{ secrets.REGISTRY_TOKEN || github.token }}
+                run: printf '%s\n' "$REGISTRY_PASSWORD" | docker login "$REGISTRY" -u "${{ github.actor }}" --password-stdin
+
+            -   name: Pull PostgreSQL image
+                run: docker pull "$POSTGRES_REFERENCE"
+
+            -   name: Pull fixture images
+                run: |
+                    for role in fixtureRedis mailpit; do
+                        docker pull "$(php -r 'require "scripts/bootstrap.php"; echo \Baander\Configuration\ToolingConfiguration::forRepository(getcwd(), getenv())->images->role($argv[1])->reference;' "$role")"
+                    done
+
+            -   name: Build movie player for full-stack playback
+                working-directory: ui/web
+                run: |
+                    corepack yarn install --immutable
+                    corepack yarn build
+                    node scripts/verify-build.mjs
+
+            -   name: Look for the CI images on this daemon
+                id: local-images
+                run: |
+                    if docker image inspect "$CI_IMAGE" "${CI_IMAGE}-worker" > /dev/null 2>&1; then
+                        echo "present=true" >> "$GITHUB_OUTPUT"
+                    else
+                        echo "present=false" >> "$GITHUB_OUTPUT"
+                    fi
+
+            -   name: Download the CI images on GitHub
+                id: download-github
+                if: steps.local-images.outputs.present != 'true' && github.server_url == 'https://github.com'
+                uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+                with:
+                    name: ci-images.tar.zst
+                    path: /tmp/ci-images
+
+            -   name: Download the CI images on Forgejo
+                id: download-forgejo
+                if: steps.local-images.outputs.present != 'true' && github.server_url != 'https://github.com'
+                uses: ./.github/actions/forgejo-download-artifact
+                with:
+                    name: ci-images
+                    path: /tmp/ci-images
+
+            -   name: Report a missing image archive
+                if: failure() && (steps.download-github.outcome == 'failure' || steps.download-forgejo.outcome == 'failure')
+                run: |
+                    echo "::error::The build job's image archive is gone: it expires after a day, and a re-run of single jobs may not see it. Re-run all jobs."
+                    exit 1
+
+            -   name: Load the CI images
+                if: steps.local-images.outputs.present != 'true'
+                run: |
+                    set -o pipefail
+                    started=$(date +%s)
+                    zstd -d -c /tmp/ci-images/ci-images.tar.zst | docker load
+                    rm -rf /tmp/ci-images
+                    echo "Loaded the CI images in $(( $(date +%s) - started )) s"
+
+            -   name: Confirm the CI images
+                # Checks that run after a failed check still need the images: they
+                # depend on this step, so a failed receive stops them all.
+                id: images
+                run: docker image inspect "$CI_IMAGE" "${CI_IMAGE}-worker" > /dev/null
+
+            # Every shard runs the same discovery under the build job's seed and run id,
+            # and only its own lanes; the merge in quality-gate finalizes them as one run.
+            -   name: PHPUnit with coverage
                 if: ${{ !cancelled() && steps.images.conclusion == 'success' }}
+                env:
+                    BAANDER_TEST_LANES: ${{ matrix.lanes }}
+                run: |
+                    BAANDER_TEST_TIMEOUT=5400 \
+                    BAANDER_TEST_PROCESSES=4 \
+                    BAANDER_TEST_RUN_ID="$BACKEND_RUN_ID" \
+                    BAANDER_TEST_ARTIFACTS=var/backend-shard \
+                    BAANDER_TEST_IMAGE="$CI_IMAGE" \
+                    BAANDER_TEST_POSTGRES_IMAGE="$POSTGRES_REFERENCE" \
+                    BAANDER_TEST_CHECKOUT_IN_IMAGE=1 \
+                      bash scripts/test-backend-container.sh --random-seed "$BACKEND_SEED" \
+                      --coverage-text=coverage/report.txt --coverage-clover=coverage/clover.xml
+
+            # Only a passing shard hands its lanes on, under a fixed name, so the
+            # merge never reads a failed attempt; a re-run overwrites the upload.
+            -   name: Hand the shard to the merge on GitHub
+                if: github.server_url == 'https://github.com'
+                uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+                with:
+                    name: backend-shard-input-${{ matrix.shard }}
+                    path: |
+                        var/backend-shard/*/timing.json
+                        var/backend-shard/*/run/*
+                        !var/backend-shard/*/run/phpunit-cache
+                        !var/backend-shard/*/run/transport
+                    if-no-files-found: error
+                    overwrite: true
+                    retention-days: 1
+
+            -   name: Hand the shard to the merge on Forgejo
+                if: github.server_url != 'https://github.com'
+                uses: ./.github/actions/forgejo-upload-artifact
+                with:
+                    name: backend-shard-input-${{ matrix.shard }}
+                    path: |
+                        var/backend-shard/*/timing.json
+                        var/backend-shard/*/run/*
+                        !var/backend-shard/*/run/phpunit-cache
+                        !var/backend-shard/*/run/transport
+                    if-no-files-found: error
+                    overwrite: true
+                    retention-days: 1
+
+            -   name: Preserve backend-shard evidence on GitHub
+                if: always() && github.server_url == 'https://github.com'
+                uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+                with:
+                    name: backend-shard-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+                    path: |
+                        var/backend-shard/
+                        !var/backend-shard/**/*.cov
+                        !var/backend-shard/*/run/phpunit-cache
+                    if-no-files-found: ignore
+                    retention-days: 14
+
+            -   name: Preserve backend-shard evidence on Forgejo
+                if: always() && github.server_url != 'https://github.com'
+                uses: ./.github/actions/forgejo-upload-artifact
+                with:
+                    name: backend-shard-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+                    path: |
+                        var/backend-shard/
+                        !var/backend-shard/**/*.cov
+                        !var/backend-shard/*/run/phpunit-cache
+                    if-no-files-found: ignore
+                    retention-days: 14
+
+
+    quality-gate:
+        needs: [ build, backend-shard ]
+        # Runs after a failed shard too, to fail the coverage verdict by name.
+        if: ${{ !cancelled() }}
+        runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
+        timeout-minutes: 30
+        env:
+            BAANDER_TEST_DOCKER_SOCKET_PATH: ${{ vars.BAANDER_TEST_DOCKER_SOCKET_PATH || '/var/run/docker.sock' }}
+            CI_IMAGE: ${{ needs.build.outputs.image }}
+            POSTGRES_REFERENCE: ${{ needs.build.outputs.postgres-image }}
+        container:
+            image: ${{ github.server_url == 'https://github.com' && 'ghcr.io' || vars.REGISTRY_URL }}/${{ github.server_url == 'https://github.com' && 'baander-app' || vars.REGISTRY_OWNER }}/baander-runner:f46c6148ad63d4b84a401383457dad6e84b3ea87
+        permissions:
+            contents: read
+            # Forgejo may scope its workflow token by these permissions; the
+            # job pulls the database image and fetches the coverage baseline.
+            packages: read
+            pull-requests: write
+        steps:
+            -   name: Free host disk on GitHub
+                # The hosted runner ships toolchains this job never uses. The
+                # job runs in a container, so a sibling container removes them
+                # from the host through the Docker socket. On a self-hosted
+                # runner this would delete host directories, so it runs on
+                # GitHub only.
+                if: github.server_url == 'https://github.com'
+                run: |
+                    docker run --rm \
+                      -v /usr/share/dotnet:/cleanup/dotnet \
+                      -v /usr/local/lib/android:/cleanup/android \
+                      -v /opt/ghc:/cleanup/ghc \
+                      -v /opt/hostedtoolcache:/cleanup/hostedtoolcache \
+                      -v /:/host:ro \
+                      --entrypoint /bin/sh \
+                      "$REGISTRY/${IMAGE_NAME%/*}/baander-runner:f46c6148ad63d4b84a401383457dad6e84b3ea87" \
+                      -c 'find /cleanup -mindepth 2 -delete; df -h /host'
+
+            -   name: Checkout
+                env:
+                    GIT_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                run: |
+                    if [ "$GITHUB_SERVER_URL" = https://github.com ]; then
+                        auth="basic $(printf 'x-access-token:%s' "$GIT_TOKEN" | base64 | tr -d '\n')"
+                    else
+                        auth="token $GIT_TOKEN"
+                    fi
+                    git config --global --add safe.directory "$PWD"
+                    git init -q
+                    git remote add origin ${{ github.event.repository.clone_url }}
+                    git -c http.extraHeader="Authorization: $auth" fetch -q origin "${{ github.event.pull_request.head.sha || github.sha }}"
+                    git checkout -q --detach "${{ github.event.pull_request.head.sha || github.sha }}"
+                    test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha || github.sha }}"
+
+            -   name: Remove stale CI images on Forgejo
+                # Every job of a run may land on another runner's daemon, where the
+                # cleanup job cannot reach the images a job loaded. Each job therefore
+                # removes, on its own daemon, this workflow's run-scoped images built
+                # more than a day ago; no CI run lasts that long.
+                if: github.server_url != 'https://github.com'
+                run: |
+                    cutoff=$(( $(date +%s) - 86400 ))
+                    for image in $(docker image ls --format '{{.Repository}}:{{.Tag}}' baander-ci) $(docker image ls --format '{{.Repository}}:{{.Tag}}' baander-tooling); do
+                        created=$(docker image inspect --format '{{.Created}}' "$image") || continue
+                        if [ "$(date -d "$created" +%s)" -lt "$cutoff" ]; then
+                            docker image rm "$image" || true
+                        fi
+                    done
+
+            -   name: Prepare standalone PHP tooling
+                run: composer --working-dir=scripts install --no-interaction --no-scripts --no-plugins
+
+            -   name: Login to Container Registry
+                if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+                env:
+                    REGISTRY_PASSWORD: ${{ secrets.REGISTRY_TOKEN || github.token }}
+                run: printf '%s\n' "$REGISTRY_PASSWORD" | docker login "$REGISTRY" -u "${{ github.actor }}" --password-stdin
+
+            -   name: Pull PostgreSQL image
+                run: docker pull "$POSTGRES_REFERENCE"
+
+            -   name: Look for the CI images on this daemon
+                id: local-images
+                run: |
+                    if docker image inspect "$CI_IMAGE" "${CI_IMAGE}-worker" > /dev/null 2>&1; then
+                        echo "present=true" >> "$GITHUB_OUTPUT"
+                    else
+                        echo "present=false" >> "$GITHUB_OUTPUT"
+                    fi
+
+            -   name: Download the CI images on GitHub
+                id: download-github
+                if: steps.local-images.outputs.present != 'true' && github.server_url == 'https://github.com'
+                uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+                with:
+                    name: ci-images.tar.zst
+                    path: /tmp/ci-images
+
+            -   name: Download the CI images on Forgejo
+                id: download-forgejo
+                if: steps.local-images.outputs.present != 'true' && github.server_url != 'https://github.com'
+                uses: ./.github/actions/forgejo-download-artifact
+                with:
+                    name: ci-images
+                    path: /tmp/ci-images
+
+            -   name: Report a missing image archive
+                if: failure() && (steps.download-github.outcome == 'failure' || steps.download-forgejo.outcome == 'failure')
+                run: |
+                    echo "::error::The build job's image archive is gone: it expires after a day, and a re-run of single jobs may not see it. Re-run all jobs."
+                    exit 1
+
+            -   name: Load the CI images
+                if: steps.local-images.outputs.present != 'true'
+                run: |
+                    set -o pipefail
+                    started=$(date +%s)
+                    zstd -d -c /tmp/ci-images/ci-images.tar.zst | docker load
+                    rm -rf /tmp/ci-images
+                    echo "Loaded the CI images in $(( $(date +%s) - started )) s"
+
+            -   name: Confirm the CI images
+                # Checks that run after a failed check still need the images: they
+                # depend on this step, so a failed receive stops them all.
+                id: images
+                run: docker image inspect "$CI_IMAGE" "${CI_IMAGE}-worker" > /dev/null
+
+            -   name: Require every backend shard to pass
+                if: ${{ !cancelled() }}
+                run: |
+                    if [ "${{ needs.backend-shard.result }}" != success ]; then
+                        echo "::error::A backend shard did not pass (${{ needs.backend-shard.result }}); the coverage of the other shards is not a result."
+                        exit 1
+                    fi
+
+            -   name: Download the backend shards on GitHub
+                if: github.server_url == 'https://github.com'
+                uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+                with:
+                    pattern: backend-shard-input-*
+                    path: var/backend-shards
+
+            -   name: Download the backend shards on Forgejo
+                if: github.server_url != 'https://github.com'
+                uses: ./.github/actions/forgejo-download-artifact
+                with:
+                    pattern: backend-shard-input-*
+                    path: var/backend-shards
+
+            -   name: Merge the backend shards
+                run: |
+                    set -- var/backend-shards/*/*/timing.json
+                    test -f "$1"
+                    BAANDER_TEST_ARTIFACTS=var/backend-merge \
+                    BAANDER_TEST_IMAGE="$CI_IMAGE" \
+                    BAANDER_TEST_POSTGRES_IMAGE="$POSTGRES_REFERENCE" \
+                    BAANDER_TEST_CHECKOUT_IN_IMAGE=1 \
+                      php scripts/merge-backend-shards.php $(dirname "$@")
+
+            -   name: Extract coverage metrics
                 run: php scripts/validate-backend-coverage.php coverage
 
             -   name: Preserve backend verification artifacts on GitHub
@@ -446,8 +847,9 @@ jobs:
                 with:
                     name: backend-verification
                     path: |
-                        var/test-runs/
-                        var/test-isolation/
+                        var/backend-merge/
+                        !var/backend-merge/**/*.cov
+                        !var/backend-merge/*/run/phpunit-cache
                         coverage/
                     if-no-files-found: ignore
                     retention-days: 14
@@ -458,8 +860,9 @@ jobs:
                 with:
                     name: backend-verification
                     path: |
-                        var/test-runs/
-                        var/test-isolation/
+                        var/backend-merge/
+                        !var/backend-merge/**/*.cov
+                        !var/backend-merge/*/run/phpunit-cache
                         coverage/
                     if-no-files-found: ignore
                     retention-days: 14
@@ -2372,7 +2775,7 @@ jobs:
         # The build job leaves the images on its daemon for a consumer there to use.
         # GitHub discards its runners, so only Forgejo needs this job.
         if: always() && github.server_url != 'https://github.com'
-        needs: [ build, quality-gate, static-checks, tooling-regressions, tooling-runner-image, development-safety, browser-playback, worker-chromium, worker-firefox, worker-runtime-drills, web-runtime-drills, production-image, build-and-push ]
+        needs: [ build, backend-runtime, backend-shard, quality-gate, static-checks, tooling-regressions, tooling-runner-image, development-safety, browser-playback, worker-chromium, worker-firefox, worker-runtime-drills, web-runtime-drills, production-image, build-and-push ]
         runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
         timeout-minutes: 15
         container:
@@ -2838,7 +3241,7 @@ jobs:
 
     build-and-push:
         runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
-        needs: [ quality-gate, static-checks, tooling-regressions, tooling-runner-image, development-safety, browser-playback, worker-chromium, worker-firefox, worker-runtime-drills, web-runtime-drills, frontend-quality, dsp-quality, registry-quality, registry-container-quality, registry-thread-quality, registry-fuzz-quality, registry-static-quality, production-image ]
+        needs: [ backend-runtime, backend-shard, quality-gate, static-checks, tooling-regressions, tooling-runner-image, development-safety, browser-playback, worker-chromium, worker-firefox, worker-runtime-drills, web-runtime-drills, frontend-quality, dsp-quality, registry-quality, registry-container-quality, registry-thread-quality, registry-fuzz-quality, registry-static-quality, production-image ]
         timeout-minutes: 30
         container:
             image: ${{ github.server_url == 'https://github.com' && 'ghcr.io' || vars.REGISTRY_URL }}/${{ github.server_url == 'https://github.com' && 'baander-app' || vars.REGISTRY_OWNER }}/baander-runner:f46c6148ad63d4b84a401383457dad6e84b3ea87

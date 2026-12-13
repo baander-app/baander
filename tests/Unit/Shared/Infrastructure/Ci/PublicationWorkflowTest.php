@@ -34,10 +34,14 @@ final class PublicationWorkflowTest extends TestCase
     private const string UPLOAD_ARTIFACT = 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9';
     private const string FORGEJO_UPLOAD_ARTIFACT = './.github/actions/forgejo-upload-artifact';
     private const array GATE_WORKFLOWS = ['ci.yaml', 'website.yaml', 'dsp-analysis.yaml', 'registry-nightly.yaml', 'dependency-advisories.yaml'];
+    /** The steps a check job runs before its checks that the merge job, which runs no fixture or browser, leaves out. */
+    private const array MERGE_SKIPS = ['Pull fixture images', 'Build movie player for full-stack playback'];
     /** The step outputs of a master run whose commit is still the head of master. */
     private const array HEAD_OF_MASTER = ['steps' => ['head' => ['outputs' => ['current' => 'true']]]];
     /** The ci.yaml jobs that test the build job's images. */
     private const array IMAGE_CONSUMERS = [
+        'backend-runtime',
+        'backend-shard',
         'quality-gate',
         'static-checks',
         'tooling-regressions',
@@ -638,7 +642,7 @@ SH;
                 }
             }
         }
-        self::assertSame(17, $pairs);
+        self::assertSame(20, $pairs);
         self::assertContains('.github/actions/**', $this->workflow('website.yaml')['on']['pull_request']['paths']);
     }
 
@@ -708,7 +712,7 @@ SH;
     public function testCiPullsTheExternalFixtureImagesBeforeTheFixtureLanes(): void
     {
         $jobs = $this->workflow('ci.yaml')['jobs'];
-        foreach (self::IMAGE_CONSUMERS as $jobName) {
+        foreach (array_diff(self::IMAGE_CONSUMERS, ['quality-gate']) as $jobName) {
             $names = array_column($jobs[$jobName]['steps'], 'name');
             $pull = array_search('Pull fixture images', $names, true);
             self::assertIsInt($pull, 'The fixture lanes resolve their images without pulling, so a fresh runner needs them pulled first');
@@ -757,7 +761,7 @@ SH;
 
         $jobs = $this->workflow('ci.yaml')['jobs'];
         foreach (self::qualificationCommands() as [$job, $stepName]) {
-            self::assertArrayNotHasKey('if', $jobs[$job]);
+            self::assertContains($jobs[$job]['if'] ?? null, [null, self::UNLESS_CANCELLED], $job);
             $received = self::context(self::GITHUB, 'pull_request', self::FORK) + ['steps' => ['images' => ['conclusion' => 'success']]];
             self::assertTrue(self::runs($this->step($jobs[$job], $stepName), $received));
         }
@@ -766,16 +770,14 @@ SH;
     public function testAFailingCheckLeavesTheOtherJobsChecksToRun(): void
     {
         $jobs = $this->workflow('ci.yaml')['jobs'];
-        foreach (self::IMAGE_CONSUMERS as $jobName) {
+        foreach (array_diff(self::IMAGE_CONSUMERS, ['quality-gate']) as $jobName) {
             // Each check job depends on the image build alone, so one failing job stops no other.
             self::assertSame(['build'], $jobs[$jobName]['needs'], $jobName);
             self::assertArrayNotHasKey('if', $jobs[$jobName], $jobName);
             self::assertArrayNotHasKey('continue-on-error', $jobs[$jobName], $jobName);
         }
-        $backend = array_column($jobs['quality-gate']['steps'], null, 'name');
-        foreach (['PHPUnit with coverage', 'Messenger without Swoole', 'Extract coverage metrics'] as $name) {
-            self::assertSame(self::UNLESS_CANCELLED_WITH_IMAGES, $backend[$name]['if'] ?? null, $name);
-        }
+        self::assertSame(self::UNLESS_CANCELLED_WITH_IMAGES, $this->step($jobs['backend-shard'], 'PHPUnit with coverage')['if'] ?? null);
+        self::assertSame(self::UNLESS_CANCELLED_WITH_IMAGES, $this->step($jobs['backend-runtime'], 'Messenger without Swoole')['if'] ?? null);
     }
 
     #[DataProvider('storeProvider')]
@@ -1038,15 +1040,15 @@ SH;
             'specification drift' => ['static-checks', 'OpenAPI drift', 'app:export-openapi-spec --env=test --no-debug --check'],
             'client drift' => ['frontend-quality', 'Web checks', 'yarn generate:check'],
             'Deptrac' => ['static-checks', 'Deptrac', 'vendor/bin/deptrac analyse'],
-            'backend unit' => ['quality-gate', 'PHPUnit with coverage', 'scripts/test-backend-container.sh'],
+            'backend unit' => ['backend-shard', 'PHPUnit with coverage', 'scripts/test-backend-container.sh'],
             'JavaScript dependencies' => ['static-checks', 'Dependency checks', 'composer check:js-dependencies:local'],
             'PHP dependencies' => ['static-checks', 'Dependency checks', 'composer run-script --timeout=720 check:php-dependencies:local'],
             'PHP tooling format' => ['tooling-regressions', 'PHP tooling regressions', 'composer check:tooling-format'],
             'PHP tooling unit' => ['tooling-regressions', 'PHP tooling regressions', '--exclude-group registry-python-subject'],
             'PHP tooling subject' => ['tooling-regressions', 'PHP tooling regressions', '--group registry-python-subject'],
             'PHP tooling static' => ['tooling-regressions', 'PHP tooling regressions', 'php vendor/bin/phpstan analyse --configuration phpstan-tooling.neon'],
-            'backend isolation' => ['quality-gate', 'Backend stack isolation', 'php scripts/test-backend-stack-isolation.php'],
-            'Messenger without Swoole' => ['quality-gate', 'Messenger without Swoole', 'scripts/test-backend-container.sh'],
+            'backend isolation' => ['backend-runtime', 'Backend stack isolation', 'php scripts/test-backend-stack-isolation.php'],
+            'Messenger without Swoole' => ['backend-runtime', 'Messenger without Swoole', 'scripts/test-backend-container.sh'],
             'coverage integrity' => ['quality-gate', 'Extract coverage metrics', 'php scripts/validate-backend-coverage.php'],
             'web unit' => ['frontend-quality', 'Web checks', 'yarn test:coverage'],
             'browser auth' => ['frontend-quality', 'Native browser authentication transport', 'yarn test:browser-auth'],
@@ -1234,20 +1236,25 @@ SH;
         self::assertSame('composite', $action['runs']['using']);
         self::assertCount(1, $action['runs']['steps']);
         self::assertMatchesRegularExpression('~^https://code\.forgejo\.org/forgejo/download-artifact@[0-9a-f]{40}$~', $action['runs']['steps'][0]['uses']);
-        self::assertSame(['name', 'path'], array_keys($action['inputs']));
+        self::assertSame(['name', 'pattern', 'path'], array_keys($action['inputs']));
         foreach (array_keys($action['inputs']) as $input) {
             self::assertSame('${{ inputs.' . $input . ' }}', $action['runs']['steps'][0]['with'][$input]);
         }
     }
 
-    public function testTheBuildJobHandsItsImagesToTheQualityGate(): void
+    public function testTheBuildJobHandsItsImagesToEveryCheckJob(): void
     {
         $workflow = $this->workflow('ci.yaml');
         $build = $workflow['jobs']['build'];
-        $gate = $workflow['jobs']['quality-gate'];
+        $gate = $workflow['jobs']['static-checks'];
         // docker save keeps the tag of the attempt that built the image, so the tag carries no attempt.
         self::assertSame('baander-ci:${{ github.run_id }}', $workflow['env']['CI_IMAGE']);
-        self::assertSame(['image' => '${{ steps.images.outputs.image }}', 'postgres-image' => '${{ steps.postgres.outputs.reference }}'], $build['outputs']);
+        self::assertSame([
+            'image' => '${{ steps.images.outputs.image }}',
+            'postgres-image' => '${{ steps.postgres.outputs.reference }}',
+            'backend-seed' => '${{ steps.backend-run.outputs.seed }}',
+            'backend-run-id' => '${{ steps.backend-run.outputs.id }}',
+        ], $build['outputs']);
         self::assertSame('images', $this->step($build, 'Pack the CI images')['id']);
         self::assertSame('postgres', $this->step($build, 'Resolve PostgreSQL image')['id']);
         self::assertIsInt($build['timeout-minutes']);
@@ -1327,39 +1334,112 @@ SH;
         }
     }
 
-    public function testEveryCheckJobPreparesAndReceivesTheImagesLikeTheQualityGate(): void
+    public function testEveryCheckJobPreparesAndReceivesTheImagesAlike(): void
     {
         $jobs = $this->workflow('ci.yaml')['jobs'];
         $setup = static function (array $job): array {
             $names = array_column($job['steps'], 'name');
             return array_slice($job['steps'], 0, (int) array_search('Confirm the CI images', $names, true) + 1);
         };
-        $reference = $setup($jobs['quality-gate']);
+        $reference = $setup($jobs['static-checks']);
         self::assertSame('Confirm the CI images', array_last($reference)['name']);
+        $mergeReference = array_values(array_filter($reference, static fn(array $step): bool => !in_array($step['name'], self::MERGE_SKIPS, true)));
         $checks = [];
         foreach (self::IMAGE_CONSUMERS as $jobName) {
             $job = $jobs[$jobName];
-            self::assertSame($reference, $setup($job), $jobName);
+            self::assertSame($jobName === 'quality-gate' ? $mergeReference : $reference, $setup($job), $jobName);
             self::assertSame(self::RUNS_ON, $job['runs-on'], $jobName);
-            self::assertSame($jobs['quality-gate']['env'], $job['env'], $jobName);
-            self::assertSame($jobs['quality-gate']['container'], $job['container'], $jobName);
+            self::assertSame($jobs['static-checks']['env'], array_intersect_key($job['env'], $jobs['static-checks']['env']), $jobName);
+            self::assertSame($jobs['static-checks']['container'], $job['container'], $jobName);
             self::assertIsInt($job['timeout-minutes'], $jobName);
             self::assertSame('read', $job['permissions']['contents'], $jobName);
-            $names = array_column($job['steps'], 'name');
-            $own = array_slice($names, count($reference));
+            $own = array_slice(array_column($job['steps'], 'name'), count($setup($job)));
             if ($jobName !== 'quality-gate') {
                 foreach (['GitHub', 'Forgejo'] as $forge) {
                     $upload = $this->step($job, 'Preserve ' . $jobName . ' evidence on ' . $forge);
                     self::assertStringStartsWith('always() && ', $upload['if']);
-                    self::assertSame($jobName . '-${{ github.run_id }}-${{ github.run_attempt }}', $upload['with']['name']);
+                    self::assertStringStartsWith($jobName . '-', $upload['with']['name']);
+                    self::assertStringEndsWith('-${{ github.run_id }}-${{ github.run_attempt }}', $upload['with']['name']);
                 }
-                $own = array_slice($own, 0, -2);
+                self::assertSame(['Preserve ' . $jobName . ' evidence on GitHub', 'Preserve ' . $jobName . ' evidence on Forgejo'], array_slice($own, -2), $jobName);
             }
+            $own = array_values(array_filter($own, static fn(string $name): bool => !str_starts_with($name, 'Preserve ') && !str_starts_with($name, 'Hand ')));
             self::assertNotSame([], $own, $jobName);
             $checks = [...$checks, ...$own];
         }
         // Every check runs in exactly one job.
         self::assertSame(array_unique($checks), $checks);
+    }
+
+    public function testBackendShardsRunEveryLaneOnceAndOnlyPassingShardsReachTheMerge(): void
+    {
+        $jobs = $this->workflow('ci.yaml')['jobs'];
+        $shard = $jobs['backend-shard'];
+        $gate = $jobs['quality-gate'];
+        self::assertFalse($shard['strategy']['fail-fast']);
+        $step = $this->step($shard, 'PHPUnit with coverage');
+        self::assertSame('${{ matrix.lanes }}', $step['env']['BAANDER_TEST_LANES']);
+        self::assertSame(1, preg_match('~BAANDER_TEST_PROCESSES=(\d+)~', $step['run'], $processes));
+        $lanes = [];
+        foreach ($shard['strategy']['matrix']['include'] as $index => $entry) {
+            self::assertSame($index + 1, $entry['shard']);
+            $lanes = [...$lanes, ...explode(',', $entry['lanes'])];
+        }
+        // The lane groups are disjoint and together are every lane a run of that size has.
+        self::assertSame(array_unique($lanes), $lanes);
+        $expected = ['ordinary', 'native', ...array_map(static fn(int $index): string => 'stack-' . $index, range(1, (int) $processes[1]))];
+        sort($lanes);
+        sort($expected);
+        self::assertSame($expected, $lanes);
+        foreach (['BAANDER_TEST_RUN_ID="$BACKEND_RUN_ID"', '--random-seed "$BACKEND_SEED"', 'BAANDER_TEST_TIMEOUT=5400', '--coverage-text=coverage/report.txt', '--coverage-clover=coverage/clover.xml'] as $part) {
+            self::assertStringContainsString($part, $step['run']);
+        }
+        self::assertSame('${{ needs.build.outputs.backend-seed }}', $shard['env']['BACKEND_SEED']);
+        self::assertSame('${{ needs.build.outputs.backend-run-id }}', $shard['env']['BACKEND_RUN_ID']);
+
+        $output = $this->directory . '/backend-run';
+        new Process(['/bin/sh', '-e', '-c', $this->step($jobs['build'], "Choose the backend run's seed and id")['run']], $this->directory, ['GITHUB_OUTPUT' => $output])->mustRun();
+        self::assertMatchesRegularExpression('~\Aseed=\d+\nid=[0-9a-f]{32}\n\z~', (string) file_get_contents($output));
+
+        foreach (['GitHub', 'Forgejo'] as $forge) {
+            $handoff = $this->step($shard, 'Hand the shard to the merge on ' . $forge);
+            self::assertDoesNotMatchRegularExpression('~\b(?:always|cancelled|failure)\(\)~', $handoff['if']);
+            self::assertTrue($handoff['with']['overwrite']);
+            $download = $this->step($gate, 'Download the backend shards on ' . $forge);
+            $pattern = $download['with']['pattern'];
+            $evidence = $this->step($shard, 'Preserve backend-shard evidence on ' . $forge)['with']['name'];
+            foreach ([1, 2, 3] as $index) {
+                $context = self::context(self::GITHUB, matrix: ['shard' => $index]);
+                self::assertTrue(fnmatch($pattern, self::interpolate($handoff['with']['name'], $context)), $forge);
+                self::assertFalse(fnmatch($pattern, self::interpolate($evidence, $context)), $forge);
+            }
+            self::assertSame('var/backend-shards', $download['with']['path']);
+        }
+
+        self::assertSame(['build', 'backend-shard'], $gate['needs']);
+        self::assertSame(self::UNLESS_CANCELLED, $gate['if']);
+        $names = array_column($gate['steps'], 'name');
+        $require = $this->step($gate, 'Require every backend shard to pass');
+        self::assertSame(self::UNLESS_CANCELLED, $require['if']);
+        foreach (['success' => 0, 'failure' => 1, 'cancelled' => 1, 'skipped' => 1] as $result => $status) {
+            $context = self::context(self::GITHUB) + ['needs' => ['backend-shard' => ['result' => $result]]];
+            $process = new Process(['/bin/sh', '-e', '-c', self::interpolate($require['run'], $context)], $this->directory);
+            self::assertSame($status, $process->run(), $result);
+        }
+        $merge = $this->step($gate, 'Merge the backend shards');
+        self::assertStringContainsString('php scripts/merge-backend-shards.php', $merge['run']);
+        self::assertArrayNotHasKey('if', $merge);
+        $order = array_map(static fn(string $name): int => (int) array_search($name, $names, true), [
+            'Confirm the CI images',
+            'Require every backend shard to pass',
+            'Download the backend shards on GitHub',
+            'Download the backend shards on Forgejo',
+            'Merge the backend shards',
+            'Extract coverage metrics',
+        ]);
+        $sorted = $order;
+        sort($sorted);
+        self::assertSame($sorted, $order);
     }
 
     public function testMasterOnlyWritesWaitForTheRunsCommitToBeTheHeadOfMaster(): void
