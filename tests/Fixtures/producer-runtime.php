@@ -74,7 +74,7 @@ try {
     $assertCount('SELECT COUNT(*) FROM domain_event_outbox', 0);
     $allowEvents();
     $bus->dispatch($register);
-    $assertUserState($registerEmail, 1, 1, 12);
+    $assertUserState($registerEmail, 1, 1, 16);
     $assertCount("SELECT COUNT(*) FROM domain_event_outbox WHERE event_name = 'user.registered'", 1);
     echo "Registration rolls back user, token, preferences, and outbox; same-bus retry commits all four.\n";
 
@@ -94,7 +94,7 @@ try {
     $allowEvents();
     $bus->dispatch($verify);
     $assertCount('SELECT COUNT(*) FROM users WHERE email = ? AND email_verified_at IS NOT NULL', 1, [$registerEmail]);
-    $assertUserState($registerEmail, 1, 0, 12);
+    $assertUserState($registerEmail, 1, 0, 16);
     $assertCount("SELECT COUNT(*) FROM domain_event_outbox WHERE event_name = 'user.email_verified'", 1);
     echo "Verification rollback retains an unused token and unverified user; same-bus retry consumes the token and commits the event.\n";
 
@@ -106,7 +106,7 @@ try {
     $assertCount("SELECT COUNT(*) FROM domain_event_outbox WHERE event_name = 'user.created_by_operator'", 0);
     $allowEvents();
     $bus->dispatch($create);
-    $assertUserState($createEmail, 1, 0, 12);
+    $assertUserState($createEmail, 1, 0, 16);
     $assertCount("SELECT COUNT(*) FROM domain_event_outbox WHERE event_name = 'user.created_by_operator'", 1);
     echo "Operator creation rolls back user, preferences, and outbox; same-bus retry commits them.\n";
 
@@ -119,7 +119,7 @@ try {
     $assertCount('SELECT COUNT(*) FROM domain_event_outbox', 3);
     $observer->executeStatement('ALTER TABLE users DROP CONSTRAINT producer_reject_user');
     $bus->dispatch($flushRegister);
-    $assertUserState($flushEmail, 1, 1, 12);
+    $assertUserState($flushEmail, 1, 1, 16);
     $assertCount('SELECT COUNT(*) FROM domain_event_outbox', 4);
     echo "ORM flush failure rolls back and same-bus retry recovers a closed manager.\n";
 } finally {
