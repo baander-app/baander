@@ -179,10 +179,14 @@ final class FFmpegInputWhitelistMediaTest extends TestCase
     {
         $subtitles = $this->directory . '/library/cues.srt';
         file_put_contents($subtitles, "1\n00:00:00,500 --> 00:00:01,500\nHello\n");
+        // The 64 KiB comment comes from a file: a command line that long fails the worker media control
+        // observation, which reads every process's arguments in the container this test shares.
+        $metadata = $this->directory . '/comment.txt';
+        file_put_contents($metadata, ";FFMETADATA1\ncomment=" . str_repeat('c', 65_536) . "\n");
         $source = $this->directory . '/library/subtitled.mkv';
         $this->runMedia(['/usr/bin/ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-y',
-            '-f', 'lavfi', '-i', 'testsrc2=size=64x64:rate=10:duration=2', '-i', $subtitles, '-map', '0', '-map', '1',
-            '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:s', 'srt', '-metadata', 'comment=' . str_repeat('c', 65_536), $source]);
+            '-f', 'lavfi', '-i', 'testsrc2=size=64x64:rate=10:duration=2', '-i', $subtitles, '-f', 'ffmetadata', '-i', $metadata,
+            '-map', '0', '-map', '1', '-map_metadata', '2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:s', 'srt', $source]);
 
         $extraction = $this->process(FFmpegArguments::subtitleExtraction(VideoSourceInput::file($source), 1, $this->directory . '/cues.vtt'));
 
