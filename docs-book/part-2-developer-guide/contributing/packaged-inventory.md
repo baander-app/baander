@@ -90,9 +90,11 @@ under `var/test-runs/application-inventory-worker/` in that job's evidence artif
 
 The `production-image` job of `ci.yaml` builds the production image, collects
 `var/test-runs/application-inventory-production/` from it and hands the verified
-image to `build-and-push`. Pull requests use this same collection path. Integrity
-verification must pass before the image is handed on. On `master`, `build-and-push`
-pushes that image's revision and `latest` tags without rebuilding it; `latest` moves
+image to `build-and-push`, together with the image ID it recorded. Pull requests use
+this same collection path. Integrity verification must pass before the image is
+handed on, and `build-and-push` fails before any push unless the image it holds has
+the recorded ID. On `master`, `build-and-push` pushes that image's revision and
+`latest` tags without rebuilding it; `latest` moves
 only while the run's commit is the head of `master`. The production bundle is retained in
 the `application-packaged-inventory-production` artifact.
 

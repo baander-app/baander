@@ -18,7 +18,7 @@ env:
     BAANDER_FFMPEG_IMAGE: ${{ github.server_url != 'https://github.com' && format('{0}/{1}/ffmpeg-baander-static:7aa5172fb98d47feab09ad3e3bc7856f17c905ef', vars.REGISTRY_URL, vars.REGISTRY_OWNER) || '' }}
     COVERAGE_PACKAGE: coverage-backend
     BUILDKIT_CACHE_PACKAGE: buildkit-cache-backend
-    CI_IMAGE: baander-ci:${{ github.run_id }}
+    CI_IMAGE: baander-ci:${{ github.run_id }}-${{ github.run_attempt }}
 
 permissions:
     contents: read
@@ -664,6 +664,7 @@ jobs:
                         var/backend-shard/
                         !var/backend-shard/**/*.cov
                         !var/backend-shard/*/run/phpunit-cache
+                        !var/backend-shard/*/transport
                     if-no-files-found: ignore
                     retention-days: 14
 
@@ -676,6 +677,7 @@ jobs:
                         var/backend-shard/
                         !var/backend-shard/**/*.cov
                         !var/backend-shard/*/run/phpunit-cache
+                        !var/backend-shard/*/transport
                     if-no-files-found: ignore
                     retention-days: 14
 
@@ -850,6 +852,7 @@ jobs:
                         var/backend-merge/
                         !var/backend-merge/**/*.cov
                         !var/backend-merge/*/run/phpunit-cache
+                        !var/backend-merge/*/transport
                         coverage/
                     if-no-files-found: ignore
                     retention-days: 14
@@ -863,6 +866,7 @@ jobs:
                         var/backend-merge/
                         !var/backend-merge/**/*.cov
                         !var/backend-merge/*/run/phpunit-cache
+                        !var/backend-merge/*/transport
                         coverage/
                     if-no-files-found: ignore
                     retention-days: 14
@@ -2644,6 +2648,9 @@ jobs:
             # Forgejo may scope its workflow token by these permissions; the
             # build pulls the FFmpeg and helper images from the registry.
             packages: read
+        outputs:
+            image: ${{ steps.production.outputs.image }}
+            image-id: ${{ steps.production.outputs.id }}
         steps:
             -   name: Free host disk on GitHub
                 # See the build job; the production build needs the space too.
@@ -2713,23 +2720,28 @@ jobs:
                     php scripts/build-application.php --buildx \
                       --target production \
                       --revision "${{ github.event.pull_request.head.sha || github.sha }}" \
-                      --tag "$REGISTRY/$IMAGE_NAME:${{ github.sha }}" \
                       --tag "${CI_IMAGE}-production"
 
             -   name: Collect and verify production packaged inventory
                 run: |
                     bash scripts/collect-packaged-inventory.sh \
-                      --image "$REGISTRY/$IMAGE_NAME:${{ github.sha }}" --target production \
+                      --image "${CI_IMAGE}-production" --target production \
                       --revision "${{ github.event.pull_request.head.sha || github.sha }}" \
                       --output var/test-runs/application-inventory-production
 
+            # The ID is read before docker save: an archive of any other image fails
+            # build-and-push's comparison instead of being published.
             -   name: Pack the production image
+                id: production
                 run: |
                     set -o pipefail
+                    id=$(docker image inspect --format '{{.Id}}' "${CI_IMAGE}-production")
                     mkdir -p /tmp/production-image
                     started=$(date +%s)
                     docker save "${CI_IMAGE}-production" | zstd -T0 -3 -q -o /tmp/production-image/production-image.tar.zst
                     echo "Packed $(stat -c %s /tmp/production-image/production-image.tar.zst) bytes in $(( $(date +%s) - started )) s"
+                    echo "image=${CI_IMAGE}-production" >> "$GITHUB_OUTPUT"
+                    echo "id=$id" >> "$GITHUB_OUTPUT"
 
             -   name: Upload the production image on GitHub
                 if: github.server_url == 'https://github.com'
@@ -2812,10 +2824,15 @@ jobs:
 
             -   name: Remove this run's images
                 run: |
-                    docker image rm "$CI_IMAGE" "${CI_IMAGE}-worker" "${CI_IMAGE}-proxy" "${CI_IMAGE}-production" "baander-tooling:${{ github.run_id }}-${{ github.run_attempt }}" 2>/dev/null || true
+                    for image in $(docker image ls --format '{{.Repository}}:{{.Tag}}' baander-ci) $(docker image ls --format '{{.Repository}}:{{.Tag}}' baander-tooling); do
+                        case "${image#*:}" in
+                            "${{ github.run_id }}"-*) docker image rm "$image" || true ;;
+                        esac
+                    done
 
     frontend-quality:
         runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
+        timeout-minutes: 30
         container:
             image: ${{ github.server_url == 'https://github.com' && 'ghcr.io' || vars.REGISTRY_URL }}/${{ github.server_url == 'https://github.com' && 'baander-app' || vars.REGISTRY_OWNER }}/baander-runner:f46c6148ad63d4b84a401383457dad6e84b3ea87
         env:
@@ -3011,6 +3028,7 @@ jobs:
 
     dsp-quality:
         runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
+        timeout-minutes: 30
         container:
             image: ${{ github.server_url == 'https://github.com' && 'ghcr.io' || vars.REGISTRY_URL }}/${{ github.server_url == 'https://github.com' && 'baander-app' || vars.REGISTRY_OWNER }}/baander-runner:f46c6148ad63d4b84a401383457dad6e84b3ea87
         steps:
@@ -3248,6 +3266,9 @@ jobs:
         permissions:
             contents: read
             packages: write
+        env:
+            PRODUCTION_IMAGE: ${{ needs.production-image.outputs.image }}
+            PRODUCTION_IMAGE_ID: ${{ needs.production-image.outputs.image-id }}
         steps:
             -   name: Checkout
                 env:
@@ -3292,7 +3313,7 @@ jobs:
             -   name: Look for the production image on this daemon
                 id: local-production
                 run: |
-                    if docker image inspect "${CI_IMAGE}-production" > /dev/null 2>&1; then
+                    if [ -n "$PRODUCTION_IMAGE_ID" ] && [ "$(docker image inspect --format '{{.Id}}' "$PRODUCTION_IMAGE" 2> /dev/null)" = "$PRODUCTION_IMAGE_ID" ]; then
                         echo "present=true" >> "$GITHUB_OUTPUT"
                     else
                         echo "present=false" >> "$GITHUB_OUTPUT"
@@ -3329,6 +3350,15 @@ jobs:
                     rm -rf /tmp/production-image
                     echo "Loaded the production image in $(( $(date +%s) - started )) s"
 
+            -   name: Confirm the production image
+                run: |
+                    test -n "$PRODUCTION_IMAGE_ID"
+                    actual=$(docker image inspect --format '{{.Id}}' "$PRODUCTION_IMAGE")
+                    if [ "$actual" != "$PRODUCTION_IMAGE_ID" ]; then
+                        echo "::error::$PRODUCTION_IMAGE is $actual, not the image production-image verified ($PRODUCTION_IMAGE_ID)."
+                        exit 1
+                    fi
+
             -   name: Check that this run's commit is the head of master
                 # A re-run of an older master run must not roll the BuildKit cache,
                 # the coverage baseline or :latest back to its commit.
@@ -3356,7 +3386,7 @@ jobs:
                 run: |
                     OUTPUT=var/test-runs/application-publication-production
                     mkdir -p "$OUTPUT"
-                    docker tag "${CI_IMAGE}-production" "$REGISTRY/$IMAGE_NAME:${{ github.sha }}"
+                    docker tag "$PRODUCTION_IMAGE" "$REGISTRY/$IMAGE_NAME:${{ github.sha }}"
                     docker push "$REGISTRY/$IMAGE_NAME:${{ github.sha }}" > "$OUTPUT/push-revision.log" 2>&1
                     cat "$OUTPUT/push-revision.log"
                     docker image inspect "$REGISTRY/$IMAGE_NAME:${{ github.sha }}" > "$OUTPUT/published-image-inspect.json"
@@ -3365,7 +3395,7 @@ jobs:
                 if: github.ref == 'refs/heads/master' && steps.head.outputs.current == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
                 run: |
                     OUTPUT=var/test-runs/application-publication-production
-                    docker tag "${CI_IMAGE}-production" "$REGISTRY/$IMAGE_NAME:latest"
+                    docker tag "$PRODUCTION_IMAGE" "$REGISTRY/$IMAGE_NAME:latest"
                     docker push "$REGISTRY/$IMAGE_NAME:latest" > "$OUTPUT/push-latest.log" 2>&1
                     cat "$OUTPUT/push-latest.log"
 
@@ -3414,3 +3444,9 @@ jobs:
                     path: var/test-runs/application-publication-production/
                     if-no-files-found: ignore
                     retention-days: 14
+
+            # The registry keeps both tags; on Forgejo's long-lived daemon the local names would
+            # pin every published image, and the cleanup job may run on another daemon.
+            -   name: Untag the published image on Forgejo
+                if: always() && github.server_url != 'https://github.com'
+                run: docker image rm "$REGISTRY/$IMAGE_NAME:${{ github.sha }}" "$REGISTRY/$IMAGE_NAME:latest" 2>/dev/null || true

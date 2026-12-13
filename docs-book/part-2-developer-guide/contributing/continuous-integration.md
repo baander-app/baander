@@ -376,13 +376,19 @@ describes the shards and the merge.
 The `production-image` job has no `needs`, so it runs while the checks do. It builds
 the web frontend and the production image cold, without importing the BuildKit
 cache: code that runs in a check job cannot reach the published image through a
-shared cache. It collects and verifies the packaged inventory, then uploads the image
-for one day, on GitHub as `production-image.tar.zst` and on Forgejo as
-`production-image`, the way `build` hands on the CI images.
+shared cache. The image carries only the tag `baander-ci:<run-id>-<attempt>-production`.
+The job collects and verifies the packaged inventory from that tag, records the
+image's ID, then uploads the image for one day, on GitHub as
+`production-image.tar.zst` and on Forgejo as `production-image`, the way `build`
+hands on the CI images. The job outputs `image` and `image-id` carry the tag and the
+ID.
 
 `build-and-push` needs every check job, the frontend, DSP and registry jobs, and
 `production-image`. It receives the production image the same way a check job
-receives the CI images and builds nothing. On `master` it pushes the revision tag,
+receives the CI images and builds nothing. It uses an image already on its daemon
+only when that image has the recorded ID, and the step `Confirm the production
+image` fails the job unless the image it holds has that ID, so no other image that
+carries the tag can be published. On `master` it pushes the revision tag,
 then moves `latest`, and stores the backend coverage baseline from the metrics that
 `quality-gate` handed on as `backend-coverage-metrics`. A commit therefore becomes the
 baseline only when every job passed.
@@ -392,6 +398,8 @@ cache, the backend coverage baseline and `latest`. Before them, the step `Check 
 this run's commit is the head of master` asks the forge for the head of `master`
 with `git ls-remote`. When a newer commit is there, it prints a notice and the three
 writes are skipped. The revision tag names one commit, so it is pushed either way.
+On Forgejo the job then removes the registry tags it gave the image on its daemon;
+the registry keeps them.
 
 ## The image handoff
 
@@ -416,14 +424,16 @@ test them receive them as an artifact:
    fails, because the archive expired or a re-run of single jobs may not see it, the
    job says to re-run all jobs.
 
-The tag `baander-ci:<run-id>` carries no attempt: `docker save` keeps the tag of the
-attempt that built the image. The builder name carries the attempt and the job, so
-one job's removal never takes another job's builder on a shared daemon.
+The tag `baander-ci:<run-id>-<attempt>` names the attempt that built the images, so
+an attempt never finds an earlier attempt's images under its own tag. A job re-run
+on its own reads the tag from the `build` output of the attempt whose archive it
+loads. The builder name carries the attempt and the job, so one job's removal never
+takes another job's builder on a shared daemon.
 
 On Forgejo the images stay on the daemons that built or loaded them. The final
 `cleanup` job runs after every consumer and after publication, whatever their
-result, and removes the run's CI, worker, production and WebSocket proxy images and
-its `baander-tooling` image on its own daemon. On a layout with several daemons it cannot reach the others, so every Forgejo
+result, and removes on its own daemon every `baander-ci` and `baander-tooling`
+image whose tag starts with the run id, from every attempt. On a layout with several daemons it cannot reach the others, so every Forgejo
 job that handles these images first removes, on its own daemon, the `baander-ci` and
 `baander-tooling` images built more than a day ago. No CI run lasts that long, and the
 repository names select no other image. GitHub discards its runners, so neither step
