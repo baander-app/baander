@@ -646,20 +646,46 @@ async function seekablePausedPosition(label) {
   return position
 }
 
-// Which session requests a page sends around a reload tells which rule released its runner: a
-// close report as the page goes away, a local recovery before the next page registers, or
-// neither, in which case the registration from another page of the same tab did it. Requests are
-// only observed. An unloading page's request may escape the driver, so "not seen" is weaker
-// evidence than "seen".
-function observeReleaseRequests() {
-  const seen = { closeReport: false, localRecovery: false }
+// Which requests a page sends around a reload tells which rules released its runner and its
+// stream. The runner: a close report as the page goes away, a local recovery before the next page
+// registers, or neither, in which case the registration from another page of the same tab did it.
+// The stream: the stream release, a DELETE of the page's transcode session at pagehide, kept with
+// the status of its answer when the driver sees one. Requests are only observed. An unloading
+// page's request may escape the driver, so "not seen" is weaker evidence than "seen".
+function observeDepartureRequests() {
+  const seen = { closeReport: false, localRecovery: false, streamReleases: [] }
+  const releasedSession = request => request.method() === 'DELETE'
+    ? /^\/api\/transcode\/sessions\/([^/]+)$/.exec(new URL(request.url()).pathname)?.[1] : undefined
   const observe = request => {
     const path = new URL(request.url()).pathname
     if (path === '/api/session/close') seen.closeReport = true
     if (path === '/api/session/recover-local') seen.localRecovery = true
+    const sessionId = releasedSession(request)
+    if (sessionId) seen.streamReleases.push({ at: Date.now(), sessionId: decodeURIComponent(sessionId), status: null })
+  }
+  const answered = response => {
+    const sessionId = releasedSession(response.request())
+    const release = sessionId && seen.streamReleases.findLast(item => item.sessionId === decodeURIComponent(sessionId))
+    if (release) release.status = response.status()
   }
   context.on('request', observe)
-  return { seen, stop: () => { context.off('request', observe) } }
+  context.on('response', answered)
+  return { seen, stop: () => { context.off('request', observe); context.off('response', answered) } }
+}
+
+// The playback a page holds as it goes away: its transcode session and the executions of its
+// signed rendition set, each a job and generation pair. A reload must end each of them.
+function departingPlayback(label) {
+  assert(snapshot?.ready && snapshot.sessionId, `The page must hold a ready owned playback when it goes away for ${label}`)
+  return { jobId: snapshot.jobId, sessionId: snapshot.sessionId, generation: snapshot.generation,
+    executions: renditionPairs(snapshot.renditionSet) }
+}
+
+function renditionPairs(renditionSet) {
+  return (renditionSet ?? '').split(',').filter(Boolean).map(pair => {
+    const separator = pair.lastIndexOf('.')
+    return { jobId: pair.slice(0, separator), generation: Number(pair.slice(separator + 1)) }
+  })
 }
 
 async function restingCursorNow() {
@@ -675,13 +701,24 @@ async function restingCursorNow() {
 // arrives once a local player attaches again, so the paused position is read from the
 // overlay's timeline.
 //
+// What Play resumes depends on whether the page went away. A page that goes away ends its
+// stream: its stream release at pagehide makes the server cancel its transcode sessions at
+// once, which frees their video slots. Play on the reloaded page therefore starts a new
+// transcode session at the recovered cursor. The tab keeps its client request id across the
+// reload, and the server keeps one job per request id, video and quality, so the new session may
+// take over the same job; it then runs a new execution under a later generation. Neither the
+// session nor an execution of `departed`, the playback the page held as it reloaded, may be
+// signed again. A web replacement only drops the live connection: the page stays, its stopped
+// player keeps the stream for the page to recover, and Play resumes the same job and session.
+// Either way the cursor is placed with at most one source seek.
+//
 // While the page is still recovering, the overlay's Play button is disabled; the page's header
 // Play is enabled as soon as the movie loads and waits for the playback registration before it
 // decides between reopening and loading. Which Play button is on screen is read once one is enabled: beside the seek
 // slider it is the overlay's, which resumes playback; without the slider it is the page's,
 // which reopens the overlay. A reopen click chosen earlier would wait through the recovery
 // and land on the overlay's Play, queueing a second play behind the resume click.
-async function resumeReleasedPlayback(owner, position, label, started, beforeResume = async () => {}) {
+async function resumeReleasedPlayback(owner, position, label, started, { beforeResume = async () => {}, departed = null, departure = null } = {}) {
   const enabledPlay = page.getByRole('button', { name: 'Play', exact: true, disabled: false })
   let overlayOpen
   await until(async () => {
@@ -718,12 +755,36 @@ async function resumeReleasedPlayback(owner, position, label, started, beforeRes
   // native pause before that acknowledgement would leave the transfer unconfirmed.
   await until(async () => await page.getByRole('button', { name: 'Pause', exact: true }).count() > 0,
     `the playback session to confirm the local playback resumed after ${label}`)
-  // The fresh player places its cursor at the recovered position with at most one source seek.
-  assert(snapshot.generation >= owner.generation && snapshot.generation <= owner.generation + 1,
-    `Resuming after ${label} may place the cursor with at most one source seek (generation ${owner.generation} to ${snapshot.generation})`)
-  samePlayback(owner, snapshot.generation)
+  let restarted = {}
+  if (departed) {
+    // The reloaded page signs nothing before Play, and an answer to a request the departed page
+    // sent may still arrive after the reload, so only requests sent since the Play click count.
+    const signed = playbackSnapshots.filter(item => (item.requestedAt ?? item.at) >= resumeStarted)
+    // An execution of a departed job is signed again when an answer names that job at a
+    // generation not past the departed one.
+    const departedExecution = (jobId, generation) => departed.executions
+      .some(ended => ended.jobId === jobId && generation <= ended.generation)
+    const revived = signed.filter(item => item.sessionId === departed.sessionId
+      || departedExecution(item.jobId, item.generation)
+      || renditionPairs(item.renditionSet).some(pair => departedExecution(pair.jobId, pair.generation)))
+    assert.equal(revived.length, 0, `Resuming after ${label} must start a new transcode session and execution (departed session ${departed.sessionId}, job ${departed.jobId} at generation ${departed.generation}; resumed session ${snapshot.sessionId}, job ${snapshot.jobId} at generation ${snapshot.generation})`)
+    const first = signed.find(item => item.accepted && item.sessionId === snapshot.sessionId)
+    assert(first, `Resuming after ${label} must retain the first signing answer of the new session`)
+    assert(snapshot.generation <= first.generation + 1,
+      `Resuming after ${label} may place the cursor on the new execution with at most one source seek (generation ${first.generation} to ${snapshot.generation})`)
+    restarted = { departed, sameJob: snapshot.jobId === departed.jobId, firstGeneration: first.generation,
+      seeks: playbackControls.filter(control => control.at >= resumeStarted && control.action === 'seek').length,
+      departure: departure && { closeReport: departure.closeReport, localRecovery: departure.localRecovery,
+        streamReleases: departure.streamReleases.map(({ at, sessionId, status }) => ({ at, status, departedSession: sessionId === departed.sessionId })) } }
+    owner.jobId = snapshot.jobId
+    owner.sessionId = snapshot.sessionId
+  } else {
+    assert(snapshot.generation >= owner.generation && snapshot.generation <= owner.generation + 1,
+      `Resuming after ${label} may place the cursor with at most one source seek (generation ${owner.generation} to ${snapshot.generation})`)
+    samePlayback(owner, snapshot.generation)
+  }
   owner.generation = snapshot.generation
-  await recordClientControl(`${label}-resumed`, resumeStarted, { position, reopenedPosition })
+  await recordClientControl(`${label}-resumed`, resumeStarted, { position, reopenedPosition, ...restarted })
 }
 
 function ownedPlayback() {
@@ -2651,34 +2712,47 @@ async function checkpoint({ phase, baseUrl, credentials }) {
     const remountStarted = Date.now()
     previousMediaEvents.push(...await page.evaluate(() => window.__twoCommandMediaEvents ?? []))
     const previousVideo = video
+    const remountDeparted = departingPlayback('the remount')
+    const remountRequests = observeDepartureRequests()
     snapshot = undefined
     // The reload leaves a runner whose pause the session confirmed, and the reloaded page
     // registers a new endpoint for the same tab. The answer to that registration must
     // already show the session without an active runner, in every engine: an immediate
     // Play is otherwise refused until a later snapshot releases the runner. The answer is
-    // kept as evidence whether or not the phase gets as far as checking it.
+    // kept as evidence whether or not the phase gets as far as checking it. The reload also
+    // ends the page's stream, so Play on the reloaded page restarts it in a new transcode session.
     const registration = observeRegistrationAnswer().then(answer => {
       const at = answer?.at ?? Date.now()
       clientControls.push({ action: 'remount-registration', at, elapsedMs: at - remountStarted, answered: answer !== null,
         sinceRegistrationMs: answer?.sinceRegistrationMs ?? null, revision: answer?.revision ?? null,
-        activeIncarnationId: answer ? answer.activeIncarnationId : undefined, playback: null })
+        activeIncarnationId: answer ? answer.activeIncarnationId : undefined,
+        streamReleaseRequested: remountRequests.seen.streamReleases.length > 0, playback: null })
       return answer
     })
     await page.reload()
     await previousVideo.dispose()
-    // The overlay's Play is enabled only after the page has handled the registration answer,
-    // so reading that answer here does not delay the resume click that follows.
-    await resumeReleasedPlayback(owner, pausedPosition, 'remount', remountStarted, async () => {
-      const answer = await registration
-      assert(answer, 'The reloaded page must receive an answer to its endpoint registration')
-      assert.equal(answer.activeIncarnationId, null, 'The registration answer after a reload must already show the confirmed paused runner released')
-    })
+    try {
+      // The overlay's Play is enabled only after the page has handled the registration answer,
+      // so reading that answer here does not delay the resume click that follows.
+      await resumeReleasedPlayback(owner, pausedPosition, 'remount', remountStarted, {
+        departed: remountDeparted,
+        departure: remountRequests.seen,
+        beforeResume: async () => {
+          const answer = await registration
+          assert(answer, 'The reloaded page must receive an answer to its endpoint registration')
+          assert.equal(answer.activeIncarnationId, null, 'The registration answer after a reload must already show the confirmed paused runner released')
+        },
+      })
+    } finally {
+      remountRequests.stop()
+    }
 
     // A second reload, this time with a start pending: the session shows the page a play, and
     // the page goes away before the session hears its answer. No acknowledged pause stands
     // behind such a runner any more, so only the reload itself can release it: the page's close
     // report, or its next page registering for the same tab. The pause that precedes it goes
     // through the overlay and is acknowledged, so the session has a recorded cursor to fall back to.
+    // The page plays the stream when it goes away, and that stream ends with it as well.
     await until(async () => await pauseButton.count() > 0, 'the playback session to observe the playback resumed after the reload', 20000)
     await pauseOverlayAndRecord(owner, 'pause-before-pending-start')
     await seekablePausedPosition('before the pending start')
@@ -2688,10 +2762,11 @@ async function checkpoint({ phase, baseUrl, credentials }) {
     const answerRoute = '**/api/session/ack'
     const heldAnswers = []
     const holdAnswer = route => { heldAnswers.push(route) }
-    const releaseRequests = observeReleaseRequests()
+    const releaseRequests = observeDepartureRequests()
     let pendingStartPosition
     let pendingStartReload
     let pendingStartRegistration
+    let pendingStartDeparted
     await page.route(answerRoute, holdAnswer)
     try {
       const playShown = Date.now()
@@ -2709,13 +2784,15 @@ async function checkpoint({ phase, baseUrl, credentials }) {
       pendingStartReload = Date.now()
       previousMediaEvents.push(...await page.evaluate(() => window.__twoCommandMediaEvents ?? []))
       const pendingStartVideo = video
+      pendingStartDeparted = departingPlayback('the pending start')
       snapshot = undefined
       pendingStartRegistration = observeRegistrationAnswer().then(answer => {
         const at = answer?.at ?? Date.now()
         clientControls.push({ action: 'pending-start-registration', at, elapsedMs: at - pendingStartReload, answered: answer !== null,
           sinceRegistrationMs: answer?.sinceRegistrationMs ?? null, revision: answer?.revision ?? null,
           activeIncarnationId: answer ? answer.activeIncarnationId : undefined,
-          closeReportRequested: releaseRequests.seen.closeReport, localRecoveryRequested: releaseRequests.seen.localRecovery, playback: null })
+          closeReportRequested: releaseRequests.seen.closeReport, localRecoveryRequested: releaseRequests.seen.localRecovery,
+          streamReleaseRequested: releaseRequests.seen.streamReleases.length > 0, playback: null })
         return answer
       })
       await page.reload()
@@ -2726,10 +2803,14 @@ async function checkpoint({ phase, baseUrl, credentials }) {
       await Promise.all(heldAnswers.map(route => route.abort().catch(() => {})))
     }
     try {
-      await resumeReleasedPlayback(owner, pendingStartPosition, 'pending-start', pendingStartReload, async () => {
-        const answer = await pendingStartRegistration
-        assert(answer, 'The page reloaded with a start pending must receive an answer to its endpoint registration')
-        assert.equal(answer.activeIncarnationId, null, 'The registration answer after a reload with a shown play unanswered must already show the runner released')
+      await resumeReleasedPlayback(owner, pendingStartPosition, 'pending-start', pendingStartReload, {
+        departed: pendingStartDeparted,
+        departure: releaseRequests.seen,
+        beforeResume: async () => {
+          const answer = await pendingStartRegistration
+          assert(answer, 'The page reloaded with a start pending must receive an answer to its endpoint registration')
+          assert.equal(answer.activeIncarnationId, null, 'The registration answer after a reload with a shown play unanswered must already show the runner released')
+        },
       })
     } finally {
       releaseRequests.stop()
@@ -2759,8 +2840,9 @@ async function checkpoint({ phase, baseUrl, credentials }) {
     await selectSubtitles('sought-paused-dialogue-choice', 'Dialogue')
     await observeSubtitles('sought-paused', cue)
   } else if (phase === 'web-restarted') {
-    // Replacing web drops the live connection. Recovery releases the browser's runner, and
-    // once web returns the browser resumes its own session from the recovered cursor.
+    // Replacing web drops the live connection. Recovery releases the browser's runner, but the
+    // page stays and its stream keeps running, so once web returns the browser resumes the same
+    // job and session from the recovered cursor.
     const started = Date.now()
     const owner = { jobId: restingCursor.jobId, sessionId: restingCursor.sessionId, generation: restingCursor.generation }
     await resumeReleasedPlayback(owner, restingCursor.position, 'web-restart', started)

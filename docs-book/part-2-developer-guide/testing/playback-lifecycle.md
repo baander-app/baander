@@ -234,10 +234,19 @@ no longer seeking and attached to the current signed rendition set. Only then
 does it capture the cursor and reload the movie page.
 
 Because the session confirmed the pause, the reloaded page's endpoint-registration
-answer must already show no active runner. The check reopens the player and
-requires the same session and job, with the source cursor within two seconds.
-Placing that cursor may take at most one source seek, one generation. Resuming
-must advance both decoded frames and the playback clock.
+answer must already show no active runner. The reload also ends the page's
+stream: at `pagehide` the page sends its stream release, and the server cancels
+the page's transcode sessions and frees their video slots at once. The check
+reopens the player and requires the overlay to show the paused cursor within two
+seconds. Play must then start a new transcode session at that cursor. The tab
+keeps its client request id across the reload, and the server keeps one job per
+request id, video and quality, so the new session may take over the same job; it
+then runs a new execution under a later generation. No signing answer after the
+Play click may name the departed session, or a job the page held at the
+generation it held or an earlier one. Placing the cursor may take at most one
+source seek: the generation may rise by one past the first generation signed for
+the new session. Resuming must advance both decoded frames and the playback
+clock. The rest of the run checks the new session.
 
 A second reload follows with a start pending. The browser pauses through the
 overlay and waits until the pause is acknowledged and its control has answered.
@@ -247,15 +256,30 @@ acknowledged pause stands behind the runner now, so only the reload itself can
 release it: the page's close report at `pagehide`, a local recovery before the
 next page registers, or the registration of the same tab from another page. The
 answer to the reloaded page's registration must already show no active runner,
-in either engine, and Play must resume within two seconds of the cursor the page
-held when it reloaded. The `clientControls` receipts in the browser's
-`result.json` record each step as `pause-before-pending-start`,
-`pending-start-shown`, `pending-start-registration`,
-`pending-start-released-paused` and `pending-start-resumed`.
-`pending-start-registration` also records whether the driver saw a request to
-`/api/session/close` or `/api/session/recover-local`, which tells which rule
-released the runner. A request from an unloading page can escape the driver, so
-"not seen" is weaker evidence than "seen".
+in either engine. This reload ends the page's stream as well, and Play must
+start a new session and execution within two seconds of the cursor the page held
+when it reloaded.
+
+The `clientControls` receipts in the browser's `result.json` record each step of
+the second reload as `pause-before-pending-start`, `pending-start-shown`,
+`pending-start-registration`, `pending-start-released-paused` and
+`pending-start-resumed`. `pending-start-registration` also records whether the
+driver saw a request to `/api/session/close` or `/api/session/recover-local`,
+which tells which rule released the runner. Both registration receipts,
+`remount-registration` and `pending-start-registration`, record whether the
+driver saw the stream release. `remount-resumed` and `pending-start-resumed`
+record the playback the page held when it reloaded, whether the new session took
+over the same job, the new session's first generation, the number of seeks sent
+since Play, and each stream release the driver saw, with the status of its answer
+where the driver saw that too. A request from an unloading page can escape the
+driver, so "not seen" is weaker evidence than "seen": in a local Chromium run on
+2026-12-13 the driver saw no release, yet the reloaded page received a new
+session. The check therefore rests on the new session, not on the observed
+release.
+
+A web restart does not end the stream. Replacing web drops only the live
+connection: the page stays, its stopped player keeps the stream for the page to
+recover, and Play resumes the same job and session with at most one source seek.
 
 The run also retains offline refresh recovery, web restart, worker recovery,
 subtitle and retired-resource checks. Individual playback waits have a
