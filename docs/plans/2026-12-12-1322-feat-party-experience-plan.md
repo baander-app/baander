@@ -1247,6 +1247,8 @@ U21 updates `docs-book/part-1-operator-guide/media/watch-parties.md`, `docs-book
 5. Every refusal code maps to one message saying what happened and what to do next.
 6. Point `ui/DESIGN.md` at the menus' real source, the files above.
 7. Add the server's `party` notification category to the web notification client and its colours, so party invitations and requests show in the notification list with Join.
+8. A party notification carries the party's public ID, so its Join opens the party's link, where a stale invitation shows its refusal. Server: `NotificationResource` returns the party for a party notification and null otherwise.
+9. A guest account never sees Start actions: the web reads `guest` from the current user's profile, because the hosting setting reads true for a guest whom the server still refuses.
 
 **Test scenarios:**
 - A user without the permission sees no Start actions.
