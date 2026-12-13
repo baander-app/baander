@@ -1,7 +1,12 @@
 import { withNoopGuard } from '@/shared/stores/with-noop-guard'
 import { create } from 'zustand'
 import { withStoreDebug } from '@/shared/stores/debug'
-import { type LoginRequest, postAuthRegister } from '@/shared/api-client/gen/endpoints'
+import {
+  type GuestPasskeySetupRequest,
+  type GuestPasswordSetupRequest,
+  type LoginRequest,
+  postAuthRegister,
+} from '@/shared/api-client/gen/endpoints'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import type { AxiosRequestConfig } from 'axios'
 import { postTokenToWorker } from '@/features/player/services/service-worker-bridge'
@@ -42,6 +47,16 @@ export interface User {
   pendingEmail?: string | null
 }
 
+/** A guest's setup through their one-time setup link, with the credential they chose. */
+export type GuestSetupCompletion =
+  | { credential: 'passkey'; request: GuestPasskeySetupRequest }
+  | { credential: 'password'; request: GuestPasswordSetupRequest }
+
+const GUEST_SETUP_PATHS = {
+  passkey: '/api/auth/guest-setup/passkey',
+  password: '/api/auth/guest-setup/password',
+} as const satisfies Record<GuestSetupCompletion['credential'], string>
+
 interface AuthState {
   principalSessionId: string | null
   accessToken: string | null
@@ -51,6 +66,11 @@ interface AuthState {
   isLoading: boolean
   login: (email: string, password: string, totpCode?: string, honeypot?: string) => Promise<void>
   register: (email: string, password: string, name?: string) => Promise<void>
+  /**
+   * Sets up a guest account through its setup link and keeps the session the setup starts, as a
+   * login does. Rejects with the server's refusal, and the tab stays as it was.
+   */
+  completeGuestSetup: (setup: GuestSetupCompletion) => Promise<void>
   /**
    * Ends the session in this tab at once: the logout is recorded beside the credential tombstone and
    * delivered to the server afterwards, so the returned promise settles after the local clear, whether
@@ -206,6 +226,40 @@ export const useAuthStore = create<AuthState>()(withStoreDebug('auth.auth', with
     })
   })
 
+  /**
+   * Posts a request that signs in, signed with a new DPoP key that the issued tokens are bound to,
+   * and takes the session it answers with as this tab's own. `owner` is the generation the caller
+   * claimed; a later sign-in or sign-out drops this one.
+   */
+  const startSession = async (owner: number, path: string, request: object) => {
+    const keyPair = await generateDpopKeyPair()
+    if (owner !== generation) return
+    setDpopKeyPair(keyPair)
+    const response = await AXIOS_INSTANCE.post(path, request, {
+      headers: { 'Content-Type': 'application/json' }, _skipAuth: true,
+    } as AxiosRequestConfig)
+    if (owner !== generation) return
+    const tokens = response.data?.data
+    if (!tokens?.accessToken || !tokens?.refreshToken) throw new Error('Login response missing required token fields')
+    // A guest account set up without an address has none; the store holds an empty one.
+    const user: User = { ...tokens.user, email: tokens.user.email ?? '' }
+    set({ principalSessionId: newPrincipalSession(), accessToken: tokens.accessToken, refreshToken: tokens.refreshToken, user, isAuthenticated: true })
+    // A sign-in writes over whatever the origin holds, a tombstone included, at its epoch plus one.
+    // Use this request's key rather than relying on a later global key read.
+    const accepted = await withAuthLock(REFRESH_BUDGET_MS, async () => {
+      if (owner !== generation) return true
+      const current = await loadStoredAuth()
+      if (owner !== generation) return true
+      return writeRecord(current?.epoch ?? null, {
+        cryptoKeyPair: { publicKey: keyPair.publicKey, privateKey: keyPair.privateKey },
+        publicJwk: keyPair.jwk, jkt: keyPair.jkt, accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken, user, nonce: getDpopNonce(),
+      })
+    })
+    if (!accepted) throw new Error('Signed out in another tab while logging in')
+    if (owner === generation) pushToken(tokens.accessToken)
+  }
+
   return {
     ...CLEARED_STATE,
 
@@ -221,32 +275,20 @@ export const useAuthStore = create<AuthState>()(withStoreDebug('auth.auth', with
             user: { email, publicId: 'usr_abc123', name: null, roles: ['ROLE_USER'] }, isAuthenticated: true })
           return
         }
-        const keyPair = await generateDpopKeyPair()
-        if (owner !== generation) return
-        setDpopKeyPair(keyPair)
         // No code is sent until the server asks for one; an empty code would read as a wrong code.
         const request = { email, password, ...(totpCode ? { totpCode } : {}), ...(honeypot ? { username: honeypot } : {}) } satisfies LoginRequest
-        const response = await AXIOS_INSTANCE.post('/api/auth/login', request, {
-          headers: { 'Content-Type': 'application/json' }, _skipAuth: true,
-        } as AxiosRequestConfig)
-        if (owner !== generation) return
-        const tokens = response.data?.data
-        if (!tokens?.accessToken || !tokens?.refreshToken) throw new Error('Login response missing required token fields')
-        set({ principalSessionId: newPrincipalSession(), accessToken: tokens.accessToken, refreshToken: tokens.refreshToken, user: tokens.user as User, isAuthenticated: true })
-        // A login writes over whatever the origin holds, a tombstone included, at its epoch plus one.
-        // Use this request's key rather than relying on a later global key read.
-        const accepted = await withAuthLock(REFRESH_BUDGET_MS, async () => {
-          if (owner !== generation) return true
-          const current = await loadStoredAuth()
-          if (owner !== generation) return true
-          return writeRecord(current?.epoch ?? null, {
-            cryptoKeyPair: { publicKey: keyPair.publicKey, privateKey: keyPair.privateKey },
-            publicJwk: keyPair.jwk, jkt: keyPair.jkt, accessToken: tokens.accessToken,
-            refreshToken: tokens.refreshToken, user: tokens.user as User, nonce: getDpopNonce(),
-          })
-        })
-        if (!accepted) throw new Error('Signed out in another tab while logging in')
-        if (owner === generation) pushToken(tokens.accessToken)
+        await startSession(owner, '/api/auth/login', request)
+      } finally {
+        if (owner === generation) set({ isLoading: false })
+      }
+    },
+
+    completeGuestSetup: async (setup) => {
+      if (get().isLoading) throw new Error('Authentication already in progress')
+      const owner = ++generation
+      set({ isLoading: true })
+      try {
+        await startSession(owner, GUEST_SETUP_PATHS[setup.credential], setup.request)
       } finally {
         if (owner === generation) set({ isLoading: false })
       }

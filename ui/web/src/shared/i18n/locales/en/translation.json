@@ -138,6 +138,32 @@
       "rateLimited_one": "Too many attempts. Try again in {{count}} second.",
       "rateLimited_other": "Too many attempts. Try again in {{count}} seconds.",
       "tryAgain": "Try again"
+    },
+    "guestSetup": {
+      "title": "Set up your account",
+      "checking": "Checking your setup link…",
+      "intro": "This guest account was created for you. Choose how you will sign in.",
+      "passkey": "Set up a passkey",
+      "passkeyHint": "Your device keeps the passkey and unlocks it with your fingerprint, face or screen lock.",
+      "usePassword": "Use a password",
+      "passwordIntro": "Choose a password and the email address you will sign in with.",
+      "emailHint": "We will send a link to this address. Once you open it, you can sign in with this address and your password.",
+      "passwordLength": "Use 8 to 255 characters.",
+      "submitPassword": "Set up with a password",
+      "usePasskey": "Use a passkey instead",
+      "settingUp": "Setting up your account…",
+      "passkeyFailed": "The passkey was not set up. Try again, or use a password instead.",
+      "passkeyUnavailable": "Passkeys cannot be set up right now. Try again in a moment, or use a password instead.",
+      "failed": "Your account was not set up. Check your connection and try again.",
+      "unreadable": "The setup link could not be checked. Check your connection and try again.",
+      "tryAgain": "Try again",
+      "used": "This setup link has already been used. If you cannot sign in, ask the person who sent it for a new link.",
+      "expired": "This setup link has expired. Ask the person who sent it for a new link.",
+      "invalid": "This setup link is not valid. A newer link may have replaced it. Ask the person who sent it for a new link.",
+      "logIn": "Log in",
+      "continue": "Continue to Bånder",
+      "signedIn": "You are signed in. Sign out to set up this guest account in this browser.",
+      "signOutAndContinue": "Sign out and continue"
     }
   },
   "player": {

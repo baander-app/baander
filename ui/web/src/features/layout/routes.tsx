@@ -9,6 +9,7 @@ import { RegisterPage } from '../auth/pages/RegisterPage'
 import { ForgotPasswordPage } from '../auth/pages/ForgotPasswordPage'
 import { ResetPasswordPage } from '../auth/pages/ResetPasswordPage'
 import { VerifyEmailPage } from '../auth/pages/VerifyEmailPage'
+import { GuestSetupPage } from '../auth/pages/GuestSetupPage'
 import { DeviceAuthorizationPage } from '../auth/pages/DeviceAuthorizationPage'
 import { OAuthConsentPage } from '../auth/pages/OAuthConsentPage'
 import { AlbumsPage } from '../catalog/pages/AlbumsPage'
@@ -64,6 +65,7 @@ export const publicRoutes: RouteObject[] = [
   { path: '/forgot-password', element: <ForgotPasswordPage /> },
   { path: '/reset-password', element: <ResetPasswordPage /> },
   { path: '/verify-email', element: <VerifyEmailPage /> },
+  { path: '/guest-setup', element: <GuestSetupPage /> },
 ]
 
 export const protectedRoutes: RouteObject[] = [

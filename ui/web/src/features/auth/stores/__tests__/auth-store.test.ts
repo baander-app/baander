@@ -354,6 +354,89 @@ describe('useAuthStore', () => {
     })
   })
 
+  describe('completeGuestSetup', () => {
+    const GUEST = {
+      publicId: 'V1StGXR8_Z5jdHi6B-myT',
+      name: 'Cleo',
+      email: null,
+      emailVerifiedAt: '2026-12-13T09:00:00+00:00',
+      roles: ['ROLE_USER'],
+      totpEnabled: false,
+      guest: true,
+      guestExpiresAt: null,
+      pendingEmail: null,
+    }
+
+    function setupAnswer() {
+      return { data: { data: { accessToken: 'guest-access', refreshToken: 'guest-refresh', user: GUEST } } }
+    }
+
+    const PASSKEY_SETUP = {
+      credential: 'passkey',
+      request: { token: 'setup-token', challengeKey: 'challenge-key', response: { id: 'credential-1' } },
+    } as const
+
+    it('sets up the guest under a new DPoP key and keeps the session it starts', async () => {
+      mockAxios.post.mockResolvedValue(setupAnswer())
+
+      await useAuthStore.getState().completeGuestSetup(PASSKEY_SETUP)
+
+      expect(mockGenerateDpopKeyPair).toHaveBeenCalledOnce()
+      expect(mockSetDpopKeyPair).toHaveBeenCalledWith(FAKE_KEY_PAIR)
+      expect(mockSetDpopKeyPair.mock.invocationCallOrder[0]).toBeLessThan(mockAxios.post.mock.invocationCallOrder[0])
+      expect(mockAxios.post).toHaveBeenCalledExactlyOnceWith(
+        '/api/auth/guest-setup/passkey',
+        PASSKEY_SETUP.request,
+        expect.objectContaining({ _skipAuth: true }),
+      )
+
+      const state = useAuthStore.getState()
+      expect(state.isAuthenticated).toBe(true)
+      expect(state.isLoading).toBe(false)
+      expect(state.accessToken).toBe('guest-access')
+      expect(state.refreshToken).toBe('guest-refresh')
+      // A guest set up without an address has none; the store holds an empty one.
+      expect(state.user).toMatchObject({ publicId: GUEST.publicId, name: 'Cleo', email: '' })
+      expect(storage.record).toMatchObject({ epoch: 1, accessToken: 'guest-access', jkt: FAKE_KEY_PAIR.jkt })
+      expect(postedEvents()).toEqual([{ type: 'rotated', epoch: 1 }])
+      expect(mockPostTokenToWorker).toHaveBeenCalledWith('guest-access')
+    })
+
+    it('sends a password setup to the password route', async () => {
+      mockAxios.post.mockResolvedValue(setupAnswer())
+      const request = { token: 'setup-token', email: 'cleo@baander.app', password: 'a-new-password' }
+
+      await useAuthStore.getState().completeGuestSetup({ credential: 'password', request })
+
+      expect(mockAxios.post).toHaveBeenCalledExactlyOnceWith(
+        '/api/auth/guest-setup/password',
+        request,
+        expect.objectContaining({ _skipAuth: true }),
+      )
+      expect(useAuthStore.getState().isAuthenticated).toBe(true)
+    })
+
+    it('writes over the tombstone a logout left, at its epoch plus one', async () => {
+      storage.record = { epoch: 7, cleared: true }
+      mockAxios.post.mockResolvedValue(setupAnswer())
+
+      await useAuthStore.getState().completeGuestSetup(PASSKEY_SETUP)
+
+      expect(storage.record).toMatchObject({ epoch: 8, accessToken: 'guest-access' })
+      expect(useAuthStore.getState().isAuthenticated).toBe(true)
+    })
+
+    it('stays signed out when the server refuses the setup', async () => {
+      mockAxios.post.mockRejectedValue(new Error('link used'))
+
+      await expect(useAuthStore.getState().completeGuestSetup(PASSKEY_SETUP)).rejects.toThrow('link used')
+
+      expect(useAuthStore.getState().isAuthenticated).toBe(false)
+      expect(useAuthStore.getState().isLoading).toBe(false)
+      expect(mockSaveStoredAuth).not.toHaveBeenCalled()
+    })
+  })
+
   describe('logout', () => {
     it('records the entry with the tombstone, clears the tab, broadcasts the tombstone epoch and starts a drain it does not wait for', async () => {
       await hydrateFrom(liveRecord(3, 'held-access'))
