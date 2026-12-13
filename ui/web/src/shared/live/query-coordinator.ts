@@ -17,6 +17,11 @@ interface DirtyState {
   retryAt: number
 }
 
+interface QueryState extends DirtyState {
+  /** The last read was refused admission; the refresh pass retries it whatever the family's policy or authorization. */
+  refused: boolean
+}
+
 export interface LiveReadAdapter {
   id: string
   family: LiveFamily
@@ -32,7 +37,7 @@ interface AdapterState extends DirtyState {
 
 /** Serializes authoritative reads without owning selection, drafts, or playback. */
 export class LiveQueryCoordinator {
-  private readonly states = new WeakMap<Query, DirtyState>()
+  private readonly states = new WeakMap<Query, QueryState>()
   private readonly activeReads = new Set<string>()
   private readonly foregroundReads = new Set<string>()
   private preferAdapters = true
@@ -184,8 +189,9 @@ export class LiveQueryCoordinator {
     const atCapacity = foreground
       ? this.activeReads.size >= MAX_PENDING_READS
       : this.backgroundAtCapacity()
-    if (blocked || (!this.activeReads.has(id) && atCapacity)) {
-      const state = this.stateFor(query)
+    const state = this.stateFor(query)
+    state.refused = blocked || (!this.activeReads.has(id) && atCapacity)
+    if (state.refused) {
       if (state.generation <= state.acknowledged) state.generation = ++this.generation
       query.invalidate()
       query.cancel({ revert: true }).catch(() => undefined)
@@ -305,7 +311,7 @@ export class LiveQueryCoordinator {
       || this.activeReads.size - this.foregroundReads.size >= BACKGROUND_READ_CAPACITY
   }
 
-  private stateFor(query: Query): DirtyState {
+  private stateFor(query: Query): QueryState {
     let state = this.states.get(query)
     if (!state) {
       const generations = this.match(query.queryKey).map(descriptor => this.families.get(descriptor.family) ?? 0)
@@ -315,6 +321,7 @@ export class LiveQueryCoordinator {
         started: 0,
         failures: 0,
         retryAt: 0,
+        refused: false,
       }
       this.states.set(query, state)
     }
@@ -412,11 +419,13 @@ export class LiveQueryCoordinator {
     if (this.preferAdapters) refreshAdapters()
     const ordered = [...active.slice(this.cursor), ...active.slice(0, this.cursor)]
     for (const query of ordered) {
-      const descriptors = this.match(query.queryKey).filter(descriptor =>
+      const matched = this.match(query.queryKey)
+      if (!matched.length) continue
+      const state = this.stateFor(query)
+      const descriptors = state.refused ? matched : matched.filter(descriptor =>
         snapshot.families.includes(descriptor.family) && descriptor.refreshPolicy !== 'demand',
       )
       if (!descriptors.length) continue
-      const state = this.stateFor(query)
       if (state.generation <= state.acknowledged) continue
       pending = true
       const family = descriptors[0].family
