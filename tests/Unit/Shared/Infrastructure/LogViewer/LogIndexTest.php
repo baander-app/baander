@@ -318,6 +318,116 @@ final class LogIndexTest extends TestCase
             }
         }
     }
+    public function testTheInMemoryTierRefusesRecordsPastItsBudgetUntilASpillMakesRoom(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'baander-log-tier-budget-');
+        $index = null;
+        try {
+            $budget = 262144;
+            $index = new LogIndex($path, false, 1073741824, $budget);
+            $index->upsertSource(['id' => 'a', 'status' => 'following']);
+            $record = static function (int $sequence): array {
+                $text = str_repeat(sprintf('tier budget %05d ', $sequence), 64);
+                $timestamp = (new \DateTimeImmutable('2026-12-13T12:00:00Z'))->modify('+'.$sequence.' seconds')->format('Y-m-d\TH:i:s\Z');
+
+                return (new LogNormalizer())->normalize($text, ['timestamp' => $timestamp]);
+            };
+            $accepted = 0;
+            $refusal = null;
+            for ($sequence = 1; $sequence <= 2000 && null === $refusal; ++$sequence) {
+                try {
+                    $index->append('a', 'boot', $sequence, $record($sequence), ['offset' => $sequence]);
+                    $accepted = $sequence;
+                } catch (LogStorageLimitException $exception) {
+                    $refusal = $exception;
+                }
+            }
+            self::assertNotNull($refusal, 'Ingestion pauses once the in-memory tier is over its budget.');
+            self::assertStringContainsString('ingestion is suspended', $refusal->getMessage());
+            self::assertLessThan(2 * $budget, $index->hotStorageBytes(), 'The tier holds its budget plus the one record that crossed it.');
+            self::assertSame(['offset' => $accepted], $index->checkpoint('a'), 'The refused record leaves the checkpoint on the last accepted one, so collection reads it again.');
+            self::assertCount($accepted, $index->query(new LogQuery(limit: 500))['items']);
+            $index->compact();
+            $index->append('a', 'boot', $accepted + 1, $record($accepted + 1), ['offset' => $accepted + 1]);
+            self::assertSame(['offset' => $accepted + 1], $index->checkpoint('a'), 'The spill makes room and collection resumes.');
+            self::assertCount($accepted + 1, $index->query(new LogQuery(limit: 500))['items']);
+        } finally {
+            unset($index);
+            foreach ([$path, $path.'-wal', $path.'-shm'] as $file) {
+                if (is_file($file)) {
+                    unlink($file);
+                }
+            }
+        }
+    }
+    public function testEverySpillReadmitsASteadyShareOfTheInMemoryTier(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'baander-log-tier-sweeps-');
+        $index = null;
+        try {
+            $index = new LogIndex($path, false, 1073741824, 524288);
+            $index->upsertSource(['id' => 'a', 'status' => 'following']);
+            $sequence = 0;
+            $acceptedPerSweep = [];
+            for ($sweep = 0; $sweep < 8; ++$sweep) {
+                $acceptedPerSweep[] = self::fillTier($index, $sequence, '2026-12-13');
+                $index->compact();
+            }
+            $afterFirstSpill = array_slice($acceptedPerSweep, 1);
+            self::assertGreaterThan(intdiv($acceptedPerSweep[0], 4), min($afterFirstSpill), 'Records accepted per sweep: '.implode(', ', $acceptedPerSweep));
+        } finally {
+            unset($index);
+            foreach ([$path, $path.'-wal', $path.'-shm'] as $file) {
+                if (is_file($file)) {
+                    unlink($file);
+                }
+            }
+        }
+    }
+    public function testPruningTheInMemoryTierFreesItsFullTextPages(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'baander-log-tier-prune-');
+        $index = null;
+        try {
+            $index = new LogIndex($path, false, 1073741824, 524288);
+            $index->upsertSource(['id' => 'a', 'status' => 'following']);
+            $sequence = 0;
+            $expired = self::fillTier($index, $sequence, '2026-11-01');
+            self::assertSame($expired, $index->prune('2026-12-01T00:00:00Z'));
+            self::assertGreaterThan(intdiv($expired * 3, 4), self::fillTier($index, $sequence, '2026-12-13'), 'A tier the prune emptied admits about as much as a new one.');
+        } finally {
+            unset($index);
+            foreach ([$path, $path.'-wal', $path.'-shm'] as $file) {
+                if (is_file($file)) {
+                    unlink($file);
+                }
+            }
+        }
+    }
+    public function testAFinalCollectionWritesPastTheInMemoryBudgetOnlyWhileItRuns(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'baander-log-tier-final-');
+        $index = null;
+        try {
+            $index = new LogIndex($path, false, 1073741824, 262144);
+            $index->upsertSource(['id' => 'a', 'status' => 'following']);
+            $sequence = 0;
+            $filled = self::fillTier($index, $sequence, '2026-12-13');
+            $final = $sequence + 1;
+            $record = (new LogNormalizer())->normalize('worker retiring', ['timestamp' => '2026-12-13T23:00:00Z']);
+            $index->pastMemoryBudget(static fn (): string => $index->append('a', 'boot', $final, $record, ['offset' => $final]));
+            self::assertSame(['offset' => $final], $index->checkpoint('a'), 'A full tier does not refuse a final collection.');
+            $sequence = $final;
+            self::assertLessThan(intdiv($filled, 10), self::fillTier($index, $sequence, '2026-12-13'), 'The budget applies again once the final collection returns.');
+        } finally {
+            unset($index);
+            foreach ([$path, $path.'-wal', $path.'-shm'] as $file) {
+                if (is_file($file)) {
+                    unlink($file);
+                }
+            }
+        }
+    }
     public function testAMergedWalkKeepsUndeliveredRecordsVisibleAcrossASpill(): void
     {
         $path = tempnam(sys_get_temp_dir(), 'baander-log-walk-');
@@ -445,5 +555,23 @@ final class LogIndexTest extends TestCase
                 }
             }
         }
+    }
+    /** Appends distinct records until the in-memory tier refuses one, and returns how many it accepted. */
+    private static function fillTier(LogIndex $index, int &$sequence, string $day): int
+    {
+        for ($accepted = 0; $accepted < 10000; ++$accepted) {
+            $next = $sequence + 1;
+            // Hashed text gives every record its own trigrams, so most of the tier is full-text
+            // postings, which a delete only tombstones.
+            $text = sprintf('GET /api/library/tracks/%s 200 "https://baander.app/%s" request_id=%s', hash('xxh128', 'track'.$next), hash('xxh3', 'referer'.$next), hash('xxh128', 'request'.$next));
+            $timestamp = (new \DateTimeImmutable($day.'T12:00:00Z'))->modify('+'.$next.' seconds')->format('Y-m-d\TH:i:s\Z');
+            try {
+                $index->append('a', 'boot', $next, (new LogNormalizer())->normalize($text, ['timestamp' => $timestamp]), ['offset' => $next]);
+            } catch (LogStorageLimitException) {
+                return $accepted;
+            }
+            $sequence = $next;
+        }
+        self::fail('The in-memory tier never reached its budget.');
     }
 }

@@ -12,6 +12,8 @@ final class LogIndex
     private \SQLite3 $db;
     /** In-memory record tier; records reach the disk store through the retention sweep's spill, plus the durable source rows. */
     private ?\SQLite3 $hot = null;
+    private int $hotSchemaBytes = 0;
+    private bool $hotBudgetLifted = false;
     private bool $mergeInProgress = false;
     private int $retentionRetryAfter = 0;
     private int $deletionsSinceCompact = 0;
@@ -34,6 +36,7 @@ final class LogIndex
                 $this->hot->enableExceptions(true);
                 $this->hot->busyTimeout(3000);
                 $this->createSchema($this->hot);
+                $this->hotSchemaBytes = $this->hotUsedBytes();
             }
         }
     }
@@ -128,6 +131,21 @@ final class LogIndex
     }
 
     /**
+     * A retiring container's final collection is the last read of a tail that vanishes with it. Its
+     * deadline and the file reader's read size bound it, so it writes past the in-memory budget and
+     * the next retention sweep spills the overshoot.
+     */
+    public function pastMemoryBudget(\Closure $writes): void
+    {
+        $this->hotBudgetLifted = true;
+        try {
+            $writes();
+        } finally {
+            $this->hotBudgetLifted = false;
+        }
+    }
+
+    /**
      * @param array<string, mixed> $record
      * @param array<string, mixed>|null $checkpoint
      */
@@ -169,6 +187,11 @@ final class LogIndex
      */
     private function appendHot(string $sourceId, string $generation, int $sequence, array $record, ?array $checkpoint): string
     {
+        // The retention sweep's spill is the tier's only drain, and a sweep that fails before it
+        // drains nothing.
+        if (!$this->hotBudgetLifted && $this->hotUsedBytes() - $this->hotSchemaBytes > $this->memoryRetentionBytes) {
+            throw new LogStorageLimitException('Log storage limit reached; ingestion is suspended until the in-memory tier spills.');
+        }
         $id = hash('xxh128', json_encode([$sourceId, $generation, $sequence], JSON_THROW_ON_ERROR));
         $record['id'] = $id;
         $record['sourceId'] = $sourceId;
@@ -526,7 +549,11 @@ final class LogIndex
         $before = (new \DateTimeImmutable($before))->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.u\Z');
         $deleted = $this->pruneTier($this->db, $before);
         if ($this->hot !== null) {
-            $deleted += $this->pruneTier($this->hot, $before);
+            $hotDeleted = $this->pruneTier($this->hot, $before);
+            if ($hotDeleted > 0) {
+                $this->mergeHotIndex();
+            }
+            $deleted += $hotDeleted;
         }
 
         return $deleted;
@@ -696,6 +723,18 @@ final class LogIndex
         // Records and checkpoints are durable before the copies vanish; a crash between the two
         // leaves a duplicate the unique id ignores and the next spill's delete removes.
         $this->hot->exec('DELETE FROM logs WHERE id IN (SELECT id FROM logs ORDER BY timestamp,seq LIMIT ' . count($rows) . ')');
+        $this->mergeHotIndex();
+    }
+
+    /**
+     * A delete leaves FTS5 tombstones in a new segment beside the postings they cancel, and only a
+     * merge that writes the oldest segment drops both. A negative merge first moves every segment
+     * onto one level, so its output is the oldest; automerge continues an unfinished merge as later
+     * inserts flush.
+     */
+    private function mergeHotIndex(): void
+    {
+        $this->execute("INSERT INTO logs_fts(logs_fts,rank) VALUES('merge',:pages)", ['pages' => -2048], $this->hot);
     }
 
     private function syncRetentionBoundaries(): void
@@ -724,6 +763,12 @@ final class LogIndex
         }
 
         return (int) $this->hot->querySingle('PRAGMA page_count') * (int) $this->hot->querySingle('PRAGMA page_size');
+    }
+
+    /** An in-memory database keeps the pages a delete frees on its freelist for reuse, so page_count never falls. */
+    private function hotUsedBytes(): int
+    {
+        return ((int) $this->hot->querySingle('PRAGMA page_count') - (int) $this->hot->querySingle('PRAGMA freelist_count')) * (int) $this->hot->querySingle('PRAGMA page_size');
     }
 
     /** A checkpoint, optional merge and vacuum that fail fast rather than wait behind a reader. */

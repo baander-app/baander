@@ -440,6 +440,48 @@ checkout's copies.
 Not verified: worktrees created by `claude --worktree` or the EnterWorktree tool.
 Dependency directories are still hard-linked by hand, as AGENTS.md describes.
 
+## Log agent in-memory tier bound, 2026-12-13
+
+The log agent's in-memory record tier now refuses records once it holds its
+budget, 500 MB on hosts with 8 GiB or more. Before, nothing checked the budget
+when a record arrived. The tier's only drain, the retention sweep's spill, ran
+after `prune()`, which threw on every sweep while the on-disk index was over its
+1 GiB budget. A preview's agent grew from 838 MB to 7094 MB in 45 minutes of
+browser-test playback, and another session reported its preview agent at 17.8 GB
+when the host ran out of memory at 12:53 CET. The
+[learning](docs/solutions/performance-issues/an-in-memory-sqlite-tier-drained-only-after-a-throwing-prune-grows-without-bound.md)
+records the diagnosis and the measurements.
+
+- A refused record pauses its source; the collector re-reads from the source's
+  checkpoint after the next spill.
+- A negative FTS5 merge after each spill and tier prune frees the full-text pages
+  that deleted rows leave behind, so a spill makes room for new records again.
+- A retiring container's final collection writes past the budget, bounded by its
+  deadline and the file reader's 8 MiB read size.
+
+Checks on the landed code, 2026-12-13: the host's
+`tests/Unit/Shared/Infrastructure/LogViewer` passed (65 tests, 265 assertions),
+`tests/Integration/LogAgentTest.php` passed in the CI image (20 tests, 218
+assertions), and PHPStan on the four changed PHP files and `composer check:imports`
+reported no errors. Three of the five new tests failed before their fixes; the code
+review reported the two merge tests failing before the merge, not rerun. Not verified: no
+running agent has carried the fix yet; previews run it after `make preview-up`. The
+2048-page merge was measured only on the host's SQLite 3.54.1, not on the CI or
+production image's.
+
+Open:
+
+- While `prune()` keeps throwing, the spill still never runs, so the tier stays
+  full and collection stays paused until the disk index can be reclaimed. Memory
+  is bounded; intake is not restored.
+- A refusal marks the source `gap`, and later updates keep that status.
+- The collector's `Log collector cycle failed.` line does not name the exception.
+- The spill measures the tier by `page_count`, a high-water mark, so once that
+  passes the budget every sweep spills.
+- Records may go missing around a spill: some on-disk checkpoints were dated
+  after the last spilled record. This was seen once and not reproduced.
+- No collector-level test drives the per-container or per-file refusal.
+
 ## Watch parties and jams, 2026-12-12
 
 The [watch parties and jams plan](docs/plans/2026-12-12-1322-feat-party-experience-plan.md)

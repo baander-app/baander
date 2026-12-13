@@ -79,14 +79,12 @@ final class Collector
         $this->finalDeadline = $deadline ?? microtime(true) + 5;
         $this->fileFailure = false;
         $this->finalService = null;
-        if (null !== $this->docker) {
-            $this->containers($finalContainer);
-        }
-        foreach ($this->config->get('fileRoots', []) as $root) {
-            if ($this->final && null !== $this->finalService && $root['service'] !== $this->finalService) {
-                continue;
-            }
-            $this->files($root);
+        if ($this->final) {
+            $this->index->pastMemoryBudget(function () use ($finalContainer): void {
+                $this->collect($finalContainer);
+            });
+        } else {
+            $this->collect($finalContainer);
         }
         if (microtime(true) >= $this->retentionSweepAt) {
             $this->retentionSweepAt = microtime(true) + 60;
@@ -96,6 +94,19 @@ final class Collector
         $this->index->pruneToSize($this->index->maxStorageBytes());
         if ($this->final && $this->fileFailure) {
             throw new \RuntimeException('Final file collection incomplete.');
+        }
+    }
+
+    private function collect(?string $finalContainer): void
+    {
+        if (null !== $this->docker) {
+            $this->containers($finalContainer);
+        }
+        foreach ($this->config->get('fileRoots', []) as $root) {
+            if ($this->final && null !== $this->finalService && $root['service'] !== $this->finalService) {
+                continue;
+            }
+            $this->files($root);
         }
     }
 

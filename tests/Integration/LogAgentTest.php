@@ -89,6 +89,25 @@ final class LogAgentTest extends TestCase
         new Collector($this->config(), $index)->tick();
         self::assertSame('gap', $index->sources()['items'][0]['status']);
     }
+    public function testAFinalCollectionDrainsARetiringServiceWhileTheInMemoryTierIsFull(): void
+    {
+        $index = new LogIndex($this->directory.'/logs.sqlite', memoryRetentionBytes: 262144);
+        $index->upsertSource(['id' => 'filler', 'status' => 'following']);
+        $refused = false;
+        for ($sequence = 1; $sequence <= 10000 && !$refused; ++$sequence) {
+            $text = sprintf('GET /api/library/tracks/%s 200 request_id=%s', hash('xxh128', 'track'.$sequence), hash('xxh128', 'request'.$sequence));
+            try {
+                $index->append('filler', 'boot', $sequence, (new LogNormalizer())->normalize($text, ['timestamp' => gmdate('c')]));
+            } catch (LogStorageLimitException) {
+                $refused = true;
+            }
+        }
+        self::assertTrue($refused, 'The in-memory tier reached its budget.');
+        $now = gmdate('c');
+        file_put_contents($this->directory.'/logs/app.log', "[$now] app.INFO: retiring worker drained\n");
+        new Collector($this->config(), $index)->tick('abcdef123456');
+        self::assertCount(1, $index->query(new LogQuery(search: 'retiring worker drained'))['items']);
+    }
     public function testDockerInventoryFramesReplayAndOwnerAdmission(): void
     {
         $socket = $this->directory.'/docker.sock';
