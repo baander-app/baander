@@ -2666,7 +2666,11 @@ invitations. Every refusal code maps to a message. Guests never see Start action
 Open:
 - A party notification's Join opens `/party/invitations`, not the party: the notification
   resource does not return the party yet. The plan's entry-points unit gained the step, and
-  a worker builds it.
+  a worker builds it. Resolved by `326de7ce8`: the notification list returns `party`, and Join
+  opens the party's link. On that commit the notification, party invitation, join-request and
+  OpenAPI tests passed in all three runner lanes, PHPStan, the import check, Deptrac and the
+  OpenAPI check passed, and the full web suite passed 4835 tests in 413 files; the Join was not
+  checked in a browser.
 - Invite people is not offered while a disc-menu title plays, because the party would play
   the video file by ID instead of the disc session.
 
