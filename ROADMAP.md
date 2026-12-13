@@ -2654,7 +2654,9 @@ show the party item.
 
 Open:
 - The radio `StationBrowser` test above runs close to vitest's 5 s limit under the full
-  suite's load.
+  suite's load. Resolved by `c9e8ec7d4`: alone it took 2794 ms and 3023 ms, at its own 3 s wait
+  for the last of 501 rows, so the wait now allows 15 s and the test 20 s; the full web suite
+  then passed 4844 tests.
 
 ### Party entry points checkpoint (U17, `6f37abd45`)
 
@@ -2695,7 +2697,9 @@ announcer.
 
 Open:
 - The guest setup page decodes WebAuthn registration options the way the passkey settings hook
-  does; one helper in `webauthn-utils.ts` could serve both.
+  does; one helper in `webauthn-utils.ts` could serve both. Resolved by `afe90541e`:
+  `creationOptionsFromJSON` serves both, its new test failed with the user ID left undecoded,
+  and the typecheck and the full web suite (4844 tests) passed; no real authenticator was used.
 - Five components copy text to the clipboard with their own copied and failed state; a shared
   hook could serve them.
 
