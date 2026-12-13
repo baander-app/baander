@@ -103,6 +103,8 @@ All endpoints are prefixed with `/api`.
 
 `markRead` and `delete` load the notification by `publicId` and refuse it unless it belongs to the signed-in user.
 
+A listed notification carries `party`, the public ID of the party a Party notification invites to, read from its stored reference data; it is null for every other notification. The rest of the reference data can hold internal IDs and is not returned.
+
 ### Preferences
 
 | Method | Path | Controller | Purpose |

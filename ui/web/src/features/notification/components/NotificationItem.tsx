@@ -2,6 +2,7 @@ import { focusVisibleRing, textRole } from '@/shared/theme'
 import { useTranslation } from '@/shared/i18n'
 import { ContentText } from '@/shared/typography'
 import { notificationCategoryColors } from '@/features/notification/category-colors'
+import { partyRoute } from '@/features/party/party-route'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import styled, { css } from 'styled-components'
@@ -10,13 +11,14 @@ import { useNotificationActions } from '../hooks/use-notification-actions'
 import type { NotificationItem as NotificationItemType } from '../api/notification-api'
 import { relativeTime } from '../relative-time'
 
-function navigateForEvent(eventType: string): string | null {
+function navigateFor({ eventType, party }: NotificationItemType): string | null {
+  if (party !== null) return partyRoute(party)
   if (eventType.startsWith('security.')) return '/admin/security?tab=users'
   if (eventType.startsWith('background_jobs.')) return '/admin?tab=jobs'
   if (eventType.startsWith('library.')) return '/admin/library'
   if (eventType.startsWith('user.')) return '/admin'
   if (eventType.startsWith('admin_operations.')) return '/admin'
-  // The notification does not name its party, so Join opens the invitations, where each has Join.
+  // A party notification that names no party opens the invitations, where each has Join.
   if (eventType.startsWith('party.')) return '/party/invitations'
   return null
 }
@@ -94,7 +96,7 @@ export function NotificationItem({ notification }: { notification: NotificationI
       }
     }
 
-    const target = navigateForEvent(notification.eventType)
+    const target = navigateFor(notification)
     if (target) {
       navigate(target)
     }

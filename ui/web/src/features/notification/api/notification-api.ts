@@ -8,6 +8,8 @@ export interface NotificationItem {
   title: string | null
   body: string | null
   parameters: Record<string, unknown> | null
+  /** The public ID of the party a party notification invites to; null for any other notification. */
+  party: string | null
   isRead: boolean
   createdAt: string
 }

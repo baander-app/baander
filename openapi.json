@@ -41957,6 +41957,14 @@
                         "description": "Notification parameters",
                         "nullable": true
                     },
+                    "party": {
+                        "type": "string",
+                        "description": "Public ID of the party a Party notification invites to; null for every other notification and for a Party notification stored without one",
+                        "nullable": true,
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
                     "isRead": {
                         "type": "boolean",
                         "description": "Whether the notification has been read"
@@ -41974,6 +41982,7 @@
                     "title",
                     "body",
                     "parameters",
+                    "party",
                     "isRead",
                     "createdAt"
                 ]

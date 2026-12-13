@@ -35,7 +35,7 @@ vi.mock('@/shared/api-client/gen/endpoints', async importOriginal => ({
 
 const notification: NotificationItem = {
   publicId: 'fresh-alert', category: 'security', eventType: 'security.alert',
-  title: 'New security alert', body: null, parameters: null, isRead: false,
+  title: 'New security alert', body: null, parameters: null, party: null, isRead: false,
   createdAt: '2026-11-01T10:00:00Z',
 }
 

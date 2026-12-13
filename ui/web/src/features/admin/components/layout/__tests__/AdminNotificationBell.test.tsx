@@ -23,6 +23,7 @@ const reindexFinished: NotificationItem = {
   title: 'Reindex finished',
   body: null,
   parameters: null,
+  party: null,
   isRead: false,
   createdAt: '2026-11-01T10:00:00Z',
 }

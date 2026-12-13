@@ -11,6 +11,7 @@ describe('notification ownership reset', () => {
         title: 'Account updated',
         body: null,
         parameters: null,
+        party: null,
         isRead: false,
         createdAt: '2026-10-30T20:00:00Z',
       }],

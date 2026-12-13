@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom'
-import { partyRoute, type PartyKind } from '../services/party-entry'
+import { partyRoute } from '../party-route'
+import type { PartyKind } from '../services/party-entry'
 import { openPartyView } from '../services/party-view'
 
 /**

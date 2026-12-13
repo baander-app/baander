@@ -149,36 +149,53 @@ describe('a party notification', () => {
       title: 'Anna invited you to a jam',
       body: 'Join from the party link.',
       parameters: null,
+      party: PARTY_ID,
       isRead: true,
       createdAt: '2026-12-12T19:58:00+00:00',
       ...overrides,
     }
   }
 
-  it('offers Join and opens the invitations, where the party joins', async () => {
-    fakeServer.invitations = [invite(PARTY_ID, 'jam', 'Anna')]
+  function openFrom(item: NotificationItemData) {
     renderRoutes([
-      { path: '/music', element: <NotificationItem notification={notification()} /> },
+      { path: '/music', element: <NotificationItem notification={item} /> },
       ...ROUTES,
     ], '/music')
+  }
+
+  it('offers Join and opens the party it invites to, which offers the invitee Join', async () => {
+    fakeServer.previews.set(PARTY_ID, preview({ status: 'invited', kind: 'jam' }))
+    openFrom(notification())
 
     const item = screen.getByRole('button', { name: /Anna invited you to a jam/ })
     expect(within(item).getByText('Join')).toBeInTheDocument()
 
     await userEvent.click(item)
 
-    expect(location()).toBe('/party/invitations')
-    expect(await screen.findByRole('button', { name: 'Join' })).toBeInTheDocument()
+    expect(location()).toBe(`/party/${PARTY_ID}`)
+    expect(await screen.findByRole('heading', { name: 'Jam' })).toBeInTheDocument()
+    expect(screen.getByText('Hosted by Anna')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Join' })).toBeInTheDocument()
   })
 
-  it('leads to an empty list once its invitation is gone', async () => {
-    renderRoutes([
-      { path: '/music', element: <NotificationItem notification={notification()} /> },
-      ...ROUTES,
-    ], '/music')
+  it('says why a stale invitation cannot be joined', async () => {
+    fakeServer.previews.set(PARTY_ID, preview({ status: 'ended' }))
+    openFrom(notification())
 
     await userEvent.click(screen.getByRole('button', { name: /Anna invited you to a jam/ }))
 
-    expect(await screen.findByText('You have no party invitations.')).toBeInTheDocument()
+    expect(location()).toBe(`/party/${PARTY_ID}`)
+    expect(await screen.findByText('This party has ended.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Join' })).toBeNull()
+  })
+
+  it('opens the invitations when it names no party', async () => {
+    fakeServer.invitations = [invite(PARTY_ID, 'jam', 'Anna')]
+    openFrom(notification({ party: null }))
+
+    await userEvent.click(screen.getByRole('button', { name: /Anna invited you to a jam/ }))
+
+    expect(location()).toBe('/party/invitations')
+    expect(await screen.findByRole('button', { name: 'Join' })).toBeInTheDocument()
   })
 })

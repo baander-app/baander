@@ -11,7 +11,8 @@ import { useInterfaceLanguage, useTranslation } from '@/shared/i18n'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 import { partyFailureMessage } from '../refusal-messages'
-import { partyRoute, requestPartyEntry } from '../services/party-entry'
+import { partyRoute } from '../party-route'
+import { requestPartyEntry } from '../services/party-entry'
 
 const Page = styled.section`
   display: grid;

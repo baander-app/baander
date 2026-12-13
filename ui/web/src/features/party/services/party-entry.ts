@@ -34,11 +34,6 @@ export interface PartyEntryRequest {
   onFailed: (error: unknown) => void
 }
 
-/** The party's page in this web app, which its link opens. */
-export function partyRoute(partyId: string): string {
-  return `/party/${encodeURIComponent(partyId)}`
-}
-
 /** The kind of party that plays the media: songs and albums play in a jam, videos and episodes in a watch party. */
 export function partyKindFor(type: PartyMediaReference['type']): PartyKind {
   return type === 'song' || type === 'album' ? 'jam' : 'watch_party'

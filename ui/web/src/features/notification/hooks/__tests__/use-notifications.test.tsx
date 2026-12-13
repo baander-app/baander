@@ -13,7 +13,7 @@ vi.mock('../../api/notification-api', () => ({ notificationApi: {
 
 const item = (publicId: string, isRead = false): NotificationItem => ({
   publicId, isRead, category: 'security', eventType: 'security.alert', title: publicId,
-  body: null, parameters: null, createdAt: '2026-10-04T10:00:00Z',
+  body: null, parameters: null, party: null, createdAt: '2026-10-04T10:00:00Z',
 })
 function setup() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })

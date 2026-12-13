@@ -5906,6 +5906,14 @@ export interface NotificationResource {
      * @nullable
      */
   parameters: NotificationResourceParameters;
+  /**
+     * Public ID of the party a Party notification invites to; null for every other notification and for a Party notification stored without one
+     * @minLength 21
+     * @maxLength 21
+     * @nullable
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  party: string | null;
   /** Whether the notification has been read */
   isRead: boolean;
   /** Creation timestamp */
