@@ -3303,8 +3303,25 @@ Checks run on this tree:
 
 Before the Firefox fix, the busy start in Firefox waited 124 s and gave up.
 
+A reload ends the stream (owner decision, 2026-12-13). Once the Chromium fix made the
+release arrive, GitHub CI's `worker-chromium` job failed on master at 46c0da77f and
+6ef45afc6: the two-command drill expected a paused page to resume the same transcode
+session after a reload, which held only while the release was lost. The reloaded page
+now resumes at the recovered position on a new transcode session and execution,
+usually on the same job, because the server retries the cancelled job for the tab's
+request. The drill's remount and pending-start reloads assert that, and they also check
+that no signing after Play names the departed session. A debug worker reported both
+engines passing all eight phases locally, against a worker image built from eff8f5b91,
+and a first Chromium run failing while it still expected a new job (not rerun here).
+The code review of both departure fixes found no P0 to P2 findings. Its two P3s are
+fixed: a kept release now ends when another account takes the page over, and a release
+sent into the back/forward cache is not sent again.
+
 Open:
 
+- The two-command drill copies only the log of the replacement web container, so the
+  server's record of the reloads, including Chromium's release, is lost; Chromium's
+  release there is inferred from the new session starting within about 5 s.
 - The Chromium busy start meets the 100 ms acknowledgement only on a quiet host: it
   took 116 ms at a load average of 22 and 121 ms at 28.
 - Departures other than `page.goto` (a link, a typed URL, closing the tab, a reload)
