@@ -2749,6 +2749,33 @@ invalid one. None showed a layout defect. Not covered: the stage, the panel with
 anything else that needs a running party; a pass meant to check the fallback font loaded the
 web font anyway, so the fallback font is unchecked.
 
+### Standing rooms in the web app (U23, `0ee5bcdf8`)
+
+Party rooms, at `/party/rooms` from the sidebar footer, let a user who may host create, rename,
+delete and share rooms and forget the people a room remembers. Menus that start parties offer
+Start in a room to an owner of rooms. A room's link waits for the next party, reading the room
+every 5 seconds while visible and on window focus, then offers the running party's own standing,
+and lists the past parties whose recap the user reads. The party panel names its room, and the
+admin Parties page shows each party's room and lists and deletes rooms. The party session
+resource gains `roomId` and `roomName`, and a room's past parties say whether a super admin ended
+them, so their recap opens with the right heading.
+
+- On the integrated tree: PHPStan, the import check, Deptrac and the OpenAPI check passed, the
+  unit and static-rule suites printed OK (11898 tests) and OK (1061 tests), 49 party, schema and
+  OpenAPI functional files printed OK (350 tests) and OK (375 tests), and the web typecheck,
+  ESLint (no errors) and the full web suite (4874 tests in 420 files) passed. With the room page
+  reverted to the worker's version, its tests failed 2 of 8 on the recap flag and the room
+  not-found message. The worker reported red runs for each new web test; those were not rerun.
+- Not verified: any room screen in a browser, and a production build.
+
+Open:
+- The room link preview names no owner, so the room page reads the user's room list to tell
+  whether they own the room: one more read for users who may host.
+- Nothing pushes a party's start in a room to people outside the party; the room page reads the
+  room every 5 seconds while visible.
+- The rooms page copies a room's link with its own copied and failed state, a sixth copy beside
+  the five the shared clipboard hook would serve.
+
 ## Non-security digests on xxh3, 2026-12-12
 
 Baander's PHP now hashes with xxh3 wherever a digest needs no cryptographic
