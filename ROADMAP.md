@@ -2957,7 +2957,62 @@ Open:
 - No forge has run phase B.
 - GitHub runs 48999875019 and 49015889539, on trees before phase A, failed "Independent
   web and worker media ownership in Chromium": the browser checkpoint waited 30 s for a
-  `<video>` element. Not investigated here.
+  `<video>` element. The xxh3 session traced this to a player start race and fixed it in
+  `7bad4499a` (its section above has the evidence); not rerun here.
+- The watch-party session reported that, on a loaded host,
+  `MediaWorkerRunnerTest::testSerialAudioJobsReuseOneSlotWithIncreasingLaunchGenerations`
+  saw 57 of 65 child launches inside its 10 s deadline in the native lane, and passed
+  when run alone. It joins the timing-bound native-lane tests above; not rerun here.
+
+### Phase D: toolchain stage in the Dockerfile (`108a521bc`)
+
+The two apt layers that every compiling stage shares moved from `base` into a new
+`toolchain` stage. `builder-php`, `builder-swoole` and `builder-tsduck` start from
+`toolchain`. `base` starts from it too and adds FFmpeg, its runtime packages and the
+rebuilt libbluray, so an FFmpeg or libbluray change no longer rebuilds the three
+builders. `ApplicationBuildContractTest` pins the stage parents.
+
+Verification: the new contract test failed against the previous Dockerfile; with the
+change, `ApplicationBuildContractTest` and `PythonBoundaryTest` OK (29 tests, 182
+assertions), `BuildInputsTest` OK (26 tests, 69 assertions),
+`check:php-dependencies:local` exit 0. Two local builds of the `ci` target differed
+only in the `FFMPEG_IMAGE` argument (the catalog's image, then the same image under a
+local tag). Build A took 611 s. Build B took 113 s: `toolchain`, the three builders and
+`builder-libbluray` were `CACHED`, and the six `base` steps rebuilt from the
+`FFMPEG_IMAGE` guard on. No CI run has built it yet.
+
+### Phase E, first landing: the build job hands the images to the quality gate (`47c6564ff`)
+
+A `build` job now builds the CI and worker images once. It saves and restores the
+BuildKit cache and resolves `baander-postgres:latest` to a digest. It packs both
+images into one `docker save | zstd` archive, kept for a day. `quality-gate` needs
+`build`. It loads the archive unless its daemon already has the images, tests against
+the resolved digest, and runs every check, including those after a failed check, only
+when the images arrived. `CI_IMAGE` lost its attempt number. A Forgejo-only `cleanup`
+job removes the run's images, and each of the three jobs first removes `baander-ci`
+and `baander-tooling` images older than a day on its own daemon. The checks are
+unchanged. Plan item R9 now lets a shard merge read successful outputs of earlier
+attempts (`849a622ed`), the wording the document review proposed.
+
+Verification: `PublicationWorkflowTest` OK (134 tests, 3,277 assertions), with four new
+tests for the handoff, the download composite, the stale-image sweep (run against a
+fake `docker`) and the cleanup job; `make phpstan` on it: no errors; `check:imports`
+clean. A five-reviewer `ce-simplify-code` pass led to one comment fix and four comment
+deletions.
+
+Open:
+
+- No forge has run the new graph. The first run of each forge records the archive size,
+  the upload and load times, and whether `quality-gate` found the images on its daemon
+  or downloaded them. A `gh run rerun --job` of `quality-gate` then answers whether a
+  re-run attempt can download an attempt-1 artifact, and a "re-run all jobs" shows
+  that the fixed-name uploads overwrite.
+- The head-of-`master` guard for the `master`-only writes, the split of the checks into
+  parallel jobs with the `production-image` job, and the backend shard jobs (U14) remain.
+- GitHub run 49049158762 on `8f27a8764`, which predates the process fix `d9e287e91`, had
+  failed seven `quality-gate` steps by 03:00 CET, the Xdebug runtime contract among
+  them; its logs were not read yet. The next GitHub run carries both the process fix
+  and this landing.
 
 ## One-gigabyte worker footprint, 2026-12-10
 
