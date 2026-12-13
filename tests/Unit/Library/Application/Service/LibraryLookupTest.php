@@ -14,6 +14,7 @@ use App\Library\Domain\ValueObject\LibraryType;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\ValueObject\FilesystemType;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /** The lookup answers within the scope its caller passes; there is no default scope. */
@@ -67,6 +68,27 @@ final class LibraryLookupTest extends TestCase
         $this->expectException(LibraryNotFoundException::class);
 
         $this->lookup->byIdentifier('music', LibraryReadScope::none());
+    }
+
+    #[DataProvider('identifiersThatAreNoSlug')]
+    public function testAnIdentifierThatIsNoSlugIsNotFoundWithoutASlugQuery(string $identifier): void
+    {
+        $repository = $this->createMock(LibraryRepositoryInterface::class);
+        $repository->method('findVisibleByPublicId')->willReturn(null);
+        $repository->expects(self::never())->method('findVisibleBySlug');
+
+        $this->expectException(LibraryNotFoundException::class);
+        $this->expectExceptionMessage(sprintf('Library "%s" not found.', $identifier));
+
+        new LibraryLookup($repository)->byIdentifier($identifier, LibraryReadScope::unrestricted());
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function identifiersThatAreNoSlug(): iterable
+    {
+        // Public IDs draw from [0-9a-zA-Z_-], so a well-formed one can fail the slug pattern.
+        yield 'a public ID with an underscore' => ['abc_defghijklmnopqrst'];
+        yield 'neither a public ID nor a slug' => ['Not a library!'];
     }
 
     /** A repository whose visible finders answer only within the scope, as the database repository does. */
