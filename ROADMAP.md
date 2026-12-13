@@ -2401,6 +2401,10 @@ now decides the seed, the list and the delivery fallback. Checks: the unit and s
 suites passed 11846 and 1059 tests, and 18 notification functional and integration files
 passed 111 and 79 tests; PHPStan and the import check passed.
 
+Resolved by `645e5c79c`: the producer runtime fixture expected 12 seeded notification
+preferences per new user; the party category makes 16, and the CI step "Producer
+transaction rollback and recovery" failed until then.
+
 ### Party playback grant checkpoint (U7, `73f0c3563`)
 
 A member plays the party's current or queued item from libraries they cannot see, and
