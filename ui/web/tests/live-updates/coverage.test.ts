@@ -90,6 +90,7 @@ function applicationConsumers() {
 }
 
 describe('registered application coverage', () => {
+  // Parses every application source file: about a second alone, past the 5 s default on a loaded CI runner.
   it('classifies every current query owner and direct reader exactly once', () => {
     const registered = [...LIVE_COVERAGE.flatMap((descriptor) => [...descriptor.consumers]), ...LIVE_PROTOCOL_CONTROLS.map(control => control.consumer)]
     const actual = applicationConsumers()
@@ -98,7 +99,7 @@ describe('registered application coverage', () => {
     const actualIds = new Set(actual.map(consumerId))
     expect(registered.filter((id) => !actualIds.has(id))).toEqual([])
     expect(new Set(registered).size).toBe(registered.length)
-  })
+  }, 30_000)
 
   it('classifies authorization recovery as a protocol control outside resource refresh coverage', () => {
     expect(LIVE_PROTOCOL_CONTROLS).toEqual([expect.objectContaining({
