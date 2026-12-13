@@ -2620,6 +2620,27 @@ Open:
   `EdgeSubnet::dynamicRange`, and recreate existing gateway networks. Not checked:
   whether the development environment's own start order can hit this without a
   manual restart.
+- "Independent web and worker media ownership in Chromium" failed on GitHub at the
+  web-restart resume in runs 48999875019 (dd596fa88) and 49015889539 (61083f217),
+  after five passes in a row before this checkpoint landed. The cause is a player start
+  race that is older than the digest change. When a remote play carried a subtitle with
+  an expected revision, the subtitle choice could settle while the player's first start
+  was still signing. With no snapshot yet, the choice cleared the shared delivery and
+  began a second start. The first start's sign returned before the second start's
+  negotiation answered, so the first start read `delivery.kind` from the cleared
+  variable and threw. That failed the player, and the runner acknowledged the prepare
+  as rejected without a reason. 7bad4499a makes each start attach with the delivery it
+  negotiated. In both failing runs the signed subtitle asset request reached the web
+  server's router only after the first delivery answered, which opened that window; in
+  the last passing run it was routed while the delivery ran. Open: why the request now
+  waits for the delivery is not established. Checks: a new
+  `useBaanderPlayer` test that holds the first sign and the second negotiation failed
+  without the fix (player state `error`) and passes with it; `useBaanderPlayer.test.ts`
+  136 passed; `yarn typecheck` and eslint on the two changed files exit 0. A local
+  Chromium drill with client controls, on a worker image built from 8f27a8764, failed
+  at the same resume without the fix, with the same request order as on GitHub, and
+  passed every phase with it, the same order showing at that resume. Not run: the
+  Firefox drill and the full web test suite.
 
 ## Test-suite running time, 2026-12-12
 
