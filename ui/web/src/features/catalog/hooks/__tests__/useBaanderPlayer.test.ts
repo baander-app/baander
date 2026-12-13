@@ -2398,6 +2398,9 @@ describe('useBaanderPlayer sessions and source end', () => {
     expect(rendered.result.current.state).toBe('error')
 
     act(() => rendered.rerender({ videoId: '' }))
+    // The unmounted player has no failure left to show while its replacement mounts.
+    expect(rendered.result.current.state).toBeNull()
+    expect(rendered.result.current.error).toBeNull()
     act(() => rendered.rerender({ videoId: 'video-1' }))
 
     expect(rendered.result.current.state).not.toBe('error')

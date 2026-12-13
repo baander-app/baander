@@ -344,6 +344,14 @@ export function useBaanderPlayer({
   const [settings, setSettings] = useState(initialVideoSettings)
   const [state, setState] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // A player whose video changed or went away reports nothing of the old one, so a failure cannot
+  // show again while a replacement mounts.
+  const [reportedVideo, setReportedVideo] = useState(videoId)
+  if (reportedVideo !== videoId) {
+    setReportedVideo(videoId)
+    setState(null)
+    setError(null)
+  }
   const [duration, setDuration] = useState(0)
   const [currentTime, setCurrentTime] = useState(0)
   const [pendingSeekPosition, setPendingSeekPosition] = useState<number | null>(
@@ -353,7 +361,6 @@ export function useBaanderPlayer({
   useEffect(() => {
     const container = containerRef.current
     if (!container || !videoId) return
-    setState(null)
     setError(null)
     setSettings(initialVideoSettings())
     setDuration(0)
