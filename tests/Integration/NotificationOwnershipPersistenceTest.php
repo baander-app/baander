@@ -186,6 +186,20 @@ final class NotificationOwnershipPersistenceTest extends TestCase
         }
     }
 
+    public function testAChannelWithNoStoredPreferenceFollowsTheCategoryDefault(): void
+    {
+        $userId = $this->createUser();
+        $preferences = new NotificationPreferenceRepository($this->manager);
+        $preferences->save(NotificationPreference::create($userId, NotificationCategory::Party, NotificationChannel::Email, true));
+        $this->manager->clear();
+
+        self::assertTrue($preferences->isEnabled($userId, NotificationCategory::Party, NotificationChannel::Email));
+        self::assertTrue($preferences->isEnabled($userId, NotificationCategory::Party, NotificationChannel::Push));
+        self::assertFalse($preferences->isEnabled($userId, NotificationCategory::Party, NotificationChannel::Webhook));
+        self::assertTrue($preferences->isEnabled($userId, NotificationCategory::Security, NotificationChannel::Email));
+        self::assertFalse($preferences->isEnabled($userId, NotificationCategory::BackgroundJobs, NotificationChannel::Email));
+    }
+
     public function testForeignKeyRejectsANotificationForAnUnknownOwner(): void
     {
         $this->expectException(ForeignKeyConstraintViolationException::class);

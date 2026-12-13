@@ -158,7 +158,7 @@ A category filter selects which notifications trigger a webhook. The available c
 | `background_jobs` | Library scan results. Transcode completion and failure also map here, but nothing raises those events yet |
 | `media_changes` | New albums. Nothing raises the album-created event yet, so no notification arrives in this category |
 | `admin_operations` | Alerts to administrators: a new user registration, and a component that turns unhealthy while `notifications.admin_alerts` is on |
-| `party` | Invitations to a [watch party](../media/watch-parties.md). A new account receives them in the app and by push, not by email |
+| `party` | Invitations to a [watch party](../media/watch-parties.md). Unless the user chooses otherwise, they arrive in the app and by push, not by email |
 
 Set `category_filter` to `null` (or omit it when creating) to receive all categories.
 

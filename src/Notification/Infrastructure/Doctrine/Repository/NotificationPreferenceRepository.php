@@ -89,8 +89,7 @@ final class NotificationPreferenceRepository implements NotificationPreferenceRe
             return $preference->isEnabled();
         }
 
-        // Default: all channels enabled when no explicit preference exists
-        return true;
+        return $category->enabledByDefault($channel);
     }
 
     private function toDomain(NotificationPreferenceEntity $entity): NotificationPreference

@@ -13,6 +13,20 @@ enum NotificationCategory: string
     /** Invitations to parties and admissions after a request to join. */
     case Party = 'party';
 
+    /**
+     * Whether the channel delivers this category for a user with no stored preference for it: what
+     * a new account is seeded with, what the preference list shows, and what delivery applies.
+     */
+    public function enabledByDefault(NotificationChannel $channel): bool
+    {
+        return match (true) {
+            $channel === NotificationChannel::InApp,
+            $this === self::Security && $channel === NotificationChannel::Email,
+            $this === self::Party && $channel === NotificationChannel::Push => true,
+            default => false,
+        };
+    }
+
     public function headerColor(): string
     {
         return match ($this) {

@@ -21,35 +21,25 @@ final class SeedDefaultPreferencesHandler
     #[AsMessageHandler]
     public function __invoke(SeedDefaultPreferencesCommand $command): void
     {
-        // Defaults: every category enabled in-app; security also by email, and party invitations by push.
-        $defaults = [
-            [NotificationCategory::Security, NotificationChannel::InApp, true],
-            [NotificationCategory::Security, NotificationChannel::Email, true],
-            [NotificationCategory::Security, NotificationChannel::Push, false],
-            [NotificationCategory::Security, NotificationChannel::Webhook, false],
-            [NotificationCategory::BackgroundJobs, NotificationChannel::InApp, true],
-            [NotificationCategory::BackgroundJobs, NotificationChannel::Email, false],
-            [NotificationCategory::BackgroundJobs, NotificationChannel::Push, false],
-            [NotificationCategory::BackgroundJobs, NotificationChannel::Webhook, false],
-            [NotificationCategory::MediaChanges, NotificationChannel::InApp, true],
-            [NotificationCategory::MediaChanges, NotificationChannel::Email, false],
-            [NotificationCategory::MediaChanges, NotificationChannel::Push, false],
-            [NotificationCategory::MediaChanges, NotificationChannel::Webhook, false],
-            [NotificationCategory::Party, NotificationChannel::InApp, true],
-            [NotificationCategory::Party, NotificationChannel::Email, false],
-            [NotificationCategory::Party, NotificationChannel::Push, true],
-            [NotificationCategory::Party, NotificationChannel::Webhook, false],
+        // Admin alerts are stored in the app only and never consult preferences, so their category gets no rows.
+        $categories = [
+            NotificationCategory::Security,
+            NotificationCategory::BackgroundJobs,
+            NotificationCategory::MediaChanges,
+            NotificationCategory::Party,
         ];
 
-        foreach ($defaults as [$category, $channel, $enabled]) {
-            $this->preferenceRepository->save(
-                NotificationPreference::create(
-                    userId: $command->userId,
-                    category: $category,
-                    channel: $channel,
-                    enabled: $enabled,
-                ),
-            );
+        foreach ($categories as $category) {
+            foreach (NotificationChannel::cases() as $channel) {
+                $this->preferenceRepository->save(
+                    NotificationPreference::create(
+                        userId: $command->userId,
+                        category: $category,
+                        channel: $channel,
+                        enabled: $category->enabledByDefault($channel),
+                    ),
+                );
+            }
         }
     }
 }

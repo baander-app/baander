@@ -86,7 +86,7 @@ final class PreferenceController
         foreach (NotificationCategory::cases() as $category) {
             foreach (NotificationChannel::cases() as $channel) {
                 $key = $category->value . ':' . $channel->value;
-                $enabled = $existingMap[$key] ?? $this->getDefaultEnabled($category, $channel);
+                $enabled = $existingMap[$key] ?? $category->enabledByDefault($channel);
 
                 $allPreferences[] = [
                     'category'  => $category->value,
@@ -204,16 +204,5 @@ final class PreferenceController
         }
 
         return $map;
-    }
-
-    private function getDefaultEnabled(NotificationCategory $category, NotificationChannel $channel): bool
-    {
-        // Defaults: every category enabled in-app; security also by email, and party invitations by push.
-        return match (true) {
-            $channel === NotificationChannel::InApp,
-            $category === NotificationCategory::Security && $channel === NotificationChannel::Email,
-            $category === NotificationCategory::Party && $channel === NotificationChannel::Push => true,
-            default => false,
-        };
     }
 }

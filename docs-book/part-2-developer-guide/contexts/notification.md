@@ -110,6 +110,8 @@ All endpoints are prefixed with `/api`.
 | GET | `/api/notifications/preferences` | `PreferenceController` | List notification preferences |
 | PUT | `/api/notifications/preferences` | `PreferenceController` | Update notification preferences |
 
+`NotificationCategory::enabledByDefault()` decides a channel for a user with no stored preference: every category in the app, Security also by email, and Party also by push. New accounts are seeded with it, the preference list shows it, and email and push delivery apply it.
+
 ### Push Subscriptions
 
 | Method | Path | Controller | Purpose |

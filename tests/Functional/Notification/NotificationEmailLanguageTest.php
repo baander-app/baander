@@ -13,6 +13,10 @@ use App\Notification\Application\DTO\CreateNotificationCommand;
 use App\Notification\Application\DTO\SendEmailCommand;
 use App\Notification\Application\Handler\CreateNotificationHandler;
 use App\Notification\Application\Handler\SendEmailHandler;
+use App\Notification\Domain\Model\NotificationPreference;
+use App\Notification\Domain\Repository\NotificationPreferenceRepositoryInterface;
+use App\Notification\Domain\ValueObject\NotificationCategory;
+use App\Notification\Domain\ValueObject\NotificationChannel;
 use App\Shared\Application\Port\SystemSettingStoreInterface;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Messaging\JsonMessageCodec;
@@ -103,6 +107,8 @@ final class NotificationEmailLanguageTest extends TestCase
         $carol = $this->verifiedUser('carol@baander.app');
         $this->userSettings()->set($alice->getId()->toString(), 'language', 'da');
         $this->userSettings()->set($carol->getId()->toString(), 'language', 'th');
+        $this->receiveBackgroundJobsByEmail($alice);
+        $this->receiveBackgroundJobsByEmail($carol);
         $members = $this->createStub(LibraryMembershipQueryPort::class);
         $members->method('findUserIdsForLibrary')->willReturn([$alice->getId()->toString(), $carol->getId()->toString()]);
         self::getContainer()->set(LibraryMembershipQueryPort::class, $members);
@@ -131,6 +137,14 @@ final class NotificationEmailLanguageTest extends TestCase
             $this->assertSame('Library scan completed', $stored[0]['title']);
             $this->assertSame('Scan completed: 150 files discovered, 120 processed.', $stored[0]['body']);
         }
+    }
+
+    /** Background job notifications reach email only for a user who switched that channel on. */
+    private function receiveBackgroundJobsByEmail(User $user): void
+    {
+        $preferences = self::getContainer()->get(NotificationPreferenceRepositoryInterface::class);
+        self::assertInstanceOf(NotificationPreferenceRepositoryInterface::class, $preferences);
+        $preferences->save(NotificationPreference::create($user->getId(), NotificationCategory::BackgroundJobs, NotificationChannel::Email, true));
     }
 
     private function verifiedUser(string $email): User
