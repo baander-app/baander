@@ -3595,12 +3595,16 @@ Verification:
 
 Open:
 
-- `WorkerDeploymentLeaseTest`'s lock timeout and `LogAgentTest`'s final Docker
-  collection each failed once in the local reference with ten lanes and their database
-  stacks on one host, and passed when their lane ran again. In the `LogAgentTest` failure,
-  the final collector retried until its 10 s deadline, so its stream never completed.
-  The fake Docker daemon is a forked process that closes a followed stream once
-  `docker-stop` exists; why it did not is not known yet.
+- `WorkerDeploymentLeaseTest`'s lock timeout failed once in the local reference with
+  ten lanes and their database stacks on one host, and passed when its lane ran again.
+- `LogAgentTest::testDockerInventoryFramesReplayAndOwnerAdmission` failed once there too,
+  with "Final Docker collection has more history to collect". Resolved by
+  `96a314ce7`: the final collection drains 140 backlog records of 128 KiB, about
+  18 MB, through the normalizer and the full-text index, and that CPU-bound drain
+  outlasted the test's 10 s deadline. Timed in the CI image, reading took 0.01 to 0.16 s
+  per window and handling the records 1.0 to 1.6 s. The drain took 3.7 to 18.9 s
+  without added load and 39.3 and 51.6 s beside 48 busy loops on this 16-core host. With
+  those loops the old test failed 20 of 20 runs; the deadline is now 120 s.
 - In run 49071018087, `LeasedWorkerRuntimeTest`'s database-error-once case failed in
   the native lane, and the `worker-chromium` media ownership drill timed out waiting
   for a native pause to commit. Neither has been reproduced.
