@@ -1,6 +1,7 @@
 # =============================================================================
 # Multi-stage Dockerfile for Baander
-# Stages: base -> {builder-php, builder-swoole, builder-tsduck} -> builder -> runtime -> {dev, production}
+# Stages: php-base -> toolchain -> {builder-php, builder-swoole, builder-tsduck, base};
+#         base -> builder -> runtime -> {dev, production}
 #
 # Heavy build steps (Swoole, TSDuck) run in parallel via BuildKit.
 # Requires BuildKit for RUN mounts and parallel stages: DOCKER_BUILDKIT=1
@@ -8,8 +9,8 @@
 
 # -----------------------------------------------------------------------------
 # Stage 1: base
-# System dependencies.
-# Provides the common foundation for both builder and runtime.
+# FFmpeg and the rebuilt libbluray on top of the toolchain stage's system
+# packages; the foundation for both builder and runtime.
 # FFmpeg comes from the project's static image (docker/ffmpeg/Dockerfile),
 # selected through the FFMPEG_IMAGE build argument that the tooling fills
 # from its image catalog. Every external image is pinned by digest and every
@@ -28,8 +29,8 @@ FROM node:24.22.2-trixie-slim@sha256:0820eaa85e07d0490446dd01d14707e17e6108a3698
 # Debian's libbluray source package, rebuilt with the upstream fixes the
 # shipped 1.3.4 lacks and two local entry-point guards, as a patch series in
 # debian/patches (docker/libbluray/series names them). The stage starts from
-# the image base starts from, not from base: base installs what this stage
-# builds, and a stage cannot copy from a stage built on itself. The source
+# php-base, not from base: base installs what this stage builds, and a stage
+# cannot copy from a stage built on itself. The source
 # version is pinned and the fetch fails when Debian moves past it, because a
 # newer Debian version reopens which library the images should ship instead
 # of silently answering it.
@@ -119,9 +120,13 @@ RUN set -xe && \
     dpkg-source --before-build . && \
     bash /opt/baander/libbluray-check/run-check.sh /src/libbluray-1.3.4
 
-FROM php-base AS base
-
-ARG TARGETPLATFORM
+# -----------------------------------------------------------------------------
+# Stage 1b: toolchain
+# The Debian packages every compiling stage and the runtime share. FFmpeg and
+# the rebuilt libbluray join in base, so a change to either rebuilds base and
+# the stages after it, but not the PHP, Swoole and TSDuck builders.
+# -----------------------------------------------------------------------------
+FROM php-base AS toolchain
 
 # Install system dependencies.
 RUN set -xe && \
@@ -196,6 +201,10 @@ RUN set -xe && \
         libsrt-openssl-dev \
         libusb-1.0-0-dev
 
+FROM toolchain AS base
+
+ARG TARGETPLATFORM
+
 # The project's FFmpeg build replaces Debian's package at the path the native
 # execution daemon allows; its shared-library needs come from the list the
 # static image derived from the built binaries.
@@ -267,7 +276,7 @@ RUN set -xe && \
 # PHP core extensions, liburing, PECL extensions, and Composer.
 # Runs in parallel with builder-swoole and builder-tsduck.
 # -----------------------------------------------------------------------------
-FROM base AS builder-php
+FROM toolchain AS builder-php
 
 ARG LIBURING_VERSION
 ARG LIBURING_SHA256
@@ -404,7 +413,7 @@ RUN chmod +x /usr/bin/composer
 # Builds liburing first (small, ~30s) then Swoole.
 # Runs in parallel with builder-php and builder-tsduck.
 # -----------------------------------------------------------------------------
-FROM base AS builder-swoole
+FROM toolchain AS builder-swoole
 
 ARG LIBURING_VERSION
 ARG LIBURING_SHA256
@@ -459,7 +468,7 @@ RUN set -xe && \
 # TSDuck MPEG-TS toolkit (C++ library + CLI tools for PHP FFI bindings).
 # Runs in parallel with builder-php and builder-swoole.
 # -----------------------------------------------------------------------------
-FROM base AS builder-tsduck
+FROM toolchain AS builder-tsduck
 
 ARG TSDUCK_VERSION=v3.43-4549
 ARG TSDUCK_COMMIT=a88644421b7a576fce1e9fde412459bc5cde6d43

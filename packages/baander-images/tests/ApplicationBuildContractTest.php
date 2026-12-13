@@ -103,6 +103,19 @@ final class ApplicationBuildContractTest extends TestCase
         self::assertContains('libbdplus0', $packages);
     }
 
+    public function testFfmpegAndLibblurayEnterAfterThePhpSwooleAndTsduckBuildersBranchOff(): void
+    {
+        $dockerfile = dirname(__DIR__, 3) . '/Dockerfile';
+        $stages = self::stages($dockerfile);
+        self::assertSame('php-base', $stages['toolchain']['parent']);
+        foreach (['builder-php', 'builder-swoole', 'builder-tsduck', 'base'] as $stage) {
+            self::assertSame('toolchain', $stages[$stage]['parent'], $stage . ' builds on the toolchain stage');
+        }
+        // A builder that inherited FFmpeg or libbluray would rebuild on every change to either.
+        self::assertDoesNotMatchRegularExpression('/ffmpeg|bluray/i', $stages['toolchain']['body']);
+        self::assertSame(1, preg_match_all('/^FROM php:/m', (string) file_get_contents($dockerfile)), 'one stage pulls the PHP image');
+    }
+
     public function testEveryPhpRoleTheCodeStartsIsOneEntryOfTheRoleList(): void
     {
         $roles = require dirname(__DIR__, 3) . '/docker/php/roles.php';
