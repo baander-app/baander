@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
 import type { GetSongIndexParams } from '@/shared/api-client/gen/endpoints'
@@ -86,11 +86,15 @@ describe('ArtistContextMenu', () => {
   })
 
   afterEach(async () => {
-    // Sonner's uncancelled 200ms exit timer must settle before jsdom releases window.
+    // Sonner unmounts a dismissed toast from a 200 ms timer it never cancels; one still pending when
+    // jsdom releases window throws from React. The toast leaves the DOM only when that timer fires,
+    // and waitFor lets React render the dismissal that starts it, which act would hold back. A toast
+    // already leaving, as after a click on its action, goes first: dismissing it again while it is
+    // still mounted would start a second timer.
+    const gone = (selector: string) => waitFor(() => expect(document.querySelector(selector)).toBeNull())
+    await gone('[data-sonner-toast][data-removed="true"]')
     toast.dismiss()
-    await act(async () => {
-      await new Promise(resolve => setTimeout(resolve, 250))
-    })
+    await gone('[data-sonner-toast]')
   })
 
   const artist = {
