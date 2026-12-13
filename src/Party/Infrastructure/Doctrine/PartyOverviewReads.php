@@ -26,7 +26,7 @@ use Doctrine\DBAL\Types\Types;
 
 /**
  * Reads parties for oversight in three statements whatever their number: the parties with their
- * hosts, their current items and their members. Plain selects take no row lock, so a read
+ * hosts and rooms, their current items and their members. Plain selects take no row lock, so a read
  * neither waits for a party's turn nor changes what its members see. Transcode counts each
  * party's slots, as it counts them against the party's limit.
  */
@@ -34,9 +34,11 @@ final readonly class PartyOverviewReads implements PartyOverviewPortInterface
 {
     private const string PARTIES = <<<'SQL'
         SELECT s.id, s.public_id, s.kind, s.max_members, s.play_state, s.created_at, s.ended_at,
-               s.ended_by_administrator, host.public_id AS host_public_id, host.name AS host_name
+               s.ended_by_administrator, host.public_id AS host_public_id, host.name AS host_name,
+               room.public_id AS room_public_id, room.name AS room_name
         FROM party_sessions s
         LEFT JOIN users host ON host.id = s.host_user_id
+        LEFT JOIN party_rooms room ON room.id = s.room_id
         SQL;
 
     public function __construct(
@@ -90,6 +92,8 @@ final readonly class PartyOverviewReads implements PartyOverviewPortInterface
                 endedByAdministrator: $this->connection->convertToPHPValue($party['ended_by_administrator'], Types::BOOLEAN) === true,
                 observedAt: $observedAt,
                 transcodeSlotsInUse: $this->slots->slotsInUse(Uuid::fromString((string) $party['id'])),
+                roomId: $party['room_public_id'] === null ? null : PublicId::fromString((string) $party['room_public_id']),
+                roomName: $party['room_name'] === null ? null : (string) $party['room_name'],
             ),
             $parties,
         );

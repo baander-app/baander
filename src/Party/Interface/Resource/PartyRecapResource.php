@@ -22,7 +22,7 @@ use OpenApi\Spec as OA;
         ),
         'kind' => new OA\Schema(description: 'Only a jam\'s recap saves as a playlist', type: 'string', enum: ['watch_party', 'jam']),
         'endedAt' => new OA\Schema(
-            description: 'When the party ended; the recap is readable for 30 days after it',
+            description: 'When the party ended; the recap is readable for 30 days after it, or while the party\'s room exists',
             type: 'string',
             format: 'date-time',
         ),

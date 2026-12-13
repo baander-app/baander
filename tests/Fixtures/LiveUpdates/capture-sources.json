@@ -844,6 +844,34 @@
       "capture": "child-row-or-exempt"
     },
     {
+      "parent": "party_rooms",
+      "child": "party_sessions",
+      "foreign_key": "room_id",
+      "action": "SET NULL",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "users",
+      "child": "party_rooms",
+      "foreign_key": "owner_user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "party_rooms",
+      "child": "party_room_members",
+      "foreign_key": "room_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "users",
+      "child": "party_room_members",
+      "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
       "parent": "party_items",
       "child": "party_sessions",
       "foreign_key": "current_item_id",
@@ -2087,6 +2115,18 @@
       "mapping": "src/Party/Infrastructure/Doctrine/Entity/PartyParticipantEntity.php",
       "classification": "excluded",
       "reason": "Party participation rows read only by the party handlers; the current web application has no party query consumer."
+    },
+    {
+      "table": "party_room_members",
+      "mapping": "src/Party/Infrastructure/Doctrine/Entity/PartyRoomMemberEntity.php",
+      "classification": "excluded",
+      "reason": "The people a party room remembers, read only by the party handlers and the room owner's member list; no live web query consumer."
+    },
+    {
+      "table": "party_rooms",
+      "mapping": "src/Party/Infrastructure/Doctrine/Entity/PartyRoomEntity.php",
+      "classification": "excluded",
+      "reason": "Party rooms read on request by their owners, their links and the admin room list; no live web query consumer."
     },
     {
       "table": "party_sessions",

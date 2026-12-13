@@ -119,7 +119,7 @@ final class JoinRequestHandlersTest extends TestCase
         $timelines = $this->turns->timelines($sessions, $members, $transaction, $events, $this->settings->hosting());
         $guestList = $this->guests->guestList($events);
         $requests = $this->guests->requestStore();
-        $this->ask = new AskToJoinPartyHandler($timelines, $this->guests->invitations(), $requests, $guestList, $this->guests->userLocks(), $this->settings->limits(), $events);
+        $this->ask = new AskToJoinPartyHandler($timelines, $requests, $guestList, $this->guests->userLocks(), $this->settings->limits(), $events);
         $this->cancel = new CancelJoinRequestHandler($timelines, $guestList, $requests, $events);
         $this->answer = new AnswerJoinRequestHandler($timelines, $guestList, $members, $this->settings->limits(), $events);
         $this->log = new PartyAuditLog();

@@ -19232,6 +19232,94 @@
                 }
             }
         },
+        "/api/admin/party-rooms": {
+            "get": {
+                "tags": [
+                    "Admin / Parties"
+                ],
+                "summary": "List the party rooms",
+                "description": "Every party room on the server, the oldest first, with its owner and the party running in it.",
+                "operationId": "get_admin_party_rooms_list",
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/PartyRoomResource"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The caller is not a super admin",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/party-rooms/{publicId}": {
+            "delete": {
+                "tags": [
+                    "Admin / Parties"
+                ],
+                "summary": "Delete a party room as an administrator",
+                "description": "Deletes the room whoever owns it, with the people it remembers and its ended parties, whose recaps go with them. A party running in the room plays on without it. The server log names the administrator; the owner is not told.",
+                "operationId": "delete_admin_party_rooms_delete",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "The room is deleted"
+                    },
+                    "403": {
+                        "description": "The caller is not a super admin",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No party room has the public ID",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/party/sessions/{publicId}/invitations/": {
             "get": {
                 "tags": [
@@ -21289,7 +21377,7 @@
                         }
                     },
                     "404": {
-                        "description": "The session does not exist, has not ended, ended more than 30 days ago, or the caller took no part in it or was removed from it",
+                        "description": "The session does not exist, has not ended, ended more than 30 days ago outside a party room, or the caller took no part in it or was removed from it",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -21359,7 +21447,7 @@
                         }
                     },
                     "404": {
-                        "description": "The caller does not read the session's recap: it does not exist, has not ended, ended more than 30 days ago, or the caller took no part in it or was removed from it",
+                        "description": "The caller does not read the session's recap: it does not exist, has not ended, ended more than 30 days ago outside a party room, or the caller took no part in it or was removed from it",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -21391,13 +21479,529 @@
                 }
             }
         },
+        "/api/party/rooms": {
+            "get": {
+                "tags": [
+                    "Party"
+                ],
+                "summary": "List the caller's party rooms",
+                "description": "The rooms the caller owns, the oldest first, each with the party running in it.",
+                "operationId": "get_party_room_index",
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/PartyRoomResource"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Party"
+                ],
+                "summary": "Open a party room",
+                "description": "Opens a named room with a permanent link that the caller owns and starts parties in. Only a user who may host parties opens one.",
+                "operationId": "post_party_room_create",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PartyRoomNameRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PartyRoomResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The caller may not host parties (`error.details.reason` `party_may_not_host`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/party/rooms/{publicId}": {
+            "patch": {
+                "tags": [
+                    "Party"
+                ],
+                "summary": "Rename a party room",
+                "description": "Gives the caller's room a new name. Its link stays the same.",
+                "operationId": "patch_party_room_rename",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PartyRoomNameRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PartyRoomResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The room is not the caller's",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No party room has the public ID",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Party"
+                ],
+                "summary": "Delete a party room",
+                "description": "Deletes the caller's room with the people it remembers and its ended parties, whose recaps go with them. A party running in the room plays on without it. The room's link then answers 404.",
+                "operationId": "delete_party_room_delete",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "The room is deleted"
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The room is not the caller's",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No party room has the public ID",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/party/rooms/{publicId}/preview": {
+            "get": {
+                "tags": [
+                    "Party"
+                ],
+                "summary": "Preview a party room from its link",
+                "description": "Answers any signed-in user with the room's name, its owner's display name and the party running in it, as that party's own preview shows it to the caller: a person the room remembers is `invited` and joins with `POST /api/party/sessions/{publicId}/join`, and anyone else asks to join. While no party runs, the room waits, `party` is null and there is nothing to ask to join.",
+                "operationId": "get_party_room_preview",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PartyRoomPreviewResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No party room has the public ID",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/party/rooms/{publicId}/members": {
+            "get": {
+                "tags": [
+                    "Party"
+                ],
+                "summary": "List the people a party room remembers",
+                "description": "Everyone who held an invitation to one of the room's parties and was not removed since, the first remembered first. They join the room's later parties without an invitation. Only the room's owner reads the list.",
+                "operationId": "get_party_room_member_index",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/PartyRoomMemberResource"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The room is not the caller's",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No party room has the public ID",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/party/rooms/{publicId}/members/{userPublicId}": {
+            "delete": {
+                "tags": [
+                    "Party"
+                ],
+                "summary": "Forget a person a party room remembers",
+                "description": "Takes the person off the room's list, so they ask to join its later parties unless a host invites them again. An invitation they hold to a party already running stays. Naming a person the room does not remember changes nothing.",
+                "operationId": "delete_party_room_member_remove",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "userPublicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "The room does not remember the person"
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The room is not the caller's",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No party room has the public ID, or no user has the user public ID",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/party/rooms/{publicId}/recaps": {
+            "get": {
+                "tags": [
+                    "Party"
+                ],
+                "summary": "List a party room's past parties",
+                "description": "The room's ended parties whose recap the caller reads, the latest first: those they took part in and were not removed from. A room keeps its parties' recaps while it exists; read one with `GET /api/party/sessions/{publicId}/recap`.",
+                "operationId": "get_party_room_recaps",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/PartyRoomPastPartyResource"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No party room has the public ID",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/party/sessions/": {
             "post": {
                 "tags": [
                     "Party"
                 ],
                 "summary": "Start a party",
-                "description": "Starts a watch party or a jam whose queue begins with the named item, cued as its current item, or with the caller's current playback, which plays at once from its position. The caller becomes its host and must see each item in their own libraries. The queue holds at most 500 items: an album adds its songs, a party started from an episode with no queue of its own adds the series' following episodes, and what the caller cannot see of their current queue stays out.",
+                "description": "Starts a watch party or a jam whose queue begins with the named item, cued as its current item, or with the caller's current playback, which plays at once from its position. The caller becomes its host and must see each item in their own libraries. The queue holds at most 500 items: an album adds its songs, a party started from an episode with no queue of its own adds the series' following episodes, and what the caller cannot see of their current queue stays out. With `roomId` the party starts in the caller's party room, one party at a time: the people the room remembers join it without an invitation, and the room keeps its recap.",
                 "operationId": "post_party_session_create",
                 "requestBody": {
                     "content": {
@@ -21425,8 +22029,18 @@
                             }
                         }
                     },
+                    "403": {
+                        "description": "The named party room is not the caller's",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
                     "404": {
-                        "description": "The first item does not exist, or the caller cannot see it in their own libraries",
+                        "description": "The first item does not exist, or the caller cannot see it in their own libraries, or the named party room does not exist",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -21436,7 +22050,7 @@
                         }
                     },
                     "409": {
-                        "description": "Parties are switched off (`error.details.reason` `parties_switched_off`), the caller may not host (`party_may_not_host`), takes live part in another party, which they leave first (`party_in_another_party`), or as many parties run as the server allows (`party_concurrent_limit`)",
+                        "description": "Parties are switched off (`error.details.reason` `parties_switched_off`), the caller may not host (`party_may_not_host`), takes live part in another party, which they leave first (`party_in_another_party`), as many parties run as the server allows (`party_concurrent_limit`), or a party runs in the named room (`party_room_busy`)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -35654,6 +36268,20 @@
                     "name"
                 ]
             },
+            "PartyRoomNameRequest": {
+                "type": "object",
+                "description": "A party room's name; surrounding whitespace is dropped",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                    }
+                },
+                "required": [
+                    "name"
+                ]
+            },
             "CreatePartySessionRequest": {
                 "type": "object",
                 "description": "Starts a party from an item, or from the caller's current playback; name exactly one of `item` and `playback`.",
@@ -35715,6 +36343,14 @@
                         "maximum": 50,
                         "default": 10,
                         "example": 10
+                    },
+                    "roomId": {
+                        "type": "string",
+                        "description": "The public ID of the caller's party room to start the party in; the people the room remembers join it without an invitation. Null starts a party outside any room",
+                        "nullable": true,
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
                     }
                 },
                 "required": [
@@ -42146,6 +42782,19 @@
                         "type": "integer",
                         "description": "The member playbacks that hold one of the party's transcode slots, counted as the `party.max_transcode_slots` limit counts them: one per playback whatever its number of quality tiers",
                         "minimum": 0
+                    },
+                    "roomId": {
+                        "type": "string",
+                        "description": "Public ID of the party room the party was started in; null without one, and once the room is deleted",
+                        "nullable": true,
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "roomName": {
+                        "type": "string",
+                        "description": "The party room's name; null when `roomId` is",
+                        "nullable": true
                     }
                 },
                 "required": [
@@ -42161,7 +42810,63 @@
                     "endedAt",
                     "endedByAdministrator",
                     "runningSeconds",
-                    "transcodeSlotsInUse"
+                    "transcodeSlotsInUse",
+                    "roomId",
+                    "roomName"
+                ]
+            },
+            "PartyRoomResource": {
+                "type": "object",
+                "description": "A party room: a named room with a permanent link, in which its owner starts parties one after another",
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "description": "Party room public ID; its link opens `GET /api/party/rooms/{publicId}/preview`",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                    },
+                    "ownerUserId": {
+                        "type": "string",
+                        "description": "The owner's user public ID",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "ownerName": {
+                        "type": "string",
+                        "description": "The owner's display name"
+                    },
+                    "runningPartyId": {
+                        "type": "string",
+                        "description": "Public ID of the party running in the room; null while the room waits for the next one",
+                        "nullable": true,
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "updatedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "publicId",
+                    "name",
+                    "ownerUserId",
+                    "ownerName",
+                    "runningPartyId",
+                    "createdAt",
+                    "updatedAt"
                 ]
             },
             "PartyInvitationResource": {
@@ -42278,7 +42983,7 @@
                     },
                     "recap": {
                         "type": "boolean",
-                        "description": "Whether the caller may read the ended party's recap: they took part, were not removed, and the party ended within the last 30 days"
+                        "description": "Whether the caller may read the ended party's recap: they took part, were not removed, and the party ended within the last 30 days or belongs to a party room"
                     },
                     "endedByAdministrator": {
                         "type": "boolean",
@@ -42635,7 +43340,7 @@
                     "endedAt": {
                         "type": "string",
                         "format": "date-time",
-                        "description": "When the party ended; the recap is readable for 30 days after it"
+                        "description": "When the party ended; the recap is readable for 30 days after it, or while the party's room exists"
                     },
                     "items": {
                         "type": "array",
@@ -42750,6 +43455,116 @@
                     "playlistId",
                     "saved",
                     "unavailable"
+                ]
+            },
+            "PartyRoomPreviewResource": {
+                "type": "object",
+                "description": "What a party room's link shows a signed-in user: the room, its owner, and the party running in it as that party's own link shows it to the user",
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "description": "Party room public ID",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "ownerName": {
+                        "type": "string",
+                        "description": "The owner's display name"
+                    },
+                    "status": {
+                        "type": "string",
+                        "description": "Whether a party runs in the room; a waiting room has no party to join or ask to join",
+                        "enum": [
+                            "waiting",
+                            "running"
+                        ]
+                    },
+                    "party": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/PartyLinkPreviewResource"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ],
+                        "description": "The running party's preview; null while the room waits"
+                    }
+                },
+                "required": [
+                    "publicId",
+                    "name",
+                    "ownerName",
+                    "status",
+                    "party"
+                ]
+            },
+            "PartyRoomMemberResource": {
+                "type": "object",
+                "description": "A person a party room remembers: they held an invitation to one of its parties, and join its later parties without one",
+                "properties": {
+                    "userId": {
+                        "type": "string",
+                        "description": "User public ID",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "displayName": {
+                        "type": "string"
+                    },
+                    "rememberedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When an invitation to one of the room's parties first put them on the list"
+                    }
+                },
+                "required": [
+                    "userId",
+                    "displayName",
+                    "rememberedAt"
+                ]
+            },
+            "PartyRoomPastPartyResource": {
+                "type": "object",
+                "description": "An ended party of a party room whose recap the caller reads at `GET /api/party/sessions/{publicId}/recap`",
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "description": "Party session public ID",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "watch_party",
+                            "jam"
+                        ]
+                    },
+                    "startedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "endedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "publicId",
+                    "kind",
+                    "startedAt",
+                    "endedAt"
                 ]
             },
             "PartyPendingInvitationResource": {

@@ -22,6 +22,7 @@ export const PARTY_REFUSAL_CODES = [
   'party_in_another_party',
   'party_not_invited',
   'party_invitee_removed_by_administrator',
+  'party_room_busy',
 ] as const
 
 export type PartyRefusalCode = typeof PARTY_REFUSAL_CODES[number]

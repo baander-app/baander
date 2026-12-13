@@ -1,6 +1,6 @@
 # app:party:list
 
-List the running watch parties and jams, the oldest first, with their hosts, what they play, their members, how long they have run and the transcode slots their members hold. The command shows what `GET /api/admin/parties` returns in the admin API, a route only super admins reach.
+List the running watch parties and jams, the oldest first, with their hosts, their party rooms, what they play, their members, how long they have run and the transcode slots their members hold. The command shows what `GET /api/admin/parties` returns in the admin API, a route only super admins reach.
 
 ## Quick start
 
@@ -23,6 +23,7 @@ The default table has one row per party:
 | Party | The party's public ID, which [app:party:show](app-party-show.md), [app:party:end](app-party-end.md) and [app:party:member:remove](app-party-member-remove.md) take |
 | Kind | `watch_party` or `jam` |
 | Host | The host's display name, or `-` while nobody hosts the party |
+| Room | The name of the [party room](app-party-room-list.md) the party runs in, or `-` for a party outside a room |
 | Playing | The current item's title, with its artist or series after a dash, as the item recorded them when it was added; `-` without a current item |
 | Members | The members taking part and the party's member limit, such as `3 of 10` |
 | Running | Hours, minutes and seconds since the party started |

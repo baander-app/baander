@@ -36,6 +36,7 @@ use App\Party\Infrastructure\Doctrine\Repository\PartyBarRepository;
 use App\Party\Infrastructure\Doctrine\Repository\PartyInvitationRepository;
 use App\Party\Infrastructure\Doctrine\Repository\PartyItemRepository;
 use App\Party\Infrastructure\Doctrine\Repository\PartyJoinRequestRepository;
+use App\Party\Infrastructure\Doctrine\Repository\PartyRoomMemberRepository;
 use App\Party\Infrastructure\Doctrine\Repository\PartyParticipantRepository;
 use App\Party\Infrastructure\Doctrine\Repository\SyncedPartySessionRepository;
 use App\Party\Infrastructure\PartyInvitationService;
@@ -318,7 +319,6 @@ final class PartyMembershipSerializationTest extends TestCase
         $handler = new JoinPartySessionHandler(
             $this->timelines($manager),
             $this->members($manager),
-            $this->invitations($manager),
             $this->events(),
             (new PartySettings())->limits(),
             $this->sessions($manager),
@@ -386,6 +386,7 @@ final class PartyMembershipSerializationTest extends TestCase
             new PartyUserLocks($manager->getConnection()),
             $this->identities($manager),
             $this->events(),
+            new PartyRoomMemberRepository($manager),
         );
     }
 

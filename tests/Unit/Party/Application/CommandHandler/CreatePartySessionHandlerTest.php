@@ -26,6 +26,7 @@ use App\Party\Domain\Model\PartyItem;
 use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\SyncedPartySession;
 use App\Party\Domain\Repository\PartyItemRepositoryInterface;
+use App\Party\Domain\Repository\PartyRoomRepositoryInterface;
 use App\Party\Domain\Service\PartyTimeline;
 use App\Party\Domain\ValueObject\ItemState;
 use App\Party\Domain\ValueObject\MediaKind;
@@ -191,6 +192,7 @@ final class CreatePartySessionHandlerTest extends TestCase
             $this->turns->timelines($sessions, $members, $transaction, $events, $this->settings->hosting()),
             new PartyQueueing($media, $identities),
             $userLocks,
+            $this->createStub(PartyRoomRepositoryInterface::class),
         );
     }
 

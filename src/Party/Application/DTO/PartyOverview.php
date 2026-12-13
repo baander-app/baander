@@ -10,8 +10,9 @@ use App\Shared\Domain\Model\PublicId;
 use DateTimeImmutable;
 
 /**
- * A party as a super admin oversees it, read without taking part in it: who hosts it, what it
- * plays, who is in it, how long it has run and how many of its transcode slots its members hold.
+ * A party as a super admin oversees it, read without taking part in it: who hosts it, the party
+ * room it runs in, what it plays, who is in it, how long it has run and how many of its transcode
+ * slots its members hold.
  */
 final readonly class PartyOverview
 {
@@ -22,6 +23,7 @@ final readonly class PartyOverview
      * @param bool                      $endedByAdministrator whether an administrator ended the party; false while it runs
      * @param DateTimeImmutable         $observedAt          the database instant the party was read at
      * @param int                       $transcodeSlotsInUse the member playbacks that hold one of the party's transcode slots, as its limit counts them
+     * @param ?PublicId                 $roomId              the party room the party was started in; null without one, and once the room is deleted
      */
     public function __construct(
         public PublicId $publicId,
@@ -37,6 +39,8 @@ final readonly class PartyOverview
         public bool $endedByAdministrator,
         public DateTimeImmutable $observedAt,
         public int $transcodeSlotsInUse,
+        public ?PublicId $roomId = null,
+        public ?string $roomName = null,
     ) {
     }
 

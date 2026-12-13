@@ -35,6 +35,12 @@ interface SyncedPartySessionRepositoryInterface
      */
     public function lockCreations(): void;
 
+    /**
+     * The party running in the party room, if any. The room's lock keeps a second one from
+     * starting, so there is one at most.
+     */
+    public function findRunningInRoom(Uuid $roomId): ?SyncedPartySession;
+
     /** The parties that have not ended. */
     public function countRunning(): int;
 
@@ -56,9 +62,9 @@ interface SyncedPartySessionRepositoryInterface
     public function delete(SyncedPartySession $session): void;
 
     /**
-     * Deletes, in one statement, up to the limit of the parties that ended the given number of
-     * days or more before the database clock, oldest end first, with every row that belongs to
-     * them. A party a concurrent transaction holds waits for it.
+     * Deletes, in one statement, up to the limit of the parties without a party room that ended
+     * the given number of days or more before the database clock, oldest end first, with every
+     * row that belongs to them. A party a concurrent transaction holds waits for it.
      *
      * @return int the parties deleted
      */

@@ -104,6 +104,17 @@ final class SyncedPartySessionRepository implements SyncedPartySessionRepository
         )->free();
     }
 
+    public function findRunningInRoom(Uuid $roomId): ?SyncedPartySession
+    {
+        $entity = $this->entityManager
+            ->createQuery('SELECT session FROM ' . SyncedPartySessionEntity::class . ' session WHERE session.roomId = :room AND session.endedAt IS NULL ORDER BY session.createdAt ASC')
+            ->setParameter('room', $roomId, 'uuid')
+            ->setMaxResults(1)
+            ->getOneOrNullResult();
+
+        return $entity instanceof SyncedPartySessionEntity ? $this->toDomain($entity) : null;
+    }
+
     public function countRunning(): int
     {
         return (int) $this->entityManager
@@ -167,15 +178,17 @@ final class SyncedPartySessionRepository implements SyncedPartySessionRepository
     public function purgeEnded(int $days, int $limit): int
     {
         // SQL because DQL has neither clock_timestamp() nor a limited DELETE. The foreign keys of
-        // the party's own tables cascade. The table holds the running parties and those that ended
-        // within the recap's 30 days, and the purge runs daily, so a scan serves it without an
-        // index on ended_at.
+        // the party's own tables cascade. A party room keeps its parties' recaps while it exists,
+        // so its parties stay. The table holds the running parties, the rooms' parties and those
+        // that ended within the recap's 30 days, and the purge runs daily, so a scan serves it
+        // without an index on ended_at.
         return (int) $this->entityManager->getConnection()->executeStatement(
             <<<'SQL'
                 DELETE FROM party_sessions
                 WHERE id IN (
                     SELECT id FROM party_sessions
                     WHERE ended_at <= clock_timestamp() - make_interval(days => :days)
+                      AND room_id IS NULL
                     ORDER BY ended_at, id
                     LIMIT :limit
                 )
@@ -202,6 +215,7 @@ final class SyncedPartySessionRepository implements SyncedPartySessionRepository
             $session->getHostUserId(),
             $session->getMaxMembers(),
             $session->getCreatedAt(),
+            $session->getRoomId(),
         );
     }
 
@@ -213,6 +227,7 @@ final class SyncedPartySessionRepository implements SyncedPartySessionRepository
             kind: PartyKind::from($entity->getKind()),
             hostUserId: $entity->getHostUserId(),
             maxMembers: $entity->getMaxMembers(),
+            roomId: $entity->getRoomId(),
             controlShared: $entity->isControlShared(),
             waitForEveryone: $entity->waitsForEveryone(),
             currentItemId: $entity->getCurrentItemId(),

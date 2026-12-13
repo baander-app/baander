@@ -13,6 +13,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\UniqueConstraint(name: 'uniq_party_sessions_public_id', columns: ['public_id'])]
 #[ORM\Index(name: 'idx_party_sessions_host_user_id', columns: ['host_user_id'])]
 #[ORM\Index(name: 'idx_party_sessions_current_item_id', columns: ['current_item_id'])]
+#[ORM\Index(name: 'idx_party_sessions_room_id', columns: ['room_id'])]
 class SyncedPartySessionEntity
 {
     #[ORM\Id]
@@ -32,6 +33,13 @@ class SyncedPartySessionEntity
 
     #[ORM\Column(type: 'integer')]
     private int $maxMembers;
+
+    /**
+     * Written once, at the party's start. Set to NULL by fk_party_sessions_room_id when the room
+     * is deleted, which no save writes back: the unit of work writes only the fields that change.
+     */
+    #[ORM\Column(name: 'room_id', type: 'uuid', nullable: true)]
+    private ?Uuid $roomId;
 
     #[ORM\Column(type: 'boolean')]
     private bool $controlShared = false;
@@ -84,12 +92,14 @@ class SyncedPartySessionEntity
         ?Uuid $hostUserId,
         int $maxMembers,
         \DateTimeImmutable $createdAt,
+        ?Uuid $roomId = null,
     ) {
         $this->id = $id;
         $this->publicId = $publicId;
         $this->kind = $kind;
         $this->hostUserId = $hostUserId;
         $this->maxMembers = $maxMembers;
+        $this->roomId = $roomId;
         $this->createdAt = $createdAt;
         $this->updatedAt = $createdAt;
     }
@@ -99,6 +109,7 @@ class SyncedPartySessionEntity
     public function getKind(): string { return $this->kind; }
     public function getHostUserId(): ?Uuid { return $this->hostUserId; }
     public function getMaxMembers(): int { return $this->maxMembers; }
+    public function getRoomId(): ?Uuid { return $this->roomId; }
     public function isControlShared(): bool { return $this->controlShared; }
     public function waitsForEveryone(): bool { return $this->waitForEveryone; }
     public function getCurrentItemId(): ?Uuid { return $this->currentItemId; }

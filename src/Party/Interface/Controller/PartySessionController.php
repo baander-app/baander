@@ -71,7 +71,7 @@ final class PartySessionController
     #[OA\Operation\Post(
         path: '/api/party/sessions/',
         summary: 'Start a party',
-        description: 'Starts a watch party or a jam whose queue begins with the named item, cued as its current item, or with the caller\'s current playback, which plays at once from its position. The caller becomes its host and must see each item in their own libraries. The queue holds at most 500 items: an album adds its songs, a party started from an episode with no queue of its own adds the series\' following episodes, and what the caller cannot see of their current queue stays out.',
+        description: 'Starts a watch party or a jam whose queue begins with the named item, cued as its current item, or with the caller\'s current playback, which plays at once from its position. The caller becomes its host and must see each item in their own libraries. The queue holds at most 500 items: an album adds its songs, a party started from an episode with no queue of its own adds the series\' following episodes, and what the caller cannot see of their current queue stays out. With `roomId` the party starts in the caller\'s party room, one party at a time: the people the room remembers join it without an invitation, and the room keeps its recap.',
         requestBody: new OA\RequestBody(
             required: true,
             content: new OA\MediaType(
@@ -93,15 +93,22 @@ final class PartySessionController
                 ),
             ),
             new OA\Response(
+                response: '403',
+                description: 'The named party room is not the caller\'s',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
+            new OA\Response(
                 response: '404',
-                description: 'The first item does not exist, or the caller cannot see it in their own libraries',
+                description: 'The first item does not exist, or the caller cannot see it in their own libraries, or the named party room does not exist',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(ref: ApiError::class),
                 ),
             ),
             new OA\Response(
                 response: '409',
-                description: 'Parties are switched off (`error.details.reason` `parties_switched_off`), the caller may not host (`party_may_not_host`), takes live part in another party, which they leave first (`party_in_another_party`), or as many parties run as the server allows (`party_concurrent_limit`)',
+                description: 'Parties are switched off (`error.details.reason` `parties_switched_off`), the caller may not host (`party_may_not_host`), takes live part in another party, which they leave first (`party_in_another_party`), as many parties run as the server allows (`party_concurrent_limit`), or a party runs in the named room (`party_room_busy`)',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(ref: ApiError::class),
                 ),
@@ -127,6 +134,7 @@ final class PartySessionController
             queue: array_map(PartyMediaReferenceInput::reference(...), is_array($queue) ? array_values($queue) : []),
             position: $playback === null ? null : (float) $playback['position'],
             maxMembers: $payload->maxMembers,
+            roomId: $payload->roomId === null ? null : PublicId::fromString($payload->roomId),
         ));
 
         $session = $this->unwrapResult($envelope);

@@ -40,7 +40,7 @@ use OpenApi\Spec as OA;
             nullable: true,
         ),
         'recap' => new OA\Schema(
-            description: 'Whether the caller may read the ended party\'s recap: they took part, were not removed, and the party ended within the last 30 days',
+            description: 'Whether the caller may read the ended party\'s recap: they took part, were not removed, and the party ended within the last 30 days or belongs to a party room',
             type: 'boolean',
         ),
         'endedByAdministrator' => new OA\Schema(

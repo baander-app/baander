@@ -18,9 +18,9 @@ final readonly class PartySessionService implements PartySessionPortInterface
     ) {
     }
 
-    public function createSession(Uuid $hostUserId, PartyKind $kind, int $maxMembers = 10): SyncedPartySession
+    public function createSession(Uuid $hostUserId, PartyKind $kind, int $maxMembers = 10, ?Uuid $roomId = null): SyncedPartySession
     {
-        $session = SyncedPartySession::create($hostUserId, $kind, $maxMembers);
+        $session = SyncedPartySession::create($hostUserId, $kind, $maxMembers, $roomId);
         $this->sessionRepository->save($session);
 
         return $session;
@@ -55,6 +55,11 @@ final readonly class PartySessionService implements PartySessionPortInterface
     public function lockCreations(): void
     {
         $this->sessionRepository->lockCreations();
+    }
+
+    public function findRunningInRoom(Uuid $roomId): ?SyncedPartySession
+    {
+        return $this->sessionRepository->findRunningInRoom($roomId);
     }
 
     public function countRunning(): int

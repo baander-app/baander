@@ -125,7 +125,6 @@ final class JoinPartySessionHandlerTest extends TestCase
         $this->handler = new JoinPartySessionHandler(
             $this->turns->timelines($sessions, $members, $transaction, $events, $this->settings->hosting()),
             $members,
-            $this->guests->invitations(),
             $events,
             $this->settings->limits(),
             $sessions,

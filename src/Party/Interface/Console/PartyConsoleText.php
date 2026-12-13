@@ -77,4 +77,14 @@ final class PartyConsoleText
     {
         return $party['hostUserId'] === null ? '-' : sprintf('%s (%s)', $party['hostName'], $party['hostUserId']);
     }
+
+    /**
+     * The party room's name with its public ID, or "-" for a party outside any room.
+     *
+     * @param array<string, mixed> $party the party as PartyOverviewResource returns it
+     */
+    public static function room(array $party): string
+    {
+        return $party['roomId'] === null ? '-' : sprintf('%s (%s)', $party['roomName'], $party['roomId']);
+    }
 }

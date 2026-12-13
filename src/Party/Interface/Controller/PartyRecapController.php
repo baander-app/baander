@@ -29,9 +29,9 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
 /**
- * An ended party's recap. Everyone who took part reads it for 30 days after the end, whether they
- * stayed to the end or left before, unless they were removed; anyone else gets the answer for a
- * party that does not exist. A jam's recap saves as a playlist of the caller's.
+ * An ended party's recap. Everyone who took part reads it for 30 days after the end, or while its
+ * party room exists, whether they stayed to the end or left before, unless they were removed;
+ * anyone else gets the answer for a party that does not exist. A jam's recap saves as a playlist of the caller's.
  */
 #[OA\Tag(name: 'Party', description: 'Watch party session endpoints')]
 #[Route('/api/party/sessions/{publicId}/recap', name: 'party_recap_')]
@@ -67,7 +67,7 @@ final class PartyRecapController
                 ),
             ),
             new OA\Response(response: '401', description: 'Not authenticated', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class))),
-            new OA\Response(response: '404', description: 'The session does not exist, has not ended, ended more than 30 days ago, or the caller took no part in it or was removed from it', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class))),
+            new OA\Response(response: '404', description: 'The session does not exist, has not ended, ended more than 30 days ago outside a party room, or the caller took no part in it or was removed from it', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class))),
         ],
     )]
     #[Route('', name: 'show', methods: ['GET'])]
@@ -104,7 +104,7 @@ final class PartyRecapController
                 ),
             ),
             new OA\Response(response: '401', description: 'Not authenticated', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class))),
-            new OA\Response(response: '404', description: 'The caller does not read the session\'s recap: it does not exist, has not ended, ended more than 30 days ago, or the caller took no part in it or was removed from it', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class))),
+            new OA\Response(response: '404', description: 'The caller does not read the session\'s recap: it does not exist, has not ended, ended more than 30 days ago outside a party room, or the caller took no part in it or was removed from it', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class))),
             new OA\Response(response: '409', description: 'The caller already owns the most playlists an owner may keep (`error.details.reason` `playlist_limit`)', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class))),
             new OA\Response(response: '422', description: 'Validation error, or the party is a watch party, whose recap does not save as a playlist', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ValidationError::class))),
         ],

@@ -104,6 +104,7 @@ final class UseCaseOutcomeMappingTest extends TestCase
         yield 'the user takes part in another party' => [PartyRefusal::InAnotherParty, 'party_in_another_party'];
         yield 'the user holds no invitation' => [PartyRefusal::NotInvited, 'party_not_invited'];
         yield 'an administrator removed the invitee' => [PartyRefusal::InviteeRemovedByAdministrator, 'party_invitee_removed_by_administrator'];
+        yield 'a party runs in the room' => [PartyRefusal::RoomBusy, 'party_room_busy'];
     }
 
     public function testEveryPartyRefusalHasACaseInTheHttpMappingTests(): void

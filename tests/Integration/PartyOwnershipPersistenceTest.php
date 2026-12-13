@@ -26,6 +26,8 @@ use App\Party\Infrastructure\Doctrine\Entity\PartyInvitationEntity;
 use App\Party\Infrastructure\Doctrine\Entity\PartyItemEntity;
 use App\Party\Infrastructure\Doctrine\Entity\PartyJoinRequestEntity;
 use App\Party\Infrastructure\Doctrine\Entity\PartyParticipantEntity;
+use App\Party\Infrastructure\Doctrine\Entity\PartyRoomEntity;
+use App\Party\Infrastructure\Doctrine\Entity\PartyRoomMemberEntity;
 use App\Party\Infrastructure\Doctrine\Entity\SyncedPartySessionEntity;
 use App\Party\Infrastructure\Doctrine\Repository\PartyBarRepository;
 use App\Party\Infrastructure\Doctrine\Repository\PartyInvitationRepository;
@@ -49,7 +51,7 @@ final class PartyOwnershipPersistenceTest extends TestCase
 {
     use OwnershipPersistenceHarness;
 
-    private const TABLES = ['party_bars', 'party_command_receipts', 'party_events', 'party_invitations', 'party_items', 'party_join_requests', 'party_participants', 'party_sessions'];
+    private const TABLES = ['party_bars', 'party_command_receipts', 'party_events', 'party_invitations', 'party_items', 'party_join_requests', 'party_participants', 'party_room_members', 'party_rooms', 'party_sessions'];
 
     /** Every foreign key of the party tables: name => [table, column, referenced table, ON DELETE]. */
     private const FOREIGN_KEYS = [
@@ -68,8 +70,12 @@ final class PartyOwnershipPersistenceTest extends TestCase
         'fk_party_join_requests_user_id' => ['party_join_requests', 'user_id', 'users', 'CASCADE'],
         'fk_party_participants_session_id' => ['party_participants', 'session_id', 'party_sessions', 'CASCADE'],
         'fk_party_participants_user_id' => ['party_participants', 'user_id', 'users', 'CASCADE'],
+        'fk_party_room_members_room_id' => ['party_room_members', 'room_id', 'party_rooms', 'CASCADE'],
+        'fk_party_room_members_user_id' => ['party_room_members', 'user_id', 'users', 'CASCADE'],
+        'fk_party_rooms_owner_user_id' => ['party_rooms', 'owner_user_id', 'users', 'CASCADE'],
         'fk_party_sessions_current_item_id' => ['party_sessions', 'current_item_id', 'party_items', 'SET NULL'],
         'fk_party_sessions_host_user_id' => ['party_sessions', 'host_user_id', 'users', 'SET NULL'],
+        'fk_party_sessions_room_id' => ['party_sessions', 'room_id', 'party_rooms', 'SET NULL'],
     ];
 
     public function testOwnersAreScalarUuidFields(): void
@@ -81,6 +87,8 @@ final class PartyOwnershipPersistenceTest extends TestCase
             PartyJoinRequestEntity::class => ['userId', 'user_id'],
             SyncedPartySessionEntity::class => ['hostUserId', 'host_user_id'],
             PartyItemEntity::class => ['addedBy', 'added_by'],
+            PartyRoomEntity::class => ['ownerUserId', 'owner_user_id'],
+            PartyRoomMemberEntity::class => ['userId', 'user_id'],
         ]);
         // A child that changes holds its party as a scalar too, so a party removed under it never
         // reaches a later flush through an association.
@@ -94,7 +102,7 @@ final class PartyOwnershipPersistenceTest extends TestCase
 
     public function testInsertOrDeleteOnlyChildrenAreMappedReadOnly(): void
     {
-        foreach ([PartyInvitationEntity::class, PartyBarEntity::class, PartyJoinRequestEntity::class] as $entity) {
+        foreach ([PartyInvitationEntity::class, PartyBarEntity::class, PartyJoinRequestEntity::class, PartyRoomMemberEntity::class] as $entity) {
             self::assertTrue($this->manager->getClassMetadata($entity)->isReadOnly, $entity);
         }
     }

@@ -13,8 +13,10 @@ use App\Party\Domain\Event\PartyInvitationIssued;
 use App\Party\Domain\Event\PartyJoinRequestSettled;
 use App\Party\Domain\Model\PartyBar;
 use App\Party\Domain\Model\PartyJoinRequest;
+use App\Party\Domain\Model\SyncedPartySession;
 use App\Party\Domain\Repository\PartyBarRepositoryInterface;
 use App\Party\Domain\Repository\PartyJoinRequestRepositoryInterface;
+use App\Party\Domain\Repository\PartyRoomMemberRepositoryInterface;
 use App\Party\Domain\Service\PartyTimeline;
 use App\Party\Domain\ValueObject\BarSource;
 use App\Party\Domain\ValueObject\JoinRequestOutcome;
@@ -26,8 +28,13 @@ use DateTimeImmutable;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 /**
- * Who may come into a party besides its live members: invitations, bars and requests to join.
- * Every change here runs inside a turn on the party, under its row lock.
+ * Who may come into a party besides its live members: invitations, bars and requests to join, and
+ * for a party in a party room the people the room remembers. Every change here runs inside a turn
+ * on the party, under its row lock.
+ *
+ * An invitation to a room's party puts the person on the room's list, so they join its later
+ * parties without one; a host's or an administrator's removal, and a revoke, take them off it,
+ * and a decline does not.
  *
  * A user a host names is locked FOR KEY SHARE after the party's row and before any of these rows
  * is written. A deletion of the user in progress is waited for and answered as an unknown user,
@@ -44,7 +51,20 @@ final readonly class PartyGuestList
         private PartyUserLockPortInterface $userLocks,
         private PartyPublicIdentityPortInterface $identities,
         private EventDispatcherInterface $events,
+        private PartyRoomMemberRepositoryInterface $roomMembers,
     ) {
+    }
+
+    /**
+     * Whether the user comes in without asking: the party's room remembers them, or they hold an
+     * invitation to the party.
+     */
+    public function isExpected(SyncedPartySession $session, Uuid $userId): bool
+    {
+        $roomId = $session->getRoomId();
+
+        return ($roomId !== null && $this->roomMembers->remembers($roomId, $userId))
+            || $this->invitations->isInvited($userId, $session->getId());
     }
 
     /**
@@ -104,6 +124,11 @@ final readonly class PartyGuestList
             $this->requests->delete($request);
         }
 
+        $roomId = $session->getRoomId();
+        if ($roomId !== null) {
+            $this->roomMembers->remember($roomId, $userId, $now);
+        }
+
         if ($this->invitations->invite($userId, $sessionId) && $session->isActive()) {
             $host = $session->getHostUserId();
             $this->events->dispatch(new PartyInvitationIssued(
@@ -120,16 +145,21 @@ final readonly class PartyGuestList
     }
 
     /**
-     * Takes the user out of the party: their invitation is withdrawn, and a member's participation
-     * ends as a removal, with a bar that keeps them out. A user who is not a member keeps no bar,
-     * so they may ask to join again.
+     * Takes the user out of the party: their invitation is withdrawn, the party's room forgets
+     * them, and a member's participation ends as a removal, with a bar that keeps them out. A
+     * user who is not a member keeps no bar, so they may ask to join again.
      *
      * @return bool whether the user was a member
      */
     public function remove(PartyTimeline $timeline, Uuid $userId, BarSource $source, DateTimeImmutable $now): bool
     {
-        $sessionId = $timeline->session()->getId();
+        $session = $timeline->session();
+        $sessionId = $session->getId();
         $this->invitations->revoke($userId, $sessionId);
+        $roomId = $session->getRoomId();
+        if ($roomId !== null) {
+            $this->roomMembers->forget($roomId, $userId);
+        }
         $reason = $source === BarSource::RemovedByAdministrator ? LeaveReason::RemovedByAdministrator : LeaveReason::Removed;
         if (!$timeline->leave($userId, $reason, $now)) {
             return false;

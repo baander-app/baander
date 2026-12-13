@@ -20,6 +20,7 @@ use App\Party\Infrastructure\Doctrine\Repository\PartyBarRepository;
 use App\Party\Infrastructure\Doctrine\Repository\PartyInvitationRepository;
 use App\Party\Infrastructure\Doctrine\Repository\PartyItemRepository;
 use App\Party\Infrastructure\Doctrine\Repository\PartyJoinRequestRepository;
+use App\Party\Infrastructure\Doctrine\Repository\PartyRoomMemberRepository;
 use App\Party\Infrastructure\Doctrine\Repository\PartyParticipantRepository;
 use App\Party\Infrastructure\Doctrine\Repository\SyncedPartySessionRepository;
 use App\Party\Infrastructure\PartyInvitationService;
@@ -151,10 +152,11 @@ final class PartyJoinRace
             $userLocks,
             new PartyPublicIdentity($connection, $durations),
             $events,
+            new PartyRoomMemberRepository($manager),
         );
 
         return [
-            'join' => new JoinPartySessionHandler($timelines, $members, $invitations, $events, $settings->limits(), $sessions, $userLocks, $guestList),
+            'join' => new JoinPartySessionHandler($timelines, $members, $events, $settings->limits(), $sessions, $userLocks, $guestList),
             'invite' => new InvitePartyMemberHandler($timelines, $guestList, $events),
             'end' => new EndPartySessionHandler($timelines, new NullLogger()),
         ];

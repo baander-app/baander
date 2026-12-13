@@ -60,6 +60,7 @@ final class MutationRouteInventoryTest extends TestCase
         ],
         'guest accounts, GuestAccountTest' => ['admin_users_create_guest', 'admin_users_setup_link', 'admin_users_extend_guest'],
         'party administration, AdminPartyTest' => ['admin_parties_end', 'admin_parties_remove_member'],
+        'party room administration, PartyRoomTest' => ['admin_party_rooms_delete'],
         'guest setup links, GuestSetupLinkTest and GuestSetupRedemptionTest' => [
             'auth_guest_setup_inspect', 'auth_guest_setup_passkey_options', 'auth_guest_setup_passkey', 'auth_guest_setup_password',
         ],
@@ -91,6 +92,7 @@ final class MutationRouteInventoryTest extends TestCase
             'party_join_request_ask', 'party_join_request_cancel', 'party_join_request_admit', 'party_join_request_decline',
             'party_queue_add', 'party_queue_move', 'party_queue_remove',
             'party_recap_playlist',
+            'party_room_create', 'party_room_rename', 'party_room_delete', 'party_room_member_remove',
         ],
         'favorites' => ['favorites_add', 'favorites_remove'],
         'member movie collections, PersonalMovieCollectionControllerTest' => [

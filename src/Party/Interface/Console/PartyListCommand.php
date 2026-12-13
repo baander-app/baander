@@ -16,7 +16,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 /** The CLI counterpart of GET /api/admin/parties. The reads take no part in the parties. */
 #[AsCommand(
     name: 'app:party:list',
-    description: 'List the running parties with their hosts, current items, members, running time and transcode slots in use.',
+    description: 'List the running parties with their hosts, rooms, current items, members, running time and transcode slots in use.',
 )]
 final class PartyListCommand extends Command
 {
@@ -37,11 +37,12 @@ final class PartyListCommand extends Command
             $input,
             new SymfonyStyle($input, $output),
             PartyOverviewResource::collection($this->oversight->runningParties()),
-            ['Party', 'Kind', 'Host', 'Playing', 'Members', 'Running', 'Slots in use'],
+            ['Party', 'Kind', 'Host', 'Room', 'Playing', 'Members', 'Running', 'Slots in use'],
             static fn (array $party): array => [
                 $party['publicId'],
                 $party['kind'],
                 $party['hostName'] ?? '-',
+                $party['roomName'] ?? '-',
                 PartyConsoleText::item($party['currentItem']),
                 sprintf('%d of %d', count($party['members']), $party['maxMembers']),
                 PartyConsoleText::duration($party['runningSeconds']),

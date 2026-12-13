@@ -11,10 +11,12 @@ use App\Shared\Domain\Model\Uuid;
 
 interface PartySessionPortInterface
 {
+    /** @param ?Uuid $roomId the party room the party starts in */
     public function createSession(
         Uuid $hostUserId,
         PartyKind $kind,
         int $maxMembers = 10,
+        ?Uuid $roomId = null,
     ): SyncedPartySession;
 
     public function findByUuid(Uuid $uuid): ?SyncedPartySession;
@@ -37,6 +39,9 @@ interface PartySessionPortInterface
      * that counts the running parties after this lock sees every earlier creation committed.
      */
     public function lockCreations(): void;
+
+    /** The party running in the party room, if any. */
+    public function findRunningInRoom(Uuid $roomId): ?SyncedPartySession;
 
     /** The parties that have not ended. */
     public function countRunning(): int;

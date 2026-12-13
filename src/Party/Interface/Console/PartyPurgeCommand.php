@@ -20,7 +20,7 @@ use Throwable;
  */
 #[AsCommand(
     name: 'app:party:purge',
-    description: 'Delete the parties that ended 30 or more days ago, as the daily scheduled job does.',
+    description: 'Delete the parties outside party rooms that ended 30 or more days ago, as the daily scheduled job does.',
 )]
 final class PartyPurgeCommand extends Command
 {
@@ -36,7 +36,8 @@ final class PartyPurgeCommand extends Command
             Runs the same purge as the daily scheduled job. A party's recap is readable for
             30 days after the party ends; after that the party is deleted with its queue,
             participations, invitations, bars, join requests and events. Running parties are
-            never deleted.
+            never deleted, and neither are the parties of a party room, which keeps their
+            recaps until the room is deleted.
             HELP);
     }
 

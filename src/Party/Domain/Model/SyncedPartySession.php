@@ -28,10 +28,12 @@ final class SyncedPartySession
     ) {
     }
 
+    /** @param ?Uuid $roomId the party room the party starts in */
     public static function create(
         Uuid $hostUserId,
         PartyKind $kind,
         int $maxMembers = 10,
+        ?Uuid $roomId = null,
     ): self {
         if ($maxMembers < 2) {
             throw new InvalidArgumentException('Max members must be at least 2.');
@@ -43,6 +45,7 @@ final class SyncedPartySession
             kind: $kind,
             hostUserId: $hostUserId,
             maxMembers: $maxMembers,
+            roomId: $roomId,
         ));
     }
 
@@ -219,6 +222,12 @@ final class SyncedPartySession
     public function getMaxMembers(): int
     {
         return $this->state->maxMembers;
+    }
+
+    /** The party room the party was started in; null without one, and once the room is deleted. */
+    public function getRoomId(): ?Uuid
+    {
+        return $this->state->roomId;
     }
 
     public function isControlShared(): bool

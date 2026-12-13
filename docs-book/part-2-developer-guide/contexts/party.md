@@ -12,6 +12,7 @@ The Party context implements synchronized watch-party playback. A user creates a
 | `PartyInvitation` | Model | The host's standing permission for one user to join one party session |
 | `PartyBar` | Model | Keeps one user from joining or asking to join one party after the host declined their request or removed them, or an administrator removed them. The host's invitation lifts a host's bar; an administrator's bar stays |
 | `PartyJoinRequest` | Model | A request to join from a user without an invitation, pending for 15 minutes or until the party ends |
+| `PartyRoom` | Aggregate Root | A standing room that its owner names and starts parties in, one at a time, under a permanent public ID; not the live WebSocket room of a party |
 | `MemberRole` | Value Object (enum) | Role within a party (`Host`, `Member`) |
 | `MemberState` | Value Object (enum) | How a live participant relates to the timeline (`Following`, `SteppedOut`, `Away`) |
 | `DeadlineKind` | Value Object (enum) | What the pending state deadline ends (`ItemStart`, `Countdown`, `Hold`, `TailEnd`) |
@@ -44,14 +45,14 @@ The Party context implements synchronized watch-party playback. A user creates a
 
 | Command | Handler | Purpose |
 |---------|---------|---------|
-| `CreatePartySessionCommand` | `CreatePartySessionHandler` | Create a watch party or a jam whose queue starts with an item, or with the creator's current playback; its creator becomes the host, with a participation and an invitation |
+| `CreatePartySessionCommand` | `CreatePartySessionHandler` | Create a watch party or a jam whose queue starts with an item, or with the creator's current playback; its creator becomes the host, with a participation and an invitation. With `roomId`, the party starts in the creator's [party room](#party-rooms), refused with `party_room_busy` while another party runs there |
 | `AddPartyItemCommand` | `AddPartyItemHandler` | Add a video, episode, song or album that the member can see to the end of the queue. A request ID makes it idempotent |
 | `MovePartyItemCommand` | `MovePartyItemHandler` | Move a waiting item to another place among the waiting items (host only). A request ID makes it idempotent |
 | `RemovePartyItemCommand` | `RemovePartyItemHandler` | Delete a waiting item from the queue (host only). A request ID makes it idempotent |
 | `InvitePartyMemberCommand` | `InvitePartyMemberHandler` | Invite a user to a party (host only); inviting an invited user changes nothing. The invitation lifts a bar the host set, admits a pending request, and is refused for a user an administrator removed |
 | `RevokePartyInvitationCommand` | `RevokePartyInvitationHandler` | Delete a user's invitation and, when they are a member, end their participation as a removal and bar them (host only) |
 | `RemovePartyMemberCommand` | `RemovePartyMemberHandler` | The same removal as a revoke, by the host or, with `byAdministrator`, by an administrator, whose bar no host can lift; the console's removal names no actor user |
-| `JoinPartySessionCommand` | `JoinPartySessionHandler` | Add an invited user to an existing party as a member, or reconnect a returning member, which a full party still admits; an optional device ID becomes the member's following device. A user who takes live part in another party leaves it first |
+| `JoinPartySessionCommand` | `JoinPartySessionHandler` | Add an invited user, or a user the party's room remembers, to an existing party as a member, or reconnect a returning member, which a full party still admits; an optional device ID becomes the member's following device. A user who takes live part in another party leaves it first |
 | `AskToJoinPartyCommand` | `AskToJoinPartyHandler` | Record a request to join from a user without an invitation; asking again while the request is pending changes nothing |
 | `CancelJoinRequestCommand` | `CancelJoinRequestHandler` | Withdraw the caller's pending request |
 | `AnswerJoinRequestCommand` | `AnswerJoinRequestHandler` | Admit a pending request, which invites the asker, or decline it, which bars them (host only) |
@@ -62,15 +63,21 @@ The Party context implements synchronized watch-party playback. A user creates a
 | `TransferHostCommand` | `TransferHostHandler` | Transfer the host role to another live member who may host |
 | `EndPartySessionCommand` | `EndPartySessionHandler` | Close and end a party session, by its host or, with `byAdministrator`, by an administrator who need not take part; the console's end names no user. Ending an ended party changes nothing |
 | `SavePartyRecapAsPlaylistCommand` | `SavePartyRecapAsPlaylistHandler` | Save a jam's recap as a private playlist of the caller's, through Playlist's `PlaylistCreationPortInterface`, and answer which recap items it took and which are unavailable |
-| `PurgeEndedPartiesCommand` | `PurgeEndedPartiesHandler` | Delete the parties that ended 30 or more days ago, 100 per statement, with the cancellation checkpoint before each batch. Scheduled daily, and run by `app:party:purge` |
+| `CreatePartyRoomCommand` | `CreatePartyRoomHandler` | Open a party room for a user who may host, under a name of 1 to 100 characters |
+| `RenamePartyRoomCommand` | `RenamePartyRoomHandler` | Rename a room (owner only) |
+| `DeletePartyRoomCommand` | `DeletePartyRoomHandler` | Delete a room with its remembered invitees and its ended parties, by its owner or, with `byAdministrator`, by an administrator; a party running in it loses its room and plays on |
+| `ForgetPartyRoomMemberCommand` | `ForgetPartyRoomMemberHandler` | Take a person off the room's remembered invitees (owner only); forgetting a person it does not remember changes nothing |
+| `PurgeEndedPartiesCommand` | `PurgeEndedPartiesHandler` | Delete the parties outside party rooms that ended 30 or more days ago, 100 per statement, with the cancellation checkpoint before each batch. Scheduled daily, and run by `app:party:purge` |
 
-Every handler above except the creation, the recap save and the purge takes one turn on the party timeline through `PartyTimelines`, as [Real-Time Patterns](../architecture/real-time-patterns.md#turns) describes.
+Every handler above except the creation, the room handlers, the recap save and the purge takes one turn on the party timeline through `PartyTimelines`, as [Real-Time Patterns](../architecture/real-time-patterns.md#turns) describes.
 
 ### Membership Changes
 
 Changes to a party's members, invitations, bars, requests and host are turns on the party, serialized on its row. Each turn runs in `TransactionPortInterface::run` and begins with `PartySessionPortInterface::lockByUuid`, which locks the `party_sessions` row with `FOR UPDATE` and returns the session as it is stored then, overwriting a copy the unit of work loaded before the lock. Two changes to one party therefore take turns, and the second decides on the host, the participations, the invitations, the bars and the requests that the first committed. A transfer, a revoke and a removal advance the revision, so the room receives the new host and member list. `CreatePartySessionHandler` writes the session, its items, the host's participation and the host's invitation in one transaction without the party lock: no other change can reach a party that is not committed yet.
 
 User rows are locked before the party's row. A join and a creation lock the joining user's row `FOR SHARE` (`PartyUserLockPortInterface::holdForJoin`) before the party, through the `first` step of `PartyTimelines::take`; Auth's account departure holds the same row `FOR NO KEY UPDATE`, which conflicts with `FOR SHARE`, so a disable or delete either waits for the join and then ends the new participation, or commits first and the join is refused because the account is disabled or gone. After the party's row, a turn may lock another user's row `FOR KEY SHARE` (`holdForReference`): the invitee of an invite or admission, the target of a revoke or removal, and the asker of a request. A deletion that commits first answers `404` `User not found.` instead of a foreign key violation.
+
+A creation in a [party room](#party-rooms) locks the room's `party_rooms` row `FOR NO KEY UPDATE` (`PartyRoomRepositoryInterface::lock`) after the creator's user row, and refuses the start with `party_room_busy` while another party of the room has not ended, so two starts in one room take turns. The lock mode lets a turn on one of the room's parties insert a `party_room_members` row, whose foreign key takes `FOR KEY SHARE` on the room, while a start waits. A room's deletion locks the room, then its parties `FOR UPDATE` in ID order, deletes the ended ones and the room; the `ON DELETE SET NULL` of `party_sessions.room_id` detaches the running party, which plays on. An account departure deletes the departing user's rooms that way before it takes the user out of their live party.
 
 A user takes live part in one party at most. A join or a creation by a user who takes live part in another party is refused with `party_in_another_party`, and the partial unique index `uniq_party_participants_live` turns a concurrent second join into the same refusal (`PartyMemberService::join`).
 
@@ -127,7 +134,10 @@ A start that names a party needs the grant whatever the caller's own access, and
 | `WatchMembershipPortInterface` | Whether a user takes live part in an active party whose current item is a given video or song; Activity and Session use it to drop the user's own reports about that item | `WatchMembershipLookup` |
 | `PartyPlaybackGrantPortInterface` | The playback grant of a live member for the party's current and queued items, the libraries it opens, the members and items it covers, and the slot limit check; Media, Transcode and Catalog read it | `PartyPlaybackGrantLookup` |
 | `PartyItemDisplayPortInterface` | An item's recorded title, artist or series and artwork, and the artwork file the party serves | `PartyItemDisplayLookup` |
-| `PartyOverviewPortInterface` | The running parties, or one party running or ended, as a super admin oversees them: host, kind, current item, members, running time and the transcode slots in use, read without a lock | `PartyOverviewReads` |
+| `PartyOverviewPortInterface` | The running parties, or one party running or ended, as a super admin oversees them: host, party room, kind, current item, members, running time and the transcode slots in use, read without a lock | `PartyOverviewReads` |
+| `PartyRoomRepositoryInterface` | Domain repository contract for `PartyRoom` persistence, the room's row lock (`lock`) and the room's deletion with its ended parties (`delete`) | `PartyRoomRepository` |
+| `PartyRoomMemberRepositoryInterface` | The people a room remembers: remember a person, never the owner, forget one, and check one | `PartyRoomMemberRepository` |
+| `PartyRoomReadPortInterface` | Rooms as their owners and super admins list them, with the owner's name and the running party, the remembered invitees, and the ended parties of a room whose recap a viewer reads | `PartyRoomReads` |
 
 ## API Endpoints
 
@@ -152,7 +162,7 @@ Parties are invite-only. The session list returns only the active parties the ca
 
 | Method | Path | Controller | Purpose |
 |--------|------|------------|---------|
-| POST | `/api/party/sessions/{publicId}/join` | `PartySessionController` | Join a party (members and invited users only), with an optional `deviceId` |
+| POST | `/api/party/sessions/{publicId}/join` | `PartySessionController` | Join a party (members, invited users and the people the party's room remembers), with an optional `deviceId` |
 | POST | `/api/party/sessions/{publicId}/leave` | `PartySessionController` | Leave a party |
 | GET | `/api/party/sessions/{publicId}/members/` | `PartyMemberController` | List party members (host and members only) |
 | PATCH | `/api/party/sessions/{publicId}/members/me` | `PartyMemberController` | Update the current member's playback preferences |
@@ -161,7 +171,7 @@ Parties are invite-only. The session list returns only the active parties the ca
 
 A member in the party read, in its `party.state` and in the member list is a `PartyMemberResource`. It carries the member's `displayName`, which `PartyPublicIdentity` reads together with the members' public IDs in one statement for the whole list, and `followDevice`, the `deviceId` of the device that plays the party for them: the one a join named, or the first to report while none followed. Only the member reads their own `followDevice`; every other member's entry has null there, so the party's `party.state` reaches each socket in the room as that socket's user reads it. Another device of the member compares the value with its own ID to tell whether it plays the party.
 
-The preview, `PartyLinkPreviewResource`, gives the party's `publicId`, its `kind`, the host's display name as `hostDisplayName`, and the caller's `status`: the first that holds of `ended`, `member` (live), `barred`, `invited`, `requested` and `can_ask`. A barred caller also gets the bar's source as `barSource` (`declined_by_host`, `removed_by_host` or `removed_by_administrator`), a caller who asked gets `requestExpiresAt`, and `recap` is true for an ended party when the caller took part, was not removed by the host or an administrator, and the party ended less than 30 days ago. `endedByAdministrator` is true for a party an administrator ended and false otherwise; it never says which administrator. The preview settles the party first, so a party whose end fell due shows as ended. It carries nothing else of the party: no members, no media and no IDs but the party's own.
+The preview, `PartyLinkPreviewResource`, gives the party's `publicId`, its `kind`, the host's display name as `hostDisplayName`, and the caller's `status`: the first that holds of `ended`, `member` (live), `barred`, `invited`, `requested` and `can_ask`. A person the party's room remembers is `invited`. A barred caller also gets the bar's source as `barSource` (`declined_by_host`, `removed_by_host` or `removed_by_administrator`), a caller who asked gets `requestExpiresAt`, and `recap` is true for an ended party when the caller took part, was not removed by the host or an administrator, and the party ended less than 30 days ago or belongs to a party room. `endedByAdministrator` is true for a party an administrator ended and false otherwise; it never says which administrator. The preview settles the party first, so a party whose end fell due shows as ended. It carries nothing else of the party: no members, no media and no IDs but the party's own.
 
 ### Requests to Join
 
@@ -176,6 +186,27 @@ The preview, `PartyLinkPreviewResource`, gives the party's `publicId`, its `kind
 A user holds at most one request per party. It lapses 15 minutes after it was made or when the party ends, and a lapsed request is deleted when a turn next reads it; the user may then ask again. Asking while a request is pending, as a member or as an invited user changes nothing. A bar refuses the ask with the bar's code, an ended party with `party_ended`, and switched-off parties with `parties_switched_off`. The host's sockets get the notice `join_request` when a user asks and `join_request_cancelled` when they withdraw; the asker's sockets get `admitted` or `declined`.
 
 Admitting is an invitation: it is refused with `party_full` while the party is full, and the asker gets a Party notification and joins from the link. Declining deletes the request and bars the asker with `declined_by_host`. The host's invitation of an asker admits the request the same way.
+
+### Party Rooms
+
+| Method | Path | Controller | Purpose |
+|--------|------|------------|---------|
+| GET | `/api/party/rooms` | `PartyRoomController` | List the caller's rooms, the oldest first, as `PartyRoomResource` |
+| POST | `/api/party/rooms` | `PartyRoomController` | Open a room with a `name`; `201` |
+| PATCH | `/api/party/rooms/{publicId}` | `PartyRoomController` | Rename the room (owner only) |
+| DELETE | `/api/party/rooms/{publicId}` | `PartyRoomController` | Delete the room (owner only); `204` |
+| GET | `/api/party/rooms/{publicId}/preview` | `PartyRoomController` | Read the room's link preview (any signed-in user) |
+| GET | `/api/party/rooms/{publicId}/members` | `PartyRoomController` | List the room's remembered invitees, the first remembered first (owner only) |
+| DELETE | `/api/party/rooms/{publicId}/members/{userPublicId}` | `PartyRoomController` | Forget a remembered invitee (owner only); `204`, also for a person the room does not remember |
+| GET | `/api/party/rooms/{publicId}/recaps` | `PartyRoomController` | List the room's ended parties whose recap the caller reads, the latest end first |
+
+A party room is the `PartyRoom` aggregate in `party_rooms`: a name of 1 to 100 characters, an owner and a public ID that its link carries. It is not the live WebSocket room that the rest of this page calls a party's room. Only a user who may host opens a room, and a start in a room needs that permission too, so a user who lost it keeps their rooms and gets `party_may_not_host`. A start names the room as `roomId` in `POST /api/party/sessions/`; a room of another user answers `403`, an unknown one `404`, and a room with a party that has not ended `409` with `party_room_busy`, whoever hosts that party now. The party records its room in `party_sessions.room_id` for good; a room's deletion sets it to NULL.
+
+`PartyGuestList` keeps the room's list in `party_room_members`. An invitation to one of the room's parties, also by admitting a request, remembers the invitee unless they own the room; a removal by the host or an administrator, and a revoke, forget them. A declined request keeps them on the list, and so does a bar: the bar still refuses them in that party, but not in the room's later ones. The join, the ask and the preview treat a remembered person as invited (`PartyGuestList::isExpected`), after the bars and before the invitation check.
+
+The room's preview, `PartyRoomPreviewResource`, gives the room's `publicId` and `name`, the owner's display name as `ownerName`, and `status` `running` with the running party's preview as `party`, or `waiting` with null. It settles the running party first, so a party whose end fell due leaves the room `waiting`. Waiting offers nothing to ask to join; the caller asks a running party through its own routes.
+
+A room's parties keep their recaps while the room exists: the recap rule drops the 30-day limit for a party with a room, and the purge leaves those parties. `GET /{publicId}/recaps` lists each as `PartyRoomPastPartyResource` with its `publicId`, `kind`, `startedAt` and `endedAt`; the party's own recap route reads its items. Deleting the room deletes its ended parties with their recaps. Deleting the owner's account deletes their rooms first, in the lock order of [Membership Changes](#membership-changes), and their running party plays on under the host succession without a room.
 
 ### People Search
 
@@ -238,13 +269,13 @@ These routes take the same commands as the socket's `party.command`, `party.step
 
 ### Recap and Retention
 
-`PartyRecaps` holds the recap rule: a user reads an ended party's recap when they hold a participation in it, whether it is live, ended with the party or ended by their own leave, that was not ended by a removal (`removed` or `removed_by_administrator`), and the party ended less than 30 days ago on the database clock. The preview's `recap` field applies the same rule. Both recap routes settle the party first, as the preview does, and answer anyone the rule refuses with the missing-party `404`.
+`PartyRecaps` holds the recap rule: a user reads an ended party's recap when they hold a participation in it, whether it is live, ended with the party or ended by their own leave, that was not ended by a removal (`removed` or `removed_by_administrator`), and the party belongs to a [party room](#party-rooms) or ended less than 30 days ago on the database clock. The preview's `recap` field applies the same rule. Both recap routes settle the party first, as the preview does, and answer anyone the rule refuses with the missing-party `404`.
 
 `PartyRecapResource` gives the party's `publicId`, `kind` and `endedAt`, and its `items`: those the party played or skipped, in queue order, in the shape of the party's `queue`. The item the party stood on when it ended stays `queued` and is left out, as are the items still waiting. An item's `addedBy` is null once its adder's account is deleted, and `addedByName` keeps the name the item recorded.
 
 Saving a recap answers `201` with `PartyRecapPlaylistResource`: the new playlist's `playlistId`, and the recap items' public IDs as `saved` and `unavailable`. `PlaylistCreationPortInterface::createWithSongs` dispatches Playlist's `CreatePlaylistCommand` with the songs and the saver's own library scope, so the playlist takes the songs the saver sees, each once, in recap order, under the playlist API's limits. A song that appears twice in the recap is saved once, and both of its items count as saved. A watch party's recap answers `422`, and a saver at the playlist limit gets Playlist's `409` with the reason `playlist_limit`.
 
-`PurgeEndedPartiesCommand` is a schedulable command, seeded as the daily job **Purge ended parties** at 04:45 UTC. Its handler deletes the ended parties past the 30 days in statements of up to 100, oldest end first; the foreign keys of `party_items`, `party_participants`, `party_invitations`, `party_bars`, `party_join_requests`, `party_events` and `party_command_receipts` cascade. It returns the line the scheduler records as the job's result and `app:party:purge` prints. Nothing marks a party as a standing room, so every ended party is purged.
+`PurgeEndedPartiesCommand` is a schedulable command, seeded as the daily job **Purge ended parties** at 04:45 UTC. Its handler deletes the ended parties past the 30 days that have no room in statements of up to 100, oldest end first; the foreign keys of `party_items`, `party_participants`, `party_invitations`, `party_bars`, `party_join_requests`, `party_events` and `party_command_receipts` cascade. It returns the line the scheduler records as the job's result and `app:party:purge` prints. A party in a party room stays until the room is deleted.
 
 ### Answers by Caller
 
@@ -254,8 +285,8 @@ The table gives the answer of each route that names a session, by caller. Paths 
 |-------|----------------------|------------------|------|
 | `GET /{publicId}`, `GET /{publicId}/members/`, `PATCH /{publicId}/members/me` | `404` | `200` | `200` |
 | `GET /{publicId}/preview` | `200` | `200` | `200` |
-| `GET /{publicId}/recap`, `POST /{publicId}/recap/playlist` | `404`; a user who took part and left before the end, and was not removed, gets the member's answer | `200` and `201` for an ended party within 30 days of its end; `404` while it runs or after the 30 days; `422` for saving a watch party's recap | As for a member |
-| `POST /{publicId}/join` | Invited: `200`. Otherwise `409` with the first reason that holds: `party_ended`, a bar's code, `party_not_invited`, `parties_switched_off`, `party_full`, `party_in_another_party` | `200`, or `409` when the party is ended | `200`, or `409` when the party is ended |
+| `GET /{publicId}/recap`, `POST /{publicId}/recap/playlist` | `404`; a user who took part and left before the end, and was not removed, gets the member's answer | `200` and `201` for an ended party within 30 days of its end, or in a party room; `404` while it runs or after the 30 days; `422` for saving a watch party's recap | As for a member |
+| `POST /{publicId}/join` | Invited, or remembered by the party's room: `200`. Otherwise `409` with the first reason that holds: `party_ended`, a bar's code, `party_not_invited`, `parties_switched_off`, `party_full`, `party_in_another_party` | `200`, or `409` when the party is ended | `200`, or `409` when the party is ended |
 | `POST /{publicId}/requests/`, `DELETE /{publicId}/requests/me` | `200` and `204`; the ask answers `409` for a bar, an ended party or switched-off parties | As for a non-member; a member's ask records nothing | As for a member |
 | `GET /{publicId}/requests/` | `404` | `403` | `200`; an ended party lists none |
 | `POST /{publicId}/requests/{userPublicId}/admit`, `/decline` | `404` | `403` | `204`; `404` for an unknown user or a request that is not pending; `409` when the party is ended, or for an admission while it is full |
@@ -278,7 +309,7 @@ A non-member takes the missing-party path by construction. Every route but the p
 
 Refusals use the shared outcome exceptions: `NotFoundException` for `404`, `ConflictException` for `409`, `InvalidInputException` for `422`, and Symfony's `AccessDeniedException` for `403`. No party route answers a refusal with `500`. A member returning to a full party is let in; an invited user who is not yet a member gets `409` from it. A joiner whose account was disabled or deleted while the join waited gets `403`. `PartyTimelines` turns the timeline's own refusals into these: an ended party into `PartyRefusedException` with `party_ended`, a caller who no longer takes part into `PartyNotFoundException`, and a command that needs control or the host role into `AccessDeniedException`.
 
-A refusal by a party rule is a `PartyRefusedException`, a `ConflictException` whose `details.reason` holds a stable code from the `PartyRefusal` enum: `party_ended`, `party_full`, `party_join_declined`, `party_removed_by_host`, `party_removed_by_administrator`, `parties_switched_off`, `party_concurrent_limit`, `party_may_not_host`, `party_queue_full`, `party_in_another_party`, `party_not_invited`, `party_invitee_removed_by_administrator`, and `party_no_stream_free` for a transcode start past the party's slots. A `party.*` WebSocket message that such a rule refuses is answered with an `error` message whose `reason` carries the same code.
+A refusal by a party rule is a `PartyRefusedException`, a `ConflictException` whose `details.reason` holds a stable code from the `PartyRefusal` enum: `party_ended`, `party_full`, `party_join_declined`, `party_removed_by_host`, `party_removed_by_administrator`, `parties_switched_off`, `party_concurrent_limit`, `party_may_not_host`, `party_queue_full`, `party_in_another_party`, `party_not_invited`, `party_invitee_removed_by_administrator`, `party_room_busy`, and `party_no_stream_free` for a transcode start past the party's slots. A `party.*` WebSocket message that such a rule refuses is answered with an `error` message whose `reason` carries the same code.
 
 ### Administration
 
@@ -288,10 +319,12 @@ A refusal by a party rule is a `PartyRefusedException`, a `ConflictException` wh
 | GET | `/api/admin/parties/{publicId}` | `AdminPartyController` | Get a party, running or ended, as `PartyOverviewResource` |
 | DELETE | `/api/admin/parties/{publicId}` | `AdminPartyController` | End the party as an administrator; `204`, also for a party that has ended |
 | DELETE | `/api/admin/parties/{publicId}/members/{userPublicId}` | `AdminPartyController` | Remove the user as an administrator; `204`, and `404` `User not found.` for an unknown user |
+| GET | `/api/admin/party-rooms` | `AdminPartyRoomController` | List every party room, the oldest first, as `PartyRoomResource` |
+| DELETE | `/api/admin/party-rooms/{publicId}` | `AdminPartyRoomController` | Delete the room as an administrator, as its owner's deletion does; `204`, and `404` for an unknown room |
 
-The controller requires `ROLE_SUPER_ADMIN`, so an ordinary administrator gets `403`; an unknown party answers `404` to a super admin. `app:party:list`, `app:party:show`, `app:party:end` and `app:party:member:remove` are its console counterparts. The reads go through `PartyOversight` to `PartyOverviewPortInterface`: three plain selects for any number of parties, and Transcode's slot count for each, which take no lock, settle nothing and leave the party's revision as it was, so the reader neither appears in the party nor waits for its turn. A running party lists its live members; an ended one lists those the end took out. `runningSeconds` runs from `created_at` to `ended_at`, or to the database instant of the read. `endedByAdministrator` is the session's `ended_by_administrator`, and `app:party:show` prints it after the end time. `transcodeSlotsInUse` comes from Transcode's `PartyTranscodeSlotUsagePortInterface`, which `PartyTranscodeSlots` implements with the count a start past `party.max_transcode_slots` is refused by.
+Both controllers require `ROLE_SUPER_ADMIN`, so an ordinary administrator gets `403`; an unknown party answers `404` to a super admin. `app:party:list`, `app:party:show`, `app:party:end`, `app:party:member:remove`, `app:party:room:list` and `app:party:room:delete` are their console counterparts. `PartyOverviewResource` names each party's room as `roomId` and `roomName`, null for a party without one. The reads go through `PartyOversight` to `PartyOverviewPortInterface`: three plain selects for any number of parties, and Transcode's slot count for each, which take no lock, settle nothing and leave the party's revision as it was, so the reader neither appears in the party nor waits for its turn. A running party lists its live members; an ended one lists those the end took out. `runningSeconds` runs from `created_at` to `ended_at`, or to the database instant of the read. `endedByAdministrator` is the session's `ended_by_administrator`, and `app:party:show` prints it after the end time. `transcodeSlotsInUse` comes from Transcode's `PartyTranscodeSlotUsagePortInterface`, which `PartyTranscodeSlots` implements with the count a start past `party.max_transcode_slots` is refused by.
 
-The end and the removal dispatch `EndPartySessionCommand` and `RemovePartyMemberCommand` with `byAdministrator`, whatever the host, and the super admin as the actor; the console sends no user. `PartyTimeline::endByAdministrator()` ends the session with `ended_by_administrator` set, which a check constraint allows only on an ended session; a later end of the ended session changes neither the instant nor that column. The members the end took out get `party_ended_by_administrator`, from the request that ended the party or from the reconciler after a console end. A removed member gets `removed_by_administrator`, and the room's `party.member_event` leave carries the same reason. No notice, leave event or preview names the administrator. The handlers log the action at `notice` level with the actor, the super admin's user ID or `cli`, and the party's public ID; a removal also logs the user's public ID and whether they were a member. A change made at the console reaches the members' sockets through the [party room reconciler](../architecture/real-time-patterns.md#party-room-reconciler).
+The end and the removal dispatch `EndPartySessionCommand` and `RemovePartyMemberCommand` with `byAdministrator`, whatever the host, and the super admin as the actor; the console sends no user. `PartyTimeline::endByAdministrator()` ends the session with `ended_by_administrator` set, which a check constraint allows only on an ended session; a later end of the ended session changes neither the instant nor that column. The members the end took out get `party_ended_by_administrator`, from the request that ended the party or from the reconciler after a console end. A removed member gets `removed_by_administrator`, and the room's `party.member_event` leave carries the same reason. No notice, leave event or preview names the administrator. The handlers log the action at `notice` level with the actor, the super admin's user ID or `cli`, and the party's public ID; a removal also logs the user's public ID and whether they were a member. An administrator's room deletion dispatches `DeletePartyRoomCommand` with `byAdministrator` and logs the actor and the room's public ID; the owner is not told. A change made at the console reaches the members' sockets through the [party room reconciler](../architecture/real-time-patterns.md#party-room-reconciler).
 
 ### WebSocket
 
@@ -330,6 +363,8 @@ A member or invited user requests a single-use ticket from `POST /api/ws/tickets
 | `PartyInvitationEntity` | Party invitation persistence (`party_invitations`): one row per invited user and session, inserted and deleted but never updated |
 | `PartyEventEntity` | Audit log of party events |
 | `PartyCommandReceiptEntity` | Command receipts (`party_command_receipts`): one row per accepted command and party, with the revision it produced |
+| `PartyRoomEntity` | Party room persistence (`party_rooms`), deleted with its owner's account by cascade |
+| `PartyRoomMemberEntity` | Remembered invitees (`party_room_members`): one row per room and user, inserted and deleted but never updated |
 
 ### Services
 
@@ -342,6 +377,7 @@ A member or invited user requests a single-use ticket from `POST /api/ws/tickets
 | `PartyPublicIdentity` | Translates between internal `Uuid` values and 21-character `PublicId` values |
 | `LivePartyRoomListener` | On `MemberLeft`, sends the member the `party.notice` for the leave reason, takes members who left or were removed out of live WebSocket party rooms, and sends the room a leave with that reason; on `MemberJoined`, sends the user's sockets outside the party's room `joined`; on `PartyJoinRequested` and `PartyJoinRequestSettled`, sends the host or the asker the request's notice; on `PartySessionEnded`, sends `party_ended`, or `party_ended_by_administrator` after an administrator's end, to the members the end took out and closes the room; on `PartyTimelineChanged`, sends `party.state` to the room |
 | `PartyOverviewReads` | Reads parties for super-admin oversight with plain selects; implements `PartyOverviewPortInterface` |
+| `PartyRoomReads` | Reads party rooms, their remembered invitees and their past parties with plain selects; implements `PartyRoomReadPortInterface` |
 | `PartyRoomReconciler` | Runs once a second in HTTP worker 0: takes users who are no longer live members out of party rooms, telling each user and the room their leave reason, settles parties whose `deadline_at` has passed, and sends `party.state` for each revision newer than the last it sent. See [Party Room Reconciler](../architecture/real-time-patterns.md#party-room-reconciler) |
 
 ### WebSocket

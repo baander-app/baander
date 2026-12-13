@@ -290,7 +290,11 @@ What a party played and who added each item. Every member sees it when the party
 
 ### Party room
 
-A named room that a host owns, with a permanent link, in which parties take place one after another. Anyone who held an invitation to an earlier party in the room joins later ones straight from the link; anyone else sends a **Join request**.
+A named room that a host owns, with a permanent link, in which parties take place one after another. Anyone who held an invitation to an earlier party in the room becomes a **Remembered invitee** and joins later ones straight from the link; anyone else sends a **Join request**. Deleting the room, or its owner's account, deletes its ended parties with their **Party recap**; a party running in it plays on without the room.
+
+### Remembered invitee
+
+A person a **Party room** lets into its later parties without a new invitation, because they held an invitation to one of its parties. The host's or an administrator's removal from one of the room's parties takes them off the room's list, and so does the room's owner; a declined **Join request** does not.
 
 ### Party notice
 
@@ -298,7 +302,7 @@ The message a party member's devices receive about their own place in a party. W
 
 ### Party room reconciler
 
-The once-a-second check, in one web server worker, that brings every party's live connections up to date with the parties as stored: it applies deadlines that fell due with no request, sends each new party state, and takes members who left out of the party with their **Party notice**. It delivers what a console command, a scheduled job or another account change did to a party.
+The once-a-second check, in one web server worker, that brings every party's live connections up to date with the parties as stored: it applies deadlines that fell due with no request, sends each new party state, and takes members who left out of the party with their **Party notice**. It delivers what a console command, a scheduled job or another account change did to a party. It works on a party's live connections, which the code calls the party's room, and never on a **Party room**.
 
 ### Account departure
 

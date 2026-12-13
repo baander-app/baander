@@ -28,7 +28,8 @@ use Symfony\Component\Messenger\Stamp\HandledStamp;
 
 /**
  * Brings every party's live room up to date with the parties as stored, whichever process
- * changed them.
+ * changed them. A party's live room holds its members' sockets and ends with the party; it is
+ * not a PartyRoom, the named room its owner starts parties in.
  *
  * A request inside a web worker pushes its own change at once (LivePartyRoomListener). A
  * console command in another container, a scheduler job and a deadline that falls due with

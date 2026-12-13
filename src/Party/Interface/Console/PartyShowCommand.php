@@ -55,6 +55,7 @@ final class PartyShowCommand extends Command
             ['Party' => $party['publicId']],
             ['Kind' => $party['kind']],
             ['Host' => PartyConsoleText::host($party) |> TerminalText::literal(...)],
+            ['Room' => PartyConsoleText::room($party) |> TerminalText::literal(...)],
             ['Playing' => PartyConsoleText::item($party['currentItem']) |> TerminalText::literal(...)],
             ['Playback' => $party['playbackState']],
             ['Started' => $party['startedAt']],

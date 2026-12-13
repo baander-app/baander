@@ -28,6 +28,7 @@ use App\Party\Infrastructure\Doctrine\PartyCommandReceipts;
 use App\Party\Infrastructure\Doctrine\Repository\PartyInvitationRepository;
 use App\Party\Infrastructure\Doctrine\Repository\PartyItemRepository;
 use App\Party\Infrastructure\Doctrine\Repository\PartyParticipantRepository;
+use App\Party\Infrastructure\Doctrine\Repository\PartyRoomRepository;
 use App\Party\Infrastructure\Doctrine\Repository\SyncedPartySessionRepository;
 use App\Party\Infrastructure\PartyInvitationService;
 use App\Party\Infrastructure\PartyMemberService;
@@ -123,6 +124,7 @@ final class PartyCreationRace
             ),
             new PartyQueueing(self::anyVideo(), self::anonymousUsers()),
             self::rowlessUsers(),
+            new PartyRoomRepository($manager),
         );
 
         return $handler(new CreatePartySessionCommand($host, PartyKind::WatchParty, new PartyMediaReference(PartyMediaType::Video, new PublicId())));

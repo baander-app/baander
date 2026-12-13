@@ -431,7 +431,8 @@
         "party_queue_full": "The party's queue is full. Ask the host to remove items before you add more.",
         "party_in_another_party": "You are in another party. Leave it first, then try again.",
         "party_not_invited": "You are not invited to this party. Ask to join, and the host can let you in.",
-        "party_invitee_removed_by_administrator": "An administrator removed this person from the party, so they cannot be invited back. Ask an administrator."
+        "party_invitee_removed_by_administrator": "An administrator removed this person from the party, so they cannot be invited back. Ask an administrator.",
+        "party_room_busy": "A party is already running in this room. End it before you start another."
       },
       "notice": {
         "removed": "The host removed you from the party. Ask the host to invite you again.",

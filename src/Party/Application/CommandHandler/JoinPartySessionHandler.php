@@ -9,7 +9,6 @@ use App\Party\Application\DTO\PartyMembership;
 use App\Party\Application\Exception\PartyNotFoundException;
 use App\Party\Application\Exception\PartyRefusal;
 use App\Party\Application\Exception\PartyRefusedException;
-use App\Party\Application\Port\PartyInvitationPortInterface;
 use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
 use App\Party\Application\Port\PartyUserLockPortInterface;
@@ -26,8 +25,8 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 /**
- * Lets a user into a party: a member stays in, and a user the host has invited takes part,
- * resuming their earlier participation when they had left.
+ * Lets a user into a party: a member stays in, and a user the host has invited, or the party's
+ * room remembers, takes part, resuming their earlier participation when they had left.
  *
  * The join locks the joining user's row FOR SHARE and then the party's row, the lock order Auth's
  * disable and delete follow, and decides on the participation, the bar and the invitation as they
@@ -37,10 +36,11 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
  *
  * A member already holds a place, so neither a full party nor switched-off parties turn them away
  * from a party that is running, and a join from another device makes that device the one they
- * follow on. Anyone else is refused with the reason in this order: an ended party, a bar, no
- * invitation, switched-off parties, a full party (a place under the smaller of the party's own
- * size and the server's limit, read at each join, so a lowered limit refuses the next join and
- * removes nobody), and last a live part in another party, which they leave first. Two joins of one
+ * follow on. Anyone else is refused with the reason in this order: an ended party, a bar,
+ * neither a place on the room's list nor an invitation, switched-off parties, a full party (a
+ * place under the smaller of the party's own size and the server's limit, read at each join, so
+ * a lowered limit refuses the next join and removes nobody), and last a live part in another
+ * party, which they leave first. Two joins of one
  * user to two parties can both pass that last check before either commits; the unique index on
  * live participations refuses the second insert with the same answer. MemberJoined leaves after
  * the commit, and only for a user who was not a member.
@@ -54,7 +54,6 @@ final readonly class JoinPartySessionHandler
     public function __construct(
         private PartyTimelines $timelines,
         private PartyMemberPortInterface $memberPort,
-        private PartyInvitationPortInterface $invitationPort,
         private EventDispatcherInterface $eventDispatcher,
         private PartyLimits $limits,
         private PartySessionPortInterface $sessionPort,
@@ -66,8 +65,8 @@ final readonly class JoinPartySessionHandler
     /**
      * @throws PartyNotFoundException when the party does not exist
      * @throws PartyRefusedException  when the party has ended, or, for a user who is not a member, a bar keeps them out, they
-     *                                hold no invitation, parties are switched off, the party is full or they take part in
-     *                                another party
+     *                                hold no invitation and its room does not remember them, parties are switched off, the
+     *                                party is full or they take part in another party
      * @throws AccessDeniedException  when the user's account was disabled or deleted meanwhile
      */
     #[AsMessageHandler]
@@ -119,7 +118,7 @@ final readonly class JoinPartySessionHandler
         if ($bar !== null) {
             throw new PartyRefusedException(PartyRefusal::forBar($bar->getSource()));
         }
-        if (!$this->invitationPort->isInvited($userId, $sessionId)) {
+        if (!$this->guestList->isExpected($session, $userId)) {
             throw new PartyRefusedException(PartyRefusal::NotInvited);
         }
         $this->limits->requirePartiesOn();

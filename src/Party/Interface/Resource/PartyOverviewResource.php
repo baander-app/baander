@@ -100,6 +100,15 @@ use OpenApi\Spec as OA;
             type: 'integer',
             minimum: 0,
         ),
+        'roomId' => new OA\Schema(
+            description: 'Public ID of the party room the party was started in; null without one, and once the room is deleted',
+            type: 'string',
+            nullable: true,
+            minLength: PublicId::LENGTH,
+            maxLength: PublicId::LENGTH,
+            pattern: PublicId::SCHEMA_PATTERN,
+        ),
+        'roomName' => new OA\Schema(description: 'The party room\'s name; null when `roomId` is', type: 'string', nullable: true),
     ],
     required: [
         'publicId',
@@ -115,6 +124,8 @@ use OpenApi\Spec as OA;
         'endedByAdministrator',
         'runningSeconds',
         'transcodeSlotsInUse',
+        'roomId',
+        'roomName',
     ],
     component: 'PartyOverviewResource',
 )]
@@ -138,6 +149,8 @@ final class PartyOverviewResource extends AbstractResource
             'endedByAdministrator' => $source->endedByAdministrator,
             'runningSeconds' => $source->runningSeconds(),
             'transcodeSlotsInUse' => $source->transcodeSlotsInUse,
+            'roomId' => $source->roomId?->toString(),
+            'roomName' => $source->roomName,
         ];
     }
 

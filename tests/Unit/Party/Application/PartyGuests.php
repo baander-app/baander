@@ -15,6 +15,7 @@ use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\SyncedPartySession;
 use App\Party\Domain\Repository\PartyBarRepositoryInterface;
 use App\Party\Domain\Repository\PartyJoinRequestRepositoryInterface;
+use App\Party\Domain\Repository\PartyRoomMemberRepositoryInterface;
 use App\Party\Domain\ValueObject\BarSource;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\PublicId;
@@ -61,7 +62,7 @@ final class PartyGuests
 
     public function guestList(EventDispatcherInterface $events): PartyGuestList
     {
-        return new PartyGuestList($this->invitations(), $this->barStore(), $this->requestStore(), $this->userLocks(), $this->identities(), $events);
+        return new PartyGuestList($this->invitations(), $this->barStore(), $this->requestStore(), $this->userLocks(), $this->identities(), $events, self::roomlessParty());
     }
 
     public function invite(string $name): void
@@ -142,6 +143,27 @@ final class PartyGuests
             public function findBySession(Uuid $sessionId): array
             {
                 throw new \LogicException('Not read by the handlers.');
+            }
+        };
+    }
+
+    /** The party has no party room, so nothing reads or writes a room's list. */
+    private static function roomlessParty(): PartyRoomMemberRepositoryInterface
+    {
+        return new readonly class implements PartyRoomMemberRepositoryInterface {
+            public function remember(Uuid $roomId, Uuid $userId, \DateTimeImmutable $at): never
+            {
+                throw new \LogicException('The party has no room.');
+            }
+
+            public function forget(Uuid $roomId, Uuid $userId): never
+            {
+                throw new \LogicException('The party has no room.');
+            }
+
+            public function remembers(Uuid $roomId, Uuid $userId): never
+            {
+                throw new \LogicException('The party has no room.');
             }
         };
     }

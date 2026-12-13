@@ -55,6 +55,7 @@ final class ScopeRouteMap
         'admin_users_assign_roles', 'admin_users_reset_password', 'admin_users_reset_totp', 'admin_users_verify_email', 'admin_users_disable', 'admin_users_enable',
         'admin_users_create_guest', 'admin_users_setup_link', 'admin_users_extend_guest',
         'admin_parties_list', 'admin_parties_show', 'admin_parties_end', 'admin_parties_remove_member',
+        'admin_party_rooms_list', 'admin_party_rooms_delete',
         'admin_user_settings_index', 'admin_user_settings_set', 'admin_user_settings_reset',
         'admin_album_delete_preview', 'admin_album_delete', 'admin_song_delete_preview', 'admin_song_delete',
         'admin_albums_duplicates', 'admin_metadata_match_reviews', 'admin_metadata_match_candidates',
@@ -121,7 +122,9 @@ final class ScopeRouteMap
         'party_session_preview', 'party_session_invitations', 'party_member_remove', 'party_join_request_ask',
         'party_join_request_cancel', 'party_join_request_index', 'party_join_request_admit',
         'party_join_request_decline', 'party_people_search', 'party_item_show', 'party_item_artwork',
-        'party_recap_show', 'party_recap_playlist',
+        'party_recap_show', 'party_recap_playlist', 'party_room_index', 'party_room_create', 'party_room_rename',
+        'party_room_delete', 'party_room_preview', 'party_room_member_index', 'party_room_member_remove',
+        'party_room_recaps',
         // Private movie collections and search that includes their names.
         'movie_collection_index', 'movie_collection_show', 'movie_collection_create',
         'movie_collection_rename', 'movie_collection_delete', 'movie_collection_add_movie',

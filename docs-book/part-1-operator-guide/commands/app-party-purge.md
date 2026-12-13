@@ -1,6 +1,6 @@
 # app:party:purge
 
-Delete the watch parties and jams that ended 30 or more days ago. A party's recap is readable for 30 days after the party ends; a scheduled job then deletes the party every day. Run the command to apply the purge at once.
+Delete the watch parties and jams that ended 30 or more days ago outside a party room. A party's recap is readable for 30 days after the party ends; a scheduled job then deletes the party every day. A party room keeps its parties and their recaps until the room is deleted, so the purge leaves them. Run the command to apply the purge at once.
 
 ## Quick start
 
@@ -15,7 +15,7 @@ make exec cmd="php bin/console app:party:purge"
 
 ## Details
 
-The purge deletes each party with its queue, its participations, its invitations, its join requests, the bars that keep users out of it and its recorded events. Playlists saved from a party's recap belong to the users who saved them and stay. Running parties are never deleted, however long ago they started.
+The purge deletes each party with its queue, its participations, its invitations, its join requests, the bars that keep users out of it and its recorded events. Playlists saved from a party's recap belong to the users who saved them and stay. Running parties are never deleted, however long ago they started, and neither are the parties of a party room; deleting the room, as its owner or with [app:party:room:delete](app-party-room-delete.md), deletes them.
 
 The command runs the purge in its own process and records the run in the job monitor; the message gives the job's ID. The purge deletes up to 100 parties per statement, oldest end first, and [app:monitor:job:cancel](app-monitor-job-cancel.md) stops it before its next batch. The command asks for no confirmation, because it deletes only what the scheduled job would delete.
 

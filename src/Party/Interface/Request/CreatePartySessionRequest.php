@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Party\Interface\Request;
 
 use App\Party\Application\Service\PartyQueueing;
+use App\Shared\Domain\Model\PublicId;
 use OpenApi\Spec as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 
@@ -46,6 +47,14 @@ use Symfony\Component\Validator\Constraints as Assert;
             example: 10,
             default: 10,
         ),
+        'roomId' => new OA\Schema(
+            description: 'The public ID of the caller\'s party room to start the party in; the people the room remembers join it without an invitation. Null starts a party outside any room',
+            type: 'string',
+            minLength: PublicId::LENGTH,
+            maxLength: PublicId::LENGTH,
+            pattern: PublicId::SCHEMA_PATTERN,
+            nullable: true,
+        ),
     ],
     required: ['kind'],
     component: 'CreatePartySessionRequest',
@@ -75,6 +84,8 @@ final readonly class CreatePartySessionRequest
         public ?array $playback = null,
         #[Assert\Range(min: 2, max: 50)]
         public int $maxMembers = 10,
+        #[Assert\Regex(pattern: PublicId::REGEX)]
+        public ?string $roomId = null,
     ) {
     }
 }

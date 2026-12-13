@@ -11,7 +11,9 @@ use Closure;
 /**
  * Keeps a party's live WebSocket room in step with the party's membership, so the room
  * holds members' sockets only, sends the room each new state of the party, and tells a
- * user what happened to their own place in a party.
+ * user what happened to their own place in a party. The live room belongs to one party; a
+ * party room, in which an owner starts parties one after another, is the Party context's
+ * PartyRoom.
  *
  * Sockets live in the running web server, so the calls act only inside one of its
  * HTTP workers. Anywhere else (a console command, a Messenger worker, a test kernel)

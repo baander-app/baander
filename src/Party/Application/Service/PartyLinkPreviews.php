@@ -6,7 +6,6 @@ namespace App\Party\Application\Service;
 
 use App\Party\Application\DTO\PartyLinkPreview;
 use App\Party\Application\DTO\PartyViewerStatus;
-use App\Party\Application\Port\PartyInvitationPortInterface;
 use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
 use App\Party\Domain\Model\SyncedPartySession;
@@ -17,16 +16,16 @@ use DateTimeImmutable;
 
 /**
  * What a party's link shows a signed-in user. The first that holds decides: the party has ended;
- * they take live part in it; a decline or a removal bars them; the host invited them; their
- * request to join is pending; they may ask. Only the host's name and the party's kind come with
- * it, and for an ended party whether an administrator ended it, never which one, so a user who is
- * not a member learns nothing else about the party.
+ * they take live part in it; a decline or a removal bars them; the host invited them, or the
+ * party's room remembers them; their request to join is pending; they may ask. Only the host's
+ * name and the party's kind come with it, and for an ended party whether an administrator ended
+ * it, never which one, so a user who is not a member learns nothing else about the party.
  */
 final readonly class PartyLinkPreviews
 {
     public function __construct(
         private PartyMemberPortInterface $members,
-        private PartyInvitationPortInterface $invitations,
+        private PartyGuestList $guestList,
         private PartyBarRepositoryInterface $bars,
         private PartyJoinRequestRepositoryInterface $requests,
         private PartyPublicIdentityPortInterface $identities,
@@ -50,7 +49,7 @@ final readonly class PartyLinkPreviews
         if ($endedAt !== null) {
             return $preview(
                 PartyViewerStatus::Ended,
-                recap: PartyRecaps::isReadable($participant, $endedAt, $now),
+                recap: PartyRecaps::isReadable($session, $participant, $now),
                 endedByAdministrator: $session->wasEndedByAdministrator(),
             );
         }
@@ -62,7 +61,7 @@ final readonly class PartyLinkPreviews
         if ($bar !== null) {
             return $preview(PartyViewerStatus::Barred, barSource: $bar->getSource());
         }
-        if ($this->invitations->isInvited($viewer, $sessionId)) {
+        if ($this->guestList->isExpected($session, $viewer)) {
             return $preview(PartyViewerStatus::Invited);
         }
 

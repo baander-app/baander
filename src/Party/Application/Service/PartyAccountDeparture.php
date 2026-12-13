@@ -6,6 +6,7 @@ namespace App\Party\Application\Service;
 
 use App\Party\Application\Exception\PartyNotFoundException;
 use App\Party\Application\Port\PartySessionPortInterface;
+use App\Party\Domain\Repository\PartyRoomRepositoryInterface;
 use App\Party\Domain\Service\PartyTimeline;
 use App\Party\Domain\ValueObject\LeaveReason;
 use App\Shared\Application\Port\AccountDepartureParticipantInterface;
@@ -27,12 +28,21 @@ use DateTimeImmutable;
  * commits before Auth's lock is granted, and the lookup below finds its participation, or waits
  * for Auth's commit and then refuses the disabled or deleted account. A user is live in one party
  * at most (uniq_party_participants_live), so one party row is locked.
+ *
+ * A deleted account's party rooms go first, each as its owner's deletion of it: the room's row,
+ * then its parties' rows, then the rooms' ended parties and the rooms themselves are deleted, and
+ * a party running in one plays on without it. A start in one of the rooms locks the owner's row
+ * FOR SHARE first, so it does not run beside this. A party turn that holds a room party's row
+ * takes only FOR KEY SHARE on the room's row, which the room's FOR NO KEY UPDATE lets through, so
+ * it commits and the deletion then locks that party. The user's own live party is locked after,
+ * as before; when it is one of the rooms' parties, this transaction already holds it.
  */
 final readonly class PartyAccountDeparture implements AccountDepartureParticipantInterface
 {
     public function __construct(
         private PartySessionPortInterface $sessions,
         private PartyTimelines $timelines,
+        private PartyRoomRepositoryInterface $rooms,
     ) {
     }
 
@@ -42,6 +52,9 @@ final readonly class PartyAccountDeparture implements AccountDepartureParticipan
             AccountDepartureReason::AccountDeleted => LeaveReason::AccountDeleted,
             AccountDepartureReason::AccessEnded => LeaveReason::AccessEnded,
         };
+        if ($reason === AccountDepartureReason::AccountDeleted) {
+            $this->deleteRoomsOf($userId);
+        }
 
         foreach ($this->sessions->findActiveSessionsForMember($userId) as $session) {
             try {
@@ -51,6 +64,16 @@ final readonly class PartyAccountDeparture implements AccountDepartureParticipan
                 );
             } catch (PartyNotFoundException) {
                 // Deleted since the lookup: there is no party left to leave.
+            }
+        }
+    }
+
+    private function deleteRoomsOf(Uuid $userId): void
+    {
+        foreach ($this->rooms->findByOwner($userId) as $room) {
+            $locked = $this->rooms->lock($room->getId());
+            if ($locked !== null) {
+                $this->rooms->delete($locked);
             }
         }
     }

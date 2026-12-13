@@ -1410,6 +1410,17 @@ export interface SavePartyRecapRequest {
 }
 
 /**
+ * A party room's name; surrounding whitespace is dropped
+ */
+export interface PartyRoomNameRequest {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+}
+
+/**
  * A watch party plays videos and episodes, a jam songs and albums
  */
 export type CreatePartySessionRequestKind = typeof CreatePartySessionRequestKind[keyof typeof CreatePartySessionRequestKind];
@@ -1453,6 +1464,14 @@ export interface CreatePartySessionRequest {
      * @maximum 50
      */
   maxMembers?: number;
+  /**
+     * The public ID of the caller's party room to start the party in; the people the room remembers join it without an invitation. Null starts a party outside any room
+     * @minLength 21
+     * @maxLength 21
+     * @nullable
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  roomId?: string | null;
 }
 
 export interface JoinPartySessionRequest {
@@ -6071,6 +6090,56 @@ export interface PartyOverviewResource {
      * @minimum 0
      */
   transcodeSlotsInUse: number;
+  /**
+     * Public ID of the party room the party was started in; null without one, and once the room is deleted
+     * @minLength 21
+     * @maxLength 21
+     * @nullable
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  roomId: string | null;
+  /**
+     * The party room's name; null when `roomId` is
+     * @nullable
+     */
+  roomName: string | null;
+}
+
+/**
+ * A party room: a named room with a permanent link, in which its owner starts parties one after another
+ */
+export interface PartyRoomResource {
+  /**
+     * Party room public ID; its link opens `GET /api/party/rooms/{publicId}/preview`
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  publicId: string;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+  /**
+     * The owner's user public ID
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  ownerUserId: string;
+  /** The owner's display name */
+  ownerName: string;
+  /**
+     * Public ID of the party running in the room; null while the room waits for the next one
+     * @minLength 21
+     * @maxLength 21
+     * @nullable
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  runningPartyId: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface PartyInvitationResource {
@@ -6195,7 +6264,7 @@ export interface PartyLinkPreviewResource {
      * @nullable
      */
   barSource: PartyLinkPreviewResourceBarSource;
-  /** Whether the caller may read the ended party's recap: they took part, were not removed, and the party ended within the last 30 days */
+  /** Whether the caller may read the ended party's recap: they took part, were not removed, and the party ended within the last 30 days or belongs to a party room */
   recap: boolean;
   /** Whether an administrator ended the party; false unless the status is `ended`. It never says which administrator */
   endedByAdministrator: boolean;
@@ -6628,7 +6697,7 @@ export interface PartyRecapResource {
   publicId: string;
   /** Only a jam's recap saves as a playlist */
   kind: PartyRecapResourceKind;
-  /** When the party ended; the recap is readable for 30 days after it */
+  /** When the party ended; the recap is readable for 30 days after it, or while the party's room exists */
   endedAt: string;
   /** The items the party played or skipped, in queue order. The item the party stood on when it ended and those still waiting are not part of it */
   items: PartyRecapResourceItemsItem[];
@@ -6659,6 +6728,77 @@ export interface PartyRecapPlaylistResource {
      * @items.pattern ^[0-9a-zA-Z_-]{21}$
      */
   unavailable: string[];
+}
+
+/**
+ * Whether a party runs in the room; a waiting room has no party to join or ask to join
+ */
+export type PartyRoomPreviewResourceStatus = typeof PartyRoomPreviewResourceStatus[keyof typeof PartyRoomPreviewResourceStatus];
+
+
+export const PartyRoomPreviewResourceStatus = {
+  waiting: 'waiting',
+  running: 'running',
+} as const;
+
+/**
+ * What a party room's link shows a signed-in user: the room, its owner, and the party running in it as that party's own link shows it to the user
+ */
+export interface PartyRoomPreviewResource {
+  /**
+     * Party room public ID
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  publicId: string;
+  name: string;
+  /** The owner's display name */
+  ownerName: string;
+  /** Whether a party runs in the room; a waiting room has no party to join or ask to join */
+  status: PartyRoomPreviewResourceStatus;
+  /** The running party's preview; null while the room waits */
+  party: PartyLinkPreviewResource | null;
+}
+
+/**
+ * A person a party room remembers: they held an invitation to one of its parties, and join its later parties without one
+ */
+export interface PartyRoomMemberResource {
+  /**
+     * User public ID
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  userId: string;
+  displayName: string;
+  /** When an invitation to one of the room's parties first put them on the list */
+  rememberedAt: string;
+}
+
+export type PartyRoomPastPartyResourceKind = typeof PartyRoomPastPartyResourceKind[keyof typeof PartyRoomPastPartyResourceKind];
+
+
+export const PartyRoomPastPartyResourceKind = {
+  watch_party: 'watch_party',
+  jam: 'jam',
+} as const;
+
+/**
+ * An ended party of a party room whose recap the caller reads at `GET /api/party/sessions/{publicId}/recap`
+ */
+export interface PartyRoomPastPartyResource {
+  /**
+     * Party session public ID
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  publicId: string;
+  kind: PartyRoomPastPartyResourceKind;
+  startedAt: string;
+  endedAt: string;
 }
 
 export type PartyPendingInvitationResourceKind = typeof PartyPendingInvitationResourceKind[keyof typeof PartyPendingInvitationResourceKind];
@@ -11465,6 +11605,10 @@ export type GetAdminPartiesShow200 = {
   data?: PartyOverviewResource;
 };
 
+export type GetAdminPartyRoomsList200 = {
+  data?: PartyRoomResource[];
+};
+
 export type GetPartyInvitationIndex200 = {
   data?: PartyInvitationResource[];
 };
@@ -11642,6 +11786,30 @@ export type GetPartyRecapShow200 = {
 
 export type PostPartyRecapPlaylist201 = {
   data?: PartyRecapPlaylistResource;
+};
+
+export type GetPartyRoomIndex200 = {
+  data?: PartyRoomResource[];
+};
+
+export type PostPartyRoomCreate201 = {
+  data?: PartyRoomResource;
+};
+
+export type PatchPartyRoomRename200 = {
+  data?: PartyRoomResource;
+};
+
+export type GetPartyRoomPreview200 = {
+  data?: PartyRoomPreviewResource;
+};
+
+export type GetPartyRoomMemberIndex200 = {
+  data?: PartyRoomMemberResource[];
+};
+
+export type GetPartyRoomRecaps200 = {
+  data?: PartyRoomPastPartyResource[];
 };
 
 export type PostPartySessionCreate201 = {
@@ -36780,6 +36948,196 @@ export const useDeleteAdminPartiesRemoveMember = <TError = ErrorType<ApiError>,
       return useMutation(getDeleteAdminPartiesRemoveMemberMutationOptions(options), queryClient);
     }
 
+export const getGetAdminPartyRoomsListUrl = () => {
+
+
+
+
+  return `/api/admin/party-rooms`
+}
+
+/**
+ * Every party room on the server, the oldest first, with its owner and the party running in it.
+ * @summary List the party rooms
+ */
+export const getAdminPartyRoomsList = async ( options?: Parameters<typeof customInstance>[1]): Promise<GetAdminPartyRoomsList200> => {
+
+  return customInstance<GetAdminPartyRoomsList200>(getGetAdminPartyRoomsListUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminPartyRoomsListQueryKey = () => {
+    return [
+    `/api/admin/party-rooms`
+    ] as const;
+    }
+
+
+export const getGetAdminPartyRoomsListQueryOptions = <TData = Awaited<ReturnType<typeof getAdminPartyRoomsList>>, TError = ErrorType<ApiError>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPartyRoomsList>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminPartyRoomsListQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminPartyRoomsList>>> = ({ signal }) => getAdminPartyRoomsList({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminPartyRoomsList>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminPartyRoomsListQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminPartyRoomsList>>>
+export type GetAdminPartyRoomsListQueryError = ErrorType<ApiError>
+
+
+/**
+ * Every party room on the server, the oldest first, with its owner and the party running in it.
+ * @summary List the party rooms
+ */
+export function useGetAdminPartyRoomsList<TData = Awaited<ReturnType<typeof getAdminPartyRoomsList>>, TError = ErrorType<ApiError>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPartyRoomsList>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminPartyRoomsList>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminPartyRoomsList>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Every party room on the server, the oldest first, with its owner and the party running in it.
+ * @summary List the party rooms
+ */
+export function useGetAdminPartyRoomsList<TData = Awaited<ReturnType<typeof getAdminPartyRoomsList>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPartyRoomsList>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminPartyRoomsList>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminPartyRoomsList>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Every party room on the server, the oldest first, with its owner and the party running in it.
+ * @summary List the party rooms
+ */
+export function useGetAdminPartyRoomsList<TData = Awaited<ReturnType<typeof getAdminPartyRoomsList>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPartyRoomsList>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Every party room on the server, the oldest first, with its owner and the party running in it.
+ * @summary List the party rooms
+ */
+export function useGetAdminPartyRoomsList<TData = Awaited<ReturnType<typeof getAdminPartyRoomsList>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPartyRoomsList>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminPartyRoomsListQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getDeleteAdminPartyRoomsDeleteUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/admin/party-rooms/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * Deletes the room whoever owns it, with the people it remembers and its ended parties, whose recaps go with them. A party running in the room plays on without it. The server log names the administrator; the owner is not told.
+ * @summary Delete a party room as an administrator
+ */
+export const deleteAdminPartyRoomsDelete = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getDeleteAdminPartyRoomsDeleteUrl(publicId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteAdminPartyRoomsDeleteMutationKey = () => ['deleteAdminPartyRoomsDelete'] as const;
+
+export const getDeleteAdminPartyRoomsDeleteMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAdminPartyRoomsDelete>>, TError,DeleteAdminPartyRoomsDeleteMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteAdminPartyRoomsDelete>>, TError,DeleteAdminPartyRoomsDeleteMutationVariables, TContext> => {
+
+const mutationKey = getDeleteAdminPartyRoomsDeleteMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteAdminPartyRoomsDelete>>, DeleteAdminPartyRoomsDeleteMutationVariables> = (props) => {
+          const {publicId} = props ?? {};
+
+          return  deleteAdminPartyRoomsDelete(publicId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteAdminPartyRoomsDeleteMutationResult = NonNullable<Awaited<ReturnType<typeof deleteAdminPartyRoomsDelete>>>
+
+    export type DeleteAdminPartyRoomsDeleteMutationError = ErrorType<ApiError>
+    export type DeleteAdminPartyRoomsDeleteMutationVariables = {publicId: string}
+
+    /**
+ * Deletes the room whoever owns it, with the people it remembers and its ended parties, whose recaps go with them. A party running in the room plays on without it. The server log names the administrator; the owner is not told.
+ * @summary Delete a party room as an administrator
+ */
+export const useDeleteAdminPartyRoomsDelete = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAdminPartyRoomsDelete>>, TError,DeleteAdminPartyRoomsDeleteMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteAdminPartyRoomsDelete>>,
+        TError,
+        DeleteAdminPartyRoomsDeleteMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteAdminPartyRoomsDeleteMutationOptions(options), queryClient);
+    }
+
 export const getGetPartyInvitationIndexUrl = (publicId: string,) => {
 
 
@@ -39001,6 +39359,769 @@ export const usePostPartyRecapPlaylist = <TError = ErrorType<ApiError | Validati
       return useMutation(getPostPartyRecapPlaylistMutationOptions(options), queryClient);
     }
 
+export const getGetPartyRoomIndexUrl = () => {
+
+
+
+
+  return `/api/party/rooms`
+}
+
+/**
+ * The rooms the caller owns, the oldest first, each with the party running in it.
+ * @summary List the caller's party rooms
+ */
+export const getPartyRoomIndex = async ( options?: Parameters<typeof customInstance>[1]): Promise<GetPartyRoomIndex200> => {
+
+  return customInstance<GetPartyRoomIndex200>(getGetPartyRoomIndexUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPartyRoomIndexQueryKey = () => {
+    return [
+    `/api/party/rooms`
+    ] as const;
+    }
+
+
+export const getGetPartyRoomIndexQueryOptions = <TData = Awaited<ReturnType<typeof getPartyRoomIndex>>, TError = ErrorType<ApiError>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyRoomIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPartyRoomIndexQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPartyRoomIndex>>> = ({ signal }) => getPartyRoomIndex({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPartyRoomIndex>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPartyRoomIndexQueryResult = NonNullable<Awaited<ReturnType<typeof getPartyRoomIndex>>>
+export type GetPartyRoomIndexQueryError = ErrorType<ApiError>
+
+
+/**
+ * The rooms the caller owns, the oldest first, each with the party running in it.
+ * @summary List the caller's party rooms
+ */
+export function useGetPartyRoomIndex<TData = Awaited<ReturnType<typeof getPartyRoomIndex>>, TError = ErrorType<ApiError>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyRoomIndex>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartyRoomIndex>>,
+          TError,
+          Awaited<ReturnType<typeof getPartyRoomIndex>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The rooms the caller owns, the oldest first, each with the party running in it.
+ * @summary List the caller's party rooms
+ */
+export function useGetPartyRoomIndex<TData = Awaited<ReturnType<typeof getPartyRoomIndex>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyRoomIndex>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartyRoomIndex>>,
+          TError,
+          Awaited<ReturnType<typeof getPartyRoomIndex>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The rooms the caller owns, the oldest first, each with the party running in it.
+ * @summary List the caller's party rooms
+ */
+export function useGetPartyRoomIndex<TData = Awaited<ReturnType<typeof getPartyRoomIndex>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyRoomIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The rooms the caller owns, the oldest first, each with the party running in it.
+ * @summary List the caller's party rooms
+ */
+export function useGetPartyRoomIndex<TData = Awaited<ReturnType<typeof getPartyRoomIndex>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyRoomIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPartyRoomIndexQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPostPartyRoomCreateUrl = () => {
+
+
+
+
+  return `/api/party/rooms`
+}
+
+/**
+ * Opens a named room with a permanent link that the caller owns and starts parties in. Only a user who may host parties opens one.
+ * @summary Open a party room
+ */
+export const postPartyRoomCreate = async (partyRoomNameRequest: PartyRoomNameRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostPartyRoomCreate201> => {
+
+  return customInstance<PostPartyRoomCreate201>(getPostPartyRoomCreateUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(partyRoomNameRequest)
+  }
+);}
+
+
+
+
+
+export const getPostPartyRoomCreateMutationKey = () => ['postPartyRoomCreate'] as const;
+
+export const getPostPartyRoomCreateMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPartyRoomCreate>>, TError,PostPartyRoomCreateMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postPartyRoomCreate>>, TError,PostPartyRoomCreateMutationVariables, TContext> => {
+
+const mutationKey = getPostPartyRoomCreateMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postPartyRoomCreate>>, PostPartyRoomCreateMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  postPartyRoomCreate(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostPartyRoomCreateMutationResult = NonNullable<Awaited<ReturnType<typeof postPartyRoomCreate>>>
+    export type PostPartyRoomCreateMutationBody = BodyType<PartyRoomNameRequest>
+    export type PostPartyRoomCreateMutationError = ErrorType<ApiError | ValidationError>
+    export type PostPartyRoomCreateMutationVariables = {data: BodyType<PartyRoomNameRequest>}
+
+    /**
+ * Opens a named room with a permanent link that the caller owns and starts parties in. Only a user who may host parties opens one.
+ * @summary Open a party room
+ */
+export const usePostPartyRoomCreate = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPartyRoomCreate>>, TError,PostPartyRoomCreateMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postPartyRoomCreate>>,
+        TError,
+        PostPartyRoomCreateMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostPartyRoomCreateMutationOptions(options), queryClient);
+    }
+
+export const getPatchPartyRoomRenameUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/party/rooms/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * Gives the caller's room a new name. Its link stays the same.
+ * @summary Rename a party room
+ */
+export const patchPartyRoomRename = async (publicId: string,
+    partyRoomNameRequest: PartyRoomNameRequest, options?: Parameters<typeof customInstance>[1]): Promise<PatchPartyRoomRename200> => {
+
+  return customInstance<PatchPartyRoomRename200>(getPatchPartyRoomRenameUrl(publicId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(partyRoomNameRequest)
+  }
+);}
+
+
+
+
+
+export const getPatchPartyRoomRenameMutationKey = () => ['patchPartyRoomRename'] as const;
+
+export const getPatchPartyRoomRenameMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof patchPartyRoomRename>>, TError,PatchPartyRoomRenameMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof patchPartyRoomRename>>, TError,PatchPartyRoomRenameMutationVariables, TContext> => {
+
+const mutationKey = getPatchPartyRoomRenameMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof patchPartyRoomRename>>, PatchPartyRoomRenameMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  patchPartyRoomRename(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PatchPartyRoomRenameMutationResult = NonNullable<Awaited<ReturnType<typeof patchPartyRoomRename>>>
+    export type PatchPartyRoomRenameMutationBody = BodyType<PartyRoomNameRequest>
+    export type PatchPartyRoomRenameMutationError = ErrorType<ApiError | ValidationError>
+    export type PatchPartyRoomRenameMutationVariables = {publicId: string;data: BodyType<PartyRoomNameRequest>}
+
+    /**
+ * Gives the caller's room a new name. Its link stays the same.
+ * @summary Rename a party room
+ */
+export const usePatchPartyRoomRename = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof patchPartyRoomRename>>, TError,PatchPartyRoomRenameMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof patchPartyRoomRename>>,
+        TError,
+        PatchPartyRoomRenameMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPatchPartyRoomRenameMutationOptions(options), queryClient);
+    }
+
+export const getDeletePartyRoomDeleteUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/party/rooms/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * Deletes the caller's room with the people it remembers and its ended parties, whose recaps go with them. A party running in the room plays on without it. The room's link then answers 404.
+ * @summary Delete a party room
+ */
+export const deletePartyRoomDelete = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getDeletePartyRoomDeleteUrl(publicId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeletePartyRoomDeleteMutationKey = () => ['deletePartyRoomDelete'] as const;
+
+export const getDeletePartyRoomDeleteMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePartyRoomDelete>>, TError,DeletePartyRoomDeleteMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deletePartyRoomDelete>>, TError,DeletePartyRoomDeleteMutationVariables, TContext> => {
+
+const mutationKey = getDeletePartyRoomDeleteMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deletePartyRoomDelete>>, DeletePartyRoomDeleteMutationVariables> = (props) => {
+          const {publicId} = props ?? {};
+
+          return  deletePartyRoomDelete(publicId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeletePartyRoomDeleteMutationResult = NonNullable<Awaited<ReturnType<typeof deletePartyRoomDelete>>>
+
+    export type DeletePartyRoomDeleteMutationError = ErrorType<ApiError>
+    export type DeletePartyRoomDeleteMutationVariables = {publicId: string}
+
+    /**
+ * Deletes the caller's room with the people it remembers and its ended parties, whose recaps go with them. A party running in the room plays on without it. The room's link then answers 404.
+ * @summary Delete a party room
+ */
+export const useDeletePartyRoomDelete = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePartyRoomDelete>>, TError,DeletePartyRoomDeleteMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deletePartyRoomDelete>>,
+        TError,
+        DeletePartyRoomDeleteMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeletePartyRoomDeleteMutationOptions(options), queryClient);
+    }
+
+export const getGetPartyRoomPreviewUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/party/rooms/${encodeURIComponent(String(publicId))}/preview`
+}
+
+/**
+ * Answers any signed-in user with the room's name, its owner's display name and the party running in it, as that party's own preview shows it to the caller: a person the room remembers is `invited` and joins with `POST /api/party/sessions/{publicId}/join`, and anyone else asks to join. While no party runs, the room waits, `party` is null and there is nothing to ask to join.
+ * @summary Preview a party room from its link
+ */
+export const getPartyRoomPreview = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<GetPartyRoomPreview200> => {
+
+  return customInstance<GetPartyRoomPreview200>(getGetPartyRoomPreviewUrl(publicId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPartyRoomPreviewQueryKey = (publicId: string,) => {
+    return [
+    `/api/party/rooms/${publicId}/preview`
+    ] as const;
+    }
+
+
+export const getGetPartyRoomPreviewQueryOptions = <TData = Awaited<ReturnType<typeof getPartyRoomPreview>>, TError = ErrorType<ApiError>>(publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyRoomPreview>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPartyRoomPreviewQueryKey(publicId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPartyRoomPreview>>> = ({ signal }) => getPartyRoomPreview(publicId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: publicId !== null && publicId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPartyRoomPreview>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPartyRoomPreviewQueryResult = NonNullable<Awaited<ReturnType<typeof getPartyRoomPreview>>>
+export type GetPartyRoomPreviewQueryError = ErrorType<ApiError>
+
+
+/**
+ * Answers any signed-in user with the room's name, its owner's display name and the party running in it, as that party's own preview shows it to the caller: a person the room remembers is `invited` and joins with `POST /api/party/sessions/{publicId}/join`, and anyone else asks to join. While no party runs, the room waits, `party` is null and there is nothing to ask to join.
+ * @summary Preview a party room from its link
+ */
+export function useGetPartyRoomPreview<TData = Awaited<ReturnType<typeof getPartyRoomPreview>>, TError = ErrorType<ApiError>>(
+ publicId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyRoomPreview>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartyRoomPreview>>,
+          TError,
+          Awaited<ReturnType<typeof getPartyRoomPreview>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Answers any signed-in user with the room's name, its owner's display name and the party running in it, as that party's own preview shows it to the caller: a person the room remembers is `invited` and joins with `POST /api/party/sessions/{publicId}/join`, and anyone else asks to join. While no party runs, the room waits, `party` is null and there is nothing to ask to join.
+ * @summary Preview a party room from its link
+ */
+export function useGetPartyRoomPreview<TData = Awaited<ReturnType<typeof getPartyRoomPreview>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyRoomPreview>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartyRoomPreview>>,
+          TError,
+          Awaited<ReturnType<typeof getPartyRoomPreview>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Answers any signed-in user with the room's name, its owner's display name and the party running in it, as that party's own preview shows it to the caller: a person the room remembers is `invited` and joins with `POST /api/party/sessions/{publicId}/join`, and anyone else asks to join. While no party runs, the room waits, `party` is null and there is nothing to ask to join.
+ * @summary Preview a party room from its link
+ */
+export function useGetPartyRoomPreview<TData = Awaited<ReturnType<typeof getPartyRoomPreview>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyRoomPreview>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Answers any signed-in user with the room's name, its owner's display name and the party running in it, as that party's own preview shows it to the caller: a person the room remembers is `invited` and joins with `POST /api/party/sessions/{publicId}/join`, and anyone else asks to join. While no party runs, the room waits, `party` is null and there is nothing to ask to join.
+ * @summary Preview a party room from its link
+ */
+export function useGetPartyRoomPreview<TData = Awaited<ReturnType<typeof getPartyRoomPreview>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyRoomPreview>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPartyRoomPreviewQueryOptions(publicId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetPartyRoomMemberIndexUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/party/rooms/${encodeURIComponent(String(publicId))}/members`
+}
+
+/**
+ * Everyone who held an invitation to one of the room's parties and was not removed since, the first remembered first. They join the room's later parties without an invitation. Only the room's owner reads the list.
+ * @summary List the people a party room remembers
+ */
+export const getPartyRoomMemberIndex = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<GetPartyRoomMemberIndex200> => {
+
+  return customInstance<GetPartyRoomMemberIndex200>(getGetPartyRoomMemberIndexUrl(publicId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPartyRoomMemberIndexQueryKey = (publicId: string,) => {
+    return [
+    `/api/party/rooms/${publicId}/members`
+    ] as const;
+    }
+
+
+export const getGetPartyRoomMemberIndexQueryOptions = <TData = Awaited<ReturnType<typeof getPartyRoomMemberIndex>>, TError = ErrorType<ApiError>>(publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyRoomMemberIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPartyRoomMemberIndexQueryKey(publicId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPartyRoomMemberIndex>>> = ({ signal }) => getPartyRoomMemberIndex(publicId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: publicId !== null && publicId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPartyRoomMemberIndex>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPartyRoomMemberIndexQueryResult = NonNullable<Awaited<ReturnType<typeof getPartyRoomMemberIndex>>>
+export type GetPartyRoomMemberIndexQueryError = ErrorType<ApiError>
+
+
+/**
+ * Everyone who held an invitation to one of the room's parties and was not removed since, the first remembered first. They join the room's later parties without an invitation. Only the room's owner reads the list.
+ * @summary List the people a party room remembers
+ */
+export function useGetPartyRoomMemberIndex<TData = Awaited<ReturnType<typeof getPartyRoomMemberIndex>>, TError = ErrorType<ApiError>>(
+ publicId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyRoomMemberIndex>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartyRoomMemberIndex>>,
+          TError,
+          Awaited<ReturnType<typeof getPartyRoomMemberIndex>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Everyone who held an invitation to one of the room's parties and was not removed since, the first remembered first. They join the room's later parties without an invitation. Only the room's owner reads the list.
+ * @summary List the people a party room remembers
+ */
+export function useGetPartyRoomMemberIndex<TData = Awaited<ReturnType<typeof getPartyRoomMemberIndex>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyRoomMemberIndex>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartyRoomMemberIndex>>,
+          TError,
+          Awaited<ReturnType<typeof getPartyRoomMemberIndex>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Everyone who held an invitation to one of the room's parties and was not removed since, the first remembered first. They join the room's later parties without an invitation. Only the room's owner reads the list.
+ * @summary List the people a party room remembers
+ */
+export function useGetPartyRoomMemberIndex<TData = Awaited<ReturnType<typeof getPartyRoomMemberIndex>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyRoomMemberIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Everyone who held an invitation to one of the room's parties and was not removed since, the first remembered first. They join the room's later parties without an invitation. Only the room's owner reads the list.
+ * @summary List the people a party room remembers
+ */
+export function useGetPartyRoomMemberIndex<TData = Awaited<ReturnType<typeof getPartyRoomMemberIndex>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyRoomMemberIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPartyRoomMemberIndexQueryOptions(publicId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getDeletePartyRoomMemberRemoveUrl = (publicId: string,
+    userPublicId: string,) => {
+
+
+
+
+  return `/api/party/rooms/${encodeURIComponent(String(publicId))}/members/${encodeURIComponent(String(userPublicId))}`
+}
+
+/**
+ * Takes the person off the room's list, so they ask to join its later parties unless a host invites them again. An invitation they hold to a party already running stays. Naming a person the room does not remember changes nothing.
+ * @summary Forget a person a party room remembers
+ */
+export const deletePartyRoomMemberRemove = async (publicId: string,
+    userPublicId: string, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getDeletePartyRoomMemberRemoveUrl(publicId,userPublicId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeletePartyRoomMemberRemoveMutationKey = () => ['deletePartyRoomMemberRemove'] as const;
+
+export const getDeletePartyRoomMemberRemoveMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePartyRoomMemberRemove>>, TError,DeletePartyRoomMemberRemoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deletePartyRoomMemberRemove>>, TError,DeletePartyRoomMemberRemoveMutationVariables, TContext> => {
+
+const mutationKey = getDeletePartyRoomMemberRemoveMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deletePartyRoomMemberRemove>>, DeletePartyRoomMemberRemoveMutationVariables> = (props) => {
+          const {publicId,userPublicId} = props ?? {};
+
+          return  deletePartyRoomMemberRemove(publicId,userPublicId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeletePartyRoomMemberRemoveMutationResult = NonNullable<Awaited<ReturnType<typeof deletePartyRoomMemberRemove>>>
+
+    export type DeletePartyRoomMemberRemoveMutationError = ErrorType<ApiError>
+    export type DeletePartyRoomMemberRemoveMutationVariables = {publicId: string;userPublicId: string}
+
+    /**
+ * Takes the person off the room's list, so they ask to join its later parties unless a host invites them again. An invitation they hold to a party already running stays. Naming a person the room does not remember changes nothing.
+ * @summary Forget a person a party room remembers
+ */
+export const useDeletePartyRoomMemberRemove = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePartyRoomMemberRemove>>, TError,DeletePartyRoomMemberRemoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deletePartyRoomMemberRemove>>,
+        TError,
+        DeletePartyRoomMemberRemoveMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeletePartyRoomMemberRemoveMutationOptions(options), queryClient);
+    }
+
+export const getGetPartyRoomRecapsUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/party/rooms/${encodeURIComponent(String(publicId))}/recaps`
+}
+
+/**
+ * The room's ended parties whose recap the caller reads, the latest first: those they took part in and were not removed from. A room keeps its parties' recaps while it exists; read one with `GET /api/party/sessions/{publicId}/recap`.
+ * @summary List a party room's past parties
+ */
+export const getPartyRoomRecaps = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<GetPartyRoomRecaps200> => {
+
+  return customInstance<GetPartyRoomRecaps200>(getGetPartyRoomRecapsUrl(publicId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPartyRoomRecapsQueryKey = (publicId: string,) => {
+    return [
+    `/api/party/rooms/${publicId}/recaps`
+    ] as const;
+    }
+
+
+export const getGetPartyRoomRecapsQueryOptions = <TData = Awaited<ReturnType<typeof getPartyRoomRecaps>>, TError = ErrorType<ApiError>>(publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyRoomRecaps>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPartyRoomRecapsQueryKey(publicId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPartyRoomRecaps>>> = ({ signal }) => getPartyRoomRecaps(publicId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: publicId !== null && publicId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPartyRoomRecaps>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPartyRoomRecapsQueryResult = NonNullable<Awaited<ReturnType<typeof getPartyRoomRecaps>>>
+export type GetPartyRoomRecapsQueryError = ErrorType<ApiError>
+
+
+/**
+ * The room's ended parties whose recap the caller reads, the latest first: those they took part in and were not removed from. A room keeps its parties' recaps while it exists; read one with `GET /api/party/sessions/{publicId}/recap`.
+ * @summary List a party room's past parties
+ */
+export function useGetPartyRoomRecaps<TData = Awaited<ReturnType<typeof getPartyRoomRecaps>>, TError = ErrorType<ApiError>>(
+ publicId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyRoomRecaps>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartyRoomRecaps>>,
+          TError,
+          Awaited<ReturnType<typeof getPartyRoomRecaps>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The room's ended parties whose recap the caller reads, the latest first: those they took part in and were not removed from. A room keeps its parties' recaps while it exists; read one with `GET /api/party/sessions/{publicId}/recap`.
+ * @summary List a party room's past parties
+ */
+export function useGetPartyRoomRecaps<TData = Awaited<ReturnType<typeof getPartyRoomRecaps>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyRoomRecaps>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartyRoomRecaps>>,
+          TError,
+          Awaited<ReturnType<typeof getPartyRoomRecaps>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The room's ended parties whose recap the caller reads, the latest first: those they took part in and were not removed from. A room keeps its parties' recaps while it exists; read one with `GET /api/party/sessions/{publicId}/recap`.
+ * @summary List a party room's past parties
+ */
+export function useGetPartyRoomRecaps<TData = Awaited<ReturnType<typeof getPartyRoomRecaps>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyRoomRecaps>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The room's ended parties whose recap the caller reads, the latest first: those they took part in and were not removed from. A room keeps its parties' recaps while it exists; read one with `GET /api/party/sessions/{publicId}/recap`.
+ * @summary List a party room's past parties
+ */
+export function useGetPartyRoomRecaps<TData = Awaited<ReturnType<typeof getPartyRoomRecaps>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyRoomRecaps>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPartyRoomRecapsQueryOptions(publicId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getPostPartySessionCreateUrl = () => {
 
 
@@ -39010,7 +40131,7 @@ export const getPostPartySessionCreateUrl = () => {
 }
 
 /**
- * Starts a watch party or a jam whose queue begins with the named item, cued as its current item, or with the caller's current playback, which plays at once from its position. The caller becomes its host and must see each item in their own libraries. The queue holds at most 500 items: an album adds its songs, a party started from an episode with no queue of its own adds the series' following episodes, and what the caller cannot see of their current queue stays out.
+ * Starts a watch party or a jam whose queue begins with the named item, cued as its current item, or with the caller's current playback, which plays at once from its position. The caller becomes its host and must see each item in their own libraries. The queue holds at most 500 items: an album adds its songs, a party started from an episode with no queue of its own adds the series' following episodes, and what the caller cannot see of their current queue stays out. With `roomId` the party starts in the caller's party room, one party at a time: the people the room remembers join it without an invitation, and the room keeps its recap.
  * @summary Start a party
  */
 export const postPartySessionCreate = async (createPartySessionRequest: CreatePartySessionRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostPartySessionCreate201> => {
@@ -39063,7 +40184,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PostPartySessionCreateMutationVariables = {data: BodyType<CreatePartySessionRequest>}
 
     /**
- * Starts a watch party or a jam whose queue begins with the named item, cued as its current item, or with the caller's current playback, which plays at once from its position. The caller becomes its host and must see each item in their own libraries. The queue holds at most 500 items: an album adds its songs, a party started from an episode with no queue of its own adds the series' following episodes, and what the caller cannot see of their current queue stays out.
+ * Starts a watch party or a jam whose queue begins with the named item, cued as its current item, or with the caller's current playback, which plays at once from its position. The caller becomes its host and must see each item in their own libraries. The queue holds at most 500 items: an album adds its songs, a party started from an episode with no queue of its own adds the series' following episodes, and what the caller cannot see of their current queue stays out. With `roomId` the party starts in the caller's party room, one party at a time: the people the room remembers join it without an invitation, and the room keeps its recap.
  * @summary Start a party
  */
 export const usePostPartySessionCreate = <TError = ErrorType<ApiError | ValidationError>,

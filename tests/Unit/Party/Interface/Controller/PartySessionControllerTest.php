@@ -19,11 +19,14 @@ use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Party\Application\Port\PartyMembershipReadPortInterface;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
+use App\Party\Application\Port\PartyUserLockPortInterface;
+use App\Party\Application\Service\PartyGuestList;
 use App\Party\Application\Service\PartyLinkPreviews;
 use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\SyncedPartySession;
 use App\Party\Domain\Repository\PartyBarRepositoryInterface;
 use App\Party\Domain\Repository\PartyJoinRequestRepositoryInterface;
+use App\Party\Domain\Repository\PartyRoomMemberRepositoryInterface;
 use App\Party\Domain\ValueObject\MemberRole;
 use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Interface\Controller\PartySessionController;
@@ -35,6 +38,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\ControllerMetadata\ArgumentMetadataFactory;
@@ -102,7 +106,15 @@ final class PartySessionControllerTest extends TestCase
             $clock,
             new PartyLinkPreviews(
                 $this->memberPort,
-                $this->createStub(PartyInvitationPortInterface::class),
+                new PartyGuestList(
+                    $this->createStub(PartyInvitationPortInterface::class),
+                    $this->createStub(PartyBarRepositoryInterface::class),
+                    $this->createStub(PartyJoinRequestRepositoryInterface::class),
+                    $this->createStub(PartyUserLockPortInterface::class),
+                    $this->identities,
+                    $this->createStub(EventDispatcherInterface::class),
+                    $this->createStub(PartyRoomMemberRepositoryInterface::class),
+                ),
                 $this->createStub(PartyBarRepositoryInterface::class),
                 $this->createStub(PartyJoinRequestRepositoryInterface::class),
                 $this->identities,

@@ -20,12 +20,16 @@ use App\Party\Application\Service\PartyQueueing;
 use App\Party\Application\Service\PartyTimelines;
 use App\Party\Domain\Event\MemberJoined;
 use App\Party\Domain\Event\PartySessionCreated;
+use App\Party\Domain\Model\PartyRoom;
 use App\Party\Domain\Model\SyncedPartySession;
 use App\Party\Domain\Repository\PartyItemRepositoryInterface;
+use App\Party\Domain\Repository\PartyRoomRepositoryInterface;
 use App\Party\Domain\Service\PartyTimeline;
 use App\Party\Domain\ValueObject\MemberRole;
 use App\Shared\Application\Exception\InvalidInputException;
+use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Application\Port\TransactionPortInterface;
+use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -49,6 +53,10 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
  * of the same user that both pass the check for another party meet at the unique index on live
  * participations, which refuses the second with the same answer. The events leave after the
  * commit.
+ *
+ * A party in a party room starts only by the room's owner, and only while no other party runs in
+ * it. The transaction locks the room's row after the creator's, so two starts in one room, and a
+ * start and the room's deletion, take turns, and the second start finds the first running.
  */
 final readonly class CreatePartySessionHandler
 {
@@ -64,14 +72,16 @@ final readonly class CreatePartySessionHandler
         private PartyTimelines $timelines,
         private PartyQueueing $queueing,
         private PartyUserLockPortInterface $userLocks,
+        private PartyRoomRepositoryInterface $rooms,
     ) {
     }
 
     /**
-     * @throws PartyRefusedException       when parties are switched off, the creator may not host, takes part in another party, or as many parties run as the server allows
+     * @throws PartyRefusedException       when parties are switched off, the creator may not host, takes part in another party, as many parties run as the server allows, or a party runs in the room
      * @throws PartyMediaNotFoundException when the first item does not exist or the creator cannot see it
+     * @throws NotFoundException           when the named party room does not exist
      * @throws InvalidInputException       when an item is of a kind the party does not play
-     * @throws AccessDeniedException       when the creator's account was disabled or deleted meanwhile
+     * @throws AccessDeniedException       when the creator's account was disabled or deleted meanwhile, or the room is not theirs
      */
     #[AsMessageHandler]
     public function __invoke(CreatePartySessionCommand $command): SyncedPartySession
@@ -80,10 +90,11 @@ final readonly class CreatePartySessionHandler
         if (!$this->hosting->mayHost($command->hostUserId)) {
             throw new PartyRefusedException(PartyRefusal::MayNotHost);
         }
+        $roomId = $command->roomId === null ? null : $this->ownedRoom($command->roomId, $command->hostUserId)->getId();
         $this->refuseAPartyElsewhere($command->hostUserId);
 
         $media = $this->media($command);
-        $session = $this->transaction->run(fn (): SyncedPartySession => $this->create($command, $media));
+        $session = $this->transaction->run(fn (): SyncedPartySession => $this->create($command, $media, $roomId));
 
         $this->eventDispatcher->dispatch(new PartySessionCreated(
             sessionId: $session->getId(),
@@ -117,11 +128,25 @@ final readonly class CreatePartySessionHandler
         return array_slice([...$first, ...$following], 0, PartyTimeline::QUEUE_LIMIT);
     }
 
+    /**
+     * @throws NotFoundException     when no party room has the public ID
+     * @throws AccessDeniedException when the room is not the user's
+     */
+    private function ownedRoom(PublicId $roomId, Uuid $userId): PartyRoom
+    {
+        $room = $this->rooms->findByPublicId($roomId) ?? throw new NotFoundException('Party room not found.');
+
+        return $room->isOwnedBy($userId) ? $room : throw new AccessDeniedException('Only the room\'s owner starts parties in it.');
+    }
+
     /** @param non-empty-list<PartyMedia> $media */
-    private function create(CreatePartySessionCommand $command, array $media): SyncedPartySession
+    private function create(CreatePartySessionCommand $command, array $media, ?Uuid $roomId): SyncedPartySession
     {
         if (!$this->userLocks->holdForJoin($command->hostUserId)) {
             throw new AccessDeniedException('This account cannot start parties.');
+        }
+        if ($roomId !== null) {
+            $this->refuseABusyRoom($roomId);
         }
         $this->refuseAPartyElsewhere($command->hostUserId);
         $this->sessionPort->lockCreations();
@@ -131,7 +156,7 @@ final readonly class CreatePartySessionHandler
 
         $host = $command->hostUserId;
         $now = $this->timelines->now();
-        $session = $this->sessionPort->createSession($host, $command->kind, $command->maxMembers);
+        $session = $this->sessionPort->createSession($host, $command->kind, $command->maxMembers, $roomId);
 
         // The items refer to the stored party, and the party then to its stored first item.
         $items = $this->queueing->items($session, $host, $media, position: 0);
@@ -153,6 +178,17 @@ final readonly class CreatePartySessionHandler
         $this->invitationPort->invite($host, $session->getId());
 
         return $session;
+    }
+
+    /** Locks the room's row, which the owner cannot change, and refuses while a party runs in it. */
+    private function refuseABusyRoom(Uuid $roomId): void
+    {
+        if ($this->rooms->lock($roomId) === null) {
+            throw new NotFoundException('Party room not found.');
+        }
+        if ($this->sessionPort->findRunningInRoom($roomId) !== null) {
+            throw new PartyRefusedException(PartyRefusal::RoomBusy);
+        }
     }
 
     private function refuseAPartyElsewhere(Uuid $userId): void

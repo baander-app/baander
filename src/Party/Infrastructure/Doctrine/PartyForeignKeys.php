@@ -12,7 +12,8 @@ use App\Shared\Infrastructure\Doctrine\EventListener\ForeignKeyDeclarationProvid
  *
  * Deleting a user, a video or a song never deletes a party: the party loses its host, and a
  * queued item its media or its adder, while the user's own participation, invitation, bar and
- * join request go with the user.
+ * join request go with the user. A party room goes with its owner, and the people it remembers
+ * with the room or their own account; a party outlives its room without one.
  */
 final class PartyForeignKeys implements ForeignKeyDeclarationProviderInterface
 {
@@ -35,5 +36,9 @@ final class PartyForeignKeys implements ForeignKeyDeclarationProviderInterface
         yield new ForeignKeyDeclaration('fk_party_command_receipts_session_id', 'party_command_receipts', 'session_id', 'party_sessions', 'id', 'CASCADE');
         yield new ForeignKeyDeclaration('fk_party_events_session_id', 'party_events', 'session_id', 'party_sessions', 'id', 'CASCADE');
         yield new ForeignKeyDeclaration('fk_party_events_user_id', 'party_events', 'user_id', 'users', 'id', 'CASCADE');
+        yield new ForeignKeyDeclaration('fk_party_sessions_room_id', 'party_sessions', 'room_id', 'party_rooms', 'id', 'SET NULL');
+        yield new ForeignKeyDeclaration('fk_party_rooms_owner_user_id', 'party_rooms', 'owner_user_id', 'users', 'id', 'CASCADE');
+        yield new ForeignKeyDeclaration('fk_party_room_members_room_id', 'party_room_members', 'room_id', 'party_rooms', 'id', 'CASCADE');
+        yield new ForeignKeyDeclaration('fk_party_room_members_user_id', 'party_room_members', 'user_id', 'users', 'id', 'CASCADE');
     }
 }

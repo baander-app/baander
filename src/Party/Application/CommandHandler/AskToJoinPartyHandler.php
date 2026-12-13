@@ -8,7 +8,6 @@ use App\Party\Application\Command\AskToJoinPartyCommand;
 use App\Party\Application\Exception\PartyNotFoundException;
 use App\Party\Application\Exception\PartyRefusal;
 use App\Party\Application\Exception\PartyRefusedException;
-use App\Party\Application\Port\PartyInvitationPortInterface;
 use App\Party\Application\Port\PartyUserLockPortInterface;
 use App\Party\Application\Service\PartyGuestList;
 use App\Party\Application\Service\PartyLimits;
@@ -23,11 +22,11 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 /**
- * A user without an invitation asks the host of a running party to let them in. A live member or
- * an invited user has no need to ask, and asking changes nothing for them; a pending request
- * stays as it is, and a lapsed one is made anew. A decline or a removal keeps the user from
- * asking, and switched-off parties take no requests. The host hears of a new request after the
- * commit.
+ * A user without an invitation asks the host of a running party to let them in. A live member, an
+ * invited user or one the party's room remembers has no need to ask, and asking changes nothing
+ * for them; a pending request stays as it is, and a lapsed one is made anew. A decline or a
+ * removal keeps the user from asking, and switched-off parties take no requests. The host hears
+ * of a new request after the commit.
  *
  * The request is a turn on the party, so it is decided under the party's row lock against the
  * host's answers and the party's end.
@@ -36,7 +35,6 @@ final readonly class AskToJoinPartyHandler
 {
     public function __construct(
         private PartyTimelines $timelines,
-        private PartyInvitationPortInterface $invitations,
         private PartyJoinRequestRepositoryInterface $requests,
         private PartyGuestList $guestList,
         private PartyUserLockPortInterface $userLocks,
@@ -71,7 +69,7 @@ final readonly class AskToJoinPartyHandler
         if (!$session->isActive()) {
             throw new PartyRefusedException(PartyRefusal::Ended);
         }
-        if ($timeline->member($userId)?->isLive() === true || $this->invitations->isInvited($userId, $sessionId)) {
+        if ($timeline->member($userId)?->isLive() === true || $this->guestList->isExpected($session, $userId)) {
             return null;
         }
         $bar = $this->guestList->barOf($userId, $sessionId);

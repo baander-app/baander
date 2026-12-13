@@ -32,7 +32,7 @@ All payloads are JSON-encoded before sending. A failed push (a disconnected clie
 
 ### Rooms
 
-A room's members receive everything broadcast to it, so a connection joins a room only through the message that checks it may. `WebSocketRoomPolicy` holds the join rules; the names come from `WebSocketRooms` in Shared Infrastructure, which `SwooleLivePartyRooms` also uses:
+A room's members receive everything broadcast to it, so a connection joins a room only through the message that checks it may. A party's room here is the set of its live connections, not a [party room](../contexts/party.md#party-rooms), the standing room in which an owner starts parties. `WebSocketRoomPolicy` holds the join rules; the names come from `WebSocketRooms` in Shared Infrastructure, which `SwooleLivePartyRooms` also uses:
 
 | Room | Joined by | Left by | Broadcasts |
 |------|-----------|---------|------------|

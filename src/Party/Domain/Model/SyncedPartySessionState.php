@@ -28,6 +28,7 @@ final class SyncedPartySessionState
      * @param ?DateTimeImmutable $deadlineAt       the earliest instant at which anything about the party falls due
      * @param ?DateTimeImmutable $endedAt          null while the party runs
      * @param bool               $endedByAdministrator whether an administrator ended the party; false while it runs
+     * @param ?Uuid              $roomId           the party room it was started in; null without one, and once the room is deleted
      */
     public function __construct(
         public readonly Uuid $id,
@@ -35,6 +36,7 @@ final class SyncedPartySessionState
         public readonly PartyKind $kind,
         public ?Uuid $hostUserId,
         public readonly int $maxMembers,
+        public readonly ?Uuid $roomId = null,
         public bool $controlShared = false,
         public bool $waitForEveryone = false,
         public ?Uuid $currentItemId = null,

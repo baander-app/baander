@@ -26,6 +26,7 @@ enum PartyRefusal: string
     case InAnotherParty = 'party_in_another_party';
     case NotInvited = 'party_not_invited';
     case InviteeRemovedByAdministrator = 'party_invitee_removed_by_administrator';
+    case RoomBusy = 'party_room_busy';
 
     /** The refusal a user who holds a bar of this source gets when they join or ask to join. */
     public static function forBar(BarSource $source): self

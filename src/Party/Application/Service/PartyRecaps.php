@@ -16,7 +16,8 @@ use DateTimeImmutable;
 /**
  * An ended party's recap and who reads it. Everyone who took part reads it, whether they stayed
  * to the end or left before, unless they were removed; it stays readable for 30 days after the
- * end, when the daily purge deletes the party.
+ * end, when the daily purge deletes the party. A party room's parties stay readable while the
+ * room exists, and the room's deletion deletes them.
  */
 final readonly class PartyRecaps
 {
@@ -42,16 +43,21 @@ final readonly class PartyRecaps
     /** Whether the viewer reads the party's recap at the instant; never while the party runs. */
     public function mayRead(SyncedPartySession $session, Uuid $viewer, DateTimeImmutable $now): bool
     {
-        $endedAt = $session->getEndedAt();
-
-        return $endedAt !== null && self::isReadable($this->members->findByUserAndSession($viewer, $session->getId()), $endedAt, $now);
+        return $session->getEndedAt() !== null && self::isReadable($session, $this->members->findByUserAndSession($viewer, $session->getId()), $now);
     }
 
-    /** Whether the participation, null for a user who never took part, reads the recap of a party that ended at the instant. */
-    public static function isReadable(?PartyParticipant $participant, DateTimeImmutable $endedAt, DateTimeImmutable $now): bool
+    /**
+     * Whether the participation, null for a user who never took part, reads the recap of the
+     * party at the instant; never while the party runs.
+     */
+    public static function isReadable(SyncedPartySession $session, ?PartyParticipant $participant, DateTimeImmutable $now): bool
     {
-        $removed = in_array($participant?->getLeaveReason(), [LeaveReason::Removed, LeaveReason::RemovedByAdministrator], true);
+        $endedAt = $session->getEndedAt();
+        if ($endedAt === null || $participant === null) {
+            return false;
+        }
+        $removed = in_array($participant->getLeaveReason(), [LeaveReason::Removed, LeaveReason::RemovedByAdministrator], true);
 
-        return $participant !== null && !$removed && $endedAt->modify(sprintf('+%d days', self::DAYS)) > $now;
+        return !$removed && ($session->getRoomId() !== null || $endedAt->modify(sprintf('+%d days', self::DAYS)) > $now);
     }
 }

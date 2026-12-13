@@ -20,6 +20,8 @@ const WATCH_PARTY: PartyOverviewResource = {
   kind: 'watch_party',
   hostUserId: 'AnnaPublicIdentity001',
   hostName: 'Anna',
+  roomId: null,
+  roomName: null,
   currentItem: {
     publicId: 'QueueItemPublicId0001',
     mediaKind: 'video',
@@ -46,6 +48,8 @@ const JAM: PartyOverviewResource = {
   kind: 'jam',
   hostUserId: null,
   hostName: null,
+  roomId: null,
+  roomName: null,
   currentItem: null,
   playbackState: 'stopped',
   members: [
