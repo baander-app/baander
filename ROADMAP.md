@@ -1121,8 +1121,6 @@ Open items from the review, deferred as separate work:
   affected; changing it changes the socket protocol and needs the owner.
 - A member with no following device renews no lease and shows as away after 60 s. Every web join
   and start claims a device at once, so only other clients reach this.
-- The player package's `PartySyncBus` (with `BaanderPlayer.joinParty`) speaks a protocol no server
-  speaks since the rewrite; removing it narrows a capability and needs the owner.
 - `PartyPlaybackGrantTest` gates the suite on a wall-clock latency comparison.
 - Not yet confirmed: that a player reload reuses its transcode request ID for slot accounting, and
   that code outside the migrations tolerates the now nullable `users.email` and `users.password`.
@@ -1197,6 +1195,21 @@ Open items:
 - Not run: the 10-minute end of a party whose members are all away, in a browser; Safari and WebKit;
   the manual iOS background check.
 - The U21 specs, fixture changes and docs were not in the party code review, which ran before them.
+
+### Party plan close-out, 2026-12-13
+
+- The owner decided on 2026-12-13 to remove the player package's `PartySyncBus`, which spoke a party
+  protocol no server sends since the rewrite. Gone with it: `BaanderPlayer.joinParty`, the `party`
+  feature flag, the `getWebSocketTicket` option only it used, the old party types and
+  `SpatialAnnotation`, its unit test and its README and architecture lines. Checked here: the
+  package's `tsc --noEmit` exited 0 and its unit tests passed (161 tests in 11 files); the web
+  typecheck and ESLint `--quiet` on the package source exited 0.
+- The "Party invitations" section closes the six items the plan names with their code, tests and
+  commits; two items stay open there and two are obsolete. Its six host unit test files were run
+  here (counts in that section).
+- Owed before the plan's Definition of Done holds: `make ci`, the full backend suites, the web
+  checks and the typography census on the final result (the GitHub run on the final head is the
+  record), and the manual iOS background check, not run.
 
 ## Non-security digests on xxh3, 2026-12-12
 
@@ -2575,29 +2588,138 @@ Electron CI uses Node 24 while pages say 26; the database-rotation
 
 ## docs-book rewrite follow-ups
 
-A failing transcode steer after the party commit prevents its broadcast.
 `HW_BITRATE_MULTIPLIER` reaches diagnostics and `SegmentEncoder`, but the
 uncalled `applyBitrateMultiplier()` never applies it.
 
 ## Party invitations
 
-The plan excludes invite/join library checks, invitation discovery/decline, revoked
-socket notices, invitation caps/events and a console command.
+The party rewrite replaced the November invitation model. A party now keeps its
+invitations, bars and join requests in `PartyGuestList`, and `PartyRoomReconciler` brings
+live rooms in line with the stored parties. Built since the old list of exclusions: the
+caller's pending invitations (`GET /api/party/sessions/invitations`), a notice to a
+removed member's sockets, invitation notifications (`PartyInvitationIssued`) and the
+`app:party:*` commands. The party playback grant replaced library checks on join. Still
+not built: a way for an invitee to decline an invitation, and a cap on invitations per
+party.
 
-- Uninvited joins take a lock and two queries, unlike unknown IDs; equal answers
-  have distinguishable timing and a known ID can briefly queue on the lock.
-- Worker death after revoke/leave commit can leave other workers' sockets in the
-  room; deleted membership still prevents re-entry. A failed room listener closes
-  the room and returns an error after the committed change.
-- End reads its host unlocked; a concurrently demoted host can end the party.
-  Host-user deletion cascades without an end event or room close: decide whether
-  deletion ends the party or transfers it before fixing the Auth path.
-- Ended-party retention is undefined. Deleting an invitee between lookup and insert
-  produces a foreign-key 500. Join maps all `NotFoundException` instances to hidden
-  party; none other than the party exception is currently thrown.
-- Source tracing bounds stale ORM state to one coroutine/message, not a worker's
-  lifetime; this was not run. A historical `AudioTranscodeStreamTest` format case
-  failed on `master` without investigation.
+Checked 2026-12-13 on the host (PHP 8.5.13), one file per run: `EndPartySessionHandlerTest`
+OK (6 tests, 63 assertions), `PurgeEndedPartiesHandlerTest` OK (5, 11),
+`PartyRoomReconcilerTest` OK (22, 42), `LivePartyRoomListenerTest` OK (19, 34),
+`WebSocketControllerTest` OK (141, 4183) and `InvitePartyMemberHandlerTest` OK (13, 99). The
+functional and integration tests named below were read but not run here. The integration
+tests need `OUTBOX_TEST_DATABASE_URL`.
+
+Closed:
+
+- End under the party lock. `EndPartySessionHandler` ends the party in a timeline turn
+  (`PartyTimelines::take`). The turn locks the row with
+  `SyncedPartySessionRepository::lockByUuid` (`PESSIMISTIC_WRITE` with the refresh hint),
+  and `PartyTimeline::end` checks the host on that locked row. End has taken the lock since
+  `c9a3ce6ee` and runs as a turn since `57cc601ad`. Tests: `EndPartySessionHandlerTest`
+  asserts that the lock is taken inside the transaction and that
+  `testAMemberWhoIsNotTheHostIsForbiddenToEndThePartyAndItStaysActive` holds;
+  `PartyJoinRaceTest::testAnEndWaitingOnAJoinEndsTheNewParticipationToo` shows in
+  PostgreSQL that an end waits on the party's lock. No test races an end against a host
+  transfer.
+- Host deletion. Deleting or disabling an account takes the user out of their party
+  inside Auth's transaction. `DeleteUserHandler` and `DisableUserHandler` call every
+  `AccountDepartureParticipantInterface` under the user's row lock.
+  `PartyAccountDeparture::depart` runs a leave turn, so the host role passes to the
+  earliest-joined member who may host, or the tail rule applies.
+  `fk_party_sessions_host_user_id` is `ON DELETE SET NULL`, so no cascade deletes the
+  party. The room learns of the change from the committed revision through
+  `PartyRoomReconciler`. Since `8c0b61984`. Tests: `PartyAccountDepartureTest`
+  (`testDeletingTheHostsAccountHandsTheRoleOnAndKeepsTheParty`,
+  `testDeletingTheLastMemberWhoMayHostWhilePlayingLeavesThePartyToPlayOutItsItem`,
+  `testDeletingTheLastMemberWhoMayHostWhilePausedEndsTheParty`,
+  `testDeletingTheLastMembersAccountEndsThePartyAndKeepsItForItsFormerMembers` and
+  `testAFailingParticipantRollsTheDeletionBackWithThePartysLeave`),
+  `PartyOwnershipPersistenceTest::testDeletingTheHostsAccountLeavesThePartyWithoutAHost`,
+  and `PartyRoomReconcilerTest::testTheSocketsInTheRoomOfAPartyThatEndedAreToldWhyAndTheRoomEmpties`
+  with the account-deleted case of
+  `testASocketWhoseUserNoLongerTakesPartGetsTheNoticeForTheRecordedReasonAndLeavesTheRoom`.
+- Invitee insert race. `PartyGuestList::named` locks the named user's row `FOR KEY SHARE`
+  (`PartyUserLocks::holdForReference`) after the party's row and before any insert. An
+  invite that waits on a deletion in flight answers `404 User not found.` Since
+  `8bf847fec`. Tests:
+  `PartyJoinRaceTest::testAnInviteeDeletedWhileTheInviteWaitsIsNotFoundAndGetsNoInvitation`
+  (two PostgreSQL sessions, with the wait seen in `pg_locks`) and
+  `InvitePartyMemberHandlerTest::testAnInviteeDeletedAfterTheLookupIsAnUnknownUser`.
+- Ended-party retention. A recap stays readable for 30 days after its party ends. After
+  that, `PurgeEndedPartiesHandler` deletes ended parties through
+  `SyncedPartySessionRepository::purgeEnded`, 100 per batch, with a cancellation checkpoint
+  before each batch. A seeded scheduled job runs it daily (`45 4 * * *`), and `app:party:purge` runs it on
+  demand. A room's parties
+  stay while the room exists. Since `e9fc6603a`. Tests:
+  `PartyRecapTest::testThirtyDaysAfterItsEndARecapIsGoneAndThePurgeDeletesTheParty`,
+  `PartyRecapTest::testTheScheduledJobAndTheConsoleCommandRunTheSamePurge`, and
+  `PurgeEndedPartiesHandlerTest` for batching and cancellation.
+- Join error mapping. Every refusal of an existing party carries its code, over HTTP as
+  409 with `details.reason` and over the socket as `error.reason`. An uninvited user gets
+  `party_not_invited`, not the answer for an unknown party.
+  `WebSocketController::handlePartyJoin` sends the unknown-party frame for a
+  `NotFoundException` cause and passes every other refusal through `partyRefusal()`. Codes
+  since `2fdb55778`, `party_not_invited` since `8bf847fec`. Tests:
+  `WebSocketControllerTest::testARefusedPartyJoinCarriesTheRefusalsCodeAndStaysOutOfTheRoom`,
+  which covers every `PartyRefusal` case
+  (`testEveryPartyRefusalHasACaseInTheSocketMappingTests` keeps the list complete);
+  `WebSocketControllerTest::testPartyJoinOfAPartyTheHandlerHidesGetsTheFrameOfAnUnknownPartyAndStaysOutOfTheRoom`;
+  `PartyLiveRoomWiringTest::testPartyJoinOverTheSocketAdmitsOnlyAMemberOrAnInvitedUserAndTellsEveryoneElseWhy`;
+  and `PartySessionAccessTest::testAnUninvitedUsersJoinIsRefusedWithTheReasonAndChangesNothing`.
+  Residual: the check still tests the base `NotFoundException`, because Deptrac keeps
+  `PartyNotFoundException` out of the Shared controller. Today the join path throws no
+  other not-found exception, and no test pins that.
+- Steer ordering, also listed under "docs-book rewrite follow-ups", where its line goes
+  too. `c9a3ce6ee` deleted host-job steering (`PlaybackSynchronizer`,
+  `PlaybackPositionChanged` and its Transcode listener), and nothing in `src/` or `config/`
+  names them now. The transcode work that a party change causes runs in
+  `PartyPlaybackEndListener` (`73f0c3563`). That listener logs a failure instead of
+  throwing, so the room listener still runs. No test drives its failure path.
+- Worker death after a revoke or leave. The rooms live in the Swoole tables that every
+  worker shares. Once a second, `PartyRoomReconciler` in HTTP worker 0 tells every socket
+  whose user no longer takes live part why, then takes it out of the room. A restarted
+  worker 0 starts its timer again. Since `43e0dd0a7`. Tests:
+  `PartyRoomReconcilerTest::testASocketWhoseUserNoLongerTakesPartGetsTheNoticeForTheRecordedReasonAndLeavesTheRoom`,
+  `PartyRoomReconcilerTest::testHttpWorkerZeroKeepsATimerUntilItStopsAndStartsItAgainOnTheNextStart`
+  and
+  `PartyLiveRoomWiringTest::testAMemberRemovedOutsideTheWebServerIsToldByTheNextReconcilerTickAndLeavesTheRoom`.
+  No test kills a worker.
+
+Open:
+
+- A failed room listener still closes the room and returns an error after the change has
+  committed, for a leave and for an end. When the party, the user's public ID or the
+  participation cannot be read, `LivePartyRoomListener::onMemberLeft` closes the whole room
+  and rethrows. `onSessionEnded` closes the room and rethrows a failed member read.
+  `PartyTimelines::take` dispatches these events after the commit, so the caller gets an
+  error for a change that is stored. After such a leave, reading the code (not run)
+  suggests that the remaining members' sockets stay out of the room until they send
+  `party.join` again: the web client sends it once per socket (`enterRoom` in
+  `party-socket.ts`) or on Play here. Tests pin the close and rethrow:
+  `LivePartyRoomListenerTest::testMissingSessionClosesRoomBeforePropagatingFailure`,
+  `testUserProjectionOutageClosesRoomBeforePropagatingOriginalFailure` and
+  `testAnEndedPartyWhoseMembersCannotBeReadStillEmptiesItsRoom`. Timeline changes and
+  notices already log their failures and leave delivery to the reconciler.
+- `AudioTranscodeStreamTest::testEachSupportedFormatProducesItsCodec` failed on `master`
+  in a local CI run before 2026-11-28. It is a Media test, not a party test. The file is
+  unchanged since `a98ad4c0b`, the test was not rerun, and the cause was not investigated.
+
+Obsolete:
+
+- Uninvited-join timing: the two answers are now meant to differ. An uninvited join gets
+  409 `party_not_invited` and an unknown ID 404, and the link preview shows any signed-in
+  user the host's name and the party's kind
+  (`PartySessionAccessTest::testAnUninvitedUsersPreviewNamesTheHostAndTheKindAndOffersToAsk`).
+  A join to a known party still waits on its row lock, as every turn does.
+- Stale ORM state: every party message on the socket, including the state read, is a turn
+  whose locked reads refresh the party, its participations and its items (`HINT_REFRESH`
+  in `lockByUuid`, `PartyParticipantRepository` and `PartyItemRepository`). Bars and join
+  requests are only inserted and deleted.
+  `PartyMembershipSerializationTest::testALeaveDecidesOnTheHostACompetingTransferCommittedAfterTheSessionWasLoaded`
+  and `testAJoinDecidesOnAParticipationACompetingRevokeEndedAfterItWasLoaded` show a turn
+  deciding on the stored row while its entity manager still holds the stale one. The swoole
+  bundle clears the entity manager when a coroutine releases it (`EntityManagerResetter`);
+  that clear has still not been run in a live server.
 
 ## Notification pane well
 
