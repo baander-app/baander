@@ -2701,7 +2701,8 @@ Open:
   `creationOptionsFromJSON` serves both, its new test failed with the user ID left undecoded,
   and the typecheck and the full web suite (4844 tests) passed; no real authenticator was used.
 - Five components copy text to the clipboard with their own copied and failed state; a shared
-  hook could serve them.
+  hook could serve them. Resolved by `e1f539cb7`: `useClipboardCopy` serves all six copies, its
+  test failed with the ownership guard removed, and the full web suite (4878 tests) passed.
 
 ### Standing rooms on the server (U22, `6e8cc69c3`)
 
@@ -2774,7 +2775,7 @@ Open:
 - Nothing pushes a party's start in a room to people outside the party; the room page reads the
   room every 5 seconds while visible.
 - The rooms page copies a room's link with its own copied and failed state, a sixth copy beside
-  the five the shared clipboard hook would serve.
+  the five the shared clipboard hook would serve. Resolved by `e1f539cb7`.
 
 ### Defects the party browser tests found, 2026-12-13
 
