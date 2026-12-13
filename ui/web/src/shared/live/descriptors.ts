@@ -3,6 +3,7 @@ import { authLiveDescriptors } from '@/features/auth/live-descriptors'
 import { catalogLiveDescriptors } from '@/features/catalog/live-descriptors'
 import { libraryLiveDescriptors } from '@/features/library/live-descriptors'
 import { notificationLiveDescriptors } from '@/features/notification/live-descriptors'
+import { partyLiveDescriptors } from '@/features/party/live-descriptors'
 import { playlistLiveDescriptors } from '@/features/playlist/live-descriptors'
 import { radioLiveDescriptors } from '@/features/radio/live-descriptors'
 import { sessionLiveDescriptors } from '@/features/session/live-descriptors'
@@ -16,6 +17,7 @@ export const LIVE_QUERY_DESCRIPTORS: readonly LiveQueryDescriptor[] = [
   ...catalogLiveDescriptors,
   ...libraryLiveDescriptors,
   ...notificationLiveDescriptors,
+  ...partyLiveDescriptors,
   ...playlistLiveDescriptors,
   ...radioLiveDescriptors,
   ...sessionLiveDescriptors,

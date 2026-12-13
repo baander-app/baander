@@ -13,6 +13,7 @@ import { useRadioAudio } from '@/features/radio/hooks/use-radio-audio'
 import { useMediaSession } from '@/shared/hooks/use-media-session'
 import { PlaybackSessionRuntime } from '@/features/session/components/PlaybackSessionRuntime'
 import { VideoPlaybackRuntime } from '@/features/catalog/components/VideoPlaybackRuntime'
+import { PartyRuntime } from '@/features/party/components/PartyRuntime'
 import { useContextPanelSelection } from '../hooks/use-context-panel-selection'
 import { useKeyboardShortcuts } from '@/shared/hooks/use-keyboard-shortcuts'
 import { useElectronPlaybackIpc } from '@/shared/hooks/use-electron-playback-ipc'
@@ -74,6 +75,7 @@ export function AppShell() {
         <Shell>
           <PlaybackSessionRuntime />
           <VideoPlaybackRuntime />
+          <PartyRuntime />
           {window.BaanderElectron && <TitleBar />}
           <ShellRow>
             <Sidebar />

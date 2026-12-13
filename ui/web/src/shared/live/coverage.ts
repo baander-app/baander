@@ -5,6 +5,7 @@ import { equalizerLiveCoverage } from '@/features/equalizer/live-coverage'
 import { layoutLiveCoverage } from '@/features/layout/live-coverage'
 import { libraryLiveCoverage } from '@/features/library/live-coverage'
 import { notificationLiveCoverage } from '@/features/notification/live-coverage'
+import { partyLiveCoverage } from '@/features/party/live-coverage'
 import { playerLiveCoverage } from '@/features/player/live-coverage'
 import { playlistLiveCoverage } from '@/features/playlist/live-coverage'
 import { radioLiveCoverage } from '@/features/radio/live-coverage'
@@ -21,6 +22,7 @@ export const LIVE_COVERAGE = [
   ...layoutLiveCoverage,
   ...libraryLiveCoverage,
   ...notificationLiveCoverage,
+  ...partyLiveCoverage,
   ...playerLiveCoverage,
   ...playlistLiveCoverage,
   ...radioLiveCoverage,

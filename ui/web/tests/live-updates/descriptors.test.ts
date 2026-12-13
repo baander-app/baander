@@ -166,6 +166,26 @@ describe('feature query descriptors', () => {
     }
   })
 
+  it('reads every party key on demand in the sessions family, each through one descriptor', () => {
+    const party = 'partyFriday0000000001'
+    for (const key of [
+      generated.getGetPartySessionIndexQueryKey(),
+      generated.getGetPartySessionShowQueryKey(party),
+      generated.getGetPartySessionPreviewQueryKey(party),
+      generated.getGetPartyMemberIndexQueryKey(party),
+      generated.getGetPartyJoinRequestIndexQueryKey(party),
+      generated.getGetPartyInvitationIndexQueryKey(party),
+      generated.getGetPartySessionInvitationsQueryKey(),
+      generated.getGetPartyPeopleSearchQueryKey({ q: 'Bjørn' }),
+      generated.getGetPartyPlaybackTimeQueryKey()
+    ]) {
+      expect(
+        matches(key).map((descriptor) => [descriptor.family, descriptor.refreshPolicy]),
+        JSON.stringify(key)
+      ).toEqual([['sessions', 'demand']])
+    }
+  })
+
   it('preserves distinct sampling cadences within the same wire family', () => {
     const samples: readonly [readonly unknown[], number][] = [
       [['server-stats'], 5000],

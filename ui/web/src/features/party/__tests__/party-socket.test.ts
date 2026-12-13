@@ -1,0 +1,367 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { PartySessionResource } from '@/shared/api-client/gen/endpoints'
+import type { LiveTransportListener, SharedLiveTransport } from '@/shared/live/transport'
+import { synchronizeOwnership } from '@/shared/live/ownership'
+import { PartySocket } from '../services/party-socket'
+import { usePartyStore } from '../stores/party-store'
+import { PARTY_ID, partyState } from './party-fixtures'
+
+const api = vi.hoisted(() => ({
+  index: vi.fn(),
+  show: vi.fn(),
+}))
+
+vi.mock('@/shared/api-client/gen/endpoints', () => ({
+  getPartySessionIndex: api.index,
+  getPartySessionShow: api.show,
+}))
+vi.mock('@/shared/live/transport', () => ({ authenticatedTransport: {} }))
+
+/** The server clock runs this far ahead of the browser's. */
+const SERVER_AHEAD_MS = 4_000
+
+/** What the server holds: the parties the account takes part in, and the full state of each. */
+const server = {
+  parties: [] as PartySessionResource[],
+}
+
+function serverInstant(localInstant: number, aheadMs = SERVER_AHEAD_MS): string {
+  return new Date(localInstant + aheadMs).toISOString()
+}
+
+function harness() {
+  let listener: LiveTransportListener = {}
+  let connected = false
+  const release = vi.fn()
+  const transport = {
+    subscribe: vi.fn((value: LiveTransportListener) => {
+      listener = value
+      return vi.fn()
+    }),
+    retain: vi.fn(() => release),
+    isConnected: () => connected,
+    send: vi.fn(),
+  }
+  const socket = new PartySocket({
+    transport: transport as unknown as SharedLiveTransport,
+    clock: { now: () => Date.now() },
+  })
+  const stop = socket.start()
+  const messages = () => transport.send.mock.calls.map(([message]) => message as Record<string, unknown>)
+
+  return {
+    socket,
+    stop,
+    release,
+    open: async () => {
+      connected = true
+      listener.onOpen?.()
+      await vi.advanceTimersByTimeAsync(0)
+    },
+    close: () => {
+      connected = false
+      listener.onClose?.()
+    },
+    receive: async (message: object) => {
+      listener.onMessage?.(message)
+      await vi.advanceTimersByTimeAsync(0)
+    },
+    sent: (type: string) => messages().filter(message => message.type === type),
+  }
+}
+
+function store() {
+  return usePartyStore.getState()
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-12-12T20:00:00.000Z'))
+  synchronizeOwnership('principal-anna')
+  usePartyStore.getState().reset()
+  server.parties = [partyState({ revision: 3 })]
+  // A listing leaves out the members and the queue.
+  api.index.mockImplementation(async () => ({
+    data: server.parties.map(party => ({
+      ...party,
+      members: undefined,
+      queue: undefined,
+    })),
+  }))
+  api.show.mockImplementation(async (publicId: string) => ({
+    data: server.parties.find(party => party.publicId === publicId),
+  }))
+})
+
+afterEach(() => {
+  synchronizeOwnership(null)
+  vi.clearAllMocks()
+  vi.useRealTimers()
+})
+
+describe('party socket', () => {
+  it('reads the account\'s party over HTTP when the socket opens and enters its room without claiming the device', async () => {
+    const party = harness()
+
+    await party.open()
+
+    expect(store()).toMatchObject({
+      sessionId: PARTY_ID,
+      connected: true,
+      party: { revision: 3 },
+    })
+    expect(party.sent('party.join')).toEqual([{
+      type: 'party.join',
+      sessionId: PARTY_ID,
+    }])
+    party.stop()
+  })
+
+  it('reloads the party over HTTP after a reconnect, keeping the last state while it is closed', async () => {
+    const party = harness()
+    await party.open()
+
+    party.close()
+    expect(store()).toMatchObject({
+      connected: false,
+      party: { revision: 3 },
+    })
+    server.parties = [partyState({
+      revision: 7,
+      playbackState: 'paused',
+    })]
+    await party.open()
+
+    expect(api.show).toHaveBeenCalledTimes(2)
+    expect(store().party).toMatchObject({
+      revision: 7,
+      playbackState: 'paused',
+    })
+    expect(party.sent('party.join')).toHaveLength(2)
+    party.stop()
+  })
+
+  it('drops a pushed state older than the one it holds', async () => {
+    server.parties = [partyState({ revision: 5 })]
+    const party = harness()
+    await party.open()
+
+    await party.receive({
+      type: 'party.state',
+      sessionId: PARTY_ID,
+      party: partyState({
+        revision: 4,
+        playbackState: 'paused',
+      }),
+    })
+    expect(store().party).toMatchObject({
+      revision: 5,
+      playbackState: 'playing',
+    })
+
+    await party.receive({
+      type: 'party.state',
+      sessionId: PARTY_ID,
+      party: partyState({ revision: 6, anchorPosition: 300 }),
+    })
+    expect(store().party).toMatchObject({
+      revision: 6,
+      anchorPosition: 300,
+    })
+    party.stop()
+  })
+
+  it('forgets the party when a reconnect finds the account no longer takes part in it', async () => {
+    const party = harness()
+    await party.open()
+
+    party.close()
+    server.parties = []
+    await party.open()
+
+    expect(store().sessionId).toBeNull()
+    expect(store().party).toBeNull()
+    party.stop()
+  })
+
+  it('reads the party again after a failed read while the socket stays open', async () => {
+    api.index.mockRejectedValueOnce(new Error('Service unavailable'))
+    const party = harness()
+
+    await party.open()
+    expect(store().party).toBeNull()
+
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(store().party?.revision).toBe(3)
+    party.stop()
+  })
+
+  it('follows a party it is told about, reading it and entering its room', async () => {
+    server.parties = []
+    const party = harness()
+    await party.open()
+
+    server.parties = [partyState({ revision: 1 })]
+    party.socket.follow(PARTY_ID)
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(store().party?.revision).toBe(1)
+    expect(party.sent('party.join')).toEqual([{
+      type: 'party.join',
+      sessionId: PARTY_ID,
+    }])
+    party.stop()
+  })
+
+  it('estimates the server clock from its party.time answers and samples it again after a reconnect', async () => {
+    const party = harness()
+    await party.open()
+
+    const [first] = party.sent('party.time')
+    await vi.advanceTimersByTimeAsync(40)
+    await party.receive({
+      type: 'party.time',
+      serverTime: serverInstant(Date.now() - 20),
+      clientTime: first.clientTime,
+    })
+    expect(party.socket.clock.serverNow()).toBe(Date.now() + SERVER_AHEAD_MS)
+
+    party.close()
+    await vi.advanceTimersByTimeAsync(5_000)
+    await party.open()
+    expect(party.socket.clock.serverNow()).toBeNull()
+
+    const afterReconnect = party.sent('party.time').pop()
+    await vi.advanceTimersByTimeAsync(40)
+    await party.receive({
+      type: 'party.time',
+      serverTime: serverInstant(Date.now() - 20, 6_000),
+      clientTime: afterReconnect?.clientTime,
+    })
+    expect(party.socket.clock.serverNow()).toBe(Date.now() + 6_000)
+    party.stop()
+  })
+
+  it('forgets the party and stops sampling the clock when a notice ends the account\'s part in it', async () => {
+    const party = harness()
+    await party.open()
+
+    await party.receive({
+      type: 'party.notice',
+      sessionId: PARTY_ID,
+      notice: 'party_ended',
+    })
+    const samples = party.sent('party.time').length
+    await vi.advanceTimersByTimeAsync(5_000)
+
+    expect(store()).toMatchObject({
+      sessionId: null,
+      party: null,
+      notice: {
+        sessionId: PARTY_ID,
+        notice: 'party_ended',
+      },
+    })
+    expect(party.sent('party.time')).toHaveLength(samples)
+    party.stop()
+  })
+
+  it('records a refusal the server names', async () => {
+    const party = harness()
+    await party.open()
+
+    await party.receive({
+      type: 'error',
+      message: 'The party has ended.',
+      reason: 'party_ended',
+    })
+
+    expect(store().refusal).toMatchObject({
+      reason: 'party_ended',
+      message: 'The party has ended.',
+    })
+    party.stop()
+  })
+
+  it('sends commands, steps and reports for the followed party, and nothing while the socket is closed', async () => {
+    const party = harness()
+    await party.open()
+
+    const requestId = party.socket.command({
+      action: 'seek',
+      position: 30,
+    })
+    const step = party.socket.stepOut()
+    const sent = party.socket.report({
+      deviceId: 'tab-anna',
+      health: 'in_sync',
+      itemId: 'itemArrival0000000001',
+      position: 130.2,
+      drift: 0.04,
+      loaded: true,
+    })
+
+    expect(requestId).toMatch(/^[0-9a-f-]{36}$/)
+    expect(party.sent('party.command')).toEqual([{
+      type: 'party.command',
+      sessionId: PARTY_ID,
+      requestId,
+      action: 'seek',
+      position: 30,
+    }])
+    expect(party.sent('party.step')).toEqual([{
+      type: 'party.step',
+      sessionId: PARTY_ID,
+      requestId: step,
+    }])
+    expect(sent).toBe(true)
+    expect(party.sent('party.report')).toEqual([{
+      type: 'party.report',
+      sessionId: PARTY_ID,
+      deviceId: 'tab-anna',
+      health: 'in_sync',
+      itemId: 'itemArrival0000000001',
+      position: 130.2,
+      drift: 0.04,
+      loaded: true,
+    }])
+
+    party.close()
+    expect(party.socket.command({ action: 'pause' })).toBeNull()
+    expect(party.sent('party.command')).toHaveLength(1)
+    party.stop()
+  })
+
+  it('names this device as the following one only when asked to play here', async () => {
+    const party = harness()
+    await party.open()
+
+    expect(party.socket.playHere('tab-anna')).toBe(true)
+
+    expect(party.sent('party.join')).toEqual([
+      {
+        type: 'party.join',
+        sessionId: PARTY_ID,
+      },
+      {
+        type: 'party.join',
+        sessionId: PARTY_ID,
+        deviceId: 'tab-anna',
+      },
+    ])
+    party.stop()
+  })
+
+  it('stops when the account changes, and an open after that reads nothing', async () => {
+    const party = harness()
+    await party.open()
+    api.index.mockClear()
+
+    synchronizeOwnership('principal-bjorn')
+    await party.open()
+
+    expect(api.index).not.toHaveBeenCalled()
+    expect(store().party).toBeNull()
+    expect(party.release).toHaveBeenCalledTimes(1)
+  })
+})
