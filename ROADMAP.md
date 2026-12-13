@@ -3394,10 +3394,16 @@ Open:
   the run meets the 70-minute target. It also shows whether the image ID comparison
   holds on GitHub's daemon and whether a re-run of single jobs can download an earlier
   attempt's artifacts. This session cannot read Forgejo runs: it has no API token.
+  GitHub has run it since (runs 49063154645, 49066286906 and 49071018087, in the next
+  section), and "Confirm the production image" passed on GitHub's daemon. Forgejo runs
+  and single-job re-runs are still unread.
 - Compare the merged coverage of the first GitHub run with a local merged run of the
-  same commit (`scripts/compare-backend-runs.php`).
+  same commit (`scripts/compare-backend-runs.php`). Done for run 49063154645 in the next
+  section: equal except two lines that random public IDs cover, covered in every run
+  since `f15bf891b`.
 - The stack shards set the backend time: 2,053 s locally against 943 s for
-  `ordinary,native`. Retune the assignment from the first GitHub run.
+  `ordinary,native`. Retune the assignment from the first GitHub run. Resolved by
+  `cf941bdfd`: six shards with eight workers.
 - `WorkerDeploymentLeaseTest::testRenewalCannotResurrectLeaseThatExpiresWhileWaitingForUnchangedRow`
   held the row lock for 1.2 s against a 1.5 s lock timeout and failed once under
   three concurrent shards. Fixed in `28a31d3eb`: a 10 s statement and 5 s lock timeout.
@@ -3412,11 +3418,136 @@ Open:
 - `frontend-quality` saves its coverage baseline and Yarn cache without the
   head-of-`master` check.
 - `build-and-push` no longer frees host disk on GitHub; whether it needs to with one
-  image to load is unmeasured.
+  image to load is unmeasured. Resolved: in run 49066286906 it passed in 1.6 min
+  without freeing disk.
 - On Forgejo the pull-only check jobs log in with `REGISTRY_TOKEN`, so the push token
   reaches more containers than before the split.
 - While `master` moves during a run, `latest` and the coverage baseline wait for a run
   that finishes at the head.
+
+### Phase E, the first GitHub runs and six backend shards (`0d2b552d9`..`f15bf891b`)
+
+GitHub run 49063154645 on `d6b0bad53` was the first run of the split graph. It took
+44.3 min from its creation to the end of its last job, inside the 70-minute target.
+`build` took 9.4 min, the three backend shards 16.1, 26.4 and 28.5 min, and
+`quality-gate` 5.2 min, 2 min 39 s of it freeing host disk. Off the critical path,
+`registry-container-quality` took 25.0 min, `production-image` 22.1 min and
+`tooling-regressions` 21.4 min. Every job passed except `tooling-runner-image`, so
+`build-and-push` was skipped. The merged coverage: lines 89.55%, methods 80.70%,
+classes 64.78%.
+
+`tooling-runner-image` failed one `ProcessRunnerTest` case: the child fixture for a
+thread-group leader that exits first called `pcntl_signal`, and the tooling image does
+not load pcntl. Since `0d2b552d9` the child ignores SIGTERM through libc's `signal()`
+over FFI. GitHub run 49066286906 on `0d2b552d9` passed every job. It took 41.9 min
+from the first job's start to the end of `build-and-push`, and 49.1 min from its
+creation, 7 min of it queued. `build` took 7.2 min, the shards 15.3, 29.9 and
+26.4 min, `quality-gate` 3.1 min and `build-and-push` 1.6 min. "Confirm the production
+image" passed on GitHub's daemon. `master` had moved during the run, so the head check
+skipped the `latest` move and the baseline store.
+
+The "Free host disk on GitHub" steps took 1.4 to 3.4 min per job in run 49063154645;
+afterwards `quality-gate`'s 145 GB disk had 110 GB available. Since `9b2770f51` they
+delete the hosted toolchains only when `df` reports less than 40 GiB available. In run
+49071018087 on `9b2770f51`, `build` and `production-image` reported 83 GB available of
+145 GB and deleted nothing. All 16 cleanup steps took at most 1 s, and no job ran out
+of disk. Its jobs ran 34.3 min from the first start to the end of
+`quality-gate`, after 41 min queued. Three jobs failed on tests:
+
+- `backend-shard (1, ordinary,native)`: the native lane failed
+  `LeasedWorkerRuntimeTest::testUnconfirmedRenewalIsRetriedWithinTheConfirmedDeadline`
+  (database-error-once case), "Runtime did not reach the expected state within five
+  seconds", beside the ordinary lane's four processes.
+- `backend-shard (2, stack-1,stack-2)`: `PartyLiveRoomWiringTest` asserted the order of
+  member events sent to two sockets. Reported to the watch-party session, which fixed it
+  in `1796c5583`.
+- `worker-chromium`: the independent web and worker media ownership drill timed out
+  with "Timed out waiting for native pause to commit".
+
+`cf941bdfd` runs the backend as six shards with `BAANDER_TEST_PROCESSES=8`:
+`ordinary`, `native`, `stack-1,stack-2`, `stack-3,stack-4`, `stack-5,stack-6` and
+`stack-7,stack-8`. Each stack shard still runs two lanes on its own runner, each lane
+with about half the files it held with four workers; the native lane's process and
+timing tests get a runner of their own.
+
+The local coverage reference for run 49063154645 hit two races in tests, both fixed:
+
+- `5961639a3`: `StreamedResponseProcessorTest` cut a ranged file response right after
+  the stream registered, before curl had any body bytes, so curl exited 52 instead of
+  18. The test now waits for the first body bytes. Beside 24 busy loops in the CI
+  container, the old test failed 30 of 30 runs and the new one passed 30 of 30.
+- `b48e2d8b2`: the eviction rebuild case of `AudioRenditionCacheTest` opened the cache
+  with a 10 ms start wait, which a loaded host can spend before the second poll finds
+  the rebuilt generation. It now waits up to 5 s. With a 20 ms delay added to the
+  test's reset callback, the old test failed both data cases with "the encode did not
+  start in time" and the new one passed (2 tests, 16 assertions); the delay is not
+  committed.
+
+The coverage comparison for run 49063154645 passes on the test identities and finds two
+covered lines that depend on chance. A local merged run of `d6b0bad53` with the same
+seed, 56585, and eight workers ran the same 18,346 test identities in 1,623 files as
+the CI run's three shards. `scripts/compare-backend-runs.php` found the same 80,415
+executable statements, 3,366 files, 2,817 classes and 13,557 methods. The covered sets
+differed in exactly two lines, `src/Library/Application/Service/LibraryLookup.php`
+lines 46 and 47, which only the CI run covered: the `catch` that returns `null` when an
+identifier is neither a known public ID nor a valid slug. Three tests reach it only by
+chance. They request a library by a random public ID, and a public ID draws 21
+characters from `[0-9a-zA-Z_-]`, which fails the slug pattern only when it holds an
+underscore or a leading, trailing or doubled hyphen. In CI those tests were
+`LibraryAdministrationTest::testLibraryErrorsAreReportedInTheUsersLanguageElseTheAcceptLanguageElseEnglish`,
+`CatalogReadFirewallTest::testMembershipRevocationImmediatelyHidesCatalogAndLibraryReads`
+and `ApiLanguageTest::testInterleavedRequestsOfADanishAndAThaiUserEachGetTheirOwnLanguage`.
+Since `f15bf891b` a unit case in `LibraryLookupTest` covers both lines in every run.
+
+The local reference took four attempts on this 16-core host, each lost to one test under
+load: the range cut and the eviction start wait above, then
+`WorkerDeploymentLeaseTest::testRenewalCannotResurrectLeaseThatExpiresWhileWaitingForUnchangedRow`
+with the PostgreSQL lock timeout (`SQLSTATE[55P03]`, with the 5 s lock timeout of
+`28a31d3eb`), then `LogAgentTest::testDockerInventoryFramesReplayAndOwnerAdmission`
+with "Final Docker collection has more history to collect". The merged reference
+combines the native lane (586.6 s), the ordinary lane alone (143.0 s), seven stack lanes
+from eight single-lane shards run side by side and stack-1 run once more alone, all
+under one run id; `scripts/merge-backend-shards.php` exited 0.
+
+Verification:
+
+- `0d2b552d9`: the old child without pcntl failed with "Call to undefined function
+  pcntl_signal()"; the new child exited 0 and ignored SIGTERM. `ProcessRunnerTest` OK
+  (29 tests, 136 assertions), with and without pcntl loaded. Tooling PHPStan: no
+  errors; `check:tooling-format`: 0 of 592 files to fix; `check:imports`: 0 of 6,057.
+- `9b2770f51`: `PublicationWorkflowTest` OK (139 tests, 5,520 assertions); against the
+  previous `ci.yaml` its cleanup test failed with "build keeps the toolchains at 40 GiB
+  free". It runs each job's cleanup script against a fake `df` and `find`: 40 GiB
+  available keeps the toolchains, one KiB less deletes, a non-numeric value deletes.
+  The real script under the CI image's `/bin/sh` printed "At least 40 GiB free; nothing
+  deleted." `ce-code-review` (lite): ready to merge, one P3 comment fix applied.
+- `5961639a3`: beside 24 busy loops, the old test failed 30 of 30 runs ("Failed
+  asserting that 52 is identical to 18") and the new one passed 30 of 30; unloaded, OK
+  (5 tests, 54 assertions).
+- `cf941bdfd`: `PublicationWorkflowTest` OK (139 tests, 5,583 assertions). With eight
+  workers and only the old three shards, the shard coverage test failed (Tests: 1,
+  Assertions: 8, Failures: 1). `PythonBoundaryTest` OK (8 tests).
+- `b48e2d8b2`: with a 20 ms sleep added to the reset callback, the old test failed both
+  data cases and the new one passed; the file passed without the sleep (23 tests, 79
+  assertions).
+- `f15bf891b`: `LibraryLookupTest` OK (6 tests, 14 assertions), with `LibraryLookup`
+  at 10 of 10 lines; without the new case the file covers 8 of 10.
+- `make phpstan` on every changed test file: no errors; `check:imports`: 0 of 6,093
+  files to fix.
+- Not measured: the shard times on GitHub with eight workers and six shards, and how
+  the ordinary lane's eight processes behave on a four-vCPU hosted runner.
+
+Open:
+
+- `WorkerDeploymentLeaseTest`'s lock timeout and `LogAgentTest`'s final Docker
+  collection each failed once in the local reference with ten lanes and their database
+  stacks on one host, and passed when their lane ran again. In the `LogAgentTest` failure,
+  the final collector retried until its 10 s deadline, so its stream never completed.
+  The fake Docker daemon is a forked process that closes a followed stream once
+  `docker-stop` exists; why it did not is not known yet.
+- In run 49071018087, `LeasedWorkerRuntimeTest`'s database-error-once case failed in
+  the native lane, and the `worker-chromium` media ownership drill timed out waiting
+  for a native pause to commit. Neither has been reproduced.
 
 ## One-gigabyte worker footprint, 2026-12-10
 
