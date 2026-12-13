@@ -175,6 +175,7 @@ describe('feature query descriptors', () => {
       generated.getGetPartyMemberIndexQueryKey(party),
       generated.getGetPartyJoinRequestIndexQueryKey(party),
       generated.getGetPartyInvitationIndexQueryKey(party),
+      generated.getGetPartyRecapShowQueryKey(party),
       generated.getGetPartySessionInvitationsQueryKey(),
       generated.getGetPartyPeopleSearchQueryKey({ q: 'Bjørn' }),
       generated.getGetPartyPlaybackTimeQueryKey()

@@ -9,7 +9,13 @@ import {
 import { createLogger } from '@/shared/lib/logger/logger'
 import { captureOwnership, isCurrentOwnership, subscribeOwnership } from '@/shared/live/ownership'
 import { authenticatedTransport, type SharedLiveTransport } from '@/shared/live/transport'
-import { PARTY_NOTICES, usePartyStore, type PartyNoticeKind } from '../stores/party-store'
+import {
+  PARTY_LEAVE_REASONS,
+  PARTY_NOTICES,
+  usePartyStore,
+  type PartyLeaveReason,
+  type PartyNoticeKind,
+} from '../stores/party-store'
 import { PartyClock, type PartyClockOptions } from './party-clock'
 
 const logger = createLogger('PartySocket')
@@ -22,6 +28,7 @@ const READ_RETRY_CAP_MS = 30_000
 const PENDING_SAMPLE_LIMIT = 8
 
 const NOTICES: ReadonlySet<string> = new Set(PARTY_NOTICES)
+const LEAVE_REASONS: ReadonlySet<string> = new Set(PARTY_LEAVE_REASONS)
 
 export type PartyCommand = Omit<SteerPartyRequest, 'requestId'>
 
@@ -51,6 +58,10 @@ function isPartyState(value: unknown): value is PartySessionResource {
 
 function isNotice(value: unknown): value is PartyNoticeKind {
   return typeof value === 'string' && NOTICES.has(value)
+}
+
+function isLeaveReason(value: unknown): value is PartyLeaveReason {
+  return typeof value === 'string' && LEAVE_REASONS.has(value)
 }
 
 /**
@@ -369,6 +380,9 @@ export class PartySocket {
       case 'party.notice':
         this.receiveNotice(message)
         return
+      case 'party.member_event':
+        this.receiveMemberEvent(message)
+        return
       case 'error':
         if (typeof message.reason === 'string' && typeof message.message === 'string') {
           usePartyStore.getState().receiveRefusal(message.reason, message.message)
@@ -404,7 +418,25 @@ export class PartySocket {
     store.receiveNotice(message.sessionId, message.notice)
     if (followed !== null && usePartyStore.getState().sessionId === null) {
       this.unfollow()
+      return
     }
+    // The account joined or started a party from another tab or device, so this tab follows it too.
+    if (message.notice === 'joined' && followed !== message.sessionId) {
+      this.follow(message.sessionId)
+    }
+  }
+
+  private receiveMemberEvent(message: Message): void {
+    const { sessionId, action, userId } = message
+    if (typeof sessionId !== 'string' || typeof userId !== 'string' || (action !== 'join' && action !== 'leave')) {
+      return
+    }
+    usePartyStore.getState().receiveMemberEvent({
+      sessionId,
+      action,
+      userId,
+      reason: isLeaveReason(message.reason) ? message.reason : null,
+    })
   }
 
   private sendWithRequestId(type: string, payload: Message): string | null {

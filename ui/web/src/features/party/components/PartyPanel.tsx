@@ -1,0 +1,157 @@
+import { useId, useState } from 'react'
+import styled from 'styled-components'
+import { useAuthStore } from '@/features/auth/stores/auth-store'
+import { Button } from '@/shared/components/ui/button'
+import { Skeleton } from '@/shared/components/ui/skeleton'
+import { useTranslation } from '@/shared/i18n'
+import { textRole } from '@/shared/theme'
+import { useParty } from '../hooks/use-party'
+import { hasControl, inReadyCheck, isHost, memberName, partyMembers } from '../party-state'
+import { leaveParty } from '../services/party-actions'
+import { usePartyViewStore } from '../stores/party-view-store'
+import { PartyCountdown } from './PartyCountdown'
+import { PartyHostControls } from './PartyHostControls'
+import { PartyInvite } from './PartyInvite'
+import { PartyJoinRequests } from './PartyJoinRequests'
+import { PartyMemberRow } from './PartyMemberRow'
+import { PartyQueue } from './PartyQueue'
+import { PartyReadyCheck } from './PartyReadyCheck'
+import { PartyRecap } from './PartyRecap'
+import { Actions, ErrorText, ItemLine, ItemList, ItemName, Muted, PanelSection, SectionLabel } from './party-styles'
+
+const Panel = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  min-width: 0;
+`
+
+const Header = styled.header`
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+`
+
+const Title = styled.h2`
+  margin: 0;
+  ${textRole('subtitle')}
+  color: var(--color-foreground);
+`
+
+const Reconnecting = styled.p`
+  margin: 0;
+  ${textRole('caption')}
+  color: var(--color-muted-foreground);
+`
+
+const LoadingRows = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+`
+
+const RowSkeleton = styled(Skeleton)`
+  height: 3rem;
+  border-radius: var(--radius-md);
+`
+
+function LeaveButton({ sessionId }: { sessionId: string }) {
+  const { t } = useTranslation()
+  const [pending, setPending] = useState(false)
+  const [failed, setFailed] = useState(false)
+
+  const leave = async () => {
+    setPending(true)
+    setFailed(false)
+    try {
+      await leaveParty(sessionId)
+    } catch {
+      setFailed(true)
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <>
+      <Actions>
+        <Button size="sm" variant="ghost" disabled={pending} onClick={leave}>{t('party.leave')}</Button>
+      </Actions>
+      {failed && <ErrorText role="alert">{t('party.actionFailed')}</ErrorText>}
+    </>
+  )
+}
+
+/**
+ * The party in the context panel's party tab and in the party sheet: who is there, the queue and
+ * its countdown, and for the host the requests to join and the host's controls. Members never see
+ * the host's controls. While the socket reconnects the last state stays, with a note.
+ */
+export function PartyPanel() {
+  const { t } = useTranslation()
+  const peopleId = useId()
+  const { sessionId, party, connected } = useParty()
+  const recap = usePartyViewStore(state => state.recap)
+  const me = useAuthStore(state => state.user?.publicId ?? null)
+
+  if (party === null) {
+    if (sessionId === null && recap !== null) {
+      return <PartyRecap recap={recap} />
+    }
+    if (sessionId !== null) {
+      return (
+        <LoadingRows role="status" aria-busy="true" aria-label={t('party.loading')}>
+          <RowSkeleton />
+          <RowSkeleton />
+          <RowSkeleton />
+        </LoadingRows>
+      )
+    }
+    return <Muted>{t('party.noParty')}</Muted>
+  }
+
+  const hosting = isHost(party, me)
+  const control = hasControl(party, me)
+  const readyCheck = inReadyCheck(party)
+  const hostName = memberName(party, party.hostUserId)
+
+  return (
+    <Panel>
+      <Header>
+        <Title>{t(`party.kind.${party.kind}`)}</Title>
+        {hostName !== null && (
+          <ItemLine>
+            <Muted>{t('party.hostedBy')}</Muted>
+            <ItemName element="span" textRole="caption" text={hostName} />
+          </ItemLine>
+        )}
+      </Header>
+
+      {!connected && <Reconnecting role="status">{t('party.reconnecting')}</Reconnecting>}
+
+      {hosting && <PartyJoinRequests sessionId={party.publicId} />}
+      <PartyCountdown party={party} canControl={control} />
+      {readyCheck && <PartyReadyCheck party={party} canControl={control} />}
+      <PartyInvite party={party} isHost={hosting} />
+
+      <PanelSection aria-labelledby={peopleId}>
+        <SectionLabel id={peopleId}>{t('party.people.title')}</SectionLabel>
+        <ItemList>
+          {partyMembers(party).map(member => (
+            <PartyMemberRow
+              key={member.userId ?? member.publicId}
+              party={party}
+              member={member}
+              me={me}
+              readyCheck={readyCheck}
+            />
+          ))}
+        </ItemList>
+      </PanelSection>
+
+      <PartyQueue party={party} isHost={hosting} canControl={control} />
+      <PartyHostControls party={party} isHost={hosting} />
+      <LeaveButton sessionId={party.publicId} />
+    </Panel>
+  )
+}

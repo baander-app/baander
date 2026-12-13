@@ -19,8 +19,10 @@ import { Badge } from '@/shared/components/ui/badge'
 import { VirtualSongRow } from '@/features/catalog/components/VirtualSongRow'
 import { BrowserColumn, type BrowserItem } from '@/features/catalog/components/BrowserColumn'
 import type { SongEntry } from '@/features/catalog/types'
+import { PartyMemberRow } from '@/features/party/components/PartyMemberRow'
+import type { PartyMemberResource, PartySessionResource } from '@/shared/api-client/gen/endpoints'
 import {
-  BURMESE_TITLE, LATIN_LABEL, MIXED_BURMESE_TITLE, TEST_STRINGS, TEXT_ROLES, THAI_LABEL,
+  BURMESE_TITLE, LATIN_LABEL, MIXED_BURMESE_TITLE, TEST_STRINGS, TEXT_ROLES, THAI_LABEL, THAI_MEMBER_NAME,
 } from './strings'
 
 const ROW_HEIGHT = 32
@@ -45,6 +47,41 @@ const BROWSER_ITEMS: BrowserItem[] = [
 ]
 
 function ignore() {}
+
+const PARTY_HOST = 'typographyHost0000001'
+
+function partyMember(userId: string, displayName: string, overrides: Partial<PartyMemberResource> = {}): PartyMemberResource {
+  return {
+    publicId: `participant${userId.slice(-10)}`, userId, displayName, sessionId: 'typographyParty000001',
+    role: 'member', audioProfileId: null, subtitleTrackId: null, joinedAt: '2026-12-12T19:30:00+00:00',
+    state: 'following', syncHealth: 'in_sync', loaded: true, followDevice: null, ...overrides,
+  }
+}
+
+/** Party member rows at the context panel's narrowest width, as the host sees them. */
+const PARTY_MEMBERS: PartyMemberResource[] = [
+  partyMember(PARTY_HOST, THAI_MEMBER_NAME, { role: 'host' }),
+  partyMember('typographyMember00002', THAI_MEMBER_NAME, { syncHealth: 'catching_up' }),
+  partyMember('typographyMember00003', THAI_MEMBER_NAME, { state: 'stepped_out', syncHealth: null }),
+]
+
+const PARTY: PartySessionResource = {
+  publicId: 'typographyParty000001', kind: 'watch_party', hostUserId: PARTY_HOST, videoId: null, maxMembers: 8,
+  revision: 1, controlShared: false, waitForEveryone: true, playbackState: 'playing', anchorPosition: 0,
+  anchorAt: null, currentPosition: 0, serverTime: '2026-12-12T20:00:00+00:00', stateDeadlineKind: null,
+  stateDeadlineAt: null, currentItem: null, isActive: true, members: PARTY_MEMBERS, queue: [],
+  createdAt: '2026-12-12T19:30:00+00:00', updatedAt: '2026-12-12T19:30:00+00:00',
+}
+
+export function PartyMembers() {
+  return <section aria-label="Party members" data-testid="party-members" style={{ width: 280 }}>
+    <ul style={{ margin: 0, padding: 0, listStyle: 'none' }}>
+      {PARTY_MEMBERS.map((member) => (
+        <PartyMemberRow key={member.userId} party={PARTY} member={member} me={PARTY_HOST} readyCheck={false} />
+      ))}
+    </ul>
+  </section>
+}
 
 export function RoleMatrix() {
   return <section aria-label="Type roles">
@@ -105,6 +142,7 @@ createRoot(document.getElementById('root')!).render(<ThemeProvider>
       <ColumnBrowser />
       <BadgesAndLabels />
       <StoredLanguages />
+      <PartyMembers />
       <RoleMatrix />
     </main>
   </QueryClientProvider>

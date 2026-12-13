@@ -337,5 +337,148 @@
         "done": "Done"
       }
     }
+  },
+  "party": {
+    "tab": "Party",
+    "kind": {
+      "watch_party": "Watch party",
+      "jam": "Jam"
+    },
+    "hostedBy": "Hosted by",
+    "host": "Host",
+    "you": "You",
+    "loading": "Loading the party…",
+    "reconnecting": "Reconnecting… This is the party as it was when the connection dropped.",
+    "noParty": "You are not in a party.",
+    "actionFailed": "That did not work. Check your connection and try again.",
+    "memberState": {
+      "in_sync": "In sync",
+      "catching_up": "Catching up",
+      "buffering": "Buffering",
+      "stepped_out": "Stepped out",
+      "away": "Away",
+      "no_stream": "No stream",
+      "ready": "Ready",
+      "loading": "Loading…"
+    },
+    "people": {
+      "title": "People",
+      "actions": "Actions for {{name}}",
+      "makeHost": "Make host",
+      "remove": "Remove from party",
+      "backToParty": "Back to the party",
+      "mayNotHost": "{{name}} may not host parties. Choose another member."
+    },
+    "confirm": {
+      "cancel": "Cancel",
+      "makeHostTitle": "Make {{name}} the host?",
+      "makeHostBody": "{{name}} will steer the party, and you will no longer host it.",
+      "removeTitle": "Remove {{name}} from the party?",
+      "removeBody": "{{name}} cannot rejoin or ask to join this party unless you invite them by name.",
+      "removeConfirm": "Remove",
+      "endTitle": "End the party?",
+      "endBody": "Playback stops for everyone, and every member sees what played.",
+      "endConfirm": "End party"
+    },
+    "leave": "Leave party",
+    "requests": {
+      "title": "Asking to join",
+      "admit": "Admit",
+      "decline": "Decline",
+      "asks": "{{name}} asks to join the party.",
+      "show": "Show"
+    },
+    "invite": {
+      "title": "Invite",
+      "link": "Party link",
+      "copy": "Copy link",
+      "copied": "Link copied",
+      "copyFailed": "The link could not be copied. Select it and copy it yourself.",
+      "search": "Find people by name",
+      "searchHint": "Type at least 2 characters of a name.",
+      "searching": "Searching…",
+      "searchFailed": "The search did not work. Try again.",
+      "noMatches": "Nobody has a name like that.",
+      "invite": "Invite",
+      "invited": "Invited",
+      "inParty": "In the party",
+      "failed": "{{name}} could not be invited. Try again."
+    },
+    "queue": {
+      "title": "Queue",
+      "nowPlaying": "Now playing",
+      "upNext": "Up next",
+      "addedBy": "Added by {{name}}",
+    "addedByFormer": "Added by {{name}}, a former member",
+      "unavailable": "Unavailable",
+      "empty": "Nothing is queued.",
+      "add": "Add to party",
+      "skip": "Skip",
+      "remove": "Remove {{title}} from the queue",
+      "reorder": "Move {{title}}"
+    },
+    "countdown": {
+      "label": "Next item",
+      "startsIn_one": "Starts in {{count}} second",
+      "startsIn_other": "Starts in {{count}} seconds",
+      "cancel": "Cancel"
+    },
+    "ready": {
+      "title": "Ready check",
+      "count": "{{ready}} of {{total}} ready",
+      "start": "Start",
+      "startAnyway": "Start anyway",
+      "starting": "Starting once everyone has loaded…",
+      "startNow": "Start now",
+      "waiting": "Waiting for the host to start."
+    },
+    "controls": {
+      "title": "Controls",
+      "sharedControl": "Everyone controls playback",
+      "sharedNoteHost": "While this is on, anyone's pause, seek or skip steers the party for everyone.",
+      "sharedNoteMember": "Everyone controls playback, so your pause, seek or skip steers the party for everyone.",
+      "waitForEveryone": "Wait for everyone",
+      "waitHint": "Playback holds for up to 30 seconds while a member buffers.",
+      "end": "End party"
+    },
+    "recap": {
+      "title": "What played",
+      "ended": "The party has ended.",
+      "endedByAdministrator": "An administrator ended the party.",
+      "loading": "Loading what played…",
+      "failed": "What played could not be loaded.",
+      "retry": "Retry",
+      "empty": "Nothing played in this party.",
+      "skipped": "Skipped",
+      "unavailable": "Unavailable",
+      "playlistName": "Playlist name",
+    "defaultName": "Jam on {{date}}",
+      "save": "Save as playlist",
+      "saving": "Saving…",
+      "saved_one": "Saved {{count}} song as a playlist.",
+      "saved_other": "Saved {{count}} songs as a playlist.",
+      "leftOut_one": "{{count}} song is not in your libraries, so the playlist leaves it out.",
+      "leftOut_other": "{{count}} songs are not in your libraries, so the playlist leaves them out.",
+      "saveFailed": "The playlist could not be saved. Try again.",
+      "close": "Close"
+    },
+    "chip": {
+      "members_one": "{{count}} member",
+      "members_other": "{{count}} members",
+      "requests_one": "{{count}} person asks to join",
+      "requests_other": "{{count}} people ask to join",
+      "open": "Open the party"
+    },
+    "announce": {
+      "joined": "{{name}} joined the party.",
+      "left": "{{name}} left the party.",
+      "removed": "{{name}} was removed from the party.",
+      "removedByAdministrator": "An administrator removed {{name}} from the party.",
+      "steppedOut": "{{name}} stepped out.",
+      "countdown_one": "{{title}} starts in {{count}} second.",
+      "countdown_other": "{{title}} starts in {{count}} seconds.",
+      "ended": "The party has ended.",
+      "endedByAdministrator": "An administrator ended the party."
+    }
   }
 }

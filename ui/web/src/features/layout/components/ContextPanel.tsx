@@ -2,8 +2,8 @@ import { Button } from '@/shared/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/shared/components/ui/tooltip'
 import styled, { css } from 'styled-components'
 import { useEffect, useState, useRef } from 'react'
-import { ListMusic, FileText, Info, Pencil, X } from 'lucide-react'
-import { useContextPanelStore } from '../stores/context-panel-store'
+import { ListMusic, FileText, Info, Pencil, Users, X } from 'lucide-react'
+import { NARROW_LAYOUT_QUERY, useContextPanelStore, type ContextPanelTab } from '../stores/context-panel-store'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/shared/components/ui/tabs'
 import { Separator } from '@/shared/components/ui/separator'
 import { QueueTab } from './QueueTab'
@@ -12,6 +12,9 @@ import { DetailsTab } from './DetailsTab'
 import { PlayerBar } from './PlayerBar'
 import { usePlayerStore } from '@/features/player/stores/player-store'
 import { useRadioStore } from '@/features/radio/stores/radio-store'
+import { PartyPanel } from '@/features/party/components/PartyPanel'
+import { usePartyViewAvailable } from '@/features/party/hooks/use-party-view'
+import { useTranslation } from '@/shared/i18n'
 import { textRole } from '@/shared/theme'
 
 const ExpandedTabs = styled(Tabs)`
@@ -191,7 +194,14 @@ function ResizeHandle({ width, onWidthChange }: { width: number; onWidthChange: 
   )
 }
 
+const PARTY_TAB = 'party'
+
+function isSavedTab(value: string): value is ContextPanelTab {
+  return value === 'queue' || value === 'lyrics' || value === 'details' || value === 'info'
+}
+
 export function ContextPanel() {
+  const { t } = useTranslation()
   const closeRef = useRef<HTMLButtonElement>(null)
   const hasCurrentTrack = usePlayerStore((s) => Boolean(s.currentTrack))
   const hasRadioStation = useRadioStore((s) => Boolean(s.activeStation))
@@ -202,11 +212,15 @@ export function ContextPanel() {
   const width = useContextPanelStore((s) => s.width)
   const setActiveTab = useContextPanelStore((s) => s.setActiveTab)
   const setWidth = useContextPanelStore((s) => s.setWidth)
+  const showsParty = useContextPanelStore((s) => s.showsParty)
+  const openParty = useContextPanelStore((s) => s.openParty)
+  const partyAvailable = usePartyViewAvailable()
+  const shownTab = showsParty && partyAvailable ? PARTY_TAB : activeTab
 
   // Initialize notification fetching
 
   useEffect(() => {
-    const narrow = window.matchMedia('(max-width: 1023px)')
+    const narrow = window.matchMedia(NARROW_LAYOUT_QUERY)
     const closeWhenConstrained = () => { if (narrow.matches) setOpen(false) }
     closeWhenConstrained()
     narrow.addEventListener('change', closeWhenConstrained)
@@ -214,7 +228,7 @@ export function ContextPanel() {
   }, [setOpen])
 
   useEffect(() => {
-    if (!isOpen || !window.matchMedia('(max-width: 1023px)').matches) return
+    if (!isOpen || !window.matchMedia(NARROW_LAYOUT_QUERY).matches) return
     const previousFocus = document.activeElement
     closeRef.current?.focus()
     return () => {
@@ -258,7 +272,10 @@ export function ContextPanel() {
 
       <Separator />
 
-      <ExpandedTabs value={activeTab} onValueChange={(v) => setActiveTab(v as typeof activeTab)}>
+      <ExpandedTabs value={shownTab} onValueChange={(v) => {
+        if (v === PARTY_TAB) openParty()
+        else if (isSavedTab(v)) setActiveTab(v)
+      }}>
         <TabBarWrapper>
           <FullWidthTabsList variant="line">
             <PanelTabTrigger value="queue" aria-label="Queue">
@@ -277,6 +294,12 @@ export function ContextPanel() {
               <Pencil size={12} />
               <TabLabel>Edit</TabLabel>
             </PanelTabTrigger>
+            {partyAvailable && (
+              <PanelTabTrigger value={PARTY_TAB} aria-label={t('party.tab')}>
+                <Users size={12} />
+                <TabLabel>{t('party.tab')}</TabLabel>
+              </PanelTabTrigger>
+            )}
           </FullWidthTabsList>
         </TabBarWrapper>
 
@@ -293,6 +316,11 @@ export function ContextPanel() {
           <PanelTabsContent value="info" $scrollable>
             <DetailsTab />
           </PanelTabsContent>
+          {partyAvailable && (
+            <PanelTabsContent value={PARTY_TAB} $scrollable>
+              <PartyPanel />
+            </PanelTabsContent>
+          )}
         </TabContentZone>
       </ExpandedTabs>
 

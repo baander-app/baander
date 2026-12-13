@@ -4,7 +4,7 @@ import type { LiveTransportListener, SharedLiveTransport } from '@/shared/live/t
 import { synchronizeOwnership } from '@/shared/live/ownership'
 import { PartySocket } from '../services/party-socket'
 import { usePartyStore } from '../stores/party-store'
-import { PARTY_ID, partyState } from './party-fixtures'
+import { OTHER_PARTY_ID, PARTY_ID, partyState } from './party-fixtures'
 
 const api = vi.hoisted(() => ({
   index: vi.fn(),
@@ -266,6 +266,97 @@ describe('party socket', () => {
       },
     })
     expect(party.sent('party.time')).toHaveLength(samples)
+    party.stop()
+  })
+
+  it('forgets the party when the account leaves it in another tab, and follows a party the account joins elsewhere', async () => {
+    const party = harness()
+    await party.open()
+
+    await party.receive({
+      type: 'party.notice',
+      sessionId: PARTY_ID,
+      notice: 'left',
+    })
+    expect(store()).toMatchObject({
+      sessionId: null,
+      party: null,
+    })
+
+    const jam = partyState({ publicId: OTHER_PARTY_ID, kind: 'jam', revision: 1 })
+    server.parties = [jam]
+    await party.receive({
+      type: 'party.notice',
+      sessionId: jam.publicId,
+      notice: 'joined',
+    })
+
+    expect(store().sessionId).toBe(jam.publicId)
+    expect(store().party?.kind).toBe('jam')
+    expect(party.sent('party.join').pop()).toEqual({
+      type: 'party.join',
+      sessionId: jam.publicId,
+    })
+    party.stop()
+  })
+
+  it('forgets a party an administrator ended and keeps the notice saying so', async () => {
+    const party = harness()
+    await party.open()
+
+    await party.receive({
+      type: 'party.notice',
+      sessionId: PARTY_ID,
+      notice: 'party_ended_by_administrator',
+    })
+
+    expect(store()).toMatchObject({
+      sessionId: null,
+      party: null,
+      notice: {
+        sessionId: PARTY_ID,
+        notice: 'party_ended_by_administrator',
+      },
+    })
+    party.stop()
+  })
+
+  it('records who leaves the followed party and why, and drops member events of other parties', async () => {
+    const party = harness()
+    await party.open()
+
+    await party.receive({
+      type: 'party.member_event',
+      sessionId: PARTY_ID,
+      action: 'leave',
+      userId: 'memberBen000000000002',
+      reason: 'removed_by_administrator',
+    })
+    expect(store().memberEvent).toMatchObject({
+      action: 'leave',
+      userId: 'memberBen000000000002',
+      reason: 'removed_by_administrator',
+    })
+
+    await party.receive({
+      type: 'party.member_event',
+      sessionId: PARTY_ID,
+      action: 'leave',
+      userId: 'memberCleo00000000003',
+    })
+    expect(store().memberEvent).toMatchObject({
+      userId: 'memberCleo00000000003',
+      reason: null,
+    })
+
+    await party.receive({
+      type: 'party.member_event',
+      sessionId: OTHER_PARTY_ID,
+      action: 'leave',
+      userId: 'memberDan000000000004',
+      reason: 'left',
+    })
+    expect(store().memberEvent?.userId).toBe('memberCleo00000000003')
     party.stop()
   })
 

@@ -28,4 +28,41 @@ export const partyLiveCoverage = [
       ],
     },
   },
+  {
+    id: 'party.panel-reads',
+    family: 'sessions',
+    policy: {
+      kind: 'demand',
+      reason: 'Party tables are excluded from live capture. The host\'s join requests are read again when the host\'s socket hears a request or its withdrawal, and after every reconnect; a people search reads as the host types; an ended party\'s recap does not change.',
+    },
+    audiences: ['user'],
+    sourceTables: [],
+    deploymentTables: [],
+    sources: [
+      '/api/party/sessions/{publicId}/requests/',
+      '/api/party/people',
+      '/api/party/sessions/{publicId}/recap',
+    ],
+    keyVariants: [
+      'getGetPartyJoinRequestIndexQueryKey(sessionId)',
+      'getGetPartyPeopleSearchQueryKey({ q })',
+      'getGetPartyRecapShowQueryKey(publicId)',
+    ],
+    dependentFamilies: [],
+    mirrors: [],
+    responseCaches: ['authoritative-read'],
+    consumers: [
+      'src/features/party/hooks/use-party-join-requests.ts#useGetPartyJoinRequestIndex:generated',
+      'src/features/party/components/PartyInvite.tsx#useGetPartyPeopleSearch:generated',
+      'src/features/party/components/PartyRecap.tsx#useGetPartyRecapShow:generated',
+    ],
+    coverageVerification: ['tests/live-updates/coverage.test.ts'],
+    behaviorVerification: {
+      unitProofs: [
+        'src/features/party/components/__tests__/PartyPanel.test.tsx',
+        'src/features/party/components/__tests__/PartyAnnouncer.test.tsx',
+        'src/features/party/components/__tests__/PartyRecap.test.tsx',
+      ],
+    },
+  },
 ] as const satisfies readonly LiveCoverageDescriptor[]

@@ -34,3 +34,5 @@ export const BURMESE_TITLE = 'ဆက်ကြည့်ရန်'
 export const MIXED_BURMESE_TITLE = 'Season 1 · စီးဇင်း 1'
 export const THAI_LABEL = 'ฤดูกาล 2'
 export const LATIN_LABEL = 'Season 2'
+/** A long Thai display name with marks above and below its consonants. */
+export const THAI_MEMBER_NAME = 'ศุภกิจ ปิ่นประดิษฐ์ศักดิ์สิทธิ์วงศ์ไพบูลย์สุขเจริญ'

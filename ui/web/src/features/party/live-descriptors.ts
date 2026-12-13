@@ -11,7 +11,7 @@ export const partyLiveDescriptors: readonly LiveQueryDescriptor[] = [
     refreshPolicy: 'demand',
     matches: key => firstKeyMatches(
       key,
-      /^\/api\/party\/(?:people|time|sessions\/[^/]+(?:\/(?:preview|members\/|requests\/|invitations\/))?)$/,
+      /^\/api\/party\/(?:people|time|sessions\/[^/]+(?:\/(?:preview|recap|members\/|requests\/|invitations\/))?)$/,
     ),
   },
 ]

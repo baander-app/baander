@@ -4,7 +4,10 @@ import { captureOwnership, subscribeOwnership } from '@/shared/live/ownership'
 import { withStoreDebug } from '@/shared/stores/debug'
 import { withNoopGuard } from '@/shared/stores/with-noop-guard'
 
-/** What the server tells one user about a party in a `party.notice` message. */
+/**
+ * What the server tells one user about a party in a `party.notice` message.
+ * `party_ended_by_administrator` names a party a super admin ended.
+ */
 export const PARTY_NOTICES = [
   'left',
   'removed',
@@ -21,14 +24,39 @@ export const PARTY_NOTICES = [
 
 export type PartyNoticeKind = typeof PARTY_NOTICES[number]
 
-/** The notices that end the user's own part in the party they name. */
+/** The notices that end the user's own part in the party they name; `left` reaches their other tabs. */
 const DEPARTURES: ReadonlySet<PartyNoticeKind> = new Set([
+  'left',
   'removed',
   'removed_by_administrator',
   'access_ended',
   'party_ended',
   'party_ended_by_administrator',
 ])
+
+/** Why a member's participation ended, as a `party.member_event` leave names it. */
+export const PARTY_LEAVE_REASONS = [
+  'left',
+  'removed',
+  'removed_by_administrator',
+  'access_ended',
+  'account_deleted',
+  'party_ended',
+] as const
+
+export type PartyLeaveReason = typeof PARTY_LEAVE_REASONS[number]
+
+/** A member joining or leaving the followed party, as its room heard it. */
+export interface PartyMemberEvent {
+  sessionId: string
+  action: 'join' | 'leave'
+  /** The member's user public ID. */
+  userId: string
+  /** Why a member left; null for a join, and for a leave whose message names no reason. */
+  reason: PartyLeaveReason | null
+  /** Counts the member events this tab has received, so the same event twice is two events. */
+  sequence: number
+}
 
 export interface PartyNoticeEvent {
   /** The party's public ID. */
@@ -54,6 +82,7 @@ interface PartyData {
   connected: boolean
   notice: PartyNoticeEvent | null
   refusal: PartyRefusalEvent | null
+  memberEvent: PartyMemberEvent | null
 }
 
 export interface PartyStoreState extends PartyData {
@@ -68,6 +97,8 @@ export interface PartyStoreState extends PartyData {
   /** Records the notice; one that ends the user's part in the followed party also forgets it. */
   receiveNotice: (sessionId: string, notice: PartyNoticeKind) => void
   receiveRefusal: (reason: string, message: string) => void
+  /** Records a member event of the followed party; one for another party is dropped. */
+  receiveMemberEvent: (event: Omit<PartyMemberEvent, 'sequence'>) => void
   reset: () => void
 }
 
@@ -77,6 +108,7 @@ const EMPTY: PartyData = {
   connected: false,
   notice: null,
   refusal: null,
+  memberEvent: null,
 }
 
 /**
@@ -134,6 +166,13 @@ export const usePartyStore = create<PartyStoreState>()(
         sequence: (state.refusal?.sequence ?? 0) + 1,
       },
     })),
+
+    receiveMemberEvent: event => set(state => event.sessionId !== state.sessionId ? state : {
+      memberEvent: {
+        ...event,
+        sequence: (state.memberEvent?.sequence ?? 0) + 1,
+      },
+    }),
 
     reset: () => set(EMPTY),
   }))),

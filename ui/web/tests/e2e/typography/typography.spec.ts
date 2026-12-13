@@ -117,6 +117,27 @@ test('song, column-browser, badge and label text keeps its glyph ink inside its 
   expect(optionHeights).toEqual(Array(optionHeights.length).fill(32))
 })
 
+test('a long Thai member name fits its party row, cut short, without clipping glyph ink', async ({ page }) => {
+  await openFixture(page)
+  const members = page.getByTestId('party-members')
+  await expectInkInsideClip(members, 'party member rows')
+
+  const rows = await members.getByRole('listitem').evaluateAll((items) => items.map((row) => {
+    const box = row.getBoundingClientRect()
+    const name = row.querySelector('[lang]')!
+    const last = row.lastElementChild!.getBoundingClientRect()
+    return {
+      overflows: row.scrollWidth > row.clientWidth,
+      nameTruncated: name.scrollWidth > name.clientWidth,
+      nameLines: Math.round(name.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(name).lineHeight)),
+      lastInside: last.right <= box.right + 0.5,
+      atLeastStandard: box.height >= 48,
+    }
+  }))
+  expect(rows).toHaveLength(3)
+  expect(rows).toEqual(Array(3).fill({ overflows: false, nameTruncated: true, nameLines: 1, lastInside: true, atLeastStandard: true }))
+})
+
 test('a page with only Latin text requests no Thai, Burmese, Korean or CJK font', async ({ page }) => {
   const fonts: string[] = []
   page.on('request', (request) => {

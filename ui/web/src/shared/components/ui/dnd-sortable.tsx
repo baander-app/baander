@@ -60,6 +60,8 @@ interface SortableItemProps {
   className?: string;
   showHandle?: boolean;
   disabled?: boolean;
+  /** The handle's accessible name; name the item it moves where a list holds several. */
+  handleLabel?: string;
 }
 
 function SortableItem({
@@ -68,11 +70,13 @@ function SortableItem({
   className,
   showHandle = false,
   disabled = false,
+  handleLabel = 'Drag to reorder',
 }: SortableItemProps) {
   const {
     attributes,
     listeners,
     setNodeRef,
+    setActivatorNodeRef,
     transform,
     transition,
     isDragging,
@@ -89,13 +93,15 @@ function SortableItem({
       style={style}
       $isDragging={isDragging}
       className={className}
-      {...attributes}
+      {...(showHandle ? {} : attributes)}
     >
       <div style={{ display: 'flex', minWidth: 0, alignItems: 'center', overflow: 'hidden' }}>
+        {/* The keyboard sensor listens on the element that carries the listeners, so the handle
+            takes focus and the sortable attributes along with them. */}
         {showHandle && (
-          <HandleButton type="button" {...listeners} tabIndex={-1}>
+          <HandleButton type="button" ref={setActivatorNodeRef} {...attributes} {...listeners}>
             <GripVerticalIcon style={{ width: '1rem', height: '1rem' }} />
-            <VisuallyHidden>Drag to reorder</VisuallyHidden>
+            <VisuallyHidden>{handleLabel}</VisuallyHidden>
           </HandleButton>
         )}
         <div style={{ minWidth: 0, ...(showHandle ? { flex: 1 } : {}) }}>{children}</div>
