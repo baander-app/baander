@@ -48,24 +48,26 @@ final class AlbumTest extends TestCase
 Application handler tests mock domain interfaces (repositories, ports) but test real orchestration logic:
 
 ```php
-final class StartPlaybackHandlerTest extends TestCase
+final class RemoveCollaboratorHandlerTest extends TestCase
 {
-    public function testStartsPlaybackAndDispatchesEvent(): void
+    public function testACollaboratorIsRemovedAndThePlaylistIsSaved(): void
     {
-        $sessionPort = $this->createMock(PartySessionPortInterface::class);
-        $eventDispatcher = $this->createMock(EventDispatcherInterface::class);
+        $repository = $this->createMock(PlaylistRepositoryInterface::class);
+        $users = $this->createMock(PlaylistCollaboratorResolverInterface::class);
+        $handler = new RemoveCollaboratorHandler($repository, $users);
 
-        $handler = new StartPlaybackHandler($sessionPort, $eventDispatcher);
+        $playlist = Playlist::create('Shared', Uuid::v4());
+        $collaboratorId = Uuid::v4();
+        $playlist->addCollaborator($collaboratorId);
+        $publicId = new PublicId();
 
-        $hostUserId = Uuid::v4();
-        $session = /* ... create or reconstitute a PartySession ... */;
+        $users->expects($this->once())->method('userId')->with($publicId)->willReturn($collaboratorId);
+        $repository->expects($this->once())->method('findByUuid')->with($playlist->getId())->willReturn($playlist);
+        $repository->expects($this->once())->method('save')->with($playlist);
 
-        $sessionPort->method('findByUuid')->willReturn($session);
-        $sessionPort->expects($this->once())->method('startPlayback');
-        $eventDispatcher->expects($this->once())->method('dispatch');
+        ($handler)(new RemoveCollaboratorCommand($playlist->getId(), $publicId));
 
-        $command = new StartPlaybackCommand(sessionId: $session->getId(), userId: $hostUserId, position: 0.0);
-        ($handler)($command);
+        $this->assertFalse($playlist->isCollaborator($collaboratorId));
     }
 }
 ```

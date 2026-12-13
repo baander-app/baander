@@ -287,7 +287,7 @@ mode), and refresh rows that are read after the lock but may have been loaded be
 it.
 [SyncedPartySessionRepository::lockByUuid](../../../../src/Party/Infrastructure/Doctrine/Repository/SyncedPartySessionRepository.php)
 and the finders of
-[PartyMemberRepository](../../../../src/Party/Infrastructure/Doctrine/Repository/PartyMemberRepository.php)
+[PartyParticipantRepository](../../../../src/Party/Infrastructure/Doctrine/Repository/PartyParticipantRepository.php)
 are the worked example. Without the refresh a leave promoted nobody after a competing
 host transfer, and an onward transfer left two member rows with the host role; the
 cases with a preloaded session or member row in `PartyMembershipSerializationTest`

@@ -154,7 +154,6 @@ for a worker to rebuild it from the same source.
 | `TranscodeJobCompleted` | An encoding job finishes successfully |
 | `TranscodeJobFailed` | An encoding job fails |
 | `TranscodeSessionAttached` | A client attaches to a transcoding session |
-| `PlaybackPositionChanged` | Party starts, pauses or seeks playback; `PlaybackPositionChangedListener` turns it into `UpdateTranscodePositionCommand` for the job's session (drives the segment priority queue) |
 
 `TranscodeJobService` raises `TranscodeJobCreated`. No code raises `TranscodeJobCompleted`, `TranscodeJobFailed` or `TranscodeSessionAttached`; `TranscodeJobEventSubscriber` logs the first two, and Notification maps them to its background-jobs category.
 
@@ -215,13 +214,14 @@ A signed URL is not bound to the user who presents it, but it serves only while 
 | Direction | Context | Details |
 |-----------|---------|---------|
 | Depends on | Shared | `Uuid`, `PublicId`, `NativeExecutionClientInterface`, `Async`, `JobMonitoringMiddleware` |
-| Depended on by | Party | Raises `PlaybackPositionChanged` for synchronized playback and checks access through `PlaybackAccessInterface` (the `Transcode Playback Access Contract` Deptrac layer) |
+| Depended on by | Party | Reads the transcode slots its members' playbacks hold through `PartyTranscodeSlotUsagePortInterface`, and ends the playbacks its grant no longer covers through `PartyPlaybackEndPortInterface` (the `Transcode Party Playback Contract` Deptrac layer); `PartyTranscodeSlots` implements both |
 | Depended on by | Media | The track stream transcodes audio through `AudioRenditionPortInterface` and reads `TranscodeSettingDefinitions` keys (the `Transcode Audio Rendition Contract` Deptrac layer); playback delivery uses `MediaExecutionPolicyInterface`, `CompletedVideoArtifactPort`, `CompletedVideoDeliveryPort`, `CopyPresentationPortInterface` and `StreamAuthPortInterface` (the `Transcode Delivery Contract` layer) |
 | Depended on by | Catalog | Ingest probes audio and video files through `AudioProbePortInterface` and `VideoProbePortInterface` (the `Transcode Probe Contract` layer) |
 | Depended on by | Notification | Maps `TranscodeJobCompleted` and `TranscodeJobFailed` to its background-jobs category |
 | Depends on | Catalog | Reads videos through `VideoPortInterface`; the worker, session start and completed-artifact reuse resolve the source file with an unrestricted scope, so a file that no longer resolves inside one of the video's libraries is refused |
 | Depends on | Auth | `AuthenticatedUserIdentityInterface`, `UserIdentifierResolverInterface` |
 | Depends on | Media | `PlaybackMediaAccessInterface` |
+| Depends on | Party | When a request names a party and the caller's own libraries refuse the video, `AuthorizedPlayback` and `EncodePresentationAdapter` read `PartyPlaybackGrantPortInterface`, and `PartyTranscodeSlots` admits a party start only while one of the party's transcode slots is free (the `Party Playback Grant Contract` Deptrac layer) |
 | Depends on | QoL | QoL contracts only. `TranscodeSessionSubscriber` injects `StreamAdmissionPortInterface` directly to evaluate stream admission and record completion; `QualityFilteringStreamingDecorator` wraps `TranscodeStreamingService` (decoration priority `-1`) to filter manifests by the allowed-tier contract; `QualityLadderPort` and `EncoderProfileFingerprintAdapter` implement QoL contracts |
 
 ## Infrastructure

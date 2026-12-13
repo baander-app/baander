@@ -50,7 +50,8 @@ graph TD
     Media -->|"covers for"| Catalog
     Metadata -->|"enriches"| Catalog
     Metadata -->|"images via"| Media
-    Party -->|"PlaybackPositionChanged"| Transcode
+    Party -->|"PartyPlaybackEndPortInterface"| Transcode
+    Transcode -->|"PartyPlaybackGrantPortInterface"| Party
     Transcode -->|"VideoRepositoryInterface"| Catalog
 
     Lyrics -->|"SongLookupInterface"| Catalog
@@ -182,7 +183,7 @@ graph TD
 | **Aggregates** | `TranscodeJob`, `TranscodeSession` |
 | **Repositories** | `TranscodeJobRepositoryInterface`, `TranscodeSessionRepositoryInterface` |
 | **Ports** | `TranscodeJobPortInterface`, `TranscodeSessionPortInterface`, `TranscodeStreamingPortInterface`, `SegmentCachePortInterface`, `TranscodeStoragePortInterface`, `FFmpegPortInterface` |
-| **Events** | `TranscodeJobCreated`, `PlaybackPositionChanged` (raised by Party); `TranscodeJobCompleted`, `TranscodeJobFailed` and `TranscodeSessionAttached` are defined but no code raises them |
+| **Events** | `TranscodeJobCreated`; `TranscodeJobCompleted`, `TranscodeJobFailed` and `TranscodeSessionAttached` are defined but no code raises them |
 | **Value Objects** | `AudioProfile`, `LoudnessStandard`, `QualityTier`, `SessionPriority`, `SessionState`, `TranscodeStatus`, `VideoProbeResult` |
 | **Domain Services** | `AudioProcessingRules`, `QualityLadder` |
 | **Tech** | FFmpeg (run by the execution unit's native daemon in the worker deployment pair), HLS fMP4 segment writer, DASH manifest generator, in-memory segment cache |
@@ -342,14 +343,12 @@ graph LR
         T2["transcode.job_completed<br/><small>never raised</small>"]
         T3["transcode.job_failed<br/><small>never raised</small>"]
         T4["transcode.session_attached<br/><small>never raised</small>"]
-        T5["transcode.playback_position_changed<br/><small>raised by Party</small>"]
     end
 
     Bridge["NotificationBridge"]
     N["Notification"]
     FD["Catalog<br/><small>FilesDiscoveredHandler</small>"]
     Rooms["LivePartyRoomListener"]
-    Position["PlaybackPositionChangedListener"]
 
     A1 -->|"Security"| Bridge
     A3 -->|"Security"| Bridge
@@ -369,7 +368,6 @@ graph LR
 
     T2 -->|"BackgroundJobs"| Bridge
     T3 -->|"BackgroundJobs"| Bridge
-    T5 --> Position
 
     Bridge --> N
 ```
@@ -408,7 +406,8 @@ graph TD
     Media -->|"covers"| Catalog
     Metadata -->|"enriches"| Catalog
     Metadata -->|"images via"| Media
-    Party -->|"playback sync"| Transcode
+    Party -->|"slot usage, playback end"| Transcode
+    Transcode -->|"party playback grant"| Party
     Transcode -->|"video lookup"| Catalog
     Lyrics -->|"song/album metadata"| Catalog
     Catalog -->|"MusicBrainz lookup, album and artist sync messages, ExtractAlbumCoverCommand<br/><small>Application</small>"| Metadata
@@ -503,10 +502,15 @@ graph TD
 - **What:** Metadata enrichers and sync handlers use Catalog ports to update domain models, and `ExtractAlbumCoverHandler` uses Media ports for image storage
 - **Why:** After external API enrichment, results must be written back to the catalog and cover art stored.
 
-### Party -> Transcode (Application layer)
+### Party -> Transcode (Infrastructure layer)
 
-- **What:** Party's start, pause and seek handlers raise Transcode's `PlaybackPositionChanged` domain event when the party has a transcode job; Transcode's `PlaybackPositionChangedListener` turns it into an `UpdateTranscodePositionCommand` for the job's session
-- **Why:** The transcode of a party's video follows the host's playback position.
+- **What:** `PartyPlaybackEndListener` ends the transcode playbacks the party's grant no longer covers through `Transcode\Application\Port\PartyPlaybackEndPortInterface`, and `PartyOverviewReads` reads the transcode slots each party's playbacks hold through `PartyTranscodeSlotUsagePortInterface`. Deptrac allows this through the `Transcode Party Playback Contract` layer, which contains only those two ports; Transcode's `PartyTranscodeSlots` implements both.
+- **Why:** Transcode owns the sessions a party's members start; Party decides whom its grant covers and shows super admins the slots each party uses.
+
+### Media, Transcode, Catalog -> Party (Application, Infrastructure and Interface layers)
+
+- **What:** When a request names a party and the caller's own libraries refuse the media, Media's `PlaybackMediaAccess` and `DeliveryDecisionService`, Transcode's `AuthorizedPlayback`, `EncodePresentationAdapter` and `PartyTranscodeSlots`, and Catalog's `VideoPlaybackInformationController` read `Party\Application\Port\PartyPlaybackGrantPortInterface`. Deptrac allows this through the `Party Playback Grant Contract` layer: the port, `PartyPlaybackGrant` and `PartyPlaybackCoverage`.
+- **Why:** A party member plays the party's current and queued items from libraries they cannot see while the party runs, and only the party knows whom it covers.
 
 ### Transcode -> Catalog (Infrastructure layer)
 

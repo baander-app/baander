@@ -19,7 +19,7 @@ Key infrastructure:
 - `InMemorySegmentCache` caches encoded segments for fast repeated access
 - `SegmentEncoder` builds FFmpeg filter chains for audio/video processing
 - `QualityLadder` and `AudioProcessingRules` are domain services defining encoding parameters
-- `PlaybackPositionChangedListener` turns Party's `PlaybackPositionChanged` into `UpdateTranscodePositionCommand` for the job's session, which steers the segment priority queue
+- `PartyTranscodeSlots` counts the transcode slots a party's member playbacks hold, one per playback, and admits a start that names a party only while one of its `party.max_transcode_slots` slots is free
 
 ## Ports
 
@@ -41,14 +41,13 @@ Key infrastructure:
 | `TranscodeJobCompleted` | BackgroundJobs | `TranscodeJobEventSubscriber` (logs it); Notification |
 | `TranscodeJobFailed` | BackgroundJobs | `TranscodeJobEventSubscriber` (logs it); Notification |
 | `TranscodeSessionAttached` | — | none |
-| `PlaybackPositionChanged` | — | `PlaybackPositionChangedListener`; Party's start, pause and seek handlers raise it |
 
 `TranscodeJobService` raises `TranscodeJobCreated`. No code raises `TranscodeJobCompleted`, `TranscodeJobFailed` or `TranscodeSessionAttached`.
 
 ## Interactions
 
 - **Catalog** — `TranscodeSessionSubscriber` resolves its source file through `VideoPortInterface`, inside one of the libraries that hold the video
-- **Party** — raises `PlaybackPositionChanged` to steer a party's transcode job, and checks a new party's video and job through `PlaybackAccessInterface`
+- **Party** — Transcode reads Party's `PartyPlaybackGrantPortInterface` when a request names a party and the caller's own libraries refuse the video; Party reads its slot count through `PartyTranscodeSlotUsagePortInterface` and ends the playbacks its grant no longer covers through `PartyPlaybackEndPortInterface`
 - **QoL** — Transcode Infrastructure calls QoL's stream-admission and allowed-tier contracts and implements its quality-ladder and encoder-profile contracts
 
 ---
