@@ -2355,6 +2355,55 @@ describe('useBaanderPlayer sessions and source end', () => {
     expect(rendered.result.current.error).toBe('This video could not be played.')
   })
 
+  it('leaves a refused control to name its own failure, as the player can still recover from it', async () => {
+    const { rendered, video, execution } = await mount()
+    await act(async () => {
+      await execution.execute('play', undefined, signal())
+    })
+    const post = vi.mocked(AXIOS_INSTANCE.post).getMockImplementation()!
+    vi.mocked(AXIOS_INSTANCE.post).mockImplementation(
+      async (path: string, payload?: unknown) => {
+        if ((payload as PositionBody | undefined)?.action === 'pause')
+          throw Object.assign(new Error('Request failed with status code 409'), {
+            isAxiosError: true,
+            response: { status: 409, data: {} }
+          })
+        return post(path, payload)
+      }
+    )
+
+    await act(async () => {
+      video.pause()
+    })
+
+    await waitFor(() => {
+      expect(rendered.result.current.state).toBe('error')
+    })
+    expect(rendered.result.current.error).toBeNull()
+  })
+
+  it('mounts a player for the video its failed player showed without that failure', async () => {
+    const containerRef = { current: container }
+    const rendered = renderHook(
+      ({ videoId }) => useBaanderPlayer({ videoId, containerRef, coordinated: true }),
+      { initialProps: { videoId: 'video-1' } }
+    )
+    mounted.push(rendered)
+    await waitFor(() => {
+      expect(signs.length > 0 || attachments() > 0).toBe(true)
+    })
+    await act(async () => {
+      container.querySelector('video')!.dispatchEvent(new Event('error'))
+    })
+    expect(rendered.result.current.state).toBe('error')
+
+    act(() => rendered.rerender({ videoId: '' }))
+    act(() => rendered.rerender({ videoId: 'video-1' }))
+
+    expect(rendered.result.current.state).not.toBe('error')
+    expect(rendered.result.current.error).toBeNull()
+  })
+
   it('takes a play that a pause interrupts as no failure, and plays at the next Play', async () => {
     const { rendered, execution, state, video } = await mount()
     const play = video.play

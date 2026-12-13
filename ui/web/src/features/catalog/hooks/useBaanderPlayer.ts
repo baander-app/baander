@@ -353,6 +353,7 @@ export function useBaanderPlayer({
   useEffect(() => {
     const container = containerRef.current
     if (!container || !videoId) return
+    setState(null)
     setError(null)
     setSettings(initialVideoSettings())
     setDuration(0)
@@ -759,7 +760,8 @@ export function useBaanderPlayer({
       clearSourceSeek()
       seekChain = null
       releaseAttachment()
-      if (terminalError === null) setError(playbackFailedMessage())
+      // A refused control names its failure through the command that sent it.
+      if (terminalFailure && terminalError === null) setError(playbackFailedMessage())
       changeState('error')
       callbacks.current.onError?.(video.error)
     }
