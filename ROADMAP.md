@@ -2358,8 +2358,6 @@ recap. Every queue change is a timeline turn, and `party.state` carries the queu
   regenerated identically.
 
 Open:
-- A sign request for an item outside the party is not yet refused; that needs the party
-  playback grant.
 - `party.state` carries the whole queue, up to 500 items, on every push.
 - An add replayed after its media became invisible answers 404 rather than the stored
   revision.
@@ -2402,6 +2400,53 @@ the `party` category got party invitations by email. `NotificationCategory::enab
 now decides the seed, the list and the delivery fallback. Checks: the unit and static-rule
 suites passed 11846 and 1059 tests, and 18 notification functional and integration files
 passed 111 and 79 tests; PHPStan and the import check passed.
+
+### Party playback grant checkpoint (U7, `73f0c3563`)
+
+A member plays the party's current or queued item from libraries they cannot see, and
+nothing else. Every playback route (signing, transcode session creation, the delivery
+decision, track, original, completed and live delivery, playback information, the timeline
+preview and subtitle assets) consults `PartyPlaybackGrantPortInterface` only after the
+caller's own libraries refuse, and a passing grant opens only the libraries that hold the
+granted item. Signed URLs carry the party inside their HMAC, and live delivery re-checks the
+grant on every fetch. Transcode sessions and jobs record their party and item, and a party
+never holds more transcode slots than `party.max_transcode_slots`, counted under a party
+advisory lock. Members read an item's display and artwork through the party.
+
+- The unit and static-rule suites passed 11849 and 1059 tests. 72 Transcode, Media, party,
+  stream firewall, session fixture, schema and scope functional and integration files
+  passed 653, 453 and 2 tests. PHPStan, the import check, Deptrac, the OpenAPI check and
+  the web typecheck passed.
+- The worker reported the grant path's median latency at 3.011 ms against 3.145 ms for the
+  unchanged path over 60 interleaved requests each; not repeated.
+- Not verified: the slot refusal as an HTTP 409 body (the functional environment has no
+  worker capability snapshot), slot admission for stream copies, and an automatic
+  multi-tier start through the HTTP route.
+
+Open:
+- After an account departure the member's transcode sessions keep running until they idle
+  out; the grant re-check refuses their fetches meanwhile.
+
+Resolved by `73f0c3563`: a sign request for an item that is neither the party's current
+nor a queued item is refused with the party named.
+
+### Web party client core checkpoint (U13, `7791ef72b`)
+
+The web app reads the account's party on every socket open, follows its room, samples the
+party clock and keeps the latest party state in a store that is never persisted and is
+cleared on sign-out. `useParty` exposes it; `PartyRuntime` in the app shell runs it, so
+every signed-in tab reads the party list once per socket open.
+
+- The typecheck and lint passed (lint's 11 warnings are in untouched files). The party,
+  live coverage and descriptor tests passed 155, and the full web suite passed 4645 tests.
+- Not verified: a browser run against a live server.
+
+Open:
+- `party.state` names neither a member's following device nor their display name, and a
+  voluntary leave or a join from another device does not reach the account's other tabs.
+  The plan's player and panel units gained the server steps, built ahead of them.
+- A refusal cannot be matched to the command that caused it, because the server's `error`
+  carries no request ID.
 
 ## Non-security digests on xxh3, 2026-12-12
 

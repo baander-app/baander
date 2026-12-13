@@ -1136,6 +1136,7 @@ U21 updates `docs-book/part-1-operator-guide/media/watch-parties.md`, `docs-book
 6. On `visibilitychange` and `pageshow` the controller resyncs the clock and the position.
 7. When `party.state` names another device as this member's following device, the controller stands down on this tab and shows "Playing on another device" with "Play here", which joins again from this tab (R59).
 8. Measure how precisely a seek outside the buffer lands on transcoded HLS against a preview, and record it (KTD7).
+9. Server, built ahead of this unit: each member in `party.state` and the member list carries their following device (`PartyMemberResource`), which step 7 reads; until then the web client cannot tell which device follows.
 
 **Execution note:** Prove the stand-down first: a test that a personal snapshot change does not pause party audio.
 
@@ -1176,6 +1177,7 @@ U21 updates `docs-book/part-1-operator-guide/media/watch-parties.md`, `docs-book
 7. A polite live region announces join requests, joins, leaves, stepping out and the start of a countdown, but not every sync-state change.
 8. While the socket reconnects, the panel keeps the last state with a "Reconnecting" note instead of going blank; an empty queue offers Add to party.
 9. The `party` tab is excluded from the saved layout preference; below 1024px the party opens as a sheet on the shared `sheet.tsx` primitive (KTD10).
+10. Server, built ahead of this unit: each member in `party.state` and the member list carries a display name, and the account's own other sockets hear a notice when it leaves a party voluntarily or joins one from another device, so an open tab neither shows a party it left nor misses one it joined.
 
 **Patterns to follow:** `ContextPanel.tsx` tab pairs, `ui/DESIGN.md` loading, error and empty states.
 
