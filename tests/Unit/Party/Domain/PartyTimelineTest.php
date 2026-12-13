@@ -301,6 +301,26 @@ final class PartyTimelineTest extends TestCase
         self::assertSame(SyncHealth::Buffering, $this->people['cleo']->getSyncHealth());
     }
 
+    public function testWithWaitForEveryoneAMemberWithoutAStreamStartsNoHoldAndEndsTheOneTheirBufferingStarted(): void
+    {
+        $this->steer('anna', PartyAction::SetWaitForEveryone, 1.0, enabled: true);
+        $this->playingFrom(10.0);
+
+        $this->report('cleo', 20.0, SyncHealth::NoStream);
+
+        $this->assertPlayingFrom(0.0, 10.0);
+        self::assertNull($this->session->getStateDeadlineKind());
+        self::assertSame(SyncHealth::NoStream, $this->people['cleo']->getSyncHealth());
+
+        $this->report('ben', 30.0, SyncHealth::Buffering);
+        $this->assertStateDeadline(DeadlineKind::Hold, 60.0);
+
+        $this->report('ben', 34.0, SyncHealth::NoStream);
+
+        $this->assertPlayingFrom(20.0, 34.0);
+        self::assertNull($this->session->getStateDeadlineKind(), 'Nobody buffers any more, so the hold ends.');
+    }
+
     public function testWithoutWaitForEveryoneABufferingMemberHoldsNobody(): void
     {
         $this->playingFrom(10.0);

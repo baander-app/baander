@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
-import type { PartyMemberResource, PartySessionResource } from '@/shared/api-client/gen/endpoints'
+import type { PartySessionResource } from '@/shared/api-client/gen/endpoints'
 import { usePartyStore } from '../../stores/party-store'
 import { usePartyViewStore } from '../../stores/party-view-store'
 import { PartyPanel } from '../PartyPanel'
@@ -156,7 +156,7 @@ describe('party panel', () => {
         member(CLEO_ID, 'Cleo', { syncHealth: 'buffering' }),
         member(DAN_ID, 'Dan', { state: 'stepped_out' }),
         member('memberEve000000000005', 'Eve', { state: 'away', syncHealth: 'buffering' }),
-        member('memberFin000000000006', 'Fin', { state: 'no_stream' } as unknown as Partial<PartyMemberResource>),
+        member('memberFin000000000006', 'Fin', { syncHealth: 'no_stream' }),
       ],
     }))
     renderWithClient(<PartyPanel />)

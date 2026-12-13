@@ -1308,7 +1308,7 @@ export interface PartyStepRequest {
 }
 
 /**
- * Whether the player is in sync, catching up, or buffering; buffering holds the party while it waits for everyone
+ * Whether the player is in sync, catching up, buffering, or without a stream because the server refused to start one (`party_no_stream_free`); only buffering holds the party while it waits for everyone
  */
 export type ReportPartyPlaybackRequestHealth = typeof ReportPartyPlaybackRequestHealth[keyof typeof ReportPartyPlaybackRequestHealth];
 
@@ -1317,6 +1317,7 @@ export const ReportPartyPlaybackRequestHealth = {
   in_sync: 'in_sync',
   catching_up: 'catching_up',
   buffering: 'buffering',
+  no_stream: 'no_stream',
 } as const;
 
 export interface ReportPartyPlaybackRequest {
@@ -1334,7 +1335,7 @@ export interface ReportPartyPlaybackRequest {
      * @pattern ^[0-9a-zA-Z_-]{21}$
      */
   itemId?: string | null;
-  /** Whether the player is in sync, catching up, or buffering; buffering holds the party while it waits for everyone */
+  /** Whether the player is in sync, catching up, buffering, or without a stream because the server refused to start one (`party_no_stream_free`); only buffering holds the party while it waits for everyone */
   health: ReportPartyPlaybackRequestHealth;
   /**
      * The player's position in the item, in seconds
@@ -6393,7 +6394,7 @@ export const PartyMemberResourceState = {
 } as const;
 
 /**
- * What the member's following device last reported; null before its first report
+ * What the member's following device last reported: in sync, catching up, buffering, or without a stream because the server refused to start one; null before its first report
  * @nullable
  */
 export type PartyMemberResourceSyncHealth = typeof PartyMemberResourceSyncHealth[keyof typeof PartyMemberResourceSyncHealth] | null;
@@ -6403,6 +6404,7 @@ export const PartyMemberResourceSyncHealth = {
   in_sync: 'in_sync',
   catching_up: 'catching_up',
   buffering: 'buffering',
+  no_stream: 'no_stream',
 } as const;
 
 export interface PartyMemberResource {
@@ -6446,7 +6448,7 @@ export interface PartyMemberResource {
   /** Following the party, stepped out to play on their own, or away because their following device stopped reporting */
   state?: PartyMemberResourceState;
   /**
-     * What the member's following device last reported; null before its first report
+     * What the member's following device last reported: in sync, catching up, buffering, or without a stream because the server refused to start one; null before its first report
      * @nullable
      */
   syncHealth?: PartyMemberResourceSyncHealth;

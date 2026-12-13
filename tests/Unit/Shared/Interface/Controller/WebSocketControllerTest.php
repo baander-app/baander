@@ -1196,7 +1196,7 @@ final class WebSocketControllerTest extends TestCase
         yield 'a step without a request ID' => [['type' => 'party.step'], '"requestId" must be a string.'];
         yield 'a report without a device' => [['type' => 'party.report', 'health' => 'in_sync'], '"deviceId" must be a string.'];
         yield 'a report with an empty device' => [['type' => 'party.report', 'deviceId' => '', 'health' => 'in_sync'], 'A device ID is 1 to 128 characters.'];
-        yield 'a report with an unknown health' => [['type' => 'party.report', 'deviceId' => 'phone', 'health' => 'fine'], 'A sync health is in_sync, catching_up or buffering.'];
+        yield 'a report with an unknown health' => [['type' => 'party.report', 'deviceId' => 'phone', 'health' => 'fine'], 'A sync health is in_sync, catching_up, buffering or no_stream.'];
         yield 'a report about an item that is no public ID' => [['type' => 'party.report', 'deviceId' => 'phone', 'health' => 'in_sync', 'itemId' => 'item-1'], 'An item ID is a party item\'s public ID.'];
         yield 'a report whose loaded flag is text' => [['type' => 'party.report', 'deviceId' => 'phone', 'health' => 'in_sync', 'loaded' => 'yes'], '"loaded" must be true or false.'];
     }

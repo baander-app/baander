@@ -56,7 +56,7 @@ final class PartyInput
 
     public static function health(string $health): SyncHealth
     {
-        return SyncHealth::tryFrom($health) ?? throw new InvalidInputException('A sync health is in_sync, catching_up or buffering.');
+        return SyncHealth::tryFrom($health) ?? throw new InvalidInputException('A sync health is in_sync, catching_up, buffering or no_stream.');
     }
 
     public static function kind(string $kind): PartyKind

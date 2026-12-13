@@ -52,6 +52,21 @@ final class PartyPlaybackEndpointsTest extends TestCase
         self::assertSame([true, true], array_column($party['members'], 'loaded'));
     }
 
+    public function testAMemberWithoutAStreamShowsSoOnTheirRowToEveryMemberUntilTheirPlayerReportsAgain(): void
+    {
+        $item = $this->command($this->host, 'start')['party']['currentItem']['publicId'];
+
+        $this->report($this->member, ['deviceId' => 'member-phone', 'itemId' => $item, 'health' => 'no_stream']);
+
+        self::assertSame('no_stream', $this->syncHealth($this->party($this->host), $this->member));
+        self::assertSame('no_stream', $this->syncHealth($this->party($this->member), $this->member));
+
+        $this->report($this->member, ['deviceId' => 'member-phone', 'itemId' => $item, 'health' => 'in_sync']);
+
+        self::assertSame('in_sync', $this->syncHealth($this->party($this->host), $this->member));
+        self::assertSame('in_sync', $this->syncHealth($this->party($this->member), $this->member));
+    }
+
     public function testACommandSentAgainWithItsRequestIdAnswersWithItsRevisionAndChangesNothing(): void
     {
         $requestId = '0193b3c4-1d2e-7f00-8a00-0000000000a1';
@@ -181,6 +196,12 @@ final class PartyPlaybackEndpointsTest extends TestCase
     private function memberState(array $party, User $user): string
     {
         return array_column($party['members'], 'state', 'userId')[$user->getPublicId()->toString()];
+    }
+
+    /** @param array<string, mixed> $party */
+    private function syncHealth(array $party, User $user): ?string
+    {
+        return array_column($party['members'], 'syncHealth', 'userId')[$user->getPublicId()->toString()];
     }
 
     private function uri(string $path): string

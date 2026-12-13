@@ -32,16 +32,10 @@ const LEAVE_REASONS: ReadonlySet<string> = new Set(PARTY_LEAVE_REASONS)
 
 export type PartyCommand = Omit<SteerPartyRequest, 'requestId'>
 
-/**
- * A device's sync health in a `party.report`. Besides the health the generated client knows, a
- * member whose stream start the party refused because other members hold all its streams reports
- * `no_stream`.
- */
-export type PartySyncHealth = ReportPartyPlaybackRequest['health'] | 'no_stream'
+/** A device's sync health in a `party.report`. */
+export type PartySyncHealth = ReportPartyPlaybackRequest['health']
 
-export type PartyPlaybackReport = Omit<ReportPartyPlaybackRequest, 'health'> & {
-  health: PartySyncHealth
-}
+export type PartyPlaybackReport = ReportPartyPlaybackRequest
 
 export interface PartySocketOptions {
   transport?: SharedLiveTransport

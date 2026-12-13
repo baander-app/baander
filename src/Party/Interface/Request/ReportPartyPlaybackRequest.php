@@ -32,7 +32,7 @@ use Symfony\Component\Validator\Constraints\Regex;
             default: null,
         ),
         'health' => new OA\Schema(
-            description: 'Whether the player is in sync, catching up, or buffering; buffering holds the party while it waits for everyone',
+            description: 'Whether the player is in sync, catching up, buffering, or without a stream because the server refused to start one (`party_no_stream_free`); only buffering holds the party while it waits for everyone',
             type: 'string',
             enum: self::HEALTH,
             default: '',
@@ -47,7 +47,7 @@ use Symfony\Component\Validator\Constraints\Regex;
 )]
 final readonly class ReportPartyPlaybackRequest
 {
-    public const array HEALTH = ['in_sync', 'catching_up', 'buffering'];
+    public const array HEALTH = ['in_sync', 'catching_up', 'buffering', 'no_stream'];
 
     public function __construct(
         #[NotBlank]

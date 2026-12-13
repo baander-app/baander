@@ -114,7 +114,7 @@ final class InitialSchemaMigrationTest extends TestCase
         );
         $factory = $this->factory();
         $factory->getMetadataStorage()->ensureInitialized();
-        self::assertCount(92, $factory->getMigrationRepository()->getMigrations());
+        self::assertCount(93, $factory->getMigrationRepository()->getMigrations());
         self::assertSame(0, $this->migrate($factory));
         self::assertSame([
             'DoctrineMigrations\\Version20261017000000',
@@ -209,6 +209,7 @@ final class InitialSchemaMigrationTest extends TestCase
             'DoctrineMigrations\\Version20261213010000',
             'DoctrineMigrations\\Version20261213030000',
             'DoctrineMigrations\\Version20261213040000',
+            'DoctrineMigrations\\Version20261213050000',
         ], $this->connection->fetchFirstColumn('SELECT version FROM doctrine_migration_versions ORDER BY version'));
         self::assertSame(131, (int) $this->connection->fetchOne("SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'doctrine_migration_versions'"));
         foreach ([
@@ -789,6 +790,68 @@ SQL, [$jobs[0], $runtimeSession, $desired, str_repeat('a', 32)]);
         self::assertFalse($this->connection->fetchOne("SELECT 1 FROM information_schema.columns WHERE table_name = 'party_sessions' AND column_name = 'ended_by_administrator'"));
         self::assertFalse($this->connection->fetchOne("SELECT 1 FROM pg_constraint WHERE conname = 'chk_party_sessions_ended_by_administrator'"));
         self::assertSame($before, $storedParties($this->connection), 'Removing the column keeps every party.');
+    }
+
+    public function testTheSyncHealthNoStreamIsStoredOnlyAfterItsUpgradeAndDownClearsItKeepingTheOtherReports(): void
+    {
+        self::assertSame(0, $this->migrate($this->factory(), 'DoctrineMigrations\\Version20261213040000'));
+        $party = Uuid::generate()->toString();
+        $users = [Uuid::generate()->toString(), Uuid::generate()->toString()];
+        foreach ($users as $index => $user) {
+            $this->connection->executeStatement(
+                "INSERT INTO users (id, public_id, name, email, password, created_at, updated_at) VALUES (?, ?, 'Party stream upgrade', ?, 'hash', clock_timestamp(), clock_timestamp())",
+                [$user, new PublicId()->toString(), sprintf('party-stream-upgrade-%d@baander.app', $index)],
+            );
+        }
+        $this->connection->executeStatement(
+            <<<'SQL'
+                INSERT INTO party_sessions (id, public_id, host_user_id, max_members, kind, control_shared, wait_for_everyone, play_state, anchor_position, revision, ended_by_administrator, created_at, updated_at)
+                VALUES (?, ?, ?, 10, 'watch_party', false, true, 'playing', 0, 3, false, clock_timestamp(), clock_timestamp())
+                SQL,
+            [$party, new PublicId()->toString(), $users[0]],
+        );
+        foreach ($users as $user) {
+            $this->connection->executeStatement(
+                <<<'SQL'
+                    INSERT INTO party_participants (id, public_id, session_id, user_id, joined_at, member_state, sync_health, item_loaded, hold_used, updated_at)
+                    VALUES (?, ?, ?, ?, clock_timestamp(), 'following', 'buffering', true, false, clock_timestamp())
+                    SQL,
+                [Uuid::generate()->toString(), new PublicId()->toString(), $party, $user],
+            );
+        }
+        $noStream = static fn (Connection $connection, string $user): int => $connection->executeStatement(
+            "UPDATE party_participants SET sync_health = 'no_stream' WHERE user_id = ?",
+            [$user],
+        );
+        $refusedBySyncHealthCheck = static function (callable $write): void {
+            try {
+                $write();
+                self::fail('The sync health check accepted the value.');
+            } catch (DriverException $violation) {
+                self::assertSame('23514', $violation->getSQLState());
+                self::assertStringContainsString('chk_party_participants_sync_health', $violation->getMessage());
+            }
+        };
+        $refusedBySyncHealthCheck(fn (): int => $noStream($this->connection, $users[1]));
+
+        self::assertSame(0, $this->migrate($this->factory(), 'DoctrineMigrations\\Version20261213050000'));
+
+        self::assertSame(1, $noStream($this->connection, $users[1]));
+        $refusedBySyncHealthCheck(fn (): int => $this->connection->executeStatement("UPDATE party_participants SET sync_health = 'stalled' WHERE user_id = ?", [$users[0]]));
+        $stored = static fn (Connection $connection): array => array_map(
+            static fn (string $user): mixed => $connection->fetchOne('SELECT sync_health FROM party_participants WHERE user_id = ?', [$user]),
+            $users,
+        );
+        self::assertSame(['buffering', 'no_stream'], $stored($this->connection));
+
+        self::assertSame(0, $this->migrate($this->factory(), 'DoctrineMigrations\\Version20261213040000'));
+
+        self::assertSame(
+            ['buffering', null],
+            $stored($this->connection),
+            'The member without a stream reads as not yet reported, and the other report stays.',
+        );
+        $refusedBySyncHealthCheck(fn (): int => $noStream($this->connection, $users[1]));
     }
 
     public function testRollingBackTheCacheSweepScheduleRemovesOnlyItsSeed(): void

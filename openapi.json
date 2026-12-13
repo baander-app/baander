@@ -35561,11 +35561,12 @@
                     },
                     "health": {
                         "type": "string",
-                        "description": "Whether the player is in sync, catching up, or buffering; buffering holds the party while it waits for everyone",
+                        "description": "Whether the player is in sync, catching up, buffering, or without a stream because the server refused to start one (`party_no_stream_free`); only buffering holds the party while it waits for everyone",
                         "enum": [
                             "in_sync",
                             "catching_up",
-                            "buffering"
+                            "buffering",
+                            "no_stream"
                         ],
                         "default": ""
                     },
@@ -46294,12 +46295,13 @@
                     },
                     "syncHealth": {
                         "type": "string",
-                        "description": "What the member's following device last reported; null before its first report",
+                        "description": "What the member's following device last reported: in sync, catching up, buffering, or without a stream because the server refused to start one; null before its first report",
                         "nullable": true,
                         "enum": [
                             "in_sync",
                             "catching_up",
-                            "buffering"
+                            "buffering",
+                            "no_stream"
                         ]
                     },
                     "loaded": {

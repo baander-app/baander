@@ -59,9 +59,9 @@ use OpenApi\Spec as OA;
             enum: ['following', 'stepped_out', 'away'],
         ),
         'syncHealth' => new OA\Schema(
-            description: 'What the member\'s following device last reported; null before its first report',
+            description: 'What the member\'s following device last reported: in sync, catching up, buffering, or without a stream because the server refused to start one; null before its first report',
             type: 'string',
-            enum: ['in_sync', 'catching_up', 'buffering'],
+            enum: ['in_sync', 'catching_up', 'buffering', 'no_stream'],
             nullable: true,
         ),
         'loaded' => new OA\Schema(description: 'Whether the following device has loaded the current item', type: 'boolean'),

@@ -17,12 +17,12 @@ export type PartyQueueItem = PartySessionResourceQueueItem
 
 /**
  * A member's row state: their own state when they are not following, otherwise what their
- * following device last reported; null before its first report. `no_stream`, a member whose
- * encode was refused, is read when the server names it as the member's state.
+ * following device last reported (`no_stream` when the party refused its stream start); null
+ * before its first report.
  */
 export function memberRowState(member: PartyMemberResource): PartyMemberRowState | null {
   const state: string | undefined = member.state
-  if (state === 'stepped_out' || state === 'away' || state === 'no_stream') {
+  if (state === 'stepped_out' || state === 'away') {
     return state
   }
   return member.syncHealth ?? null
