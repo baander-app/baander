@@ -5,6 +5,8 @@ import userEvent from '@testing-library/user-event'
 const mockSelect = vi.fn()
 const mockNavigate = vi.fn()
 
+// The party entries have their own tests; here they stay out of the menu.
+vi.mock('@/features/party/components/PartyMenuItems', () => ({ PartyMenuItems: () => null }))
 vi.mock('@/features/catalog/stores/selection-store', () => ({
   useSelectionStore: (selector: (s: Record<string, unknown>) => unknown) =>
     selector({

@@ -65,4 +65,37 @@ export const partyLiveCoverage = [
       ],
     },
   },
+  {
+    id: 'party.link-reads',
+    family: 'sessions',
+    policy: {
+      kind: 'demand',
+      reason: 'Party tables are excluded from live capture. The link page reads where the user stands with the party when it opens, after each of the user\'s own requests, when the user\'s socket hears a notice about that party, and when a request to join lapses; the invitations view reads the user\'s pending invitations when it opens and after a refused join.',
+    },
+    audiences: ['user'],
+    sourceTables: [],
+    deploymentTables: [],
+    sources: [
+      '/api/party/sessions/{publicId}/preview',
+      '/api/party/sessions/invitations',
+    ],
+    keyVariants: [
+      'getGetPartySessionPreviewQueryKey(publicId)',
+      'getGetPartySessionInvitationsQueryKey()',
+    ],
+    dependentFamilies: [],
+    mirrors: [],
+    responseCaches: ['authoritative-read'],
+    consumers: [
+      'src/features/party/pages/PartyLinkPage.tsx#useGetPartySessionPreview:generated',
+      'src/features/party/pages/PartyInvitationsPage.tsx#useGetPartySessionInvitations:generated',
+    ],
+    coverageVerification: ['tests/live-updates/coverage.test.ts'],
+    behaviorVerification: {
+      unitProofs: [
+        'src/features/party/pages/__tests__/PartyLinkPage.test.tsx',
+        'src/features/party/pages/__tests__/PartyInvitationsPage.test.tsx',
+      ],
+    },
+  },
 ] as const satisfies readonly LiveCoverageDescriptor[]

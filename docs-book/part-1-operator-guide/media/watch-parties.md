@@ -1,6 +1,8 @@
 # Watch Parties
 
-Watch parties coordinate video playback through authenticated HTTP APIs and the application's WebSocket connection. A client must create or join the party and apply its playback updates. The current web application has no watch-party creation or joining screen; these endpoints are for clients that implement the party workflow.
+Watch parties coordinate video playback through authenticated HTTP APIs and the application's WebSocket connection. A client must create or join the party and apply its playback updates.
+
+In the web app, a user who may host parties starts a jam from a song's or album's menu and a watch party from a movie's or episode's menu, or turns what is playing into a party with **Invite people** in the player. The party's link opens a page where an invited user joins, another user asks to join and waits for the host's answer, and a user the party keeps out reads why. **Party invitations**, at `/party/invitations`, lists the invitations not yet joined, and a Party notification opens it. Joining or starting a party while taking part in another asks first, and leaves the other party only once the user agrees.
 
 A party does not replace access to source media, [transcoding](transcoding.md), or its independent worker. Establish ordinary playback first, then investigate party membership and synchronization separately.
 

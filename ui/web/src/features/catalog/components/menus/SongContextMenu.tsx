@@ -22,6 +22,7 @@ import { LyricsDialog } from '../LyricsDialog'
 import { ContentText } from '@/shared/typography'
 import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
 import { useShortcutDisplay } from '@/shared/hooks/use-shortcut-display'
+import { PartyMenuItems } from '@/features/party/components/PartyMenuItems'
 
 interface SongContextMenuProps {
   song: SongContextMenuData
@@ -128,6 +129,8 @@ export function SongContextMenu({ song, children }: SongContextMenuProps) {
           }}>
             Add to Queue
           </ContextMenuItem>
+
+          <PartyMenuItems item={{ type: 'song', id: song.publicId }} unavailable={song.available !== true} />
 
           <ContextMenuSeparator />
 

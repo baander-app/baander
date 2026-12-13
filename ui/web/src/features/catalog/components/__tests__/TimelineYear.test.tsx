@@ -8,6 +8,8 @@ import type { AlbumSummary } from '../../types'
 const mockSelect = vi.fn()
 const mockNavigate = vi.fn()
 
+// The party entries have their own tests; here they stay out of the menu.
+vi.mock('@/features/party/components/PartyMenuItems', () => ({ PartyMenuItems: () => null }))
 vi.mock('react-router-dom', () => ({
   useNavigate: () => mockNavigate,
 }))

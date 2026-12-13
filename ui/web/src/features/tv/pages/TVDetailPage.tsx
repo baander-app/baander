@@ -10,6 +10,7 @@ import {
   useTvSeriesShow,
   useTvSeriesEpisodes,
   useTvEpisodeShow,
+  type PartyMediaReference,
   type TvEpisodeResource,
   type TvSeriesResource,
 } from '@/shared/api-client/gen/endpoints'
@@ -24,6 +25,7 @@ import { MoviePlayerOverlay } from '@/features/catalog/components/MoviePlayerOve
 import { ActiveVideoOverlay } from '@/features/catalog/components/ActiveVideoOverlay'
 import { useVideoWatched } from '@/features/catalog/components/use-video-watched'
 import { useVideoDetailPlayback } from '@/features/catalog/components/use-video-detail-playback'
+import { usePartyItemActions } from '@/features/party/hooks/use-party-item-actions'
 import { EpisodeRow } from '../components/EpisodeRow'
 import { SeasonTabs, UNSEASONED } from '../components/SeasonTabs'
 
@@ -140,6 +142,15 @@ function episodePlay(episode: TvEpisodeResource) {
   } : null
 }
 
+/** The episode as a party plays it: its default file, or its first available one without a default. */
+function episodeForParty(episode: TvEpisodeResource): PartyMediaReference {
+  return {
+    type: 'episode',
+    id: episode.publicId,
+    ...(episode.defaultVideoPublicId === null ? {} : { videoId: episode.defaultVideoPublicId }),
+  }
+}
+
 function SeriesDetail({ series }: { series: TvSeriesResource }) {
   const [params, setParams] = useSearchParams()
   const seasons = [...(series.seasons ?? [])].sort((a, b) => a.number - b.number)
@@ -156,6 +167,7 @@ function SeriesDetail({ series }: { series: TvSeriesResource }) {
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1
   const watched = useVideoWatched(series.publicId)
   const playback = useVideoDetailPlayback()
+  const partyActions = usePartyItemActions()
   const episodes = useTvSeriesEpisodes(series.publicId, {
     page,
     limit: 50,
@@ -205,7 +217,10 @@ function SeriesDetail({ series }: { series: TvSeriesResource }) {
                 key={episode.publicId}
                 episode={episode}
                 watched={isWatched}
-                actions={watched.actions(target)}
+                actions={[
+                  ...partyActions(episodeForParty(episode), episodePlay(episode) === null),
+                  ...watched.actions(target),
+                ]}
                 onPlay={() => {
                   const selection = episodePlay(episode)
                   if (selection) playback.play(selection)
@@ -270,6 +285,7 @@ export function TVSeriesDetailPage() {
 function EpisodeDetail({ episode }: { episode: TvEpisodeResource }) {
   const watched = useVideoWatched(episode.seriesPublicId)
   const playback = useVideoDetailPlayback()
+  const partyActions = usePartyItemActions()
   const selection = episodePlay(episode)
   const isWatched = watched.pending?.data.watched ?? episode.watched
   const episodeNumber = episode.episodeNumber ?? episode.absoluteNumber
@@ -284,7 +300,10 @@ function EpisodeDetail({ episode }: { episode: TvEpisodeResource }) {
         <Copy>
           <VideoActionMenu
             label={`Options for ${episode.name}`}
-            actions={watched.actions({ kind: 'episode', publicId: episode.publicId })}
+            actions={[
+              ...partyActions(episodeForParty(episode), selection === null),
+              ...watched.actions({ kind: 'episode', publicId: episode.publicId }),
+            ]}
           >
             <ContentText text={episode.name} textRole="title-lg" element="h1" />
           </VideoActionMenu>

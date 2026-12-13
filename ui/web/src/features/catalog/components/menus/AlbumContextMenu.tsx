@@ -17,6 +17,7 @@ import { useAdminCheck } from '@/features/auth/hooks/use-admin-check'
 import { useShortcutDisplay } from '@/shared/hooks/use-shortcut-display'
 import { getAlbumShow } from '@/shared/api-client/gen/endpoints'
 import { songResourcesToTracks } from '../../hooks/use-play-album'
+import { PartyMenuItems } from '@/features/party/components/PartyMenuItems'
 
 interface AlbumContextMenuProps {
   album: AlbumContextMenuData
@@ -97,6 +98,8 @@ export function AlbumContextMenu({ album, tracks, children }: AlbumContextMenuPr
           <ContextMenuItem onClick={handleShuffleAll}>Shuffle All</ContextMenuItem>
           <ContextMenuItem onClick={handlePlayNext}>Play Next</ContextMenuItem>
           <ContextMenuItem onClick={handlePlayLast}>Play Last</ContextMenuItem>
+
+          <PartyMenuItems item={{ type: 'album', id: album.publicId }} />
 
           <ContextMenuSeparator />
 

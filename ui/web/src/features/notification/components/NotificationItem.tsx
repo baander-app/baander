@@ -1,4 +1,5 @@
 import { focusVisibleRing, textRole } from '@/shared/theme'
+import { useTranslation } from '@/shared/i18n'
 import { ContentText } from '@/shared/typography'
 import { notificationCategoryColors } from '@/features/notification/category-colors'
 import { useNavigate } from 'react-router-dom'
@@ -15,6 +16,8 @@ function navigateForEvent(eventType: string): string | null {
   if (eventType.startsWith('library.')) return '/admin/library'
   if (eventType.startsWith('user.')) return '/admin'
   if (eventType.startsWith('admin_operations.')) return '/admin'
+  // The notification does not name its party, so Join opens the invitations, where each has Join.
+  if (eventType.startsWith('party.')) return '/party/invitations'
   return null
 }
 
@@ -68,7 +71,15 @@ const Time = styled.p`
   color: var(--well-secondary-text, var(--color-muted-foreground));
 `
 
+const Join = styled.span`
+  flex-shrink: 0;
+  align-self: center;
+  ${textRole('body-sm')}
+  color: var(--color-accent-text);
+`
+
 export function NotificationItem({ notification }: { notification: NotificationItemType }) {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const { markRead } = useNotificationActions()
   const barColor = notificationCategoryColors[notification.category] ?? 'var(--color-muted-foreground)'
@@ -101,6 +112,7 @@ export function NotificationItem({ notification }: { notification: NotificationI
           {relativeTime(notification.createdAt)}
         </Time>
       </ContentArea>
+      {notification.category === 'party' && <Join>{t('notification.party.join')}</Join>}
     </ItemButton>
   )
 }

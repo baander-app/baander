@@ -3,6 +3,8 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 // Mock shortcut display hook
+// The party entries have their own tests; here they stay out of the menu.
+vi.mock('@/features/party/components/PartyMenuItems', () => ({ PartyMenuItems: () => null }))
 vi.mock('@/shared/hooks/use-shortcut-display', () => ({
   useShortcutDisplay: (id: string) => {
     if (id === 'transport.play-pause') return ['Space']

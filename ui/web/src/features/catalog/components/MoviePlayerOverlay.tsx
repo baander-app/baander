@@ -16,6 +16,8 @@ import {
   Disc3,
   PanelTop
 } from 'lucide-react'
+import { PartyInviteButton } from '@/features/party/components/PartyInviteButton'
+import type { PartyPlayback } from '@/features/party/services/party-entry'
 import { Button } from '@/shared/components/ui/button'
 import { Dialog } from '@/shared/components/ui/dialog'
 import { Slider } from '@/shared/components/ui/slider'
@@ -506,6 +508,22 @@ export function MoviePlayerOverlay({
       document.removeEventListener('fullscreenchange', updateFullscreen)
   }, [])
 
+  // A watch party starts from this video at the viewer's position. Once it runs, the overlay
+  // closes without the stop request, which the party's controller would take as a step out.
+  const partyPlayback = (): PartyPlayback | null => selected
+    ? {
+        current: episodeId === undefined
+          ? { type: 'video', id: videoId }
+          : { type: 'episode', id: episodeId, videoId },
+        position: displayedTime
+      }
+    : null
+  const leaveForParty = () => {
+    onLeave?.()
+    onClose()
+  }
+  // A title a disc menu started plays inside the disc's session, which a party cannot take over.
+  const discTitle = onDiscMenu !== undefined || discPopup !== undefined || discNotice !== undefined
   const showResume = resumedAt > 0 && dismissedResume !== resumeScope
   const startOver = () => {
     skipTo(0)
@@ -831,6 +849,14 @@ export function MoviePlayerOverlay({
               />
             </VolumeWrap>
             <PlaybackDestinationSelector />
+            {!discTitle && (
+              <PartyInviteButton
+                kind="watch_party"
+                playback={partyPlayback}
+                iconSize={20}
+                onEntered={leaveForParty}
+              />
+            )}
             {discPopup ? (
               <CinemaButton
                 label={discPopup.image ? 'Close pop-up menu' : 'Pop-up menu'}

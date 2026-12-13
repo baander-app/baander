@@ -63,6 +63,9 @@ const SCENE: DiscMenuTitle = {
   subtitleLanguage: null,
 }
 
+// The party entries have their own tests; here the movie's menu and player go without them.
+vi.mock('@/features/party/hooks/use-party-item-actions', () => ({ usePartyItemActions: () => () => [] }))
+vi.mock('@/features/party/components/PartyInviteButton', () => ({ PartyInviteButton: () => null }))
 vi.mock('@/features/catalog/hooks/use-disc-menu-session', () => ({
   useDiscMenuSession: (videoPublicId: string | null, handlers: NonNullable<typeof discMenu.handlers>, opening = 0) => {
     const source = videoPublicId === null ? null : `${videoPublicId}#${opening}`

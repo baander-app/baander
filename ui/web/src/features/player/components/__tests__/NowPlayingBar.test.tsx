@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NowPlayingBar } from '../NowPlayingBar'
 import { usePlayerStore } from '../../stores/player-store'
+import { updateTime } from '../../stores/player-time-tracker'
 import { useRadioStore } from '@/features/radio/stores/radio-store'
 import type { RadioStation } from '@/features/radio/api/radio-api'
 import { useNotificationStore } from '@/features/notification/stores/notification-store'
@@ -19,6 +20,17 @@ vi.mock('@/shared/components/cover-art', () => ({ CoverArt: () => null }))
 vi.mock('@/features/radio/components/RadioPlayerBar', () => ({ RadioPlayerBar: () => <div data-testid="radio-bar" /> }))
 vi.mock('@/features/session/components/PlaybackDestinationSelector', () => ({
   PlaybackDestinationSelector: ({ compact }: { compact?: boolean }) => <span data-testid="destination" data-compact={compact} />,
+}))
+// The chip and Invite people have their own tests; here they only mark where the bar mounts them.
+vi.mock('@/features/party/components/PartyChip', () => ({
+  PartyChip: ({ kind }: { kind: string }) => <span data-testid="party-chip" data-kind={kind} />,
+}))
+vi.mock('@/features/party/components/PartyInviteButton', () => ({
+  PartyInviteButton: ({ kind, playback }: { kind: string; playback: () => unknown }) => (
+    <output data-testid="party-invite" data-kind={kind} onClick={event => {
+      event.currentTarget.textContent = JSON.stringify(playback())
+    }} />
+  ),
 }))
 
 const initialPlayer = usePlayerStore.getInitialState()
@@ -79,6 +91,37 @@ describe('player volume control', () => {
     await user.keyboard('{ArrowRight}')
     expect(setVolume).toHaveBeenCalledExactlyOnceWith(1)
     expect(toggleMute).not.toHaveBeenCalled()
+  })
+})
+
+describe('party entry', () => {
+  it('offers Invite people for the music playing, and no party chip outside a party', () => {
+    render(<NowPlayingBar />)
+
+    expect(screen.getByTestId('party-invite')).toHaveAttribute('data-kind', 'jam')
+    expect(screen.queryByTestId('party-chip')).toBeNull()
+  })
+
+  it('starts the jam from the current song at its position, with the songs queued after it', () => {
+    const track = (publicId: string) => ({ publicId, title: publicId, available: true })
+    usePlayerStore.setState({
+      queue: [track('songEarlier0000000001'), track('song'), track('songNext000000000001'), track('songLater00000000001')],
+      currentIndex: 1,
+    })
+    updateTime(42.5)
+    render(<NowPlayingBar />)
+
+    fireEvent.click(screen.getByTestId('party-invite'))
+
+    expect(JSON.parse(screen.getByTestId('party-invite').textContent ?? '')).toEqual({
+      current: { type: 'song', id: 'song' },
+      position: 42.5,
+      queue: [
+        { type: 'song', id: 'songNext000000000001' },
+        { type: 'song', id: 'songLater00000000001' },
+      ],
+    })
+    updateTime(0)
   })
 })
 
@@ -172,6 +215,14 @@ describe('the party player bar', () => {
     unregister()
     usePartyPlaybackStore.getState().reset()
     usePartyStore.getState().reset()
+  })
+
+  it('carries the jam\'s chip in place of Invite people', () => {
+    act(() => usePartyPlaybackStore.getState().setMode('following'))
+    render(<NowPlayingBar />)
+
+    expect(screen.getByTestId('party-chip')).toHaveAttribute('data-kind', 'jam')
+    expect(screen.queryByTestId('party-invite')).toBeNull()
   })
 
   it('says the party plays on another device, and plays it here on a tap', async () => {

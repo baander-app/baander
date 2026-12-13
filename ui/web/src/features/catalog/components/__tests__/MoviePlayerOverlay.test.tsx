@@ -55,6 +55,17 @@ const { playback, session, request, intros, nextEpisode, information } = vi.hois
     publish: vi.fn()
   }
 }))
+// Invite people has its own tests; here it reports what the overlay hands it, and lands at once.
+vi.mock('@/features/party/components/PartyInviteButton', () => ({
+  PartyInviteButton: ({ kind, playback, onEntered }: { kind: string; playback: () => unknown; onEntered?: () => void }) => (
+    <button type="button" data-kind={kind} onClick={event => {
+      event.currentTarget.value = JSON.stringify(playback())
+      onEntered?.()
+    }}>
+      Invite people
+    </button>
+  ),
+}))
 vi.mock('@/shared/api-client/gen/endpoints', async importOriginal => ({
   ...await importOriginal<typeof import('@/shared/api-client/gen/endpoints')>(),
   useTvEpisodeShow: () => nextEpisode
@@ -206,6 +217,35 @@ describe('movie overlay close', () => {
       videoId: 'video'
     })
     expect(playback.reportError).not.toHaveBeenCalled()
+  })
+
+  it('starts a watch party from the movie at its position, and gives way to the party without stopping the video', () => {
+    const onClose = vi.fn()
+    renderOverlay(onClose)
+    const invite = screen.getByRole('button', { name: 'Invite people' })
+
+    fireEvent.click(invite)
+
+    expect(invite).toHaveAttribute('data-kind', 'watch_party')
+    expect(JSON.parse((invite as HTMLButtonElement).value)).toEqual({
+      current: { type: 'video', id: 'video' },
+      position: 3,
+    })
+    expect(onClose).toHaveBeenCalledOnce()
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('offers no watch party while a title a disc menu started plays', () => {
+    render(
+      <MoviePlayerOverlay
+        title="Fixture movie"
+        videoId="video"
+        onClose={vi.fn()}
+        onDiscMenu={() => true}
+      />
+    )
+
+    expect(screen.queryByRole('button', { name: 'Invite people' })).toBeNull()
   })
 
   it('stays open and reports the reason when the stop is refused', async () => {

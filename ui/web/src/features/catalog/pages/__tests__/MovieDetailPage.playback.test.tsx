@@ -9,6 +9,8 @@ import { MovieDetailPage } from '../MovieDetailPage'
 
 const BACKDROP = '/api/movies/movie/backdrop'
 
+// The party entries have their own tests; here the movie's menu goes without them.
+vi.mock('@/features/party/hooks/use-party-item-actions', () => ({ usePartyItemActions: () => () => [] }))
 vi.mock('@/shared/api-client/gen/endpoints', () => ({
   useGetMovieShow: () => ({
     data: {

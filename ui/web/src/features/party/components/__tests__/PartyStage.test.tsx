@@ -83,6 +83,7 @@ vi.mock('@/features/auth/stores/auth-store', async () => {
     })),
   }
 })
+vi.mock('@/features/party/components/PartyInviteButton', () => ({ PartyInviteButton: () => null }))
 vi.mock('@/features/layout/components/QueueTab', () => ({ QueueTab: () => <p>Play queue</p> }))
 vi.mock('@/features/layout/components/LyricsTab', () => ({ LyricsTab: () => <p>Song lyrics</p> }))
 vi.mock('@/features/layout/components/DetailsTab', () => ({ DetailsTab: () => <p>Track details</p> }))

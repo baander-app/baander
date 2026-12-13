@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Button } from '@/shared/components/ui/button'
 import { Slider } from '@/shared/components/ui/slider'
 import styled from 'styled-components'
 import { Play, Pause, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react'
 import { usePlayerStore } from '@/features/player/stores/player-store'
+import { getCurrentTime } from '@/features/player/stores/player-time-tracker'
 import { useRadioStore } from '@/features/radio/stores/radio-store'
 import { useNotificationStore } from '@/features/notification/stores/notification-store'
 import { RadioPlayerBar } from '@/features/radio/components/RadioPlayerBar'
@@ -25,6 +26,10 @@ import {
 import { useParty } from '@/features/party/hooks/use-party'
 import { partyPlaybackActions, usePartyPlayback } from '@/features/party/hooks/use-party-playback'
 import type { PartyPlaybackMode } from '@/features/party/stores/party-playback-store'
+import { PartyChip } from '@/features/party/components/PartyChip'
+import { PartyEntryPrompts } from '@/features/party/components/PartyEntryPrompts'
+import { PartyInviteButton } from '@/features/party/components/PartyInviteButton'
+import type { PartyPlayback } from '@/features/party/services/party-entry'
 
 export function NowPlayingBar() {
   const activeRadioStation = useRadioStore((s) => s.activeStation)
@@ -33,6 +38,7 @@ export function NowPlayingBar() {
   return (
     <>
       <PartyStartPrompt />
+      <PartyEntryPrompts />
       {mode !== 'idle'
         ? <PartyPlayerBar mode={mode} />
         : activeRadioStation
@@ -206,13 +212,39 @@ function MusicPlayerBar() {
           </TrackInfo>
         </TrackDisplay>
 
-        <VolumeSlider />
+        <VolumeSlider>
+          <PartyInviteButton kind="jam" playback={musicPlayback} />
+        </VolumeSlider>
       </PlayerContent>
     </PlayerContainer>
   )
 }
 
-function VolumeSlider() {
+/** The most songs a party starts with after the current one. */
+const PARTY_QUEUE_LIMIT = 500
+
+/** The user's music as a jam starts from it: the current song at its position, then the songs queued after it. */
+function musicPlayback(): PartyPlayback | null {
+  const { queue, currentIndex, currentTrack } = usePlayerStore.getState()
+  if (currentTrack === null) {
+    return null
+  }
+  return {
+    current: {
+      type: 'song',
+      id: currentTrack.publicId,
+    },
+    position: getCurrentTime(),
+    queue: queue
+      .slice(currentIndex + 1, currentIndex + 1 + PARTY_QUEUE_LIMIT)
+      .map((track) => ({
+        type: 'song' as const,
+        id: track.publicId,
+      })),
+  }
+}
+
+function VolumeSlider({ children }: { children?: ReactNode }) {
   const [draft, setDraft] = useState<number | null>(null)
   const volume = usePlayerStore((s) => s.volume)
   const muted = usePlayerStore((s) => s.muted)
@@ -245,6 +277,7 @@ function VolumeSlider() {
         />
       </VolumeSliderWrap>
       <PlaybackDestinationSelector compact />
+      {children}
     </VolumeGroup>
   )
 }
@@ -342,7 +375,9 @@ function PartyPlayerBar({ mode }: { mode: Exclude<PartyPlaybackMode, 'idle'> }) 
           </TrackInfo>
         </TrackDisplay>
 
-        <VolumeSlider />
+        <VolumeSlider>
+          <PartyChip kind="jam" />
+        </VolumeSlider>
       </PlayerContent>
     </PlayerContainer>
   )

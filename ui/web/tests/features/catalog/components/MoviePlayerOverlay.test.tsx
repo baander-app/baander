@@ -44,6 +44,8 @@ const { playback, session, request } = vi.hoisted(() => ({
     beginWaiting: vi.fn()
   }
 }))
+// Invite people has its own tests; here the overlay goes without it.
+vi.mock('@/features/party/components/PartyInviteButton', () => ({ PartyInviteButton: () => null }))
 vi.mock('@/features/catalog/stores/video-presentation-store', () => ({
   useVideoPresentation: Object.assign(
     (selector: (state: typeof playback) => unknown) => selector(playback),

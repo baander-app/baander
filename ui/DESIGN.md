@@ -392,10 +392,16 @@ Selection is a first-class concept. The selected item is:
 ### Context menus
 Right-click opens the context menu. Movie cards and rows also show a More button with the same actions for keyboard and touch.
 
-Menu structure per item type is defined in `docs/brainstorms/2026-05-14-catalog-redesign-requirements.md` → Context Menus section.
+Each item type's menu is defined in its source. The song, album and artist menus live in
+`ui/web/src/features/catalog/components/menus/`. Movie and episode menus render through
+`ui/web/src/features/catalog/components/VideoActionMenu.tsx`: a movie's actions come from
+`ui/web/src/features/movies/hooks/use-movie-item-actions.ts`, an episode's from
+`ui/web/src/features/tv/pages/TVDetailPage.tsx`. The party entries in these menus (Start a jam,
+Start a watch party, Add to party) come from `ui/web/src/features/party/hooks/use-party-item-actions.ts`.
 
 ### Keyboard shortcuts
-Fully customizable (VS Code-style). Default bindings documented in the same brainstorm doc.
+Fully customizable (VS Code-style). The default bindings are defined in
+`ui/web/src/shared/lib/shortcut-definitions.ts`.
 Keyboard shortcut help overlay: press `?`.
 
 ---

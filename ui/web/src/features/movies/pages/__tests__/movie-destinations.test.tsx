@@ -10,6 +10,8 @@ import { MovieFavoritesPage } from '../MovieFavoritesPage'
 
 const { get, put } = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }))
 
+// The party entries have their own tests; here the movie's menu goes without them.
+vi.mock('@/features/party/hooks/use-party-item-actions', () => ({ usePartyItemActions: () => () => [] }))
 vi.mock('@/shared/api-client/axios-instance', () => ({ AXIOS_INSTANCE: { get, put } }))
 vi.mock('@/shared/hooks/use-image-blob', () => ({ useImageBlob: () => ({ src: null, isLoading: false }) }))
 vi.mock('@/features/catalog/components/ViewingRows', () => ({ ViewingRows: () => <div>Continue Watching</div> }))

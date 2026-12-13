@@ -11,11 +11,13 @@ import type {
 import { render } from '../../../../../tests/test-utils'
 import { TVSeriesDetailPage } from '../TVDetailPage'
 
-const { readEpisodes, writeWatched, playVideo, failedToast } = vi.hoisted(() => ({
+const { readEpisodes, writeWatched, playVideo, failedToast, enterParty, hosting } = vi.hoisted(() => ({
   readEpisodes: vi.fn(),
   writeWatched: vi.fn(),
   playVideo: vi.fn(),
   failedToast: vi.fn(),
+  enterParty: vi.fn(),
+  hosting: { mayHost: false },
 }))
 
 const pilot: TvEpisodeResource = {
@@ -83,6 +85,11 @@ vi.mock('@/features/catalog/components/MoviePlayerOverlay', () => ({
   MoviePlayerOverlay: ({ title }: { title: string }) => <div role="dialog" aria-label={title} />,
 }))
 vi.mock('sonner', () => ({ toast: { error: failedToast } }))
+vi.mock('@/features/party/hooks/use-may-host', () => ({ useMayHostParties: () => hosting.mayHost }))
+vi.mock('@/features/party/services/party-entry', async importOriginal => ({
+  ...await importOriginal<typeof import('@/features/party/services/party-entry')>(),
+  requestPartyEntry: enterParty,
+}))
 
 function renderSeries() {
   return render(
@@ -97,6 +104,8 @@ function renderSeries() {
 }
 
 beforeEach(() => {
+  hosting.mayHost = false
+  enterParty.mockReset().mockResolvedValue(undefined)
   writeWatched.mockReset()
   playVideo.mockReset().mockResolvedValue(undefined)
   failedToast.mockReset()
@@ -109,6 +118,23 @@ beforeEach(() => {
 })
 
 describe('series detail', () => {
+  it('starts a watch party from an episode\'s menu, with the episode\'s default file', async () => {
+    const user = userEvent.setup()
+    hosting.mayHost = true
+    renderSeries()
+
+    fireEvent.contextMenu(screen.getByRole('link', { name: 'Pilot' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Start a watch party' }))
+
+    expect(enterParty).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      entry: {
+        action: 'start',
+        kind: 'watch_party',
+        item: { type: 'episode', id: 'pilot', videoId: 'watched-version' },
+      },
+    }))
+  })
+
   it('lists regular seasons before Specials, shows counts and opens unseasoned rows', async () => {
     const user = userEvent.setup()
     renderSeries()

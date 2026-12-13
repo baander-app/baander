@@ -45,6 +45,8 @@ export interface User {
    * to it is opened. Null when no change is pending; absent until the profile is read.
    */
   pendingEmail?: string | null
+  /** Whether this is a guest account, which never hosts parties. Absent until the profile is read. */
+  guest?: boolean
 }
 
 /** A guest's setup through their one-time setup link, with the credential they chose. */

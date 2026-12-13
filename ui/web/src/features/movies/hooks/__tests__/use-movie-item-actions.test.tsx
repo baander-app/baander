@@ -6,12 +6,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { synchronizeOwnership } from '@/shared/live/ownership'
 import { useMovieItemActions } from '../use-movie-item-actions'
 
-const { get, put, remove } = vi.hoisted(() => ({
+const { get, put, remove, partyEntries } = vi.hoisted(() => ({
   get: vi.fn(),
   put: vi.fn(),
   remove: vi.fn(),
+  partyEntries: vi.fn(),
 }))
 
+// The party entries have their own tests; here they only show which video the movie's menu hands over.
+vi.mock('@/features/party/hooks/use-party-item-actions', () => ({ usePartyItemActions: () => partyEntries }))
 vi.mock('@/shared/api-client/axios-instance', () => ({
   AXIOS_INSTANCE: { get, put, delete: remove },
 }))
@@ -21,6 +24,7 @@ vi.mock('@/features/catalog/components/use-video-watched', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
+  partyEntries.mockImplementation((item: { id: string }) => [{ label: `Party with ${item.id}`, run: vi.fn() }])
   synchronizeOwnership('movie-member')
 })
 afterEach(() => {
@@ -82,5 +86,33 @@ describe('movie Love actions', () => {
       expect(action).toMatchObject({ disabled: false })
     })
     expect(remove).toHaveBeenCalledWith('/api/user/movies/loved/movie')
+  })
+})
+
+describe('movie party entries', () => {
+  function Wrapper({ children }: PropsWithChildren) {
+    return (
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>{children}</MemoryRouter>
+      </QueryClientProvider>
+    )
+  }
+
+  it('hands the movie\'s default video to the party entries', () => {
+    const hook = renderHook(() => useMovieItemActions({
+      movie: { publicId: 'movie', title: 'Night Signal', defaultVideoPublicId: 'videoNightSignal00001' },
+    }), { wrapper: Wrapper })
+
+    expect(partyEntries).toHaveBeenCalledWith({ type: 'video', id: 'videoNightSignal00001' })
+    expect(hook.result.current.actions.map(action => action.label)).toContain('Party with videoNightSignal00001')
+  })
+
+  it('offers no party entries for a movie without a video to play', () => {
+    const hook = renderHook(() => useMovieItemActions({
+      movie: { publicId: 'movie', title: 'Night Signal', defaultVideoPublicId: null },
+    }), { wrapper: Wrapper })
+
+    expect(partyEntries).not.toHaveBeenCalled()
+    expect(hook.result.current.actions.some(action => action.label.startsWith('Party with'))).toBe(false)
   })
 })

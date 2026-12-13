@@ -4,6 +4,8 @@ import userEvent from '@testing-library/user-event'
 import MockAdapter from 'axios-mock-adapter'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 
+// The party entries have their own tests; here they stay out of the menu.
+vi.mock('@/features/party/components/PartyMenuItems', () => ({ PartyMenuItems: () => null }))
 vi.mock('@/features/auth/stores/auth-store', () => ({
   useAuthStore: { getState: () => ({ accessToken: null, refreshToken: null }) },
 }))

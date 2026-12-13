@@ -364,11 +364,83 @@
       }
     }
   },
+  "notification": {
+    "party": {
+      "join": "Join"
+    }
+  },
   "party": {
     "tab": "Party",
     "kind": {
       "watch_party": "Watch party",
       "jam": "Jam"
+    },
+    "entry": {
+      "startJam": "Start a jam",
+      "startWatchParty": "Start a watch party",
+      "addToParty": "Add to party",
+      "added": "Added to the party.",
+      "invitePeople": "Invite people",
+      "loading": "Opening the party…",
+      "notFound": "This party link does not work. Ask the host to send it again.",
+      "loadFailed": "The party could not be opened. Check your connection and try again.",
+      "failed": "That did not work. Check your connection and try again.",
+      "retry": "Retry",
+      "hostedBy": "Hosted by {{name}}",
+      "noHost": "Nobody hosts this party right now.",
+      "invited": "You are invited. Join to play along from where the party is now.",
+      "join": "Join",
+      "joining": "Joining…",
+      "canAsk": "Ask the host to let you in.",
+      "ask": "Ask to join",
+      "asking": "Asking…",
+      "waitingFor": "Waiting for {{name}}…",
+      "waitingForHost": "Waiting for the host…",
+      "waitingHint": "The host sees your request and can let you in. Keep this page open to join as soon as they do.",
+      "cancelRequest": "Cancel request",
+      "cancelling": "Cancelling…",
+      "ended": "This party has ended.",
+      "endedByAdministrator": "An administrator ended this party.",
+      "showRecap": "See what played",
+      "switch": {
+        "joinTitle": "Leave the party to join this one?",
+        "startTitle": "Leave the party to start a new one?",
+        "body": "You can be in one party at a time. Leaving it stops the party on all your devices.",
+        "join": "Leave and join",
+        "start": "Leave and start",
+        "cancel": "Cancel"
+      },
+      "invitations": {
+        "title": "Party invitations",
+        "loading": "Loading your invitations…",
+        "failed": "Your invitations could not be loaded.",
+        "empty": "You have no party invitations.",
+        "hostedBy": "Hosted by {{name}}",
+        "noHost": "Nobody hosts it right now"
+      },
+      "refusal": {
+        "party_ended": "The party has ended. Ask the host to start a new one.",
+        "party_full": "The party is full. Try again when someone leaves.",
+        "party_join_declined": "The host declined your request to join. Ask the host to invite you by name.",
+        "party_removed_by_host": "The host removed you from the party. Ask the host to invite you again.",
+        "party_removed_by_administrator": "An administrator removed you from the party. Ask an administrator before you join again.",
+        "parties_switched_off": "Parties are switched off on this server. Ask an administrator to switch them on.",
+        "party_concurrent_limit": "As many parties as this server allows are running. Try again when one ends.",
+        "party_no_stream_free": "No stream is free for this party. Try again when another member stops playing.",
+        "party_may_not_host": "You may not host parties. Ask an administrator for permission, or join a party someone else hosts.",
+        "party_queue_full": "The party's queue is full. Ask the host to remove items before you add more.",
+        "party_in_another_party": "You are in another party. Leave it first, then try again.",
+        "party_not_invited": "You are not invited to this party. Ask to join, and the host can let you in.",
+        "party_invitee_removed_by_administrator": "An administrator removed this person from the party, so they cannot be invited back. Ask an administrator."
+      },
+      "notice": {
+        "removed": "The host removed you from the party. Ask the host to invite you again.",
+        "removed_by_administrator": "An administrator removed you from the party. Ask an administrator before you join again.",
+        "declined": "The host declined your request to join. Ask the host to invite you by name.",
+        "access_ended": "Your account was disabled, so you are no longer in the party. Ask an administrator to enable it.",
+        "party_ended": "The party has ended. Its recap shows what played.",
+        "party_ended_by_administrator": "An administrator ended the party. Its recap shows what played."
+      }
     },
     "hostedBy": "Hosted by",
     "host": "Host",

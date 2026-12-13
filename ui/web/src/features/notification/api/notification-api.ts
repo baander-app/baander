@@ -3,7 +3,7 @@ import { apiPath } from '@/shared/api-client/api-path'
 
 export interface NotificationItem {
   publicId: string
-  category: 'security' | 'background_jobs' | 'media_changes' | 'admin_operations'
+  category: 'security' | 'background_jobs' | 'media_changes' | 'admin_operations' | 'party'
   eventType: string
   title: string | null
   body: string | null
