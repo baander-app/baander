@@ -2551,7 +2551,8 @@ shared sortable list's keyboard reordering works again.
 
 Open:
 - The party chip is not yet mounted on the footer console or the video controls; the
-  entry-point and stage units mount it.
+  entry-point and stage units mount it. Resolved by `c36e1a48e` (the stage's controls) and
+  `6f37abd45` (the footer console).
 
 ### Party playback controller checkpoint (U14, `52701b234`)
 
@@ -2627,6 +2628,47 @@ Open:
 GitHub's frontend-quality job on `b6be89a95` timed out the census that parses every source
 file (5623 ms against the 5 s default); that test now allows 30 s. The census file passed
 13 tests here.
+
+### Watch-party stage checkpoint (U16, `c36e1a48e`)
+
+A watch party plays on a stage in the main area beside the party panel and keeps playing as
+a small picture at the top of the panel while the member browses; one video host moves
+between them, so the video never reloads. Closing the stage steps the member out. Full
+screen covers the page with the panel inside it, the phone sheet peeks under the stage, the
+cinema overlay opens only for personal playback, and the operating system's media controls
+show the party item.
+
+- The web typecheck, lint (12 warnings, none in this commit's files) and generate:check
+  passed on this commit. In the full web suite 4761 tests passed and 1 failed: the radio
+  `StationBrowser` case "shows the last station of a country with more stations than one
+  page holds" timed out at 5451 ms under the suite's load and passed alone (1298 ms); it
+  imports nothing this commit changed.
+- Not verified in a browser: the peek layout, full screen with the panel, the media
+  controls.
+
+Open:
+- The radio `StationBrowser` test above runs close to vitest's 5 s limit under the full
+  suite's load.
+
+### Party entry points checkpoint (U17, `6f37abd45`)
+
+Parties start from the song, album, movie and episode menus and from Invite people in the
+music bar and the movie player; Add to party appears while following a party of the item's
+kind. `/party/:publicId` handles every viewer status, including Ask to join with a live
+pending state, and asks before leaving another party; `/party/invitations` lists pending
+invitations. Every refusal code maps to a message. Guests never see Start actions.
+
+- After the last change the web typecheck, lint (12 warnings, none in this commit's files)
+  and the full web suite (4834 tests in 413 files) passed; the guest menu test failed with
+  the guest rule removed.
+- Not verified: the pages, menus and buttons in a browser, at any width.
+
+Open:
+- A party notification's Join opens `/party/invitations`, not the party: the notification
+  resource does not return the party yet. The plan's entry-points unit gained the step, and
+  a worker builds it.
+- Invite people is not offered while a disc-menu title plays, because the party would play
+  the video file by ID instead of the disc session.
 
 ## Non-security digests on xxh3, 2026-12-12
 
