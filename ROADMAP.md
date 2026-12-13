@@ -428,6 +428,18 @@ so concurrent builds on one builder no longer share their source trees.
 Not verified: a `dev-operator` build. Builds from trees without this commit still
 share the old cache mount with each other until they move onto `master`.
 
+## Claude Code worktree setup, 2026-12-13
+
+`.worktreeinclude` names two gitignored files that Claude Code copies into each
+worktree it creates: `.env`, without which `make preview-up` stops, and
+`.claude/settings.json`, which registers the commit-claims-guard hook and enables the
+project's plugins. A subagent started with worktree isolation while the file was in
+place reported both files in its worktree, byte-identical (`cmp`) to the main
+checkout's copies.
+
+Not verified: worktrees created by `claude --worktree` or the EnterWorktree tool.
+Dependency directories are still hard-linked by hand, as AGENTS.md describes.
+
 ## Watch parties and jams, 2026-12-12
 
 The [watch parties and jams plan](docs/plans/2026-12-12-1322-feat-party-experience-plan.md)

@@ -1,0 +1,5 @@
+# Gitignored files Claude Code copies into the worktrees it creates.
+# make preview-up stops in a worktree without .env; .claude/settings.json
+# carries the commit-claims-guard hook and the project's plugins.
+.env
+.claude/settings.json
