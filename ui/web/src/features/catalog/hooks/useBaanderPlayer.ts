@@ -943,11 +943,14 @@ export function useBaanderPlayer({
           qualityRefused = delivery.reason === 'requested_quality_unavailable'
           throw new MediaCompatibilityError(delivery.reason)
         }
+        // A start begun while this one signs resets the shared delivery until its own negotiation
+        // answers; this request attaches the delivery it signed.
+        const requestDelivery = delivery
         let data: PlaybackSnapshot
-        if (delivery.kind === 'original' || delivery.kind === 'cached') {
+        if (requestDelivery.kind === 'original' || requestDelivery.kind === 'cached') {
           data = {
-            url: delivery.url,
-            renditionSet: delivery.url,
+            url: requestDelivery.url,
+            renditionSet: requestDelivery.url,
             jobId: `delivery:${videoId}`,
             jobIds: [],
             sessionId: null,
@@ -961,9 +964,8 @@ export function useBaanderPlayer({
             preparationStage: null
           }
         } else {
-          const signingDelivery = delivery
           starting =
-            signingDelivery.kind === 'encoded' &&
+            requestDelivery.kind === 'encoded' &&
             (initial || snapshot === null || snapshot.sessionId === null)
           const observeStage = (stage: PreparationStageName | null) => {
             if (!superseded())
@@ -972,7 +974,7 @@ export function useBaanderPlayer({
           const sign = () => retrySubtitlePreparation(() => AXIOS_INSTANCE.post<PlaybackSnapshot>(
             '/api/stream/sign',
             {
-              path: signingDelivery.selection?.transport === 'dash'
+              path: requestDelivery.selection?.transport === 'dash'
                 ? apiPath`/api/transcode/${videoId}/manifest.mpd`
                 : apiPath`/api/transcode/${videoId}/master.m3u8`,
               requestId,
@@ -990,7 +992,7 @@ export function useBaanderPlayer({
                     jobIds:
                       snapshot && snapshot.sessionId !== null
                         ? snapshot.jobIds
-                        : [signingDelivery.jobId!],
+                        : [requestDelivery.jobId!],
                     // An attached rendition stays in the signed set on a smaller lead than one that has to join.
                     ...(disposeAttachment !== null && loadedSet
                       ? { attachedSet: loadedSet }
@@ -1249,7 +1251,7 @@ export function useBaanderPlayer({
           mediaStart = data.startTime
           setDuration(data.duration)
           attachmentRestored = false
-          waitingForRecoveryBuffer = delivery.kind === 'encoded' && executionChanged && position > 0
+          waitingForRecoveryBuffer = requestDelivery.kind === 'encoded' && executionChanged && position > 0
             && data.duration - position >= SOURCE_END_APPROACH
           pendingLoad = {
             identity,
@@ -1272,9 +1274,9 @@ export function useBaanderPlayer({
           video.removeAttribute('src')
           video.load()
           disposeAttachment = (
-            delivery.kind === 'original' || delivery.selection?.transport === 'file'
+            requestDelivery.kind === 'original' || requestDelivery.selection?.transport === 'file'
               ? attachNativePlayback
-              : delivery.selection?.transport === 'dash'
+              : requestDelivery.selection?.transport === 'dash'
                 ? attachDashPlayback
                 : attachHlsPlayback
           )({

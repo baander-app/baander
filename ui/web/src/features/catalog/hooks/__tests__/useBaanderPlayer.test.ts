@@ -3597,6 +3597,54 @@ describe('useBaanderPlayer sessions and source end', () => {
     expect(rendered.result.current.settings.subtitle).toBe('s3')
   })
 
+  it('attaches the delivery it signed when a subtitle choice starts another start meanwhile', async () => {
+    // The first start waits for the subtitle preferences, so a choice made meanwhile is part of it.
+    let preferencesRead!: () => void
+    vi.mocked(readSubtitlePreferences).mockImplementationOnce(() => new Promise((resolve) => {
+      preferencesRead = () => resolve({ version: 0, effectiveTrackKey: null, choice: null, source: 'source' })
+    }))
+    let signed!: () => void
+    let signCalls = 0
+    const answer = vi.mocked(AXIOS_INSTANCE.post).getMockImplementation()!
+    vi.mocked(AXIOS_INSTANCE.post).mockImplementation(async (path: string, payload?: unknown) => {
+      if (path === '/api/stream/sign' && signCalls++ === 0) {
+        await new Promise<void>((resolve) => { signed = resolve })
+      }
+      return answer(path, payload)
+    })
+    subtitleInformation = subtitleInformationFor('ass')
+    const containerRef = { current: container }
+    const rendered = renderHook(() =>
+      useBaanderPlayer({ videoId: 'video-1', containerRef, coordinated: true })
+    )
+    mounted.push(rendered)
+    await waitFor(() => expect(preferencesRead).toBeDefined())
+    let selected!: () => void
+    subtitleRuntime.select.mockImplementationOnce(() => new Promise<void>((resolve) => { selected = resolve }))
+    let selection!: Promise<void>
+    act(() => {
+      selection = rendered.result.current.selectSubtitle('s3', false, true, 0, undefined, 'accepted-revision')
+    })
+    await waitFor(() => expect(selected).toBeDefined())
+    await act(async () => { preferencesRead() })
+    await waitFor(() => expect(signed).toBeDefined())
+    // The choice settles while the first start is signing and begins a second start, which
+    // clears the shared delivery until its own negotiation answers.
+    let negotiated!: () => void
+    vi.mocked(negotiateMediaDelivery).mockImplementationOnce(() => new Promise((resolve) => {
+      negotiated = () => resolve({ kind: 'encoded', jobId: 'job-1' } as never)
+    }))
+    await act(async () => { selected() })
+    await waitFor(() => expect(negotiated).toBeDefined())
+    await act(async () => { signed() })
+    await act(async () => {
+      negotiated()
+      await selection
+    })
+    expect(rendered.result.current.state).not.toBe('error')
+    expect(attachments()).toBeGreaterThan(0)
+  })
+
   it('reports a failed audio change and restores the accepted presentation', async () => {
     const { rendered } = await mount()
     const attached = attachments()
