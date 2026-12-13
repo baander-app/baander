@@ -5,6 +5,7 @@ import {
   sendKeepaliveRequest,
   type PreparedKeepaliveRequest
 } from '@/shared/api-client/keepalive-request'
+import { captureOwnership, subscribeOwnership } from '@/shared/live/ownership'
 
 /** How long a signed release is kept before it is signed again: the server refuses a proof a minute old. */
 export const RELEASE_RESIGN_MS = 20_000
@@ -25,6 +26,7 @@ export class TranscodeSessionRelease {
   private preparation = 0
   private signing = false
   private renewal: ReturnType<typeof setInterval> | undefined
+  private unwatchOwner: (() => void) | undefined
   private readonly now: () => number
   private readonly unsubscribe: () => void
   private readonly leave: () => void
@@ -55,6 +57,8 @@ export class TranscodeSessionRelease {
     const prepared = this.prepared
     if (!prepared || prepared.sessionId !== this.sessionId) return
     this.prepared = null
+    // A page restored from the back/forward cache must not end the cancelled session again.
+    this.sessionId = null
     sendKeepaliveRequest(prepared.request)
     if (kept.has(this)) this.dispose()
   }
@@ -62,7 +66,8 @@ export class TranscodeSessionRelease {
   /**
    * Keeps the cancellation after its player stopped without ending the stream: the page lost its
    * playback session and may still recover it. It is signed again as it ages until it is sent as
-   * the page goes away, or until a player of the page tracks a stream.
+   * the page goes away, until a player of the page tracks a stream, or until another account takes
+   * the page over: the session is not that account's to end.
    */
   keep(): void {
     if (this.sessionId === null) {
@@ -71,11 +76,17 @@ export class TranscodeSessionRelease {
     }
     kept.add(this)
     this.renewal = setInterval(() => this.sign(), RELEASE_RESIGN_MS)
+    const { principal } = captureOwnership()
+    this.unwatchOwner = subscribeOwnership(() => {
+      if (captureOwnership().principal !== principal) this.dispose()
+    })
   }
 
   dispose(): void {
     kept.delete(this)
     clearInterval(this.renewal)
+    this.unwatchOwner?.()
+    this.unwatchOwner = undefined
     this.leave()
     this.unsubscribe()
     this.preparation++

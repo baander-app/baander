@@ -23,6 +23,7 @@ vi.mock('@/shared/api-client/keepalive-request', () => ({
 }))
 
 import { prepareKeepaliveRequest, sendKeepaliveRequest } from '@/shared/api-client/keepalive-request'
+import { advanceAuthorization, synchronizeOwnership } from '@/shared/live/ownership'
 import { RELEASE_RESIGN_MS, TranscodeSessionRelease } from '../transcode-session-release'
 
 const settled = () => new Promise<void>(resolve => { setTimeout(resolve, 0) })
@@ -43,6 +44,7 @@ describe('the release of a stream when its page goes away', () => {
     // A kept release outlives its test unless the page goes away.
     depart()
     keepalive.departures.clear()
+    synchronizeOwnership(null)
     vi.useRealTimers()
   })
 
@@ -158,6 +160,47 @@ describe('the release of a stream when its page goes away', () => {
       'https://baander.app/api/transcode/sessions/session-1',
       'https://baander.app/api/transcode/sessions/session-3',
     ])
+  })
+
+  it('gives a kept cancellation up when another account takes the page over, not when the same one renews its authorization', async () => {
+    vi.useFakeTimers()
+    synchronizeOwnership('member-a')
+    const renewed = new TranscodeSessionRelease()
+    renewed.track('session-1')
+    await vi.advanceTimersByTimeAsync(0)
+    renewed.keep()
+
+    advanceAuthorization()
+    depart()
+    expect(sentUrls()).toEqual(['https://baander.app/api/transcode/sessions/session-1'])
+
+    const replaced = new TranscodeSessionRelease()
+    replaced.track('session-2')
+    await vi.advanceTimersByTimeAsync(0)
+    replaced.keep()
+    const signed = vi.mocked(prepareKeepaliveRequest).mock.calls.length
+
+    // The other account could not end the stream anyway: the session is not its own.
+    synchronizeOwnership('member-b')
+    await vi.advanceTimersByTimeAsync(RELEASE_RESIGN_MS * 2)
+    depart()
+    expect(sentUrls()).toEqual(['https://baander.app/api/transcode/sessions/session-1'])
+    expect(prepareKeepaliveRequest).toHaveBeenCalledTimes(signed)
+  })
+
+  it('keeps nothing once it was sent, as when the page goes into the back/forward cache', async () => {
+    vi.useFakeTimers()
+    const release = new TranscodeSessionRelease()
+    release.track('session-1')
+    await vi.advanceTimersByTimeAsync(0)
+
+    depart()
+    release.keep()
+    await vi.advanceTimersByTimeAsync(RELEASE_RESIGN_MS * 2)
+    depart()
+
+    expect(sendKeepaliveRequest).toHaveBeenCalledOnce()
+    expect(prepareKeepaliveRequest).toHaveBeenCalledOnce()
   })
 
   it('keeps nothing for a player that held no session', async () => {
