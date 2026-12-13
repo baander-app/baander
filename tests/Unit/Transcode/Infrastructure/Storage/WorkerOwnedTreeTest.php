@@ -163,8 +163,10 @@ final class WorkerOwnedTreeTest extends TestCase
     public function testADirectoryWithVeryManyEntriesIsWalkedAndRemovedWithinTheJobsMemory(): void
     {
         $tree = $this->root . '/tree';
+        // xargs -s keeps each touch command line under the 64 KiB that MediaControlObservation reads
+        // from every process in the container this test shares.
         self::assertSame(0, self::shell(
-            'cd -- "$1" && seq -w 1 300000 | sed "s/^/$(printf "n%.0s" $(seq 1 249))/" | xargs touch',
+            'cd -- "$1" && seq -w 1 300000 | sed "s/^/$(printf "n%.0s" $(seq 1 249))/" | xargs -s 32768 touch',
             $tree,
         ), 'The test creates 300,000 entries with 255-byte names.');
 
