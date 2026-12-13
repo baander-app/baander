@@ -36,7 +36,7 @@ vi.mock('@/shared/crypto/dpop-proof', () => ({ createDpopProof: vi.fn() }))
 import { createDpopProof } from '@/shared/crypto/dpop-proof'
 import { synchronizeOwnership } from '@/shared/live/ownership'
 import { AXIOS_INSTANCE } from '../axios-instance'
-import { onAccessTokenChange, prepareKeepalivePost, prepareKeepaliveRequest, sendKeepalivePost, sendKeepaliveRequest } from '../keepalive-request'
+import { onAccessTokenChange, onPageDeparture, prepareKeepalivePost, prepareKeepaliveRequest, sendKeepalivePost, sendKeepaliveRequest } from '../keepalive-request'
 
 const capability = { 'X-Baander-Playback-Endpoint': 'private-capability' }
 const lowercased = (headers: Record<string, unknown>) => Object.fromEntries(
@@ -150,5 +150,27 @@ describe('a request prepared ahead of an unload', () => {
     unsubscribe()
     auth.setState({ accessToken: 'rotated-again' })
     expect(changed).toHaveBeenCalledOnce()
+  })
+})
+
+describe('the departure of a page', () => {
+  it('runs ahead of a pagehide listener added later that tears its caller down, until it is unregistered', () => {
+    const order: string[] = []
+    const unregister = onPageDeparture(() => order.push('departure'))
+    // A listener added later in the capture phase runs after this module's own in either order a
+    // browser uses: the order of addition, as in Chromium, and capture first, as the DOM standard says.
+    const teardown = () => {
+      order.push('teardown')
+      unregister()
+    }
+    window.addEventListener('pagehide', teardown, { capture: true })
+    try {
+      window.dispatchEvent(new Event('pagehide'))
+      window.dispatchEvent(new Event('pagehide'))
+    } finally {
+      window.removeEventListener('pagehide', teardown, { capture: true })
+    }
+
+    expect(order).toEqual(['departure', 'teardown', 'teardown'])
   })
 })

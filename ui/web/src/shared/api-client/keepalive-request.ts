@@ -70,6 +70,25 @@ export function sendKeepalivePost(request: PreparedKeepaliveRequest, body: unkno
   sendKeepaliveRequest(request, body)
 }
 
+const departures = new Set<() => void>()
+
+// Added while this module is evaluated, so before the pagehide listener of any module that imports
+// it, the playback session's among them. Chromium runs a window's listeners in the order they were
+// added, whatever their phase, and the playback session's can unmount a player in the microtask
+// checkpoint that follows it.
+window.addEventListener('pagehide', () => {
+  for (const depart of departures) depart()
+}, { capture: true })
+
+/**
+ * Calls `depart` when the page goes away, before any pagehide listener added after this module was
+ * evaluated can tear its caller down. Returns the unregistration.
+ */
+export function onPageDeparture(depart: () => void): () => void {
+  departures.add(depart)
+  return () => { departures.delete(depart) }
+}
+
 /** Calls `listener` whenever the access token is replaced, which makes every prepared request stale. */
 export function onAccessTokenChange(listener: () => void): () => void {
   return useAuthStore.subscribe((state, previous) => {

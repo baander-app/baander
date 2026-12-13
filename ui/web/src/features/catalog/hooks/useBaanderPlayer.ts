@@ -12,6 +12,7 @@ import type { ViewingAction } from '../services/video-viewing-reporter'
 import { useEffect, useRef, useCallback, useState, useMemo } from 'react'
 import { isAxiosError, isCancel } from 'axios'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
+import { onPageDeparture } from '@/shared/api-client/keepalive-request'
 import { apiPath } from '@/shared/api-client/api-path'
 import {
   assertTimingOffset,
@@ -3046,12 +3047,9 @@ export function useBaanderPlayer({
     }
     executionRef.current = execution
     // A page that goes away ends its stream: a closed tab, a reload or another site plays nothing.
-    // The release listens in the capture phase, so it runs before the playback session's own
-    // pagehide listener, whose disconnect can tear this player down before a later listener runs.
     const release = new TranscodeSessionRelease()
-    const leave = () => release.send()
+    const leave = onPageDeparture(() => release.send())
     window.addEventListener('pagehide', fence)
-    window.addEventListener('pagehide', leave, { capture: true })
     refresh(true).catch(() => fail())
     const timer = window.setInterval(() => {
       release.track(presentationSessionId ?? snapshot?.sessionId ?? null)
@@ -3095,7 +3093,7 @@ export function useBaanderPlayer({
       if (abort.signal.aborted) return
       window.clearInterval(timer)
       window.removeEventListener('pagehide', fence)
-      window.removeEventListener('pagehide', leave, { capture: true })
+      leave()
       release.dispose()
       statusReconciliation = null
       cancelSeekReconciliation()

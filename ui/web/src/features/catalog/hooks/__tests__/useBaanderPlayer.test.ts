@@ -615,11 +615,13 @@ describe('useBaanderPlayer sessions and source end', () => {
     streamRelease.sent = 0
     streamRelease.disposed = 0
     // The playback session registers its pagehide listener before any player mounts, and its
-    // disconnect can tear the player down before a later listener runs.
+    // disconnect can tear the player down before a later listener runs. Chromium calls a window's
+    // listeners in the order they were added, whatever their phase; added in the capture phase,
+    // this one runs first here as well.
     const teardown = () => {
       for (const hook of mounted.splice(0)) hook.unmount()
     }
-    window.addEventListener('pagehide', teardown)
+    window.addEventListener('pagehide', teardown, { capture: true })
     try {
       const { video } = await mount()
       await waitFor(() => expect(streamRelease.tracked).toContain('session-1'), { timeout: 3000 })
@@ -632,7 +634,7 @@ describe('useBaanderPlayer sessions and source end', () => {
       expect(video.isConnected).toBe(false)
       expect(streamRelease.disposed).toBe(1)
     } finally {
-      window.removeEventListener('pagehide', teardown)
+      window.removeEventListener('pagehide', teardown, { capture: true })
     }
     window.dispatchEvent(new Event('pagehide'))
     expect(streamRelease.sent).toBe(1)
