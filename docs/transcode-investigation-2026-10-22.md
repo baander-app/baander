@@ -11,7 +11,7 @@ audio/video decoding in both tested FFmpeg builds; that acceptance remains open.
 This investigation follows the active worker through FFmpeg, generation storage,
 signed HLS/DASH delivery and the movie player. It also distinguishes the unwired
 player package from production playback. Scope and review remain in the
-[plan history](../ROADMAP.md#completed-work-and-evidence). This dated report
+[plan history](https://github.com/baander-app/baander/blob/455808baa77b566085aebcd40b00c511413be954/ROADMAP.md). This dated report
 preserves the original investigation; the [roadmap](../ROADMAP.md) records current
 acceptance and the revisions needed to recover completed checks.
 

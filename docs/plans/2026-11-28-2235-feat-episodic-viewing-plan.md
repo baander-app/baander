@@ -14,7 +14,7 @@ execution: code
 
 - **Objective.** A member can pick up a movie or series on another device and continue into the next episode when the credits begin.
 - **Product authority.** This plan covers both web rows, their member APIs, episode outro detection and the web player's autoplay behavior.
-- **Dependencies.** The TV library supplies playable episodes in the series' selected order. Skip Intro supplies episode and file specific segment analysis. [TV library checkpoint](../../ROADMAP.md#tv-series-libraries-checkpoint-2026-11-28) · [Skip Intro checkpoint](../../ROADMAP.md#skip-intro-for-tv-episodes)
+- **Dependencies.** The TV library supplies playable episodes in the series' selected order. Skip Intro supplies episode and file specific segment analysis. [TV library checkpoint](https://github.com/baander-app/baander/blob/0c908102da0032438109c493ad82f441444b9907/ROADMAP.md#tv-series-libraries-checkpoint-2026-11-28) · [Skip Intro checkpoint](../../ROADMAP.md#skip-intro-for-tv-episodes)
 - **Means.** The server selects the rows from personal viewing state and records an autoplay transition at the destination's acknowledgement (KTD1–KTD4).
 - **Execution.** One local feature branch, `feat/episodic-viewing`, with independently checked units and one eventual change for review. The implementer owns integration, verification and the delivery checkpoint. The owner decides when to push.
 - **Stop conditions.** Preserve local viewing history, intro contracts and the confirmed product rules. Report any missing held-out detection evidence at the acceptance checkpoint.

@@ -15,7 +15,7 @@ execution: code
 - **Objective.** Members can skip a familiar TV title sequence and resume at the first scene after it, even when a cold open moves the sequence later in the episode.
 - **Means.** A season worker uses named chapters and compares audio fingerprints across episodes.
 - **Product authority.** This contract covers Skip Intro for TV libraries and the web player.
-- **Dependencies.** TV series scanning, season and episode browsing, and episode playback provide the underlying library and player. See the [TV library checkpoint](../../ROADMAP.md#tv-series-libraries-checkpoint-2026-11-28).
+- **Dependencies.** TV series scanning, season and episode browsing, and episode playback provide the underlying library and player. See the [TV library checkpoint](https://github.com/baander-app/baander/blob/0c908102da0032438109c493ad82f441444b9907/ROADMAP.md#tv-series-libraries-checkpoint-2026-11-28).
 - **Open blockers.** None for implementation planning.
 - **Delivery.** One feature branch, `feat/skip-intro`, with local unit commits. The implementation lead owns integration, CI-image checks and the measured results. Shipping requires the owner's instruction.
 - **Stop conditions.** A wrong-file seek, a lost manual correction or a scan that waits for the whole season fails acceptance. Report missing corpus evidence before claiming detection quality.

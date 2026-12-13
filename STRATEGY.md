@@ -79,7 +79,7 @@ Music and movies are the main browser workflows; other media categories have inc
 |------|---------|----------|-------|
 | **Movies** | Catalog movie placements, Transcode video pipeline (copy and encode delivery, quality tiers, subtitles) | Movies Home, browse, Movie Details, video player | A main browser workflow |
 | **TV** | Episodic viewing (resume, Up Next across seasons), Skip Intro analysis per library | TV Home, series detail, episode playback | Workflow incomplete ([episodic viewing](ROADMAP.md#episodic-viewing), [Skip Intro](ROADMAP.md#skip-intro-for-tv-episodes)) |
-| **Disc backups** | DVD and Blu-ray ISO or folder backups as library sources, titles bound to Videos, exact DVD entry-point seeks, disc subtitles burned in, a confined runtime for the authored DVD, HDMV and BD-J menus | Disc menu overlay in Movie Details and the player | Landed 2026-12-02; open items in the [disc menu checkpoint](ROADMAP.md#disc-menu-checkpoint-2026-12-02) |
+| **Disc backups** | DVD and Blu-ray ISO or folder backups as library sources, titles bound to Videos, exact DVD entry-point seeks, disc subtitles burned in, a confined runtime for the authored DVD, HDMV and BD-J menus | Disc menu overlay in Movie Details and the player | Landed 2026-12-02; open items in the [disc playback checkpoint](ROADMAP.md#disc-playback-checkpoint-2026-12-02-night) |
 
 ### Other Media — Aspirational
 
