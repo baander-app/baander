@@ -3526,6 +3526,18 @@ of disk. Its jobs ran 34.3 min from the first start to the end of
 with about half the files it held with four workers; the native lane's process and
 timing tests get a runner of their own.
 
+GitHub run 49084019310 on `2041dd3d8`, the first with six shards, passed every job. It
+took 29.1 min from the first job's start to the end of `build-and-push`, and 51.5 min
+from its creation, 22.4 min of it queued. `build` took 5.1 min. The shards took 7.0 min
+(`ordinary`), 10.9 min (`native`), 13.6, 12.5, 15.9 and 17.2 min (the four stack
+pairs), against 28.5 and 29.9 min for the slowest of three shards in the earlier runs.
+`quality-gate` merged them in 2.5 min ("Backend merge exit 0; slowest shard 889.4s";
+lines 89.59%, methods 80.79%, classes 64.91%). The backend path ended 25.0 min after
+the first job's start. `build-and-push` then waited for `registry-container-quality`,
+now the longest job at 27.4 min; `production-image` took 22.0 min and
+`tooling-regressions` 20.8 min. `master` had moved, so the head check skipped the
+`latest` move and the baseline store.
+
 The local coverage reference for run 49063154645 hit two races in tests, both fixed:
 
 - `5961639a3`: `StreamedResponseProcessorTest` cut a ranged file response right after
@@ -3590,8 +3602,7 @@ Verification:
   at 10 of 10 lines; without the new case the file covers 8 of 10.
 - `make phpstan` on every changed test file: no errors; `check:imports`: 0 of 6,093
   files to fix.
-- Not measured: the shard times on GitHub with eight workers and six shards, and how
-  the ordinary lane's eight processes behave on a four-vCPU hosted runner.
+- Not measured: the six-shard layout on Forgejo, whose runs this session cannot read.
 
 Open:
 
@@ -3607,7 +3618,9 @@ Open:
   those loops the old test failed 20 of 20 runs; the deadline is now 120 s.
 - In run 49071018087, `LeasedWorkerRuntimeTest`'s database-error-once case failed in
   the native lane, and the `worker-chromium` media ownership drill timed out waiting
-  for a native pause to commit. Neither has been reproduced.
+  for a native pause to commit. Neither has been reproduced: the leased runtime case
+  passed 10 of 10 runs beside 48 busy loops on this host. Since `cf941bdfd` the native
+  lane no longer shares a runner with the ordinary lane.
 
 ## One-gigabyte worker footprint, 2026-12-10
 
