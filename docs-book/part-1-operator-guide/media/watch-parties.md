@@ -1,6 +1,6 @@
 # Watch Parties
 
-Watch parties coordinate video playback through authenticated HTTP APIs and the application's WebSocket connection. A client must create or join the party and apply its playback updates.
+A party lets a group play the same queue together, each member on their own device and in their own player. A party is a **watch party**, which plays videos and episodes, or a **jam**, which plays songs and albums; its kind is fixed when it starts. The server holds the party's queue and its timeline, the position every member's player follows, and reaches members through authenticated HTTP APIs and the application's WebSocket connection. A client must create or join the party and apply its playback updates.
 
 In the web app, a user who may host parties starts a jam from a song's or album's menu and a watch party from a movie's or episode's menu, or turns what is playing into a party with **Invite people** in the player. The party's link opens a page where an invited user joins, another user asks to join and waits for the host's answer, and a user the party keeps out reads why. **Party invitations**, at `/party/invitations`, lists the invitations not yet joined. Join on a Party notification opens the party's link. Joining or starting a party while taking part in another asks first, and leaves the other party only once the user agrees.
 
@@ -20,12 +20,12 @@ A party does not replace access to source media, [transcoding](transcoding.md), 
 POST /api/party/sessions/
 ```
 
-The host names the party's kind, a watch party for videos and episodes or a jam for songs and albums, and an optional member limit. The limit defaults to 10 and accepts 2 through 50. The party starts from one of these:
+The host names the party's kind, a watch party for videos and episodes or a jam for songs and albums, and an optional member limit, `maxMembers`. The limit defaults to 10 and accepts 2 through 50; a join counts against the smaller of this limit and the server's **Largest party** setting (see [Limits](#limits-and-the-hosting-permission)). The party starts from one of these:
 
 - **An item**: a video, an episode, a song or an album. The party stays stopped on it until a member with control starts it. An album queues its songs in track order. An episode queues the series' following episodes after it, once, when the party is created, including episodes the host has already watched.
 - **The host's current playback**: the item they play, the position they are at and the queue after it. The party plays at once from that position.
 
-A host may start the party in one of their [party rooms](#party-rooms) by naming its public ID as `roomId`. A successful creation returns `201` and the whole session, with its public ID; the host is automatically a member. Use that public ID in subsequent routes, not an internal UUID. The public ID alone admits no one: the host [invites](#invitations) each user who may join, or admits their [request to join](#requests-to-join). A user takes part in one party at a time: a host who takes part in another party gets `409 Conflict` with the reason `party_in_another_party` and leaves it first.
+A host may start the party in one of their [party rooms](#party-rooms) by naming its public ID as `roomId`. A successful creation returns `201` and the whole session, with its public ID; the host is automatically a member. Use that public ID in subsequent routes, not an internal UUID. The public ID alone admits no one: the host [invites](#invitations) each user who may join, or admits their [request to join](#requests-to-join). A user takes part in one party at a time: a host who takes part in another party gets `409 Conflict` with the reason `party_in_another_party` and leaves it first. A creation is also refused with `409 Conflict` while parties are switched off (`parties_switched_off`), when the host may not host parties (`party_may_not_host`), and while as many parties run as the server allows (`party_concurrent_limit`).
 
 The host must be able to see each item in their own libraries: administrators see every library, other users only the libraries they have access to. A first item that does not exist or that the host cannot see returns `404 Not Found`, and items of the current queue that the host cannot see stay out of the party. An item of the other kind, such as a song for a watch party, returns `422`. Deleting an item's media does not end the session; the item stays in the queue without its media and is skipped when its turn comes.
 
@@ -39,7 +39,7 @@ The host must be able to see each item in their own libraries: administrators se
 - **Remembered people**: `GET /api/party/rooms/{publicId}/members` and `DELETE /api/party/rooms/{publicId}/members/{userPublicId}`
 - **Past parties**: `GET /api/party/rooms/{publicId}/recaps`
 
-A party room is a named room with a permanent link, in which its owner starts parties one after another, as `POST /api/party/sessions/` with the room's public ID as `roomId`. Only a user who may host parties opens a room, and a user who lost that permission keeps their rooms but starts no party in them (`409 Conflict` with the reason `party_may_not_host`). Only the owner starts a party in their room; anyone else gets `403 Forbidden`. One party runs in a room at a time: a start while a party runs there, even one the owner has left and another member now hosts, returns `409 Conflict` with the reason `party_room_busy`. Only the owner renames or deletes a room and manages the people it remembers; anyone else gets `403 Forbidden`. The room list shows each user only their own rooms. Every read of a party and every `party.state` message names the room it runs in as `roomId`, with the room's current name as `roomName`; both are null for a party outside a room and once the room is deleted.
+A party room is a named room with a permanent link, in which its owner starts parties one after another, as `POST /api/party/sessions/` with the room's public ID as `roomId`. Only a user who may host parties opens a room or starts a party in one; anyone else gets `409 Conflict` with the reason `party_may_not_host`, so a user who lost that permission keeps their rooms but starts no party in them. Only the owner starts a party in their room; anyone else gets `403 Forbidden`. One party runs in a room at a time: a start while a party runs there, even one the owner has left and another member now hosts, returns `409 Conflict` with the reason `party_room_busy`. Only the owner renames or deletes a room and manages the people it remembers; anyone else gets `403 Forbidden`. The room list shows each user only their own rooms. Every read of a party and every `party.state` message names the room it runs in as `roomId`, with the room's current name as `roomName`; both are null for a party outside a room and once the room is deleted.
 
 The room remembers everyone who held an invitation to one of its parties, except its owner. They join the room's later parties straight from the link, without a new invitation, and their link preview of such a party shows `invited`. Anyone else asks to join, as for any party. A host's or an administrator's removal from one of the room's parties, and a revoked invitation, take the person off the list; a declined request to join does not. The owner can also take a person off the list. An invitation the person holds to a party that runs already stays until the host revokes it.
 
@@ -55,7 +55,7 @@ In the web app, a user who may host parties reaches **Party rooms**, at `/party/
 - **Move**: `POST /api/party/sessions/{publicId}/queue/{itemId}/move` — the host moves an item that waits for its turn to another place among the waiting items
 - **Remove**: `POST /api/party/sessions/{publicId}/queue/{itemId}/remove` — the host deletes an item that waits for its turn
 
-Each change carries a request ID that the client picks; a change sent again with the same request ID changes nothing. Members other than the host get `403 Forbidden` from move and remove. The current item, and items that played or were skipped, return `409 Conflict` from move and remove; the host skips the current item with the `skip` playback command. A queue holds at most 500 items, counting those that played and were skipped. An add past that returns `409 Conflict` with the reason `party_queue_full`, and a creation keeps the first 500. Each item keeps its title, its artist or series and the name of the member who added it, so the queue still shows an item whose media was deleted. When the last item ends, the party stays open and stopped until someone adds an item and a member with control starts it.
+Each change carries a request ID that the client picks; a change sent again with the same request ID changes nothing. Members other than the host get `403 Forbidden` from move and remove. The current item, and items that played or were skipped, return `409 Conflict` from move and remove; a member with control skips the current item with the `skip` playback command. A queue holds at most 500 items, counting those that played and were skipped. An add past that returns `409 Conflict` with the reason `party_queue_full`, and a creation keeps the first 500. An add also returns `409 Conflict` while parties are switched off (`parties_switched_off`) and once the party has ended (`party_ended`). Each item keeps its title, its artist or series and the name of the member who added it, so the queue still shows an item whose media was deleted. When the last item ends, the party stays open and stopped until someone adds an item and a member with control starts it.
 
 ## Invitations
 
@@ -63,7 +63,7 @@ Each change carries a request ID that the client picks; a change sent again with
 - **Revoke**: `DELETE /api/party/sessions/{publicId}/invitations/{userPublicId}`
 - **List invitations**: `GET /api/party/sessions/{publicId}/invitations/`
 - **Remove a member**: `DELETE /api/party/sessions/{publicId}/members/{userPublicId}`
-- **Find people to invite**: `GET /api/party/people?q=` — at most 10 enabled accounts that have not expired, guests included, whose display name contains the query, from 2 characters, people you took part in parties with first. Email addresses are never searched or shown, and a user who may not host parties gets `409 Conflict`
+- **Find people to invite**: `GET /api/party/people?q=` — at most 10 enabled accounts that have not expired, guests included, whose display name contains the query, from 2 characters, people you took part in parties with first. Email addresses are never searched or shown, and a user who may not host parties gets `409 Conflict` with the reason `party_may_not_host`
 - **Your pending invitations**: `GET /api/party/sessions/invitations` — the live parties that invited you and that you have not joined, newest first
 
 The host decides who may join. An invitation names one user by public ID, and only the session's current host can invite, revoke or list. A member who is not the host gets `403 Forbidden` from all three routes. When the host role moves to another member, the new host manages every invitation of the session, including those an earlier host issued.
@@ -87,7 +87,7 @@ Invitations have these limits:
 - **List pending requests**: `GET /api/party/sessions/{publicId}/requests/` (host only)
 - **Admit or decline**: `POST /api/party/sessions/{publicId}/requests/{userPublicId}/admit` and `.../decline` (host only)
 
-A signed-in user with the session's link who holds no invitation asks to join. A request stays pending for 15 minutes or until the session ends; after that the user may ask again. The host is told of each request over the WebSocket. Admitting a request invites the user, who is told and gets a Party notification, and is refused with `409 Conflict` while the session is full. Declining a request keeps the user from asking or joining again until the host invites them.
+A signed-in user with the session's link who holds no invitation asks to join. A request stays pending for 15 minutes or until the session ends; after that the user may ask again. Asking again while a request is pending changes nothing, and so does asking as a member, as an invited user or as a person the session's [party room](#party-rooms) remembers. An ask is refused with `409 Conflict` when the session has ended (`party_ended`), when a decline or a removal bars the user (the bar's reason, as for a [join](#joining-and-leaving)), and while parties are switched off (`parties_switched_off`). The host is told of each request over the WebSocket. Admitting a request invites the user, who is told and gets a Party notification, and is refused with `409 Conflict` and the reason `party_full` while the session is full. Declining a request keeps the user from asking or joining again until the host invites them.
 
 ## Joining and Leaving
 
@@ -96,7 +96,7 @@ A signed-in user with the session's link who holds no invitation asks to join. A
 - **Leave**: `POST /api/party/sessions/{publicId}/leave`
 - **List sessions**: `GET /api/party/sessions/` — only the active parties you host or have joined
 
-Parties are invite-only. A user joins a session as an existing member, as a person the session's [party room](#party-rooms) remembers, or with an [invitation](#invitations), and a successful join creates or reconnects the member; a join with a `deviceId` makes that device the one that plays the party for the member. A refused join returns `409 Conflict` with the first reason that holds: the session has ended (`party_ended`), the host declined the user's request (`party_join_declined`) or removed them (`party_removed_by_host`), an administrator removed them (`party_removed_by_administrator`), neither the party's room remembers them nor do they hold an invitation (`party_not_invited`), parties are switched off, the session is full (`party_full`), or they take part in another party (`party_in_another_party`), which they leave first. A full session takes back a member who has not left it, such as one whose connection dropped. A session that does not exist returns `404 Not Found`. Joining a party is separate from opening a media stream.
+Parties are invite-only. A user joins a session as an existing member, as a person the session's [party room](#party-rooms) remembers, or with an [invitation](#invitations), and a successful join creates or reconnects the member; a join with a `deviceId` makes that device the one that plays the party for the member. A refused join returns `409 Conflict` with the first reason that holds: the session has ended (`party_ended`), the host declined the user's request (`party_join_declined`) or removed them (`party_removed_by_host`), an administrator removed them (`party_removed_by_administrator`), neither the party's room remembers them nor do they hold an invitation (`party_not_invited`), parties are switched off (`parties_switched_off`), the session is full (`party_full`), or they take part in another party (`party_in_another_party`), which they leave first. A session is full when its live members reach the smaller of its member limit and the **Largest party** setting. A full session takes back a member who has not left it, such as one whose connection dropped, and so do switched-off parties. A session that does not exist returns `404 Not Found`. Joining a party is separate from opening a media stream.
 
 The host and members read `GET /api/party/sessions/{publicId}` to inspect session state and its members. For any other signed-in user, that route and every other route that names a session, except the preview, the join, the requests to join and the [recap](#after-a-party-ends), return the `404 Not Found` of a session that does not exist. A leave, a playback command, a step out or return, or a report from a user who is not a member changes nothing and reaches no member.
 
@@ -106,13 +106,53 @@ The host and members read `GET /api/party/sessions/{publicId}` to inspect sessio
 - **Step out and return**: `POST /api/party/sessions/{publicId}/step-out` and `POST /api/party/sessions/{publicId}/return` — play on your own, then follow the party's live position again
 - **Playback reports**: `POST /api/party/sessions/{publicId}/reports` — clients report their player's sync health and position, and whether it has loaded or finished the item. The sync health is in sync (`in_sync`), catching up (`catching_up`), buffering (`buffering`) or without a stream (`no_stream`), and every member reads each member's latest one in the session state
 - **Clock sample**: `GET /api/party/time` — the server time that the party timeline runs on
-- **Transfer host**: `POST /api/party/sessions/{publicId}/members/transfer-host` — the host can transfer control to another member who may host parties and is not away. When the host leaves, is removed, or the host's player has not reported for 60 seconds, the host role passes to the earliest-joined member who is still present and may host parties, if there is one.
+- **Transfer host**: `POST /api/party/sessions/{publicId}/members/transfer-host`, with the new host's public ID as `newHostUserId` — the host can transfer control to another member who may host parties and is not away. A member who may not host returns `409 Conflict` with the reason `party_may_not_host`; an away member returns `422` with the message `The new host is away. Hand the party over once they are back.`, and naming themself or a user who takes no live part in the session also returns `422`. When the host leaves, is removed, or the host's player has not reported for 60 seconds, the host role passes to the earliest-joined member who is still present and may host parties, if there is one.
 - **Member preferences**: `PATCH /api/party/sessions/{publicId}/members/me` — adjust audio/subtitle settings
 - **End session**: `DELETE /api/party/sessions/{publicId}` — only the host can end a session; a super admin can end any session [as an administrator](#administrators)
 
-The host controls playback, and every member does while the host shares control. A member without control who plays, pauses or seeks steps out instead: their own player goes its own way, and the party plays on. Skipping, starting the next item and cancelling the countdown answer such a member with `403 Forbidden`, and only the host changes the two settings, shared control and wait for everyone. The playback routes answer an ended session with `409 Conflict`.
+### Steering and Shared Control
 
-A session started from an item stays stopped on it until a member with control starts it. Each new item starts once the players of all members following the party have loaded it, or after 10 seconds. When an item ends and another is queued, a countdown of 10 seconds runs before it starts. While the host has wait for everyone on, a member whose player buffers pauses the party for up to 30 seconds; a member still buffering when the 30 seconds run out holds the party no more during that item. A member whose player has not reported for 60 seconds is away, and the party no longer waits for them. When the host leaves and no present member may host, a playing party finishes its current item and then ends, and any other party ends at once. A session also ends 10 minutes after its last present member became away.
+The host controls playback, and every member does while the host shares control. A member without control who plays, pauses or seeks steps out instead: their own player goes its own way, and the party plays on. Skipping, starting the next item and cancelling the countdown answer such a member with `403 Forbidden`, and only the host changes the two settings, shared control and wait for everyone. The playback routes answer an ended session with `409 Conflict` and the reason `party_ended`.
+
+A playback command names one `action`:
+
+| Action | Effect |
+|--------|--------|
+| `play` | Resumes a paused party, from `position` when given; starts a stopped party as `start` does; seeks to `position` while playing |
+| `pause` | Pauses a playing party, a party that waits for players to load, or one that holds for a buffering member |
+| `seek` | Moves to `position` in the current item while it has not finished, keeping the play state |
+| `skip` | Marks the current item skipped and moves to the next queued item, or stops when none is queued |
+| `start` | Starts the item the party stands on, as [the ready check](#the-ready-check-and-each-new-item) describes |
+| `cancel_countdown` | Cancels the countdown to the next item |
+| `set_shared_control`, `set_wait_for_everyone` | Turns the setting on or off, as `enabled` says (host only) |
+
+The web app calls shared control **Everyone controls playback** and offers both settings under **Controls** in the party panel. A member with control who steers the party, or a host who changes a setting, follows the party again after stepping out.
+
+### Stepping Out and Back
+
+A member steps out with `POST /api/party/sessions/{publicId}/step-out` or `party.step`, and by playing, pausing or seeking without control. A stepped-out member plays on their own: the party no longer moves their player, waits for it to load or holds for it, and their state reads `stepped_out`. **Back to the party**, `POST /api/party/sessions/{publicId}/return` or `party.return`, follows the party's live position again. When the party moves to a new item, every stepped-out member follows it again.
+
+### The Ready Check and Each New Item
+
+A session started from an item stays stopped on it until a member with control starts it: its ready check. Each member's entry in the session state says whether their player has `loaded` the item, and the web app's **Ready check** counts the following members who have loaded it, offering **Start** once all of them have and **Start anyway** before. A `start` in the ready check begins the wait for players: the item plays once the players of all members following the party have loaded it, or after 10 seconds, and a second `start` during that wait (**Start now**) plays it at once. A session started from the host's current playback plays at once and has no ready check.
+
+Every later item waits for the players in the same way, without a start: it plays once the players of all members following the party have loaded it, or after 10 seconds. When an item ends and another is queued, a countdown runs first: 10 seconds in a watch party, 3 seconds in a jam. A member with control cancels the countdown with `cancel_countdown`, and the party then stays on the finished item until a member with control starts the next one. Queued items whose media was deleted are skipped when their turn comes. When the last item ends, the party stays open and stopped.
+
+### Wait for Everyone
+
+While the host has **Wait for everyone** on (`waitForEveryone` in the session state), a member following the party whose player reports `buffering` on the current item pauses a playing party for up to 30 seconds. The party plays on as soon as no following member with a hold left still buffers, or when the host turns the setting off. A member still buffering when the 30 seconds run out holds the party no more during that item and catches up while it plays. Stepped-out members never hold the party, and a player that reports `no_stream` does not hold it either.
+
+### Sync Health
+
+Each member's player reports how it follows the party; the [Playback reports](#during-a-session) route above lists the values. Only the member's following device speaks for them: the device a join named with `deviceId`, or else the first device that reports. A report from any other device changes nothing. The web app shows another of the member's devices **Play here**, which makes that device the following one with a `party.join` that names it. The People list in the party panel shows each member as In sync, Catching up, Buffering, No stream, Stepped out or Away.
+
+### Away Members and the Host Role
+
+Joining, naming a following device and every report from that device keep a member present for 60 seconds. A member whose player has not reported for 60 seconds is away, and the party no longer waits for them, until their following device reports again. The host role passes from a host who left, was removed or is away to the earliest-joined present member who may host parties; an away host keeps the role while no present member may host. When the host leaves and no present member may host, the party has no host and nobody controls it: a playing party, or one that holds for a buffering member, finishes its current item and then ends, and any other party ends at once. A session also ends when its last member leaves, and 10 minutes after its last present member became away.
+
+### Sync Accuracy
+
+How closely members' players stay with the party's position is being measured with the party browser checks; this section will give the measured numbers once those checks are recorded.
 
 ## Playing Through the Party
 
@@ -128,7 +168,7 @@ Members encode under a limit per party, the **Transcode slots per party** settin
 
 ## Watch History
 
-A party writes its members' watch history itself, and only when an item plays to its end. Each member who was following the party at that moment, neither stepped out nor away, gets the item in their history if their **Count party playback in history** setting is on (the default) and the item is in one of their own libraries. A movie or episode is marked watched, which clears its resume position as marking it watched by hand does. A song counts as a play. History is written once the [outbox relay](../workers/background-work.md) delivers the item's end, so a stopped relay delays it.
+A party writes its members' watch history itself, and only when an item plays to its end. Each member who was following the party at that moment, neither stepped out nor away, gets the item in their history if their **Count party playback in history** setting is on (the default) and the item is in one of their own libraries. The setting is the user setting `party.count_in_history`, which each user changes under **Settings → Party** in the web app or through `PUT /api/user/settings/party.count_in_history` ([User settings](../configuration/server-settings.md#user-settings)). A movie or episode is marked watched, which clears its resume position as marking it watched by hand does. A song counts as a play. History is written once the [outbox relay](../workers/background-work.md) delivers the item's end, so a stopped relay delays it.
 
 Nothing else from a party reaches a member's history. An item that is skipped, or that the party ends before it ends, records nothing, and no member's resume position changes. The server drops a member's own progress reports and plays for the item the party is playing.
 
@@ -143,9 +183,69 @@ Saving a jam's recap creates a playlist with the songs the caller can see in the
 
 A daily job deletes every party outside a party room that ended 30 or more days ago, with its queue, members, invitations and requests to join. Playlists saved from its recap stay. After that, every route that names the party, its link preview included, returns `404 Not Found`. [app:party:purge](../commands/app-party-purge.md) runs the same purge at once and describes its schedule.
 
+## Limits and the Hosting Permission
+
+Four [server settings](../configuration/server-settings.md#settings-reference), in the **Parties** group of **Admin → Settings**, bound parties. Each is read when a command needs it, so a change applies from the next creation, join or encode and ends or removes nothing.
+
+| Setting | Default | What it bounds |
+|---------|---------|----------------|
+| `party.enabled` (**Parties**) | `true` | While it is off, creations, joins of users who are not members, requests to join and queue additions are refused with `parties_switched_off`. Running parties play on until they end, and their members keep steering them. |
+| `party.max_members` (**Largest party**) | `50`, from 2 to 50 | How many people one party admits, its host included. A join or an admission counts against the smaller of this and the party's own `maxMembers`; a lowered limit refuses the next join with `party_full` and removes nobody. |
+| `party.max_concurrent` (**Parties at once**) | `10`, at least 1 | How many parties may run at the same time. A creation past it is refused with `party_concurrent_limit` until one ends. |
+| `party.max_transcode_slots` (**Transcode slots per party**) | `4`, at least 1 | How many transcode slots the members of one party hold at once; see [Playing Through the Party](#playing-through-the-party). |
+
+Whether a user may host is their user setting `party.may_host`, **May host parties**. It is on for every account by default, and only a super admin changes it: with the **May host parties** toggle in a user's action menu on the admin **Users** page, through `PUT /api/admin/users/{publicId}/settings/party.may_host`, or with [app:user:setting](../commands/app-user-setting.md). A [guest account](#guest-accounts) never hosts, whatever the setting says. A user who may not host gets `409 Conflict` with `party_may_not_host` when they start a party, open a [party room](#party-rooms), search for people to invite, or are named in a host transfer, and the host role never passes to them. The setting is read each time, so a change applies from the next of these; a host who loses the permission keeps the role in the party they host.
+
+## Guest Accounts
+
+A guest account lets a friend without an account on the server take part in parties. A super admin creates one with **Create guest** on the admin **Users** page, through `POST /api/admin/users/guests`, or with [app:user:guest:create](../commands/app-user-guest-create.md), giving a display name, an expiry of a day, a week, a month or never, and optionally libraries the guest may see. A guest needs no library to take part, because a party lets its members [play what it plays](#playing-through-the-party).
+
+Creating the account returns a setup link of the form `APP_URL/guest-setup#token=…`, which works once and for 24 hours. The friend opens it and chooses a passkey, or a password with an email address, and is signed in; the web app then opens **Party invitations**. A new link, from **New setup link**, `POST /api/admin/users/{publicId}/setup-link` or [app:user:guest:link](../commands/app-user-guest-link.md), replaces the earlier one and the guest's sign-in, and signs the guest out everywhere.
+
+In a party, a guest takes part as any member does: the people search finds guests, and a guest joins with an invitation, from a party room's list, or once the host admits their request. A guest never hosts: it starts no party, opens no room and never takes the host role.
+
+When a guest's expiry passes, the scheduled job **Disable expired guest accounts**, which runs every minute, disables the account as an administrator's disable does. It disables each expired guest on its own, so a guest it cannot disable is logged and does not keep the others enabled. A disabled guest leaves the party they are in with the leave reason `access_ended`, which the other members see in their leave event, and no bar follows. [app:user:guest:expire](../commands/app-user-guest-expire.md) runs the same check at once and exits with code 1, naming the guests it could not disable, when any disable failed. **Extend**, `POST /api/admin/users/{publicId}/extend` and [app:user:guest:extend](../commands/app-user-guest-extend.md) give a guest more time.
+
+## Refusals
+
+A refusal by a party rule answers `409 Conflict` with a stable code in the error body's `error.details.reason`, and a `party.*` WebSocket message that the same rule refuses gets an `error` message whose `reason` carries the code. The web app turns each code into a message that says what happened and what to do next.
+
+| Reason | Refused |
+|--------|---------|
+| `party_ended` | A join, an ask, an admission or decline, a playback command, a step out or return, a report, a queue change or a host transfer after the party ended |
+| `party_full` | A join or an admission while the party's live members reach the smaller of its member limit and **Largest party** |
+| `party_join_declined` | A join or an ask after the host declined the user's request, until the host invites them |
+| `party_removed_by_host` | A join or an ask after the host removed the user, until the host invites them |
+| `party_removed_by_administrator` | A join or an ask after an administrator removed the user, for good |
+| `parties_switched_off` | A creation, a join of a user who is not a member, an ask or a queue addition while **Parties** is off |
+| `party_concurrent_limit` | A creation while as many parties run as **Parties at once** allows |
+| `party_may_not_host` | A start, a party room's opening or a people search by a user who may not host, and a host transfer to such a user |
+| `party_queue_full` | An add that would put more than 500 items in the queue |
+| `party_in_another_party` | A creation or a join by a user who takes live part in another party |
+| `party_not_invited` | A join by a user who holds no invitation and whom the party's room does not remember |
+| `party_invitee_removed_by_administrator` | A host's invitation of a user an administrator removed |
+| `party_room_busy` | A start in a party room in which another party has not ended |
+| `party_no_stream_free` | A transcode start for a party item, from `POST /api/transcode/sessions/` or `POST /api/stream/sign`, while the party's members hold every slot **Transcode slots per party** allows |
+
 ## Real-Time Communication
 
-Watch parties use the application's single WebSocket connection: a client obtains a single-use ticket from `POST /api/ws/tickets` and upgrades at `/api/ws`. The web server refuses an upgrade on any other path. Clients send `party.join` with the session public ID to establish membership and join its broadcast room, even when they already joined over HTTP, and may name the device that plays the party with `deviceId`. A refused `party.join` gets an error whose `reason` carries the code the HTTP join returns, and a `party.join` for a session that does not exist gets the error `Invalid public identity`. After `party.joined`, the connection receives the session's state. From then on, each change to the session's timeline, including joins, leaves and members stepping out, sends every connection in the room a `party.state` message with the session's state and revision. A member whose participation ends, by their own leave, a removal or the end of the party, gets a `party.notice` naming the reason before their connections leave the room, and a user who joins or starts a party gets a `party.notice` on each of their connections outside its room, so another open tab can follow it. The host's connections get a `party.notice` when a user asks to join or withdraws the request, and the asker's when the host admits or declines it. Once a second, HTTP worker 0 settles parties whose deadline has passed and sends the rooms what a console process changed, so a lone member whose player stops reporting turns away when the presence lease runs out, and the party ends 10 minutes later without a request. Playback commands, step out and return, reports and clock samples also travel over the socket as `party.command`, `party.step`, `party.return`, `party.report` and `party.time`. A connected socket alone does not establish that a client is applying the session's state or playing media. If updates fail, check session membership, client behavior and the WebSocket connection through [Monitoring](../operations/README.md) and [Troubleshooting](../operations/troubleshooting.md). See the [Real-Time Patterns](../../part-2-developer-guide/architecture/real-time-patterns.md) page in the Developer's Guide for implementation details.
+Parties use the application's single WebSocket connection: a client obtains a single-use ticket from `POST /api/ws/tickets` and upgrades at `/api/ws`. The web server refuses an upgrade on any other path. Clients send `party.join` with the session public ID to establish membership and join its broadcast room, even when they already joined over HTTP, and may name the device that plays the party with `deviceId`. A refused `party.join` gets an error whose `reason` carries the code the HTTP join returns, and a `party.join` for a session that does not exist gets the error `Invalid public identity`. Any other `party.*` message that names a session in which the sender has no member row gets that same error, and changes and broadcasts nothing.
+
+| Message | Direction | Purpose |
+|---------|-----------|---------|
+| `party.join` | Client to server | Join the session as the HTTP join does, with its public ID as `sessionId` and optionally a `deviceId` that becomes the member's following device; answered with `party.joined`, then `party.state` |
+| `party.leave` | Client to server | Leave the session, as `POST /api/party/sessions/{publicId}/leave` does |
+| `party.command` | Client to server | A playback command with a `requestId`, an `action` and the `position` or `enabled` it needs; answered with `party.state` |
+| `party.step`, `party.return` | Client to server | Step out, or return to the live position, with a `requestId`; answered with `party.state` |
+| `party.report` | Client to server | A playback report, as the reports route takes it; answered with `party.state` |
+| `party.time` | Both | A clock sample: the answer carries `serverTime` and echoes a numeric `clientTime` the client sent. It names no session |
+| `party.joined` | Server to client | The join succeeded; carries `sessionId` and the member's `role` |
+| `party.state` | Server to client and room | The session as `GET /api/party/sessions/{publicId}` returns it to the socket's user, with its revision; a client keeps the highest revision it has seen |
+| `party.member_event` | Room | A member joined with `party.join` (`action` `join`) or left (`action` `leave`, with the leave reason as `reason`) |
+| `party.notice` | One user's sockets | A `notice` about the user's own place in the party: `left`, `removed`, `removed_by_administrator`, `access_ended`, `party_ended` or `party_ended_by_administrator` before their sockets leave the room; `joined`, on their sockets outside the room after they join or start a party, so another open tab can follow it; `join_request` and `join_request_cancelled` to the host; `admitted` or `declined` to the asker |
+| `error` | Server to client | A refused message, with the [refusal](#refusals)'s code as `reason` |
+
+From `party.joined` on, each change to the session's timeline, including joins, leaves and members stepping out, sends every connection in the room a `party.state` message with the session's state and revision. Once a second, HTTP worker 0 settles parties whose deadline has passed and sends the rooms what a console process changed, so a lone member whose player stops reporting turns away when the presence lease runs out, and the party ends 10 minutes later without a request. A connected socket alone does not establish that a client is applying the session's state or playing media. If updates fail, check session membership, client behavior and the WebSocket connection through [Monitoring](../operations/README.md) and [Troubleshooting](../operations/troubleshooting.md). See the [Real-Time Patterns](../../part-2-developer-guide/architecture/real-time-patterns.md) page in the Developer's Guide for implementation details.
 
 ## Administrators
 
@@ -160,7 +260,7 @@ Super admins oversee every party without taking part in it. Ordinary administrat
 
 Each party shows its host, the [party room](#party-rooms) it runs in as `roomId` and `roomName`, its kind, the current item, its members with their roles and states, its member limit, its start and end, whether an administrator ended it, how long it has run, and the transcode slots in use. Slots are counted as the [per-party limit](#playing-through-the-party) counts them: one per member playback, however many quality tiers it encodes. Reading a party does not make the reader a member, and the members see no change.
 
-An administrator's end works as the host's end, except that the party records it: every member gets the `party_ended_by_administrator` notice instead of `party_ended` and may read the recap, and the party's link preview shows `endedByAdministrator`. Ending a party that has ended already changes nothing. An administrator's removal ends the member's participation and their transcodes, withdraws their invitation and bars them for good: they cannot join or ask to join again, and no host can invite them back. Their connections get the `removed_by_administrator` notice, and the other members get a leave event with the reason `removed_by_administrator`. No notice, leave event or preview names the administrator; the server log records who acted. Both routes return `204 No Content`.
+An administrator's end works as the host's end, except that the party records it: every member gets the `party_ended_by_administrator` notice instead of `party_ended` and may read the recap, and the party's link preview shows `endedByAdministrator`. Ending a party that has ended already changes nothing. An administrator's removal ends the member's participation and their transcodes, withdraws their invitation and bars them for good: they cannot join or ask to join again, and no host can invite them back. Their connections get the `removed_by_administrator` notice, and the other members get a leave event with the reason `removed_by_administrator`. Naming a user who is not a member withdraws their invitation, and the party's room forgets them, but bars nobody. No notice, leave event or preview names the administrator; the server log records who acted. Both routes return `204 No Content`.
 
 In the web app, the admin panel's **Parties** page shows super admins each running party with its host, its room, current item, members and transcode slots. It reads the list again every 5 seconds while it is open and visible, and it ends a party or removes a member after a confirmation. Below the parties it lists every party room with its owner and whether a party runs in it, reads that list every 5 seconds as well, and deletes a room after a confirmation. Ordinary administrators see no Parties entry in the sidebar, and the page's address takes them to the admin overview.
 
