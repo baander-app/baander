@@ -113,8 +113,10 @@ video slots; the server applies it to every session of the release's group
   `ui/web/src/shared/api-client/keepalive-request.ts` now runs such sends from a
   listener added before the session's.
 - In Firefox the live socket closes a few hundred milliseconds after a navigation
-  starts, before `pagehide`. The playback session's disconnect then drops both
-  prepared requests. That loss was still open on 2026-12-13.
+  starts, before `pagehide`, and the playback session's disconnect used to drop both
+  prepared requests. Since 2026-12-13 the close reporter keeps the lost
+  registration's report, and a player stopped by that disconnect keeps its release
+  until the page goes away, so a check can count both in Firefox too.
 
 ## Applicability
 

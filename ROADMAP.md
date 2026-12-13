@@ -3272,26 +3272,43 @@ The busy start's failure in production mode led to two fixes:
 
 A browser check now plays the TV fixture's trailer extra on its series backdrop.
 
+The Firefox loss of the close report and the stream release is fixed as well. Firefox
+closes the live socket a few hundred milliseconds after a navigation starts, before
+`pagehide`. The playback session's `disconnect()` then discarded the prepared close
+report and stopped the player, whose cleanup disposed the stream release. Now
+`PlaybackCloseReporter.lose()` keeps the report of the registration being lost until
+the page registers again, and `send()` falls back to it. A player stopped by a lost
+session calls `release.keep()`: the release stays registered for page departure,
+re-signs every 20 s, and gives way when a player of the page tracks a stream. A
+viewer's stop still disposes it. The debug worker reported these counts from the
+preview's nginx log (not rerun here):
+
+- Firefox navigations: 14 of 14 close reports and 14 of 14 releases arrived, against
+  0 of 5 and 1 of 5 before the fix; all three rendition jobs were cancelled each time.
+- Chromium navigations: 6 of 6 of each.
+- Six routed socket closes mid-play: no release was sent while the page stayed, the
+  jobs kept running, the socket reconnected, and Play resumed the same session.
+
 Checks run on this tree:
 - The hook's release test failed against the old source and passes with the change.
-- `yarn vitest run` over the API client, catalog and session suites passed 1,582
-  tests in 117 files. `yarn typecheck` and ESLint on the changed files exited 0.
-- Against a production bundle of this tree:
+- With the Firefox fix, the full `yarn vitest run` passed 4,897 tests in 421 files.
+  `yarn typecheck` and ESLint on the changed files exited 0.
+- Against a production bundle of this tree (the series extra ran before the Firefox
+  fix, the busy start after it):
 
 | Check | Chromium | Firefox |
 |---|---|---|
-| Series extra on its backdrop | passed, acknowledged in 29 ms | passed, acknowledged in 41 ms |
-| Busy start | the slot freed and the picture came 26 s after Play; failed only the 100 ms check (116 ms, load average near 22) | waited 124 s and the start gave up: the Firefox loss below |
+| Series extra on its backdrop | passed, acknowledged in 29 ms | passed, acknowledged in 37 ms |
+| Busy start | slot line shown, started after a 19.8 s wait; failed only the 100 ms check (121 ms, load average near 28) | passed: acknowledged in 95 ms, slot line shown, started after a 29.1 s wait |
+
+Before the Firefox fix, the busy start in Firefox waited 124 s and gave up.
 
 Open:
 
-- In Firefox the live socket closes 136 to 246 ms after a navigation starts, before
-  `pagehide`. The playback session's `disconnect()` then discards the prepared close
-  report and stops the player, so neither the close report nor the stream release
-  goes out. The debug worker measured this in 7 of 9 trials. The page's runner then
-  lingers for the 30 s presence lease, and its slots stay held until session expiry.
-  This is the section's next unit; the watch-party session handed it over on
-  2026-12-13.
+- The Chromium busy start meets the 100 ms acknowledgement only on a quiet host: it
+  took 116 ms at a load average of 22 and 121 ms at 28.
+- Departures other than `page.goto` (a link, a typed URL, closing the tab, a reload)
+  and a real network loss without a close frame were not tried with the Firefox fix.
 - In 3 of 17 trials before the fix, the debug worker saw Chromium drop a keepalive
   `fetch` that the page had issued; once it was the close report. The cause is
   unknown.
