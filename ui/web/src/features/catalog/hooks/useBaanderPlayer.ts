@@ -12,7 +12,6 @@ import type { ViewingAction } from '../services/video-viewing-reporter'
 import { useEffect, useRef, useCallback, useState, useMemo } from 'react'
 import { isAxiosError, isCancel } from 'axios'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
-import { onPageDeparture } from '@/shared/api-client/keepalive-request'
 import { apiPath } from '@/shared/api-client/api-path'
 import {
   assertTimingOffset,
@@ -3048,7 +3047,6 @@ export function useBaanderPlayer({
     executionRef.current = execution
     // A page that goes away ends its stream: a closed tab, a reload or another site plays nothing.
     const release = new TranscodeSessionRelease()
-    const leave = onPageDeparture(() => release.send())
     window.addEventListener('pagehide', fence)
     refresh(true).catch(() => fail())
     const timer = window.setInterval(() => {
@@ -3093,8 +3091,10 @@ export function useBaanderPlayer({
       if (abort.signal.aborted) return
       window.clearInterval(timer)
       window.removeEventListener('pagehide', fence)
-      leave()
-      release.dispose()
+      // A fenced player stops because its page lost the playback session, which may still recover
+      // the stream; a page that goes away before that ends it.
+      if (recoveryFenced.current) release.keep()
+      else release.dispose()
       statusReconciliation = null
       cancelSeekReconciliation()
       canonicalSeekRecovery = null

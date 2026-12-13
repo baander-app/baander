@@ -376,7 +376,7 @@ export class PlaybackSessionCoordinator {
     this.socketRegistered = false
     this.rebinding = false
     this.refused = null
-    this.closeReport.discard()
+    this.closeReport.lose()
     const cursor = this.runner.observe()?.position
     const fenced = this.runner.fenceLocalExecution()
     this.localRecovery?.noteFence(fenced)

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import '@/shared/i18n'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
+import { prepareKeepaliveRequest, sendKeepaliveRequest } from '@/shared/api-client/keepalive-request'
 import { negotiateMediaDelivery } from '@/features/player/services/media-delivery'
 import { attachHlsPlayback } from '../hls-playback'
 import { attachNativePlayback } from '../native-playback'
@@ -23,17 +24,14 @@ const subtitleRuntime = vi.hoisted(() => ({
 }))
 /** The video and party each playback information read named. */
 const informationReads = vi.hoisted(() => [] as Array<[string, string | undefined]>)
-const streamRelease = vi.hoisted(() => ({
-  tracked: [] as Array<string | null>,
-  sent: 0,
-  disposed: 0
-}))
-vi.mock('../../services/transcode-session-release', () => ({
-  TranscodeSessionRelease: class {
-    track(sessionId: string | null) { streamRelease.tracked.push(sessionId) }
-    send() { streamRelease.sent++ }
-    dispose() { streamRelease.disposed++ }
-  }
+vi.mock('@/shared/api-client/keepalive-request', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/shared/api-client/keepalive-request')>()),
+  prepareKeepaliveRequest: vi.fn(async (method: 'DELETE', path: string) => ({
+    method,
+    url: `https://baander.app${path}`,
+    headers: {}
+  })),
+  sendKeepaliveRequest: vi.fn()
 }))
 vi.mock('../use-video-playback-information', () => ({
   useVideoPlaybackInformation: (videoId: string, party?: string) => {
@@ -610,34 +608,85 @@ describe('useBaanderPlayer sessions and source end', () => {
     expect(video.isConnected).toBe(false)
   })
 
-  it('keeps its transcode session ready to end and ends it when the page goes away', async () => {
-    streamRelease.tracked.length = 0
-    streamRelease.sent = 0
-    streamRelease.disposed = 0
-    // The playback session registers its pagehide listener before any player mounts, and its
-    // disconnect can tear the player down before a later listener runs. Chromium calls a window's
-    // listeners in the order they were added, whatever their phase; added in the capture phase,
-    // this one runs first here as well.
-    const teardown = () => {
-      for (const hook of mounted.splice(0)) hook.unmount()
-    }
-    window.addEventListener('pagehide', teardown, { capture: true })
-    try {
-      const { video } = await mount()
-      await waitFor(() => expect(streamRelease.tracked).toContain('session-1'), { timeout: 3000 })
+  describe('the end of its stream when the page goes away', () => {
+    const release = 'https://baander.app/api/transcode/sessions/session-1'
+    const sent = () => vi.mocked(sendKeepaliveRequest).mock.calls.map(([request]) => request.url)
+    const signed = () =>
+      waitFor(
+        () => expect(prepareKeepaliveRequest).toHaveBeenCalledWith('DELETE', '/api/transcode/sessions/session-1'),
+        { timeout: 3000 }
+      )
+    beforeEach(() => {
+      vi.mocked(prepareKeepaliveRequest).mockClear()
+      vi.mocked(sendKeepaliveRequest).mockClear()
+    })
+    afterEach(() => {
+      // A kept release outlives its player until the page goes away.
+      window.dispatchEvent(new Event('pagehide'))
+    })
 
-      act(() => {
-        window.dispatchEvent(new Event('pagehide'))
+    it('ends it before a later pagehide listener can unmount the player', async () => {
+      // The playback session registers its pagehide listener before any player mounts, and its
+      // disconnect can tear the player down before a later listener runs. Chromium calls a window's
+      // listeners in the order they were added, whatever their phase; added in the capture phase,
+      // this one runs first here as well.
+      const teardown = () => {
+        for (const hook of mounted.splice(0)) hook.unmount()
+      }
+      window.addEventListener('pagehide', teardown, { capture: true })
+      try {
+        const { video } = await mount()
+        await signed()
+
+        act(() => {
+          window.dispatchEvent(new Event('pagehide'))
+        })
+
+        expect(sent()).toEqual([release])
+        expect(video.isConnected).toBe(false)
+      } finally {
+        window.removeEventListener('pagehide', teardown, { capture: true })
+      }
+      window.dispatchEvent(new Event('pagehide'))
+      expect(sent()).toEqual([release])
+    })
+
+    it('still ends it after the player stopped because the page lost its playback session', async () => {
+      const { execution, video } = await mount()
+      await signed()
+
+      await act(async () => {
+        execution.localRecovery.fence()
+        expect(await execution.execute('stop', undefined, signal()))
+          .toMatchObject({ observedState: 'stopped' })
       })
 
-      expect(streamRelease.sent).toBe(1)
+      // The page may still recover the stream, so the stop leaves it running.
       expect(video.isConnected).toBe(false)
-      expect(streamRelease.disposed).toBe(1)
-    } finally {
-      window.removeEventListener('pagehide', teardown, { capture: true })
-    }
-    window.dispatchEvent(new Event('pagehide'))
-    expect(streamRelease.sent).toBe(1)
+      expect(AXIOS_INSTANCE.delete).not.toHaveBeenCalled()
+      expect(sendKeepaliveRequest).not.toHaveBeenCalled()
+
+      window.dispatchEvent(new Event('pagehide'))
+      expect(sent()).toEqual([release])
+    })
+
+    it('has nothing left to end after a stop that ended the stream', async () => {
+      const { execution, video } = await mount()
+      await signed()
+
+      await act(async () => {
+        expect(await execution.execute('stop', undefined, signal()))
+          .toMatchObject({ observedState: 'stopped' })
+      })
+      expect(AXIOS_INSTANCE.delete).toHaveBeenCalledExactlyOnceWith(
+        '/api/transcode/sessions/session-1',
+        expect.objectContaining({ signal: expect.any(AbortSignal) })
+      )
+      expect(video.isConnected).toBe(false)
+
+      window.dispatchEvent(new Event('pagehide'))
+      expect(sendKeepaliveRequest).not.toHaveBeenCalled()
+    })
   })
 
   it('keeps a released preparation mounted until its transcode session is retired', async () => {

@@ -17,11 +17,14 @@ export interface ClosingPage {
 
 /**
  * Keeps the close report of a page signed for its current registration and sends it as the page
- * unloads: a proof cannot be signed while unloading.
+ * unloads: a proof cannot be signed while unloading. The report of a registration the page lost
+ * is kept until the page registers again, because a browser may close the page's socket as it
+ * starts to leave, before `pagehide`.
  */
 export class PlaybackCloseReporter {
   private readonly page: ClosingPage
   private prepared: { endpoint: PlaybackEndpointResource; request: PreparedKeepaliveRequest } | null = null
+  private lost: { endpoint: PlaybackEndpointResource; request: PreparedKeepaliveRequest; checkpoint: PlaybackRecoveryCheckpoint } | null = null
   private preparation = 0
 
   constructor(page: ClosingPage) {
@@ -41,25 +44,45 @@ export class PlaybackCloseReporter {
     prepareKeepalivePost(CLOSE_REPORT_PATH, { 'X-Baander-Playback-Endpoint': endpoint.capability }).then(request => {
       if (preparation !== this.preparation || endpoint !== this.page.endpoint()) return
       this.prepared = request ? { endpoint, request } : null
+      // The page has registered again, which retired the incarnation it lost.
+      if (request) this.lost = null
     }).catch(error => {
       console.warn('[PlaybackSession] A close report could not be prepared:', error instanceof Error ? error.message : error)
     })
   }
 
-  /** Drops the prepared report and any preparation still being signed. */
-  discard(): void {
-    this.prepared = null
-    this.preparation++
-  }
-
-  /** Sends the prepared report of a page that is going away, with the cursor its player stands at. */
-  send(): void {
+  /**
+   * Keeps the prepared report of the registration the page is losing, with the cursor its player
+   * stands at, and drops any preparation still being signed. A page that loses no registration
+   * keeps the report it lost before.
+   */
+  lose(): void {
     const endpoint = this.page.endpoint()
     const snapshot = this.page.snapshot()
     const prepared = this.prepared
-    if (!endpoint || !snapshot || !prepared || prepared.endpoint !== endpoint || !this.page.current()) return
     this.prepared = null
-    const position = this.page.cursor(snapshot)
-    sendKeepalivePost(prepared.request, { incarnationId: endpoint.incarnationId, checkpoint: this.page.checkpoint(snapshot, position) })
+    this.preparation++
+    if (!endpoint || !snapshot || prepared?.endpoint !== endpoint) return
+    this.lost = { endpoint, request: prepared.request, checkpoint: this.page.checkpoint(snapshot, this.page.cursor(snapshot)) }
+  }
+
+  /**
+   * Sends the report of a page that is going away: the prepared report of its registration, with the
+   * cursor its player stands at, or else the report of the registration it lost.
+   */
+  send(): void {
+    if (!this.page.current()) return
+    const endpoint = this.page.endpoint()
+    const snapshot = this.page.snapshot()
+    const prepared = this.prepared
+    const lost = this.lost
+    this.lost = null
+    if (endpoint && snapshot && prepared?.endpoint === endpoint) {
+      this.prepared = null
+      const position = this.page.cursor(snapshot)
+      sendKeepalivePost(prepared.request, { incarnationId: endpoint.incarnationId, checkpoint: this.page.checkpoint(snapshot, position) })
+    } else if (lost) {
+      sendKeepalivePost(lost.request, { incarnationId: lost.endpoint.incarnationId, checkpoint: lost.checkpoint })
+    }
   }
 }

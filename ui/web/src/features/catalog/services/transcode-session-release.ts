@@ -1,5 +1,6 @@
 import {
   onAccessTokenChange,
+  onPageDeparture,
   prepareKeepaliveRequest,
   sendKeepaliveRequest,
   type PreparedKeepaliveRequest
@@ -7,6 +8,9 @@ import {
 
 /** How long a signed release is kept before it is signed again: the server refuses a proof a minute old. */
 export const RELEASE_RESIGN_MS = 20_000
+
+/** The releases of players that stopped without ending their streams. */
+const kept = new Set<TranscodeSessionRelease>()
 
 /**
  * Keeps the cancellation of a player's transcode session signed, so that a page that goes away
@@ -20,16 +24,21 @@ export class TranscodeSessionRelease {
   private prepared: { sessionId: string; request: PreparedKeepaliveRequest; signedAt: number } | null = null
   private preparation = 0
   private signing = false
+  private renewal: ReturnType<typeof setInterval> | undefined
   private readonly now: () => number
   private readonly unsubscribe: () => void
+  private readonly leave: () => void
 
   constructor(now: () => number = () => Date.now()) {
     this.now = now
     this.unsubscribe = onAccessTokenChange(() => this.sign())
+    this.leave = onPageDeparture(() => this.send())
   }
 
   /** Names the session the page would end if it went away now, and signs its cancellation when that is due. */
   track(sessionId: string | null): void {
+    // A player that plays a stream takes the page over from the players that stopped before it.
+    if (sessionId !== null) for (const release of kept) release.dispose()
     if (sessionId !== this.sessionId) {
       this.sessionId = sessionId
       this.prepared = null
@@ -47,9 +56,27 @@ export class TranscodeSessionRelease {
     if (!prepared || prepared.sessionId !== this.sessionId) return
     this.prepared = null
     sendKeepaliveRequest(prepared.request)
+    if (kept.has(this)) this.dispose()
+  }
+
+  /**
+   * Keeps the cancellation after its player stopped without ending the stream: the page lost its
+   * playback session and may still recover it. It is signed again as it ages until it is sent as
+   * the page goes away, or until a player of the page tracks a stream.
+   */
+  keep(): void {
+    if (this.sessionId === null) {
+      this.dispose()
+      return
+    }
+    kept.add(this)
+    this.renewal = setInterval(() => this.sign(), RELEASE_RESIGN_MS)
   }
 
   dispose(): void {
+    kept.delete(this)
+    clearInterval(this.renewal)
+    this.leave()
     this.unsubscribe()
     this.preparation++
     this.sessionId = null

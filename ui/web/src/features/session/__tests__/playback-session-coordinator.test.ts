@@ -1913,6 +1913,7 @@ describe('browser playback coordination', () => {
 
     expect(h.adapter.quiesce).toHaveBeenCalledTimes(1)
     expect(h.state.observedState).not.toBe('playing')
+    expect(keepalive.send).not.toHaveBeenCalled()
     expect(posts('/api/session/close')).toEqual([[
       '/api/session/close',
       { incarnationId: endpoint.incarnationId, checkpoint: { revision: 1, media: song, currentTrackIndex: 0, position: 27 } },
@@ -2290,7 +2291,7 @@ describe('browser playback coordination', () => {
     expect(keepalive.send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ headers: expect.objectContaining({ DPoP: 'proof-1' }) }), expect.anything())
   })
 
-  it.each(['is not registered yet', 'has no report prepared yet', 'has lost its connection'] as const)('sends nothing as it is hidden while it %s, and still fences its players', async scenario => {
+  it.each(['is not registered yet', 'has no report prepared yet'] as const)('sends nothing as it is hidden while it %s, and still fences its players', async scenario => {
     const local = player()
     cleanup.push(registerPlaybackAdapter(local.adapter))
     if (scenario === 'has no report prepared yet') keepalive.prepare.mockImplementation(() => new Promise(() => {}))
@@ -2301,13 +2302,68 @@ describe('browser playback coordination', () => {
       await vi.waitFor(() => expect(h.client.getQueryData(PLAYBACK_CONNECTION_KEY)).toHaveProperty('connected', true))
       await settled()
     }
-    if (scenario === 'has lost its connection') h.close()
     local.adapter.localRecovery.fence.mockClear()
 
     window.dispatchEvent(new Event('pagehide'))
 
     expect(keepalive.send).not.toHaveBeenCalled()
     expect(local.adapter.localRecovery.fence).toHaveBeenCalledOnce()
+  })
+
+  it('sends the report of the registration it lost when its socket closed before it went away', async () => {
+    const h = await playingPage()
+    const prepared = await keepalive.prepare.mock.results[1].value
+    h.state.position = 27
+    vi.mocked(AXIOS_INSTANCE.post).mockClear()
+
+    // A browser can close the socket of a page that starts to leave before it hides the page.
+    h.close()
+    await settled()
+    expect(h.state.observedState).not.toBe('playing')
+    expect(keepalive.send).not.toHaveBeenCalled()
+
+    window.dispatchEvent(new Event('pagehide'))
+    window.dispatchEvent(new Event('pagehide'))
+
+    expect(keepalive.send).toHaveBeenCalledExactlyOnceWith(prepared, {
+      incarnationId: endpoint.incarnationId, checkpoint: { revision: 1, media: song, currentTrackIndex: 0, position: 27 },
+    })
+    expect(posts('/api/session/close')).toEqual([])
+  })
+
+  it('sends the report of the registration it lost while its new registration has none prepared', async () => {
+    const h = await playingPage()
+    const prepared = await keepalive.prepare.mock.results[1].value
+    vi.mocked(AXIOS_INSTANCE.post).mockImplementation(async () => ({ data: { data: succeeded(h.session) } }))
+    h.close()
+    h.open()
+    await vi.waitFor(() => expect(h.transport.send).toHaveBeenCalledTimes(2))
+    keepalive.prepare.mockImplementation(() => new Promise(() => {}))
+    h.receive({ ...succeeded(h.session), endpoint: successor })
+    await vi.waitFor(() => expect(keepalive.prepare).toHaveBeenLastCalledWith('/api/session/close', { 'X-Baander-Playback-Endpoint': successor.capability }))
+
+    window.dispatchEvent(new Event('pagehide'))
+
+    expect(keepalive.send).toHaveBeenCalledExactlyOnceWith(prepared, expect.objectContaining({ incarnationId: endpoint.incarnationId }))
+  })
+
+  it('keeps the report of its latest lost registration, not of an earlier one', async () => {
+    const h = await playingPage()
+    vi.mocked(AXIOS_INSTANCE.post).mockImplementation(async () => ({ data: { data: succeeded(h.session) } }))
+    h.close()
+    h.open()
+    await vi.waitFor(() => expect(h.transport.send).toHaveBeenCalledTimes(2))
+    h.receive({ ...succeeded(h.session), endpoint: successor })
+    await vi.waitFor(() => expect(keepalive.prepare).toHaveBeenLastCalledWith('/api/session/close', { 'X-Baander-Playback-Endpoint': successor.capability }))
+    await settled()
+
+    h.close()
+    window.dispatchEvent(new Event('pagehide'))
+
+    expect(keepalive.send).toHaveBeenCalledOnce()
+    const [request, body] = keepalive.send.mock.calls[0] as [{ headers: Record<string, string> }, { incarnationId: string }]
+    expect(body.incarnationId).toBe(successor.incarnationId)
+    expect(request.headers['X-Baander-Playback-Endpoint']).toBe(successor.capability)
   })
 
   it('reports nothing and keeps playing when the tab is only hidden', async () => {
