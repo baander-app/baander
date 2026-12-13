@@ -343,6 +343,37 @@ describe('party playback controller', () => {
     expect(partyPlaybackHold()).toBeNull()
   })
 
+  it('keeps the question about a held start open through party updates and drops it on leaving', async () => {
+    follow(jamState({}, { followDevice: null }))
+    const harness = startController()
+    await vi.waitFor(() => expect(usePartyPlaybackStore.getState().mode).toBe('standby'))
+    const song: PlaybackIntent = {
+      action: 'load',
+      media: {
+        kind: 'song',
+        publicId: 'songTideOne0000000001',
+      },
+      queue: ['songTideOne0000000001'],
+      currentTrackIndex: 0,
+      position: 0,
+      desiredState: 'playing',
+    }
+
+    expect(harness.controller.route(song)).toBe(true)
+    usePartyStore.getState().applyState(jamState({ revision: 2 }, { followDevice: null }))
+
+    expect(usePartyPlaybackStore.getState().mode).toBe('standby')
+    expect(usePartyPlaybackStore.getState().pendingStart).toEqual({
+      intent: song,
+      addable: true,
+    })
+
+    usePartyStore.getState().unfollow()
+
+    expect(usePartyPlaybackStore.getState().mode).toBe('idle')
+    expect(usePartyPlaybackStore.getState().pendingStart).toBeNull()
+  })
+
   it('stops here when another device takes the following role, and plays here again from this tab', async () => {
     const harness = await playingJam()
 

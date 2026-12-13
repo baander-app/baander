@@ -446,6 +446,9 @@ export class PartyPlaybackController {
       this.localStep = null
       this.setMode('idle')
       this.release()
+      // Only leaving the party drops a held start: in standby and elsewhere modes every party
+      // update runs release(), and the question must stay open until the member answers it.
+      usePartyPlaybackStore.getState().setPendingStart(null)
       return
     }
     if (party === null || party.publicId !== sessionId) {
@@ -531,7 +534,6 @@ export class PartyPlaybackController {
     this.noStream = false
     this.lastReportedLoaded = null
     usePartyPlaybackStore.getState().setNeedsGesture(false)
-    usePartyPlaybackStore.getState().setPendingStart(null)
     const taken = this.taken
     this.taken = null
     if (taken === null) {
