@@ -139,6 +139,9 @@ final class StreamedResponseProcessorTest extends TestCase
     {
         $client = $this->startCurl('/range', ['--limit-rate', '8M']);
         $this->awaitStats(static fn (array $stats): bool => $stats['streams'] === 1);
+        // The stream counts before its first write, and the file read yields to /abort, so a cut
+        // right after registration can leave curl with no body at all (exit 52, not 18).
+        $this->awaitBody();
 
         self::assertSame('1', $this->get('/abort'));
         self::assertSame(0, $client->wait());
@@ -174,6 +177,20 @@ final class StreamedResponseProcessorTest extends TestCase
         $process->start();
 
         return $process;
+    }
+
+    private function awaitBody(): void
+    {
+        $body = $this->directory . '/body';
+        $deadline = microtime(true) + 5;
+        do {
+            clearstatcache(true, $body);
+            if (is_file($body) && filesize($body) > 0) {
+                return;
+            }
+            usleep(10_000);
+        } while (microtime(true) < $deadline);
+        self::fail('curl received no body bytes');
     }
 
     /** @return array{int, string} */
