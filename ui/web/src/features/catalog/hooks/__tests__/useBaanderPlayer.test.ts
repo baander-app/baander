@@ -2344,6 +2344,17 @@ describe('useBaanderPlayer sessions and source end', () => {
     expect(state.paused).toBe(false)
   })
 
+  it('names a media failure that no answer explained, so the player never fails silently', async () => {
+    const { rendered, video } = await mount()
+
+    await act(async () => {
+      video.dispatchEvent(new Event('error'))
+    })
+
+    expect(rendered.result.current.state).toBe('error')
+    expect(rendered.result.current.error).toBe('This video could not be played.')
+  })
+
   it('takes a play that a pause interrupts as no failure, and plays at the next Play', async () => {
     const { rendered, execution, state, video } = await mount()
     const play = video.play

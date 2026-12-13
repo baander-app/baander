@@ -11,6 +11,11 @@ export function playbackStartUnavailableMessage(): string {
   return i18n.t('player.startUnavailable', { defaultValue: translations.player.startUnavailable })
 }
 
+/** What the viewer reads when playback failed and no answer named the cause. */
+export function playbackFailedMessage(): string {
+  return i18n.t('player.playbackFailed', { defaultValue: translations.player.playbackFailed })
+}
+
 /** What the viewer reads when the quality they chose plays in Auto instead. */
 export function qualityUnavailableMessage(): string {
   return i18n.t('player.qualityUnavailable', { defaultValue: translations.player.qualityUnavailable })

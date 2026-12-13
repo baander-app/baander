@@ -3,6 +3,7 @@ import {
   isRequestedQualityUnavailable,
   isTransientPlaybackStartFailure,
   PLAYBACK_START_TIMEOUT_MS,
+  playbackFailedMessage,
   playbackStartUnavailableMessage,
   qualityUnavailableMessage,
   retryPlaybackStart
@@ -758,6 +759,7 @@ export function useBaanderPlayer({
       clearSourceSeek()
       seekChain = null
       releaseAttachment()
+      if (terminalError === null) setError(playbackFailedMessage())
       changeState('error')
       callbacks.current.onError?.(video.error)
     }

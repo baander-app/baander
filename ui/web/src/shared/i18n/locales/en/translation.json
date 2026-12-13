@@ -180,6 +180,7 @@
     "sessionLimit_other": "This account already holds the {{count}} video sessions the server allows, and they are in use. Stop playback on another device and try again.",
     "qualityUnavailable": "The chosen quality is not available for this video, so it plays in Auto quality.",
     "startUnavailable": "The server could not start this video. Try again in a moment.",
+    "playbackFailed": "This video could not be played.",
     "waiting": {
       "awaitingVideoSlot": "Waiting for a free video slot…",
       "preparingSubtitles": "Preparing subtitles…",
