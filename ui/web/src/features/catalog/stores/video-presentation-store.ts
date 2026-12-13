@@ -15,13 +15,34 @@ import {
 import { withStoreDebug } from '@/shared/stores/debug'
 import { withNoopGuard } from '@/shared/stores/with-noop-guard'
 
+/**
+ * A place that shows a party's video: the stage in the main area, or the small picture at the
+ * top of the party panel while the member browses.
+ */
+export type PartyVideoPresenter = 'stage' | 'picture'
+
+interface PartyVideoClaim {
+  presenter: PartyVideoPresenter
+  container: HTMLElement
+}
 
 export interface VideoPresentation extends VideoPresentationSettings {
   commands: VideoPresentationCommands | null
   controlsAvailable: boolean
   videoId: string
   viewing: PlaybackViewingContextResource | null
+  /**
+   * The player's host element while it presents personal playback, which the cinema overlay
+   * moves into its dialog. It is null while a party's video plays in the host: only the party's
+   * presenters show that video, because the overlay is a modal dialog that would cover the party.
+   */
   host: HTMLDivElement | null
+  /** The party whose video the player presents; null while it presents personal playback. */
+  party: string | null
+  /** The container that shows the party's video now; null while the video plays unseen. */
+  partyVideoIn: HTMLElement | null
+  /** Whether a watch-party stage is on screen: the picture then stays hidden, and the party sheet peeks. */
+  stageShown: boolean
   cinemaAttached: boolean
   duration: number
   currentTime: number
@@ -44,9 +65,29 @@ export interface VideoPresentation extends VideoPresentationSettings {
         | 'beginWaiting'
         | 'abandonWaiting'
         | 'updateWaiting'
+        | 'host'
+        | 'party'
+        | 'partyVideoIn'
+        | 'stageShown'
+        | 'attachHost'
+        | 'presentParty'
+        | 'claimPartyVideo'
       >
     >
   ) => void
+  /**
+   * Makes the element the player's host, parked in `parking` while no presenter shows it.
+   * Returns the detach, for when the player goes away.
+   */
+  attachHost: (host: HTMLDivElement, parking: HTMLElement) => () => void
+  /** Names the party whose video the host now plays, or null when it plays personal playback again. */
+  presentParty: (party: string | null) => void
+  /**
+   * Shows the party's video in the container while a party's video plays in the host. A stage
+   * outranks a picture, and the newest claim wins among equals, so moving between the stage and
+   * the picture moves the one host and never reloads the video. Returns the release.
+   */
+  claimPartyVideo: (presenter: PartyVideoPresenter, container: HTMLElement) => () => void
   reportError: (error: unknown) => void
   /** Clears the shown error only while it is still this message; any other error stays. */
   dismissError: (message: string) => void
@@ -69,6 +110,11 @@ function releasePicture(previous: PlaybackWaiting | null, next: PlaybackWaiting 
   if (previous?.picture && previous.picture !== next?.picture) URL.revokeObjectURL(previous.picture)
 }
 
+/** The claim whose container shows the party's video: the newest stage's, else the newest picture's. */
+function presentingClaim(claims: readonly PartyVideoClaim[]): PartyVideoClaim | null {
+  return claims.findLast((claim) => claim.presenter === 'stage') ?? claims.at(-1) ?? null
+}
+
 export const useVideoPresentation = create<VideoPresentation>()(
   withStoreDebug(
     'catalog.video-presentation',
@@ -81,6 +127,21 @@ export const useVideoPresentation = create<VideoPresentation>()(
         set(next === previous ? values : { ...values, waiting: next })
         releasePicture(previous, next)
       }
+      let attached: { host: HTMLDivElement; parking: HTMLElement } | null = null
+      let claims: readonly PartyVideoClaim[] = []
+      // Moves the host only while a party's video plays in it; personal playback leaves the host
+      // where the cinema overlay or the parking holds it.
+      const placePartyVideo = () => {
+        const claim = presentingClaim(claims)
+        const stageShown = claims.some((entry) => entry.presenter === 'stage')
+        if (attached === null || get().party === null) {
+          set({ partyVideoIn: null, stageShown })
+          return
+        }
+        const target = claim?.container ?? attached.parking
+        if (attached.host.parentElement !== target) target.appendChild(attached.host)
+        set({ partyVideoIn: claim?.container ?? null, stageShown })
+      }
       return {
         ...initialVideoSettings(),
         commands: null,
@@ -88,6 +149,9 @@ export const useVideoPresentation = create<VideoPresentation>()(
         videoId: '',
         viewing: null,
         host: null,
+        party: null,
+        partyVideoIn: null,
+        stageShown: false,
         cinemaAttached: false,
         duration: 0,
         currentTime: 0,
@@ -131,7 +195,38 @@ export const useVideoPresentation = create<VideoPresentation>()(
         beginWaiting: (cause, target, at = performance.now()) =>
           replaceWaiting({}, requestWait(get().waiting, cause, target, at)),
         abandonWaiting: (startedAt) => replaceWaiting({}, abandonInputWait(get().waiting, startedAt)),
-        updateWaiting: (transition) => replaceWaiting({}, transition(get().waiting))
+        updateWaiting: (transition) => replaceWaiting({}, transition(get().waiting)),
+        attachHost: (host, parking) => {
+          const attachment = { host, parking }
+          attached = attachment
+          set({ host: get().party === null ? host : null })
+          placePartyVideo()
+          return () => {
+            if (attached !== attachment) return
+            attached = null
+            set({ host: null, partyVideoIn: null })
+          }
+        },
+        presentParty: (party) => {
+          const state = get()
+          if (state.party === party) return
+          const leaving = state.party !== null && party === null
+          set({ party, host: party === null ? attached?.host ?? null : null })
+          // Back from a party, the host returns to the parking before the cinema overlay may take it.
+          if (leaving && attached !== null && attached.host.parentElement !== attached.parking) {
+            attached.parking.appendChild(attached.host)
+          }
+          placePartyVideo()
+        },
+        claimPartyVideo: (presenter, container) => {
+          const claim: PartyVideoClaim = { presenter, container }
+          claims = [...claims, claim]
+          placePartyVideo()
+          return () => {
+            claims = claims.filter((entry) => entry !== claim)
+            placePartyVideo()
+          }
+        }
       }
     })
   )

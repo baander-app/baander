@@ -505,6 +505,33 @@
       "countdown_other": "{{title}} starts in {{count}} seconds.",
       "ended": "The party has ended.",
       "endedByAdministrator": "An administrator ended the party."
+    },
+    "stage": {
+      "label": "Party video",
+      "nothingPlaying": "Nothing is playing yet. Add a movie or an episode to the party's queue.",
+      "standby": "The party is not playing on any of your devices.",
+      "elsewhere": "The party is playing on another of your devices.",
+      "playHere": "Play here",
+      "needsGesture": "Your browser waits for a tap before it plays the video.",
+      "tapToPlay": "Tap to play",
+      "steppedOut": "You stepped out of the party.",
+      "backToParty": "Back to the party",
+      "close": "Close the video",
+      "play": "Play",
+      "pause": "Pause",
+      "back": "Back 10 seconds",
+      "forward": "Forward 10 seconds",
+      "mute": "Mute",
+      "unmute": "Unmute",
+      "volume": "Video volume",
+      "settings": "Settings",
+      "closeSettings": "Close settings",
+      "fullScreen": "Full screen",
+      "exitFullScreen": "Exit full screen",
+      "fullScreenFailed": "Full screen is not available in this browser, so the video fills the window.",
+      "closePanel": "Close the party panel",
+      "picture": "Small party video",
+      "backToVideo": "Back to the video"
     }
   },
   "settings": {

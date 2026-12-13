@@ -263,14 +263,20 @@ export function VideoPlaybackRuntime() {
 
   useEffect(() => {
     const parking = parkingRef.current
-    parking?.appendChild(host)
-    useVideoPresentation.getState().publish({ host })
+    if (parking === null) return
+    parking.appendChild(host)
+    const detach = useVideoPresentation.getState().attachHost(host, parking)
     return () => {
-      useVideoPresentation.getState().publish({ host: null })
+      detach()
       useVideoPresentation.getState().select('')
       host.remove()
     }
   }, [host])
+
+  // The party's presenters show its video, and the cinema overlay shows only personal playback.
+  useEffect(() => {
+    useVideoPresentation.getState().presentParty(followedParty)
+  }, [followedParty])
 
   useEffect(() => {
     useVideoPresentation.getState().publish({

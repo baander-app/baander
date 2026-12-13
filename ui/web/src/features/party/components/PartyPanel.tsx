@@ -14,6 +14,7 @@ import { PartyHostControls } from './PartyHostControls'
 import { PartyInvite } from './PartyInvite'
 import { PartyJoinRequests } from './PartyJoinRequests'
 import { PartyMemberRow } from './PartyMemberRow'
+import { PartyPicture } from './PartyPicture'
 import { PartyQueue } from './PartyQueue'
 import { PartyReadyCheck } from './PartyReadyCheck'
 import { PartyRecap } from './PartyRecap'
@@ -85,7 +86,8 @@ function LeaveButton({ sessionId }: { sessionId: string }) {
 /**
  * The party in the context panel's party tab and in the party sheet: who is there, the queue and
  * its countdown, and for the host the requests to join and the host's controls. Members never see
- * the host's controls. While the socket reconnects the last state stays, with a note.
+ * the host's controls. While the socket reconnects the last state stays, with a note. A watch
+ * party's video shows at the top while the member browses away from the stage.
  */
 export function PartyPanel() {
   const { t } = useTranslation()
@@ -117,6 +119,7 @@ export function PartyPanel() {
 
   return (
     <Panel>
+      <PartyPicture />
       <Header>
         <Title>{t(`party.kind.${party.kind}`)}</Title>
         {hostName !== null && (
