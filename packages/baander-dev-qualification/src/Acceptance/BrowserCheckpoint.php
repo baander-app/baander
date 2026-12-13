@@ -121,7 +121,7 @@ final class BrowserCheckpoint
                 "WARNING: Playback tests can produce audible tones or media through your speakers/headphones. Lower or mute system output before running; tests may change player volume.\n",
             );
             Support::check(!file_exists($marker), 'Browser checkpoint already owns a container.');
-            $container = 'baander-two-command-browser-' . time() . '-' . getmypid();
+            $container = 'baander-two-command-browser-' . time() . '-' . bin2hex(random_bytes(4));
             $this->docker->assertLocalPublishedPorts();
             $selection = $this->configuration->images->role('browser');
             $package = AtomicFile::readJson($this->repository . '/ui/web/node_modules/playwright-core/package.json');

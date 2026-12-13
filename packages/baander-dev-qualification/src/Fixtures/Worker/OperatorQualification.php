@@ -27,7 +27,8 @@ final class OperatorQualification
         $client = $this->commands->client();
         $client->assertLocalPublishedPorts();
         $this->topology = new OperatorTopology($client->target, $this->configuration->container, $environment);
-        $runId = 'baander-worker-operator-' . time() . '-' . getmypid();
+        // Concurrent CI jobs share one Docker daemon, and their PID namespaces hand out the same PIDs.
+        $runId = 'baander-worker-operator-' . time() . '-' . bin2hex(random_bytes(4));
         $work = sys_get_temp_dir() . '/baander-worker-operator.' . bin2hex(random_bytes(8));
         $artifacts = $environment['BAANDER_TEST_ARTIFACTS'] ?? $root . '/var/test-runs/' . $runId;
         if (!str_starts_with($artifacts, '/')) {
