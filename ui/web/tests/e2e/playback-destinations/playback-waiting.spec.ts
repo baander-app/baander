@@ -741,17 +741,18 @@ async function rewriteJson<T>(route: Route, change: (body: T) => T) {
 }
 
 /**
- * Gives the fixture movie a backdrop and takes its timeline preview away, as a disc title has
- * none. Both answers come from the preview with only those fields changed, and the backdrop is
- * served here, so no request leaves for the image host.
+ * Gives a fixture title a backdrop and takes its video's timeline preview away, as a disc title
+ * has none. `titlePath` is the API path of the movie or series answer that carries the backdrop.
+ * Both answers come from the preview with only those fields changed, and the backdrop is served
+ * here, so no request leaves for the image host.
  */
-async function presentWithBackdropWithoutPreview(page: Page, moviePublicId: string, videoPublicId: string) {
+async function presentWithBackdropWithoutPreview(page: Page, titlePath: string, videoPublicId: string) {
   let backdropRequests = 0
   await page.route(BACKDROP_URL, async (route) => {
     backdropRequests++
     await route.fulfill({ status: 200, contentType: 'image/svg+xml', body: BACKDROP_SVG })
   })
-  await page.route(url => url.pathname === `/api/movies/${moviePublicId}`, async (route) => {
+  await page.route(url => url.pathname === titlePath, async (route) => {
     if (route.request().method() !== 'GET') {
       await route.fallback()
       return
@@ -839,7 +840,7 @@ test('encoded delivery: a start shows the backdrop, a newer skip drops the older
       op: 'create', run, delivery: 'encoded', movieTranscodeRecovery: true,
     })).receipt
     const title = `Owned playback movie ${run}`
-    const backdropRequests = await presentWithBackdropWithoutPreview(page, manifest.movie.publicId, manifest.video.publicId)
+    const backdropRequests = await presentWithBackdropWithoutPreview(page, `/api/movies/${manifest.movie.publicId}`, manifest.video.publicId)
     const hold = await installMediaHold(page)
     media = hold
     await login(page, manifest.users[0]!)
@@ -1170,6 +1171,53 @@ test('an episode without a still starts on black with the spinner @firefox', asy
     expect.soft(wait.spinnerAt, 'The spinner must show on the black screen once the wait passes 0.5 s.').not.toBeNull()
     expect.soft(picture, 'A first picture must be presented.').not.toBeNull()
     expect.soft(picture ? Math.abs(picture.at - wait.endedAt!) : Infinity, 'Black must give way at the first picture.')
+      .toBeLessThanOrEqual(PICTURE_TOLERANCE_MS)
+    expect.soft(wait.samples.some(sample => sample.alert)).toBe(false)
+  })
+})
+
+test('a series extra starts on its series backdrop @firefox', async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(360_000)
+  if (!baseURL) throw new Error('An explicit isolated preview URL is required.')
+  await withVideoFixture(browser, baseURL, { delivery: 'encoded', prepareMemberContext: serveProductionBundle }, async ({ member, manifest }) => {
+    const extra = manifest.extra
+    const backdropRequests = await presentWithBackdropWithoutPreview(
+      member, `/api/tv/series/${manifest.series.publicId}`, extra.videoPublicId,
+    )
+    await spaNavigate(member)(`/tv/shows?library=${manifest.library.publicId}`)
+    await member.getByRole('link', { name: manifest.series.name, exact: true }).click()
+    await installWaitingProbe(member)
+    const before = await pageNow(member)
+    await member.getByRole('region', { name: 'Extras', exact: true })
+      .getByRole('button', { name: `Play ${extra.name}`, exact: true }).click()
+    const dialog = member.getByRole('dialog', { name: extra.name, exact: true })
+    await expect(dialog).toBeVisible({ timeout: 60_000 })
+    const { log, wait } = await waitEnded(member, before)
+    const clickAt = inputAfter(log, before, 'click')
+    const picture = log.frames.find(frame => frame.at >= clickAt) ?? null
+    const waitMs = Math.round(wait.endedAt! - wait.mountedAt)
+    reportWaiting(testInfo, {
+      delivery: 'encoded',
+      input: `Play ${extra.name}`,
+      scenario: 'series extra start with series backdrop',
+      acknowledgedMs: Math.round(wait.mountedAt - clickAt),
+      placeholders: [...new Set(wait.samples.map(sample => sample.placeholder))],
+      pictures: [...new Set(wait.samples.map(sample => sample.pictureSource))],
+      covered: wait.samples.every(sample => sample.covered),
+      backdropRequests: backdropRequests(),
+      spinnerAfterMs: wait.spinnerAt === null ? null : Math.round(wait.spinnerAt - clickAt),
+      lines: [...new Set(wait.samples.map(sample => sample.line).filter(line => line !== ''))],
+      waitMs,
+      pictureAfterEndMs: picture ? Math.round(picture.at - wait.endedAt!) : null,
+    })
+    expectAcknowledged(wait.mountedAt - clickAt, 'The player must open with the waiting screen within 100 ms of Play.')
+    expect.soft(wait.samples.filter(sample => sample.pictureSource !== BACKDROP_URL),
+      'The series backdrop must show for the whole start.').toEqual([])
+    expect.soft(wait.samples.every(sample => sample.covered), 'A start covers the player until its first picture.').toBe(true)
+    expect.soft(waitMs, 'The start must wait long enough for the spinner.').toBeGreaterThan(SPINNER_DELAY_MS + 100)
+    expect.soft(wait.spinnerAt, 'The spinner must show over the backdrop once the wait passes 0.5 s.').not.toBeNull()
+    expect.soft(picture, 'A first picture must be presented.').not.toBeNull()
+    expect.soft(picture ? Math.abs(picture.at - wait.endedAt!) : Infinity, 'The backdrop must give way at the first picture.')
       .toBeLessThanOrEqual(PICTURE_TOLERANCE_MS)
     expect.soft(wait.samples.some(sample => sample.alert)).toBe(false)
   })
