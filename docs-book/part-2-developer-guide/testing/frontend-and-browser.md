@@ -44,6 +44,21 @@ the `baander.app` fixture rule for this application browser workflow. Scripted
 browser-auth and DSP suites retain their own disposable servers.
 See [Frontend Development](../development/frontend-development.md) for more details.
 
+The preview serves the app through the Vite dev server, where React's development
+build alone can take more than 100 ms to answer an input. `playback-waiting.spec.ts`
+therefore asserts its 100 ms acknowledgement checks only against a production build
+and otherwise only reports the times. Build the app and pass the output directory's
+absolute path as `E2E_PRODUCTION_BUNDLE`. The contexts the spec prepares with
+`serveProductionBundle` from `tests/e2e/production-bundle.ts` then load that build in
+place of the dev server's modules, while the preview still serves the page, the API
+and the media. Rebuild after changing `ui/web/src`.
+
+```bash
+yarn --cwd ui/web vite build --outDir "$PWD/var/web-dist" --emptyOutDir
+E2E_PRODUCTION_BUNDLE="$PWD/var/web-dist" E2E_BASE_URL="$(make preview-url)" \
+  yarn --cwd ui/web e2e:headless tests/e2e/playback-destinations/playback-waiting.spec.ts
+```
+
 Checks that use the shared seeded administrator assign a fresh browser device
 token to each context and remove only that run's device registrations after the
 browsers close. The fixture verifies that `E2E_BASE_URL` matches this worktree's

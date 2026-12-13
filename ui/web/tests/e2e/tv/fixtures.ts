@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { Browser, Page } from '@playwright/test'
+import type { Browser, BrowserContext, Page } from '@playwright/test'
 import { expect } from '@playwright/test'
 import {
   FixtureClient,
@@ -99,7 +99,11 @@ async function setProviders(page: Page, values: Provider[]): Promise<void> {
 export async function withVideoFixture<T>(
   browser: Browser,
   baseURL: string,
-  options: { delivery: 'original' | 'encoded' },
+  options: {
+    delivery: 'original' | 'encoded'
+    /** Prepares each context the member signs in on, before its first page. */
+    prepareMemberContext?: (context: BrowserContext) => Promise<void>
+  },
   run: (scope: VideoFixtureScope) => Promise<T>,
 ): Promise<T> {
   const fixture = FixtureClient.start('tests/Fixtures/Playback/tv-fixture.php')
@@ -116,6 +120,7 @@ export async function withVideoFixture<T>(
     for (const role of ['admin', 'member', 'secondMember'] as const) {
       const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true })
       contexts.push(context)
+      if (role === 'member') await options.prepareMemberContext?.(context)
       const page = await context.newPage()
       await login(page, created.users[role], admission)
       pages[role] = page
@@ -134,6 +139,7 @@ export async function withVideoFixture<T>(
       openMemberDevice: async () => {
         const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true })
         contexts.push(context)
+        await options.prepareMemberContext?.(context)
         const page = await context.newPage()
         await login(page, created.users.member, admission)
         return page

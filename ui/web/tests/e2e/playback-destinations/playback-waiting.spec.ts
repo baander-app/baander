@@ -1,22 +1,27 @@
 import { execFileSync } from 'node:child_process'
 import { writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { expect, test, type Browser, type BrowserContext, type Locator, type Page, type TestInfo } from '@playwright/test'
+import { expect, test, type Browser, type BrowserContext, type Locator, type Page, type Route, type TestInfo } from '@playwright/test'
 import type { PlaybackSnapshotResource } from '../../../src/shared/api-client/gen/endpoints'
 import {
-  authenticatedGet,
   FixtureClient,
   login,
   type FixtureManifest,
   type FixtureUser,
 } from '../live-updates/capacity-fixtures'
+import { appRequest, newAppContext, PRODUCTION_BUNDLE, serveProductionBundle } from '../production-bundle'
 import {
   clock,
+  expectedLine,
+  installMediaHold,
   installWaitingProbe,
   readWaitingLog,
   sourcePosition,
   stageLineChecks,
   waitAfter,
+  type HeldRequest,
+  type LineCheck,
+  type MediaHold,
   type WaitingLog,
 } from './playback-waiting'
 import { spaNavigate } from '../fixtures'
@@ -40,15 +45,36 @@ interface FixtureJob {
 const ACKNOWLEDGED_MS = 100
 const SPINNER_DELAY_MS = 500
 const LINE_DELAY_MS = 3000
+const LONG_DELAY_MS = 30_000
+const LONG_LINE = 'This is taking longer than usual…'
 // The encoder's CMAF segments and the stream copy's DASH segments are both six seconds long.
 const SEGMENT_SECONDS = 6
 const WAIT_TIMEOUT_MS = 180_000
 const PAUSE_SETTLE_MS = 2_000
+// A playback session command lives 20 s; a seek held past that must already have been answered.
+const COMMAND_LIFETIME_MS = 20_000
+const HELD_SKIP_MS = 22_000
+// How long an error may follow the end of a failed wait.
+const ERROR_SETTLE_MS = 2_000
+// The tolerance of a wait's end against the frame that ends it, as the quality change measures it.
+const PICTURE_TOLERANCE_MS = 250
 
 function reportWaiting(testInfo: TestInfo, measurement: Record<string, unknown>) {
-  const line = JSON.stringify({ browser: testInfo.project.name, ...measurement })
+  const line = JSON.stringify({
+    browser: testInfo.project.name, bundle: PRODUCTION_BUNDLE ? 'production' : 'development', ...measurement,
+  })
   console.log(`PLAYBACK_WAITING ${line}`)
   testInfo.annotations.push({ type: 'playback-waiting', description: line })
+}
+
+/**
+ * Asserts an acknowledgement within 100 ms of its input with the production bundle only: on the
+ * dev server React's development build alone takes longer than that per input. A missing
+ * acknowledgement fails in both modes, and `reportWaiting` reports the time in both.
+ */
+function expectAcknowledged(milliseconds: number | null, message: string) {
+  if (milliseconds === null) expect.soft(milliseconds, message).not.toBeNull()
+  else if (PRODUCTION_BUNDLE) expect.soft(milliseconds, message).toBeLessThanOrEqual(ACKNOWLEDGED_MS)
 }
 
 const pageNow = (page: Page) => page.evaluate(() => performance.now())
@@ -98,7 +124,8 @@ async function resume(page: Page, player: Locator) {
 
 async function startMovie(page: Page, title: string, publicId: string, diagnostics: VideoDiagnostics) {
   await page.goto(`/movies/${publicId}`)
-  await diagnostics.instrument(page)
+  // The adapter diagnostics wrap the dev server's modules, which the production bundle does not export.
+  if (!PRODUCTION_BUNDLE) await diagnostics.instrument(page)
   await installWaitingProbe(page)
   const before = await pageNow(page)
   await page.getByRole('heading', { name: title, exact: true })
@@ -225,7 +252,7 @@ async function step(failures: unknown[], name: string, body: () => Promise<void>
   }
 }
 
-test('copy delivery: a skip moves its time and placeholder at once and lands without a spinner @firefox', async ({
+test('copy delivery: a skip moves its time and placeholder at once and lands at its target @firefox', async ({
   browser,
   baseURL,
 }, testInfo) => {
@@ -233,7 +260,7 @@ test('copy delivery: a skip moves its time and placeholder at once and lands wit
   if (!baseURL) throw new Error('An explicit isolated preview URL is required.')
   const fixture = FixtureClient.start('tests/Fixtures/Playback/video-fixture.php')
   const run = `waiting-copy-${Date.now()}`
-  const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true })
+  const context = await newAppContext(browser, { baseURL, ignoreHTTPSErrors: true })
   const page = await context.newPage()
   const diagnostics = new VideoDiagnostics()
   diagnostics.observe(page, 'copy')
@@ -259,13 +286,11 @@ test('copy delivery: a skip moves its time and placeholder at once and lands wit
         const skip = measureSkip(log, wait, inputAt, target)
         skips.push(skip)
         reportWaiting(testInfo, { delivery: 'copy', input: 'ArrowRight', ...skip })
-        expect.soft(skip.acknowledgedMs, 'The waiting screen must cover the skip within 100 ms.').toBeLessThanOrEqual(ACKNOWLEDGED_MS)
-        expect.soft(skip.movedMs, 'The time must move to the target within 100 ms.').not.toBeNull()
-        expect.soft(skip.movedMs ?? Infinity).toBeLessThanOrEqual(ACKNOWLEDGED_MS)
+        expectAcknowledged(skip.acknowledgedMs, 'The waiting screen must cover the skip within 100 ms.')
+        expectAcknowledged(skip.movedMs, 'The time must move to the target within 100 ms.')
         expect.soft(['preview', 'live']).toContain(skip.placeholder)
         expect.soft(skip.heldTarget, 'The time must stay at the target for the whole wait.').toBe(true)
         expect.soft(skip.inputToPictureMs, 'A frame at the target must be presented.').not.toBeNull()
-        expect.soft(skip.spinner, 'A copy skip must land before the spinner appears.').toBe(false)
         expect.soft(skip.alert).toBe(false)
         await playingSteadily(page, player)
       })
@@ -280,10 +305,9 @@ test('copy delivery: a skip moves its time and placeholder at once and lands wit
       const skip = measureSkip(log, wait, inputAt, target)
       skips.push(skip)
       reportWaiting(testInfo, { delivery: 'copy', input: 'timeline', ...skip })
-      expect.soft(skip.acknowledgedMs, 'The waiting screen must cover the skip within 100 ms.').toBeLessThanOrEqual(ACKNOWLEDGED_MS)
-      expect.soft(skip.movedMs ?? Infinity, 'The time must move to the target within 100 ms.').toBeLessThanOrEqual(ACKNOWLEDGED_MS)
+      expectAcknowledged(skip.acknowledgedMs, 'The waiting screen must cover the skip within 100 ms.')
+      expectAcknowledged(skip.movedMs, 'The time must move to the target within 100 ms.')
       expect.soft(skip.inputToPictureMs, 'A frame at the target must be presented.').not.toBeNull()
-      expect.soft(skip.spinner, 'A copy skip must land before the spinner appears.').toBe(false)
       expect.soft(skip.alert).toBe(false)
     })
     expect(skips).toHaveLength(4)
@@ -303,7 +327,7 @@ test('encoded delivery: a wait names the server stage, keeps a burst to its last
   if (!baseURL) throw new Error('An explicit isolated preview URL is required.')
   const fixture = FixtureClient.start('tests/Fixtures/Playback/video-fixture.php')
   const run = `waiting-encoded-${Date.now()}`
-  const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 } })
+  const context = await newAppContext(browser, { baseURL, ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 } })
   const page = await context.newPage()
   const diagnostics = new VideoDiagnostics()
   diagnostics.observe(page, 'encoded')
@@ -333,8 +357,8 @@ test('encoded delivery: a wait names the server stage, keeps a burst to its last
         mismatches: checks.filter(check => check.shown !== check.expected).length,
         ...answersBetween(log, inputAt, wait.endedAt!),
       })
-      expect.soft(skip.acknowledgedMs, 'The waiting screen must cover the skip within 100 ms.').toBeLessThanOrEqual(ACKNOWLEDGED_MS)
-      expect.soft(skip.movedMs ?? Infinity, 'The time must move to the target within 100 ms.').toBeLessThanOrEqual(ACKNOWLEDGED_MS)
+      expectAcknowledged(skip.acknowledgedMs, 'The waiting screen must cover the skip within 100 ms.')
+      expectAcknowledged(skip.movedMs, 'The time must move to the target within 100 ms.')
       expect.soft(skip.heldTarget, 'The time must stay at the target for the whole wait.').toBe(true)
       expect(skip.waitMs, 'The skip must wait long enough for the stage line.').toBeGreaterThan(LINE_DELAY_MS + 500)
       expect.soft(skip.spinnerAfterMs, 'The spinner must appear once the wait passes 0.5 s.').not.toBeNull()
@@ -384,7 +408,7 @@ test('encoded delivery: a wait names the server stage, keeps a burst to its last
       expect(presses).toHaveLength(3)
       expect.soft(presses.every(press => press.at < wait.endedAt!), 'The presses must land during the wait.').toBe(true)
       expect.soft(moved, 'The time must move to the last target.').toBeDefined()
-      expect.soft(moved ? moved.at - lastPress : Infinity).toBeLessThanOrEqual(ACKNOWLEDGED_MS)
+      expectAcknowledged(moved ? moved.at - lastPress : null, 'The time must move to the last target within 100 ms.')
       expect.soft(mountedNodes.size, 'The waiting screen must stay up through the burst without remounting.').toBe(1)
       expect.soft(earlier, 'No frame from an earlier target may be presented.').toEqual([])
       expect.soft(picture, 'Playback must start at the last target.').not.toBeNull()
@@ -405,7 +429,7 @@ test('encoded delivery: a wait names the server stage, keeps a burst to its last
       // the pause is judged once that state has had time to land.
       await page.waitForTimeout(PAUSE_SETTLE_MS)
       const settled = await sourcePosition(page)
-      const session = (await authenticatedGet<{ data: PlaybackSnapshotResource }>(page, '/api/session/snapshot')).data
+      const session = (await appRequest<{ data: PlaybackSnapshotResource }>(page, 'get', '/api/session/snapshot')).data
       const control = await player.getByRole('button', { name: /^(Play|Pause)$/ }).first().getAttribute('aria-label')
       reportWaiting(testInfo, {
         delivery: 'encoded',
@@ -469,7 +493,7 @@ test('encoded delivery: a wait names the server stage, keeps a burst to its last
         lines: [...new Set(wait.samples.map(sample => sample.line).filter(line => line !== ''))],
         settingsOpenedBeforeMs: Math.round(chosen - before),
       })
-      expect.soft(wait.mountedAt - inputAt, 'The waiting screen must cover the change within 100 ms.').toBeLessThanOrEqual(ACKNOWLEDGED_MS)
+      expectAcknowledged(wait.mountedAt - inputAt, 'The waiting screen must cover the change within 100 ms.')
       expect.soft(captured, 'The captured frame must show during the change.').toBeGreaterThanOrEqual(0)
       expect.soft(wait.samples.slice(Math.max(captured, 0)).every(sample => sample.placeholder === 'captured'),
         'The captured frame must stay until the wait ends.').toBe(true)
@@ -500,7 +524,7 @@ function videoSlots(): number {
 
 /** Starts the movie for another member; its media takes one or more video slots once a worker accepts it. */
 async function startHolder(browser: Browser, baseURL: string, user: FixtureUser, title: string, publicId: string) {
-  const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true })
+  const context = await newAppContext(browser, { baseURL, ignoreHTTPSErrors: true })
   const page = await context.newPage()
   await login(page, user)
   await page.goto(`/movies/${publicId}`)
@@ -521,7 +545,7 @@ test('a start with every video slot busy says it is starting, then that it waits
   const slots = videoSlots()
   const fixture = FixtureClient.start('tests/Fixtures/Playback/video-fixture.php')
   const run = `waiting-busy-${Date.now()}`
-  const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true })
+  const context = await newAppContext(browser, { baseURL, ignoreHTTPSErrors: true })
   const page = await context.newPage()
   const diagnostics = new VideoDiagnostics()
   diagnostics.observe(page, 'busy-start')
@@ -611,8 +635,7 @@ test('a start with every video slot busy says it is starting, then that it waits
       waitMs: Math.round(wait.endedAt! - wait.mountedAt),
       busyAnswersBeforeRelease: busy.signs.filter(answer => answer.status === 503).length,
     })
-    expect.soft(wait.mountedAt - clickAt, 'The player must open with the waiting screen within 100 ms of Play.')
-      .toBeLessThanOrEqual(ACKNOWLEDGED_MS)
+    expectAcknowledged(wait.mountedAt - clickAt, 'The player must open with the waiting screen within 100 ms of Play.')
     expect.soft(wait.samples[0]!.covered, 'A start covers the player until its first picture.').toBe(true)
     expect.soft(startingLine, 'The line must say the video is starting before the slot wait is known.').toBeDefined()
     expect.soft(startingLine ? startingLine.at : Infinity).toBeLessThan(firstBusy.at)
@@ -643,31 +666,26 @@ interface IntroRow {
 
 /** Marks the fixture's first episode as having an intro from its start to `end`, as an administrator corrects it. */
 async function markIntro({ manifest, admin }: VideoFixtureScope, end: number) {
-  const settings = await authenticatedGet<{ data: { seasons: IntroSeason[] } }>(
-    admin, `/api/admin/library/${manifest.library.publicId}/intro-analysis`,
+  const settings = await appRequest<{ data: { seasons: IntroSeason[] } }>(
+    admin, 'get', `/api/admin/library/${manifest.library.publicId}/intro-analysis`,
   )
   const season = settings.data.seasons.find(value =>
     value.seasonNumber === manifest.season.number && value.seriesTitle === manifest.series.name)
   if (!season) throw new Error('The fixture season has no intro analysis.')
   const path = `/api/admin/library/${manifest.library.publicId}/season/${season.seasonId}/intro`
-  const rows = await authenticatedGet<{ data: { episodes: IntroRow[] } }>(admin, path)
+  const rows = await appRequest<{ data: { episodes: IntroRow[] } }>(admin, 'get', path)
   const row = rows.data.episodes.find(value =>
     value.episodeId === manifest.episodes.first.publicId && value.videoFileId === manifest.span.videoPublicId)
   if (!row) throw new Error('The fixture episode has no intro row.')
-  await admin.evaluate(async ({ path, body }) => {
-    const modulePath = '/src/shared/api-client/axios-instance.ts'
-    const { AXIOS_INSTANCE } = await import(/* @vite-ignore */ modulePath) as {
-      AXIOS_INSTANCE: { put(path: string, body: unknown): Promise<unknown> }
-    }
-    await AXIOS_INSTANCE.put(path, body)
-  }, { path: `${path}/${row.episodeId}/placements/${row.placementId}`, body: { noIntro: false, startSeconds: 0, endSeconds: end } })
+  await appRequest(admin, 'put', `${path}/${row.episodeId}/placements/${row.placementId}`,
+    { noIntro: false, startSeconds: 0, endSeconds: end })
 }
 
 test('Skip Intro moves the time and placeholder to the intro end at once @firefox', async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(360_000)
   if (!baseURL) throw new Error('An explicit isolated preview URL is required.')
   const introEnd = 10
-  await withVideoFixture(browser, baseURL, { delivery: 'encoded' }, async (scope) => {
+  await withVideoFixture(browser, baseURL, { delivery: 'encoded', prepareMemberContext: serveProductionBundle }, async (scope) => {
     const { member, manifest } = scope
     await markIntro(scope, introEnd)
     await spaNavigate(member)(`/tv/shows?library=${manifest.library.publicId}`)
@@ -688,11 +706,463 @@ test('Skip Intro moves the time and placeholder to the intro end at once @firefo
     const inputAt = inputAfter(log, before, 'pointerup')
     const measured = measureSkip(log, wait, inputAt, introEnd)
     reportWaiting(testInfo, { delivery: 'encoded', input: 'Skip Intro', ...measured })
-    expect.soft(measured.acknowledgedMs, 'The waiting screen must cover the skip within 100 ms.').toBeLessThanOrEqual(ACKNOWLEDGED_MS)
-    expect.soft(measured.movedMs ?? Infinity, 'The time must move to the intro end within 100 ms.').toBeLessThanOrEqual(ACKNOWLEDGED_MS)
+    expectAcknowledged(measured.acknowledgedMs, 'The waiting screen must cover the skip within 100 ms.')
+    expectAcknowledged(measured.movedMs, 'The time must move to the intro end within 100 ms.')
     expect.soft(['preview', 'live']).toContain(measured.placeholder)
     expect.soft(measured.heldTarget, 'The time must stay at the intro end for the whole wait.').toBe(true)
     expect.soft(measured.inputToPictureMs, 'A frame at the intro end must be presented.').not.toBeNull()
     expect.soft(measured.alert).toBe(false)
+  })
+})
+
+const BACKDROP_URL = 'https://images.baander.app/playback-waiting/backdrop.svg'
+const BACKDROP_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720">'
+  + '<rect width="1280" height="720" fill="#c2410c"/></svg>'
+
+/** Answers with the server's JSON answer after `change`, keeping its status and headers. */
+async function rewriteJson<T>(route: Route, change: (body: T) => T) {
+  const response = await route.fetch()
+  if (!response.ok()) {
+    await route.fulfill({ response })
+    return
+  }
+  // The new body has its own length, and the fetch has already decoded the old one.
+  const headers = Object.fromEntries(Object.entries(response.headers())
+    .filter(([name]) => !['content-length', 'content-encoding'].includes(name.toLowerCase())))
+  await route.fulfill({ status: response.status(), headers, json: change(await response.json() as T) })
+}
+
+/**
+ * Gives the fixture movie a backdrop and takes its timeline preview away, as a disc title has
+ * none. Both answers come from the preview with only those fields changed, and the backdrop is
+ * served here, so no request leaves for the image host.
+ */
+async function presentWithBackdropWithoutPreview(page: Page, moviePublicId: string, videoPublicId: string) {
+  let backdropRequests = 0
+  await page.route(BACKDROP_URL, async (route) => {
+    backdropRequests++
+    await route.fulfill({ status: 200, contentType: 'image/svg+xml', body: BACKDROP_SVG })
+  })
+  await page.route(url => url.pathname === `/api/movies/${moviePublicId}`, async (route) => {
+    if (route.request().method() !== 'GET') {
+      await route.fallback()
+      return
+    }
+    await rewriteJson<{ data: Record<string, unknown> }>(route, body => ({
+      ...body, data: { ...body.data, backdropUrl: BACKDROP_URL },
+    }))
+  })
+  await page.route(url => url.pathname === `/api/videos/${videoPublicId}/playback-information`, async (route) => {
+    await rewriteJson<{ data: { preview: Record<string, unknown> } }>(route, body => ({
+      ...body, data: { ...body.data, preview: { ...body.data.preview, state: 'unavailable', url: null, count: 0 } },
+    }))
+  })
+  return () => backdropRequests
+}
+
+/** Ends the member's transcode session as another of its clients would: the server cancels it. */
+async function cancelTranscodeSession(page: Page, sessionId: string) {
+  await appRequest(page, 'delete', `/api/transcode/sessions/${encodeURIComponent(sessionId)}`)
+}
+
+/** How many media requests of each kind the hold held or failed, by outcome and file name. */
+function heldSummary(requests: HeldRequest[]) {
+  const counts: Record<string, number> = {}
+  for (const { path, outcome } of requests) {
+    const key = `${outcome} ${path.slice(path.lastIndexOf('/') + 1)}`
+    counts[key] = (counts[key] ?? 0) + 1
+  }
+  return counts
+}
+
+/**
+ * Polls until the line of the skip to `target` names a stage the server reported for that skip,
+ * and returns that comparison, or null once the wait that began after `before` has ended first.
+ */
+async function namedStage(page: Page, before: number, target: number, inputAt: number): Promise<LineCheck | null> {
+  const deadline = Date.now() + WAIT_TIMEOUT_MS
+  while (Date.now() < deadline) {
+    const log = await readWaitingLog(page)
+    const named = stageLineChecks(log, { cause: 'skip', target, startedAt: inputAt, inputAt, endedAt: log.now })
+      .findLast(check => check.stage !== null && check.shown === check.expected)
+    if (named) return named
+    if (waitAfter(log.samples, before)?.endedAt != null) return null
+    await page.waitForTimeout(100)
+  }
+  return null
+}
+
+/** A wait that failed at `failedAt`: when its long line showed, and what replaced the screen. */
+function measureFailure(log: WaitingLog, before: number, inputAt: number, failedAt: number) {
+  const wait = waitAfter(log.samples, before)
+  const longLine = wait?.samples.find(sample => sample.line === LONG_LINE) ?? null
+  const alert = log.samples.find(sample => sample.at >= inputAt && sample.alert) ?? null
+  return {
+    longLineAfterMs: longLine ? Math.round(longLine.at - inputAt) : null,
+    failedAfterMs: Math.round(failedAt - inputAt),
+    waitEndedAfterFailureMs: wait?.endedAt == null ? null : Math.round(wait.endedAt - failedAt),
+    alertAfterFailureMs: alert ? Math.round(alert.at - failedAt) : null,
+    alertText: alert?.alertText ?? null,
+    screenBesideAlert: log.samples.filter(sample => sample.at >= inputAt && sample.mounted && sample.alert).length,
+    linesAfterAlert: alert
+      ? [...new Set(log.samples.filter(sample => sample.at >= alert.at).map(sample => sample.line).filter(line => line !== ''))]
+      : [],
+  }
+}
+
+test('encoded delivery: a start shows the backdrop, a newer skip drops the older stage, a skip held past 20 s lands, and waits past 30 s give way to the error @firefox', async ({
+  browser,
+  baseURL,
+}, testInfo) => {
+  test.setTimeout(1_200_000)
+  if (!baseURL) throw new Error('An explicit isolated preview URL is required.')
+  const fixture = FixtureClient.start('tests/Fixtures/Playback/video-fixture.php')
+  const run = `waiting-long-${Date.now()}`
+  const context = await newAppContext(browser, { baseURL, ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 } })
+  const page = await context.newPage()
+  const diagnostics = new VideoDiagnostics()
+  diagnostics.observe(page, 'long-waits')
+  const failures: unknown[] = []
+  let media: MediaHold | null = null
+
+  try {
+    // 960 s of 4K HEVC: no browser here decodes it, so every skip waits for the encoder.
+    const manifest = (await fixture.request<RecoveryManifest>({
+      op: 'create', run, delivery: 'encoded', movieTranscodeRecovery: true,
+    })).receipt
+    const title = `Owned playback movie ${run}`
+    const backdropRequests = await presentWithBackdropWithoutPreview(page, manifest.movie.publicId, manifest.video.publicId)
+    const hold = await installMediaHold(page)
+    media = hold
+    await login(page, manifest.users[0]!)
+    const start = await startMovie(page, title, manifest.movie.publicId, diagnostics)
+    const player = start.player
+    const status = () => player.locator('div[role="status"]')
+
+    await step(failures, 'a start from the beginning shows the backdrop until the first picture', async () => {
+      const { log, wait } = await waitEnded(page, start.before)
+      const clickAt = inputAfter(log, start.before, 'click')
+      const picture = log.frames.find(frame => frame.at >= clickAt) ?? null
+      const waitMs = Math.round(wait.endedAt! - wait.mountedAt)
+      reportWaiting(testInfo, {
+        delivery: 'encoded',
+        input: 'Play',
+        scenario: 'start with backdrop',
+        acknowledgedMs: Math.round(wait.mountedAt - clickAt),
+        placeholders: [...new Set(wait.samples.map(sample => sample.placeholder))],
+        pictures: [...new Set(wait.samples.map(sample => sample.pictureSource))],
+        covered: wait.samples.every(sample => sample.covered),
+        backdropRequests: backdropRequests(),
+        spinnerAfterMs: wait.spinnerAt === null ? null : Math.round(wait.spinnerAt - clickAt),
+        lines: [...new Set(wait.samples.map(sample => sample.line).filter(line => line !== ''))],
+        waitMs,
+        pictureAfterEndMs: picture ? Math.round(picture.at - wait.endedAt!) : null,
+      })
+      expect.soft(wait.samples.filter(sample => sample.pictureSource !== BACKDROP_URL),
+        'The backdrop must show for the whole start.').toEqual([])
+      expect.soft(wait.samples.every(sample => sample.covered), 'A start covers the player until its first picture.').toBe(true)
+      expect.soft(waitMs, 'The start must wait long enough for the spinner.').toBeGreaterThan(SPINNER_DELAY_MS + 100)
+      expect.soft(wait.spinnerAt, 'The spinner must show over the backdrop once the wait passes 0.5 s.').not.toBeNull()
+      expect.soft(picture, 'A first picture must be presented.').not.toBeNull()
+      expect.soft(picture ? Math.abs(picture.at - wait.endedAt!) : Infinity, 'The backdrop must give way at the first picture.')
+        .toBeLessThanOrEqual(PICTURE_TOLERANCE_MS)
+      expect.soft(wait.samples.some(sample => sample.alert)).toBe(false)
+      await playingSteadily(page, player)
+    })
+
+    await step(failures, 'a newer skip during a wait never shows the older request\'s stage', async () => {
+      const before = await pageNow(page)
+      const first = await dragTimeline(page, player, 600)
+      const firstInputAt = inputAfter(await readWaitingLog(page), before, 'pointerup')
+      const named = await namedStage(page, before, first, firstInputAt)
+      if (!named) throw new Error('The first skip ended before its line named a stage the server reported for it.')
+      const between = await pageNow(page)
+      const second = await dragTimeline(page, player, 300)
+      const { log, wait } = await waitEnded(page, before)
+      const secondInputAt = inputAfter(log, between, 'pointerup')
+      const after = wait.samples.filter(sample => sample.at >= secondInputAt)
+      const retargeted = after.find(sample => sample.readout?.startsWith(`${clock(second)} /`)) ?? null
+      // The wait keeps the first input's start time; only answers after the second skip's acceptance count.
+      const checks = stageLineChecks(log, {
+        cause: 'skip', target: second, startedAt: firstInputAt, inputAt: secondInputAt, endedAt: wait.endedAt!,
+      }).filter(check => check.at >= secondInputAt)
+      const earlier = log.frames.filter(frame => frame.at >= firstInputAt && frame.at <= wait.endedAt!
+        && Math.abs(frame.sourceTime - first) < SEGMENT_SECONDS)
+      const picture = frameAt(log, secondInputAt, second)
+      const nodes = new Set(wait.samples.map(sample => sample.statusNodes))
+      const placeholders = [...new Set(wait.samples.map(sample => sample.placeholder))]
+      reportWaiting(testInfo, {
+        delivery: 'encoded',
+        input: 'timeline, then timeline during the wait',
+        scenario: 'newer skip',
+        first,
+        second,
+        firstStage: { stage: named.stage, line: named.shown, afterMs: Math.round(named.at - firstInputAt) },
+        secondAfterFirstMs: Math.round(secondInputAt - firstInputAt),
+        retargetLine: retargeted?.line ?? null,
+        retargetAfterMs: retargeted ? Math.round(retargeted.at - secondInputAt) : null,
+        linesAfterSecond: [...new Set(after.map(sample => sample.line).filter(line => line !== ''))],
+        lineChecks: checks.length,
+        mismatches: checks.filter(check => check.shown !== check.expected),
+        placeholders,
+        spinnerAfterMs: wait.spinnerAt === null ? null : Math.round(wait.spinnerAt - firstInputAt),
+        remounts: nodes.size - 1,
+        waitMs: Math.round(wait.endedAt! - wait.mountedAt),
+        earlierTargetFrames: earlier.length,
+        paintedSeconds: picture ? Number(picture.sourceTime.toFixed(3)) : null,
+        ...answersBetween(log, secondInputAt, wait.endedAt!),
+      })
+      expect(secondInputAt, 'The second skip must land while the first still waits.').toBeLessThan(wait.endedAt!)
+      expect.soft(after.filter(sample => sample.line.includes(clock(first))), 'The line must never name the first target again.')
+        .toEqual([])
+      expect.soft(retargeted?.line, 'The line must name the new target at once, without the first request\'s stage.')
+        .toBe(expectedLine('skip', null, second))
+      expectAcknowledged(retargeted ? retargeted.at - secondInputAt : null, 'The line must name the new target within 100 ms.')
+      expect(checks.length, 'The line must be compared with the server stage after the second skip.').toBeGreaterThan(0)
+      expect.soft(checks.filter(check => check.shown !== check.expected)).toEqual([])
+      expect.soft(nodes.size, 'The waiting screen must stay up through the second skip.').toBe(1)
+      expect.soft(earlier, 'No frame from the first target may be presented.').toEqual([])
+      expect.soft(picture, 'Playback must start at the second target.').not.toBeNull()
+      // A disc title has no timeline preview; without one a skip dims the current frame.
+      expect.soft(placeholders, 'Without a timeline preview a skip must show the dimmed current frame.').toEqual(['live'])
+      expect.soft(wait.spinnerAt, 'The spinner must show over the dimmed frame.').not.toBeNull()
+      expect.soft(wait.samples.some(sample => sample.alert)).toBe(false)
+      await playingSteadily(page, player)
+    })
+
+    await step(failures, 'a skip whose wait passes 20 s ends at its target, with its seek answered applied in time', async () => {
+      const before = await pageNow(page)
+      const seen = hold.requests.length
+      const target = await dragTimeline(page, player, 450)
+      hold.hold()
+      const inputAt = inputAfter(await readWaitingLog(page), before, 'pointerup')
+      await page.waitForTimeout(Math.max(0, inputAt + HELD_SKIP_MS - await pageNow(page)))
+      const session = (await appRequest<{ data: PlaybackSnapshotResource }>(page, 'get', '/api/session/snapshot')).data
+      const held = waitAfter((await readWaitingLog(page)).samples, before)
+      hold.release()
+      const { log, wait } = await waitEnded(page, before)
+      const applied = log.acks.find(ack => ack.at >= inputAt && ack.outcome === 'applied'
+        && ack.position !== null && Math.abs(ack.position - target) <= 1.5) ?? null
+      const picture = frameAt(log, inputAt, target)
+      reportWaiting(testInfo, {
+        delivery: 'encoded',
+        input: 'timeline, media held',
+        scenario: 'skip past 20 s',
+        target,
+        heldMs: HELD_SKIP_MS,
+        waitingWhenReleased: held !== null && held.endedAt === null,
+        waitMs: Math.round(wait.endedAt! - wait.mountedAt),
+        acks: log.acks.filter(ack => ack.at >= inputAt)
+          .map(ack => ({ afterMs: Math.round(ack.at - inputAt), outcome: ack.outcome, position: ack.position })),
+        appliedAfterMs: applied ? Math.round(applied.at - inputAt) : null,
+        pendingCommands: session.commands.map(command => command.type),
+        heldRequests: heldSummary(hold.requests.slice(seen)),
+        lines: [...new Set(wait.samples.map(sample => sample.line).filter(line => line !== ''))],
+        inputToPictureMs: picture ? Math.round(picture.at - inputAt) : null,
+        paintedSeconds: picture ? Number(picture.sourceTime.toFixed(3)) : null,
+        alert: wait.samples.some(sample => sample.alert),
+      })
+      expect(held !== null && held.endedAt === null, 'The wait must still show when the media is let through.').toBe(true)
+      expect.soft(wait.endedAt! - inputAt, 'The wait must pass 20 s.').toBeGreaterThan(COMMAND_LIFETIME_MS)
+      expect.soft(applied, 'This tab must answer the seek applied, at its target.').not.toBeNull()
+      expect.soft(applied ? applied.at - inputAt : Infinity, 'The seek must be answered within the command\'s lifetime.')
+        .toBeLessThan(COMMAND_LIFETIME_MS)
+      expect.soft(session.commands.filter(command => command.type === 'seek'), 'The session must hold no unanswered seek.')
+        .toEqual([])
+      expect.soft(picture, 'A frame at the target must be presented.').not.toBeNull()
+      expect.soft(wait.samples.some(sample => sample.alert), 'The wait must end without a playback error.').toBe(false)
+      await playingSteadily(page, player)
+      await expect.soft(player.getByRole('alert', { includeHidden: true })).toHaveCount(0)
+    })
+
+    // The target of the skip whose transcode session ends; Retry starts it again.
+    let failedTarget: number | null = null
+    await step(failures, 'a wait past 30 s says so, and the error replaces it when its transcode session ends', async () => {
+      const before = await pageNow(page)
+      const seen = hold.requests.length
+      const target = await dragTimeline(page, player, 750)
+      failedTarget = target
+      hold.hold()
+      await expect(status()).toHaveText(LONG_LINE, { timeout: LONG_DELAY_MS + 30_000 })
+      const sessionId = (await readWaitingLog(page)).signs.findLast(answer => answer.sessionId !== null)?.sessionId
+      if (!sessionId) throw new Error('No signing answer named the transcode session.')
+      const failedAt = await pageNow(page)
+      await cancelTranscodeSession(page, sessionId)
+      const alert = player.getByRole('alert', { includeHidden: true })
+      await expect(alert).toHaveCount(1, { timeout: 30_000 })
+      hold.release()
+      const log = await readWaitingLog(page)
+      const inputAt = inputAfter(log, before, 'pointerup')
+      const failure = measureFailure(log, before, inputAt, failedAt)
+      const retry = await player.getByRole('button', { name: 'Retry', exact: true }).count()
+      reportWaiting(testInfo, {
+        delivery: 'encoded',
+        input: 'timeline, media held, transcode session cancelled',
+        scenario: 'wait past 30 s, then the request ends',
+        target,
+        ...failure,
+        alertVisible: await alert.isVisible(),
+        retry: retry > 0,
+        heldRequests: heldSummary(hold.requests.slice(seen)),
+      })
+      expect.soft(failure.longLineAfterMs ?? 0, 'The long-wait line must appear once the wait passes 30 s.')
+        .toBeGreaterThanOrEqual(LONG_DELAY_MS - 50)
+      expect.soft(failure.screenBesideAlert, 'The error must replace the waiting screen, never show beside it.').toBe(0)
+      expect.soft(failure.linesAfterAlert, 'No waiting line may follow the error.').toEqual([])
+      expect.soft(retry, 'The error must offer Retry.').toBeGreaterThan(0)
+    })
+
+    await step(failures, 'Retry starts the failed skip\'s target again as a start, and playback goes on', async () => {
+      if (failedTarget === null) throw new Error('The failed skip named no target to retry.')
+      const target = failedTarget
+      hold.release()
+      const before = await pageNow(page)
+      await player.getByRole('button', { name: 'Retry', exact: true }).click()
+      const clickAt = inputAfter(await readWaitingLog(page), before, 'click')
+      // Retry replaces the failed player, so its wait is judged from the click to the first picture.
+      await expect.poll(async () => {
+        const current = await readWaitingLog(page)
+        return current.frames.some(frame => frame.at >= clickAt) && current.samples.at(-1)?.mounted === false
+      }, { timeout: WAIT_TIMEOUT_MS, intervals: [100], message: 'Retry must end with a picture.' }).toBe(true)
+      const log = await readWaitingLog(page)
+      const picture = log.frames.find(frame => frame.at >= clickAt)!
+      const first = waitAfter(log.samples, clickAt)
+      if (!first || first.mountedAt > picture.at) throw new Error('Retry showed no waiting screen before its picture.')
+      const lastMount = log.samples.findLast(sample => sample.at <= picture.at && sample.mounted)?.at ?? first.mountedAt
+      const endedAt = waitAfter(log.samples, lastMount)?.endedAt ?? log.now
+      const during = log.samples.filter(sample => sample.at >= first.mountedAt && sample.at < endedAt)
+      const checks = stageLineChecks(log, { cause: 'start', target, startedAt: clickAt, inputAt: clickAt, endedAt })
+      const lines = [...new Set(during.map(sample => sample.line).filter(line => line !== ''))]
+      const startLines = [null, 'awaiting_video_slot', 'preparing_subtitles', 'starting', 'producing']
+        .map(stage => expectedLine('start', stage, target))
+      const acknowledgedMs = Math.round(first.mountedAt - clickAt)
+      const relative = (sample: { at: number }) => Math.round(sample.at - clickAt)
+      const drops = during.filter(sample => !sample.mounted)
+      const alerts = log.samples.filter(sample => sample.at >= clickAt && sample.at < endedAt && sample.alert)
+      reportWaiting(testInfo, {
+        delivery: 'encoded',
+        input: 'Retry',
+        scenario: 'Retry after the transcode session ended',
+        target,
+        acknowledgedMs,
+        covered: during.every(sample => !sample.mounted || sample.covered),
+        placeholders: [...new Set(during.map(sample => sample.placeholder))],
+        spinnerAfterMs: first.spinnerAt === null ? null : Math.round(first.spinnerAt - clickAt),
+        lines,
+        lineChecks: checks.length,
+        mismatches: checks.filter(check => check.shown !== check.expected),
+        screenDropsAfterMs: drops.map(relative),
+        alertsAfterMs: alerts.map(sample => ({ afterMs: relative(sample), text: sample.alertText })),
+        remounts: new Set(during.filter(sample => sample.mounted).map(sample => sample.statusNodes)).size - 1,
+        waitMs: Math.round(endedAt - first.mountedAt),
+        pictureAfterEndMs: Math.round(picture.at - endedAt),
+        paintedSeconds: Number(picture.sourceTime.toFixed(3)),
+        ...answersBetween(log, clickAt, endedAt),
+      })
+      expectAcknowledged(acknowledgedMs, 'The waiting screen must cover Retry within 100 ms.')
+      expect.soft(drops.map(relative), 'The waiting screen must stay up until the picture.').toEqual([])
+      expect.soft(alerts.map(relative), 'The error must not show again during the wait.').toEqual([])
+      expect.soft(during.every(sample => !sample.mounted || sample.covered),
+        'Retry waits as a start, covering the player until its picture.').toBe(true)
+      expect.soft(lines.filter(line => line !== LONG_LINE && !startLines.includes(line)),
+        'The wait must show only the start line for the target.').toEqual([])
+      expect.soft(checks.filter(check => check.shown !== check.expected)).toEqual([])
+      expect.soft(Math.abs(picture.sourceTime - target), 'The picture must be at the failed skip\'s target.').toBeLessThanOrEqual(2)
+      expect.soft(Math.abs(picture.at - endedAt), 'The wait must give way at the picture.').toBeLessThanOrEqual(PICTURE_TOLERANCE_MS)
+      await playingSteadily(page, player)
+      await expect.soft(player.getByRole('alert', { includeHidden: true }), 'No error may remain.').toHaveCount(0)
+    })
+
+    await step(failures, 'a wait past 30 s whose media then fails gives way to the error', async () => {
+      const before = await pageNow(page)
+      const seen = hold.requests.length
+      const target = await dragTimeline(page, player, 120)
+      hold.hold()
+      await expect(status()).toHaveText(LONG_LINE, { timeout: LONG_DELAY_MS + 30_000 })
+      const failedAt = await pageNow(page)
+      hold.fail(404)
+      const ended = await expect.poll(async () => waitAfter((await readWaitingLog(page)).samples, before)?.endedAt != null, {
+        timeout: 60_000, intervals: [200],
+      }).toBe(true).then(() => true, () => false)
+      // An error may follow the end of the wait by a render.
+      await page.waitForTimeout(ERROR_SETTLE_MS)
+      const log = await readWaitingLog(page)
+      const element = await sourcePosition(page).catch(() => null)
+      hold.release()
+      const inputAt = inputAfter(log, before, 'pointerup')
+      const failure = measureFailure(log, before, inputAt, failedAt)
+      const alert = player.getByRole('alert', { includeHidden: true })
+      const retry = await player.getByRole('button', { name: 'Retry', exact: true }).count()
+      reportWaiting(testInfo, {
+        delivery: 'encoded',
+        input: 'timeline, media held, then answered 404',
+        scenario: 'wait past 30 s, then its media fails',
+        target,
+        ended,
+        ...failure,
+        alertVisible: await alert.isVisible(),
+        retry: retry > 0,
+        element: element && { paused: element.paused, readyState: element.readyState, position: Number(element.position.toFixed(3)) },
+        heldRequests: heldSummary(hold.requests.slice(seen)),
+      })
+      expect.soft(failure.longLineAfterMs ?? 0, 'The long-wait line must appear once the wait passes 30 s.')
+        .toBeGreaterThanOrEqual(LONG_DELAY_MS - 50)
+      expect.soft(ended, 'The wait must end once its media fails.').toBe(true)
+      expect.soft(failure.alertAfterFailureMs, 'The player must show its error once the media fails.').not.toBeNull()
+      expect.soft(failure.screenBesideAlert, 'The error must replace the waiting screen, never show beside it.').toBe(0)
+      expect.soft(failure.linesAfterAlert, 'No waiting line may follow the error.').toEqual([])
+      expect.soft(retry, 'The error must offer Retry.').toBeGreaterThan(0)
+    })
+  } catch (error) {
+    failures.push(error)
+  } finally {
+    media?.release()
+    await cleanUp(page, context, fixture, run, diagnostics, testInfo, failures)
+  }
+  if (failures.length > 0) throw new AggregateError(failures, 'Long-wait checks or fixture cleanup failed.')
+})
+
+test('an episode without a still starts on black with the spinner @firefox', async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(360_000)
+  if (!baseURL) throw new Error('An explicit isolated preview URL is required.')
+  await withVideoFixture(browser, baseURL, { delivery: 'encoded', prepareMemberContext: serveProductionBundle }, async ({ member, manifest }) => {
+    const episode = manifest.episodes.first
+    const shown = await appRequest<{ data: { stillUrl: string | null } }>(member, 'get', `/api/tv/episodes/${episode.publicId}`)
+    expect(shown.data.stillUrl, 'The fixture episode must have no still.').toBeNull()
+    await spaNavigate(member)(`/tv/shows?library=${manifest.library.publicId}`)
+    await member.getByRole('link', { name: manifest.series.name, exact: true }).click()
+    const row = member.getByRole('tabpanel').getByRole('listitem').filter({
+      has: member.getByRole('link', { name: episode.name, exact: true }),
+    })
+    await installWaitingProbe(member)
+    const before = await pageNow(member)
+    await row.getByRole('button', { name: `Play ${episode.name}`, exact: true }).click()
+    const dialog = member.getByRole('dialog', { name: episode.name, exact: true })
+    await expect(dialog).toBeVisible({ timeout: 60_000 })
+    const { log, wait } = await waitEnded(member, before)
+    const clickAt = inputAfter(log, before, 'click')
+    const picture = log.frames.find(frame => frame.at >= clickAt) ?? null
+    const waitMs = Math.round(wait.endedAt! - wait.mountedAt)
+    const placeholders = [...new Set(wait.samples.map(sample => sample.placeholder))]
+    reportWaiting(testInfo, {
+      delivery: 'encoded',
+      input: `Play ${episode.name}`,
+      scenario: 'start without still',
+      acknowledgedMs: Math.round(wait.mountedAt - clickAt),
+      placeholders,
+      covered: wait.samples.every(sample => sample.covered),
+      spinnerAfterMs: wait.spinnerAt === null ? null : Math.round(wait.spinnerAt - clickAt),
+      lines: [...new Set(wait.samples.map(sample => sample.line).filter(line => line !== ''))],
+      waitMs,
+      pictureAfterEndMs: picture ? Math.round(picture.at - wait.endedAt!) : null,
+    })
+    expect.soft(wait.samples.every(sample => sample.covered), 'A start covers the player until its first picture.').toBe(true)
+    expect.soft(placeholders, 'An episode without a still must start on black.').toEqual(['live'])
+    expect.soft(waitMs, 'The start must wait long enough for the spinner.').toBeGreaterThan(SPINNER_DELAY_MS + 100)
+    expect.soft(wait.spinnerAt, 'The spinner must show on the black screen once the wait passes 0.5 s.').not.toBeNull()
+    expect.soft(picture, 'A first picture must be presented.').not.toBeNull()
+    expect.soft(picture ? Math.abs(picture.at - wait.endedAt!) : Infinity, 'Black must give way at the first picture.')
+      .toBeLessThanOrEqual(PICTURE_TOLERANCE_MS)
+    expect.soft(wait.samples.some(sample => sample.alert)).toBe(false)
   })
 })

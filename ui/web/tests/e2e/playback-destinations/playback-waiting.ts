@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { loadedRuntimeModule } from './loaded-runtime-module'
+import { expectProductionBundle } from '../production-bundle'
 
 /** What the waiting screen showed after a DOM change, stamped on the page's `performance.now()` clock. */
 export interface WaitingSample {
@@ -8,8 +8,14 @@ export interface WaitingSample {
   mounted: boolean
   spinner: boolean
   line: string
-  /** `preview`: the timeline frame; `captured`: a frame captured before a change; `live`: the element's own frame under the scrim. */
+  /**
+   * `preview`: the timeline frame; `artwork`: a start's backdrop or still; `captured`: a frame
+   * captured before a change; `live`: no picture of its own, so the element's frame under the
+   * scrim, or black while a start covers the player.
+   */
   placeholder: 'none' | 'preview' | 'captured' | 'artwork' | 'live'
+  /** The `src` of the placeholder image, when the placeholder is one. */
+  pictureSource: string | null
   covered: boolean
   slider: number | null
   readout: string | null
@@ -34,6 +40,16 @@ export interface SignAnswer {
   revision: number | null
   ready: boolean | null
   startTime: number | null
+  /** The public ID of the transcode session the answer signs. */
+  sessionId: string | null
+}
+
+/** One answer this tab sent for a playback session command, stamped when it was sent. */
+export interface SessionAck {
+  at: number
+  commandId: string | null
+  outcome: string | null
+  position: number | null
 }
 
 /** One answer of the seek control, with the generation the server accepted the seek into. */
@@ -68,6 +84,7 @@ export interface WaitingLog {
   samples: WaitingSample[]
   signs: SignAnswer[]
   positions: PositionAnswer[]
+  acks: SessionAck[]
   frames: PaintedFrame[]
   inputs: InputStamp[]
   captures: FrameCapture[]
@@ -89,8 +106,11 @@ const FRAME_LIMIT = 6000
 
 /**
  * Records, on the page's clock, every change of the waiting screen, every signing and seek control
- * answer, every presented video frame and every key press, pointer release and click.
+ * answer, every playback command answer the tab sends, every presented video frame and every key
+ * press, pointer release and click.
  *
+ * The answers are read from `XMLHttpRequest`, which the app's HTTP client sends through in the
+ * browser, so the probe works the same with the dev server's modules and a production bundle.
  * The status region is the player's only `div[role="status"]`; the spinner is the `svg` inside it
  * and the placeholder is a sibling of it in the waiting screen. A frame's source position is its
  * media time plus the `startTime` of the signed answer its attachment was loaded from; the player
@@ -98,47 +118,47 @@ const FRAME_LIMIT = 6000
  * application has loaded and before the input under test.
  */
 export async function installWaitingProbe(page: Page) {
-  const clientModule = await loadedRuntimeModule(page, '/src/shared/api-client/axios-instance.ts')
-  if (!clientModule) throw new Error('The application HTTP client has not loaded.')
-  await page.evaluate(async ({ clientModule, frameLimit }) => {
+  await expectProductionBundle(page)
+  await page.evaluate(({ frameLimit }) => {
     if (window.playbackWaitingProbe) return
 
-    interface ClientConfig { url?: string }
-    interface ClientResponse { config: ClientConfig; data: unknown; status: number }
-    interface ClientError { config?: ClientConfig; response?: { status: number; data: unknown } }
-    interface Interceptors<T> {
-      use(onFulfilled: (value: T) => T, onRejected?: (error: unknown) => unknown): number
-    }
-    const { AXIOS_INSTANCE } = await import(/* @vite-ignore */ clientModule) as {
-      AXIOS_INSTANCE: {
-        interceptors: {
-          request: Interceptors<ClientConfig>
-          response: Interceptors<ClientResponse>
-        }
-      }
-    }
-
     const probe: WaitingProbe = {
-      log: { samples: [], signs: [], positions: [], frames: [], inputs: [], captures: [] },
+      log: { samples: [], signs: [], positions: [], acks: [], frames: [], inputs: [], captures: [] },
       signedStart: null,
       origin: 0,
     }
     window.playbackWaitingProbe = probe
 
-    const sentAt = new WeakMap<object, number>()
-    const pathOf = (config: ClientConfig | undefined) => new URL(config?.url ?? '', location.href).pathname
-    const isSign = (config: ClientConfig | undefined) => pathOf(config) === '/api/stream/sign'
-    const isPosition = (config: ClientConfig | undefined) =>
-      /^\/api\/transcode\/sessions\/[^/]+\/position$/.test(pathOf(config))
-    const record = (config: ClientConfig | undefined, status: number, data: unknown) => {
+    interface Exchange { path: string; sentAt: number | null }
+    const exchanges = new WeakMap<XMLHttpRequest, Exchange>()
+    const isSign = (path: string) => path === '/api/stream/sign'
+    const isPosition = (path: string) => /^\/api\/transcode\/sessions\/[^/]+\/position$/.test(path)
+    const isAck = (path: string) => path === '/api/session/ack'
+    const recordAck = (body: unknown) => {
+      interface Ack { commandId?: unknown; outcome?: unknown; position?: unknown }
+      let ack: Ack = {}
+      try {
+        ack = (typeof body === 'string' ? JSON.parse(body) : {}) as Ack
+      } catch {
+        // An unreadable body still marks that an answer was sent.
+      }
+      probe.log.acks.push({
+        at: performance.now(),
+        commandId: typeof ack.commandId === 'string' ? ack.commandId : null,
+        outcome: typeof ack.outcome === 'string' ? ack.outcome : null,
+        position: typeof ack.position === 'number' ? ack.position : null,
+      })
+    }
+    const record = (exchange: Exchange, status: number, data: unknown) => {
       const at = performance.now()
-      const sent = config ? sentAt.get(config) ?? at : at
-      if (isSign(config)) {
+      const sent = exchange.sentAt ?? at
+      if (isSign(exchange.path)) {
         interface Signed {
           generation?: number
           revision?: number
           ready?: boolean
           startTime?: number | null
+          sessionId?: string | null
           preparationStage?: string | null
           error?: { details?: { preparationStage?: string | null } }
         }
@@ -158,36 +178,61 @@ export async function installWaitingProbe(page: Page) {
           revision: status < 400 && typeof state.revision === 'number' ? state.revision : null,
           ready: status < 400 && typeof state.ready === 'boolean' ? state.ready : null,
           startTime: status < 400 && typeof state.startTime === 'number' ? state.startTime : null,
+          sessionId: status < 400 && typeof state.sessionId === 'string' ? state.sessionId : null,
         })
         if (status < 400 && state.ready === true && typeof state.startTime === 'number') {
           probe.signedStart = state.startTime
         }
-      } else if (isPosition(config) && status < 400) {
+      } else if (isPosition(exchange.path) && status < 400) {
         const body = (data ?? {}) as { data?: { acceptedGeneration?: number } }
         const accepted = body.data?.acceptedGeneration
         probe.log.positions.push({ sentAt: sent, at, acceptedGeneration: typeof accepted === 'number' ? accepted : null })
       }
     }
+    const answerOf = (request: XMLHttpRequest): unknown => {
+      try {
+        if (request.responseType === 'json') return request.response
+        if (request.responseType === '' || request.responseType === 'text') return JSON.parse(request.responseText)
+      } catch {
+        // A body that is not JSON records as an empty answer.
+      }
+      return null
+    }
+    // Status 0 is a request that got no answer: aborted, failed or cancelled.
+    function answered(this: XMLHttpRequest) {
+      const exchange = exchanges.get(this)
+      if (!exchange || this.status === 0 || !(isSign(exchange.path) || isPosition(exchange.path))) return
+      record(exchange, this.status, answerOf(this))
+    }
 
-    AXIOS_INSTANCE.interceptors.request.use((config) => {
-      if (isSign(config) || isPosition(config)) sentAt.set(config, performance.now())
-      return config
-    })
-    // Response interceptors run before the player's continuation receives the answer.
-    AXIOS_INSTANCE.interceptors.response.use((response) => {
-      record(response.config, response.status, response.data)
-      return response
-    }, (error: unknown) => {
-      const failure = error as ClientError
-      if (failure.response) record(failure.config, failure.response.status, failure.response.data)
-      return Promise.reject(error)
-    })
+    const open = XMLHttpRequest.prototype.open
+    XMLHttpRequest.prototype.open = function (this: XMLHttpRequest, ...args: unknown[]) {
+      const first = !exchanges.has(this)
+      exchanges.set(this, { path: new URL(String(args[1]), location.href).pathname, sentAt: null })
+      ;(open as (...parameters: unknown[]) => void).apply(this, args)
+      // The browser runs a microtask checkpoint after each listener of an event it dispatches, so
+      // a listener added after axios sets its onloadend, between open() and send(), would run
+      // after the player's continuation has the answer. Added here, ahead of axios's handler, it
+      // records each answer before the player receives it.
+      if (first) this.addEventListener('loadend', answered)
+    } as typeof open
+    const send = XMLHttpRequest.prototype.send
+    XMLHttpRequest.prototype.send = function (this: XMLHttpRequest, body?: Document | XMLHttpRequestBodyInit | null) {
+      const exchange = exchanges.get(this)
+      if (exchange) {
+        exchange.sentAt = performance.now()
+        if (isAck(exchange.path)) recordAck(body)
+      }
+      send.call(this, body)
+    }
 
-    const placeholderOf = (plane: Element | null): WaitingSample['placeholder'] => {
+    // A start covers the player, so its image is the title's artwork, also when a first-party
+    // image arrives as a blob; an uncovered blob is the frame a change captured.
+    const placeholderOf = (plane: Element | null, covered: boolean): WaitingSample['placeholder'] => {
       if (!plane) return 'none'
       if (plane.querySelector(':scope > svg image')) return 'preview'
       const image = plane.querySelector(':scope > img')
-      if (image instanceof HTMLImageElement) return image.src.startsWith('blob:') ? 'captured' : 'artwork'
+      if (image instanceof HTMLImageElement) return covered || !image.src.startsWith('blob:') ? 'artwork' : 'captured'
       return 'live'
     }
     let last = ''
@@ -206,12 +251,15 @@ export async function installWaitingProbe(page: Page) {
         statusNodes.add(status)
         statusCount++
       }
+      const covered = plane ? getComputedStyle(plane).backgroundColor === 'rgb(0, 0, 0)' : false
+      const picture = plane?.querySelector(':scope > img')
       const current: Omit<WaitingSample, 'at'> = {
         mounted: status !== null,
         spinner: status?.querySelector('svg') != null,
         line: status?.querySelector('span')?.textContent ?? '',
-        placeholder: placeholderOf(plane),
-        covered: plane ? getComputedStyle(plane).backgroundColor === 'rgb(0, 0, 0)' : false,
+        placeholder: placeholderOf(plane, covered),
+        pictureSource: picture instanceof HTMLImageElement ? picture.src : null,
+        covered,
         slider: value == null ? null : Number(value),
         readout: readout?.textContent ?? null,
         statusNodes: statusCount,
@@ -285,7 +333,7 @@ export async function installWaitingProbe(page: Page) {
     document.addEventListener('keydown', event => stamp(`keydown:${event.key}`), true)
     document.addEventListener('pointerup', () => stamp('pointerup'), true)
     document.addEventListener('click', () => stamp('click'), true)
-  }, { clientModule, frameLimit: FRAME_LIMIT })
+  }, { frameLimit: FRAME_LIMIT })
 }
 
 export async function readWaitingLog(page: Page): Promise<WaitingLog> {
@@ -410,4 +458,69 @@ export function stageLineChecks(
     const stage = counting(at)?.stage ?? null
     return { at, shown: shownAt(at), expected: expectedLine(wait.cause, stage, wait.target), stage }
   })
+}
+
+/** The media requests a transcode delivery makes: its manifests, playlists, init and media segments and subtitles. */
+const TRANSCODE_MEDIA = /^\/api\/transcode\/.+\.(?:m3u8|mpd|mp4|m4s|vtt)$/
+
+/** A media request the hold held back or answered itself, by its path. */
+export interface HeldRequest {
+  path: string
+  outcome: 'held' | 'failed'
+}
+
+/**
+ * Stands between the player and the transcode media, so a wait lasts as long as a check needs
+ * without changing the server: the signing answers, the seek control and the session commands
+ * still go through, only the media does not arrive.
+ */
+export interface MediaHold {
+  /** Holds every media request from now on until `release` or `fail`. */
+  hold(): void
+  /** Lets the held requests and every later one through. */
+  release(): void
+  /** Answers the held requests and every later one with `status` until `release`, as a server that lost the media. */
+  fail(status: number): void
+  readonly requests: HeldRequest[]
+}
+
+export async function installMediaHold(page: Page): Promise<MediaHold> {
+  let mode: 'pass' | 'hold' | 'fail' = 'pass'
+  let failure = 404
+  let held: (() => void)[] = []
+  const requests: HeldRequest[] = []
+  const wake = () => {
+    const waiting = held
+    held = []
+    waiting.forEach(resume => resume())
+  }
+  await page.route(url => TRANSCODE_MEDIA.test(url.pathname), async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (mode === 'hold') {
+      requests.push({ path, outcome: 'held' })
+      await new Promise<void>(resume => held.push(resume))
+    }
+    // The player may have given up on a held request, which then takes no answer.
+    if (mode === 'fail') {
+      requests.push({ path, outcome: 'failed' })
+      await route.fulfill({ status: failure, body: '' }).catch(() => undefined)
+    } else {
+      await route.continue().catch(() => undefined)
+    }
+  })
+  return {
+    requests,
+    hold: () => {
+      mode = 'hold'
+    },
+    release: () => {
+      mode = 'pass'
+      wake()
+    },
+    fail: (status) => {
+      mode = 'fail'
+      failure = status
+      wake()
+    },
+  }
 }

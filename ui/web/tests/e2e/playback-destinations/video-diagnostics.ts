@@ -23,6 +23,11 @@ export class VideoDiagnostics {
       this.http.push({ at: Date.now(), browser: name, ...event } as DiagnosticEvent)
       if (this.http.length > 2000) this.http.shift()
     }
+    // An uncaught error can unmount the whole app, which a check then sees only as a missing element.
+    page.on('pageerror', error => {
+      record({ kind: 'page-error', message: error.message, stack: error.stack?.split('\n').slice(0, 8) ?? [] })
+      console.log(`PLAYBACK_PAGE_ERROR ${JSON.stringify({ page: name, message: error.message })}`)
+    })
     page.on('requestfailed', request => {
       const path = new URL(request.url()).pathname
       if (relevant(path)) record({ kind: 'http-failed', path, method: request.method(),
