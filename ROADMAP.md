@@ -2769,10 +2769,41 @@ After the rebase onto `061032c09`, in a CI image built from the rebased tree
 `ToolingInitializationCleanupTest` (4) passed. The full tooling suite and `make ci`
 were not rerun after the rebase.
 
+First forge run of phases A and C, GitHub run 49036587761 on `e148d5f12`, and the
+two fixes it led to:
+
+- **Desktop checks before the web install** (`8f27a8764`). Merging `frontend.yaml`
+  into `frontend-quality` put "Desktop security checks" before the step that ran
+  `yarn install` in `ui/web`. The desktop renderer typecheck reads `../web/src` and
+  `../web/node_modules`, so `corepack yarn tsc` failed on every web import. An
+  "Install web dependencies" step now runs first, and a `PublicationWorkflowTest`
+  case keeps that order. `corepack yarn tsc` in `ui/electron` exits 0 locally with
+  `ui/web` installed.
+- **Group leader threads** (`d9e287e91`). The descendant grace change treated a
+  process-group leader in state Z as exited. A multithreaded leader such as the Go
+  docker CLI can be in state Z while its other threads still exit, and `waitpid`
+  cannot reap it until they are gone; PHP then reported exit code -1. Four
+  quality-gate steps failed with "docker exited with status -1", and the two backend
+  runner steps with an empty "Cannot prove saved Compose resource absence:"; the
+  watch-party session traced registry-container-quality's empty "Cannot inspect
+  owned image:" to the same cause. The leader now counts as ended only when it is in
+  state Z and has at most one thread, and no result is built while `proc_get_status`
+  still reports it running. A process test with an FFI child, whose main thread
+  calls `pthread_exit` while a second thread sleeps, failed 10 of 10 runs before the
+  fix and passed 20 of 20 after it.
+  The PHP tooling suite passed with the fix (2,230 tests, 20,908 assertions, 7
+  skipped, in 16:33), in a CI image built from `8f27a8764` with the tree mounted.
+  Before the fix, the failing quality-gate steps (Messenger without Swoole, the
+  development step and the production worker lifecycle drill) passed locally on
+  `8f27a8764`; one run each on this host did not hit the race.
+
 Open:
 
-- Record the first forge run of the merged `frontend-quality` job; no forge has run
-  it yet.
+- Record the first forge run with `8f27a8764` and `d9e287e91`. GitHub run
+  49049158762 on `8f27a8764` predates the process fix.
+- Run 49036587761 also failed the development database drill and a worker
+  lifecycle redis check with errors its log does not tie to the process fix; check
+  them on the next run.
 - The other three worker-image steps have not run locally with the receipt.
 
 ### Phase B: backend coordinator (`477d81c2f`..`a2154ad8e`)
