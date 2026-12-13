@@ -27,8 +27,8 @@ use Doctrine\DBAL\Types\Types;
 /**
  * Reads parties for oversight in three statements whatever their number: the parties with their
  * hosts and rooms, their current items and their members. Plain selects take no row lock, so a read
- * neither waits for a party's turn nor changes what its members see. Transcode counts each
- * party's slots, as it counts them against the party's limit.
+ * neither waits for a party's turn nor changes what its members see. Transcode then counts each
+ * party's slots in a read of its own per party, as it counts them against the party's limit.
  */
 final readonly class PartyOverviewReads implements PartyOverviewPortInterface
 {
