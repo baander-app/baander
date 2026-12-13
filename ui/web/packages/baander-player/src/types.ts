@@ -317,44 +317,6 @@ export interface ABRState {
 }
 
 // ---------------------------------------------------------------------------
-// Party / Sync
-// ---------------------------------------------------------------------------
-
-export interface PartyState {
-  sessionId: string;
-  participants: PartyParticipant[];
-  hostId: string;
-  syncOffsetMs: number;
-}
-
-export interface PartyParticipant {
-  id: string;
-  displayName: string;
-  /** Their current playback position in seconds. */
-  position: number;
-  isHost: boolean;
-}
-
-export type PartyEvent =
-  | { type: 'play'; position: number }
-  | { type: 'pause'; position: number }
-  | { type: 'seek'; position: number }
-  | { type: 'position-update'; position: number }
-  | { type: 'rendition-change'; renditionId: string }
-  | { type: 'participant-joined'; participant: PartyParticipant }
-  | { type: 'participant-left'; participantId: string }
-  | { type: 'annotation'; annotation: SpatialAnnotation };
-
-export interface SpatialAnnotation {
-  id: string;
-  userId: string;
-  /** 3D position on the sphere surface (theta, phi). */
-  position: { theta: number; phi: number };
-  text?: string;
-  timestamp: number;
-}
-
-// ---------------------------------------------------------------------------
 // Immersive / Spatial
 // ---------------------------------------------------------------------------
 
@@ -449,8 +411,6 @@ export interface FeatureFlags {
   splats: boolean;
   /** Enable AI scene classification + highlight detection. */
   ai: boolean;
-  /** Enable party sync. */
-  party: boolean;
   /** Enable offline caching. */
   offline: boolean;
   /** Enable telemetry reporting. */
@@ -469,7 +429,6 @@ export const DEFAULT_FEATURE_FLAGS: FeatureFlags = {
   webxr: false,
   splats: false,
   ai: false,
-  party: false,
   offline: true,
   telemetry: true,
   predictivePrefetch: true,
@@ -483,8 +442,6 @@ export const DEFAULT_FEATURE_FLAGS: FeatureFlags = {
 export interface PlayerConfig {
   /** Backend base URL (e.g. "https://baander.local"). */
   baseUrl: string;
-  /** Host-authenticated issuance of a fresh ticket before every WebSocket connection. */
-  getWebSocketTicket?: (signal: AbortSignal) => Promise<string>;
   /** Which manifest format to prefer. */
   preferredFormat: 'hls' | 'dash';
   /** Starting rendition by quality name (e.g. "720p"). */

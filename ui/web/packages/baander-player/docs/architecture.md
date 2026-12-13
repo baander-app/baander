@@ -22,7 +22,6 @@ backend's exact streaming API surface.
 | AdaptiveTransportLayer | `GET /api/stream/{jobPublicId}/init.mp4` | StreamSegmentController::initSegment |
 | AdaptiveTransportLayer | `GET /api/stream/{jobPublicId}/seg_{index}.m4s` | StreamSegmentController::segment |
 | AIOrchestrator | `POST /api/transcode/sessions/` | TranscodeSessionController::create |
-| PartySyncBus | WebSocket `/api/party/ws` | (future: PartyController) |
 | TelemetryReporter | `POST /api/telemetry/player` | (future: TelemetryController) |
 
 ---
@@ -58,10 +57,10 @@ backend's exact streaming API surface.
 │  │  └────────────────────────────────┘                  │      │
 │  └──────────────────────────────────────────────────────┘      │
 │                                                                  │
-│  ┌─────────────────┐  ┌──────────────┐  ┌──────────────────┐   │
-│  │ ImmersiveRenderer│  │ AIOrchestrator│  │ PartySyncBus    │   │
-│  │ (360° / WebXR)  │  │ (TF.js/WebNN)│  │ (WebSocket)    │   │
-│  └─────────────────┘  └──────────────┘  └──────────────────┘   │
+│  ┌─────────────────┐  ┌──────────────┐                         │
+│  │ ImmersiveRenderer│  │ AIOrchestrator│                         │
+│  │ (360° / WebXR)  │  │ (TF.js/WebNN)│                         │
+│  └─────────────────┘  └──────────────┘                         │
 └──────────────────────────────────────────────────────────────────┘
 ```
 
@@ -197,7 +196,6 @@ The `moov` box in init.mp4 contains:
 | `webxr` | false | Enable WebXR VR/AR |
 | `splats` | false | Enable 3D Gaussian Splatting |
 | `ai` | false | Enable AI scene classification |
-| `party` | false | Enable co-watching sync |
 | `offline` | true | Enable offline caching |
 | `telemetry` | true | Enable telemetry reporting |
 | `predictivePrefetch` | true | Enable AI-driven prefetch |
@@ -245,9 +243,6 @@ src/
 │
 ├── ai/
 │   └── AIOrchestrator.ts             # Scene classification + highlights
-│
-├── party/
-│   └── PartySyncBus.ts               # Co-watching WebSocket sync
 │
 ├── offline/
 │   └── OfflineStore.ts               # IndexedDB + Cache API

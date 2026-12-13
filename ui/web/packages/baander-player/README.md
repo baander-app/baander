@@ -13,7 +13,6 @@ with a purpose-built TypeScript player tailored to the Baander backend's streami
 - **360° Immersive** — Equirectangular / cubemap rendering via Three.js
 - **WebXR** — Full VR/AR session support
 - **AI Layer** — On-device scene classification, highlight detection, predictive prefetch
-- **Party Sync** — Real-time co-watching with WebSocket synchronisation
 - **Offline** — IndexedDB + Cache API for full offline playback
 - **Telemetry** — Batched analytics reporting back to backend
 
@@ -57,7 +56,6 @@ const player = new BaanderPlayer(
       immersive: false,
       webxr: false,
       ai: false,
-      party: false,
       offline: true,
     },
   },
@@ -85,7 +83,6 @@ player.play();
 | `setProjection(type)` | Set projection: `flat`, `equirectangular`, `cubemap` |
 | `enterXR(mode?)` | Enter VR/AR mode |
 | `exitXR()` | Exit VR/AR |
-| `joinParty(sessionId, userId, name)` | Join co-watching session |
 | `downloadForOffline()` | Download current video for offline |
 | `getState()` | Get current PlaybackState |
 | `getManifest()` | Get current Manifest |

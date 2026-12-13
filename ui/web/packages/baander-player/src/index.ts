@@ -48,12 +48,6 @@ export type {
   ABRState,
   ABRStrategy,
 
-  // Party
-  PartyState,
-  PartyParticipant,
-  PartyEvent,
-  SpatialAnnotation,
-
   // Immersive
   ProjectionType,
   SpatialState,
@@ -92,5 +86,4 @@ export { TelemetryReporter } from './core/telemetry/TelemetryReporter';
 // Optional subsystems
 export { ImmersiveRenderer } from './immersive/ImmersiveRenderer';
 export { AIOrchestrator } from './ai/AIOrchestrator';
-export { PartySyncBus } from './party/PartySyncBus';
 export { OfflineStore } from './offline/OfflineStore';

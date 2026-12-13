@@ -9,7 +9,6 @@
  *   - SegmentScheduler (fetch orchestration)
  *   - ImmersiveRenderer (360° / WebXR)
  *   - AIOrchestrator (scene classification)
- *   - PartySyncBus (co-watching)
  *   - OfflineStore (caching)
  *   - TelemetryReporter (analytics)
  *
@@ -49,7 +48,6 @@ import { SegmentScheduler } from './core/scheduler/SegmentScheduler';
 import { TelemetryReporter } from './core/telemetry/TelemetryReporter';
 import { ImmersiveRenderer } from './immersive/ImmersiveRenderer';
 import { AIOrchestrator } from './ai/AIOrchestrator';
-import { PartySyncBus } from './party/PartySyncBus';
 import { OfflineStore } from './offline/OfflineStore';
 
 // ---------------------------------------------------------------------------
@@ -98,7 +96,6 @@ export class BaanderPlayer {
   // Optional subsystems
   private immersiveRenderer: ImmersiveRenderer | null = null;
   private aiOrchestrator: AIOrchestrator | null = null;
-  private partyBus: PartySyncBus | null = null;
   private offlineStore: OfflineStore | null = null;
 
   // DOM references
@@ -395,45 +392,6 @@ export class BaanderPlayer {
     this.immersiveRenderer?.exitXR();
   }
 
-  /** Join a co-watching party session. */
-  async joinParty(sessionId: string, userId: string, displayName: string): Promise<void> {
-    if (!this.config.features.party) return;
-    const getConnectionTicket = this.config.getWebSocketTicket;
-    if (!getConnectionTicket) throw new Error('A WebSocket ticket provider is required for parties');
-    this.partyBus?.leave();
-    const wsEndpoint = new URL('/api/ws', this.config.baseUrl || globalThis.location.origin);
-    wsEndpoint.protocol = wsEndpoint.protocol === 'https:' ? 'wss:' : 'ws:';
-
-    this.partyBus = new PartySyncBus(
-      {
-        wsEndpoint: wsEndpoint.href,
-        getConnectionTicket,
-        syncToleranceMs: 500,
-        broadcastIntervalMs: 1000,
-        getPosition: () => this.videoElement?.currentTime ?? 0,
-      },
-      {
-        onStateChange: (state) => {
-          this.recordTelemetry('party-state', state.participants.length);
-        },
-        onEvent: (event) => this.handlePartyEvent(event),
-        onSyncCorrection: (position, _reason) => {
-          this.recordTelemetry('party-sync-correction', position, { reason: _reason });
-          this.seekTo(position);
-        },
-        onError: (error) => {
-          this.handlePlaybackError({
-            code: 'party-error',
-            message: error.message,
-            fatal: false,
-          });
-        },
-      },
-    );
-
-    await this.partyBus.join(sessionId, userId, displayName);
-  }
-
   /** Download current video for offline playback. */
   async downloadForOffline(): Promise<void> {
     if (!this.offlineStore || !this.manifest) return;
@@ -482,7 +440,6 @@ export class BaanderPlayer {
     this.videoEventsAbort = null;
     this.scheduler.stop();
     this.aiOrchestrator?.destroy();
-    this.partyBus?.leave();
     await this.buffer.destroy();
     this.transport.destroy();
     this.manifestEngine.destroy();
@@ -588,10 +545,6 @@ export class BaanderPlayer {
     this.stateMachine.setError(error);
     this.listeners.onError(error);
     this.recordTelemetry('error', 0, { code: error.code, message: error.message });
-  }
-
-  private handlePartyEvent(event: { type: string; position?: number }): void {
-    this.recordTelemetry('party-event', event.position ?? 0, { type: event.type });
   }
 
   // -----------------------------------------------------------------------
