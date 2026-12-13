@@ -177,8 +177,9 @@ final class PartyLiveRoomWiringTest extends TestCase
         $frames = $this->partyJoin($controller, 2, $party);
         // The host's socket in the room hears the party's new state. The joiner's socket, not yet in
         // the room, hears that the account joined; it is then told it joined, and gets the party's
-        // state, before both hear who joined.
-        self::assertSame([[1, 'party.state'], [2, 'party.notice'], [2, 'party.joined'], [2, 'party.state'], [1, 'party.member_event'], [2, 'party.member_event']], self::kinds($frames));
+        // state, before both hear who joined, in the registry's unordered room order.
+        self::assertSame([[1, 'party.state'], [2, 'party.notice'], [2, 'party.joined'], [2, 'party.state']], array_slice(self::kinds($frames), 0, 4));
+        self::assertEqualsCanonicalizing([[1, 'party.member_event'], [2, 'party.member_event']], array_slice(self::kinds($frames), 4));
         self::assertSame($frames[3]['payload']['party']['revision'], $frames[0]['payload']['party']['revision']);
         self::assertSame(['type' => 'party.notice', 'sessionId' => $party, 'notice' => 'joined'], $frames[1]['payload']);
         self::assertSame(['type' => 'party.joined', 'sessionId' => $party, 'role' => 'member'], $frames[2]['payload']);
@@ -348,8 +349,9 @@ final class PartyLiveRoomWiringTest extends TestCase
             'data',
         )['data'];
 
-        // No reconciler runs in this test: the request itself sent the state.
-        self::assertSame([[1, 'party.state'], [2, 'party.state']], self::kinds($this->pushed));
+        // No reconciler runs in this test: the request itself sent the state, in the registry's
+        // unordered room order.
+        self::assertEqualsCanonicalizing([[1, 'party.state'], [2, 'party.state']], self::kinds($this->pushed));
         foreach ($this->pushed as $frame) {
             self::assertSame($party, $frame['payload']['sessionId']);
             self::assertSame($answer['revision'], $frame['payload']['party']['revision']);
@@ -614,7 +616,8 @@ final class PartyLiveRoomWiringTest extends TestCase
         $state = self::reply($frames, 2);
         self::assertSame('stopped', $state['party']['playbackState']);
         self::assertSame('stepped_out', array_column($state['party']['members'], 'state', 'userId')[$guest->getPublicId()->toString()]);
-        self::assertSame([[1, 'party.state'], [2, 'party.state'], [2, 'party.state']], self::kinds($frames), 'The room hears the change, and the sender then gets its answer.');
+        self::assertEqualsCanonicalizing([[1, 'party.state'], [2, 'party.state']], array_slice(self::kinds($frames), 0, 2), 'The room hears the change, in the registry\'s unordered room order.');
+        self::assertSame([[2, 'party.state']], array_slice(self::kinds($frames), 2), 'The sender then gets its answer.');
 
         // The host starts the item; with the member stepped out, the host's player alone is waited for.
         $started = self::reply($this->command($controller, 1, $party, 'start'), 1);
