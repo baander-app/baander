@@ -357,7 +357,7 @@ passed:
 | Job | Checks |
 | --- | --- |
 | `backend-runtime` | Backend stack isolation, Messenger without Swoole |
-| `backend-shard` | The backend suite with coverage, as three shards of its lanes |
+| `backend-shard` | The backend suite with coverage, as six shards of its lanes |
 | `quality-gate` | The shard merge, the coverage metrics, the baseline and the pull-request comment |
 | `static-checks` | Xdebug runtime contract, Composer platform requirements, PHPStan, OpenAPI drift, Deptrac, imports, Docker Compose availability, dependency checks |
 | `tooling-regressions` | The PHP tooling suite and its static checks in the CI image |

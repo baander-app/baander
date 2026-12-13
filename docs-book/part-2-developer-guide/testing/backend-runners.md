@@ -265,9 +265,13 @@ as the run's.
 
 CI runs the backend suite this way. The `build` job of `ci.yaml` draws the seed and
 the run id once and publishes them as job outputs, so a re-run of a failed shard
-discovers the same order. The `backend-shard` matrix runs three shards with
-`BAANDER_TEST_PROCESSES=4`: `ordinary,native`, `stack-1,stack-2` and
-`stack-3,stack-4`. A passing shard uploads its `timing.json` and the files of its
+discovers the same order. The `backend-shard` matrix runs six shards with
+`BAANDER_TEST_PROCESSES=8`: `ordinary`, `native`, `stack-1,stack-2`,
+`stack-3,stack-4`, `stack-5,stack-6` and `stack-7,stack-8`. A stack lane is one
+process, so the eight workers split the database-backed files into eight lanes, and
+each stack shard runs two of them on its own runner. The native lane runs alone, so
+its process and timing tests do not share a runner with the ordinary lane's eight
+processes. A passing shard uploads its `timing.json` and the files of its
 `run/` directory as `backend-shard-input-<shard>`. `quality-gate` fails unless every
 shard passed, downloads those inputs and merges them, and publishes the coverage
 report.

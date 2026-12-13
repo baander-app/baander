@@ -468,14 +468,24 @@ jobs:
             fail-fast: false
             matrix:
                 # Disjoint lane groups that together cover every lane of a run
-                # with BAANDER_TEST_PROCESSES=4.
+                # with BAANDER_TEST_PROCESSES=8. A stack lane is one process with
+                # its own database stack; the worker count sets the number of
+                # stack lanes and so each lane's share of the files. The native
+                # lane's process and timing tests run on a runner of their own,
+                # away from the ordinary lane's eight processes.
                 include:
                     -   shard: 1
-                        lanes: ordinary,native
+                        lanes: ordinary
                     -   shard: 2
-                        lanes: stack-1,stack-2
+                        lanes: native
                     -   shard: 3
+                        lanes: stack-1,stack-2
+                    -   shard: 4
                         lanes: stack-3,stack-4
+                    -   shard: 5
+                        lanes: stack-5,stack-6
+                    -   shard: 6
+                        lanes: stack-7,stack-8
         env:
             BAANDER_TEST_DOCKER_SOCKET_PATH: ${{ vars.BAANDER_TEST_DOCKER_SOCKET_PATH || '/var/run/docker.sock' }}
             CI_IMAGE: ${{ needs.build.outputs.image }}
@@ -619,7 +629,7 @@ jobs:
                     BAANDER_TEST_LANES: ${{ matrix.lanes }}
                 run: |
                     BAANDER_TEST_TIMEOUT=5400 \
-                    BAANDER_TEST_PROCESSES=4 \
+                    BAANDER_TEST_PROCESSES=8 \
                     BAANDER_TEST_RUN_ID="$BACKEND_RUN_ID" \
                     BAANDER_TEST_ARTIFACTS=var/backend-shard \
                     BAANDER_TEST_IMAGE="$CI_IMAGE" \
