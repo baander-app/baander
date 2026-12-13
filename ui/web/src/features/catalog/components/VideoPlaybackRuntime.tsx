@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useGetPartySessionIndex, type PlaybackCommandResource } from '@/shared/api-client/gen/endpoints'
+import type { PlaybackCommandResource } from '@/shared/api-client/gen/endpoints'
 import {
   registerPlaybackAdapter,
   requestPlayback,
@@ -8,7 +8,7 @@ import {
 } from '@/features/session/services/playback-execution'
 import { usePlaybackSession } from '@/features/session/hooks/use-playback-session'
 import { registerPartyVideoOutput, type PartyVideoOutput } from '@/features/party/services/party-media-outputs'
-import { holdablePlaybackAdapter } from '@/features/party/services/party-playback-hold'
+import { holdablePlaybackAdapter, usePartyPlaybackHold } from '@/features/party/services/party-playback-hold'
 import { createLogger } from '@/shared/lib/logger'
 import { useUserSetting } from '@/features/settings/hooks/use-user-settings'
 import { AUTO_SKIP_INTRO_KEY } from '@/features/settings/auto-skip-intro'
@@ -213,16 +213,12 @@ export function VideoPlaybackRuntime() {
   const ownsEpisode = Boolean(connected && generation && episodeId && endpoint &&
     snapshot && !snapshot.transfer && snapshot.activeIncarnationId === endpoint.incarnationId)
   const autoplay = useUserSetting(EPISODE_AUTOPLAY_KEY)
-  const autoplayEnabled = !autoplay.isError && !autoplay.isPending && autoplay.data?.value === true
+  // While this tab plays the party, the party's queue chooses what plays next.
+  const partyPlaysHere = usePartyPlaybackHold() !== null
+  const autoplayEnabled = !partyPlaysHere && !autoplay.isError && !autoplay.isPending && autoplay.data?.value === true
   const queryEnabled = ownsEpisode && autoplayEnabled
   const successor = useEpisodeSuccessor(videoId, episodeId, queryEnabled)
-  const party = useGetPartySessionIndex({
-    query: {
-      enabled: queryEnabled,
-      select: (response) => response.data?.some(session => session.isActive && session.videoId === videoId)
-    }
-  })
-  const candidate = successor.isError || party.isError || party.data !== false ? undefined : successor.data
+  const candidate = successor.isError ? undefined : successor.data
   const ended = generation !== undefined && endedGeneration === generation && player.state === 'ended'
   const creditStart = candidate?.creditsStartSeconds
   const inCredits = typeof creditStart === 'number' && Number.isFinite(creditStart) && creditStart >= 0 &&

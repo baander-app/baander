@@ -480,5 +480,15 @@
       "ended": "The party has ended.",
       "endedByAdministrator": "An administrator ended the party."
     }
+  },
+  "settings": {
+    "party": {
+      "section": "Party",
+      "historyLabel": "Count party playback in history",
+      "historyDescription": "Movies, episodes and songs that play to their end while you follow the party count as watched or played. Items outside your libraries are not recorded. On by default.",
+      "resetToDefault": "Reset to default",
+      "loadFailed": "Your party history setting could not be loaded.",
+      "saveFailed": "Your change was not saved. Try again."
+    }
   }
 }

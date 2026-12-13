@@ -13,8 +13,10 @@ import { AutoSkipIntroSetting } from '../components/AutoSkipIntroSetting';
 import { SubtitleDefaults } from '../components/SubtitleDefaults';
 import { EpisodeAutoplaySetting } from '../components/EpisodeAutoplaySetting';
 import { EmailLanguageSetting } from '../components/EmailLanguageSetting';
+import { PartyHistorySetting } from '../components/PartyHistorySetting';
 import { DeviceManagement } from '@/features/session/components/DeviceManagement';
 import { useAdminCheck } from '@/features/auth/hooks/use-admin-check';
+import { useTranslation } from '@/shared/i18n';
 import { textRole } from '@/shared/theme';
 
 const PageContainer = styled.div`
@@ -93,6 +95,7 @@ export function SettingsPage() {
   const setNormalizationEnabled = useEqProcessingStore((s) => s.setNormalizationEnabled);
   const setTargetLufs = useEqProcessingStore((s) => s.setTargetLufs);
   const { isAdmin } = useAdminCheck();
+  const { t } = useTranslation();
 
   return (
     <PageContainer>
@@ -154,6 +157,11 @@ export function SettingsPage() {
             <AutoSkipIntroSetting />
             <EpisodeAutoplaySetting />
             <SubtitleDefaults />
+          </Section>
+
+          <Section>
+            <SectionTitle>{t('settings.party.section')}</SectionTitle>
+            <PartyHistorySetting />
           </Section>
 
           {/* Appearance Section */}

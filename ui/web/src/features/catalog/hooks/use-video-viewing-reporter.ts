@@ -1,8 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
 import {
-  getGetPartySessionIndexQueryKey,
-  getPartySessionIndex,
   postActivityVideoProgress,
   type PlaybackViewingContextResource
 } from '@/shared/api-client/gen/endpoints'
@@ -14,7 +11,6 @@ export function useVideoViewingReporter(
   ownsPlayback: () => boolean,
   sourceGeneration?: string
 ) {
-  const client = useQueryClient()
   const reporter = useRef<{ source: string; value: VideoViewingReporter } | null>(null)
   const owns = useRef(ownsPlayback)
   useEffect(() => {
@@ -29,20 +25,6 @@ export function useVideoViewingReporter(
     const origin = { titleKind, titleId, ...(sourceGeneration ? { sourceGeneration } : {}) }
     const current = new VideoViewingReporter(videoId, origin, {
       current: () => owns.current(),
-      isWatching: async (selectedVideo, signal) => {
-        const response = await client.fetchQuery({
-          queryKey: getGetPartySessionIndexQueryKey(),
-          queryFn: ({ signal: querySignal }) => getPartySessionIndex({
-            signal: AbortSignal.any([signal, querySignal])
-          }),
-          staleTime: 0,
-          retry: false
-        })
-        if (!Array.isArray(response.data)) {
-          throw new Error('Party membership could not be checked.')
-        }
-        return response.data.some(party => party.isActive && party.videoId === selectedVideo)
-      },
       report: (selectedVideo, body, signal) => postActivityVideoProgress(selectedVideo, body, { signal })
     })
     reporter.current = { source, value: current }
@@ -50,7 +32,7 @@ export function useVideoViewingReporter(
       current.dispose()
       if (reporter.current?.value === current) reporter.current = null
     }
-  }, [client, videoId, titleKind, titleId, sourceGeneration, source])
+  }, [videoId, titleKind, titleId, sourceGeneration, source])
 
   const tick = useCallback((position: number, playing: boolean, sourceVideoId: string) => {
     const current = reporter.current

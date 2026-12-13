@@ -2,7 +2,9 @@ import { StrictMode, type ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getPartySessionIndex, postActivityVideoProgress, type PartySessionResource } from '@/shared/api-client/gen/endpoints'
+import { getPartySessionIndex, postActivityVideoProgress } from '@/shared/api-client/gen/endpoints'
+import { partyState, PARTY_ID } from '@/features/party/__tests__/party-fixtures'
+import { usePartyStore } from '@/features/party/stores/party-store'
 import { useVideoViewingReporter } from '../use-video-viewing-reporter'
 
 vi.mock('@/shared/api-client/gen/endpoints', () => ({
@@ -11,7 +13,10 @@ vi.mock('@/shared/api-client/gen/endpoints', () => ({
   postActivityVideoProgress: vi.fn(async () => ({}))
 }))
 
-afterEach(() => vi.clearAllMocks())
+afterEach(() => {
+  vi.clearAllMocks()
+  usePartyStore.getState().reset()
+})
 
 function mount(sourceGeneration?: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -30,60 +35,54 @@ function mount(sourceGeneration?: string) {
   return { ...hook, client }
 }
 
-function party(videoId: string): PartySessionResource {
-  return {
-    publicId: 'selectedParty00000001',
-    kind: 'watch_party',
-    hostUserId: 'selectedHost000000010',
-    videoId,
-    maxMembers: 10,
-    revision: 1,
-    controlShared: false,
-    waitForEveryone: false,
-    playbackState: 'playing',
-    anchorPosition: 0,
-    anchorAt: '2026-11-28T13:00:00.000+00:00',
-    currentPosition: 0,
-    serverTime: '2026-11-28T13:00:00.000+00:00',
-    stateDeadlineKind: null,
-    stateDeadlineAt: null,
-    currentItem: null,
-    isActive: true,
-    createdAt: '2026-11-28T13:00:00Z',
-    updatedAt: '2026-11-28T13:00:00Z'
-  }
+/** The account's party plays the selected video on another of the member's devices. */
+function partyElsewhere() {
+  const party = partyState({
+    videoId: 'selectedVideo00000001',
+    currentItem: {
+      publicId: 'itemSelected000000001',
+      mediaKind: 'video',
+      mediaId: 'selectedVideo00000001',
+      state: 'queued',
+      duration: 5400
+    }
+  })
+  usePartyStore.getState().follow(PARTY_ID)
+  usePartyStore.getState().applyState(party)
+  vi.mocked(getPartySessionIndex).mockResolvedValue({ data: [party] })
 }
 
-describe('fresh party viewing preflight', () => {
-  it('observes joining and leaving the selected video without a cached membership grant', async () => {
+describe('personal video viewing reports', () => {
+  it.each([
+    ['no party', () => {}],
+    ['a party playing the same video elsewhere', partyElsewhere]
+  ])('reports personal playback with %s, without asking about parties', async (_, arrange) => {
+    arrange()
     const hook = mount()
-    vi.mocked(getPartySessionIndex)
-      .mockResolvedValueOnce({ data: [party('anotherVideo000000001')] })
-      .mockResolvedValueOnce({ data: [party('selectedVideo00000001')] })
-      .mockResolvedValueOnce({ data: [] })
     act(() => hook.result.current.action('pause', 30, 'selectedVideo00000001'))
-    await waitFor(() => expect(postActivityVideoProgress).toHaveBeenCalledTimes(1))
-    act(() => hook.result.current.action('seek', 50, 'selectedVideo00000001'))
-    await waitFor(() => expect(getPartySessionIndex).toHaveBeenCalledTimes(2))
-    act(() => hook.result.current.action('pause', 80, 'selectedVideo00000001'))
-    await waitFor(() => expect(postActivityVideoProgress).toHaveBeenCalledTimes(2))
-    expect(getPartySessionIndex).toHaveBeenCalledTimes(3)
-    expect(vi.mocked(postActivityVideoProgress).mock.calls.map(call => call[1].positionSeconds)).toEqual([30, 80])
-    expect(vi.mocked(getPartySessionIndex).mock.calls.every(call => Object.keys(call[0] ?? {}).join() === 'signal')).toBe(true)
+    await waitFor(() => expect(postActivityVideoProgress).toHaveBeenCalledExactlyOnceWith(
+      'selectedVideo00000001',
+      expect.objectContaining({ action: 'pause', positionSeconds: 30 }),
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    ))
+    expect(getPartySessionIndex).not.toHaveBeenCalled()
     hook.unmount()
     hook.client.clear()
   })
 
-  it('ignores a previous file callback and a membership response after media changes', async () => {
+  it('ignores a callback from the previous file and abandons its report after the media changes', async () => {
     const hook = mount()
-    let resolve!: (value: Awaited<ReturnType<typeof getPartySessionIndex>>) => void
-    vi.mocked(getPartySessionIndex).mockImplementationOnce(() => new Promise(done => { resolve = done }))
+    vi.mocked(postActivityVideoProgress).mockImplementationOnce(() => new Promise(() => {}))
     act(() => hook.result.current.action('pause', 30, 'selectedVideo00000001'))
-    await waitFor(() => expect(getPartySessionIndex).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(postActivityVideoProgress).toHaveBeenCalledTimes(1))
+    const abandoned = vi.mocked(postActivityVideoProgress).mock.calls[0][2]?.signal
+
     hook.rerender({ videoId: 'replacedVideo00000001', generation: undefined })
     act(() => hook.result.current.action('pause', 50, 'selectedVideo00000001'))
-    await act(async () => resolve({ data: [] }))
-    expect(postActivityVideoProgress).not.toHaveBeenCalled()
+    await act(async () => {})
+
+    expect(abandoned?.aborted).toBe(true)
+    expect(postActivityVideoProgress).toHaveBeenCalledTimes(1)
     hook.unmount()
     hook.client.clear()
   })
@@ -92,7 +91,6 @@ describe('fresh party viewing preflight', () => {
     const hook = mount('first-generation')
     const oldAction = hook.result.current.action
     hook.rerender({ videoId: 'selectedVideo00000001', generation: 'next-generation' })
-    vi.mocked(getPartySessionIndex).mockResolvedValueOnce({ data: [] })
 
     act(() => {
       oldAction('pause', 96, 'selectedVideo00000001')
@@ -104,16 +102,6 @@ describe('fresh party viewing preflight', () => {
       expect.objectContaining({ sourceGeneration: 'next-generation', positionSeconds: 50 }),
       expect.objectContaining({ signal: expect.any(AbortSignal) })
     ))
-    hook.unmount()
-    hook.client.clear()
-  })
-
-  it('suppresses reports if current membership cannot be read', async () => {
-    const hook = mount()
-    vi.mocked(getPartySessionIndex).mockRejectedValueOnce(new Error('No response'))
-    act(() => hook.result.current.action('end', 100, 'selectedVideo00000001'))
-    await waitFor(() => expect(getPartySessionIndex).toHaveBeenCalledTimes(1))
-    expect(postActivityVideoProgress).not.toHaveBeenCalled()
     hook.unmount()
     hook.client.clear()
   })

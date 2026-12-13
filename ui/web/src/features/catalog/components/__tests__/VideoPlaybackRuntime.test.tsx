@@ -5,6 +5,9 @@ import type {
   PlaybackExecutionAdapter,
   PlaybackObservation
 } from '@/features/session/services/playback-execution'
+import { setPartyPlaybackHold } from '@/features/party/services/party-playback-hold'
+import { PARTY_ID } from '@/features/party/__tests__/party-fixtures'
+import { usePartyStore } from '@/features/party/stores/party-store'
 import { useVideoPresentation } from '../../stores/video-presentation-store'
 import { joinWait, type PlaybackWaitingPort } from '../../hooks/playback-waiting'
 import { VideoPlaybackRuntime } from '../VideoPlaybackRuntime'
@@ -27,7 +30,6 @@ const {
   },
   autoplayState: {
     enabled: false,
-    inParty: false,
     successor: undefined as EpisodeSuccessorResource | undefined
   },
   playerState: {
@@ -75,10 +77,6 @@ const {
     release: vi.fn(),
     observe: vi.fn()
   }
-}))
-vi.mock('@/shared/api-client/gen/endpoints', async importOriginal => ({
-  ...await importOriginal<typeof import('@/shared/api-client/gen/endpoints')>(),
-  useGetPartySessionIndex: () => ({ data: autoplayState.inParty })
 }))
 vi.mock('../../hooks/use-video-intro-segments', async importOriginal => ({
   ...await importOriginal<typeof import('../../hooks/use-video-intro-segments')>(),
@@ -150,7 +148,6 @@ describe('VideoPlaybackRuntime', () => {
     introState.segments = undefined
     introState.enabled = false
     autoplayState.enabled = false
-    autoplayState.inParty = false
     autoplayState.successor = undefined
     window.sessionStorage.clear()
     Object.assign(playerState, { duration: 0, currentTime: 0, state: null, error: null })
@@ -185,6 +182,8 @@ describe('VideoPlaybackRuntime', () => {
 
   afterEach(() => {
     cleanup()
+    setPartyPlaybackHold(null)
+    usePartyStore.getState().reset()
     vi.useRealTimers()
   })
 
@@ -331,13 +330,19 @@ describe('VideoPlaybackRuntime', () => {
     ])
   })
 
-  it('suppresses an otherwise eligible offer while the member watches in a party', async () => {
+  it('offers no next episode while this tab plays the party, and offers it again once the party lets the tab go', async () => {
     autoplayState.enabled = true
-    autoplayState.inParty = true
     autoplayState.successor = candidate
+    usePartyStore.getState().follow(PARTY_ID)
     await playEpisodeAt(20)
+    expect(useVideoPresentation.getState().episodeCountdown).toMatchObject({ title: 'Episode 2' })
 
+    act(() => setPartyPlaybackHold({ partyId: PARTY_ID, takes: 'video' }))
     expect(useVideoPresentation.getState().episodeCountdown).toBeNull()
+
+    // The account still takes part in the party, which now plays on another device.
+    act(() => setPartyPlaybackHold(null))
+    expect(useVideoPresentation.getState().episodeCountdown).toMatchObject({ title: 'Episode 2', seconds: 10 })
     expect(request).not.toHaveBeenCalled()
   })
 

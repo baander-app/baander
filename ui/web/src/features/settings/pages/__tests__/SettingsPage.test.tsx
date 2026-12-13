@@ -129,6 +129,13 @@ describe('SettingsPage', () => {
     expect(account).toContainElement(screen.getByTestId('email-language-setting'));
   });
 
+  it('renders the party history setting in its own Party section', () => {
+    renderWithTheme(<SettingsPage />);
+    const party = screen.getByRole('heading', { name: 'Party' }).closest('section');
+    expect(party).not.toBeNull();
+    expect(party).toContainElement(screen.getByRole('switch', { name: 'Count party playback in history' }));
+  });
+
   it('renders the About section with version', () => {
     renderWithTheme(<SettingsPage />);
     expect(screen.getByText('Bånder')).toBeInTheDocument();

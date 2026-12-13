@@ -11,7 +11,6 @@ export const VIEWING_FLUSH_TIMEOUT_MS = 500
 
 interface ViewingReporterPorts {
   current(): boolean
-  isWatching(videoId: string, signal: AbortSignal): Promise<boolean>
   report(videoId: string, report: RecordVideoProgressRequest, signal: AbortSignal): Promise<unknown>
   clock?: Pick<PlaybackClock, 'read' | 'elapsed'>
 }
@@ -78,10 +77,7 @@ export class VideoViewingReporter {
     const signal = this.pending.signal
     this.tail = this.tail.then(async () => {
       if (!this.current() || signal.aborted) return
-      const watching = await this.cancellable(this.ports.isWatching(this.videoId, signal), signal)
-      if (!watching && this.current() && !signal.aborted) {
-        await this.cancellable(this.ports.report(this.videoId, report, signal), signal)
-      }
+      await this.cancellable(this.ports.report(this.videoId, report, signal), signal)
     }).catch(() => {})
   }
 
