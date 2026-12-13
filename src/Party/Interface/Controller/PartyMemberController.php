@@ -289,14 +289,14 @@ final class PartyMemberController
             ),
             new OA\Response(
                 response: '409',
-                description: 'The session has ended (`error.details.reason` `party_ended`)',
+                description: 'The session has ended (`error.details.reason` `party_ended`), or the new host may not host parties (`party_may_not_host`)',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(ref: ApiError::class),
                 ),
             ),
             new OA\Response(
                 response: '422',
-                description: 'The request body is invalid, or the host named themself, a user who takes no live part in the session or a user who may not host parties',
+                description: 'The request body is invalid, or the host named themself or a user who takes no live part in the session',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(ref: ApiError::class),
                 ),

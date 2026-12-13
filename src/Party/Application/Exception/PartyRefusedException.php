@@ -14,9 +14,10 @@ use Throwable;
  */
 final class PartyRefusedException extends ConflictException
 {
-    public function __construct(public readonly PartyRefusal $refusal, ?Throwable $previous = null)
+    /** @param ?string $message replaces the refusal's message, which addresses the caller, when it concerns someone else */
+    public function __construct(public readonly PartyRefusal $refusal, ?Throwable $previous = null, ?string $message = null)
     {
-        parent::__construct(self::message($refusal), ['reason' => $refusal->value], $previous);
+        parent::__construct($message ?? self::message($refusal), ['reason' => $refusal->value], $previous);
     }
 
     private static function message(PartyRefusal $refusal): string

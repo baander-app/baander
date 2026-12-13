@@ -297,7 +297,7 @@ The table gives the answer of each route that names a session, by caller. Paths 
 | `POST /{publicId}/queue` | `404` | `200`; `404` for media the caller cannot see; `422` for media of another kind; `409` when the party is ended, parties are switched off or the queue is full | As for a member |
 | `POST /{publicId}/queue/{itemId}/move`, `POST /{publicId}/queue/{itemId}/remove` | `404` | `403` | `200`; `404` for an item the queue does not hold; `409` for an item that is not waiting or when the party is ended |
 | `DELETE /{publicId}` | `404` | `403` | `200` |
-| `POST /{publicId}/members/transfer-host` | `404` | `403` | `200`; `404` `User not found.` for an unknown user; `409` when the party is ended; `422` for a target who is the host themself, is not a live member, or may not host |
+| `POST /{publicId}/members/transfer-host` | `404` | `403` | `200`; `404` `User not found.` for an unknown user; `409` when the party is ended, or with `party_may_not_host` for a target who may not host; `422` for a target who is the host themself or is not a live member |
 | `PUT`, `DELETE /{publicId}/invitations/{userPublicId}` | `404` | `403` | `204`; `404` `User not found.` for an unknown user; `409` `party_invitee_removed_by_administrator` for an invite; `422` when the host names themself |
 | `GET /{publicId}/invitations/` | `404` | `403` | `200` |
 

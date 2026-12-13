@@ -155,13 +155,24 @@ final class TransferHostHandlerTest extends TestCase
         self::assertTrue($this->session?->isHostedBy($this->userIds['host']));
     }
 
+    public function testTheHostCannotHandThePartyToAMemberWhoMayNotHost(): void
+    {
+        $refused = $this->refusalOf($this->transfer(by: 'host', to: 'visitor'));
+
+        self::assertInstanceOf(PartyRefusedException::class, $refused);
+        self::assertSame(PartyRefusal::MayNotHost, $refused->refusal);
+        self::assertSame('The new host may not host parties. Choose another member.', $refused->getMessage());
+        self::assertTrue($this->session?->isHostedBy($this->userIds['host']), 'The session still names its host.');
+        self::assertSame(['host' => MemberRole::Host, 'guest' => MemberRole::Member, 'visitor' => MemberRole::Member], $this->roles());
+        self::assertSame([], $this->dispatched);
+    }
+
     /** @return iterable<string, array{string, string, class-string<\Throwable>, string}> the caller, the named target, the refusal and its message */
     public static function refusals(): iterable
     {
         yield 'the host names themself' => ['host', 'host', InvalidInputException::class, 'The new host already hosts the party.'];
         yield 'the host names a user who is not a member' => ['host', 'outsider', InvalidInputException::class, 'The new host is not a party member.'];
         yield 'the host names a user who left the party' => ['host', 'former', InvalidInputException::class, 'The new host is not a party member.'];
-        yield 'the host names a member who may not host' => ['host', 'visitor', InvalidInputException::class, 'The new host may not host parties.'];
         yield 'the host names an unknown user' => ['host', 'unknown', NotFoundException::class, 'User not found.'];
         yield 'a member who is not the host names a member' => ['guest', 'host', AccessDeniedException::class, 'Only the host may transfer the party.'];
         // Refused before the target is looked up, so the answer does not say whether the user exists.

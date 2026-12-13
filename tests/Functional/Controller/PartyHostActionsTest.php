@@ -121,9 +121,10 @@ final class PartyHostActionsTest extends TestCase
     {
         $this->forbidHosting($this->member);
 
-        $error = $this->assertJsonResponse($this->transfer($this->host, $this->member->getPublicId()), 422, 'error')['error'];
+        $error = $this->assertJsonResponse($this->transfer($this->host, $this->member->getPublicId()), 409, 'error')['error'];
 
-        self::assertSame('The new host may not host parties.', $error['message']);
+        self::assertSame('The new host may not host parties. Choose another member.', $error['message']);
+        self::assertSame('party_may_not_host', $error['details']['reason']);
         self::assertSame($this->host->getPublicId()->toString(), $this->session($this->host)['hostUserId']);
     }
 

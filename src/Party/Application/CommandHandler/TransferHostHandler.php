@@ -38,8 +38,8 @@ final readonly class TransferHostHandler
      * @throws PartyNotFoundException when the party does not exist
      * @throws AccessDeniedException  when the caller is not the party's host
      * @throws NotFoundException      when no user has the target's public ID
-     * @throws InvalidInputException  when the target is the host already, takes no live part in the party or may not host
-     * @throws PartyRefusedException  when the party has ended
+     * @throws InvalidInputException  when the target is the host already or takes no live part in the party
+     * @throws PartyRefusedException  when the party has ended, or the target may not host
      */
     #[AsMessageHandler]
     public function __invoke(TransferHostCommand $command): void
@@ -69,7 +69,7 @@ final readonly class TransferHostHandler
             throw new InvalidInputException('The new host is not a party member.');
         }
         if (!$this->hosting->mayHost($newHostUserId)) {
-            throw new InvalidInputException('The new host may not host parties.');
+            throw new PartyRefusedException(PartyRefusal::MayNotHost, message: 'The new host may not host parties. Choose another member.');
         }
 
         $session->transferHost($newHostUserId);
