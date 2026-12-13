@@ -175,9 +175,11 @@ final class LogAgentTest extends TestCase
             $expectedBacklog = array_map(static fn (int $number): string => 'backlog-'.$number, range(0, 139));
             self::assertSame($expectedBacklog, $received);
             // A stopped container ends its followed stream after the tail, which is what the final
-            // collection drains to completeness.
+            // collection drains to completeness. Draining the 140 backlog records of 128 KiB through
+            // the normalizer and the full-text index is CPU-bound and slows with the host's load, so
+            // the deadline only bounds a stalled drain.
             file_put_contents($this->directory.'/docker-stop', '');
-            new Collector($config, $index)->tick($id, microtime(true) + 10);
+            new Collector($config, $index)->tick($id, microtime(true) + 120);
             $containerSource = LogIndex::sourceId('local:container:'.$id);
             self::assertSame(147, $index->checkpoint($containerSource)['sequence']);
             $sources = array_column($index->sources()['items'], null, 'id');
