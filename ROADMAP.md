@@ -2670,6 +2670,25 @@ Open:
 - Invite people is not offered while a disc-menu title plays, because the party would play
   the video file by ID instead of the disc session.
 
+### Party web simplification (`2ef2caa51`)
+
+The pass at the end of the party web phase reviewed the web code the party plan added, for reuse,
+quality, efficiency, test value and comments. It applied five behaviour-preserving changes: one
+hook for a party request's pending and failed state (four copies before), `partyRefusal` reading
+the reason through `apiErrorReason`, a countdown that renders once a second instead of four
+times, `radix-ui`'s `VisuallyHidden` in place of a styled copy, and an effect dependency in the
+announcer.
+
+- After the change the web typecheck exited 0, lint printed 0 errors and 12 warnings (none in the
+  changed files), and vitest on the party, layout and catalog component tests passed 513 tests
+  in 53 files. The full web suite and a browser were not run.
+
+Open:
+- The guest setup page decodes WebAuthn registration options the way the passkey settings hook
+  does; one helper in `webauthn-utils.ts` could serve both.
+- Five components copy text to the clipboard with their own copied and failed state; a shared
+  hook could serve them.
+
 ## Non-security digests on xxh3, 2026-12-12
 
 Baander's PHP now hashes with xxh3 wherever a digest needs no cryptographic
