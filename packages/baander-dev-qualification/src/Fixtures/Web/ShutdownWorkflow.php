@@ -755,10 +755,14 @@ final class ShutdownWorkflow
             'File response did not end with its whole body.',
         );
         $done = round($end['time'] - $started, 2);
+        Runtime::require($done >= 0.5, 'File response finished too soon to be in flight at the stop: ' . $done . ' seconds.');
         $window = ShutdownAssertions::drainedWindow($this->runLog());
+        // The window closes once the kernel holds no unacknowledged byte of the connection, so the
+        // response's tail can still sit in the client's receive buffer, which the client empties
+        // at 2 MB/s. The bound allows two megabytes there.
         Runtime::require(
-            $done >= 0.5 && $window >= $done - 0.3,
-            'Drain window closed before the file response finished.',
+            $window >= $done - 1.0,
+            sprintf('Drain window closed after %.1f seconds, more than a second before the file response finished after %.2f seconds.', $window, $done),
         );
         echo "PASS: a file response in flight at the stop finished after {$done} seconds with its whole body; the window closed after {$window} seconds.\n";
     }
