@@ -46,6 +46,22 @@ switch ($argv[1]) {
         fgets($pipes[1]);
         echo json_encode(['descendant' => proc_get_status($child)['pid'], 'exited' => hrtime(true)], JSON_THROW_ON_ERROR);
         exit(0);
+    case 'leader-thread-exits-first':
+        // The main thread leaves through pthread_exit while a second thread runs usleep.
+        // /proc then shows the leader in state Z, as during a multithreaded exit_group,
+        // although the process exits, with status 0, only when the second thread returns.
+        // A process inside exit_group takes no further signals; ignoring SIGTERM models that.
+        pcntl_signal(SIGTERM, SIG_IGN);
+        $libc = FFI::cdef(<<<'C'
+            int pthread_create(unsigned long *thread, void *attributes, void *start, unsigned long argument);
+            void pthread_exit(void *value);
+            void *dlsym(void *handle, const char *symbol);
+            C);
+        $thread = $libc->new('unsigned long');
+        $libc->pthread_create(FFI::addr($thread), null, $libc->dlsym(null, 'usleep'), 300_000);
+        echo json_encode(['leaderExited' => hrtime(true)], JSON_THROW_ON_ERROR);
+        $libc->pthread_exit(null);
+        break;
     case 'zombie-member':
         $child = proc_open(
             ['bash', '-c', 'head -c1 <&3 >/dev/null & echo "$!"; exec setsid sleep 30'],

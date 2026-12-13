@@ -454,6 +454,16 @@ final class ProcessRunnerTest extends TestCase
         }
     }
 
+    public function testALeaderWhoseThreadExitedFirstIsWaitedForUntilItsProcessExits(): void
+    {
+        $result = new ProcessRunner()->run(new ProcessSpec(argv: $this->child('leader-thread-exits-first'), timeout: 3, processGroup: true));
+        $reported = json_decode($result->stdout, true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame(0, $result->exitCode, $result->stderr);
+        self::assertNull($result->signal);
+        // The second thread sleeps 300 ms after the leader's thread exits.
+        self::assertGreaterThanOrEqual(0.3, self::secondsSince($reported['leaderExited']));
+    }
+
     public function testTerminationGraceRejectsNonFiniteAndNegativeValues(): void
     {
         foreach ([-0.1, INF, NAN] as $grace) {

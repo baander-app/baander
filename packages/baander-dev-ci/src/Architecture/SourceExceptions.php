@@ -968,7 +968,7 @@ $runner = new ProcessRunner();',
             'rule' => 'process-runner',
             'anchor' => '    {
         $result = new ProcessRunner()->run(new ProcessSpec(',
-            'count' => 12,
+            'count' => 13,
             'reason' => 'Engine contract test or independent test observer exercises raw process semantics.',
         ],
         [

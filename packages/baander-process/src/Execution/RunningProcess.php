@@ -146,7 +146,7 @@ final class RunningProcess
                 // Leave the leader waitable until the final group signal. Its PID
                 // cannot be recycled into an unrelated group while it is a zombie.
                 $stat = file_get_contents('/proc/' . $this->pid . '/stat');
-                $ended = $stat !== false && substr($stat, (int) strrpos($stat, ')') + 2, 1) === 'Z';
+                $ended = $stat !== false && self::finished(self::statFields($stat));
             } else {
                 $status = proc_get_status($this->process);
                 $ended = !$status['running'];
@@ -180,8 +180,17 @@ final class RunningProcess
             $drained = !isset($this->pipes[1]) && !isset($this->pipes[2]);
             $settled = $drained && ($this->group === null || $this->killed || !$this->groupHasLiveMember());
             if ($settled || $now - $this->exited >= self::PIPE_DRAIN_GRACE + min(self::DESCENDANT_GRACE, $this->spec->terminationGrace)) {
-                if ($this->group !== null && !$this->killed) {
-                    $this->sendSignal(9);
+                if ($this->group !== null) {
+                    if (!$this->killed) {
+                        $this->sendSignal(9);
+                        $this->killed = true;
+                    }
+                    // waitpid cannot reap the leader yet, and PHP reports such a status as exit code -1.
+                    $status = proc_get_status($this->process);
+                    if ($status['running']) {
+                        return;
+                    }
+                    $this->cacheStatus($status);
                 }
                 $this->finish();
             }
@@ -270,9 +279,9 @@ final class RunningProcess
                 if ($stat === false) {
                     continue;
                 }
-                // Fields after comm are state, parent PID and process group.
-                $fields = explode(' ', substr($stat, (int) strrpos($stat, ')') + 2), 4);
-                if (($fields[2] ?? '') === $group && $fields[0] !== 'Z') {
+                // The third field after comm is the process group.
+                $fields = self::statFields($stat);
+                if (($fields[2] ?? '') === $group && !self::finished($fields)) {
                     return true;
                 }
             }
@@ -280,6 +289,24 @@ final class RunningProcess
             restore_error_handler();
         }
         return false;
+    }
+
+    /** @return list<string> the fields of a /proc/<pid>/stat line after comm, starting with the state */
+    private static function statFields(string $stat): array
+    {
+        return explode(' ', substr($stat, (int) strrpos($stat, ')') + 2));
+    }
+
+    /**
+     * A thread-group leader is in state Z from the moment its own thread exits, but waitpid
+     * reaps it only once the group's other threads are gone. num_threads, the eighteenth
+     * field after comm, still counts those threads.
+     *
+     * @param list<string> $fields
+     */
+    private static function finished(array $fields): bool
+    {
+        return ($fields[0] ?? '') === 'Z' && (int) ($fields[17] ?? 1) <= 1;
     }
 
     private function drain(int $descriptor): void
@@ -323,9 +350,6 @@ final class RunningProcess
 
     private function finish(): void
     {
-        if ($this->group !== null) {
-            $this->cacheStatus(proc_get_status($this->process));
-        }
         foreach (array_keys($this->pipes) as $descriptor) {
             $this->closePipe($descriptor);
         }
