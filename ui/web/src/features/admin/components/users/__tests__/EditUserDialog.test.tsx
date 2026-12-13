@@ -25,8 +25,13 @@ const ALICE: AdminUser = {
   name: 'Alice',
   roles: ['ROLE_USER'],
   disabled: false,
+  guest: false,
+  guestExpiresAt: null,
   createdAt: '2026-10-01T00:00:00Z',
 }
+
+/** Alice's account as a guest account set up without an email address. */
+const GUEST_ALICE: AdminUser = { ...ALICE, email: null, guest: true, guestExpiresAt: '2026-12-20T18:00:00+00:00' }
 
 const SETTINGS_URL = `/api/admin/users/${ALICE.publicId}/settings`
 
@@ -112,13 +117,13 @@ function signIn(roles: string[]) {
   })
 }
 
-function renderDialog(onOpenChange = vi.fn()) {
+function renderDialog(onOpenChange = vi.fn(), user: AdminUser = ALICE) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
   render(
     <QueryClientProvider client={client}>
-      <EditUserDialog user={ALICE} open onOpenChange={onOpenChange} />
+      <EditUserDialog user={user} open onOpenChange={onOpenChange} />
     </QueryClientProvider>,
   )
 
@@ -230,6 +235,20 @@ describe('EditUserDialog', () => {
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
     expect(writeCalls()).toEqual([{ method: 'PUT', url: `${SETTINGS_URL}/language`, body: { value: 'da' } }])
     expect(mockPatch).toHaveBeenCalledWith(`/api/admin/users/${ALICE.publicId}`, { email: ALICE.email, name: ALICE.name })
+  })
+
+  it('saves a guest without an email address under a new name, leaving the address unset', async () => {
+    const user = userEvent.setup()
+    const onOpenChange = renderDialog(vi.fn(), GUEST_ALICE)
+    await languageSelect()
+    const name = screen.getByRole('textbox', { name: 'Name' })
+
+    await user.clear(name)
+    await user.type(name, 'Alice B')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+    expect(mockPatch.mock.calls).toEqual([[`/api/admin/users/${ALICE.publicId}`, { name: 'Alice B' }]])
   })
 
   it('resets the language when the server default is chosen over a stored choice', async () => {

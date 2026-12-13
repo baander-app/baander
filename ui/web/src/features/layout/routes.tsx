@@ -3,6 +3,7 @@ import { type RouteObject, Navigate } from 'react-router-dom'
 import { AppShell } from './components/AppShell'
 import { ProtectedRoute } from '../auth/components/ProtectedRoute'
 import { AdminRoute } from '../admin/components/layout/AdminRoute'
+import { SuperAdminRoute } from '../admin/components/layout/SuperAdminRoute'
 import { LoginPage } from '../auth/pages/LoginPage'
 import { RegisterPage } from '../auth/pages/RegisterPage'
 import { ForgotPasswordPage } from '../auth/pages/ForgotPasswordPage'
@@ -55,6 +56,7 @@ import { AdminAnalyticsPage } from '../admin/pages/AdminAnalyticsPage'
 import { LogsPage } from '../admin/pages/LogsPage'
 import { SpansPage } from '../admin/pages/SpansPage'
 import { AdminSettingsPage } from '../admin/pages/AdminSettingsPage'
+import { AdminPartiesPage } from '../admin/pages/AdminPartiesPage'
 
 export const publicRoutes: RouteObject[] = [
   { path: '/login', element: <LoginPage /> },
@@ -163,6 +165,12 @@ export const protectedRoutes: RouteObject[] = [
               { path: '/admin/settings', element: <AdminSettingsPage /> },
               { path: '/admin/logs', element: <LogsPage /> },
               { path: '/admin/spans', element: <SpansPage /> },
+              {
+                element: <SuperAdminRoute />,
+                children: [
+                  { path: '/admin/parties', element: <AdminPartiesPage /> },
+                ],
+              },
 
               // Backward-compat redirects
               { path: '/admin/monitor', element: <Navigate to="/admin?tab=jobs" replace /> },

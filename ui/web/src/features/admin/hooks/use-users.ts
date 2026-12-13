@@ -2,9 +2,15 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   deleteAdminUserSettingsReset,
   getGetAdminUserSettingsIndexQueryKey,
+  postAdminUsersCreateGuest,
+  postAdminUsersExtendGuest,
+  postAdminUsersSetupLink,
   putAdminUserSettingsSet,
   useGetAdminUserSettingsIndex,
+  type AdminCreateGuestRequest,
+  type AdminExtendGuestRequestExpiry,
   type GetAdminUserSettingsIndex200,
+  type GuestSetupLinkResource,
   type SetAdminUserSettingRequest,
 } from '@/shared/api-client/gen/endpoints'
 import { useAdminMutationTools } from './use-admin-mutation'
@@ -110,5 +116,55 @@ export function useChangeUserSetting() {
 
       return live.invalidate(queryKey)
     },
+  })
+}
+
+/** The user setting that lets a user start parties; only a super admin changes it. */
+export const MAY_HOST_PARTIES = 'party.may_host'
+
+function setupLinkOf(response: { data?: GuestSetupLinkResource }): GuestSetupLinkResource {
+  if (!response.data) throw new Error('The server answered without the setup link.')
+
+  return response.data
+}
+
+/**
+ * The answer carries a one-time setup link. A cache time of zero drops it from the mutation
+ * cache as soon as the dialog that shows it resets the mutation.
+ */
+const SETUP_LINK_CACHE_TIME = 0
+
+/** Creates a guest account and answers with its setup link. */
+export function useCreateGuest() {
+  const live = useAdminMutationTools(['admin-users'])
+  return useMutation({
+    mutationFn: async (request: AdminCreateGuestRequest) =>
+      setupLinkOf(await live.run(() => postAdminUsersCreateGuest(request))),
+    onSuccess: () => live.invalidate(USERS_KEY),
+    gcTime: SETUP_LINK_CACHE_TIME,
+  })
+}
+
+/** Issues a guest a new setup link; the earlier one stops working and the guest's sign-in methods are removed. */
+export function useIssueGuestSetupLink() {
+  const live = useAdminMutationTools(['admin-users'])
+  return useMutation({
+    mutationFn: async (id: string) => setupLinkOf(await live.run(() => postAdminUsersSetupLink(id))),
+    onSuccess: () => live.invalidate(USERS_KEY),
+    gcTime: SETUP_LINK_CACHE_TIME,
+  })
+}
+
+export interface GuestExtension {
+  id: string
+  expiry: AdminExtendGuestRequestExpiry
+}
+
+/** Extends a guest account from the later of now and its current expiry, or removes the expiry. */
+export function useExtendGuest() {
+  const live = useAdminMutationTools(['admin-users'])
+  return useMutation({
+    mutationFn: ({ id, expiry }: GuestExtension) => live.run(() => postAdminUsersExtendGuest(id, { expiry })),
+    onSuccess: () => live.invalidate(USERS_KEY),
   })
 }

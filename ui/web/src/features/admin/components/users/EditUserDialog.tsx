@@ -64,8 +64,8 @@ export function EditUserDialog({ user, open, onOpenChange }: EditUserDialogProps
           <DialogTitle>{isSuperAdmin ? 'Edit User' : 'User Details'}</DialogTitle>
           <DialogDescription>
             {isSuperAdmin
-              ? `Update name, email and language for ${user.email}.`
-              : `Name, email and language of ${user.email}. Only super admins can change them.`}
+              ? `Update name, email and language for ${user.email ?? user.name}.`
+              : `Name, email and language of ${user.email ?? user.name}. Only super admins can change them.`}
           </DialogDescription>
         </DialogHeader>
         {/* The form mounts with the dialog content, so each opening starts from the user's current values. */}
@@ -144,9 +144,11 @@ function EditUserForm({ user, onDone }: { user: AdminUser; onDone: () => void })
     const stamp = captureOwnership()
     const submission = draft.beginSave()
     const languageSubmission = languageDraft.beginSave()
+    const email = submission?.values.email ?? draft.values.email
     const userPayload = {
       id: user.publicId,
-      email: submission?.values.email ?? draft.values.email,
+      // A guest account set up without an address keeps none while the field stays empty.
+      email: email || undefined,
       name: submission?.values.name ?? draft.values.name,
     }
     const change = language && languageSubmission?.values.selection
@@ -167,7 +169,7 @@ function EditUserForm({ user, onDone }: { user: AdminUser; onDone: () => void })
       if (languageSubmission) languageDraft.failSave(languageSubmission)
       return
     }
-    if (latestValues.current.email === userPayload.email && latestValues.current.name === userPayload.name) {
+    if (latestValues.current.email === email && latestValues.current.name === userPayload.name) {
       onDone()
     }
   }
@@ -176,7 +178,7 @@ function EditUserForm({ user, onDone }: { user: AdminUser; onDone: () => void })
     <Form onSubmit={handleSubmit}>
       <FieldGroup>
         <Label htmlFor="edituserdialog-email">Email</Label>
-        <StyledInput id="edituserdialog-email" type="email" value={draft.values.email ?? ''} onChange={(e) => draft.updateField('email', e.target.value)} required readOnly={!isSuperAdmin} />
+        <StyledInput id="edituserdialog-email" type="email" value={draft.values.email ?? ''} onChange={(e) => draft.updateField('email', e.target.value)} required={user.email !== null} readOnly={!isSuperAdmin} />
       </FieldGroup>
       <FieldGroup>
         <Label htmlFor="edituserdialog-name">Name</Label>

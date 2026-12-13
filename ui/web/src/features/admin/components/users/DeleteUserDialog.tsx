@@ -1,6 +1,7 @@
 import { guardMutationCallbacks } from '@/shared/live/ownership'
 import styled from 'styled-components'
 import { textRole } from '@/shared/theme'
+import { ContentText } from '@/shared/typography'
 import { type AdminUser } from '../../api/user-admin-api'
 import { useDeleteUser } from '../../hooks/use-users'
 import { Button } from '@/shared/components/ui/button'
@@ -29,7 +30,9 @@ export function DeleteUserDialog({ user, open, onOpenChange }: { user: AdminUser
         <DialogHeader>
           <DialogTitle>Delete User</DialogTitle>
           <DialogDescription>
-            Permanently delete <MonoText>{user.email}</MonoText>? This cannot be undone.
+            Permanently delete {user.email === null
+              ? <ContentText textRole="body-sm" text={user.name} />
+              : <MonoText>{user.email}</MonoText>}? This cannot be undone.
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>

@@ -126,7 +126,7 @@ export function AssignRolesDialog({ user, open, onOpenChange }: { user: AdminUse
       <DialogContent style={{ maxWidth: '28rem' }}>
         <DialogHeader>
           <DialogTitle>Assign Roles</DialogTitle>
-          <DialogDescription>Set roles for {user.email}.</DialogDescription>
+          <DialogDescription>Set roles for {user.email ?? user.name}.</DialogDescription>
         </DialogHeader>
         <Form onSubmit={handleSubmit}>
           <RoleList>

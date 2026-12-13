@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { AxiosError, AxiosHeaders } from 'axios'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
+import { AXIOS_INSTANCE, customInstance } from '@/shared/api-client/axios-instance'
 import type { AdminUser, AdminUserLibraryAccess } from '../../../api/user-admin-api'
 import { render } from '../../../../../../tests/test-utils'
 import { LibraryAccessDialog } from '../LibraryAccessDialog'
@@ -25,6 +25,8 @@ const ALICE: AdminUser = {
   name: 'Alice',
   roles: ['ROLE_USER'],
   disabled: false,
+  guest: false,
+  guestExpiresAt: null,
   createdAt: '2026-10-07T12:00:00+00:00',
 }
 
@@ -245,6 +247,8 @@ describe('LibraryAccessDialog', () => {
             onResetPassword={vi.fn()}
             onToggle={vi.fn()}
             onDelete={vi.fn()}
+            onExtendGuest={vi.fn()}
+            onNewSetupLink={vi.fn()}
           />
           <LibraryAccessDialog
             user={trigger ? ALICE : null}
@@ -258,6 +262,8 @@ describe('LibraryAccessDialog', () => {
       )
     }
 
+    // The open menu reads Alice's settings for its hosting toggle.
+    vi.mocked(customInstance).mockResolvedValue({ data: [] })
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const user = userEvent.setup()
     render(

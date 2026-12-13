@@ -3,24 +3,27 @@ import { NavLink, useLocation } from 'react-router-dom'
 import { useAdminCheck } from '@/features/auth/hooks/use-admin-check'
 import { ArrowLeft } from 'lucide-react'
 import { interactiveTransition, focusVisibleRing, textRole } from '@/shared/theme'
+import { useTranslation } from '@/shared/i18n'
 
 interface NavItem {
   to: string
+  /** Translation key of the entry's label. */
   label: string
   end?: boolean
   superAdminOnly?: boolean
 }
 
 const navItems: NavItem[] = [
-  { to: '/admin', label: 'Overview', end: true },
-  { to: '/admin/library', label: 'Library' },
-  { to: '/admin/security', label: 'Security' },
-  { to: '/admin/media', label: 'Media' },
-  { to: '/admin/radio', label: 'Radio' },
-  { to: '/admin/analytics', label: 'Analytics' },
-  { to: '/admin/logs', label: 'Logs', superAdminOnly: true },
-  { to: '/admin/spans', label: 'Spans', superAdminOnly: true },
-  { to: '/admin/settings', label: 'Settings', superAdminOnly: true },
+  { to: '/admin', label: 'admin.nav.overview', end: true },
+  { to: '/admin/library', label: 'admin.nav.library' },
+  { to: '/admin/security', label: 'admin.nav.security' },
+  { to: '/admin/media', label: 'admin.nav.media' },
+  { to: '/admin/radio', label: 'admin.nav.radio' },
+  { to: '/admin/analytics', label: 'admin.nav.analytics' },
+  { to: '/admin/parties', label: 'admin.nav.parties', superAdminOnly: true },
+  { to: '/admin/logs', label: 'admin.nav.logs', superAdminOnly: true },
+  { to: '/admin/spans', label: 'admin.nav.spans', superAdminOnly: true },
+  { to: '/admin/settings', label: 'admin.nav.settings', superAdminOnly: true },
 ]
 
 const Sidebar = styled.aside`
@@ -125,6 +128,7 @@ const BackLink = styled(NavLink)`
 `
 
 export function AdminSidebar() {
+  const { t } = useTranslation()
   const location = useLocation()
   const { isSuperAdmin } = useAdminCheck()
 
@@ -132,7 +136,7 @@ export function AdminSidebar() {
     <Sidebar>
       <BrandBar>
         <BrandLogo src="/logo.svg" alt="Bånder" />
-        <BrandText>Admin</BrandText>
+        <BrandText>{t('admin.nav.title')}</BrandText>
       </BrandBar>
 
       <Nav>
@@ -145,7 +149,7 @@ export function AdminSidebar() {
 
           return (
             <NavLinkStyled key={to} to={to} end={end} $active={isActive}>
-              {label}
+              {t(label)}
             </NavLinkStyled>
           )
         })}
@@ -154,7 +158,7 @@ export function AdminSidebar() {
       <BottomSection>
         <BackLink to="/">
           <ArrowLeft size={15} strokeWidth={1.5} />
-          Back to app
+          {t('admin.nav.backToApp')}
         </BackLink>
       </BottomSection>
     </Sidebar>

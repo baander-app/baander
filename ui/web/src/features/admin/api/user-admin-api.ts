@@ -6,10 +6,15 @@ export type AdminUserSetting = AdminUserSettingResource
 
 export interface AdminUser {
   publicId: string
-  email: string
+  /** Null for a guest account set up without an email address. */
+  email: string | null
   name: string
   roles: string[]
   disabled: boolean
+  /** A guest account, which a super admin created for a friend. */
+  guest: boolean
+  /** When the guest account is disabled; null for a member, or a guest account that never expires. */
+  guestExpiresAt: string | null
   createdAt: string
 }
 

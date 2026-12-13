@@ -89,6 +89,12 @@ export const adminLiveDescriptors: readonly LiveQueryDescriptor[] = [
     matches: key => keyStartsWith(key, 'debug', 'spans'),
   },
   {
+    // Party tables are excluded from live capture, so the running-party oversight list samples.
+    family: 'admin-runtime',
+    sampleIntervalMs: 5000,
+    matches: key => keyStartsWith(key, '/api/admin/parties'),
+  },
+  {
     family: 'admin-jobs',
     sampleIntervalMs: 5000,
     matches: key => ['job-list', 'job-detail', 'status-overview'].some(prefix => keyStartsWith(key, prefix)),

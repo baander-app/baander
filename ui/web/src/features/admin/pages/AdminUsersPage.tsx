@@ -1,9 +1,13 @@
 import styled from 'styled-components'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { isAxiosError } from 'axios'
-import { useUsers, useToggleUser } from '../hooks/use-users'
+import { toast } from 'sonner'
+import { useTranslation } from '@/shared/i18n'
+import { parseApiError } from '@/features/auth/lib/parse-api-error'
+import { guardMutationCallbacks } from '@/shared/live/ownership'
+import { useExtendGuest, useUsers, useToggleUser, type GuestExtension } from '../hooks/use-users'
 import { type AdminUser, type AdminUserListParams } from '../api/user-admin-api'
 import { useAdminCheck } from '@/features/auth/hooks/use-admin-check'
 import { useGetAdminSettingsIndex } from '@/shared/api-client/gen/endpoints'
@@ -11,7 +15,7 @@ import { Button } from '@/shared/components/ui/button'
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/shared/components/ui/select'
 import { Plus } from 'lucide-react'
 import { StatusDot } from '@/shared/components/status-dot'
-import { RoleBadge } from '../components/users/RoleBadge'
+import { GuestBadge, RoleBadge } from '../components/users/RoleBadge'
 import { UserRowActions } from '../components/users/UserRowActions'
 import { CreateUserDialog } from '../components/users/CreateUserDialog'
 import { EditUserDialog } from '../components/users/EditUserDialog'
@@ -19,6 +23,8 @@ import { AssignRolesDialog } from '../components/users/AssignRolesDialog'
 import { LibraryAccessDialog } from '../components/users/LibraryAccessDialog'
 import { ResetPasswordDialog } from '../components/users/ResetPasswordDialog'
 import { DeleteUserDialog } from '../components/users/DeleteUserDialog'
+import { CreateGuestDialog } from '../components/users/CreateGuestDialog'
+import { GuestSetupLinkDialog } from '../components/users/GuestSetupLinkDialog'
 
 type ActiveDialog =
   | { type: 'edit'; user: AdminUser }
@@ -26,6 +32,7 @@ type ActiveDialog =
   | { type: 'libraries'; user: AdminUser; trigger: HTMLElement | null }
   | { type: 'password'; user: AdminUser }
   | { type: 'delete'; user: AdminUser }
+  | { type: 'setup-link'; user: AdminUser }
   | null
 
 const PAGE_SIZE = 50
@@ -41,6 +48,7 @@ const Container = styled.div`
 const HeaderRow = styled.div`
   display: flex;
   justify-content: flex-end;
+  gap: 1rem;
 `
 
 const FilterRow = styled.div`
@@ -109,6 +117,11 @@ const EmailCell = styled.span`
   ${textRole('mono-sm')}
 `
 
+const NoEmail = styled.span`
+  ${textRole('body-sm')}
+  color: var(--color-muted-foreground);
+`
+
 const NameCell = styled(ContentText)`
   overflow: hidden;
   text-overflow: ellipsis;
@@ -152,13 +165,16 @@ const EmptyState = styled.div`
 `
 
 export function AdminUsersPage() {
+  const { t } = useTranslation()
   const [roleFilter, setRoleFilter] = useState<string>('')
   const [statusFilter, setStatusFilter] = useState<string>('')
   const [offset, setOffset] = useState(0)
   const [showCreate, setShowCreate] = useState(false)
+  const [showCreateGuest, setShowCreateGuest] = useState(false)
   const [activeDialog, setActiveDialog] = useState<ActiveDialog>(null)
 
   const toggleUser = useToggleUser()
+  const extendGuest = useExtendGuest()
   const { isSuperAdmin } = useAdminCheck()
   // Super admins may always create users; other admins only while the server setting allows it.
   const { data: settings } = useGetAdminSettingsIndex({ query: { enabled: !isSuperAdmin } })
@@ -184,10 +200,27 @@ export function AdminUsersPage() {
   }
   const activeUser = activeDialog ? users.find(user => user.publicId === activeDialog.user.publicId) ?? activeDialog.user : null
 
+  const closeSetupLink = useCallback((open: boolean) => {
+    if (!open) setActiveDialog((current) => (current?.type === 'setup-link' ? null : current))
+  }, [])
+
+  const extend = (extension: GuestExtension) => {
+    extendGuest.mutate(extension, guardMutationCallbacks({
+      onError: (error: unknown) => {
+        toast.error(t('admin.users.actions.extendFailed', { reason: parseApiError(error, t('admin.unknownError')).message }))
+      },
+    }))
+  }
+
   return (
     <Container>
       {canCreateUsers && (
         <HeaderRow>
+          {isSuperAdmin && (
+            <Button size="sm" variant="outline" onClick={() => setShowCreateGuest(true)}>
+              {t('admin.users.createGuest')}
+            </Button>
+          )}
           <Button size="sm" onClick={() => setShowCreate(true)}>
             <Plus size={14} /> Create User
           </Button>
@@ -254,12 +287,15 @@ export function AdminUsersPage() {
               </ColumnHeader>
               {users.map((user) => (
                 <UserRow key={user.publicId}>
-                  <EmailCell>{user.email}</EmailCell>
+                  {user.email === null
+                    ? <NoEmail>{t('admin.users.noEmail')}</NoEmail>
+                    : <EmailCell>{user.email}</EmailCell>}
                   <NameCell textRole="body-sm" text={user.name} />
                   <RolesCell>
                     {user.roles.map((role) => (
                       <RoleBadge key={role} role={role} />
                     ))}
+                    {user.guest && <GuestBadge expiresAt={user.guestExpiresAt} />}
                   </RolesCell>
                   <StatusDot color={user.disabled ? 'red' : 'green'} label={user.disabled ? 'Disabled' : 'Active'} />
                   <DateCell>
@@ -274,6 +310,8 @@ export function AdminUsersPage() {
                     onResetPassword={() => setActiveDialog({ type: 'password', user })}
                     onToggle={() => toggleUser.mutate({ id: user.publicId, disabled: user.disabled })}
                     onDelete={() => setActiveDialog({ type: 'delete', user })}
+                    onExtendGuest={(expiry) => extend({ id: user.publicId, expiry })}
+                    onNewSetupLink={() => setActiveDialog({ type: 'setup-link', user })}
                   />
                 </UserRow>
               ))}
@@ -295,6 +333,12 @@ export function AdminUsersPage() {
 
       {/* Dialogs */}
       <CreateUserDialog open={showCreate} onOpenChange={setShowCreate} canAssignRoles={isSuperAdmin} />
+      <CreateGuestDialog open={showCreateGuest} onOpenChange={setShowCreateGuest} />
+      <GuestSetupLinkDialog
+        user={activeUser}
+        open={activeDialog?.type === 'setup-link'}
+        onOpenChange={closeSetupLink}
+      />
       <EditUserDialog
         user={activeUser}
         open={activeDialog?.type === 'edit'}

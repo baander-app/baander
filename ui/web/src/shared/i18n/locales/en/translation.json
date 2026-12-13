@@ -201,5 +201,141 @@
     "noArtists": "No artists yet",
     "noSongs": "No songs yet",
     "noGenres": "No genres yet"
+  },
+  "admin": {
+    "nav": {
+      "title": "Admin",
+      "overview": "Overview",
+      "library": "Library",
+      "security": "Security",
+      "media": "Media",
+      "radio": "Radio",
+      "analytics": "Analytics",
+      "parties": "Parties",
+      "logs": "Logs",
+      "spans": "Spans",
+      "settings": "Settings",
+      "backToApp": "Back to app"
+    },
+    "parties": {
+      "title": "Parties",
+      "subtitle": "Every running party. Looking here does not add you to a party, and its members do not see you.",
+      "loading": "Loading parties",
+      "loadFailed": "The parties could not be loaded.",
+      "empty": "No parties are running.",
+      "kind": {
+        "watch_party": "Watch party",
+        "jam": "Jam"
+      },
+      "playback": {
+        "playing": "Playing",
+        "paused": "Paused",
+        "stopped": "Stopped"
+      },
+      "role": {
+        "host": "Host",
+        "member": "Member"
+      },
+      "state": {
+        "following": "Following",
+        "stepped_out": "Stepped out",
+        "away": "Away"
+      },
+      "nothingPlaying": "Nothing is playing.",
+      "facts": {
+        "host": "Host",
+        "noHost": "Nobody",
+        "playback": "Playback",
+        "runningTime": "Running for",
+        "members": "Members",
+        "memberCount": "{{members}} of {{max}}",
+        "transcodeSlots": "Transcode slots"
+      },
+      "membersHeading": "Members",
+      "end": {
+        "action": "End party",
+        "title": "End this party?",
+        "description": "Every member is taken out of the party and told that an administrator ended it. They do not see your name.",
+        "confirm": "End party",
+        "pending": "Ending…",
+        "failed": "The party was not ended: {{reason}}"
+      },
+      "remove": {
+        "action": "Remove",
+        "actionLabel": "Remove {{name}} from the party",
+        "title": "Remove a member",
+        "description": "They leave the party and cannot join it or ask to join it again. The party is told that an administrator removed them, without your name.",
+        "confirm": "Remove",
+        "pending": "Removing…",
+        "failed": "The member was not removed: {{reason}}"
+      }
+    },
+    "unknownError": "Something went wrong. Try again.",
+    "users": {
+      "noEmail": "No email",
+      "createGuest": "Create guest",
+      "guestUntil": "Guest until {{date}}",
+      "guestNoExpiry": "Guest, no expiry",
+      "actions": {
+        "menu": "Actions for {{name}}",
+        "edit": "Edit",
+        "view": "View",
+        "assignRoles": "Assign Roles",
+        "libraryAccess": "Library access",
+        "resetPassword": "Reset Password",
+        "enable": "Enable",
+        "disable": "Disable",
+        "delete": "Delete",
+        "extend": "Extend",
+        "extendBy": {
+          "day": "By a day",
+          "week": "By a week",
+          "month": "By a month",
+          "never": "Remove the expiry"
+        },
+        "newSetupLink": "New setup link",
+        "mayHost": "May host parties",
+        "hostingLoadFailed": "Could not load the hosting permission. Try again",
+        "hostingFailed": "The hosting permission was not changed: {{reason}}",
+        "extendFailed": "The guest account was not extended: {{reason}}"
+      }
+    },
+    "guests": {
+      "create": {
+        "title": "Create guest account",
+        "description": "A guest signs in with a setup link instead of an email address, and never hosts parties.",
+        "name": "Name",
+        "expiry": "Expires after",
+        "expiryOption": {
+          "day": "A day",
+          "week": "A week",
+          "month": "A month",
+          "never": "Never"
+        },
+        "libraries": "Libraries",
+        "librariesHint": "Optional. A guest needs no library to join a party: the party lets its members play what it plays.",
+        "librariesLoading": "Loading libraries",
+        "librariesFailed": "The libraries could not be loaded.",
+        "noLibraries": "There are no libraries yet.",
+        "submit": "Create guest",
+        "pending": "Creating…",
+        "failed": "The guest account was not created: {{reason}}"
+      },
+      "link": {
+        "createdTitle": "Guest account created",
+        "newTitle": "New setup link",
+        "newDescription": "The current link stops working. The guest's passkeys, password and two-step codes are removed and they are signed out everywhere, so they set the account up again through the new link.",
+        "issue": "Issue new link",
+        "issuing": "Issuing…",
+        "issueFailed": "No new link was issued: {{reason}}",
+        "send": "Send this link to the guest. It is shown only now; once you close this dialog, only a new link helps.",
+        "note": "The link works once and for 24 hours, until {{time}}.",
+        "label": "Setup link",
+        "copy": "Copy",
+        "copied": "Copied to the clipboard.",
+        "copyFailed": "Could not copy. Select the link and copy it yourself.",
+        "done": "Done"
+      }
+    }
   }
 }

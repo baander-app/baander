@@ -1,5 +1,7 @@
 import styled from 'styled-components'
 import { textRole } from '@/shared/theme'
+import { useInterfaceLanguage, useTranslation } from '@/shared/i18n'
+import { formatDateTime } from './format-date-time'
 
 const Badge = styled.span<{ $bg: string; $text: string }>`
   display: inline-flex;
@@ -24,6 +26,20 @@ export function RoleBadge({ role }: { role: string }) {
   return (
     <Badge $bg={variant.bg} $text={variant.text}>
       {label}
+    </Badge>
+  )
+}
+
+/** Marks a guest account, with when it is disabled. */
+export function GuestBadge({ expiresAt }: { expiresAt: string | null }) {
+  const { t } = useTranslation()
+  const language = useInterfaceLanguage()
+
+  return (
+    <Badge $bg="var(--color-muted)" $text="var(--color-foreground)">
+      {expiresAt === null
+        ? t('admin.users.guestNoExpiry')
+        : t('admin.users.guestUntil', { date: formatDateTime(expiresAt, language) })}
     </Badge>
   )
 }

@@ -382,6 +382,31 @@ export const adminLiveCoverage = [
     },
   },
   {
+    id: "admin.parties",
+    family: "admin-runtime",
+    policy: {
+      kind: "sampled",
+      intervalMs: 5000,
+      reason: "Party tables are excluded from live capture, so the running-party oversight list samples while it is visible; ending a party or removing a member refreshes it at once.",
+    },
+    audiences: ["admin"],
+    sourceTables: [],
+    deploymentTables: [],
+    sources: ["/api/admin/parties"],
+    keyVariants: ["getGetAdminPartiesListQueryKey()"],
+    dependentFamilies: [],
+    mirrors: [],
+    responseCaches: ["authoritative-read"],
+    consumers: ["src/features/admin/hooks/use-admin-parties.ts#useGetAdminPartiesList:generated"],
+    coverageVerification: ["tests/live-updates/coverage.test.ts"],
+    behaviorVerification: {
+      unitProofs: [
+        "src/features/admin/hooks/__tests__/use-admin-parties.test.ts",
+        "src/features/admin/pages/__tests__/AdminPartiesPage.test.tsx",
+      ],
+    },
+  },
+  {
     id: "admin.admin-spans",
     family: "admin-runtime",
     policy: {

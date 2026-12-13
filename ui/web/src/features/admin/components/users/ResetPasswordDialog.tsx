@@ -69,7 +69,7 @@ export function ResetPasswordDialog({ user, open, onOpenChange }: { user: AdminU
       <DialogContent style={{ maxWidth: '28rem' }}>
         <DialogHeader>
           <DialogTitle>Reset Password</DialogTitle>
-          <DialogDescription>Set a new password for {user.email}.</DialogDescription>
+          <DialogDescription>Set a new password for {user.email ?? user.name}.</DialogDescription>
         </DialogHeader>
         <Form onSubmit={handleSubmit}>
           <FieldGroup>

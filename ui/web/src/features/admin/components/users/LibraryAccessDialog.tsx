@@ -5,11 +5,10 @@ import { captureOwnership, isCurrentOwnership, subscribeOwnership } from '@/shar
 import { useAdminMutationTools } from '../../hooks/use-admin-mutation'
 import styled from 'styled-components'
 import { textRole } from '@/shared/theme'
-import { ContentText } from '@/shared/typography'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { userAdminApi, type AdminUser, type AdminUserLibraryAccess } from '../../api/user-admin-api'
+import { LibraryChecklist, LibraryChecklistPlaceholder } from './LibraryChecklist'
 import { Button } from '@/shared/components/ui/button'
-import { Skeleton } from '@/shared/components/ui/skeleton'
 import {
   Dialog,
   DialogContent,
@@ -23,24 +22,6 @@ const Form = styled.form`
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-`
-
-const LibraryList = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-`
-
-const LibraryLabel = styled.label`
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  cursor: pointer;
-`
-
-const Checkbox = styled.input.attrs({ type: 'checkbox' })`
-  border-radius: 0.25rem;
-  border-color: var(--color-border);
 `
 
 const MutedText = styled.p`
@@ -57,11 +38,6 @@ const ErrorRow = styled.div`
   display: flex;
   align-items: center;
   gap: 0.5rem;
-`
-
-const SkeletonLine = styled(Skeleton)`
-  height: 1.25rem;
-  background: var(--color-muted);
 `
 
 interface LibraryAccessDialogProps {
@@ -96,7 +72,7 @@ export function LibraryAccessDialog({ user, open, onOpenChange, returnFocusTo }:
       <DialogContent style={{ maxWidth: '28rem' }} onCloseAutoFocus={handleCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>Library access</DialogTitle>
-          <DialogDescription>Choose the libraries {user.email} can see.</DialogDescription>
+          <DialogDescription>Choose the libraries {user.email ?? user.name} can see.</DialogDescription>
         </DialogHeader>
         <LibraryAccessForm userId={user.publicId} onClose={() => onOpenChange(false)} />
       </DialogContent>
@@ -111,13 +87,7 @@ function LibraryAccessForm({ userId, onClose }: { userId: string; onClose: () =>
     queryFn: ({ signal }) => userAdminApi.libraryAccess(userId, signal),
   })
   if (isPending) {
-    return (
-      <LibraryList aria-busy="true" aria-label="Loading libraries">
-        <SkeletonLine />
-        <SkeletonLine />
-        <SkeletonLine />
-      </LibraryList>
-    )
+    return <LibraryChecklistPlaceholder label="Loading libraries" />
   }
 
   if (isError && !libraries) {
@@ -190,12 +160,13 @@ function LibraryAccessEditor({ userId, libraries, onClose, unavailable }: {
   })
 
   const isChecked = (library: AdminUserLibraryAccess) => draft.values[library.libraryId] ?? library.granted
+  const isCheckedId = (libraryId: string) => libraries.some((library) => library.libraryId === libraryId && isChecked(library))
   const changes: AccessChange[] = libraries
     .filter((library) => isChecked(library) !== library.granted)
     .map((library) => ({ library, granted: isChecked(library) }))
 
-  const toggle = (library: AdminUserLibraryAccess) => {
-    draft.updateField(library.libraryId, !isChecked(library))
+  const toggle = (libraryId: string) => {
+    draft.updateField(libraryId, !isCheckedId(libraryId))
   }
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -227,18 +198,12 @@ function LibraryAccessEditor({ userId, libraries, onClose, unavailable }: {
 
   return (
     <Form onSubmit={handleSubmit}>
-      <LibraryList>
-        {libraries.map((library) => (
-          <LibraryLabel key={library.libraryId}>
-            <Checkbox
-              checked={isChecked(library)}
-              onChange={() => toggle(library)}
-              disabled={draft.status === 'unavailable'}
-            />
-            <ContentText textRole="body" text={library.name} />
-          </LibraryLabel>
-        ))}
-      </LibraryList>
+      <LibraryChecklist
+        libraries={libraries.map((library) => ({ id: library.libraryId, name: library.name }))}
+        isChecked={isCheckedId}
+        onToggle={toggle}
+        disabled={draft.status === 'unavailable'}
+      />
       {unsaved.length > 0 && (
         <ErrorText role="alert">
           {`Access to ${unsaved.join(', ')} was not saved.`}

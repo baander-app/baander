@@ -138,6 +138,8 @@ Each party shows its host, its kind, the current item, its members with their ro
 
 An administrator's end works as the host's end: every member gets the `party_ended` notice and may read the recap. Ending a party that has ended already changes nothing. An administrator's removal ends the member's participation and their transcodes, withdraws their invitation and bars them for good: they cannot join or ask to join again, and no host can invite them back. Their connections get the `removed_by_administrator` notice, and the other members see the same leave event as for any removal. Neither notice names the administrator; the server log records who acted. Both routes return `204 No Content`.
 
+In the web app, the admin panel's **Parties** page shows super admins each running party with its host, current item, members and transcode slots. It reads the list again every 5 seconds while it is open and visible, and it ends a party or removes a member after a confirmation. Ordinary administrators see no Parties entry in the sidebar, and the page's address takes them to the admin overview.
+
 The console commands [app:party:list](../commands/app-party-list.md), [app:party:show](../commands/app-party-show.md), [app:party:end](../commands/app-party-end.md) and [app:party:member:remove](../commands/app-party-member-remove.md) do the same without an administrator account. The web server tells the members of a change made at the console within about a second.
 
 ## Notes

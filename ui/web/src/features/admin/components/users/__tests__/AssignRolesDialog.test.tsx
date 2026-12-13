@@ -19,6 +19,8 @@ const target: AdminUser = {
   name: 'Listener',
   roles: ['ROLE_USER'],
   disabled: false,
+  guest: false,
+  guestExpiresAt: null,
   createdAt: '2026-10-01T00:00:00Z',
 }
 
