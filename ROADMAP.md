@@ -2764,8 +2764,12 @@ Open:
   136 passed; `yarn typecheck` and eslint on the two changed files exit 0. A local
   Chromium drill with client controls, on a worker image built from 8f27a8764, failed
   at the same resume without the fix, with the same request order as on GitHub, and
-  passed every phase with it, the same order showing at that resume. Not run: the
-  Firefox drill and the full web test suite.
+  passed every phase with it, the same order showing at that resume. Not run locally:
+  the Firefox drill and the full web test suite. GitHub run 49053994813 (b6be89a95), the
+  first with the fix, passed the Chromium step in 500 s and the Firefox step in 510 s
+  (step results read with `gh run view`). The watch-party session reported the new
+  test passing and the full web suite passing 4724 tests on 1373d4511, after its party
+  playback controller landed in the same file; not rerun here.
 
 ## Test-suite running time, 2026-12-12
 
