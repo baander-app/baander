@@ -56,22 +56,24 @@ final class PoolSafeSqlScanner
     private const string TEMPORARY_TABLE = '/\bCREATE\s+(?:(?:GLOBAL|LOCAL)\s+)?TEMP(?:ORARY)?\s+TABLE\b/i';
 
     /**
-     * @param list<string>       $directories relative to $root
-     * @param array<string, int> $allowances  reviewed session constructs per path: the exact count the file may contain
+     * @param list<string>       $paths      directories or files, relative to $root
+     * @param array<string, int> $allowances reviewed session constructs per path: the exact count the file may contain
      *
      * @return list<string> one line per violation
      */
-    public static function scan(string $root, array $directories, array $allowances = []): array
+    public static function scan(string $root, array $paths, array $allowances = []): array
     {
         $violations = [];
         $seen = [];
-        foreach ($directories as $directory) {
-            $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root . '/' . $directory, \FilesystemIterator::SKIP_DOTS));
-            foreach ($files as $file) {
+        foreach ($paths as $listed) {
+            foreach (self::files($root . '/' . $listed) as $file) {
                 if (!$file instanceof \SplFileInfo || $file->getExtension() !== 'php') {
                     continue;
                 }
                 $path = substr($file->getPathname(), strlen($root) + 1);
+                if (isset($seen[$path])) {
+                    continue;
+                }
                 $source = file_get_contents($file->getPathname());
                 if ($source === false) {
                     throw new \RuntimeException(sprintf('Cannot read %s.', $path));
@@ -87,6 +89,16 @@ final class PoolSafeSqlScanner
         }
 
         return $violations;
+    }
+
+    /** @return iterable<mixed> */
+    private static function files(string $path): iterable
+    {
+        if (is_file($path)) {
+            return [new \SplFileInfo($path)];
+        }
+
+        return new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($path, \FilesystemIterator::SKIP_DOTS));
     }
 
     /** @return list<string> */

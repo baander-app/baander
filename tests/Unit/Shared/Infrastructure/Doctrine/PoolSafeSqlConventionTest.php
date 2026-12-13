@@ -10,11 +10,26 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * Application SQL runs through a transaction-mode PgBouncer, which lends a server connection to
- * a client for one transaction only. SQL keeps its state inside the transaction: `SET LOCAL`,
- * `set_config(…, true)`, transaction-scoped advisory locks, `ON COMMIT DROP` temporary tables.
+ * a client for one transaction only. So do the browser-test fixtures: they run inside the
+ * preview, whose DATABASE_URL names the pooler. SQL keeps its state inside the transaction:
+ * `SET LOCAL`, `set_config(…, true)`, transaction-scoped advisory locks, `ON COMMIT DROP`
+ * temporary tables. PHPUnit's own fixtures connect to PostgreSQL directly and are not scanned.
  */
 final class PoolSafeSqlConventionTest extends TestCase
 {
+    private const array APPLICATION = ['src', 'migrations', 'bin'];
+
+    /** The fixtures the browser tests start, and the fixture files they load that share their connection. */
+    private const array BROWSER_FIXTURES = [
+        'tests/Fixtures/BrowserDevices/device-fixture.php',
+        'tests/Fixtures/Catalog/IndexedMovie.php',
+        'tests/Fixtures/LiveUpdates/capacity-fixture.php',
+        'tests/Fixtures/LiveUpdates/ScanFixture.php',
+        'tests/Fixtures/Playback/tv-fixture.php',
+        'tests/Fixtures/Playback/video-fixture.php',
+        'ui/web/tests/e2e/movies/movies-fixture.php',
+    ];
+
     /**
      * Reviewed session-scoped SQL: path => number of uses. Add an entry only after checking that
      * the state is the same for every client of the pool.
@@ -23,13 +38,36 @@ final class PoolSafeSqlConventionTest extends TestCase
         // The connect-time `SET TIME ZONE 'UTC'`. Every client sets the same zone, and PgBouncer
         // tracks TimeZone per client and restores it whenever it hands that client a connection.
         'src/Shared/Infrastructure/Doctrine/Platform/BaanderDriverMiddleware.php' => 1,
+        'tests/Fixtures/LiveUpdates/capacity-fixture.php' => 1,
+        'tests/Fixtures/Playback/tv-fixture.php' => 1,
+        'tests/Fixtures/Playback/video-fixture.php' => 1,
+        'ui/web/tests/e2e/movies/movies-fixture.php' => 1,
     ];
 
-    public function testApplicationSqlKeepsItsStateInsideTheTransaction(): void
+    public function testPooledSqlKeepsItsStateInsideTheTransaction(): void
     {
-        $violations = PoolSafeSqlScanner::scan(dirname(__DIR__, 5), ['src', 'migrations', 'bin'], self::SESSION_STATE);
+        $violations = PoolSafeSqlScanner::scan(dirname(__DIR__, 5), [...self::APPLICATION, ...self::BROWSER_FIXTURES], self::SESSION_STATE);
 
         self::assertSame([], $violations, implode("\n", $violations));
+    }
+
+    public function testEveryFixtureTheBrowserTestsStartIsScanned(): void
+    {
+        $started = [];
+        $tests = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(dirname(__DIR__, 5) . '/ui/web/tests', \FilesystemIterator::SKIP_DOTS));
+        foreach ($tests as $test) {
+            if (!$test instanceof \SplFileInfo || $test->getExtension() !== 'ts' || str_contains($test->getPathname(), '/node_modules/')) {
+                continue;
+            }
+            $source = file_get_contents($test->getPathname());
+            self::assertIsString($source);
+            preg_match_all('#[\'"`]((?:tests/Fixtures|ui/web/tests)/[\w/.-]+\.php)[\'"`]#', $source, $paths);
+            array_push($started, ...$paths[1]);
+        }
+        $unscanned = array_diff(array_unique($started), self::BROWSER_FIXTURES) |> array_values(...);
+
+        self::assertNotSame([], $started, 'The browser tests start no PHP fixture; the search pattern is stale.');
+        self::assertSame([], $unscanned, 'Browser tests run these fixtures through the preview\'s pooler; add them and the fixture files they load to BROWSER_FIXTURES.');
     }
 
     /** @return iterable<string, array{string}> */
