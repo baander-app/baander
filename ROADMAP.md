@@ -2776,6 +2776,37 @@ Open:
 - The rooms page copies a room's link with its own copied and failed state, a sixth copy beside
   the five the shared clipboard hook would serve.
 
+### Defects the party browser tests found, 2026-12-13
+
+The party browser tests, still being written, failed on three product defects; each fix carries a
+test that failed on the old code. A peer session's report of a flaky party socket test is fixed
+beside them.
+
+- Passkey registration (`fa89a9250`). The web sent the credential as padded standard base64, and
+  the server's WebAuthn library decodes it with `Base64UrlSafe::decodeNoPadding`, which refuses
+  padding and the `+` and `/` alphabet. Registrations failed with `passkey_registration_failed`
+  in settings and in guest setup. The helpers now encode unpadded base64url and decode it padded
+  or not. With btoa's output put back, the helper tests failed 2 of 10.
+- Refused demand reads (`ed77a9e6a`). The live query coordinator refuses a read made before the
+  live authority is ready and leaves the retry to its refresh pass, which skipped every query that
+  refreshes on demand. A party link opened with a full page load stayed on "Opening the party…".
+  A query now records a refused read and the pass retries it whatever its family's policy.
+  Against the old coordinator, the new admission test failed.
+- Host transfer to a user who may not host (`ef13479e2`). The route answered 422 without a
+  reason, so the member row showed its generic failure. It now answers 409 with
+  `party_may_not_host` and "The new host may not host parties. Choose another member." With the
+  old throw put back, the handler test and `PartyHostActionsTest` failed.
+- Socket broadcast order (`1796c5583`). The registry lists a room's members in its table's hash
+  order, so three `PartyLiveRoomWiringTest` assertions that required socket 1 before socket 2
+  could fail; one did on GitHub run 49071018087. Those frames are now compared without order. It
+  was not reproduced here.
+- On the tree with all four: the full web suite (4874 tests in 421 files), typecheck and ESLint
+  (no errors) passed before the two server commits, which change no web code; then PHPStan, the
+  import check, the unit and static-rule suites (OK, 11898 and 1061 tests) and the 49 party,
+  schema and OpenAPI functional files (OK, 350 and 375 tests) passed, and the generated client
+  matched `openapi.json`.
+- Not verified: any of the three in a browser; the browser tests rerun after integration.
+
 ## Non-security digests on xxh3, 2026-12-12
 
 Baander's PHP now hashes with xxh3 wherever a digest needs no cryptographic
