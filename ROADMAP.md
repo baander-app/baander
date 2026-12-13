@@ -3085,6 +3085,96 @@ Open:
   them; its logs were not read yet. The next GitHub run carries both the process fix
   and this landing.
 
+### Phase E, second landing: parallel check jobs and backend shards (`cd9397ae7`..`a1eac84ac`)
+
+`quality-gate`'s image checks now run as ten jobs in parallel (`1ea547a7f`). Each
+needs only `build` and receives the CI images the way `quality-gate` did.
+`production-image` has no `needs`: it builds the published image cold, without the
+BuildKit cache, and verifies its packaged inventory while the checks run.
+`build-and-push` builds nothing. It waits for every check, receives the image that
+`production-image` handed on and pushes it. The `latest` move, the BuildKit cache save
+and the coverage baseline store run only while `git ls-remote` shows the run's commit
+at the head of `master`. A Forgejo-only `cleanup` job removes the run's images.
+
+The backend suite with coverage runs as the three-shard `backend-shard` matrix
+(`dc1c399a7`): `ordinary,native`, `stack-1,stack-2` and `stack-3,stack-4`, four
+workers each, under one seed and run id drawn by `build`. Passing shards hand their
+`timing.json` and `run/` files to `quality-gate`, which now merges them. It runs
+unless the run was cancelled, and it fails unless every shard passed.
+
+The code review fixes (`1c8fe77fc`) bind publication to the image `production-image`
+checked. `CI_IMAGE` names the run attempt again. `production-image` records the image
+ID before `docker save` and hands on the tag and the ID as job outputs.
+`build-and-push` fails before any push unless the image it holds has that ID. The
+`cleanup` job removes every attempt's images of the run on its daemon, and `build-and-push` removes
+the registry tags it created on a Forgejo daemon. The shard evidence and
+`backend-verification` uploads leave out the Docker transport snapshot, and
+`frontend-quality` and `dsp-quality` got a 30-minute timeout. The worker operator
+drill and the two-command browser checkpoint (`cd9397ae7`), and the web runtime, web
+shutdown and development database drills (`a1eac84ac`), now end their resource
+names in four random bytes instead of the PID: concurrent jobs on one daemon each
+have their own PID namespace and can share a PID.
+
+Verification:
+
+- `PublicationWorkflowTest` OK (139 tests, 5,450 assertions); against the `ci.yaml`
+  before `1c8fe77fc`, 6 of them failed, the changed and new tests.
+  `PythonBoundaryTest` OK (8 tests); `make phpstan` on the test file: no errors;
+  `check:imports`: 0 of 6,056 files to fix. For `a1eac84ac`: tooling PHPStan on the
+  three files reported no errors, `check:tooling-format` found 0 of 592 files to fix,
+  and the matching tooling tests passed (32 tests). The drills themselves did not run.
+- An image built with `buildx --load` and a provenance attestation kept its image ID
+  through `docker save` and `docker load` on this host (Docker 29.9.2, containerd image
+  store), which the ID comparison in `build-and-push` relies on.
+- Local shard run under the CI assignment: seed 3, run id
+  `ae1dd177676eb1ddd0095249010ee272`, four workers per shard, all three shards at once
+  on this 16-core host, on the branch before its rebase onto `1373d4511`.
+  `ordinary,native` passed in 943 s and `stack-1,stack-2` in 2,053 s. In
+  `stack-3,stack-4`, stack-3 passed in 1,732 s, but stack-4 failed one test after
+  1,799 s:
+  `WorkerDeploymentLeaseTest::testRenewalCannotResurrectLeaseThatExpiresWhileWaitingForUnchangedRow`
+  hit the PostgreSQL lock timeout (`SQLSTATE[55P03]`). That shard alone, re-run with
+  the same seed and run id, passed in 1,749 s. `scripts/merge-backend-shards.php`
+  merged the three passing shards with exit 0: 18,336 tests in 1,623 files, lines
+  89.54% (71,992 of 80,395).
+- GitHub run 49053994813 on `b6be89a95`, the first landing: `build` took 22.4 min,
+  1,069 s of it the CI image build. The archive of 943,781,803 bytes was packed in
+  11 s and uploaded in 6 s. `quality-gate` downloaded it in 13 s and loaded it in
+  30 s. The Xdebug runtime contract passed, and so did the media ownership drills in
+  Chromium (500 s) and Firefox (510 s) and the production worker lifecycle (48 s). At
+  04:25 CET the run was still in the PHP tooling regressions step.
+- `ce-simplify-code` (five reviewers): eight comment findings applied, the rest
+  skipped because they would rewrite the contract test. `ce-code-review` (seven
+  reviewers; the cross-model pass is off in this checkout's configuration): "Ready
+  with fixes", three P2 findings, all in the production handoff. All three, three of
+  its testing gaps and the two missing timeouts are fixed in `1c8fe77fc`.
+
+Open:
+
+- No forge has run the split graph. The first run records per-job times and whether
+  the run meets the 70-minute target. It also shows whether the image ID comparison
+  holds on GitHub's daemon and whether a re-run of single jobs can download an earlier
+  attempt's artifacts. This session cannot read Forgejo runs: it has no API token.
+- Compare the merged coverage of the first GitHub run with a local merged run of the
+  same commit (`scripts/compare-backend-runs.php`).
+- The stack shards set the backend time: 2,053 s locally against 943 s for
+  `ordinary,native`. Retune the assignment from the first GitHub run.
+- `WorkerDeploymentLeaseTest::testRenewalCannotResurrectLeaseThatExpiresWhileWaitingForUnchangedRow`
+  holds the row lock for 1.2 s against a 1.5 s lock timeout and failed once under
+  three concurrent shards.
+- In run 49053994813, `frontend-quality` failed on one web test that took 5,623 ms
+  against a 5,000 ms limit: `tests/live-updates/coverage.test.ts`, "classifies every
+  current query owner and direct reader exactly once"; the other 4,645 passed.
+- Every GitHub check job builds the movie player again, about 28 s each.
+- `frontend-quality` saves its coverage baseline and Yarn cache without the
+  head-of-`master` check.
+- `build-and-push` no longer frees host disk on GitHub; whether it needs to with one
+  image to load is unmeasured.
+- On Forgejo the pull-only check jobs log in with `REGISTRY_TOKEN`, so the push token
+  reaches more containers than before the split.
+- While `master` moves during a run, `latest` and the coverage baseline wait for a run
+  that finishes at the head.
+
 ## One-gigabyte worker footprint, 2026-12-10
 
 The [one-gigabyte worker footprint plan](docs/plans/2026-12-08-1727-fix-one-gigabyte-worker-footprint-plan.md)
