@@ -19,7 +19,8 @@ use DateTimeImmutable;
  * What a party's link shows a signed-in user. The first that holds decides: the party has ended;
  * they take live part in it; a decline or a removal bars them; the host invited them; their
  * request to join is pending; they may ask. Only the host's name and the party's kind come with
- * it, so a user who is not a member learns nothing else about the party.
+ * it, and for an ended party whether an administrator ended it, never which one, so a user who is
+ * not a member learns nothing else about the party.
  */
 final readonly class PartyLinkPreviews
 {
@@ -47,7 +48,11 @@ final readonly class PartyLinkPreviews
 
         $endedAt = $session->getEndedAt();
         if ($endedAt !== null) {
-            return $preview(PartyViewerStatus::Ended, recap: PartyRecaps::isReadable($participant, $endedAt, $now));
+            return $preview(
+                PartyViewerStatus::Ended,
+                recap: PartyRecaps::isReadable($participant, $endedAt, $now),
+                endedByAdministrator: $session->wasEndedByAdministrator(),
+            );
         }
         if ($participant?->isLive() === true) {
             return $preview(PartyViewerStatus::Member);

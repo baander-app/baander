@@ -35,8 +35,9 @@ use Symfony\Component\Messenger\Stamp\HandledStamp;
  * no request push nothing, and this tick delivers what they changed. Each run:
  *
  * - takes every socket whose user no longer takes a live part in the party out of its room,
- *   after sending the user the notice for the recorded leave reason; the room of a party
- *   that ended or no longer exists is emptied;
+ *   after sending the user the notice for the recorded leave reason, and tells the sockets
+ *   left in the room that reason; the members of a party that ended are told whether an
+ *   administrator ended it, and the room of a party that ended or no longer exists is emptied;
  * - settles every party whose deadline_at has passed, through SettlePartyCommand;
  * - sends the room the party's state when its revision is newer than the last one this
  *   worker sent there. The revisions are kept in this worker's memory, so after a start the
@@ -190,12 +191,12 @@ final class PartyRoomReconciler implements EventSubscriberInterface, WorkerTimer
         foreach ($departed as $userId) {
             try {
                 $reason = ($participations[$userId->toString()] ?? null)?->getLeaveReason();
-                $notice = $reason === null ? null : PartyNotice::forLeave($reason);
+                $notice = $reason === null ? null : PartyNotice::forLeave($reason, $party);
                 if ($notice !== null) {
                     $this->rooms->notify($userId, $party->getPublicId(), $notice->value);
                 }
                 if ($party->isActive()) {
-                    $this->rooms->removeMember($partyId, $userId, $party->getPublicId(), $this->identities->userPublicId($userId));
+                    $this->rooms->removeMember($partyId, $userId, $party->getPublicId(), $this->identities->userPublicId($userId), $reason?->value);
                 }
             } catch (\Throwable $e) {
                 $this->logDropFailure($partyId->toString(), $e);

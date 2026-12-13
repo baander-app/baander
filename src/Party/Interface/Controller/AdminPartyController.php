@@ -137,7 +137,7 @@ final class AdminPartyController
     #[OA\Operation\Delete(
         path: '/api/admin/parties/{publicId}',
         summary: 'End a party as an administrator',
-        description: 'Ends the party whoever hosts it, as the host\'s end does: every member is taken out of it, gets the `party_ended` notice and may open the recap. Ending a party that has ended changes nothing.',
+        description: 'Ends the party whoever hosts it, as the host\'s end does, and records that an administrator ended it: every member is taken out of it, gets the `party_ended_by_administrator` notice, which does not name the administrator, and may open the recap. Ending a party that has ended changes nothing.',
         parameters: [
             new OA\Parameter(
                 name: 'publicId',
@@ -185,7 +185,7 @@ final class AdminPartyController
     #[OA\Operation\Delete(
         path: '/api/admin/parties/{publicId}/members/{userPublicId}',
         summary: 'Remove a member as an administrator',
-        description: 'Removes the user from the party as an administrator: their participation ends, their invitation is withdrawn and they are barred from joining or asking to join again, which no host can lift. Their devices get the `removed_by_administrator` notice, which does not name the administrator, and the host role passes on when the user hosted the party. Naming a user who is not a member withdraws their invitation and bars nobody.',
+        description: 'Removes the user from the party as an administrator: their participation ends, their invitation is withdrawn and they are barred from joining or asking to join again, which no host can lift. Their devices get the `removed_by_administrator` notice, the other members a leave event with the same reason, neither naming the administrator, and the host role passes on when the user hosted the party. Naming a user who is not a member withdraws their invitation and bars nobody.',
         parameters: [
             new OA\Parameter(
                 name: 'publicId',

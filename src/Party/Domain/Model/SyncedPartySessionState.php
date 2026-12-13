@@ -27,6 +27,7 @@ final class SyncedPartySessionState
      * @param ?DeadlineKind      $stateDeadlineKind what the pending state deadline ends, with $stateDeadlineAt
      * @param ?DateTimeImmutable $deadlineAt       the earliest instant at which anything about the party falls due
      * @param ?DateTimeImmutable $endedAt          null while the party runs
+     * @param bool               $endedByAdministrator whether an administrator ended the party; false while it runs
      */
     public function __construct(
         public readonly Uuid $id,
@@ -45,6 +46,7 @@ final class SyncedPartySessionState
         public ?DateTimeImmutable $stateDeadlineAt = null,
         public ?DateTimeImmutable $deadlineAt = null,
         public ?DateTimeImmutable $endedAt = null,
+        public bool $endedByAdministrator = false,
         public readonly DateTimeImmutable $createdAt = new DateTimeImmutable(),
         public DateTimeImmutable $updatedAt = new DateTimeImmutable(),
     ) {

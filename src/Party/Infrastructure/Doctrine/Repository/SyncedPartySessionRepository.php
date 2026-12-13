@@ -224,6 +224,7 @@ final class SyncedPartySessionRepository implements SyncedPartySessionRepository
             stateDeadlineAt: $entity->getStateDeadlineAt(),
             deadlineAt: $entity->getDeadlineAt(),
             endedAt: $entity->getEndedAt(),
+            endedByAdministrator: $entity->isEndedByAdministrator(),
             createdAt: $entity->getCreatedAt(),
             updatedAt: $entity->getUpdatedAt(),
         ));
@@ -249,6 +250,7 @@ final class SyncedPartySessionRepository implements SyncedPartySessionRepository
         $entity->setStateDeadlineAt($state->stateDeadlineAt);
         $entity->setDeadlineAt($state->deadlineAt);
         $entity->setEndedAt($state->endedAt);
+        $entity->setEndedByAdministrator($state->endedByAdministrator);
         // Every save records itself, also of an aggregate that did not change.
         $entity->setUpdatedAt(new \DateTimeImmutable());
     }

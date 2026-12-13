@@ -28,9 +28,9 @@ final class RecordingLivePartyRooms implements LivePartyRoomsPortInterface
     ) {
     }
 
-    public function removeMember(Uuid $sessionId, Uuid $userId, PublicId $sessionPublicId, PublicId $userPublicId): void
+    public function removeMember(Uuid $sessionId, Uuid $userId, PublicId $sessionPublicId, PublicId $userPublicId, ?string $reason): void
     {
-        $this->calls[] = ['removeMember', $sessionId->toString(), $userId->toString(), $sessionPublicId->toString(), $userPublicId->toString()];
+        $this->calls[] = ['removeMember', $sessionId->toString(), $userId->toString(), $sessionPublicId->toString(), $userPublicId->toString(), $reason];
     }
 
     public function close(Uuid $sessionId): void

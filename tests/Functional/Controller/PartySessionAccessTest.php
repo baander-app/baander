@@ -222,6 +222,7 @@ final class PartySessionAccessTest extends TestCase
             'status' => 'can_ask',
             'barSource' => null,
             'recap' => false,
+            'endedByAdministrator' => false,
             'requestExpiresAt' => null,
         ], $preview);
         // Nothing else of the party: neither who takes part nor what it plays.
@@ -259,7 +260,7 @@ final class PartySessionAccessTest extends TestCase
 
         foreach ([[$this->host, true], [$this->member, true], [$this->outsider, false]] as [$user, $recap]) {
             $preview = $this->preview($user);
-            self::assertSame(['ended', $recap], [$preview['status'], $preview['recap']]);
+            self::assertSame(['ended', $recap, false], [$preview['status'], $preview['recap'], $preview['endedByAdministrator']]);
         }
     }
 

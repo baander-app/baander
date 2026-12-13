@@ -67,6 +67,10 @@ class SyncedPartySessionEntity
     #[ORM\Column(type: 'datetime_immutable', nullable: true)]
     private ?\DateTimeImmutable $endedAt = null;
 
+    /** True only once ended_at is set (chk_party_sessions_ended_by_administrator). */
+    #[ORM\Column(type: 'boolean')]
+    private bool $endedByAdministrator = false;
+
     #[ORM\Column(type: 'datetime_immutable')]
     private \DateTimeImmutable $createdAt;
 
@@ -106,6 +110,7 @@ class SyncedPartySessionEntity
     public function getStateDeadlineAt(): ?\DateTimeImmutable { return $this->stateDeadlineAt; }
     public function getDeadlineAt(): ?\DateTimeImmutable { return $this->deadlineAt; }
     public function getEndedAt(): ?\DateTimeImmutable { return $this->endedAt; }
+    public function isEndedByAdministrator(): bool { return $this->endedByAdministrator; }
     public function getCreatedAt(): \DateTimeImmutable { return $this->createdAt; }
     public function getUpdatedAt(): \DateTimeImmutable { return $this->updatedAt; }
 
@@ -121,5 +126,6 @@ class SyncedPartySessionEntity
     public function setStateDeadlineAt(?\DateTimeImmutable $at): void { $this->stateDeadlineAt = $at; }
     public function setDeadlineAt(?\DateTimeImmutable $at): void { $this->deadlineAt = $at; }
     public function setEndedAt(?\DateTimeImmutable $at): void { $this->endedAt = $at; }
+    public function setEndedByAdministrator(bool $byAdministrator): void { $this->endedByAdministrator = $byAdministrator; }
     public function setUpdatedAt(\DateTimeImmutable $at): void { $this->updatedAt = $at; }
 }

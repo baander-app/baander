@@ -86,6 +86,10 @@ use OpenApi\Spec as OA;
         'maxMembers' => new OA\Schema(description: 'Maximum members allowed', type: 'integer'),
         'startedAt' => new OA\Schema(type: 'string', format: 'date-time'),
         'endedAt' => new OA\Schema(description: 'Null while the party runs', type: 'string', format: 'date-time', nullable: true),
+        'endedByAdministrator' => new OA\Schema(
+            description: 'Whether an administrator ended the party, through the admin API or `app:party:end`; false while it runs, and when its host ended it or it ended on its own. Only the server log records which administrator',
+            type: 'boolean',
+        ),
         'runningSeconds' => new OA\Schema(
             description: 'Whole seconds from the party\'s start to its end, or while it runs to the server instant of the read',
             type: 'integer',
@@ -108,6 +112,7 @@ use OpenApi\Spec as OA;
         'maxMembers',
         'startedAt',
         'endedAt',
+        'endedByAdministrator',
         'runningSeconds',
         'transcodeSlotsInUse',
     ],
@@ -130,6 +135,7 @@ final class PartyOverviewResource extends AbstractResource
             'maxMembers' => $source->maxMembers,
             'startedAt' => $source->startedAt->format(\DateTimeInterface::ATOM),
             'endedAt' => $source->endedAt?->format(\DateTimeInterface::ATOM),
+            'endedByAdministrator' => $source->endedByAdministrator,
             'runningSeconds' => $source->runningSeconds(),
             'transcodeSlotsInUse' => $source->transcodeSlotsInUse,
         ];

@@ -55,6 +55,20 @@ final class PartyConsoleText
     }
 
     /**
+     * When the party ended, followed by "by an administrator" when one ended it, or "-" while it runs.
+     *
+     * @param array<string, mixed> $party the party as PartyOverviewResource returns it
+     */
+    public static function ended(array $party): string
+    {
+        if ($party['endedAt'] === null) {
+            return '-';
+        }
+
+        return $party['endedAt'] . ($party['endedByAdministrator'] === true ? ' by an administrator' : '');
+    }
+
+    /**
      * The host's name with their public ID, or "-" while nobody hosts the party.
      *
      * @param array<string, mixed> $party the party as PartyOverviewResource returns it

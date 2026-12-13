@@ -242,14 +242,17 @@ describe('party socket', () => {
     party.stop()
   })
 
-  it('forgets the party and stops sampling the clock when a notice ends the account\'s part in it', async () => {
+  it.each([
+    'party_ended',
+    'party_ended_by_administrator',
+  ])('forgets the party and stops sampling the clock when the %s notice ends the account\'s part in it', async notice => {
     const party = harness()
     await party.open()
 
     await party.receive({
       type: 'party.notice',
       sessionId: PARTY_ID,
-      notice: 'party_ended',
+      notice,
     })
     const samples = party.sent('party.time').length
     await vi.advanceTimersByTimeAsync(5_000)
@@ -259,7 +262,7 @@ describe('party socket', () => {
       party: null,
       notice: {
         sessionId: PARTY_ID,
-        notice: 'party_ended',
+        notice,
       },
     })
     expect(party.sent('party.time')).toHaveLength(samples)

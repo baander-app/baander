@@ -6050,6 +6050,8 @@ export interface PartyOverviewResource {
      * @nullable
      */
   endedAt: string | null;
+  /** Whether an administrator ended the party, through the admin API or `app:party:end`; false while it runs, and when its host ended it or it ended on its own. Only the server log records which administrator */
+  endedByAdministrator: boolean;
   /**
      * Whole seconds from the party's start to its end, or while it runs to the server instant of the read
      * @minimum 0
@@ -6186,6 +6188,8 @@ export interface PartyLinkPreviewResource {
   barSource: PartyLinkPreviewResourceBarSource;
   /** Whether the caller may read the ended party's recap: they took part, were not removed, and the party ended within the last 30 days */
   recap: boolean;
+  /** Whether an administrator ended the party; false unless the status is `ended`. It never says which administrator */
+  endedByAdministrator: boolean;
   /**
      * When the caller's pending request to join lapses; null unless the status is `requested`
      * @nullable
@@ -36621,7 +36625,7 @@ export const getDeleteAdminPartiesEndUrl = (publicId: string,) => {
 }
 
 /**
- * Ends the party whoever hosts it, as the host's end does: every member is taken out of it, gets the `party_ended` notice and may open the recap. Ending a party that has ended changes nothing.
+ * Ends the party whoever hosts it, as the host's end does, and records that an administrator ended it: every member is taken out of it, gets the `party_ended_by_administrator` notice, which does not name the administrator, and may open the recap. Ending a party that has ended changes nothing.
  * @summary End a party as an administrator
  */
 export const deleteAdminPartiesEnd = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
@@ -36674,7 +36678,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteAdminPartiesEndMutationVariables = {publicId: string}
 
     /**
- * Ends the party whoever hosts it, as the host's end does: every member is taken out of it, gets the `party_ended` notice and may open the recap. Ending a party that has ended changes nothing.
+ * Ends the party whoever hosts it, as the host's end does, and records that an administrator ended it: every member is taken out of it, gets the `party_ended_by_administrator` notice, which does not name the administrator, and may open the recap. Ending a party that has ended changes nothing.
  * @summary End a party as an administrator
  */
 export const useDeleteAdminPartiesEnd = <TError = ErrorType<ApiError>,
@@ -36698,7 +36702,7 @@ export const getDeleteAdminPartiesRemoveMemberUrl = (publicId: string,
 }
 
 /**
- * Removes the user from the party as an administrator: their participation ends, their invitation is withdrawn and they are barred from joining or asking to join again, which no host can lift. Their devices get the `removed_by_administrator` notice, which does not name the administrator, and the host role passes on when the user hosted the party. Naming a user who is not a member withdraws their invitation and bars nobody.
+ * Removes the user from the party as an administrator: their participation ends, their invitation is withdrawn and they are barred from joining or asking to join again, which no host can lift. Their devices get the `removed_by_administrator` notice, the other members a leave event with the same reason, neither naming the administrator, and the host role passes on when the user hosted the party. Naming a user who is not a member withdraws their invitation and bars nobody.
  * @summary Remove a member as an administrator
  */
 export const deleteAdminPartiesRemoveMember = async (publicId: string,
@@ -36752,7 +36756,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteAdminPartiesRemoveMemberMutationVariables = {publicId: string;userPublicId: string}
 
     /**
- * Removes the user from the party as an administrator: their participation ends, their invitation is withdrawn and they are barred from joining or asking to join again, which no host can lift. Their devices get the `removed_by_administrator` notice, which does not name the administrator, and the host role passes on when the user hosted the party. Naming a user who is not a member withdraws their invitation and bars nobody.
+ * Removes the user from the party as an administrator: their participation ends, their invitation is withdrawn and they are barred from joining or asking to join again, which no host can lift. Their devices get the `removed_by_administrator` notice, the other members a leave event with the same reason, neither naming the administrator, and the host role passes on when the user hosted the party. Naming a user who is not a member withdraws their invitation and bars nobody.
  * @summary Remove a member as an administrator
  */
 export const useDeleteAdminPartiesRemoveMember = <TError = ErrorType<ApiError>,

@@ -25,7 +25,7 @@ final readonly class SwooleLivePartyRooms implements LivePartyRoomsPortInterface
     ) {
     }
 
-    public function removeMember(Uuid $sessionId, Uuid $userId, PublicId $sessionPublicId, PublicId $userPublicId): void
+    public function removeMember(Uuid $sessionId, Uuid $userId, PublicId $sessionPublicId, PublicId $userPublicId, ?string $reason): void
     {
         if (!$this->insideTheServer()) {
             return;
@@ -41,6 +41,7 @@ final readonly class SwooleLivePartyRooms implements LivePartyRoomsPortInterface
             'sessionId' => $sessionPublicId->toString(),
             'action'    => 'leave',
             'userId'    => $userPublicId->toString(),
+            'reason'    => $reason,
         ]);
     }
 

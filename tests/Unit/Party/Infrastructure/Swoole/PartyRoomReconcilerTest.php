@@ -298,7 +298,7 @@ final class PartyRoomReconcilerTest extends TestCase
         $this->reconciler()->tick();
 
         $expected = $notice === null ? [] : [['notify', $departed->toString(), $publicId, $notice]];
-        $expected[] = ['removeMember', $party, $departed->toString(), $publicId, self::userPublicId($departed)->toString()];
+        $expected[] = ['removeMember', $party, $departed->toString(), $publicId, self::userPublicId($departed)->toString(), $reason->value];
         self::assertSame($expected, $this->rooms->callsOf('notify', 'removeMember', 'close'));
     }
 
@@ -320,6 +320,25 @@ final class PartyRoomReconcilerTest extends TestCase
             ['notify', $host->toString(), $publicId, 'party_ended'],
             ['notify', $guest->toString(), $publicId, 'party_ended'],
             ['notify', $removed->toString(), $publicId, 'removed'],
+            ['close', $party],
+        ], $this->rooms->calls);
+    }
+
+    public function testTheMembersOfAPartyAnAdministratorEndedAreToldAnAdministratorEndedIt(): void
+    {
+        $party = $this->party(revision: 9, ended: true, byAdministrator: true);
+        $publicId = $this->parties[$party]->getPublicId()->toString();
+        $host = Uuid::generate();
+        $removed = Uuid::generate();
+        $this->participation($host, $party, LeaveReason::PartyEnded);
+        $this->participation($removed, $party, LeaveReason::RemovedByAdministrator);
+        $this->rooms->occupants = [$party => [$host, $removed]];
+
+        $this->reconciler()->tick();
+
+        self::assertSame([
+            ['notify', $host->toString(), $publicId, 'party_ended_by_administrator'],
+            ['notify', $removed->toString(), $publicId, 'removed_by_administrator'],
             ['close', $party],
         ], $this->rooms->calls);
     }
@@ -363,7 +382,7 @@ final class PartyRoomReconcilerTest extends TestCase
         self::assertSame([
             ['notify', $unnamed->toString(), $publicId, 'left'],
             ['notify', $removed->toString(), $publicId, 'removed'],
-            ['removeMember', $party, $removed->toString(), $publicId, self::userPublicId($removed)->toString()],
+            ['removeMember', $party, $removed->toString(), $publicId, self::userPublicId($removed)->toString(), 'removed'],
         ], $this->rooms->callsOf('notify', 'removeMember', 'close'));
         self::assertSame(['error'], array_column($this->logger->records, 0));
         self::assertSame($party, $this->logger->records[0][2]['session_id']);
@@ -442,7 +461,7 @@ final class PartyRoomReconcilerTest extends TestCase
     }
 
     /** @return string the ID of a new stored party at the revision */
-    private function party(int $revision, bool $ended = false): string
+    private function party(int $revision, bool $ended = false, bool $byAdministrator = false): string
     {
         $party = SyncedPartySession::reconstitute(new SyncedPartySessionState(
             id: Uuid::generate(),
@@ -452,6 +471,7 @@ final class PartyRoomReconcilerTest extends TestCase
             maxMembers: 10,
             revision: $revision,
             endedAt: $ended ? new \DateTimeImmutable('2026-12-12T18:00:00+00:00') : null,
+            endedByAdministrator: $byAdministrator,
         ));
         $this->parties[$party->getId()->toString()] = $party;
 

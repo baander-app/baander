@@ -36,6 +36,7 @@ const WATCH_PARTY: PartyOverviewResource = {
   maxMembers: 10,
   startedAt: '2026-12-13T19:00:00+00:00',
   endedAt: null,
+  endedByAdministrator: false,
   runningSeconds: 4325,
   transcodeSlotsInUse: 2,
 }
@@ -53,6 +54,7 @@ const JAM: PartyOverviewResource = {
   maxMembers: 4,
   startedAt: '2026-12-13T20:00:00+00:00',
   endedAt: null,
+  endedByAdministrator: false,
   runningSeconds: 59,
   transcodeSlotsInUse: 0,
 }

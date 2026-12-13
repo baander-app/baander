@@ -47,7 +47,7 @@ final class LivePartyRoomListenerTest extends TestCase
 
         self::assertSame([
             ['notify', $userId->toString(), $session->getPublicId()->toString(), 'left'],
-            ['removeMember', $session->getId()->toString(), $userId->toString(), $session->getPublicId()->toString(), $userPublicId->toString()],
+            ['removeMember', $session->getId()->toString(), $userId->toString(), $session->getPublicId()->toString(), $userPublicId->toString(), 'left'],
         ], $rooms->calls);
     }
 
@@ -62,7 +62,7 @@ final class LivePartyRoomListenerTest extends TestCase
             ->dispatch(new MemberLeft($session->getId(), $userId));
 
         self::assertSame([
-            ['removeMember', $session->getId()->toString(), $userId->toString(), $session->getPublicId()->toString(), $userPublicId->toString()],
+            ['removeMember', $session->getId()->toString(), $userId->toString(), $session->getPublicId()->toString(), $userPublicId->toString(), 'account_deleted'],
         ], $rooms->calls);
     }
 
@@ -106,7 +106,7 @@ final class LivePartyRoomListenerTest extends TestCase
 
         self::assertSame([
             ['notify', $userId->toString(), $session->getPublicId()->toString(), 'removed'],
-            ['removeMember', $session->getId()->toString(), $userId->toString(), $session->getPublicId()->toString(), $userPublicId->toString()],
+            ['removeMember', $session->getId()->toString(), $userId->toString(), $session->getPublicId()->toString(), $userPublicId->toString(), 'removed'],
         ], $rooms->calls);
     }
 
@@ -123,6 +123,40 @@ final class LivePartyRoomListenerTest extends TestCase
         self::assertSame([
             ['notify', $host->toString(), $session->getPublicId()->toString(), 'party_ended'],
             ['notify', $guest->toString(), $session->getPublicId()->toString(), 'party_ended'],
+            ['close', $session->getId()->toString()],
+        ], $rooms->calls);
+    }
+
+    public function testAMemberAnAdministratorRemovedIsToldSoAndTheRoomHearsTheSameReason(): void
+    {
+        $userId = Uuid::generate();
+        $session = SyncedPartySession::create(Uuid::generate(), PartyKind::WatchParty);
+        $userPublicId = new PublicId();
+        $rooms = new RecordingLivePartyRooms();
+
+        $this->dispatcher($rooms, $session, $userPublicId, [self::left($userId, $session, LeaveReason::RemovedByAdministrator)])
+            ->dispatch(new MemberLeft($session->getId(), $userId));
+
+        self::assertSame([
+            ['notify', $userId->toString(), $session->getPublicId()->toString(), 'removed_by_administrator'],
+            ['removeMember', $session->getId()->toString(), $userId->toString(), $session->getPublicId()->toString(), $userPublicId->toString(), 'removed_by_administrator'],
+        ], $rooms->calls);
+    }
+
+    public function testAPartyAnAdministratorEndedTellsEachMemberAnAdministratorEndedIt(): void
+    {
+        $host = Uuid::generate();
+        $guest = Uuid::generate();
+        $session = SyncedPartySession::create($host, PartyKind::WatchParty);
+        $session->endSession(new \DateTimeImmutable('2026-12-13T03:00:00+00:00'), byAdministrator: true);
+        $rooms = new RecordingLivePartyRooms();
+        $members = [self::left($host, $session, LeaveReason::PartyEnded), self::left($guest, $session, LeaveReason::PartyEnded)];
+
+        $this->dispatcher($rooms, $session, members: $members)->dispatch(new PartySessionEnded($session->getId(), $host));
+
+        self::assertSame([
+            ['notify', $host->toString(), $session->getPublicId()->toString(), 'party_ended_by_administrator'],
+            ['notify', $guest->toString(), $session->getPublicId()->toString(), 'party_ended_by_administrator'],
             ['close', $session->getId()->toString()],
         ], $rooms->calls);
     }

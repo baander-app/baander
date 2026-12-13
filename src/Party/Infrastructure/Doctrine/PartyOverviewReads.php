@@ -34,7 +34,7 @@ final readonly class PartyOverviewReads implements PartyOverviewPortInterface
 {
     private const string PARTIES = <<<'SQL'
         SELECT s.id, s.public_id, s.kind, s.max_members, s.play_state, s.created_at, s.ended_at,
-               host.public_id AS host_public_id, host.name AS host_name
+               s.ended_by_administrator, host.public_id AS host_public_id, host.name AS host_name
         FROM party_sessions s
         LEFT JOIN users host ON host.id = s.host_user_id
         SQL;
@@ -87,6 +87,7 @@ final readonly class PartyOverviewReads implements PartyOverviewPortInterface
                 maxMembers: (int) $party['max_members'],
                 startedAt: $this->instant($party['created_at']),
                 endedAt: $party['ended_at'] === null ? null : $this->instant($party['ended_at']),
+                endedByAdministrator: $this->connection->convertToPHPValue($party['ended_by_administrator'], Types::BOOLEAN) === true,
                 observedAt: $observedAt,
                 transcodeSlotsInUse: $this->slots->slotsInUse(Uuid::fromString((string) $party['id'])),
             ),

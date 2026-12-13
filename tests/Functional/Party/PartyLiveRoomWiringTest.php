@@ -133,6 +133,7 @@ final class PartyLiveRoomWiringTest extends TestCase
             'sessionId' => $party,
             'action' => 'leave',
             'userId' => $guest->getPublicId()->toString(),
+            'reason' => 'removed',
         ], $this->pushed[1]['payload']);
         // The removal is a turn on the party: the room reads the next revision, without the guest.
         $state = $this->pushed[2]['payload']['party'];
@@ -365,8 +366,8 @@ final class PartyLiveRoomWiringTest extends TestCase
         $reconciler->tick();
         $this->pushed = [];
 
-        // No console command removes a member yet. This ends the participation as a process outside
-        // the web server would: the change is stored, and nothing is pushed.
+        // This ends the participation as a process outside the web server, such as
+        // app:party:member:remove, does: the change is stored, and nothing is pushed.
         $members = self::getContainer()->get(PartyMemberPortInterface::class);
         self::assertInstanceOf(PartyMemberPortInterface::class, $members);
         self::assertTrue($members->leave($guest->getId(), $this->partyId($party), LeaveReason::RemovedByAdministrator));
@@ -382,7 +383,7 @@ final class PartyLiveRoomWiringTest extends TestCase
         );
         self::assertSame([1], $registry->getRoomMembers($room));
         self::assertSame(
-            ['type' => 'party.member_event', 'sessionId' => $party, 'action' => 'leave', 'userId' => $guest->getPublicId()->toString()],
+            ['type' => 'party.member_event', 'sessionId' => $party, 'action' => 'leave', 'userId' => $guest->getPublicId()->toString(), 'reason' => 'removed_by_administrator'],
             self::answer($this->pushed, 1, 'party.member_event'),
         );
         self::assertSame([], $this->reconcilerLog->records);
@@ -665,7 +666,7 @@ final class PartyLiveRoomWiringTest extends TestCase
         $this->invite($host, $second, $party);
         $controller->onOpen(5, $second->getId()->toString(), 'token-5');
         self::answer($this->send($controller, 5, ['type' => 'party.join', 'sessionId' => $party]), 5, 'party.joined');
-        $left = static fn (User $user): array => ['type' => 'party.member_event', 'sessionId' => $party, 'action' => 'leave', 'userId' => $user->getPublicId()->toString()];
+        $left = static fn (User $user): array => ['type' => 'party.member_event', 'sessionId' => $party, 'action' => 'leave', 'userId' => $user->getPublicId()->toString(), 'reason' => 'left'];
 
         // The leaver's socket is told it left; the sockets left in the room hear that they left, and the party's new state.
         $frames = $this->send($controller, 2, ['type' => 'party.leave', 'sessionId' => $party]);

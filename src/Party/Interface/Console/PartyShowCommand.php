@@ -58,7 +58,7 @@ final class PartyShowCommand extends Command
             ['Playing' => PartyConsoleText::item($party['currentItem']) |> TerminalText::literal(...)],
             ['Playback' => $party['playbackState']],
             ['Started' => $party['startedAt']],
-            ['Ended' => $party['endedAt'] ?? '-'],
+            ['Ended' => PartyConsoleText::ended($party)],
             ['Running' => PartyConsoleText::duration($party['runningSeconds'])],
             ['Members' => sprintf('%d of %d', count($party['members']), $party['maxMembers'])],
             ['Slots in use' => (string) $party['transcodeSlotsInUse']],

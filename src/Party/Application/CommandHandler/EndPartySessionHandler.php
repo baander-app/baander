@@ -18,8 +18,8 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 /**
  * The host, or an administrator, ends the party at the database instant of the turn; every live
  * participation ends with it, and PartySessionEnded leaves after the commit. A party that has
- * ended stays as it is. The log names the administrator who ended a running party; its members
- * are told only that it ended.
+ * ended stays as it is. The log names the administrator who ended a running party; the party
+ * records only that an administrator ended it, and its members are told no more.
  */
 final readonly class EndPartySessionHandler
 {

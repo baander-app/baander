@@ -325,11 +325,14 @@ final class PartyTimeline
         }
     }
 
-    /** An administrator ends the party at the instant, whoever hosts it. A party that has ended stays as it is. */
+    /**
+     * An administrator ends the party at the instant, whoever hosts it, and the party records that
+     * an administrator ended it. A party that has ended stays as it is.
+     */
     public function endByAdministrator(DateTimeImmutable $at): void
     {
         if ($this->session->isActive()) {
-            $this->endParty($at);
+            $this->endParty($at, byAdministrator: true);
         }
     }
 
@@ -869,9 +872,9 @@ final class PartyTimeline
         return $this->hosts[$key] ??= ($this->mayHost)($userId);
     }
 
-    private function endParty(DateTimeImmutable $at): void
+    private function endParty(DateTimeImmutable $at, bool $byAdministrator = false): void
     {
-        $this->session->endSession($at);
+        $this->session->endSession($at, $byAdministrator);
         foreach ($this->liveMembers() as $member) {
             $member->leave(LeaveReason::PartyEnded, $at);
         }

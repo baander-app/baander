@@ -22,7 +22,7 @@ make exec cmd="php bin/console app:party:show aB3dE5fG7hJ9kL1mN3pQr"
 
 ## Details
 
-The command prints the party's public ID, kind, host, current item, playback state (`playing`, `paused` or `stopped`), start and end times in ISO 8601 format, running time, members and their limit, and the transcode slots in use. A table then lists each member with their display name, user public ID, role (`host` or `member`), state and the time they joined. The state is `following` while the member follows the party, `stepped_out` while they play on their own, and `away` once their following device stopped reporting.
+The command prints the party's public ID, kind, host, current item, playback state (`playing`, `paused` or `stopped`), start and end times in ISO 8601 format, running time, members and their limit, and the transcode slots in use. The end time of a party an administrator ended is followed by `by an administrator`; the command does not say which one. A table then lists each member with their display name, user public ID, role (`host` or `member`), state and the time they joined. The state is `following` while the member follows the party, `stepped_out` while they play on their own, and `away` once their following device stopped reporting.
 
 A running party lists the members taking part. An ended party lists those it ended with; members who left or were removed before the end are not listed. The running time of an ended party runs from its start to its end.
 
@@ -30,7 +30,7 @@ Slots in use are counted as the **Transcode slots per party** limit (`party.max_
 
 The command is read-only and takes no part in the party: the members see no change, and the reader does not join.
 
-With `--json` the object carries the same fields, the current item's public ID, media kind and media public ID, and the running time in seconds as `runningSeconds`.
+With `--json` the object carries the same fields, the current item's public ID, media kind and media public ID, whether an administrator ended the party as `endedByAdministrator`, and the running time in seconds as `runningSeconds`.
 
 ## Exit codes
 

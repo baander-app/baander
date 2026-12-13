@@ -196,8 +196,8 @@ final class PartyTranscodeSlotRaceTest extends TestCase
         );
         [$this->party, $this->partyPublicId, $this->item] = [Uuid::generate(), new PublicId(), Uuid::generate()];
         $this->observer->executeStatement(
-            'INSERT INTO party_sessions (id, public_id, host_user_id, max_members, created_at, updated_at, kind, control_shared, wait_for_everyone, play_state, anchor_position, revision)'
-            . " VALUES (:id, :public, :host, 10, clock_timestamp(), clock_timestamp(), 'watch_party', false, false, 'paused', 0, 0)",
+            'INSERT INTO party_sessions (id, public_id, host_user_id, max_members, created_at, updated_at, kind, control_shared, wait_for_everyone, play_state, anchor_position, revision, ended_by_administrator)'
+            . " VALUES (:id, :public, :host, 10, clock_timestamp(), clock_timestamp(), 'watch_party', false, false, 'paused', 0, 0, false)",
             ['id' => $this->party->toString(), 'public' => $this->partyPublicId->toString(), 'host' => $users['host']->toString()],
         );
         $this->observer->executeStatement(

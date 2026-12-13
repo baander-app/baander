@@ -11,6 +11,7 @@ export const PARTY_NOTICES = [
   'removed_by_administrator',
   'access_ended',
   'party_ended',
+  'party_ended_by_administrator',
   'joined',
   'join_request',
   'join_request_cancelled',
@@ -26,6 +27,7 @@ const DEPARTURES: ReadonlySet<PartyNoticeKind> = new Set([
   'removed_by_administrator',
   'access_ended',
   'party_ended',
+  'party_ended_by_administrator',
 ])
 
 export interface PartyNoticeEvent {

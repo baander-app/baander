@@ -23,9 +23,11 @@ interface LivePartyRoomsPortInterface
 {
     /**
      * Removes every socket of the user from the party's room, then sends the sockets
-     * left in it one `party.member_event` leave event.
+     * left in it one `party.member_event` leave event, whose `reason` is the leave reason
+     * the user's participation recorded, or null when none is recorded. The reason names
+     * who acted only by role, such as `removed_by_administrator`.
      */
-    public function removeMember(Uuid $sessionId, Uuid $userId, PublicId $sessionPublicId, PublicId $userPublicId): void;
+    public function removeMember(Uuid $sessionId, Uuid $userId, PublicId $sessionPublicId, PublicId $userPublicId, ?string $reason): void;
 
     /** Removes every socket from the party's room. */
     public function close(Uuid $sessionId): void;

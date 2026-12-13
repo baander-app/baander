@@ -294,7 +294,7 @@ A named room that a host owns, with a permanent link, in which parties take plac
 
 ### Party notice
 
-The message a party member's devices receive when the member is taken out of a party, naming why: removed by the host, removed by an administrator, access ended, or the party ended. A member who leaves on their own gets none.
+The message a party member's devices receive about their own place in a party. When the member is taken out, it names why: they left on their own (so their other devices stop following too), the host removed them, an administrator removed them, their access ended, the party ended, or an administrator ended it; it never says which administrator. A join or a new party tells the member's devices outside the party that they joined. A deleted account gets none.
 
 ### Party room reconciler
 

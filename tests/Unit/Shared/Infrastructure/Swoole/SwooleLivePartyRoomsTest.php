@@ -64,7 +64,7 @@ final class SwooleLivePartyRoomsTest extends TestCase
 
     public function testRemovesEverySocketOfTheLeaverAndTellsTheRemainingMembersOnce(): void
     {
-        $this->rooms(inHttpWorker: true)->removeMember(Uuid::fromString(self::SESSION), Uuid::fromString(self::LEAVER), new PublicId(str_repeat('s', 21)), new PublicId(str_repeat('u', 21)));
+        $this->rooms(inHttpWorker: true)->removeMember(Uuid::fromString(self::SESSION), Uuid::fromString(self::LEAVER), new PublicId(str_repeat('s', 21)), new PublicId(str_repeat('u', 21)), 'removed_by_administrator');
 
         self::assertSame([3], $this->registry->getRoomMembers(WebSocketRooms::party(self::SESSION)));
         self::assertSame([5], $this->registry->getRoomMembers(WebSocketRooms::party(self::OTHER_SESSION)));
@@ -75,6 +75,7 @@ final class SwooleLivePartyRoomsTest extends TestCase
                 'sessionId' => str_repeat('s', 21),
                 'action' => 'leave',
                 'userId' => str_repeat('u', 21),
+                'reason' => 'removed_by_administrator',
             ],
         ]], $this->pushed);
     }
@@ -166,7 +167,7 @@ final class SwooleLivePartyRoomsTest extends TestCase
     {
         $rooms = $this->rooms(inHttpWorker: false);
 
-        $rooms->removeMember(Uuid::fromString(self::SESSION), Uuid::fromString(self::LEAVER), new PublicId(str_repeat('s', 21)), new PublicId(str_repeat('u', 21)));
+        $rooms->removeMember(Uuid::fromString(self::SESSION), Uuid::fromString(self::LEAVER), new PublicId(str_repeat('s', 21)), new PublicId(str_repeat('u', 21)), 'left');
         $rooms->close(Uuid::fromString(self::SESSION));
         $rooms->broadcastState(Uuid::fromString(self::SESSION), static function (): never {
             self::fail('A state was built outside the server.');

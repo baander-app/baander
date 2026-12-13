@@ -19,6 +19,7 @@ final readonly class PartyOverview
      * @param ?PublicId                 $hostUserId          null while nobody hosts the party, and once the host's account is gone
      * @param ?PartyQueueItemView       $currentItem         the item the timeline stands on
      * @param list<PartyOverviewMember> $members             the live members, or for an ended party those it ended with, in joining order
+     * @param bool                      $endedByAdministrator whether an administrator ended the party; false while it runs
      * @param DateTimeImmutable         $observedAt          the database instant the party was read at
      * @param int                       $transcodeSlotsInUse the member playbacks that hold one of the party's transcode slots, as its limit counts them
      */
@@ -33,6 +34,7 @@ final readonly class PartyOverview
         public int $maxMembers,
         public DateTimeImmutable $startedAt,
         public ?DateTimeImmutable $endedAt,
+        public bool $endedByAdministrator,
         public DateTimeImmutable $observedAt,
         public int $transcodeSlotsInUse,
     ) {

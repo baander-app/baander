@@ -43,6 +43,10 @@ use OpenApi\Spec as OA;
             description: 'Whether the caller may read the ended party\'s recap: they took part, were not removed, and the party ended within the last 30 days',
             type: 'boolean',
         ),
+        'endedByAdministrator' => new OA\Schema(
+            description: 'Whether an administrator ended the party; false unless the status is `ended`. It never says which administrator',
+            type: 'boolean',
+        ),
         'requestExpiresAt' => new OA\Schema(
             description: 'When the caller\'s pending request to join lapses; null unless the status is `requested`',
             type: 'string',
@@ -50,7 +54,7 @@ use OpenApi\Spec as OA;
             nullable: true,
         ),
     ],
-    required: ['publicId', 'kind', 'hostDisplayName', 'status', 'barSource', 'recap', 'requestExpiresAt'],
+    required: ['publicId', 'kind', 'hostDisplayName', 'status', 'barSource', 'recap', 'endedByAdministrator', 'requestExpiresAt'],
     component: 'PartyLinkPreviewResource',
 )]
 final class PartyLinkPreviewResource extends AbstractResource
@@ -66,6 +70,7 @@ final class PartyLinkPreviewResource extends AbstractResource
             'status' => $source->status->value,
             'barSource' => $source->barSource?->value,
             'recap' => $source->recap,
+            'endedByAdministrator' => $source->endedByAdministrator,
             'requestExpiresAt' => $source->requestLapsesAt?->format(\DateTimeInterface::ATOM),
         ];
     }

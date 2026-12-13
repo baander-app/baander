@@ -1394,7 +1394,8 @@ final class WebSocketControllerTest extends TestCase
         self::assertSame([3], $this->registry->getRoomMembers($room));
         self::assertSame([[
             'fd' => 3,
-            'payload' => ['type' => 'party.member_event', 'sessionId' => self::publicId($sessionId), 'action' => 'leave', 'userId' => self::publicId($leaver)],
+            // The stubbed member port holds no participation, so no leave reason is recorded.
+            'payload' => ['type' => 'party.member_event', 'sessionId' => self::publicId($sessionId), 'action' => 'leave', 'userId' => self::publicId($leaver), 'reason' => null],
         ]], $this->allPushedPayloads());
     }
 

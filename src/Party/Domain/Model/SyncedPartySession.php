@@ -135,15 +135,19 @@ final class SyncedPartySession
 
     /**
      * End the party: the timeline stops and nothing about the party falls due any more. The
-     * party keeps the instant it first ended; without one, the PHP clock's now.
+     * party keeps the instant it first ended, without one the PHP clock's now, and whether an
+     * administrator ended it then.
      */
-    public function endSession(?DateTimeImmutable $at = null): void
+    public function endSession(?DateTimeImmutable $at = null, bool $byAdministrator = false): void
     {
         $at ??= new DateTimeImmutable();
+        if ($this->state->endedAt === null) {
+            $this->state->endedAt = $at;
+            $this->state->endedByAdministrator = $byAdministrator;
+        }
         $this->state->playState = PlaybackState::Stopped;
         $this->clearStateDeadline();
         $this->state->deadlineAt = null;
-        $this->state->endedAt ??= $at;
         $this->state->updatedAt = $at;
     }
 
@@ -275,6 +279,11 @@ final class SyncedPartySession
     public function isActive(): bool
     {
         return $this->state->endedAt === null;
+    }
+
+    public function wasEndedByAdministrator(): bool
+    {
+        return $this->state->endedByAdministrator;
     }
 
     public function getCreatedAt(): DateTimeImmutable

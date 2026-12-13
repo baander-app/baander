@@ -33,10 +33,11 @@ use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
  * Super admins oversee every party through /api/admin/parties and the app:party:* commands. They
- * read a party without taking part in it, and end it or remove a member as an administrator, whom
- * the members' notices do not name. Ordinary administrators get 403. The console prints what the
- * API returns and asks before it ends a party or removes a member; it runs outside the web server,
- * whose party room reconciler then tells the members.
+ * read a party without taking part in it, and end it or remove a member as an administrator: the
+ * party hears that an administrator acted, and no frame, preview or overview names which one.
+ * Ordinary administrators get 403. The console prints what the API returns and asks before it ends
+ * a party or removes a member; it runs outside the web server, whose party room reconciler then
+ * tells the members.
  */
 final class AdminPartyTest extends TestCase
 {
@@ -66,8 +67,8 @@ final class AdminPartyTest extends TestCase
         $shown = $this->assertJsonResponse($this->authenticatedRequest('GET', self::ADMIN_PARTIES . '/' . $party, $superAdmin), 200, 'data')['data'];
 
         self::assertSame(
-            ['watch_party', $host->getPublicId()->toString(), 'Anna', 'stopped', null, 0],
-            [$shown['kind'], $shown['hostUserId'], $shown['hostName'], $shown['playbackState'], $shown['endedAt'], $shown['transcodeSlotsInUse']],
+            ['watch_party', $host->getPublicId()->toString(), 'Anna', 'stopped', null, false, 0],
+            [$shown['kind'], $shown['hostUserId'], $shown['hostName'], $shown['playbackState'], $shown['endedAt'], $shown['endedByAdministrator'], $shown['transcodeSlotsInUse']],
         );
         self::assertSame(['Party test movie', 'video'], [$shown['currentItem']['title'], $shown['currentItem']['mediaKind']]);
         self::assertSame(
@@ -127,14 +128,9 @@ final class AdminPartyTest extends TestCase
             self::payloadsTo($this->pushed, 2),
         );
         self::assertSame([1], $registry->getRoomMembers($room));
-        self::assertContains(
-            ['type' => 'party.member_event', 'sessionId' => $party, 'action' => 'leave', 'userId' => $guest->getPublicId()->toString()],
-            self::payloadsTo($this->pushed, 1),
-        );
-        $frames = json_encode($this->pushed, JSON_THROW_ON_ERROR);
-        foreach ([$superAdmin->getPublicId()->toString(), $superAdmin->getId()->toString(), $superAdmin->getName()] as $administrator) {
-            self::assertStringNotContainsString($administrator, $frames, 'A notice named the administrator.');
-        }
+        self::assertContains(self::leftByAdministrator($party, $guest), self::payloadsTo($this->pushed, 1), 'The others hear that an administrator removed Ben.');
+        $preview = $this->assertJsonResponse($this->authenticatedRequest('GET', self::PARTY_SESSIONS_URI . $party . '/preview', $guest), 200, 'data')['data'];
+        self::assertNamesNoAdministrator($superAdmin, $this->pushed, $preview);
         self::assertSame(
             [[$host->getPublicId()->toString(), 'host']],
             array_map(static fn (array $member): array => [$member['userId'], $member['role']], $this->shown($party, $superAdmin)['members']),
@@ -164,10 +160,7 @@ final class AdminPartyTest extends TestCase
             self::payloadsTo($this->pushed, 2),
         );
         self::assertSame([1], $registry->getRoomMembers($room));
-        self::assertContains(
-            ['type' => 'party.member_event', 'sessionId' => $party, 'action' => 'leave', 'userId' => $guest->getPublicId()->toString()],
-            self::payloadsTo($this->pushed, 1),
-        );
+        self::assertContains(self::leftByAdministrator($party, $guest), self::payloadsTo($this->pushed, 1), 'The others hear that an administrator removed Ben.');
 
         self::assertSame(['removed_by_administrator'], $this->leaveReasons($guest));
         $preview = $this->assertJsonResponse($this->authenticatedRequest('GET', self::PARTY_SESSIONS_URI . $party . '/preview', $guest), 200, 'data')['data'];
@@ -180,7 +173,7 @@ final class AdminPartyTest extends TestCase
         self::assertSame(['reason' => 'party_invitee_removed_by_administrator'], $invite['details'], 'No host can let them back in.');
     }
 
-    public function testEndingAPartyFromTheApiTellsEveryMemberItEndedAndLeavesThemTheRecap(): void
+    public function testEndingAPartyFromTheApiTellsEveryMemberAnAdministratorEndedItAndLeavesThemTheRecap(): void
     {
         $registry = $this->liveSockets();
         [$party, $host, $guest] = $this->partyOfAnnaAndBen();
@@ -190,14 +183,18 @@ final class AdminPartyTest extends TestCase
         self::assertSame(204, $this->authenticatedRequest('DELETE', self::ADMIN_PARTIES . '/' . $party, $superAdmin)->getStatusCode());
 
         foreach ([1, 2] as $fd) {
-            self::assertContains(['type' => 'party.notice', 'sessionId' => $party, 'notice' => 'party_ended'], self::payloadsTo($this->pushed, $fd), 'Socket ' . $fd);
+            self::assertContains(['type' => 'party.notice', 'sessionId' => $party, 'notice' => 'party_ended_by_administrator'], self::payloadsTo($this->pushed, $fd), 'Socket ' . $fd);
         }
         self::assertSame([], $registry->getRoomMembers($room));
         foreach ([$host, $guest] as $member) {
             $preview = $this->assertJsonResponse($this->authenticatedRequest('GET', self::PARTY_SESSIONS_URI . $party . '/preview', $member), 200, 'data')['data'];
-            self::assertSame(['ended', true], [$preview['status'], $preview['recap']]);
+            self::assertSame(['ended', true, true], [$preview['status'], $preview['recap'], $preview['endedByAdministrator']]);
+            self::assertNamesNoAdministrator($superAdmin, $this->pushed, $preview);
         }
-        self::assertNotNull($this->shown($party, $superAdmin)['endedAt']);
+        $shown = $this->shown($party, $superAdmin);
+        self::assertNotNull($shown['endedAt']);
+        self::assertTrue($shown['endedByAdministrator']);
+        self::assertNamesNoAdministrator($superAdmin, [], $shown);
         $listed = $this->assertJsonResponse($this->authenticatedRequest('GET', self::ADMIN_PARTIES, $superAdmin), 200, 'data')['data'];
         self::assertNotContains($party, array_column($listed, 'publicId'));
 
@@ -223,10 +220,14 @@ final class AdminPartyTest extends TestCase
         self::assertSame([], $this->pushed);
         $reconciler->tick();
         foreach ([1, 2] as $fd) {
-            self::assertSame([['type' => 'party.notice', 'sessionId' => $party, 'notice' => 'party_ended']], self::payloadsTo($this->pushed, $fd), 'Socket ' . $fd);
+            self::assertSame([['type' => 'party.notice', 'sessionId' => $party, 'notice' => 'party_ended_by_administrator']], self::payloadsTo($this->pushed, $fd), 'Socket ' . $fd);
         }
         self::assertSame([], $registry->getRoomMembers($room));
         self::assertSame([['party_ended'], ['party_ended']], [$this->leaveReasons($host), $this->leaveReasons($guest)]);
+        self::assertTrue($this->decoded($this->atConsole('app:party:show', ['party' => $party, '--json' => true]))['endedByAdministrator']);
+        self::assertStringContainsString('by an administrator', $this->atConsole('app:party:show', ['party' => $party])->getDisplay());
+        $preview = $this->assertJsonResponse($this->authenticatedRequest('GET', self::PARTY_SESSIONS_URI . $party . '/preview', $guest), 200, 'data')['data'];
+        self::assertSame(['ended', true], [$preview['status'], $preview['endedByAdministrator']]);
     }
 
     public function testAnUnknownPartyIsNotFoundAndAMalformedIdIsInvalidInput(): void
@@ -360,6 +361,30 @@ final class AdminPartyTest extends TestCase
             'SELECT left_reason FROM party_participants WHERE user_id = :user',
             ['user' => $user->getId()->toString()],
         );
+    }
+
+    /** @return array<string, string> the leave the sockets left in the room hear after an administrator removed the user */
+    private static function leftByAdministrator(string $party, User $user): array
+    {
+        return [
+            'type' => 'party.member_event',
+            'sessionId' => $party,
+            'action' => 'leave',
+            'userId' => $user->getPublicId()->toString(),
+            'reason' => 'removed_by_administrator',
+        ];
+    }
+
+    /**
+     * @param list<array{fd: int, payload: mixed}> $frames
+     * @param array<string, mixed>                 $read   a preview or an overview as its reader receives it
+     */
+    private static function assertNamesNoAdministrator(User $superAdmin, array $frames, array $read): void
+    {
+        $told = json_encode([$frames, $read], JSON_THROW_ON_ERROR);
+        foreach ([$superAdmin->getPublicId()->toString(), $superAdmin->getId()->toString(), $superAdmin->getName()] as $administrator) {
+            self::assertStringNotContainsString($administrator, $told, 'A frame, preview or overview named the administrator.');
+        }
     }
 
     /**

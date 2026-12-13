@@ -16,9 +16,10 @@ use DateTimeImmutable;
 final readonly class PartyLinkPreview
 {
     /**
-     * @param ?BarSource         $barSource       who barred the user; set only while they are barred
-     * @param bool               $recap           whether the user may read the ended party's recap
-     * @param ?DateTimeImmutable $requestLapsesAt when the user's pending request lapses; set only while it is pending
+     * @param ?BarSource         $barSource            who barred the user; set only while they are barred
+     * @param bool               $recap                whether the user may read the ended party's recap
+     * @param bool               $endedByAdministrator whether an administrator ended the party; true only once it has ended
+     * @param ?DateTimeImmutable $requestLapsesAt      when the user's pending request lapses; set only while it is pending
      */
     public function __construct(
         public PublicId $sessionId,
@@ -27,6 +28,7 @@ final readonly class PartyLinkPreview
         public PartyViewerStatus $status,
         public ?BarSource $barSource = null,
         public bool $recap = false,
+        public bool $endedByAdministrator = false,
         public ?DateTimeImmutable $requestLapsesAt = null,
     ) {
     }

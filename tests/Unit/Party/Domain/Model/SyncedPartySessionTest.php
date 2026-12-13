@@ -246,6 +246,21 @@ final class SyncedPartySessionTest extends TestCase
         self::assertNull($session->getDeadlineAt());
     }
 
+    public function testAPartyKeepsWhetherAnAdministratorEndedItWhenItFirstEnded(): void
+    {
+        $byAdministrator = SyncedPartySession::create(Uuid::v4(), PartyKind::Jam);
+        $byHost = SyncedPartySession::create(Uuid::v4(), PartyKind::Jam);
+        self::assertFalse($byAdministrator->wasEndedByAdministrator());
+
+        $byAdministrator->endSession(self::at(10.0), byAdministrator: true);
+        $byAdministrator->endSession(self::at(20.0));
+        $byHost->endSession(self::at(10.0));
+        $byHost->endSession(self::at(20.0), byAdministrator: true);
+
+        self::assertTrue($byAdministrator->wasEndedByAdministrator());
+        self::assertFalse($byHost->wasEndedByAdministrator(), 'An administrator\'s end of an ended party changes nothing.');
+    }
+
     public function testTheHostRolePassesToAnotherUser(): void
     {
         $host = Uuid::v4();

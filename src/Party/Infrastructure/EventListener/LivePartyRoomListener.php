@@ -26,10 +26,11 @@ use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
 /**
  * Brings a party's live room up to date with a change that a request in this process made:
- * the room hears each new state of the party, a member taken out of it is told why, by the
- * notice for the recorded leave reason, and leaves the room, and when the party ends its
- * members are told so before the room empties. A change made where these calls do nothing, such as
- * in a console process, reaches the room through the party room reconciler instead.
+ * the room hears each new state of the party; a member taken out of it is told why, by the
+ * notice for the recorded leave reason, and leaves the room, whose other sockets hear that
+ * reason; and when the party ends, its members are told so, and whether an administrator ended
+ * it, before the room empties. A change made where these calls do nothing, such as in a console
+ * process, reaches the room through the party room reconciler instead.
  *
  * A user who joins or starts a party is told so on each of their sockets outside its room, so
  * another of their open tabs can follow the party. Requests to join are told to the people they
@@ -63,11 +64,11 @@ final readonly class LivePartyRoomListener
             throw $error;
         }
 
-        $notice = $reason === null ? null : PartyNotice::forLeave($reason);
+        $notice = $reason === null ? null : PartyNotice::forLeave($reason, $session);
         if ($notice !== null) {
             $this->rooms->notify($userId, $session->getPublicId(), $notice->value);
         }
-        $this->rooms->removeMember($sessionId, $userId, $session->getPublicId(), $userPublicId);
+        $this->rooms->removeMember($sessionId, $userId, $session->getPublicId(), $userPublicId, $reason?->value);
     }
 
     #[AsEventListener(event: MemberJoined::class)]
@@ -93,9 +94,10 @@ final readonly class LivePartyRoomListener
             if ($session === null) {
                 return;
             }
+            $notice = PartyNotice::forEnd($session);
             foreach ($this->members->findMembersBySession($sessionId) as $member) {
                 if ($member->getLeaveReason() === LeaveReason::PartyEnded) {
-                    $this->rooms->notify($member->getUserId(), $session->getPublicId(), PartyNotice::PartyEnded->value);
+                    $this->rooms->notify($member->getUserId(), $session->getPublicId(), $notice->value);
                 }
             }
         } finally {

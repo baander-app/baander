@@ -114,7 +114,7 @@ final class InitialSchemaMigrationTest extends TestCase
         );
         $factory = $this->factory();
         $factory->getMetadataStorage()->ensureInitialized();
-        self::assertCount(91, $factory->getMigrationRepository()->getMigrations());
+        self::assertCount(92, $factory->getMigrationRepository()->getMigrations());
         self::assertSame(0, $this->migrate($factory));
         self::assertSame([
             'DoctrineMigrations\\Version20261017000000',
@@ -208,6 +208,7 @@ final class InitialSchemaMigrationTest extends TestCase
             'DoctrineMigrations\\Version20261212221500',
             'DoctrineMigrations\\Version20261213010000',
             'DoctrineMigrations\\Version20261213030000',
+            'DoctrineMigrations\\Version20261213040000',
         ], $this->connection->fetchFirstColumn('SELECT version FROM doctrine_migration_versions ORDER BY version'));
         self::assertSame(131, (int) $this->connection->fetchOne("SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'doctrine_migration_versions'"));
         foreach ([
@@ -743,6 +744,51 @@ SQL, [$jobs[0], $runtimeSession, $desired, str_repeat('a', 32)]);
 
         self::assertSame([], $this->connection->fetchAllAssociative($snapshotColumns));
         self::assertSame($before, $storedItems($this->connection), 'Removing the columns keeps every item.');
+    }
+
+    public function testAdministratorEndRecordGivesStoredPartiesNoAdministratorEndAndDownKeepsTheParties(): void
+    {
+        self::assertSame(0, $this->migrate($this->factory(), 'DoctrineMigrations\\Version20261213030000'));
+        $user = Uuid::generate()->toString();
+        $this->connection->executeStatement(
+            "INSERT INTO users (id, public_id, name, email, password, created_at, updated_at) VALUES (?, ?, 'Party end upgrade', 'party-end-upgrade@baander.app', 'hash', clock_timestamp(), clock_timestamp())",
+            [$user, new PublicId()->toString()],
+        );
+        foreach (['NULL', 'clock_timestamp()'] as $endedAt) {
+            $this->connection->executeStatement(
+                <<<SQL
+                    INSERT INTO party_sessions (id, public_id, host_user_id, max_members, kind, control_shared, wait_for_everyone, play_state, anchor_position, revision, ended_at, created_at, updated_at)
+                    VALUES (?, ?, ?, 10, 'jam', false, false, 'stopped', 0, 0, {$endedAt}, clock_timestamp(), clock_timestamp())
+                    SQL,
+                [Uuid::generate()->toString(), new PublicId()->toString(), $user],
+            );
+        }
+        $storedParties = static fn (Connection $connection): array => $connection->fetchAllAssociative('SELECT id, public_id, ended_at FROM party_sessions ORDER BY id');
+        $before = $storedParties($this->connection);
+
+        self::assertSame(0, $this->migrate($this->factory(), 'DoctrineMigrations\\Version20261213040000'));
+
+        self::assertSame([false, false], $this->connection->fetchFirstColumn('SELECT ended_by_administrator FROM party_sessions ORDER BY id'), 'No stored end records an administrator.');
+        self::assertSame(
+            ['is_nullable' => 'NO', 'column_default' => null],
+            $this->connection->fetchAssociative("SELECT is_nullable, column_default FROM information_schema.columns WHERE table_name = 'party_sessions' AND column_name = 'ended_by_administrator'"),
+            'The default that filled the stored rows is gone.',
+        );
+        try {
+            $this->connection->executeStatement('UPDATE party_sessions SET ended_by_administrator = true WHERE ended_at IS NULL');
+            self::fail('A running party cannot record an administrator\'s end.');
+        } catch (DriverException $violation) {
+            self::assertSame('23514', $violation->getSQLState());
+            self::assertStringContainsString('chk_party_sessions_ended_by_administrator', $violation->getMessage());
+        }
+        self::assertSame(1, $this->connection->executeStatement('UPDATE party_sessions SET ended_by_administrator = true WHERE ended_at IS NOT NULL'));
+        self::assertSame($before, $storedParties($this->connection));
+
+        self::assertSame(0, $this->migrate($this->factory(), 'DoctrineMigrations\\Version20261213030000'));
+
+        self::assertFalse($this->connection->fetchOne("SELECT 1 FROM information_schema.columns WHERE table_name = 'party_sessions' AND column_name = 'ended_by_administrator'"));
+        self::assertFalse($this->connection->fetchOne("SELECT 1 FROM pg_constraint WHERE conname = 'chk_party_sessions_ended_by_administrator'"));
+        self::assertSame($before, $storedParties($this->connection), 'Removing the column keeps every party.');
     }
 
     public function testRollingBackTheCacheSweepScheduleRemovesOnlyItsSeed(): void
