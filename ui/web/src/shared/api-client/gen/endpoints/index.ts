@@ -5071,6 +5071,8 @@ export interface TvSeriesResource {
   overview: string | null;
   /** @nullable */
   posterUrl: string | null;
+  /** @nullable */
+  backdropUrl?: string | null;
   /**
      * @minLength 21
      * @maxLength 21

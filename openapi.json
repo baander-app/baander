@@ -41230,6 +41230,10 @@
                         "type": "string",
                         "nullable": true
                     },
+                    "backdropUrl": {
+                        "type": "string",
+                        "nullable": true
+                    },
                     "libraryPublicId": {
                         "type": "string",
                         "minLength": 21,

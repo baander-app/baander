@@ -67,6 +67,7 @@ final class TvReadControllerTest extends TestCase
         ]);
         $response = $this->authenticatedRequest('GET', '/api/tv/series/' . $this->series->toString(), $user);
         $data = $this->assertJsonResponse($response, 200)['data'];
+        self::assertSame('https://images.baander.app/orbit-backdrop.jpg', $data['backdropUrl']);
         self::assertSame([1, 0], array_column($data['seasons'], 'number'));
         self::assertSame(10, $data['seasons'][0]['ownedCount']);
         self::assertSame(12, $data['seasons'][0]['totalCount']);
@@ -155,7 +156,7 @@ final class TvReadControllerTest extends TestCase
     /** @return array<string, mixed> */
     private function seriesRow(): array
     {
-        return ['publicId' => $this->series->toString(), 'name' => 'Orbit', 'overview' => null, 'posterUrl' => null, 'libraryPublicId' => $this->library->toString(), 'metadataSource' => 'tvdb', 'id' => Uuid::v7()->toString(), 'folderPath' => '/private/library/Orbit'];
+        return ['publicId' => $this->series->toString(), 'name' => 'Orbit', 'overview' => null, 'posterUrl' => null, 'backdropUrl' => 'https://images.baander.app/orbit-backdrop.jpg', 'libraryPublicId' => $this->library->toString(), 'metadataSource' => 'tvdb', 'id' => Uuid::v7()->toString(), 'folderPath' => '/private/library/Orbit'];
     }
 
     /** @return array<string, mixed> */

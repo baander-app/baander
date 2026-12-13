@@ -27,7 +27,7 @@ use Doctrine\DBAL\Query\QueryBuilder;
  * @phpstan-import-type MovieGenre from MemberVideoCatalogReadInterface
  * @phpstan-import-type SeasonRow from MemberVideoCatalogReadInterface
  * @phpstan-type WorkRow array{id:string, library_id:string, matches?:bool, season_id?:?string, ...}
- * @phpstan-type RawSeries array{id:string, library_id:string, public_id:string, library_public_id:string, name:string, overview:?string, poster_url:?string, matched_provider:?string}
+ * @phpstan-type RawSeries array{id:string, library_id:string, public_id:string, library_public_id:string, name:string, overview:?string, poster_url:?string, backdrop_url:?string, matched_provider:?string}
  * @phpstan-type RawEpisode array{id:string, library_id:string, public_id:string, name:string, overview:?string, still_url:?string, air_date:?string, season_public_id:?string, season_number:?int, episode_number:?int, absolute_number:?int, series_public_id:string, series_name:string, library_public_id:string, matched_provider:?string, matches:bool}
  * @phpstan-type RawMovie array{id:string, library_id:string, library_public_id:string}
  */
@@ -401,7 +401,7 @@ final readonly class MemberVideoCatalogReadQuery implements MemberVideoCatalogRe
     private function seriesQuery(LibraryReadScope $scope): QueryBuilder
     {
         return $this->scopedQuery($scope, SearchOptions::create(''))
-            ->select('s.id', 's.library_id', 's.public_id', 's.name', 's.overview', 's.poster_url', 's.matched_provider', 'library.public_id AS library_public_id')
+            ->select('s.id', 's.library_id', 's.public_id', 's.name', 's.overview', 's.poster_url', 's.backdrop_url', 's.matched_provider', 'library.public_id AS library_public_id')
             ->from('tv_series', 's')
             ->innerJoin('s', 'libraries', 'library', 'library.id = s.library_id');
     }
@@ -633,6 +633,7 @@ final readonly class MemberVideoCatalogReadQuery implements MemberVideoCatalogRe
             'name' => $row['name'],
             'overview' => $row['overview'],
             'posterUrl' => $row['poster_url'],
+            'backdropUrl' => $row['backdrop_url'],
             'metadataSource' => $row['matched_provider'],
         ];
     }

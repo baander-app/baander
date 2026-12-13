@@ -283,6 +283,7 @@ final class MemberVideoCatalogReadTest extends TestCase
         $outside = $this->library('other', 'tv');
         $series = $this->series($library, 'Example');
         $series->match('tvdb', '123', ['tvdb' => '123']);
+        $series->updateMetadata('Example', null, null, 'https://images.baander.app/example-backdrop.jpg');
         $this->catalog->saveSeries($series);
         $this->catalog->flush();
         $this->connection->executeStatement(
@@ -332,11 +333,13 @@ final class MemberVideoCatalogReadTest extends TestCase
         $seriesPage = $this->query->series(SearchOptions::create('', limit: 1), $scope, $library->getPublicId());
         self::assertSame(1, $seriesPage->getTotal());
         self::assertSame($series->getPublicId()->toString(), $seriesPage->getItems()[0]['publicId']);
+        self::assertSame('https://images.baander.app/example-backdrop.jpg', $seriesPage->getItems()[0]['backdropUrl']);
         self::assertSame(0, $this->query->series(SearchOptions::create(''), $scope, $outside->getPublicId())->getTotal());
         $detail = $this->query->seriesDetail($series->getPublicId(), $scope, $member);
         self::assertNotNull($detail);
         self::assertSame($library->getPublicId()->toString(), $detail['libraryPublicId']);
         self::assertSame('tvdb', $detail['metadataSource']);
+        self::assertSame('https://images.baander.app/example-backdrop.jpg', $detail['backdropUrl']);
         self::assertSame([1, 0], array_column($detail['seasons'], 'number'));
         self::assertSame([1, 1], array_column($detail['seasons'], 'ownedCount'));
         self::assertSame([3, 1], array_column($detail['seasons'], 'totalCount'));

@@ -48,6 +48,9 @@ const stillless: TvEpisodeResource = {
   videos: [{ ...pilot.videos[0], publicId: 'second-video' }],
 }
 
+const BACKDROP = 'https://images.baander.app/fixture-series/backdrop.jpg'
+const series = vi.hoisted(() => ({ backdropUrl: null as string | null }))
+
 vi.mock('@/shared/api-client/gen/endpoints', async importOriginal => ({
   ...await importOriginal<typeof import('@/shared/api-client/gen/endpoints')>(),
   useTvSeriesShow: () => ({
@@ -56,10 +59,23 @@ vi.mock('@/shared/api-client/gen/endpoints', async importOriginal => ({
         publicId: 'series',
         name: 'Fixture series',
         posterUrl: null,
+        backdropUrl: series.backdropUrl,
         overview: null,
         libraryPublicId: 'library',
         metadataSource: 'tvdb',
-        extras: [],
+        extras: [{
+          publicId: 'trailer-video',
+          placementPublicId: 'trailer-placement',
+          videoPublicId: 'trailer-video',
+          kind: 'trailer',
+          width: 1920,
+          height: 1080,
+          duration: 120,
+          videoBitrate: null,
+          positionSeconds: null,
+          lastPlayedAt: null,
+          disc: null,
+        }],
         seasons: [{ publicId: 'season', number: 1, name: null, ownedCount: 2, totalCount: 2, watchedCount: 0 }],
         unseasonedCount: 0,
       },
@@ -93,6 +109,7 @@ vi.mock('@/features/catalog/components/MoviePlayerOverlay', () => ({
 
 afterEach(() => {
   cleanup()
+  series.backdropUrl = null
 })
 
 function renderAt(path: string) {
@@ -131,5 +148,24 @@ describe('episode playback artwork', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Play' }))
 
     expect(screen.getByRole('dialog', { name: 'Pilot' })).toHaveAttribute('data-artwork', STILL)
+  })
+})
+
+describe('series extra playback artwork', () => {
+  it('opens a series extra on the series backdrop', () => {
+    series.backdropUrl = BACKDROP
+    renderAt('/tv/series/series')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Play Trailer' }))
+
+    expect(screen.getByRole('dialog', { name: 'Trailer' })).toHaveAttribute('data-artwork', BACKDROP)
+  })
+
+  it('opens a series extra on black when the series has no backdrop', () => {
+    renderAt('/tv/series/series')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Play Trailer' }))
+
+    expect(screen.getByRole('dialog', { name: 'Trailer' })).toHaveAttribute('data-artwork', '')
   })
 })

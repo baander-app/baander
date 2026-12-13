@@ -15,6 +15,7 @@ use OpenApi\Spec as OA;
         'name' => new OA\Schema(type: 'string'),
         'overview' => new OA\Schema(type: 'string', nullable: true),
         'posterUrl' => new OA\Schema(type: 'string', nullable: true),
+        'backdropUrl' => new OA\Schema(type: 'string', nullable: true),
         'libraryPublicId' => new OA\Schema(type: 'string', minLength: PublicId::LENGTH, maxLength: PublicId::LENGTH, pattern: PublicId::SCHEMA_PATTERN),
         'metadataSource' => new OA\Schema(type: 'string', nullable: true, enum: VideoMatchCandidatesResource::PROVIDERS),
         'seasons' => new OA\Schema(type: 'array', items: new OA\Schema(ref: TvSeasonResource::class)),
@@ -37,6 +38,6 @@ final class TvSeriesResource extends AbstractResource
             $source['extras'] = VideoExtraResource::collection($source['extras']);
         }
 
-        return array_intersect_key($source, array_flip(['publicId', 'name', 'overview', 'posterUrl', 'libraryPublicId', 'metadataSource', 'seasons', 'unseasonedCount', 'extras']));
+        return array_intersect_key($source, array_flip(['publicId', 'name', 'overview', 'posterUrl', 'backdropUrl', 'libraryPublicId', 'metadataSource', 'seasons', 'unseasonedCount', 'extras']));
     }
 }

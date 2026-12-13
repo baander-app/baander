@@ -267,7 +267,7 @@ function SeriesDetail({ series }: { series: TvSeriesResource }) {
           {renderEpisodes()}
         </SeasonTabs>
       ) : <DirectorBrowseEmpty>No available episodes.</DirectorBrowseEmpty>}
-      <ExtrasRow extras={series.extras ?? []} onPlay={playback.play} />
+      <ExtrasRow extras={series.extras ?? []} onPlay={options => playback.play({ ...options, artwork: series.backdropUrl ?? null })} />
       <WorkPeople kind="series" publicId={series.publicId} />
       <ActiveVideoOverlay active={playback.active} onClose={playback.close} onLeave={playback.leave} />
     </Container>
