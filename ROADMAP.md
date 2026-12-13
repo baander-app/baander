@@ -3219,11 +3219,15 @@ Open:
 - The stack shards set the backend time: 2,053 s locally against 943 s for
   `ordinary,native`. Retune the assignment from the first GitHub run.
 - `WorkerDeploymentLeaseTest::testRenewalCannotResurrectLeaseThatExpiresWhileWaitingForUnchangedRow`
-  holds the row lock for 1.2 s against a 1.5 s lock timeout and failed once under
-  three concurrent shards.
+  held the row lock for 1.2 s against a 1.5 s lock timeout and failed once under
+  three concurrent shards. Fixed in `28a31d3eb`: a 10 s statement and 5 s lock timeout.
+  The file passed through the backend runner (8 tests, 63 assertions). With the
+  locker's hold raised to 1.7 s, the old timeouts reproduced the `SQLSTATE[55P03]`
+  lock timeout and the new ones passed.
 - In run 49053994813, `frontend-quality` failed on one web test that took 5,623 ms
   against a 5,000 ms limit: `tests/live-updates/coverage.test.ts`, "classifies every
-  current query owner and direct reader exactly once"; the other 4,645 passed.
+  current query owner and direct reader exactly once"; the other 4,645 passed. The
+  watch-party session gave that test 30 s in `9dba9094b`.
 - Every GitHub check job builds the movie player again, about 28 s each.
 - `frontend-quality` saves its coverage baseline and Yarn cache without the
   head-of-`master` check.
