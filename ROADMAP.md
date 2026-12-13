@@ -2442,11 +2442,65 @@ every signed-in tab reads the party list once per socket open.
 - Not verified: a browser run against a live server.
 
 Open:
-- `party.state` names neither a member's following device nor their display name, and a
-  voluntary leave or a join from another device does not reach the account's other tabs.
-  The plan's player and panel units gained the server steps, built ahead of them.
 - A refusal cannot be matched to the command that caused it, because the server's `error`
   carries no request ID.
+
+### Party recap and purge checkpoint (U10, `e9fc6603a`)
+
+After a party ends, everyone who took part reads its recap for 30 days, whether they
+stayed to the end or left before, unless they were removed. The recap lists the played
+and skipped items with the titles and adders' names they recorded. A jam's recap saves as
+a private playlist of the songs the saver sees in their own libraries, and the rest are
+reported unavailable. A daily scheduled job, and `app:party:purge`, delete ended parties
+30 days after their end with every row that belongs to them.
+
+- The unit and static-rule suites passed 11880 and 1059 tests on this commit with the
+  super-admin controls on top. 46 party, playlist, scheduler, schema, scope and
+  OpenAPI functional and integration files passed 346 and 358 tests on the same tree.
+  PHPStan, the import check, Deptrac, the OpenAPI check and the web typecheck passed.
+- Not verified: a purge that runs during a party turn; the recap and save routes in a
+  browser.
+
+### Super-admin party controls checkpoint (U11, `5f6e2900c`)
+
+A super admin lists the running parties with their hosts, current items, members and
+transcode slots in use, shows one, ends any party and removes any member and keeps them
+out, through `/api/admin/parties` or `app:party:list`, `app:party:show`, `app:party:end`
+and `app:party:member:remove`, without joining or appearing in the party. Ordinary
+administrators get 403.
+
+- Same suite runs as the recap checkpoint above: unit 11880 and 1059 tests, functional and
+  integration 346 and 358 tests; PHPStan, the import check, Deptrac, the OpenAPI check
+  and the web typecheck passed on the merged tree.
+
+Open:
+- The other members are not yet told that an administrator acted: an administrator's end
+  sends the host's `party_ended`, and the others see a plain leave after an
+  administrator's removal. A follow-up server step adds both.
+- The acting super admin is recorded only in the log, not in the database.
+
+### Party member view checkpoint (`9f3396a83`)
+
+Each member in the party's state carries their display name, and the reader's own entry
+names the device that plays the party for them. A voluntary leave tells every socket of
+the account `left`, and a join or a new party tells the account's sockets outside the
+party's room `joined`, so another open tab can follow.
+
+- The unit and static-rule suites ran on this commit: the ordinary lane passed 11883 tests,
+  and the native lane failed 1 of 1060. `MediaWorkerRunnerTest::testSerialAudioJobsReuseOneSlotWithIncreasingLaunchGenerations`
+  saw 57 of the 65 child launches it waits for within its 10-second deadline, while other
+  sessions ran a Chromium drill and a tooling suite on the host. The file passed alone
+  afterwards (13 tests). The same 46 functional and integration files as above passed 349
+  and 359 tests. PHPStan, the import check, Deptrac, the OpenAPI check, the web typecheck
+  and the party web tests (67) passed.
+
+Open:
+- `MediaWorkerRunnerTest::testSerialAudioJobsReuseOneSlotWithIncreasingLaunchGenerations`
+  depends on host load: it launches 65 PHP children against a 10-second deadline.
+
+Resolved by `9f3396a83`: `party.state` names a member's following device and display
+name, and a voluntary leave or a join from another device reaches the account's other
+tabs.
 
 ## Non-security digests on xxh3, 2026-12-12
 
