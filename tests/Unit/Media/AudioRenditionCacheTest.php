@@ -365,7 +365,9 @@ final class AudioRenditionCacheTest extends TestCase
         $signature = AudioRenditionFormat::Mp3->sourceSignature($this->source, 192000, $modified, $size);
         $this->input = new AudioRenditionInput('track', $signature, $this->source, AudioRenditionFormat::Mp3, 192000, $this->root . '/audio-renditions/track/' . $signature);
         $this->write('original');
-        $cache = $this->cache();
+        // The rebuilt generation is found on the second poll, after the reset; the default 10 ms
+        // start wait can expire during the first pass on a loaded host.
+        $cache = $this->cache(startTimeoutSeconds: 5);
         $first = $cache->open('track', $this->source, AudioRenditionFormat::Mp3, 192000);
         self::assertSame('original', file_get_contents($first->path));
         (new TranscodeFileStorage(new SegmentFileResolver($this->root)))->deleteDirectory($this->root . '/audio-renditions/track');
