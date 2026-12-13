@@ -879,6 +879,10 @@ The most transcode sessions one user holds at once: the `transcode.sessions_per_
 
 The last playback report, control, stream signing or readiness change that touched a transcode session. A paused player renews it hourly, so its session keeps its slot.
 
+### Stream release
+
+A page's cancellation of the transcode sessions it plays, sent as it goes away so their video slots free at once. The web client signs it ahead, because a page that is unloading has no time to sign, and sends it at `pagehide` before the playback session's own handling of that event can stop the player. A release names one session, and the server applies it to every session of that session's presentation. It is separate from the [close report](#close-report), which retires the page's playback registration and frees no slot. A page that sends no release leaves its sessions to become [stale](#stale-transcode-session).
+
 ### Input kind
 
 What one FFmpeg or ffprobe input is: library audio, library video, a worker's own published presentation, or a generated source. The kind decides the format whitelist that may open the input, from the [media container table](#media-container-table), and nested demuxers inherit it.

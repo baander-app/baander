@@ -3089,18 +3089,58 @@ The worker's earlier production run, with the host's load average near 35, misse
 100 ms three times: the quality change in Chromium (112 ms) and the busy start (186
 and 197 ms).
 
+The busy start's failure in production mode led to two fixes:
+
+- The check closed each slot holder's browser context straight after the page left.
+  That aborted the keepalive close report and stream release the page still had in
+  flight: in one run nginx answered four of six close reports with 499. The holders
+  now keep their contexts until the check's cleanup.
+- A playing page that navigated away did not release its stream in Chromium. Chromium
+  runs a window's `pagehide` listeners in the order they were added, ignoring the
+  capture flag. So the playback session's listener ran first, and its disconnect tore
+  down the player before the player's release listener ran. The server then held the
+  page's video slots until it expired the sessions, about a minute later.
+  `keepalive-request.ts` now adds one capture-phase listener when the module is
+  evaluated, before the session's, and the player registers its release there through
+  `onPageDeparture()`. In Chromium, a debug worker reported 3 of 17 releases delivered
+  before the change and 10 of 10 after it (not rerun here). It also reported that one
+  release cancels all of a page's rendition jobs.
+
+A browser check now plays the TV fixture's trailer extra on its series backdrop.
+
+Checks run on this tree:
+- The hook's release test failed against the old source and passes with the change.
+- `yarn vitest run` over the API client, catalog and session suites passed 1,582
+  tests in 117 files. `yarn typecheck` and ESLint on the changed files exited 0.
+- Against a production bundle of this tree:
+
+| Check | Chromium | Firefox |
+|---|---|---|
+| Series extra on its backdrop | passed, acknowledged in 29 ms | passed, acknowledged in 41 ms |
+| Busy start | the slot freed and the picture came 26 s after Play; failed only the 100 ms check (116 ms, load average near 22) | waited 124 s and the start gave up: the Firefox loss below |
+
 Open:
 
-- The busy start fails in production mode in both browsers: after the slot holders
-  leave their pages and close, the start is answered `awaiting_video_slot` for another
-  75 to 105 s, then fails. In an earlier run a slot freed about 6 s after the holders
-  closed. Next check: the fixture's occupied-slot count after the holders close, and
-  whether each holder's release request goes out.
+- In Firefox the live socket closes 136 to 246 ms after a navigation starts, before
+  `pagehide`. The playback session's `disconnect()` then discards the prepared close
+  report and stops the player, so neither the close report nor the stream release
+  goes out. The debug worker measured this in 7 of 9 trials. The page's runner then
+  lingers for the 30 s presence lease, and its slots stay held until session expiry.
+  This is the section's next unit; the watch-party session handed it over on
+  2026-12-13.
+- In 3 of 17 trials before the fix, the debug worker saw Chromium drop a keepalive
+  `fetch` that the page had issued; once it was the close report. The cause is
+  unknown.
+- The server answers a start's 503 without the slot stage when the admission deadline
+  passes while `everyVideoSlotOccupied()` is false. In the busy start that happened
+  while other holders were still starting. The viewer then reads "Starting the
+  video…" during a slot wait.
 - Rerun the quality change after a resumed paused wait in a browser.
 - Not covered by a browser check: a disc title without a preview (AE5; no disc
-  fixture), the still of an episode the player advanced to (the TV fixture's episodes
-  start without a wait), and a series extra on its series backdrop (no fixture has
-  series extras).
+  fixture), and the still of an episode the player advanced to. The TV fixture's
+  autoplay advances only inside the one file that holds its first two episodes, so the
+  episode it advances to never gets a start of its own; the check needs a fixture
+  episode in a separate file after them.
 - From the code review, not fixed:
   - Back after Retry may wait behind the retried start when the failed tab is still
     the active destination, because the load's abandon signal reaches only a transfer.

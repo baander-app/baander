@@ -1,6 +1,7 @@
 ---
 title: A browser check closed without leaving its page stays the playback runner for 30 s
 date: "2026-12-02"
+last_updated: "2026-12-13"
 category: best-practices
 module: Playback session coordination and browser checks against a running instance
 problem_type: best_practice
@@ -13,8 +14,9 @@ applies_when:
 symptoms:
   - "The next check's Play never opens the player and the page shows: The destination did not answer the playback request. Nothing changed there; try again."
   - "The failure appears only when a check starts within about 30 s of the previous one ending, so it looks like a flaky network or a slow server"
+  - "A check that frees video slots by sending pages away waits about a minute before a slot frees, and nginx logs the pages' close reports or stream releases with status 499"
 root_cause: async_timing
-tags: [playwright, playback-session, presence-lease, pagehide, close-report, runner, browser-check, flaky]
+tags: [playwright, playback-session, presence-lease, pagehide, close-report, stream-release, keepalive, runner, browser-check, flaky]
 ---
 
 # A browser check closed without leaving its page stays the playback runner for 30 s
@@ -54,12 +56,16 @@ reran the check afterwards with the fix below and three Plays in a row passed.
 
 End every browser check that may have played something by leaving the page before
 closing the browser, so `pagehide` fires and the close report retires the
-incarnation:
+incarnation. Then give the page's keepalive requests time to be answered before
+closing its context or the browser:
 
 ```js
 for (const open of browser?.contexts().flatMap(context => context.pages()) ?? []) {
   await open.goto('about:blank', { timeout: 5_000 }).catch(() => undefined)
 }
+// The close report and the stream release left as keepalive requests on pagehide;
+// closing the context now aborts the ones still in flight.
+await new Promise(resolve => setTimeout(resolve, 3_000))
 await browser?.close().catch(() => undefined)
 ```
 
@@ -67,9 +73,48 @@ The debug worker's probe saw navigation to `about:blank` send the close report a
 retire the incarnation 5 times out of 5. Waiting 30 s between checks also works but
 costs time and hides the cause.
 
+The wait was added on 2026-12-13. The busy start check in `playback-waiting.spec.ts`
+frees every video slot by sending the slot holders' pages away, and it closed each
+holder's context straight after `goto('about:blank')`. nginx answered 499, the client
+having gone away, to four of six close reports and to the one stream release that
+arrived. The server then freed those slots only when it expired the sessions, about
+a minute later. With the contexts kept open until the check's cleanup, every close
+report was answered with 200. A check that must see the slots free mid-run keeps the
+holders' contexts open, as that check now does; a check that is ending can wait a few
+seconds instead.
+
 When a Play check fails with this message, look at the session state before
 suspecting the network: a runner that is `available` and `stopped` but belongs to a
 page that no longer exists is this case.
+
+## Seeing what a leaving page sends
+
+Two requests leave on `pagehide`, and they do different things. The close report
+(`POST /api/session/close`) retires the page's playback registration. The stream
+release (`DELETE /api/transcode/sessions/<id>`, signed ahead by
+`TranscodeSessionRelease`) cancels the page's transcode sessions and frees their
+video slots; the server applies it to every session of the release's group
+(`TranscodePlaybackControl::apply`). A close report alone frees no slot.
+
+- Playwright's `request`, `requestfinished` and `requestfailed` events, on the page
+  or on the context, did not report keepalive requests sent during a real unload,
+  even ones nginx logged. Count them in the preview's nginx access log instead:
+  `docker logs --timestamps --since <UTC time> <preview>-nginx-1`, filtered for
+  `/api/session/close` and `"method":"DELETE"`. It also logs the 499s.
+- A synthetic `window.dispatchEvent(new PageTransitionEvent('pagehide'))` on a live
+  page is no stand-in for leaving it. Chromium runs a window's `pagehide` listeners
+  in the order they were added, whatever their phase, while jsdom and Firefox run
+  capture listeners first. In a real unload Chromium also runs microtasks between
+  the listeners. In the 2026-12-13 trials, the playback session's listener ran first
+  and its disconnect stopped the player. That removed the player's own capture-phase
+  release listener before it ran, so Chromium lost the release in most real
+  navigations. A synthetic dispatch sent it every time, because microtasks wait
+  until a script's dispatch ends. `onPageDeparture()` in
+  `ui/web/src/shared/api-client/keepalive-request.ts` now runs such sends from a
+  listener added before the session's.
+- In Firefox the live socket closes a few hundred milliseconds after a navigation
+  starts, before `pagehide`. The playback session's disconnect then drops both
+  prepared requests. That loss was still open on 2026-12-13.
 
 ## Applicability
 
