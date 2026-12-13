@@ -878,6 +878,17 @@ SH;
         }
     }
 
+    public function testWebDependenciesAreInstalledBeforeTheDesktopTypecheck(): void
+    {
+        $steps = $this->workflow('ci.yaml')['jobs']['frontend-quality']['steps'];
+        $webInstall = array_find_key($steps, static fn(array $step): bool => ($step['working-directory'] ?? '') === 'ui/web'
+            && str_contains($step['run'] ?? '', 'yarn install --immutable'));
+        $desktop = array_find_key($steps, static fn(array $step): bool => ($step['name'] ?? '') === 'Desktop security checks');
+        self::assertIsInt($webInstall, 'frontend-quality installs the ui/web dependencies.');
+        self::assertIsInt($desktop);
+        self::assertLessThan($desktop, $webInstall, 'The desktop renderer typecheck reads ../web/src and ../web/node_modules.');
+    }
+
     public function testHostDiskCleanupRunsOnlyOnGitHubBeforeTheDiskHeavyJobs(): void
     {
         $workflow = $this->workflow('ci.yaml');

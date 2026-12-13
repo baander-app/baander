@@ -629,6 +629,10 @@ jobs:
                     path: ~/.yarn/berry/cache
                     key: yarn-cache-frontend-${{ github.sha }}
                     restore-keys: yarn-cache-frontend-
+            # The desktop renderer typecheck reads ../web/src and ../web/node_modules.
+            -   name: Install web dependencies
+                working-directory: ui/web
+                run: yarn install --immutable
             -   name: Web design token checks
                 working-directory: ui/design-tokens
                 run: |
@@ -655,7 +659,6 @@ jobs:
             -   name: Web checks
                 working-directory: ui/web
                 run: |
-                    yarn install --immutable
                     yarn generate:check
                     yarn lint
                     yarn test:coverage
