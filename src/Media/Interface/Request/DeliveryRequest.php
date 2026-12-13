@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Media\Interface\Request;
 
+use App\Shared\Domain\Model\PublicId;
 use App\Transcode\Application\DTO\RequestedQuality;
 use OpenApi\Spec as OA;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
@@ -121,6 +122,15 @@ use Symfony\Component\Validator\Constraints as Assert;
             enum: [...RequestedQuality::CHOICES, null],
             default: null,
         ),
+        'party' => new OA\Schema(
+            description: 'Public ID of the party this playback follows. Once the caller\'s own libraries refuse the media, the party admits it while the caller is a live member of it and the media is its current item or waits in its queue; the URLs the answer returns name the party inside their signature. A stream copy counts against the party\'s transcode slots. Omit it outside a party',
+            type: 'string',
+            nullable: true,
+            default: null,
+            minLength: PublicId::LENGTH,
+            maxLength: PublicId::LENGTH,
+            pattern: PublicId::SCHEMA_PATTERN,
+        ),
     ],
     required: ['kind', 'id', 'containers'],
     component: 'DeliveryRequest',
@@ -182,5 +192,8 @@ final readonly class DeliveryRequest
         public int $subtitleOffsetMs = 0,
         #[Assert\Length(min: 1, max: 128)]
         public ?string $selectedSubtitleRevision = null,
+        #[Assert\Length(exactly: PublicId::LENGTH)]
+        #[Assert\Regex(pattern: PublicId::REGEX)]
+        public ?string $party = null,
     ) {}
 }

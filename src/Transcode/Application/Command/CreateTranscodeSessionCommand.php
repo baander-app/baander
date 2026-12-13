@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Transcode\Application\Command;
 
+use App\Party\Application\DTO\PartyPlaybackGrant;
 use App\Shared\Domain\Model\Uuid;
 use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Domain\ValueObject\PresentationSelection;
@@ -34,6 +35,8 @@ final readonly class CreateTranscodeSessionCommand
         public ?string $selectedSubtitleRevision = null,
         /** False when the caller admits several tiers and waits for all of them together. */
         public bool $awaitAcceptance = true,
+        /** The party grant the start plays under; it takes one of the party's transcode slots. */
+        public ?PartyPlaybackGrant $party = null,
     ) {
         if ($selectedSubtitleRevision !== null && ($selectedSubtitleRevision === '' || strlen($selectedSubtitleRevision) > 128)) {
             throw new \InvalidArgumentException('Invalid selected subtitle revision.');

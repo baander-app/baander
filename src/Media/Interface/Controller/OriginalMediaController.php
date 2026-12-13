@@ -17,6 +17,7 @@ use App\Transcode\Application\Port\MediaExecutionPolicyInterface;
 use App\Transcode\Application\Settings\TranscodeSettingDefinitions;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Shared\Interface\Controller\ApiResponsesTrait;
 use App\Shared\Interface\DTO\ApiError;
 use App\Transcode\Application\Port\AudioRenditionFormat;
@@ -61,6 +62,14 @@ final readonly class OriginalMediaController
         schema: new OA\Schema(type: 'string'),
         fan: OA\Fan::All,
     )]
+    #[OA\Parameter(
+        name: 'party',
+        in: 'query',
+        required: false,
+        description: 'Public ID of the party this playback follows; a signed URL carries it inside its signature. Once the owner\'s own libraries refuse the media, the party admits it while the owner is a live member of it and the media is its current item or waits in its queue.',
+        schema: new OA\Schema(type: 'string', pattern: PublicId::SCHEMA_PATTERN),
+        fan: OA\Fan::All,
+    )]
     #[OA\Response(
         response: 200,
         description: 'Original video',
@@ -96,8 +105,10 @@ final readonly class OriginalMediaController
         }
         try {
             $id = PublicId::fromString($request->query->getString('id'));
-            $this->access->assertVideoAccess($owner, $id);
-            $source = $this->videos->getSourceMetadata($id, $this->scopes->forUser($owner)->getLibraries());
+            $party = self::party($request);
+            $source = $this->videos->getSourceMetadata($id, $party === null
+                ? $this->ownScope($owner, $id)
+                : $this->access->videoScope($owner, $id, $party));
         } catch (\InvalidArgumentException|ConflictException) {
             return $this->forbidden('Playback media is unavailable.');
         }
@@ -120,6 +131,14 @@ final readonly class OriginalMediaController
         in: 'query',
         required: true,
         schema: new OA\Schema(type: 'string'),
+        fan: OA\Fan::All,
+    )]
+    #[OA\Parameter(
+        name: 'party',
+        in: 'query',
+        required: false,
+        description: 'Public ID of the party this playback follows; a signed URL carries it inside its signature. Once the owner\'s own libraries refuse the media, the party admits it while the owner is a live member of it and the media is its current item or waits in its queue.',
+        schema: new OA\Schema(type: 'string', pattern: PublicId::SCHEMA_PATTERN),
         fan: OA\Fan::All,
     )]
     #[OA\Response(
@@ -188,7 +207,7 @@ final readonly class OriginalMediaController
         }
         try {
             $id = PublicId::fromString($request->query->getString('id'));
-            $this->access->assertTrackAccess($owner, $id);
+            $this->access->assertTrackAccess($owner, $id, self::party($request));
         } catch (\InvalidArgumentException|ConflictException) {
             return $this->forbidden('Playback media is unavailable.');
         }
@@ -250,6 +269,22 @@ final readonly class OriginalMediaController
             }
         }
         return $this->scopes->current()->getActorId();
+    }
+
+    /** Exactly the check playback outside a party makes. */
+    private function ownScope(Uuid $owner, PublicId $id): LibraryReadScope
+    {
+        $this->access->assertVideoAccess($owner, $id);
+
+        return $this->scopes->forUser($owner)->getLibraries();
+    }
+
+    /** @throws \InvalidArgumentException when the party is not a public ID */
+    private static function party(Request $request): ?PublicId
+    {
+        $party = $request->query->all()['party'] ?? null;
+
+        return $party === null ? null : PublicId::fromString(is_string($party) ? $party : '');
     }
 
     private function validSignature(Request $request): bool

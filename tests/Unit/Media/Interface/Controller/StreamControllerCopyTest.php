@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Media\Interface\Controller;
 
 use App\Media\Application\Port\MediaReadScopeProviderInterface;
+use App\Media\Application\Port\PlaybackMediaAccessInterface;
 use App\Media\Application\Port\StreamPortInterface;
 use App\Media\Domain\Model\TrackStreamMetadata;
 use App\Media\Interface\Controller\StreamController;
@@ -42,7 +43,7 @@ final class StreamControllerCopyTest extends TestCase
             $audio->expects(self::never())->method('open');
             $audio->expects(self::once())->method('openCopy')->with($id->toString(), $file, '0123456789abcdef', 3)
                 ->willReturn(AudioRendition::complete(AudioRenditionFormat::Aac, $file, 'audio/mp4'));
-            $controller = new StreamController(new MediaExecutionPolicy(new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 2)), $streams, $scope, $audio, $this->createStub(SystemSettingsPortInterface::class));
+            $controller = new StreamController(new MediaExecutionPolicy(new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 2)), $streams, $scope, $audio, $this->createStub(SystemSettingsPortInterface::class), $this->createStub(PlaybackMediaAccessInterface::class));
             $translator = $this->createStub(TranslatorInterface::class);
             $translator->method('trans')->willReturnArgument(0);
             $controller->setTranslator($translator);

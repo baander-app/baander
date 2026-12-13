@@ -6,8 +6,10 @@ namespace App\Transcode\Infrastructure\Transcode;
 
 use App\Catalog\Application\Port\VideoPortInterface;
 use App\Media\Application\Port\MediaReadScopeProviderInterface;
+use App\Party\Application\Port\PartyPlaybackGrantPortInterface;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\InvalidInputException;
+use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Transcode\Application\Command\CreateTranscodeSessionCommand;
 use App\Transcode\Application\Exception\TranscodeStartupUnavailableException;
@@ -35,6 +37,7 @@ final readonly class EncodePresentationAdapter implements EncodePresentationPort
         private TranscodeStoragePortInterface $storage,
         private ?SubtitleBurnInResolver $subtitleBurnIn = null,
         private ?MediaReadScopeProviderInterface $scopes = null,
+        private ?PartyPlaybackGrantPortInterface $parties = null,
     ) {
     }
 
@@ -68,7 +71,7 @@ final readonly class EncodePresentationAdapter implements EncodePresentationPort
         );
         $subtitle = $command->selectedSubtitleKey === null ? null : $this->subtitleBurnIn?->resolve(
             $video->getPublicId(),
-            $this->scopes?->forUser($command->getUserId())->getLibraries() ?? LibraryReadScope::none(),
+            $this->subtitleScope($command, $video->getPublicId()),
             $command->selectedSubtitleKey,
             $command->selectedSubtitleRevision,
             offsetMs: $command->subtitleOffsetMs,
@@ -97,5 +100,19 @@ final readonly class EncodePresentationAdapter implements EncodePresentationPort
             $command->selectedSubtitleKey,
             $subtitle['revision'] ?? null,
         );
+    }
+
+    /**
+     * The member's own libraries; for a start under a party's grant whose video those do not show,
+     * the libraries the grant opens.
+     */
+    private function subtitleScope(CreateTranscodeSessionCommand $command, PublicId $video): LibraryReadScope
+    {
+        $own = $this->scopes?->forUser($command->getUserId())->getLibraries() ?? LibraryReadScope::none();
+        if ($command->party === null || $this->parties === null || $this->videos->isVisibleByPublicId($video, $own)) {
+            return $own;
+        }
+
+        return $this->parties->videoScope($command->party);
     }
 }

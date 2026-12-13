@@ -6,6 +6,7 @@ namespace App\Catalog\Application\Port;
 
 use App\Catalog\Application\Dto\PlayableMedia;
 use App\Shared\Domain\Model\PublicId;
+use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 
 /**
@@ -29,4 +30,10 @@ interface PlayableMediaReadInterface
 
     /** @return ?list<PlayableMedia> the album's songs by disc and track number */
     public function albumSongs(PublicId $albumId, LibraryReadScope $scope): ?array;
+
+    /**
+     * The album's cover image, whoever may see the album: a party shows its items' artwork to
+     * members outside the album's library once it has checked their membership.
+     */
+    public function albumCoverImageId(PublicId $albumId): ?Uuid;
 }

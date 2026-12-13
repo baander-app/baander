@@ -2115,4 +2115,9 @@ final readonly class DiscSourceVideoPort implements VideoPortInterface
     {
         return $this->videos->findByUuid($id);
     }
+
+    public function libraryIds(Uuid $id): array
+    {
+        return $this->videos->libraryIds($id);
+    }
 }

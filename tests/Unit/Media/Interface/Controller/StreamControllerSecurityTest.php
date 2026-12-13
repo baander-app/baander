@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Media\Interface\Controller;
 
 use App\Media\Application\Port\MediaReadScopeProviderInterface;
+use App\Media\Application\Port\PlaybackMediaAccessInterface;
+use App\Media\Application\Port\PlaybackMediaUnavailable;
 use App\Media\Application\Port\StreamPortInterface;
 use App\Media\Domain\Model\TrackStreamMetadata;
 use App\Media\Interface\Controller\StreamController;
@@ -17,6 +19,7 @@ use App\Shared\Domain\ValueObject\MediaReadScope;
 use App\Transcode\Application\Port\AudioRenditionPortInterface;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -32,6 +35,7 @@ final class StreamControllerSecurityTest extends TestCase
     private PublicId $trackId;
     private Uuid $libraryId;
     private StreamPortInterface&Stub $streamService;
+    private PlaybackMediaAccessInterface&MockObject $access;
 
     protected function setUp(): void
     {
@@ -45,6 +49,9 @@ final class StreamControllerSecurityTest extends TestCase
         $this->streamService->method('getLibraryIdForTrack')->willReturn($this->libraryId);
         $this->streamService->method('getTrackMetadata')->willReturn($this->metadata());
         $this->streamService->method('resolveTrackPath')->willReturn($this->file);
+        // A request that names no party never consults a party's grant.
+        $this->access = $this->createMock(PlaybackMediaAccessInterface::class);
+        $this->access->expects(self::never())->method('assertTrackAccess');
     }
 
     protected function tearDown(): void
@@ -117,6 +124,21 @@ final class StreamControllerSecurityTest extends TestCase
         ));
 
         $this->assertStreamResponse($controller->streamById($this->request()));
+    }
+
+    public function testAPartyAdmitsATrackOutsideTheCallersLibrariesOnlyWhenItsGrantHolds(): void
+    {
+        $actor = new Uuid();
+        $party = new PublicId();
+        $this->access = $this->createMock(PlaybackMediaAccessInterface::class);
+        $this->access->expects(self::exactly(2))->method('assertTrackAccess')
+            ->with($actor, $this->trackId, $party)
+            ->willReturnOnConsecutiveCalls(null, self::throwException(new PlaybackMediaUnavailable()));
+        $controller = $this->controllerWithScope(MediaReadScope::authenticated($actor, LibraryReadScope::none()));
+        $request = Request::create('https://api.baander.app/api/stream/track?id=' . $this->trackId->toString() . '&party=' . $party->toString());
+
+        $this->assertStreamResponse($controller->streamById($request));
+        self::assertSame(Response::HTTP_FORBIDDEN, $controller->streamById($request)->getStatusCode());
     }
 
     public function testStreamByIdReturnsNotFoundForMissingTrackAfterAuthentication(): void
@@ -238,6 +260,7 @@ final class StreamControllerSecurityTest extends TestCase
             scopes: $scopes,
             renditions: $this->createStub(AudioRenditionPortInterface::class),
             settings: $this->createStub(SystemSettingsPortInterface::class),
+            access: $this->access,
         );
         $translator = $this->createStub(TranslatorInterface::class);
         $translator->method('trans')->willReturnArgument(0);

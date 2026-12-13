@@ -25,4 +25,7 @@ interface StreamPortInterface
      * Resolve the library UUID that owns the track, if the track exists.
      */
     public function getLibraryIdForTrack(PublicId $trackId): ?Uuid;
+
+    /** The track's own ID, if the track exists. */
+    public function getTrackId(PublicId $trackId): ?Uuid;
 }

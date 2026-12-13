@@ -182,7 +182,17 @@ final readonly class PlayableMediaReadQuery implements PlayableMediaReadInterfac
         );
     }
 
-    /** @return array<string, list<string>> the scope's libraries as the `libraries` parameter; none for an unrestricted scope */
+    public function albumCoverImageId(PublicId $albumId): ?Uuid
+    {
+        $cover = $this->connection->fetchOne(
+            'SELECT cover_image_id FROM albums WHERE public_id = :album',
+            ['album' => $albumId->toString()],
+        );
+
+        return is_string($cover) ? Uuid::fromString($cover) : null;
+    }
+
+        /** @return array<string, list<string>> the scope's libraries as the `libraries` parameter; none for an unrestricted scope */
     private static function libraries(LibraryReadScope $scope): array
     {
         return $scope->isUnrestricted() ? [] : ['libraries' => $scope->getLibraryIds()];

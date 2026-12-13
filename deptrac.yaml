@@ -43,10 +43,10 @@ deptrac:
         Media: ['Media Video Quality Contract', 'Media Playback Access Contract', 'Media Image Contract', 'Media Domain', 'Media Application', 'Media Infrastructure', 'Media Resources', 'Media Interface']
         Metadata: ['Metadata Sync Contract', 'Metadata MusicBrainz Lookup Contract', 'Metadata Video Provider Contract', 'Metadata Video Provider Data', 'Metadata Person Provider Contract', 'Metadata Domain', 'Metadata Application', 'Metadata Infrastructure', 'Metadata Interface']
         Notification: ['Notification Domain', 'Notification Application', 'Notification Infrastructure', 'Notification Resources', 'Notification Interface']
-        Party: ['Party Watch Membership Contract', 'Party Item Completed Event Contract', 'Party Invitation Event Contract', 'Party Domain', 'Party Application', 'Party Infrastructure', 'Party Resources', 'Party Interface']
+        Party: ['Party Watch Membership Contract', 'Party Playback Grant Contract', 'Party Item Completed Event Contract', 'Party Invitation Event Contract', 'Party Domain', 'Party Application', 'Party Infrastructure', 'Party Resources', 'Party Interface']
         Playlist: ['Playlist Live Audience Contract', 'Playlist Deletion Preview Contract', 'Playlist Album Merge Contract', 'Playlist Domain', 'Playlist Application', 'Playlist Infrastructure', 'Playlist Resources', 'Playlist Interface']
         Recommendation: ['Recommendation Artist Merge Contract', 'Recommendation Domain', 'Recommendation Application', 'Recommendation Infrastructure', 'Recommendation Resources', 'Recommendation Interface']
-        Transcode: ['Transcode Credit Frames Contract', 'Transcode Quality Contract', 'Transcode Fingerprint Contract', 'Transcode Timeline Preview Contract', 'Transcode Playback Access Contract', 'Transcode Audio Rendition Contract', 'Transcode Delivery Contract', 'Transcode Probe Contract', 'Transcode Domain', 'Transcode Application', 'Transcode Infrastructure', 'Transcode Resources', 'Transcode Interface']
+        Transcode: ['Transcode Party Playback Contract', 'Transcode Credit Frames Contract', 'Transcode Quality Contract', 'Transcode Fingerprint Contract', 'Transcode Timeline Preview Contract', 'Transcode Playback Access Contract', 'Transcode Audio Rendition Contract', 'Transcode Delivery Contract', 'Transcode Probe Contract', 'Transcode Domain', 'Transcode Application', 'Transcode Infrastructure', 'Transcode Resources', 'Transcode Interface']
         UserPreference: ['UserPreference Settings Contract', 'UserPreference Domain', 'UserPreference Application', 'UserPreference Infrastructure', 'UserPreference Resources', 'UserPreference Interface']
         Discovery: ['Discovery Domain', 'Discovery Application', 'Discovery Infrastructure', 'Discovery Resources', 'Discovery Interface']
         Favorites: ['Favorites Artist Merge Contract', 'Favorites Album Merge Contract', 'Favorites Domain', 'Favorites Application', 'Favorites Infrastructure', 'Favorites Resources', 'Favorites Interface']
@@ -841,6 +841,13 @@ deptrac:
         - type: classLike
           value: '^App\\Party\\Application\\Port\\WatchMembershipPortInterface$'
 
+    # Playback in Transcode, Media and Catalog lets a party's members play what the party plays
+    # through this grant, without reaching into the rest of Party Application.
+    - name: 'Party Playback Grant Contract'
+      collectors:
+        - type: classLike
+          value: '^App\\Party\\Application\\(Port\\PartyPlaybackGrantPortInterface|DTO\\PartyPlaybackGrant|DTO\\PartyPlaybackCoverage)$'
+
     - name: 'Party Application'
       collectors:
         - type: bool
@@ -850,6 +857,8 @@ deptrac:
           must_not:
             - type: classLike
               value: '^App\\Party\\Application\\Port\\WatchMembershipPortInterface$'
+            - type: classLike
+              value: '^App\\Party\\Application\\(Port\\PartyPlaybackGrantPortInterface|DTO\\PartyPlaybackGrant|DTO\\PartyPlaybackCoverage)$'
 
     - name: 'Party Infrastructure'
       collectors:
@@ -984,6 +993,12 @@ deptrac:
         - type: classLike
           value: '^App\\Transcode\\Application\\Port\\PlaybackAccessInterface$'
 
+    # Party ends the transcode sessions its grant no longer covers through this contract.
+    - name: 'Transcode Party Playback Contract'
+      collectors:
+        - type: classLike
+          value: '^App\\Transcode\\Application\\Port\\PartyPlaybackEndPortInterface$'
+
     # Media streams tracks through this cached audio transcoding contract.
     - name: 'Transcode Audio Rendition Contract'
       collectors:
@@ -1040,6 +1055,8 @@ deptrac:
               value: '^App\\Transcode\\Application\\DTO\\RequestedQuality$'
             - type: classLike
               value: '^App\\Transcode\\Application\\Port\\PlaybackAccessInterface$'
+            - type: classLike
+              value: '^App\\Transcode\\Application\\Port\\PartyPlaybackEndPortInterface$'
             - type: classLike
               value: '^App\\Transcode\\Application\\(Port\\VideoTimelinePreviewPort|Command\\PrepareTimelinePreview)$'
             - type: classLike
@@ -1800,6 +1817,7 @@ deptrac:
       - 'Shared Domain'
       - 'Shared Interface'
     'Catalog Interface':
+      - 'Party Playback Grant Contract'
       - 'Catalog Movie Discovery Contract'
       - 'Catalog Movie Resource Contract'
       - 'Catalog Member Viewing Contract'
@@ -1960,6 +1978,7 @@ deptrac:
       - 'Media Image Contract'
       - 'Shared Domain'
     'Media Application':
+      - 'Party Playback Grant Contract'
       - 'Transcode Quality Contract'
       - 'Media Video Quality Contract'
       - Core
@@ -1996,6 +2015,7 @@ deptrac:
       - 'Shared Domain'
       - 'Shared Interface'
     'Media Interface':
+      - 'Party Playback Grant Contract'
       - 'Transcode Quality Contract'
       - Core
       - 'Image Processing'
@@ -2105,6 +2125,10 @@ deptrac:
     # --- Party ---
     'Party Watch Membership Contract':
       - 'Shared Domain'
+    'Party Playback Grant Contract':
+      - Core
+      - 'Shared Domain'
+      - 'Shared Application'
     'Party Item Completed Event Contract':
       - Core
       - 'Shared Domain'
@@ -2127,6 +2151,9 @@ deptrac:
       - 'UserPreference Settings Contract'
     'Party Infrastructure':
       - 'Party Watch Membership Contract'
+      - 'Party Playback Grant Contract'
+      - 'Transcode Party Playback Contract'
+      - 'Media Image Contract'
       - Core
       - 'Catalog Video Contract'
       - 'Catalog Song Lookup Contract'
@@ -2245,11 +2272,15 @@ deptrac:
     'Transcode Playback Access Contract':
       - Core
       - 'Shared Domain'
+    'Transcode Party Playback Contract':
+      - Core
+      - 'Shared Domain'
     'Transcode Audio Rendition Contract':
       - Core
       - 'Shared Domain'
       - 'Shared Application'
     'Transcode Delivery Contract':
+      - 'Party Playback Grant Contract'
       - Core
       - 'Shared Domain'
       - 'Shared Application'
@@ -2270,6 +2301,8 @@ deptrac:
       - Core
       - 'Shared Domain'
     'Transcode Application':
+      - 'Party Playback Grant Contract'
+      - 'Transcode Party Playback Contract'
       - 'Catalog Disc Title Contract'
       - 'Catalog Video Contract'
       - 'Session Playback Client Presence Contract'
@@ -2285,6 +2318,7 @@ deptrac:
       - 'Shared Domain'
       - 'Shared Application'
     'Transcode Infrastructure':
+      - 'Party Playback Grant Contract'
       - 'Catalog Disc Title Contract'
       - 'Transcode Disc Probe Contract'
       - 'Library Media Files Contract'
@@ -2318,6 +2352,7 @@ deptrac:
       - 'Shared Domain'
       - 'Shared Interface'
     'Transcode Interface':
+      - 'Party Playback Grant Contract'
       - 'Transcode Quality Contract'
       - Core
       - 'Transcode Playback Access Contract'

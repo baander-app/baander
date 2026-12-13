@@ -21,7 +21,7 @@ final readonly class TranscodeSessionShareStore implements TranscodeSessionShare
     private const int USER_STARTS_LOCK_SEED = 20261125160000;
 
     /** Session states that hold a job; matches stale session expiry. */
-    private const string HOLDING = "s.state IN ('pending', 'preparing', 'active', 'paused')";
+    public const string HOLDING = "s.state IN ('pending', 'preparing', 'active', 'paused')";
 
     /**
      * An execution that runs in a video slot, or waits for one while its start still waits for it: a

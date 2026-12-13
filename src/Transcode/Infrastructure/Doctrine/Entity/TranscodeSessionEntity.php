@@ -11,6 +11,8 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Entity]
 #[ORM\Table(name: 'transcode_sessions')]
 #[ORM\Index(name: 'idx_transcode_sessions_video_id', columns: ['video_id'])]
+#[ORM\Index(name: 'idx_transcode_sessions_party_id', columns: ['party_id'])]
+#[ORM\Index(name: 'idx_transcode_sessions_party_item_id', columns: ['party_item_id'])]
 #[ORM\Index(name: 'idx_transcode_sessions_job_id', columns: ['job_id'])]
 #[ORM\Index(name: 'idx_transcode_sessions_state', columns: ['state'])]
 #[ORM\Index(name: 'idx_transcode_sessions_user_id', columns: ['user_id'])]
@@ -30,6 +32,16 @@ class TranscodeSessionEntity
 
     #[ORM\Column(type: 'uuid')]
     private Uuid $videoId;
+
+    /**
+     * The party and its queue item the playback was started for; null outside a party. Written and
+     * read with SQL by the party's slot accounting, never through this mapping.
+     */
+    #[ORM\Column(name: 'party_id', type: 'uuid', nullable: true)]
+    private ?Uuid $partyId = null;
+
+    #[ORM\Column(name: 'party_item_id', type: 'uuid', nullable: true)]
+    private ?Uuid $partyItemId = null;
 
     #[ORM\Column(type: 'text', options: ['default' => 'pending'])]
     private string $state;

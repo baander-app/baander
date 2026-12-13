@@ -66,7 +66,6 @@ final class PartySettingDefinitions implements SettingDefinitionProviderInterfac
             group: self::GROUP,
             default: 4,
             min: 1,
-            enforced: false,
         );
 
         yield new SettingDefinition(

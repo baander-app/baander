@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Media\Interface\Controller;
 
 use App\Media\Application\Port\MediaReadScopeProviderInterface;
+use App\Media\Application\Port\PlaybackMediaAccessInterface;
 use App\Media\Application\Port\StreamPortInterface;
 use App\Media\Domain\Model\TrackStreamMetadata;
 use App\Media\Interface\Controller\StreamController;
@@ -49,7 +50,7 @@ final class StreamControllerRangeTest extends TestCase
             new Uuid(),
             LibraryReadScope::unrestricted(),
         ));
-        $this->controller = new StreamController(new MediaExecutionPolicy(new DeploymentProfile()), $stream, $scopes, $this->createStub(AudioRenditionPortInterface::class), $this->createStub(SystemSettingsPortInterface::class));
+        $this->controller = new StreamController(new MediaExecutionPolicy(new DeploymentProfile()), $stream, $scopes, $this->createStub(AudioRenditionPortInterface::class), $this->createStub(SystemSettingsPortInterface::class), $this->createStub(PlaybackMediaAccessInterface::class));
     }
 
     protected function tearDown(): void

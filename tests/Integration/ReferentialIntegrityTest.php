@@ -145,6 +145,14 @@ final class ReferentialIntegrityTest extends TestCase
         'fk_party_items_video_id' => 'SET NULL',
     ];
 
+    /** Deleting a party or its item keeps the playbacks started for it, without the party. */
+    private const PARTY_PLAYBACK_RULES = [
+        'fk_transcode_jobs_party_id' => 'SET NULL',
+        'fk_transcode_jobs_party_item_id' => 'SET NULL',
+        'fk_transcode_sessions_party_id' => 'SET NULL',
+        'fk_transcode_sessions_party_item_id' => 'SET NULL',
+    ];
+
     /** A reset token ends with its user. */
     private const PASSWORD_RESET_RULES = [
         'fk_password_reset_tokens_user_id' => 'CASCADE',
@@ -211,7 +219,7 @@ final class ReferentialIntegrityTest extends TestCase
 
     public function testForeignKeysChosenByTheAuditHaveTheirDeleteRules(): void
     {
-        $expected = [...self::RULES, ...self::OAUTH_RULES, ...self::PARTY_MEDIA_RULES, ...self::PASSWORD_RESET_RULES, ...self::EMAIL_VERIFICATION_RULES];
+        $expected = [...self::RULES, ...self::OAUTH_RULES, ...self::PARTY_MEDIA_RULES, ...self::PARTY_PLAYBACK_RULES, ...self::PASSWORD_RESET_RULES, ...self::EMAIL_VERIFICATION_RULES];
         ksort($expected);
         $rules = $this->manager->getConnection()->fetchAllKeyValue(<<<'SQL'
             SELECT conname, CASE confdeltype WHEN 'c' THEN 'CASCADE' WHEN 'n' THEN 'SET NULL'

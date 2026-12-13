@@ -11,6 +11,12 @@ use App\Shared\Domain\Model\Uuid;
 
 interface DeliveryDecisionPortInterface
 {
-    public function video(Uuid $owner, PublicId $id, DeliveryDestination $destination, ?string $requestId = null): DeliveryDecision;
-    public function track(Uuid $owner, PublicId $id, DeliveryDestination $destination): DeliveryDecision;
+    /**
+     * @param ?PublicId $party the party whose playback grant admits the video once the owner's own
+     *                         libraries refuse it, and whose transcode slots a stream copy counts against
+     */
+    public function video(Uuid $owner, PublicId $id, DeliveryDestination $destination, ?string $requestId = null, ?PublicId $party = null): DeliveryDecision;
+
+    /** @param ?PublicId $party the party whose playback grant admits the track once the owner's own libraries refuse it */
+    public function track(Uuid $owner, PublicId $id, DeliveryDestination $destination, ?PublicId $party = null): DeliveryDecision;
 }

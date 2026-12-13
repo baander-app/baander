@@ -14,6 +14,8 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\UniqueConstraint(name: 'uniq_transcode_jobs_owner_user_id_video_id_quality_tier_name', columns: ['owner_user_id', 'video_id', 'quality_tier_name', 'presentation_key', 'request_id'])]
 #[ORM\Index(name: 'idx_transcode_jobs_status', columns: ['status'])]
 #[ORM\Index(name: 'idx_transcode_jobs_video_id', columns: ['video_id'])]
+#[ORM\Index(name: 'idx_transcode_jobs_party_id', columns: ['party_id'])]
+#[ORM\Index(name: 'idx_transcode_jobs_party_item_id', columns: ['party_item_id'])]
 class TranscodeJobEntity
 {
     #[ORM\Id]
@@ -29,6 +31,16 @@ class TranscodeJobEntity
 
     #[ORM\Column(name: 'owner_user_id', type: 'uuid', nullable: true)]
     private ?Uuid $ownerUserId;
+
+    /**
+     * The party and its queue item the playback was started for; null outside a party. Written and
+     * read with SQL by the party's slot accounting, never through this mapping.
+     */
+    #[ORM\Column(name: 'party_id', type: 'uuid', nullable: true)]
+    private ?Uuid $partyId = null;
+
+    #[ORM\Column(name: 'party_item_id', type: 'uuid', nullable: true)]
+    private ?Uuid $partyItemId = null;
 
     #[ORM\Column(type: 'text')]
     private string $qualityTierName;

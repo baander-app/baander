@@ -28,6 +28,8 @@ Changes to a session's members, invitations, bars, requests and host are turns, 
 
 The host steers the party timeline, and so does every member while the host shares control. A play, pause or seek from a member without control steps that member out and the party plays on; a skip, a start or a cancelled countdown from them is refused, and only the host changes the settings. A turn that changes what members see, or carries a command, dispatches `PartyTimelineChanged`. When the host leaves, or is away while a present member may host, the earliest-joined present member who may host takes the role. When the host has left and nobody present may host, a playing party plays out its item and then ends, and any other party ends at once.
 
+A live, unbarred member plays the party's current and queued items from libraries they cannot see, through `PartyPlaybackGrantPortInterface`, while the party runs. Media and Transcode read the grant only after the member's own libraries refuse, for a request that names the party, and every signed URL they return carries the party inside its signature. A start that names a party takes one of its transcode slots (`party.max_transcode_slots`): one per member playback, whatever the number of its quality tiers; a start past the limit is refused with `party_no_stream_free`. `PartyPlaybackEndListener` ends the playbacks the grant no longer covers after a leave, a removal, the party's end or a move to another item; an account departure, which dispatches no event, leaves them to the grant check of the next segment fetch. `PartyItemController` shows members an item's recorded title, artist or series and artwork, and serves a song's album cover or a video's imported artwork itself.
+
 Members connect over the application WebSocket: a single-use ticket from `POST /api/ws/tickets`, an upgrade at `/api/ws`, then `party.join` with the session's public ID to enter the party's room, which receives the party's `party.state` after each change. The shared `WebSocketController` handles the `party.*` messages, and the rooms live in `Shared\Infrastructure\Swoole\WebSocketConnectionRegistry`.
 
 ## Ports
@@ -40,6 +42,8 @@ Members connect over the application WebSocket: a single-use ticket from `POST /
 | `PartyUserLockPortInterface` | The user row locks a turn takes |
 | `PartyMembershipReadPortInterface` | Pending requests, a user's pending invitations, and the people a user took part in parties with |
 | `PartyMediaPortInterface` | Resolves what a member queues under their own library scope, and the episodes that follow an episode |
+| `PartyPlaybackGrantPortInterface` | A live member's playback grant for the party's current and queued items, the libraries it opens, and the transcode slot check |
+| `PartyItemDisplayPortInterface` | An item's recorded title, artist or series and artwork, and the artwork file the party serves |
 
 ## Events
 
@@ -61,6 +65,7 @@ The listener reaches sockets only from an HTTP worker of the web server. `PartyR
 ## Interactions
 
 - **Auth** — `PartyAccountDeparture` implements Shared's `AccountDepartureParticipantInterface`. When Auth deletes or disables a user, it takes the user out of their party inside Auth's transaction, after Auth locked the user's row, with the reason `account_deleted` or `access_ended`. The leave is a turn through `PartyTimelines::takeWithinTransaction()`, which sends none of a turn's after-commit events because the transaction can still roll back; `PartyRoomReconciler` delivers the change once it commits
+- **Media and Transcode** — read `PartyPlaybackGrantPortInterface` when a request names a party and the caller's own libraries refuse the media; Transcode's `PartyTranscodeSlots` counts the party's slots, and `PartyPlaybackEndListener` ends ungranted playbacks through Transcode's `PartyPlaybackEndPortInterface`; `PartyItemDisplayLookup` reads artwork through Media's `ImagePortInterface` and `StoragePortInterface`
 - **Catalog** — `CatalogPartyMedia` resolves queued media through Catalog's `PlayableMediaReadInterface`, and the series' following episodes through `MemberViewingReadInterface::followingEpisodes`, under the member's scope from Library's `LibraryReadScopeProviderInterface`; `CatalogPartyMediaDurations` reads the video and song lengths that end items on the timeline through Catalog's `VideoPortInterface` and `SongLookupInterface`
 
 ---

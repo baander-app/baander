@@ -19,4 +19,12 @@ interface VideoPortInterface
     public function isVisibleByPublicId(PublicId $publicId, LibraryReadScope $scope): bool;
 
     public function findByUuid(Uuid $id): ?Video;
+
+    /**
+     * The libraries that hold the video as a movie, an episode, an extra or a disc title present
+     * on its backup, whoever may see them. Callers authorize the video before they ask.
+     *
+     * @return list<Uuid>
+     */
+    public function libraryIds(Uuid $id): array;
 }

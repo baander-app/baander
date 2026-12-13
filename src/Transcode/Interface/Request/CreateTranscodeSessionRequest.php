@@ -116,6 +116,9 @@ final readonly class CreateTranscodeSessionRequest
         public int $subtitleOffsetMs = 0,
         #[Length(min: 1, max: 128)]
         public ?string $selectedSubtitleRevision = null,
+        #[Length(exactly: PublicId::LENGTH)]
+        #[Regex(pattern: PublicId::REGEX)]
+        public ?string $party = null,
     ) {
     }
 }

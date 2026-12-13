@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace App\Media\Interface\Controller;
 
 use App\Media\Application\Port\MediaReadScopeProviderInterface;
+use App\Media\Application\Port\PlaybackMediaAccessInterface;
+use App\Media\Application\Port\PlaybackMediaUnavailable;
 use App\Media\Application\Port\StreamPortInterface;
 use App\Shared\Application\Port\SystemSettingsPortInterface;
 use App\Shared\Domain\Model\PublicId;
+use App\Shared\Domain\Model\Uuid;
 use App\Shared\Interface\Controller\ApiResponsesTrait;
 use App\Shared\Interface\Controller\TranslatorTrait;
 use App\Shared\Interface\DTO\ApiError;
@@ -41,6 +44,7 @@ final class StreamController
         private readonly MediaReadScopeProviderInterface $scopes,
         private readonly AudioRenditionPortInterface $renditions,
         private readonly SystemSettingsPortInterface $settings,
+        private readonly PlaybackMediaAccessInterface $access,
     ) {
     }
 
@@ -79,6 +83,13 @@ final class StreamController
                 description: 'Target bitrate in bits per second; requires format. Capped at the server\'s transcode.max_bitrate (which also applies when no bitrate is given), then snapped down to the nearest of 64000, 96000, 128000, 160000, 192000, 256000 and 320000 that the format supports (opus at most 256000). A value below 64000 gets 64000.',
                 required: false,
                 schema: new OA\Schema(type: 'integer', minimum: 1),
+            ),
+            new OA\Parameter(
+                name: 'party',
+                in: 'query',
+                description: 'Public ID of the party this playback follows. Once the caller\'s own libraries refuse the track, the party admits it while the caller is a live member of it and the track is its current item or waits in its queue.',
+                required: false,
+                schema: new OA\Schema(type: 'string', pattern: PublicId::SCHEMA_PATTERN),
             ),
         ],
         responses: [
@@ -165,7 +176,7 @@ final class StreamController
             return $this->notFound($this->trans('errors.track_not_found', domain: 'media'));
         }
 
-        if (!$scope->getLibraries()->allows($libraryId)) {
+        if (!$scope->getLibraries()->allows($libraryId) && !$this->partyGrants($request, $scope->getActorId(), $trackId)) {
             return $this->forbidden($this->trans('errors.forbidden.default', domain: 'messages'));
         }
 
@@ -244,6 +255,22 @@ final class StreamController
         return $rendition->isComplete()
             ? $this->fileResponse((string) $rendition->path, $rendition->mimeType())
             : $this->progressiveResponse($rendition);
+    }
+
+    /** Whether the party the request names admits the track that the caller's own libraries refuse. */
+    private function partyGrants(Request $request, Uuid $actor, PublicId $trackId): bool
+    {
+        $party = $request->query->all()['party'] ?? null;
+        if (!is_string($party)) {
+            return false;
+        }
+        try {
+            $this->access->assertTrackAccess($actor, $trackId, PublicId::fromString($party));
+        } catch (\InvalidArgumentException|PlaybackMediaUnavailable) {
+            return false;
+        }
+
+        return true;
     }
 
     private function fileResponse(string $path, string $mimeType): Response

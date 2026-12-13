@@ -93,7 +93,7 @@ final class SystemSettingsControllerTest extends TestCase
         ], $described);
     }
 
-    public function testTheBackendHonoursEverySettingItDefinesExceptThePartySettingsItDoesNotApplyYet(): void
+    public function testTheBackendHonoursEverySettingItDefines(): void
     {
         $admin = $this->createAdminUser();
 
@@ -104,9 +104,7 @@ final class SystemSettingsControllerTest extends TestCase
             array_filter($definitions, static fn (array $definition): bool => $definition['enforced'] !== true),
             'key',
         );
-        sort($unenforcedKeys);
-        // The admin page marks this "Not yet enforced": nothing counts a party's transcode slots yet.
-        $this->assertSame(['party.max_transcode_slots'], $unenforcedKeys);
+        $this->assertSame([], $unenforcedKeys);
     }
 
     public function testPatchStoresTypedValuesAndReturnsTheSettings(): void

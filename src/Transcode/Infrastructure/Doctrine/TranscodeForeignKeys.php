@@ -21,5 +21,9 @@ final class TranscodeForeignKeys implements ForeignKeyDeclarationProviderInterfa
         yield new ForeignKeyDeclaration('fk_transcode_sessions_user_id', 'transcode_sessions', 'user_id', 'users', 'id', 'CASCADE');
         yield new ForeignKeyDeclaration('fk_transcode_jobs_video_id', 'transcode_jobs', 'video_id', 'videos', 'id', 'CASCADE');
         yield new ForeignKeyDeclaration('fk_transcode_sessions_video_id', 'transcode_sessions', 'video_id', 'videos', 'id', 'CASCADE');
+        yield new ForeignKeyDeclaration('fk_transcode_jobs_party_id', 'transcode_jobs', 'party_id', 'party_sessions', 'id', 'SET NULL');
+        yield new ForeignKeyDeclaration('fk_transcode_jobs_party_item_id', 'transcode_jobs', 'party_item_id', 'party_items', 'id', 'SET NULL');
+        yield new ForeignKeyDeclaration('fk_transcode_sessions_party_id', 'transcode_sessions', 'party_id', 'party_sessions', 'id', 'SET NULL');
+        yield new ForeignKeyDeclaration('fk_transcode_sessions_party_item_id', 'transcode_sessions', 'party_item_id', 'party_items', 'id', 'SET NULL');
     }
 }

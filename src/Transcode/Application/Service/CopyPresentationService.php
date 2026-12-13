@@ -41,6 +41,7 @@ final readonly class CopyPresentationService implements CopyPresentationPortInte
         private SleeperInterface $sleeper,
         private TranscodeSessionShare $share,
         private SystemSettingsPortInterface $settings,
+        private ?PartyTranscodeSlots $partySlots = null,
     ) {
     }
 
@@ -61,9 +62,13 @@ final readonly class CopyPresentationService implements CopyPresentationPortInte
         // Fixed for the session's lifetime as an encode's is; a copy encodes with it only the audio
         // it converts, such as a Blu-ray title's.
         $implementation = AacImplementation::from((string) $this->settings->get(TranscodeSettingDefinitions::AAC_IMPLEMENTATION));
-        $session = $this->transaction->run(function () use ($owner, $video, $selection, $width, $height, $requestId, $profile, $implementation): TranscodeSession {
+        $party = $input->party;
+        $session = $this->transaction->run(function () use ($owner, $video, $selection, $width, $height, $requestId, $profile, $implementation, $party): TranscodeSession {
             // The user's lock comes before any row lock, so one user's copy and encode starts count their sessions in turn.
             $this->share->lock($owner);
+            if ($party !== null) {
+                $this->partySlots()->admit($owner, $requestId, $party);
+            }
             $this->ownership->lockAdmission($video);
             $job = $this->jobs->getOrCreateCopyJob($video, $this->storage->resolveJobDirectory($video, 'copy'), $owner, $selection, $width, $height, $requestId);
             $runtime = $this->ownership->find($job->getId());
@@ -77,6 +82,9 @@ final readonly class CopyPresentationService implements CopyPresentationPortInte
                 // leaves its execution complete, and its client holds nothing through it.
                 if ($existing !== null && $existing->getUserId()->equals($owner)
                     && !in_array($existing->getSessionState(), [SessionState::Cancelled, SessionState::Failed], true)) {
+                    if ($party !== null) {
+                        $this->partySlots()->record($existing->getId(), $job->getId(), $party);
+                    }
                     return $existing;
                 }
             }
@@ -88,6 +96,9 @@ final readonly class CopyPresentationService implements CopyPresentationPortInte
             $this->jobs->save($job);
             $session = $this->sessions->createSession($owner, $job->getId(), $video, $profile, SessionPriority::Normal);
             $this->ownership->admit($job->getId(), $session->getId(), $requestId, new DesiredTranscodeState($profile, presentationSelection: $selection, aacImplementation: $implementation));
+            if ($party !== null) {
+                $this->partySlots()->record($session->getId(), $job->getId(), $party);
+            }
             return $session;
         });
         for ($poll = 0; $poll < 50; ++$poll) {
@@ -113,5 +124,11 @@ final readonly class CopyPresentationService implements CopyPresentationPortInte
             }
         }
         throw new TranscodeStartupUnavailableException();
+    }
+
+    /** A copy under a party's grant is never admitted without the party's slot accounting. */
+    private function partySlots(): PartyTranscodeSlots
+    {
+        return $this->partySlots ?? throw new \LogicException('A party start needs the party\'s transcode slots.');
     }
 }

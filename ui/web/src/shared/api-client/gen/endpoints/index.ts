@@ -1171,6 +1171,14 @@ export interface DeliveryRequest {
      * @nullable
      */
   qualityTier?: DeliveryRequestQualityTier;
+  /**
+     * Public ID of the party this playback follows. Once the caller's own libraries refuse the media, the party admits it while the caller is a live member of it and the media is its current item or waits in its queue; the URLs the answer returns name the party inside their signature. A stream copy counts against the party's transcode slots. Omit it outside a party
+     * @minLength 21
+     * @maxLength 21
+     * @nullable
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  party?: string | null;
 }
 
 export interface SetMetadataProviderEnabledRequest {
@@ -5906,6 +5914,59 @@ export interface PartyInvitationResource {
   invitedAt: string;
 }
 
+/**
+ * A video in a watch party, a song in a jam
+ */
+export type PartyItemResourceMediaKind = typeof PartyItemResourceMediaKind[keyof typeof PartyItemResourceMediaKind];
+
+
+export const PartyItemResourceMediaKind = {
+  video: 'video',
+  song: 'song',
+} as const;
+
+/**
+ * Waiting in the queue, played or skipped; the current item stays `queued` until it ends
+ */
+export type PartyItemResourceState = typeof PartyItemResourceState[keyof typeof PartyItemResourceState];
+
+
+export const PartyItemResourceState = {
+  queued: 'queued',
+  played: 'played',
+  skipped: 'skipped',
+} as const;
+
+/**
+ * An item of a party as every member sees it, whichever libraries they can see: what it showed when it was added.
+ */
+export interface PartyItemResource {
+  /**
+     * Public identifier of the item
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  publicId?: string;
+  /** A video in a watch party, a song in a jam */
+  mediaKind?: PartyItemResourceMediaKind;
+  /** Waiting in the queue, played or skipped; the current item stays `queued` until it ends */
+  state?: PartyItemResourceState;
+  /** Whether the party's timeline stands on the item */
+  current?: boolean;
+  title?: string;
+  /**
+     * The song's artist, or the series an episode belongs to
+     * @nullable
+     */
+  subtitle?: string | null;
+  /**
+     * Where the item's artwork loads from: the party's artwork route for a song's album cover or a video's imported artwork, which members read whatever libraries they can see, or a provider's poster or still; null without artwork
+     * @nullable
+     */
+  artworkUrl?: string | null;
+}
+
 export type PartyLinkPreviewResourceKind = typeof PartyLinkPreviewResourceKind[keyof typeof PartyLinkPreviewResourceKind];
 
 
@@ -8021,6 +8082,14 @@ export type PostTranscodeSessionCreateBody = {
   qualityTier?: PostTranscodeSessionCreateBodyQualityTier;
   audioProfile?: PostTranscodeSessionCreateBodyAudioProfile;
   priority?: PostTranscodeSessionCreateBodyPriority;
+  /**
+     * Public ID of the party this playback follows; omit it outside a party. The start then needs the party's playback grant: the caller is a live member of the active party who is not barred from it, and the video is its current item or waits in its queue. It takes one of the party's transcode slots and plays even from libraries the caller cannot see
+     * @minLength 21
+     * @maxLength 21
+     * @nullable
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  party?: string | null;
 };
 
 export type GetTranscodeSessionIndex200DataItem = {
@@ -10085,8 +10154,24 @@ export type PutAdminVideoMatchesAssignment200 = {
   data?: PutAdminVideoMatchesAssignment200Data;
 };
 
+export type GetVideoPlaybackInformationParams = {
+  /**
+   * Public ID of the party this playback follows. Once the caller's own libraries do not show the video, the party's playback grant opens the libraries that hold it while the caller is a live member of the party and the video is its current item or waits in its queue
+   * @pattern ^[0-9a-zA-Z_-]{21}$
+   */
+  party?: string;
+};
+
 export type GetVideoPlaybackInformation200 = {
   data?: VideoPlaybackInformationResource;
+};
+
+export type GetVideoPlaybackPreviewParams = {
+  /**
+   * Public ID of the party this playback follows. Once the caller's own libraries do not show the video, the party's playback grant opens the libraries that hold it while the caller is a live member of the party and the video is its current item or waits in its queue
+   * @pattern ^[0-9a-zA-Z_-]{21}$
+   */
+  party?: string;
 };
 
 export type PostDiscoveryRegisterBody = {
@@ -10520,18 +10605,38 @@ export type GetAdminMediaMissingCheck200 = {
 
 export type GetStreamOriginalVideoParams = {
   id: string;
+  /**
+   * Public ID of the party this playback follows; a signed URL carries it inside its signature. Once the owner's own libraries refuse the media, the party admits it while the owner is a live member of it and the media is its current item or waits in its queue.
+   * @pattern ^[0-9a-zA-Z_-]{21}$
+   */
+  party?: string;
 };
 
 export type HeadStreamOriginalVideoParams = {
   id: string;
+  /**
+   * Public ID of the party this playback follows; a signed URL carries it inside its signature. Once the owner's own libraries refuse the media, the party admits it while the owner is a live member of it and the media is its current item or waits in its queue.
+   * @pattern ^[0-9a-zA-Z_-]{21}$
+   */
+  party?: string;
 };
 
 export type GetStreamOriginalTrackParams = {
   id: string;
+  /**
+   * Public ID of the party this playback follows; a signed URL carries it inside its signature. Once the owner's own libraries refuse the media, the party admits it while the owner is a live member of it and the media is its current item or waits in its queue.
+   * @pattern ^[0-9a-zA-Z_-]{21}$
+   */
+  party?: string;
 };
 
 export type HeadStreamOriginalTrackParams = {
   id: string;
+  /**
+   * Public ID of the party this playback follows; a signed URL carries it inside its signature. Once the owner's own libraries refuse the media, the party admits it while the owner is a live member of it and the media is its current item or waits in its queue.
+   * @pattern ^[0-9a-zA-Z_-]{21}$
+   */
+  party?: string;
 };
 
 export type GetStreamTrackParams = {
@@ -10544,6 +10649,11 @@ export type GetStreamTrackParams = {
    * @minimum 1
    */
   bitrate?: number;
+  /**
+   * Public ID of the party this playback follows. Once the caller's own libraries refuse the track, the party admits it while the caller is a live member of it and the track is its current item or waits in its queue.
+   * @pattern ^[0-9a-zA-Z_-]{21}$
+   */
+  party?: string;
 };
 
 export type GetStreamTrackFormat = typeof GetStreamTrackFormat[keyof typeof GetStreamTrackFormat];
@@ -11056,6 +11166,10 @@ export type PostWebhookRotateSecret200 = {
 
 export type GetPartyInvitationIndex200 = {
   data?: PartyInvitationResource[];
+};
+
+export type GetPartyItemShow200 = {
+  data?: PartyItemResource;
 };
 
 export type PostPartyJoinRequestAsk200 = {
@@ -12987,6 +13101,14 @@ export type PostStreamSigningSignBody = {
   jobIds?: string[];
   /** Rendition set the player has attached, as returned in renditionSet; refresh only. A rendition named here stays in the signed set on a smaller published lead than one that still has to join */
   attachedSet?: string;
+  /**
+     * Public ID of the party this playback follows; omit it outside a party. A start needs the party's playback grant: the caller is a live member of the active party who is not barred from it, and the video is its current item or waits in its queue. It takes one of the party's transcode slots and plays even from libraries the caller cannot see. A refresh consults the grant only once the caller's own libraries refuse the video
+     * @minLength 21
+     * @maxLength 21
+     * @nullable
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  party?: string | null;
 };
 
 /**
@@ -13044,10 +13166,23 @@ export type PostStreamSigningSign410 = {
   reason: PostStreamSigningSign410Reason;
 };
 
+export type PostSubtitleAssetSignParams = {
+  /**
+   * Public ID of the party this playback follows. Once the member's own libraries show no asset, the party's playback grant opens the video's libraries while the member is a live member of it and the video is its current item or waits in its queue; the signed URL names the party inside its signature
+   * @pattern ^[0-9a-zA-Z_-]{21}$
+   */
+  party?: string;
+};
+
 export type GetSubtitleAssetFileParams = {
   principal: string;
   revision: string;
   format: GetSubtitleAssetFileFormat;
+  /**
+   * The party a signed URL names, inside its signature
+   * @pattern ^[0-9a-zA-Z_-]{21}$
+   */
+  party?: string;
   sig: string;
   exp: number;
 };
@@ -30109,20 +30244,29 @@ export const usePutAdminVideoMatchesAssignment = <TError = ErrorType<ApiError | 
       return useMutation(getPutAdminVideoMatchesAssignmentMutationOptions(options), queryClient);
     }
 
-export const getGetVideoPlaybackInformationUrl = (publicId: string,) => {
+export const getGetVideoPlaybackInformationUrl = (publicId: string,
+    params?: GetVideoPlaybackInformationParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/videos/${encodeURIComponent(String(publicId))}/playback-information`
+  return stringifiedParams.length > 0 ? `/api/videos/${encodeURIComponent(String(publicId))}/playback-information?${stringifiedParams}` : `/api/videos/${encodeURIComponent(String(publicId))}/playback-information`
 }
 
 /**
  * @summary Get available video tracks, chapters and timeline previews
  */
-export const getVideoPlaybackInformation = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<GetVideoPlaybackInformation200> => {
+export const getVideoPlaybackInformation = async (publicId: string,
+    params?: GetVideoPlaybackInformationParams, options?: Parameters<typeof customInstance>[1]): Promise<GetVideoPlaybackInformation200> => {
 
-  return customInstance<GetVideoPlaybackInformation200>(getGetVideoPlaybackInformationUrl(publicId),
+  return customInstance<GetVideoPlaybackInformation200>(getGetVideoPlaybackInformationUrl(publicId,params),
   {
     ...options,
     method: 'GET'
@@ -30135,23 +30279,25 @@ export const getVideoPlaybackInformation = async (publicId: string, options?: Pa
 
 
 
-export const getGetVideoPlaybackInformationQueryKey = (publicId: string,) => {
+export const getGetVideoPlaybackInformationQueryKey = (publicId: string,
+    params?: GetVideoPlaybackInformationParams,) => {
     return [
-    `/api/videos/${publicId}/playback-information`
+    `/api/videos/${publicId}/playback-information`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getGetVideoPlaybackInformationQueryOptions = <TData = Awaited<ReturnType<typeof getVideoPlaybackInformation>>, TError = ErrorType<void>>(publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVideoPlaybackInformation>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+export const getGetVideoPlaybackInformationQueryOptions = <TData = Awaited<ReturnType<typeof getVideoPlaybackInformation>>, TError = ErrorType<void>>(publicId: string,
+    params?: GetVideoPlaybackInformationParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVideoPlaybackInformation>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getGetVideoPlaybackInformationQueryKey(publicId);
+  const queryKey =  queryOptions?.queryKey ?? getGetVideoPlaybackInformationQueryKey(publicId,params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getVideoPlaybackInformation>>> = ({ signal }) => getVideoPlaybackInformation(publicId, { signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getVideoPlaybackInformation>>> = ({ signal }) => getVideoPlaybackInformation(publicId,params, { signal, ...requestOptions });
 
 
 
@@ -30166,7 +30312,8 @@ export type GetVideoPlaybackInformationQueryError = ErrorType<void>
 
 /** @summary Get available video tracks, chapters and timeline previews */
 export function useGetVideoPlaybackInformation<TData = Awaited<ReturnType<typeof getVideoPlaybackInformation>>, TError = ErrorType<void>>(
- publicId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVideoPlaybackInformation>>, TError, TData>> & Pick<
+ publicId: string,
+    params: undefined |  GetVideoPlaybackInformationParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVideoPlaybackInformation>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getVideoPlaybackInformation>>,
           TError,
@@ -30177,7 +30324,8 @@ export function useGetVideoPlaybackInformation<TData = Awaited<ReturnType<typeof
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /** @summary Get available video tracks, chapters and timeline previews */
 export function useGetVideoPlaybackInformation<TData = Awaited<ReturnType<typeof getVideoPlaybackInformation>>, TError = ErrorType<void>>(
- publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVideoPlaybackInformation>>, TError, TData>> & Pick<
+ publicId: string,
+    params?: GetVideoPlaybackInformationParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVideoPlaybackInformation>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getVideoPlaybackInformation>>,
           TError,
@@ -30188,16 +30336,18 @@ export function useGetVideoPlaybackInformation<TData = Awaited<ReturnType<typeof
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /** @summary Get available video tracks, chapters and timeline previews */
 export function useGetVideoPlaybackInformation<TData = Awaited<ReturnType<typeof getVideoPlaybackInformation>>, TError = ErrorType<void>>(
- publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVideoPlaybackInformation>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ publicId: string,
+    params?: GetVideoPlaybackInformationParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVideoPlaybackInformation>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /** @summary Get available video tracks, chapters and timeline previews */
 export function useGetVideoPlaybackInformation<TData = Awaited<ReturnType<typeof getVideoPlaybackInformation>>, TError = ErrorType<void>>(
- publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVideoPlaybackInformation>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ publicId: string,
+    params?: GetVideoPlaybackInformationParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVideoPlaybackInformation>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getGetVideoPlaybackInformationQueryOptions(publicId,options)
+  const queryOptions = getGetVideoPlaybackInformationQueryOptions(publicId,params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
@@ -30210,20 +30360,29 @@ export function useGetVideoPlaybackInformation<TData = Awaited<ReturnType<typeof
 
 
 
-export const getGetVideoPlaybackPreviewUrl = (publicId: string,) => {
+export const getGetVideoPlaybackPreviewUrl = (publicId: string,
+    params?: GetVideoPlaybackPreviewParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/videos/${encodeURIComponent(String(publicId))}/timeline-preview`
+  return stringifiedParams.length > 0 ? `/api/videos/${encodeURIComponent(String(publicId))}/timeline-preview?${stringifiedParams}` : `/api/videos/${encodeURIComponent(String(publicId))}/timeline-preview`
 }
 
 /**
  * @summary Get an authorized video timeline contact sheet
  */
-export const getVideoPlaybackPreview = async (publicId: string, options?: Parameters<typeof blobInstance>[1]): Promise<Blob> => {
+export const getVideoPlaybackPreview = async (publicId: string,
+    params?: GetVideoPlaybackPreviewParams, options?: Parameters<typeof blobInstance>[1]): Promise<Blob> => {
 
-  return blobInstance<Blob>(getGetVideoPlaybackPreviewUrl(publicId),
+  return blobInstance<Blob>(getGetVideoPlaybackPreviewUrl(publicId,params),
   {
     ...options,
     method: 'GET'
@@ -30236,23 +30395,25 @@ export const getVideoPlaybackPreview = async (publicId: string, options?: Parame
 
 
 
-export const getGetVideoPlaybackPreviewQueryKey = (publicId: string,) => {
+export const getGetVideoPlaybackPreviewQueryKey = (publicId: string,
+    params?: GetVideoPlaybackPreviewParams,) => {
     return [
-    `/api/videos/${publicId}/timeline-preview`
+    `/api/videos/${publicId}/timeline-preview`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getGetVideoPlaybackPreviewQueryOptions = <TData = Awaited<ReturnType<typeof getVideoPlaybackPreview>>, TError = ErrorType<void>>(publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVideoPlaybackPreview>>, TError, TData>>, request?: SecondParameter<typeof blobInstance>}
+export const getGetVideoPlaybackPreviewQueryOptions = <TData = Awaited<ReturnType<typeof getVideoPlaybackPreview>>, TError = ErrorType<void>>(publicId: string,
+    params?: GetVideoPlaybackPreviewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVideoPlaybackPreview>>, TError, TData>>, request?: SecondParameter<typeof blobInstance>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getGetVideoPlaybackPreviewQueryKey(publicId);
+  const queryKey =  queryOptions?.queryKey ?? getGetVideoPlaybackPreviewQueryKey(publicId,params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getVideoPlaybackPreview>>> = ({ signal }) => getVideoPlaybackPreview(publicId, { signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getVideoPlaybackPreview>>> = ({ signal }) => getVideoPlaybackPreview(publicId,params, { signal, ...requestOptions });
 
 
 
@@ -30267,7 +30428,8 @@ export type GetVideoPlaybackPreviewQueryError = ErrorType<void>
 
 /** @summary Get an authorized video timeline contact sheet */
 export function useGetVideoPlaybackPreview<TData = Awaited<ReturnType<typeof getVideoPlaybackPreview>>, TError = ErrorType<void>>(
- publicId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVideoPlaybackPreview>>, TError, TData>> & Pick<
+ publicId: string,
+    params: undefined |  GetVideoPlaybackPreviewParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVideoPlaybackPreview>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getVideoPlaybackPreview>>,
           TError,
@@ -30278,7 +30440,8 @@ export function useGetVideoPlaybackPreview<TData = Awaited<ReturnType<typeof get
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /** @summary Get an authorized video timeline contact sheet */
 export function useGetVideoPlaybackPreview<TData = Awaited<ReturnType<typeof getVideoPlaybackPreview>>, TError = ErrorType<void>>(
- publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVideoPlaybackPreview>>, TError, TData>> & Pick<
+ publicId: string,
+    params?: GetVideoPlaybackPreviewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVideoPlaybackPreview>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getVideoPlaybackPreview>>,
           TError,
@@ -30289,16 +30452,18 @@ export function useGetVideoPlaybackPreview<TData = Awaited<ReturnType<typeof get
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /** @summary Get an authorized video timeline contact sheet */
 export function useGetVideoPlaybackPreview<TData = Awaited<ReturnType<typeof getVideoPlaybackPreview>>, TError = ErrorType<void>>(
- publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVideoPlaybackPreview>>, TError, TData>>, request?: SecondParameter<typeof blobInstance>}
+ publicId: string,
+    params?: GetVideoPlaybackPreviewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVideoPlaybackPreview>>, TError, TData>>, request?: SecondParameter<typeof blobInstance>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /** @summary Get an authorized video timeline contact sheet */
 export function useGetVideoPlaybackPreview<TData = Awaited<ReturnType<typeof getVideoPlaybackPreview>>, TError = ErrorType<void>>(
- publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVideoPlaybackPreview>>, TError, TData>>, request?: SecondParameter<typeof blobInstance>}
+ publicId: string,
+    params?: GetVideoPlaybackPreviewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVideoPlaybackPreview>>, TError, TData>>, request?: SecondParameter<typeof blobInstance>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getGetVideoPlaybackPreviewQueryOptions(publicId,options)
+  const queryOptions = getGetVideoPlaybackPreviewQueryOptions(publicId,params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
@@ -36193,6 +36358,237 @@ export const useDeletePartyInvitationRevoke = <TError = ErrorType<ApiError>,
       > => {
       return useMutation(getDeletePartyInvitationRevokeMutationOptions(options), queryClient);
     }
+
+export const getGetPartyItemShowUrl = (publicId: string,
+    itemPublicId: string,) => {
+
+
+
+
+  return `/api/party/sessions/${encodeURIComponent(String(publicId))}/items/${encodeURIComponent(String(itemPublicId))}`
+}
+
+/**
+ * @summary Get a party item as members see it
+ */
+export const getPartyItemShow = async (publicId: string,
+    itemPublicId: string, options?: Parameters<typeof customInstance>[1]): Promise<GetPartyItemShow200> => {
+
+  return customInstance<GetPartyItemShow200>(getGetPartyItemShowUrl(publicId,itemPublicId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPartyItemShowQueryKey = (publicId: string,
+    itemPublicId: string,) => {
+    return [
+    `/api/party/sessions/${publicId}/items/${itemPublicId}`
+    ] as const;
+    }
+
+
+export const getGetPartyItemShowQueryOptions = <TData = Awaited<ReturnType<typeof getPartyItemShow>>, TError = ErrorType<ApiError>>(publicId: string,
+    itemPublicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyItemShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPartyItemShowQueryKey(publicId,itemPublicId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPartyItemShow>>> = ({ signal }) => getPartyItemShow(publicId,itemPublicId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: publicId !== null && publicId !== undefined && itemPublicId !== null && itemPublicId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPartyItemShow>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPartyItemShowQueryResult = NonNullable<Awaited<ReturnType<typeof getPartyItemShow>>>
+export type GetPartyItemShowQueryError = ErrorType<ApiError>
+
+
+/** @summary Get a party item as members see it */
+export function useGetPartyItemShow<TData = Awaited<ReturnType<typeof getPartyItemShow>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    itemPublicId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyItemShow>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartyItemShow>>,
+          TError,
+          Awaited<ReturnType<typeof getPartyItemShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get a party item as members see it */
+export function useGetPartyItemShow<TData = Awaited<ReturnType<typeof getPartyItemShow>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    itemPublicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyItemShow>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartyItemShow>>,
+          TError,
+          Awaited<ReturnType<typeof getPartyItemShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get a party item as members see it */
+export function useGetPartyItemShow<TData = Awaited<ReturnType<typeof getPartyItemShow>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    itemPublicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyItemShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get a party item as members see it */
+export function useGetPartyItemShow<TData = Awaited<ReturnType<typeof getPartyItemShow>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    itemPublicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyItemShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPartyItemShowQueryOptions(publicId,itemPublicId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetPartyItemArtworkUrl = (publicId: string,
+    itemPublicId: string,) => {
+
+
+
+
+  return `/api/party/sessions/${encodeURIComponent(String(publicId))}/items/${encodeURIComponent(String(itemPublicId))}/artwork`
+}
+
+/**
+ * A song's album cover or a video's imported artwork, for members whatever libraries they can see.
+ * @summary Get a party item's artwork
+ */
+export const getPartyItemArtwork = async (publicId: string,
+    itemPublicId: string, options?: Parameters<typeof customInstance>[1]): Promise<Blob> => {
+
+  return customInstance<Blob>(getGetPartyItemArtworkUrl(publicId,itemPublicId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPartyItemArtworkQueryKey = (publicId: string,
+    itemPublicId: string,) => {
+    return [
+    `/api/party/sessions/${publicId}/items/${itemPublicId}/artwork`
+    ] as const;
+    }
+
+
+export const getGetPartyItemArtworkQueryOptions = <TData = Awaited<ReturnType<typeof getPartyItemArtwork>>, TError = ErrorType<ApiError>>(publicId: string,
+    itemPublicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyItemArtwork>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPartyItemArtworkQueryKey(publicId,itemPublicId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPartyItemArtwork>>> = ({ signal }) => getPartyItemArtwork(publicId,itemPublicId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: publicId !== null && publicId !== undefined && itemPublicId !== null && itemPublicId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPartyItemArtwork>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPartyItemArtworkQueryResult = NonNullable<Awaited<ReturnType<typeof getPartyItemArtwork>>>
+export type GetPartyItemArtworkQueryError = ErrorType<ApiError>
+
+
+/**
+ * A song's album cover or a video's imported artwork, for members whatever libraries they can see.
+ * @summary Get a party item's artwork
+ */
+export function useGetPartyItemArtwork<TData = Awaited<ReturnType<typeof getPartyItemArtwork>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    itemPublicId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyItemArtwork>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartyItemArtwork>>,
+          TError,
+          Awaited<ReturnType<typeof getPartyItemArtwork>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * A song's album cover or a video's imported artwork, for members whatever libraries they can see.
+ * @summary Get a party item's artwork
+ */
+export function useGetPartyItemArtwork<TData = Awaited<ReturnType<typeof getPartyItemArtwork>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    itemPublicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyItemArtwork>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartyItemArtwork>>,
+          TError,
+          Awaited<ReturnType<typeof getPartyItemArtwork>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * A song's album cover or a video's imported artwork, for members whatever libraries they can see.
+ * @summary Get a party item's artwork
+ */
+export function useGetPartyItemArtwork<TData = Awaited<ReturnType<typeof getPartyItemArtwork>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    itemPublicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyItemArtwork>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * A song's album cover or a video's imported artwork, for members whatever libraries they can see.
+ * @summary Get a party item's artwork
+ */
+export function useGetPartyItemArtwork<TData = Awaited<ReturnType<typeof getPartyItemArtwork>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    itemPublicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyItemArtwork>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPartyItemArtworkQueryOptions(publicId,itemPublicId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getPostPartyJoinRequestAskUrl = (publicId: string,) => {
 
@@ -49812,21 +50208,30 @@ export const usePostStreamSigningSign = <TError = ErrorType<void | ApiError | Po
     }
 
 export const getPostSubtitleAssetSignUrl = (videoPublicId: string,
-    key: string,) => {
+    key: string,
+    params?: PostSubtitleAssetSignParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/videos/${encodeURIComponent(String(videoPublicId))}/subtitle-assets/${encodeURIComponent(String(key))}/sign`
+  return stringifiedParams.length > 0 ? `/api/videos/${encodeURIComponent(String(videoPublicId))}/subtitle-assets/${encodeURIComponent(String(key))}/sign?${stringifiedParams}` : `/api/videos/${encodeURIComponent(String(videoPublicId))}/subtitle-assets/${encodeURIComponent(String(key))}/sign`
 }
 
 /**
  * @summary Sign a selected subtitle or font asset
  */
 export const postSubtitleAssetSign = async (videoPublicId: string,
-    key: string, options?: Parameters<typeof customInstance>[1]): Promise<SubtitleAssetGrantResource> => {
+    key: string,
+    params?: PostSubtitleAssetSignParams, options?: Parameters<typeof customInstance>[1]): Promise<SubtitleAssetGrantResource> => {
 
-  return customInstance<SubtitleAssetGrantResource>(getPostSubtitleAssetSignUrl(videoPublicId,key),
+  return customInstance<SubtitleAssetGrantResource>(getPostSubtitleAssetSignUrl(videoPublicId,key,params),
   {
     ...options,
     method: 'POST'
@@ -49856,9 +50261,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof postSubtitleAssetSign>>, PostSubtitleAssetSignMutationVariables> = (props) => {
-          const {videoPublicId,key} = props ?? {};
+          const {videoPublicId,key,params} = props ?? {};
 
-          return  postSubtitleAssetSign(videoPublicId,key,requestOptions)
+          return  postSubtitleAssetSign(videoPublicId,key,params,requestOptions)
         }
 
 
@@ -49871,7 +50276,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PostSubtitleAssetSignMutationResult = NonNullable<Awaited<ReturnType<typeof postSubtitleAssetSign>>>
 
     export type PostSubtitleAssetSignMutationError = ErrorType<void>
-    export type PostSubtitleAssetSignMutationVariables = {videoPublicId: string;key: string}
+    export type PostSubtitleAssetSignMutationVariables = {videoPublicId: string;key: string;params?: PostSubtitleAssetSignParams}
 
     /** @summary Sign a selected subtitle or font asset */
 export const usePostSubtitleAssetSign = <TError = ErrorType<void>,

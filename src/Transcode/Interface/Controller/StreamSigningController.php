@@ -91,6 +91,14 @@ final class StreamSigningController
                             type: 'string',
                             example: '0123456789abABCD_-xyz.3',
                         ),
+                        'party' => new OA\Schema(
+                            description: 'Public ID of the party this playback follows; omit it outside a party. A start needs the party\'s playback grant: the caller is a live member of the active party who is not barred from it, and the video is its current item or waits in its queue. It takes one of the party\'s transcode slots and plays even from libraries the caller cannot see. A refresh consults the grant only once the caller\'s own libraries refuse the video',
+                            type: 'string',
+                            nullable: true,
+                            minLength: PublicId::LENGTH,
+                            maxLength: PublicId::LENGTH,
+                            pattern: PublicId::SCHEMA_PATTERN,
+                        ),
                     ],
                     required: ['path', 'requestId'],
                 ),
@@ -133,9 +141,10 @@ final class StreamSigningController
                 ),
             ),
             new OA\Response(response: '400', description: 'Invalid request'),
+            new OA\Response(response: '403', description: 'The caller may not play the video: their own libraries do not show it and no party the request names grants it'),
             new OA\Response(
                 response: '409',
-                description: 'Playback cannot start: the video file no longer resolves inside one of its libraries, or the account already holds as many transcode sessions as the server allows and too few have been silent for two minutes to give way (`error.details.reason` is `transcode_session_limit` and `error.details.limit` the limit)',
+                description: 'Playback cannot start: the video file no longer resolves inside one of its libraries, the account already holds as many transcode sessions as the server allows and too few have been silent for two minutes to give way (`error.details.reason` is `transcode_session_limit` and `error.details.limit` the limit), or every transcode slot of the named party is taken by other members\' playbacks (`error.details.reason` is `party_no_stream_free`)',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(ref: ApiError::class),
                 ),
@@ -222,6 +231,7 @@ final class StreamSigningController
         $refresh = array_key_exists('refresh', $data) ? $data['refresh'] : false;
         $expiresInSeconds = array_key_exists('expiresInSeconds', $data) ? $data['expiresInSeconds'] : 86400;
         $attachedSet = $data['attachedSet'] ?? null;
+        $partyIdentifier = $data['party'] ?? null;
         if (
             !is_string($path) || !preg_match(
                 '~^/api/transcode/(' . PublicId::PATTERN . ')/(?:master\.m3u8|manifest\.mpd)$~D',
@@ -259,11 +269,12 @@ final class StreamSigningController
             $video = $this->publicView->videoId(PublicId::fromString($matches[1]))
                 ?? throw new NotFoundHttpException('Video not found.');
             $videoId = $video;
+            $party = $partyIdentifier === null ? null : PublicId::fromString(is_string($partyIdentifier) ? $partyIdentifier : '');
         } catch (\InvalidArgumentException) {
-            return $this->errorResponse('Invalid video or client session identifier.', 400);
+            return $this->errorResponse('Invalid video, client session or party identifier.', 400);
         }
         if ($refresh) {
-            $this->playback->assertAccess($videoId);
+            $this->playback->assertAccess($videoId, $party);
             $sessions = $this->playback->findSessions($videoId, $requestId, $jobIds);
             if ($sessions === []) {
                 // Not a retryable outage: the client holds none of these sessions any more.
@@ -282,6 +293,7 @@ final class StreamSigningController
                 $selectedSubtitleKey,
                 $subtitleOffsetMs,
                 $selectedSubtitleRevision,
+                $party,
             );
         }
         if ($sessions === []) {

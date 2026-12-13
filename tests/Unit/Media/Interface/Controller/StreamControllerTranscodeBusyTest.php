@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Media\Interface\Controller;
 
 use App\Media\Application\Port\MediaReadScopeProviderInterface;
+use App\Media\Application\Port\PlaybackMediaAccessInterface;
 use App\Media\Application\Port\StreamPortInterface;
 use App\Media\Domain\Model\TrackStreamMetadata;
 use App\Media\Interface\Controller\StreamController;
@@ -93,7 +94,7 @@ final class StreamControllerTranscodeBusyTest extends TestCase
         $translator->addResource('yaml', dirname(__DIR__, 5) . '/translations/media+intl-icu.da.yaml', 'da', 'media+intl-icu');
         $requests = new RequestStack();
         $requests->push($request);
-        $controller = new StreamController(new MediaExecutionPolicy(new DeploymentProfile()), $stream, $scopes, $renditions, $settings);
+        $controller = new StreamController(new MediaExecutionPolicy(new DeploymentProfile()), $stream, $scopes, $renditions, $settings, $this->createStub(PlaybackMediaAccessInterface::class));
         $controller->setTranslator($translator);
         $controller->setTranslationRequests($requests);
 

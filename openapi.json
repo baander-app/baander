@@ -1395,6 +1395,14 @@
                                             "low",
                                             "bulk"
                                         ]
+                                    },
+                                    "party": {
+                                        "type": "string",
+                                        "description": "Public ID of the party this playback follows; omit it outside a party. The start then needs the party's playback grant: the caller is a live member of the active party who is not barred from it, and the video is its current item or waits in its queue. It takes one of the party's transcode slots and plays even from libraries the caller cannot see",
+                                        "nullable": true,
+                                        "minLength": 21,
+                                        "maxLength": 21,
+                                        "pattern": "^[0-9a-zA-Z_-]{21}$"
                                     }
                                 },
                                 "required": [
@@ -1427,8 +1435,18 @@
                             }
                         }
                     },
+                    "403": {
+                        "description": "The caller may not play the video: their own libraries do not show it, or the named party grants it no playback",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
                     "409": {
-                        "description": "Playback cannot start: the video file no longer resolves inside one of its libraries, or the account already holds as many transcode sessions as the server allows and too few have been silent for two minutes to give way (`error.details.reason` is `transcode_session_limit` and `error.details.limit` the limit)",
+                        "description": "Playback cannot start: the video file no longer resolves inside one of its libraries, the account already holds as many transcode sessions as the server allows and too few have been silent for two minutes to give way (`error.details.reason` is `transcode_session_limit` and `error.details.limit` the limit), or every transcode slot of the named party is taken by other members' playbacks (`error.details.reason` is `party_no_stream_free`)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -14204,6 +14222,16 @@
                 "operationId": "get_video_playback_information",
                 "parameters": [
                     {
+                        "name": "party",
+                        "in": "query",
+                        "description": "Public ID of the party this playback follows. Once the caller's own libraries do not show the video, the party's playback grant opens the libraries that hold it while the caller is a live member of the party and the video is its current item or waits in its queue",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
                         "name": "publicId",
                         "in": "path",
                         "required": true,
@@ -14243,6 +14271,16 @@
                 "summary": "Get an authorized video timeline contact sheet",
                 "operationId": "get_video_playback_preview",
                 "parameters": [
+                    {
+                        "name": "party",
+                        "in": "query",
+                        "description": "Public ID of the party this playback follows. Once the caller's own libraries do not show the video, the party's playback grant opens the libraries that hold it while the caller is a live member of the party and the video is its current item or waits in its queue",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
                     {
                         "name": "publicId",
                         "in": "path",
@@ -16635,6 +16673,16 @@
                         "schema": {
                             "type": "string"
                         }
+                    },
+                    {
+                        "name": "party",
+                        "in": "query",
+                        "description": "Public ID of the party this playback follows; a signed URL carries it inside its signature. Once the owner's own libraries refuse the media, the party admits it while the owner is a live member of it and the media is its current item or waits in its queue.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
                     }
                 ],
                 "responses": {
@@ -16679,6 +16727,16 @@
                         "required": true,
                         "schema": {
                             "type": "string"
+                        }
+                    },
+                    {
+                        "name": "party",
+                        "in": "query",
+                        "description": "Public ID of the party this playback follows; a signed URL carries it inside its signature. Once the owner's own libraries refuse the media, the party admits it while the owner is a live member of it and the media is its current item or waits in its queue.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
                         }
                     }
                 ],
@@ -16726,6 +16784,16 @@
                         "required": true,
                         "schema": {
                             "type": "string"
+                        }
+                    },
+                    {
+                        "name": "party",
+                        "in": "query",
+                        "description": "Public ID of the party this playback follows; a signed URL carries it inside its signature. Once the owner's own libraries refuse the media, the party admits it while the owner is a live member of it and the media is its current item or waits in its queue.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
                         }
                     }
                 ],
@@ -16810,6 +16878,16 @@
                         "required": true,
                         "schema": {
                             "type": "string"
+                        }
+                    },
+                    {
+                        "name": "party",
+                        "in": "query",
+                        "description": "Public ID of the party this playback follows; a signed URL carries it inside its signature. Once the owner's own libraries refuse the media, the party admits it while the owner is a live member of it and the media is its current item or waits in its queue.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
                         }
                     }
                 ],
@@ -16922,6 +17000,16 @@
                         "schema": {
                             "type": "integer",
                             "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "party",
+                        "in": "query",
+                        "description": "Public ID of the party this playback follows. Once the caller's own libraries refuse the track, the party admits it while the caller is a live member of it and the track is its current item or waits in its queue.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
                         }
                     }
                 ],
@@ -19171,6 +19259,138 @@
                     },
                     "422": {
                         "description": "The host named themself",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/party/sessions/{publicId}/items/{itemPublicId}": {
+            "get": {
+                "tags": [
+                    "Party"
+                ],
+                "summary": "Get a party item as members see it",
+                "operationId": "get_party_item_show",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "itemPublicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The item",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PartyItemResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The party or the item does not exist, or the caller is not a member of the party",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/party/sessions/{publicId}/items/{itemPublicId}/artwork": {
+            "get": {
+                "tags": [
+                    "Party"
+                ],
+                "summary": "Get a party item's artwork",
+                "description": "A song's album cover or a video's imported artwork, for members whatever libraries they can see.",
+                "operationId": "get_party_item_artwork",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "itemPublicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The artwork image",
+                        "content": {
+                            "image/*": {}
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The party or the item does not exist, the caller is not a member of the party, or the party serves no artwork for the item",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -30126,6 +30346,14 @@
                                         "type": "string",
                                         "description": "Rendition set the player has attached, as returned in renditionSet; refresh only. A rendition named here stays in the signed set on a smaller published lead than one that still has to join",
                                         "example": "0123456789abABCD_-xyz.3"
+                                    },
+                                    "party": {
+                                        "type": "string",
+                                        "description": "Public ID of the party this playback follows; omit it outside a party. A start needs the party's playback grant: the caller is a live member of the active party who is not barred from it, and the video is its current item or waits in its queue. It takes one of the party's transcode slots and plays even from libraries the caller cannot see. A refresh consults the grant only once the caller's own libraries refuse the video",
+                                        "nullable": true,
+                                        "minLength": 21,
+                                        "maxLength": 21,
+                                        "pattern": "^[0-9a-zA-Z_-]{21}$"
                                     }
                                 },
                                 "required": [
@@ -30217,8 +30445,11 @@
                     "400": {
                         "description": "Invalid request"
                     },
+                    "403": {
+                        "description": "The caller may not play the video: their own libraries do not show it and no party the request names grants it"
+                    },
                     "409": {
-                        "description": "Playback cannot start: the video file no longer resolves inside one of its libraries, or the account already holds as many transcode sessions as the server allows and too few have been silent for two minutes to give way (`error.details.reason` is `transcode_session_limit` and `error.details.limit` the limit)",
+                        "description": "Playback cannot start: the video file no longer resolves inside one of its libraries, the account already holds as many transcode sessions as the server allows and too few have been silent for two minutes to give way (`error.details.reason` is `transcode_session_limit` and `error.details.limit` the limit), or every transcode slot of the named party is taken by other members' playbacks (`error.details.reason` is `party_no_stream_free`)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -30291,6 +30522,16 @@
                 "operationId": "post_subtitle_asset_sign",
                 "parameters": [
                     {
+                        "name": "party",
+                        "in": "query",
+                        "description": "Public ID of the party this playback follows. Once the member's own libraries show no asset, the party's playback grant opens the video's libraries while the member is a live member of it and the video is its current item or waits in its queue; the signed URL names the party inside its signature",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
                         "name": "videoPublicId",
                         "in": "path",
                         "required": true,
@@ -30362,6 +30603,16 @@
                                 "ass",
                                 "font"
                             ]
+                        }
+                    },
+                    {
+                        "name": "party",
+                        "in": "query",
+                        "description": "The party a signed URL names, inside its signature",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
                         }
                     },
                     {
@@ -34706,6 +34957,15 @@
                             "12K",
                             null
                         ],
+                        "default": null
+                    },
+                    "party": {
+                        "type": "string",
+                        "description": "Public ID of the party this playback follows. Once the caller's own libraries refuse the media, the party admits it while the caller is a live member of it and the media is its current item or waits in its queue; the URLs the answer returns name the party inside their signature. A stream copy counts against the party's transcode slots. Omit it outside a party",
+                        "nullable": true,
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$",
                         "default": null
                     }
                 },
@@ -41365,6 +41625,53 @@
                     "userId",
                     "invitedAt"
                 ]
+            },
+            "PartyItemResource": {
+                "type": "object",
+                "description": "An item of a party as every member sees it, whichever libraries they can see: what it showed when it was added.",
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "description": "Public identifier of the item",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "mediaKind": {
+                        "type": "string",
+                        "description": "A video in a watch party, a song in a jam",
+                        "enum": [
+                            "video",
+                            "song"
+                        ]
+                    },
+                    "state": {
+                        "type": "string",
+                        "description": "Waiting in the queue, played or skipped; the current item stays `queued` until it ends",
+                        "enum": [
+                            "queued",
+                            "played",
+                            "skipped"
+                        ]
+                    },
+                    "current": {
+                        "type": "boolean",
+                        "description": "Whether the party's timeline stands on the item"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "subtitle": {
+                        "type": "string",
+                        "description": "The song's artist, or the series an episode belongs to",
+                        "nullable": true
+                    },
+                    "artworkUrl": {
+                        "type": "string",
+                        "description": "Where the item's artwork loads from: the party's artwork route for a song's album cover or a video's imported artwork, which members read whatever libraries they can see, or a provider's poster or still; null without artwork",
+                        "nullable": true
+                    }
+                }
             },
             "PartyLinkPreviewResource": {
                 "type": "object",

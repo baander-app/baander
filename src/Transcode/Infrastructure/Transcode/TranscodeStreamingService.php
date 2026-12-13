@@ -11,6 +11,8 @@ use App\Transcode\Application\Port\SubtitleAssetPreparationPort;
 use App\Transcode\Infrastructure\HLS\WebVttTimeline;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\ValueObject\LibraryReadScope;
+use App\Transcode\Application\Service\PartyTranscodeSlots;
 use App\Transcode\Application\DTO\MediaTrack;
 use App\Transcode\Application\Exception\SubtitleAssetPending;
 use App\Transcode\Application\DTO\TranscodeRuntimeSnapshot;
@@ -65,6 +67,7 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
         private readonly ?VideoSubtitleInventoryPort $subtitleInventory = null,
         private readonly ?LibraryReadScopeProviderInterface $subtitleScopes = null,
         private readonly ?SubtitleAssetPreparationPort $subtitlePreparation = null,
+        private readonly ?PartyTranscodeSlots $partySlots = null,
     ) {}
 
     public function getPlaybackState(Uuid $videoId, array $allowedJobPublicIds, array $attachedRenditions = []): ?array
@@ -487,7 +490,9 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
             if ($this->subtitleScopes === null || $owner === null || $video === null) {
                 return [];
             }
-            $rows = $this->subtitleInventory->tracks($video->getPublicId(), $this->subtitleScopes->forUser($owner)) ?? [];
+            $rows = $this->subtitleInventory->tracks($video->getPublicId(), $this->subtitleScopes->forUser($owner))
+                ?? $this->partyScoped($job, $owner, fn (LibraryReadScope $scope): ?array => $this->subtitleInventory->tracks($video->getPublicId(), $scope))
+                ?? [];
         }
         foreach ($rows as $data) {
             $track = SubtitleTrackInfo::fromSerialized($data);
@@ -516,8 +521,23 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
         if ($owner === null || $video === null || $this->subtitleScopes === null) {
             return null;
         }
-        $asset = $this->subtitleInventory?->resolve($video->getPublicId(), $this->subtitleScopes->forUser($owner), $key);
-        return $asset;
+        return $this->subtitleInventory?->resolve($video->getPublicId(), $this->subtitleScopes->forUser($owner), $key)
+            ?? $this->partyScoped($job, $owner, fn (LibraryReadScope $scope): ?VideoSubtitleAsset => $this->subtitleInventory?->resolve($video->getPublicId(), $scope, $key));
+    }
+
+    /**
+     * Reads the job's video again in the libraries its party grant opens, once the owner's own show
+     * nothing; null for a job started outside a party or whose grant ended.
+     *
+     * @template T
+     * @param \Closure(LibraryReadScope): ?T $read
+     * @return ?T
+     */
+    private function partyScoped(TranscodeJob $job, Uuid $owner, \Closure $read): mixed
+    {
+        $scope = $this->partySlots?->jobScope($job->getId(), $owner, $job->getVideoId());
+
+        return $scope === null ? null : $read($scope);
     }
 
     private function hasSubtitle(TranscodeJob $job, string $key, ?string $revision): bool

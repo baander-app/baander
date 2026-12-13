@@ -4,14 +4,34 @@ declare(strict_types=1);
 
 namespace App\Transcode\Application\Port;
 
+use App\Party\Application\DTO\PartyPlaybackGrant;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\Model\PublicId;
 use App\Transcode\Application\DTO\PlaybackEndReason;
 use App\Transcode\Application\Exception\RequestedQualityUnavailableException;
 use App\Transcode\Domain\ValueObject\QualityTier;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 interface PlaybackPortInterface extends PlaybackAccessInterface
 {
+    /**
+     * As the contract's check, and for a request that names a party, the party's playback grant
+     * admits the video once the user's own libraries refuse it.
+     *
+     * @throws AccessDeniedException when neither admits the video
+     */
+    public function assertAccess(Uuid $videoId, ?PublicId $party = null): void;
+
+    /**
+     * The party's playback grant for the authenticated user's playback of the video. A start that
+     * names a party needs it whatever the user's own libraries hold: the start takes one of the
+     * party's transcode slots and carries the party on its sessions.
+     *
+     * @throws AccessDeniedException when the user is no live, unbarred member of the active party or
+     *                               the video is neither its current item nor waiting in its queue
+     */
+    public function partyGrant(Uuid $videoId, PublicId $party): PartyPlaybackGrant;
+
     /**
      * A session that was cancelled or has failed is no longer held and is left out, also while its
      * job and runtime remain.
@@ -58,5 +78,6 @@ interface PlaybackPortInterface extends PlaybackAccessInterface
         ?string $selectedSubtitleKey = null,
         int $subtitleOffsetMs = 0,
         ?string $selectedSubtitleRevision = null,
+        ?PublicId $party = null,
     ): array;
 }

@@ -10,6 +10,7 @@ use App\Media\Application\Port\PlaybackMediaAccessInterface;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Transcode\Domain\Model\TranscodeJob;
 use App\Transcode\Domain\Model\TranscodeJobState;
 use App\Transcode\Domain\Repository\TranscodeJobRepositoryInterface;
@@ -113,16 +114,21 @@ final class LiveDeliveryAccessAdapterTest extends TestCase
             {
             }
 
-            public function assertTrackAccess(Uuid $owner, PublicId $track): void
+            public function assertTrackAccess(Uuid $owner, PublicId $track, ?PublicId $party = null): void
             {
                 throw new \LogicException('Live delivery checks video access only.');
             }
 
-            public function assertVideoAccess(Uuid $owner, PublicId $video): void
+            public function assertVideoAccess(Uuid $owner, PublicId $video, ?PublicId $party = null): void
             {
                 if (!in_array($owner->toString() . ' ' . $video->toString(), $this->visible, true)) {
                     throw new ConflictException('Playback media is unavailable.');
                 }
+            }
+
+            public function videoScope(Uuid $owner, PublicId $video, ?PublicId $party = null): LibraryReadScope
+            {
+                throw new \LogicException('Live delivery checks video access only.');
             }
         };
 

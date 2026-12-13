@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Transcode\Interface\Security;
 
+use App\Shared\Domain\Model\PublicId;
 use App\Transcode\Application\Port\StreamAuthPortInterface;
+use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
@@ -39,5 +41,22 @@ final readonly class SignedStreamRequest
         }
 
         return $this->streamAuth->validateUrl($path, $signature, (int) $expiry);
+    }
+
+    /**
+     * The party a signed URL names, whose playback grant admits its media when the owner's own
+     * libraries do not. Read it only after {@see validate()}: the signature covers it.
+     */
+    public function party(Request $request): ?PublicId
+    {
+        $party = $request->query->all()['party'] ?? null;
+        if ($party === null) {
+            return null;
+        }
+        try {
+            return is_string($party) ? PublicId::fromString($party) : throw new InvalidArgumentException();
+        } catch (InvalidArgumentException) {
+            throw new AccessDeniedHttpException('Invalid or expired signature.');
+        }
     }
 }

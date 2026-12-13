@@ -1350,6 +1350,12 @@ services:
     App\Transcode\Application\Port\TranscodeSessionSharePort:
         alias: App\Transcode\Infrastructure\Doctrine\TranscodeSessionShareStore
 
+    App\Transcode\Application\Port\PartyTranscodeSessionPort:
+        alias: App\Transcode\Infrastructure\Doctrine\PartyTranscodeSessionStore
+
+    App\Transcode\Application\Port\PartyPlaybackEndPortInterface:
+        alias: App\Transcode\Application\Service\PartyTranscodeSlots
+
     App\Transcode\Application\Port\AudioRenditionRuntimePort:
         alias: App\Transcode\Infrastructure\Doctrine\AudioRenditionRuntime
 
@@ -1551,6 +1557,10 @@ services:
     # --- Party Application Port Aliases ---
     App\Party\Application\Port\WatchMembershipPortInterface:
         alias: App\Party\Infrastructure\Doctrine\WatchMembershipLookup
+    App\Party\Application\Port\PartyPlaybackGrantPortInterface:
+        alias: App\Party\Infrastructure\Doctrine\PartyPlaybackGrantLookup
+    App\Party\Application\Port\PartyItemDisplayPortInterface:
+        alias: App\Party\Infrastructure\Doctrine\PartyItemDisplayLookup
     App\Party\Application\Port\PartySessionPortInterface:
         alias: App\Party\Infrastructure\PartySessionService
     App\Party\Application\Port\PartyMemberPortInterface:

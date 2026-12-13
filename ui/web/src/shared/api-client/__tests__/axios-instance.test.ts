@@ -74,7 +74,7 @@ describe('customInstance', () => {
       return [200, image, { 'Content-Type': 'image/jpeg' }];
     });
 
-    const result = await getVideoPlaybackPreview('movie', { signal: controller.signal });
+    const result = await getVideoPlaybackPreview('movie', undefined, { signal: controller.signal });
 
     expect(result).toBe(image);
     expect(result.type).toBe('image/jpeg');

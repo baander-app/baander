@@ -21,10 +21,14 @@ use App\Media\Application\Port\PlaybackMediaAccessInterface;
 use App\Media\Application\Service\PlaybackMediaAccess;
 use App\Media\Infrastructure\MediaReadScopeProvider;
 use App\Media\Infrastructure\Service\StreamService;
+use App\Party\Application\DTO\PartyPlaybackCoverage;
+use App\Party\Application\DTO\PartyPlaybackGrant;
+use App\Party\Application\Port\PartyPlaybackGrantPortInterface;
 use App\Session\Application\Port\PlaybackOperation;
 use App\Session\Application\Service\PlaybackCoordinator;
 use App\Session\Infrastructure\Doctrine\PlaybackStore;
 use App\Shared\Application\Exception\ConflictException;
+use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use Symfony\Component\Clock\NativeClock;
 use App\Shared\Infrastructure\Doctrine\DedicatedConnectionFactory;
@@ -160,6 +164,31 @@ final class PlaybackPersistenceFixture
                 new DiscTitleAvailability(new DiscTitleBindingRepository($manager), $discBackups),
                 $discBackups,
             ),
+            new class implements PartyPlaybackGrantPortInterface {
+                public function grant(Uuid $userId, PublicId $partyId, Uuid $mediaId): ?PartyPlaybackGrant
+                {
+                    return null;
+                }
+
+                public function regrant(Uuid $userId, Uuid $partyId, Uuid $itemId): ?PartyPlaybackGrant
+                {
+                    return null;
+                }
+
+                public function videoScope(PartyPlaybackGrant $grant): LibraryReadScope
+                {
+                    return LibraryReadScope::none();
+                }
+
+                public function coverage(Uuid $partyId): PartyPlaybackCoverage
+                {
+                    return PartyPlaybackCoverage::none();
+                }
+
+                public function assertSlotFree(int $playbacksHoldingSlots): void
+                {
+                }
+            },
         );
     }
 

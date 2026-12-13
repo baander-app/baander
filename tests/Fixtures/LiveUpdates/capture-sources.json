@@ -1180,6 +1180,34 @@
       "capture": "before-parent-delete"
     },
     {
+      "parent": "party_sessions",
+      "child": "transcode_jobs",
+      "foreign_key": "party_id",
+      "action": "SET NULL",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "party_items",
+      "child": "transcode_jobs",
+      "foreign_key": "party_item_id",
+      "action": "SET NULL",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "party_sessions",
+      "child": "transcode_sessions",
+      "foreign_key": "party_id",
+      "action": "SET NULL",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "party_items",
+      "child": "transcode_sessions",
+      "foreign_key": "party_item_id",
+      "action": "SET NULL",
+      "capture": "child-row-or-exempt"
+    },
+    {
       "parent": "tv_series",
       "child": "tv_episodes",
       "foreign_key": "series_id",
@@ -2414,7 +2442,7 @@
       "classification": "capture",
       "operations": ["INSERT", "UPDATE", "DELETE"],
       "relevant_columns": ["id", "public_id", "video_id", "owner_user_id", "quality_tier_name", "status", "reference_count", "total_segments", "completed_segments", "output_directory", "init_segment_path", "segment_map", "probe_data", "video_codec", "audio_codec", "video_bitrate", "audio_bitrate", "width", "height", "framerate", "fail_reason", "measured_loudness", "audio_track_languages", "audio_segment_map", "created_at", "request_id", "presentation_key", "presentation_selection"],
-      "excluded_columns": ["updated_at"],
+      "excluded_columns": ["updated_at", "party_id", "party_item_id"],
       "families": ["admin-media"],
       "scope_routes": ["transcode-owner", "admin"],
       "readers": ["src/Transcode/Infrastructure/Doctrine/Repository/TranscodeJobRepository.php"],
@@ -2438,7 +2466,7 @@
       "classification": "capture",
       "operations": ["INSERT", "UPDATE", "DELETE"],
       "relevant_columns": ["id", "public_id", "user_id", "video_id", "state", "priority", "audio_profile", "current_segment_index", "wall_clock_offset", "metrics", "created_at", "job_id"],
-      "excluded_columns": ["updated_at"],
+      "excluded_columns": ["updated_at", "party_id", "party_item_id"],
       "families": ["admin-media", "sessions"],
       "scope_routes": ["user", "admin"],
       "readers": ["src/Transcode/Infrastructure/Doctrine/Repository/TranscodeSessionRepository.php"],

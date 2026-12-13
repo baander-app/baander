@@ -97,6 +97,14 @@ final class TranscodeSessionController
                             type: 'string',
                             enum: ['critical', 'high', 'normal', 'low', 'bulk'],
                         ),
+                        'party' => new OA\Schema(
+                            description: 'Public ID of the party this playback follows; omit it outside a party. The start then needs the party\'s playback grant: the caller is a live member of the active party who is not barred from it, and the video is its current item or waits in its queue. It takes one of the party\'s transcode slots and plays even from libraries the caller cannot see',
+                            type: 'string',
+                            nullable: true,
+                            minLength: PublicId::LENGTH,
+                            maxLength: PublicId::LENGTH,
+                            pattern: PublicId::SCHEMA_PATTERN,
+                        ),
                     ],
                     required: ['videoId', 'requestId'],
                 ),
@@ -118,8 +126,15 @@ final class TranscodeSessionController
                 ),
             ),
             new OA\Response(
+                response: '403',
+                description: 'The caller may not play the video: their own libraries do not show it, or the named party grants it no playback',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
+            new OA\Response(
                 response: '409',
-                description: 'Playback cannot start: the video file no longer resolves inside one of its libraries, or the account already holds as many transcode sessions as the server allows and too few have been silent for two minutes to give way (`error.details.reason` is `transcode_session_limit` and `error.details.limit` the limit)',
+                description: 'Playback cannot start: the video file no longer resolves inside one of its libraries, the account already holds as many transcode sessions as the server allows and too few have been silent for two minutes to give way (`error.details.reason` is `transcode_session_limit` and `error.details.limit` the limit), or every transcode slot of the named party is taken by other members\' playbacks (`error.details.reason` is `party_no_stream_free`)',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(ref: ApiError::class),
                 ),
@@ -156,7 +171,10 @@ final class TranscodeSessionController
 
         $video = $this->publicView->videoId(PublicId::fromString($payload->videoId))
             ?? throw new NotFoundHttpException('Video not found.');
-        $this->playback->assertAccess($video);
+        $grant = $payload->party === null ? null : $this->playback->partyGrant($video, PublicId::fromString($payload->party));
+        if ($grant === null) {
+            $this->playback->assertAccess($video);
+        }
         $tier = $this->playback->availableTier($video, $payload->qualityTier);
 
         $envelope = $this->commandBus->dispatch(new CreateTranscodeSessionCommand(
@@ -171,6 +189,7 @@ final class TranscodeSessionController
             selectedSubtitleKey: $payload->selectedSubtitleKey,
             subtitleOffsetMs: $payload->subtitleOffsetMs,
             selectedSubtitleRevision: $payload->selectedSubtitleRevision,
+            party: $grant,
         ));
 
         $stamp = $envelope->last(HandledStamp::class);

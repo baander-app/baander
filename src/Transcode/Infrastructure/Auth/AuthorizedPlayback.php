@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Transcode\Infrastructure\Auth;
 
 use App\Media\Application\Port\VideoQualityChoicesPortInterface;
+use App\Party\Application\DTO\PartyPlaybackGrant;
+use App\Party\Application\Port\PartyPlaybackGrantPortInterface;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\QoL\Application\Port\AllowedQualityTiersPortInterface;
@@ -57,9 +59,37 @@ final readonly class AuthorizedPlayback implements PlaybackPortInterface
         private VideoQualityChoicesPortInterface $qualityChoices,
         private TranscodeStartupWait $startupWait,
         private DeploymentProfile $deploymentProfile = new DeploymentProfile(),
+        private ?PartyPlaybackGrantPortInterface $parties = null,
     ) {}
 
-    public function assertAccess(Uuid $videoId): void
+    public function assertAccess(Uuid $videoId, ?PublicId $party = null): void
+    {
+        try {
+            $this->assertOwnAccess($videoId);
+        } catch (AccessDeniedException $refused) {
+            // Only a request that names a party, and only once the user's own libraries refuse it.
+            if ($party === null || $this->grant($videoId, $party) === null) {
+                throw $refused;
+            }
+        }
+    }
+
+    public function partyGrant(Uuid $videoId, PublicId $party): PartyPlaybackGrant
+    {
+        return $this->grant($videoId, $party) ?? throw new AccessDeniedException('Video is not accessible.');
+    }
+
+    private function grant(Uuid $videoId, PublicId $party): ?PartyPlaybackGrant
+    {
+        $user = $this->security->getUser();
+        if ($user === null || !method_exists($user, 'getId')) {
+            throw new AccessDeniedException('Authentication required.');
+        }
+
+        return $this->parties?->grant(Uuid::fromString($user->getId()), $party, $videoId);
+    }
+
+    private function assertOwnAccess(Uuid $videoId): void
     {
         $user = $this->security->getUser();
         if ($user === null || !method_exists($user, 'getId')) {
@@ -217,8 +247,12 @@ final readonly class AuthorizedPlayback implements PlaybackPortInterface
         ?string $selectedSubtitleKey = null,
         int $subtitleOffsetMs = 0,
         ?string $selectedSubtitleRevision = null,
+        ?PublicId $party = null,
     ): array {
-        $this->assertAccess($videoId);
+        $grant = $party === null ? null : $this->partyGrant($videoId, $party);
+        if ($grant === null) {
+            $this->assertAccess($videoId);
+        }
         $user = $this->security->getUser();
         if ($user === null || !method_exists($user, 'getId')) {
             throw new AccessDeniedException('Authentication required.');
@@ -241,6 +275,7 @@ final readonly class AuthorizedPlayback implements PlaybackPortInterface
             subtitleOffsetMs: $subtitleOffsetMs,
             selectedSubtitleRevision: $selectedSubtitleRevision,
             awaitAcceptance: false,
+            party: $grant,
         ), $tiers);
         // Every tier selects its presentation, after the policy check the handler makes first, before the
         // first tier makes room: a start refused for its library confinement or its probe ends no session.

@@ -16,12 +16,15 @@ use App\Media\Application\DTO\DeliverySelection;
 use App\Media\Application\Port\DeliveryDecisionPortInterface;
 use App\Media\Application\Port\MediaReadScopeProviderInterface;
 use App\Media\Application\Port\PlaybackMediaAccessInterface;
+use App\Media\Application\Port\PlaybackMediaUnavailable;
 use App\Media\Application\Port\StreamPortInterface;
 use App\Media\Application\Port\VideoQualityChoicesPortInterface;
+use App\Party\Application\Port\PartyPlaybackGrantPortInterface;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Port\SystemSettingsPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Shared\Domain\ValueObject\MediaContainer;
 use App\Shared\Domain\ValueObject\MediaKind;
 use App\Transcode\Application\DTO\MediaOperation;
@@ -50,11 +53,12 @@ final readonly class DeliveryDecisionService implements DeliveryDecisionPortInte
         private CopyPresentationPortInterface $copyPresentations,
         private VideoQualityChoicesPortInterface $qualityChoices,
         private ?VideoSubtitleInventoryPort $subtitles = null,
+        private ?PartyPlaybackGrantPortInterface $parties = null,
     ) {}
 
-    public function video(Uuid $owner, PublicId $id, DeliveryDestination $destination, ?string $requestId = null): DeliveryDecision
+    public function video(Uuid $owner, PublicId $id, DeliveryDestination $destination, ?string $requestId = null, ?PublicId $party = null): DeliveryDecision
     {
-        $decision = $this->decideVideo($owner, $id, $destination, $requestId);
+        $decision = $this->decideVideo($owner, $id, $destination, $requestId, $party);
         if ($decision->kind === DeliveryKind::Incompatible) {
             return $decision;
         }
@@ -65,12 +69,12 @@ final readonly class DeliveryDecisionService implements DeliveryDecisionPortInte
         );
     }
 
-    private function decideVideo(Uuid $owner, PublicId $id, DeliveryDestination $destination, ?string $requestId): DeliveryDecision
+    private function decideVideo(Uuid $owner, PublicId $id, DeliveryDestination $destination, ?string $requestId, ?PublicId $party): DeliveryDecision
     {
-        $this->access->assertVideoAccess($owner, $id);
+        $scope = $this->videoScope($owner, $id, $party);
         $subtitle = null;
         if ($destination->selectedSubtitleKey !== null) {
-            $subtitle = $this->subtitles?->resolve($id, $this->scopes->forUser($owner)->getLibraries(), $destination->selectedSubtitleKey);
+            $subtitle = $this->subtitles?->resolve($id, $scope, $destination->selectedSubtitleKey);
             if ($subtitle === null || $subtitle->sourceKind === 'font') {
                 return new DeliveryDecision(DeliveryKind::Incompatible, 'subtitle_unavailable');
             }
@@ -83,7 +87,7 @@ final readonly class DeliveryDecisionService implements DeliveryDecisionPortInte
         } elseif ($destination->subtitleBurnIn) {
             return new DeliveryDecision(DeliveryKind::Incompatible, 'subtitle_selection_required');
         }
-        $source = $this->videos->getSourceMetadata($id, $this->scopes->forUser($owner)->getLibraries())
+        $source = $this->videos->getSourceMetadata($id, $scope)
             ?? throw new ConflictException('Playback media is unavailable.');
         $defaultAudio = null;
         $selected = null;
@@ -128,8 +132,22 @@ final readonly class DeliveryDecisionService implements DeliveryDecisionPortInte
         );
         $choices = $this->qualityChoices->choices($source->width, $source->height);
 
-        return $this->decideMedia($owner, $id, $destination, $requestId, $source, $media, $subtitle, $choices)
+        return $this->decideMedia($owner, $id, $destination, $requestId, $source, $media, $subtitle, $choices, $party)
             ->withSourceQuality($this->playsSourceQuality($media, $destination, $choices));
+    }
+
+    /**
+     * The owner's own libraries without a party, exactly as before parties existed; with one, the
+     * party's grant admits the video once those refuse it.
+     */
+    private function videoScope(Uuid $owner, PublicId $id, ?PublicId $party): LibraryReadScope
+    {
+        if ($party !== null) {
+            return $this->access->videoScope($owner, $id, $party);
+        }
+        $this->access->assertVideoAccess($owner, $id);
+
+        return $this->scopes->forUser($owner)->getLibraries();
     }
 
     /**
@@ -171,6 +189,7 @@ final readonly class DeliveryDecisionService implements DeliveryDecisionPortInte
         DeliverySource $media,
         ?VideoSubtitleAsset $subtitle,
         array $choices,
+        ?PublicId $party,
     ): DeliveryDecision {
         if (
             $destination->qualityTier !== null
@@ -267,6 +286,8 @@ final readonly class DeliveryDecisionService implements DeliveryDecisionPortInte
                 $source->height,
                 $requestId,
                 $source->discTitle,
+                // A party's members copy as they encode: under its grant, counted against its slots.
+                $party === null ? null : ($this->parties?->grant($owner, $party, $source->videoId) ?? throw new PlaybackMediaUnavailable()),
             ));
             $manifest = $decision->selection->transport === 'dash' ? 'manifest.mpd' : 'master.m3u8';
             return new DeliveryDecision(
@@ -360,9 +381,9 @@ final readonly class DeliveryDecisionService implements DeliveryDecisionPortInte
             : in_array($transfer, ['smpte2084', 'arib-std-b67', 'pq', 'hlg'], true);
     }
 
-    public function track(Uuid $owner, PublicId $id, DeliveryDestination $destination): DeliveryDecision
+    public function track(Uuid $owner, PublicId $id, DeliveryDestination $destination, ?PublicId $party = null): DeliveryDecision
     {
-        $this->access->assertTrackAccess($owner, $id);
+        $this->access->assertTrackAccess($owner, $id, $party);
         $source = $this->streams->getTrackMetadata($id);
         $path = $this->streams->resolveTrackPath($id);
         if ($destination->audioStreamIndex !== null && $source->streamIndex !== $destination->audioStreamIndex) {
@@ -392,7 +413,7 @@ final readonly class DeliveryDecisionService implements DeliveryDecisionPortInte
             }
             $cached = $this->audio->findCompleteCopy($id->toString(), $path, $source->sourceHash, $source->streamIndex);
             $url = '/api/stream/original/track?' . http_build_query(['id' => $id->toString(), 'owner' => $owner->toString(),
-                'format' => 'aac', 'mode' => 'copy', 'container' => 'mp4', 'index' => $source->streamIndex]);
+                'format' => 'aac', 'mode' => 'copy', 'container' => 'mp4', 'index' => $source->streamIndex, 'party' => $party?->toString()]);
             return $cached === null ? $decision->withUrl($url) : new DeliveryDecision(DeliveryKind::Cached, url: $url);
         }
         if (
@@ -434,6 +455,8 @@ final readonly class DeliveryDecisionService implements DeliveryDecisionPortInte
                         'owner' => $owner->toString(),
                         'format' => $format->value,
                         'bitrate' => $bitrate,
+                        // A delivery under a party's grant keeps naming the party, inside the signature.
+                        'party' => $party?->toString(),
                     ]),
                 );
             }

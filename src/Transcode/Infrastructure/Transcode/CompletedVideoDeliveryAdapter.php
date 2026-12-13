@@ -31,15 +31,15 @@ final readonly class CompletedVideoDeliveryAdapter implements CompletedVideoDeli
     ) {
     }
 
-    public function grant(PublicId $jobId, int $generation, int $expiresAt): bool
+    public function grant(PublicId $jobId, int $generation, int $expiresAt, ?PublicId $party = null): bool
     {
-        $context = $this->context($jobId, $generation, $expiresAt, false);
+        $context = $this->context($jobId, $generation, $expiresAt, $party, false);
         return $context !== null && $this->storage->retainUntil($context['directory'], $expiresAt);
     }
 
-    public function master(PublicId $jobId, int $generation, int $expiresAt): ?string
+    public function master(PublicId $jobId, int $generation, int $expiresAt, ?PublicId $party = null): ?string
     {
-        $context = $this->context($jobId, $generation, $expiresAt);
+        $context = $this->context($jobId, $generation, $expiresAt, $party);
         if ($context === null) {
             return null;
         }
@@ -49,7 +49,7 @@ final readonly class CompletedVideoDeliveryAdapter implements CompletedVideoDeli
         }
         $audio = $context['presentation']->track(MediaTrack::Audio);
         $groups = $audio === null ? [] : [['language' => 'und', 'name' => 'Audio', 'groupId' => 'audio', 'isDefault' => true,
-            'channels' => (string) $context['channels'], 'uri' => $this->url($jobId, $generation, 'tracks/audio/media.m3u8', $expiresAt)]];
+            'channels' => (string) $context['channels'], 'uri' => $this->url($jobId, $generation, 'tracks/audio/media.m3u8', $expiresAt, $party)]];
         $codecs = $video->codec . ($audio === null ? '' : ',' . $audio->codec);
         $bandwidth = 1;
         foreach ($context['presentation']->tracks as $track) {
@@ -60,7 +60,7 @@ final readonly class CompletedVideoDeliveryAdapter implements CompletedVideoDeli
             $bandwidth += $peak;
         }
         return $this->manifests->generateMasterManifest(
-            ['copy' => $this->url($jobId, $generation, 'tracks/video/media.m3u8', $expiresAt)],
+            ['copy' => $this->url($jobId, $generation, 'tracks/video/media.m3u8', $expiresAt, $party)],
             $groups,
             videoCodecRfc6381: $codecs,
             bandwidths: ['copy' => $bandwidth],
@@ -68,9 +68,9 @@ final readonly class CompletedVideoDeliveryAdapter implements CompletedVideoDeli
         );
     }
 
-    public function playlist(PublicId $jobId, int $generation, MediaTrack $track, int $expiresAt): ?string
+    public function playlist(PublicId $jobId, int $generation, MediaTrack $track, int $expiresAt, ?PublicId $party = null): ?string
     {
-        $context = $this->context($jobId, $generation, $expiresAt);
+        $context = $this->context($jobId, $generation, $expiresAt, $party);
         if ($context === null) {
             return null;
         }
@@ -81,19 +81,19 @@ final readonly class CompletedVideoDeliveryAdapter implements CompletedVideoDeli
         $segments = [];
         foreach ($published->segments as $segment) {
             $segments[$segment->ordinal] = ['duration' => $segment->duration / $published->timescale,
-                'url' => $this->url($jobId, $generation, 'tracks/' . $track->value . '/segment.m4s', $expiresAt, ['index' => $segment->ordinal])];
+                'url' => $this->url($jobId, $generation, 'tracks/' . $track->value . '/segment.m4s', $expiresAt, $party, ['index' => $segment->ordinal])];
         }
         return $this->manifests->generateMediaManifest(
-            $this->url($jobId, $generation, 'tracks/' . $track->value . '/init.mp4', $expiresAt),
+            $this->url($jobId, $generation, 'tracks/' . $track->value . '/init.mp4', $expiresAt, $party),
             $segments,
             true,
             targetDuration: max($context['targetDuration'], ceil(max(array_column($segments, 'duration') ?: [1.0]))),
         );
     }
 
-    public function path(PublicId $jobId, int $generation, MediaTrack $track, ?int $index, int $expiresAt): ?string
+    public function path(PublicId $jobId, int $generation, MediaTrack $track, ?int $index, int $expiresAt, ?PublicId $party = null): ?string
     {
-        $context = $this->context($jobId, $generation, $expiresAt, validateFiles: false);
+        $context = $this->context($jobId, $generation, $expiresAt, $party, validateFiles: false);
         if ($context === null) {
             return null;
         }
@@ -120,7 +120,7 @@ final readonly class CompletedVideoDeliveryAdapter implements CompletedVideoDeli
     }
 
     /** @return ArtifactContext|null */
-    private function context(PublicId $jobId, int $generation, int $expiresAt, bool $requireRetention = true, bool $validateFiles = true): ?array
+    private function context(PublicId $jobId, int $generation, int $expiresAt, ?PublicId $party, bool $requireRetention = true, bool $validateFiles = true): ?array
     {
         if ($generation < 1 || $expiresAt < time()) {
             return null;
@@ -134,7 +134,7 @@ final readonly class CompletedVideoDeliveryAdapter implements CompletedVideoDeli
         if ($video === null) {
             return null;
         }
-        $this->access->assertVideoAccess($job->getOwnerUserId(), $video->getPublicId());
+        $this->access->assertVideoAccess($job->getOwnerUserId(), $video->getPublicId(), $party);
         try {
             $scoped = $this->storage->forGeneration($job->getVideoId(), $job->getQualityTierName(), $generation, $job->getId());
             $directory = $scoped->resolveJobDirectory($job->getVideoId(), $job->getQualityTierName());
@@ -169,10 +169,15 @@ final readonly class CompletedVideoDeliveryAdapter implements CompletedVideoDeli
         }
     }
 
-    /** @param array<string, int> $query */
-    private function url(PublicId $jobId, int $generation, string $resource, int $expiresAt, array $query = []): string
+    /**
+     * The party a URL names travels into every URL it leads to, inside their signatures.
+     *
+     * @param array<string, int|string> $query
+     */
+    private function url(PublicId $jobId, int $generation, string $resource, int $expiresAt, ?PublicId $party, array $query = []): string
     {
         $path = '/api/transcode/artifacts/' . $jobId->toString() . '/' . $generation . '/' . $resource;
+        $query += $party === null ? [] : ['party' => $party->toString()];
         if ($query !== []) {
             $path .= '?' . http_build_query($query);
         }

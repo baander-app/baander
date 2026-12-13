@@ -55,7 +55,7 @@ Revoking the invitation of a user who has joined removes that user from the sess
 Invitations have these limits:
 
 - An invited user sees only the session's link preview before joining it: the session list shows only sessions the caller hosts or has joined.
-- An invitation is not checked against library access. The host can invite a user who may not play the session's video. That user can join the session, but opening its media stream is authorized separately for each viewer.
+- An invitation is not checked against library access. The host can invite a user who cannot see the session's video in their own libraries; once joined, that member plays it [through the party](#playing-through-the-party).
 - The number of invitations per session is not capped. The member limit bounds how many users are in the session at once.
 
 ## Requests to Join
@@ -91,6 +91,18 @@ The host and members read `GET /api/party/sessions/{publicId}` to inspect sessio
 The host controls playback, and every member does while the host shares control. A member without control who plays, pauses or seeks steps out instead: their own player goes its own way, and the party plays on. Skipping, starting the next item and cancelling the countdown answer such a member with `403 Forbidden`, and only the host changes the two settings, shared control and wait for everyone. The playback routes answer an ended session with `409 Conflict`.
 
 A session started from an item stays stopped on it until a member with control starts it. Each new item starts once the players of all members following the party have loaded it, or after 10 seconds. When an item ends and another is queued, a countdown of 10 seconds runs before it starts. While the host has wait for everyone on, a member whose player buffers pauses the party for up to 30 seconds; a member still buffering when the 30 seconds run out holds the party no more during that item. A member whose player has not reported for 60 seconds is away, and the party no longer waits for them. When the host leaves and no present member may host, a playing party finishes its current item and then ends, and any other party ends at once. A session also ends 10 minutes after its last present member became away.
+
+## Playing Through the Party
+
+A member plays the party's current item and the items waiting in its queue whatever libraries they can see. The party grants that playback while the member takes part: the member has joined and not left, the host has not removed them, and the party has not ended. Items already played or skipped, and media the party does not play, stay under the member's own library access.
+
+A client names the party on each request for the item's media: the `party` field of `POST /api/stream/sign`, `POST /api/transcode/sessions/` and `POST /api/stream/delivery`, and the `party` query parameter of `GET /api/stream/track`, the playback information and timeline preview routes, and the subtitle sign route. The URLs these routes return carry the party inside their signature, so a client follows them as it gets them. A request that names no party plays only from the caller's own libraries, as before, and a request that names a party it does not take part in is refused as media the caller cannot see.
+
+The grant is checked again on every fetch: each live HLS segment and playlist, each completed-video file and each range request of the original file. A member who leaves, is removed or loses their account is refused on their next fetch. A leave, a removal, the end of the party and the party moving on from an item also end the transcodes that the party no longer grants.
+
+Members encode under a limit per party, the **Transcode slots per party** setting (`party.max_transcode_slots`, default 4). One member playback takes one slot however many quality tiers it encodes, and a stream copy takes one as an encode does; members never share an encode. Music and direct play of an original file take no slot. A start past the limit is refused with `409 Conflict` and the reason `party_no_stream_free`; the members already encoding keep playing. A slot frees when its member stops, leaves or is removed, and when the party moves to another item.
+
+`GET /api/party/sessions/{publicId}/items/{itemPublicId}` shows a member an item's title, artist or series and artwork as the item recorded them when it was added, for the current item, the queue and the recap. The artwork URL is the party's own `.../items/{itemPublicId}/artwork` for a song's album cover or a video's imported artwork, and a provider's URL otherwise. Both routes answer anyone who is not a member with `404 Not Found`.
 
 ## Watch History
 

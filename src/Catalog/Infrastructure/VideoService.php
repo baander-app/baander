@@ -178,4 +178,11 @@ final readonly class VideoService implements VideoPortInterface
     {
         return $this->videos->findByUuid($id);
     }
+
+    public function libraryIds(Uuid $id): array
+    {
+        $video = $this->videos->findByUuid($id);
+
+        return $video === null ? [] : $this->videos->getLibraryIdsByPublicId($video->getPublicId(), LibraryReadScope::unrestricted());
+    }
 }

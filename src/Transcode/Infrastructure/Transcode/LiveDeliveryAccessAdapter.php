@@ -6,15 +6,20 @@ namespace App\Transcode\Infrastructure\Transcode;
 
 use App\Catalog\Application\Port\VideoPortInterface;
 use App\Media\Application\Port\PlaybackMediaAccessInterface;
+use App\Media\Application\Port\PlaybackMediaUnavailable;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Transcode\Application\Port\LiveDeliveryAccessPort;
+use App\Transcode\Application\Service\PartyTranscodeSlots;
+use App\Transcode\Domain\Model\TranscodeJob;
 use App\Transcode\Domain\Repository\TranscodeJobRepositoryInterface;
 
 /**
  * Checks the job owner's current access the way completed delivery does: the owner's library
- * scope must still show the job's video. Each owner and video pair is checked once.
+ * scope must still show the job's video, or, for a job started for a party, that party's playback
+ * grant must still cover the owner and the item the job plays. The grant is read only for an owner
+ * whose libraries refuse the video. Each owner and video pair is checked once.
  */
 final readonly class LiveDeliveryAccessAdapter implements LiveDeliveryAccessPort
 {
@@ -24,6 +29,7 @@ final readonly class LiveDeliveryAccessAdapter implements LiveDeliveryAccessPort
         private TranscodeJobRepositoryInterface $jobs,
         private VideoPortInterface $videos,
         private PlaybackMediaAccessInterface $access,
+        private ?PartyTranscodeSlots $parties = null,
     ) {
     }
 
@@ -38,17 +44,24 @@ final readonly class LiveDeliveryAccessAdapter implements LiveDeliveryAccessPort
     {
         $grants = [];
         foreach ($jobIds as $jobId) {
-            [$owner, $video] = $this->ownerAndVideo($jobId);
-            $grants[$owner->toString() . ' ' . $video->toString()] = [$owner, $video];
+            [$job, $owner] = $this->job($jobId);
+            $grants[$owner->toString() . ' ' . $job->getVideoId()->toString()][] = [$job, $owner];
         }
-        foreach ($grants as [$owner, $videoId]) {
-            $video = $this->videos->findByUuid($videoId) ?? throw new ConflictException(self::UNAVAILABLE);
-            $this->access->assertVideoAccess($owner, $video->getPublicId());
+        foreach ($grants as $jobs) {
+            [[$job, $owner]] = $jobs;
+            $video = $this->videos->findByUuid($job->getVideoId()) ?? throw new ConflictException(self::UNAVAILABLE);
+            try {
+                $this->access->assertVideoAccess($owner, $video->getPublicId());
+            } catch (PlaybackMediaUnavailable $refused) {
+                if (!array_all($jobs, fn (array $pair): bool => $this->parties?->jobGrant($pair[0]->getId(), $owner, $video->getId()) !== null)) {
+                    throw $refused;
+                }
+            }
         }
     }
 
-    /** @return array{Uuid, Uuid} the job's owner and video */
-    private function ownerAndVideo(PublicId $jobId): array
+    /** @return array{TranscodeJob, Uuid} the job and its owner */
+    private function job(PublicId $jobId): array
     {
         $job = $this->jobs->findByPublicId($jobId);
         $owner = $job?->getOwnerUserId();
@@ -56,6 +69,6 @@ final readonly class LiveDeliveryAccessAdapter implements LiveDeliveryAccessPort
             throw new ConflictException(self::UNAVAILABLE);
         }
 
-        return [$owner, $job->getVideoId()];
+        return [$job, $owner];
     }
 }

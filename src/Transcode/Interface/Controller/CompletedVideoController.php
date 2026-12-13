@@ -53,7 +53,7 @@ final readonly class CompletedVideoController
     public function master(string $jobPublicId, int $generation, Request $request): Response
     {
         $expiresAt = $this->signedRequest->validate($request);
-        return $this->manifest($this->delivery->master(PublicId::fromString($jobPublicId), $generation, $expiresAt));
+        return $this->manifest($this->delivery->master(PublicId::fromString($jobPublicId), $generation, $expiresAt, $this->signedRequest->party($request)));
     }
 
     #[OA\Operation\Get(
@@ -78,7 +78,7 @@ final readonly class CompletedVideoController
     public function media(string $jobPublicId, int $generation, MediaTrack $track, Request $request): Response
     {
         $expiresAt = $this->signedRequest->validate($request);
-        return $this->manifest($this->delivery->playlist(PublicId::fromString($jobPublicId), $generation, $track, $expiresAt));
+        return $this->manifest($this->delivery->playlist(PublicId::fromString($jobPublicId), $generation, $track, $expiresAt, $this->signedRequest->party($request)));
     }
 
     #[OA\Operation\Get(
@@ -100,7 +100,7 @@ final readonly class CompletedVideoController
     public function init(string $jobPublicId, int $generation, MediaTrack $track, Request $request): BinaryFileResponse
     {
         $expiresAt = $this->signedRequest->validate($request);
-        return $this->file($this->delivery->path(PublicId::fromString($jobPublicId), $generation, $track, null, $expiresAt), $track);
+        return $this->file($this->delivery->path(PublicId::fromString($jobPublicId), $generation, $track, null, $expiresAt, $this->signedRequest->party($request)), $track);
     }
 
     #[OA\Operation\Get(
@@ -137,7 +137,7 @@ final readonly class CompletedVideoController
             throw new BadRequestHttpException('A nonnegative segment index is required.');
         }
 
-        return $this->file($this->delivery->path(PublicId::fromString($jobPublicId), $generation, $track, (int) $index, $expiresAt), $track);
+        return $this->file($this->delivery->path(PublicId::fromString($jobPublicId), $generation, $track, (int) $index, $expiresAt, $this->signedRequest->party($request)), $track);
     }
 
     private function manifest(?string $manifest): Response

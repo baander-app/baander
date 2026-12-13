@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Media\Application\Service;
 
 use App\Catalog\Application\Port\VideoPortInterface;
+use App\Catalog\Domain\Model\Video;
 use App\Media\Application\Port\MediaReadScopeProviderInterface;
 use App\Media\Application\Port\StreamPortInterface;
 use App\Media\Application\Service\PlaybackMediaAccess;
+use App\Party\Application\DTO\PartyPlaybackGrant;
+use App\Party\Application\Port\PartyPlaybackGrantPortInterface;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
@@ -40,7 +43,7 @@ final class PlaybackMediaAccessTest extends TestCase
             $this->expectException(ConflictException::class);
             $this->expectExceptionMessage('Playback media is unavailable.');
         }
-        new PlaybackMediaAccess($scopes, $streams, $this->createStub(VideoPortInterface::class))->assertTrackAccess($owner, $track);
+        new PlaybackMediaAccess($scopes, $streams, $this->createStub(VideoPortInterface::class), $this->noParty())->assertTrackAccess($owner, $track);
         if ($allowed) {
             self::assertTrue($scope->allows($library));
         }
@@ -71,7 +74,7 @@ final class PlaybackMediaAccessTest extends TestCase
             $this->expectException(ConflictException::class);
             $this->expectExceptionMessage('Playback media is unavailable.');
         }
-        new PlaybackMediaAccess($scopes, $this->createStub(StreamPortInterface::class), $videos)->assertVideoAccess($owner, $video);
+        new PlaybackMediaAccess($scopes, $this->createStub(StreamPortInterface::class), $videos, $this->noParty())->assertVideoAccess($owner, $video);
     }
 
     /** @return iterable<string, array{bool}> */
@@ -79,5 +82,65 @@ final class PlaybackMediaAccessTest extends TestCase
     {
         yield 'visible' => [true];
         yield 'missing or inaccessible' => [false];
+    }
+
+    public function testAPartyIsAskedOnlyAfterTheOwnersLibrariesRefuseAndThenDecides(): void
+    {
+        $owner = new Uuid();
+        $party = new PublicId();
+        $video = Video::create('/media/party.mkv', 'hash');
+        $videoId = $video->getId();
+        $own = LibraryReadScope::restricted([new Uuid()]);
+        $granted = LibraryReadScope::restricted([new Uuid()]);
+        $grant = new PartyPlaybackGrant(new Uuid(), $party, new Uuid(), $videoId);
+        $scopes = $this->createStub(MediaReadScopeProviderInterface::class);
+        $scopes->method('forUser')->willReturn(MediaReadScope::authenticated($owner, $own));
+        $videos = $this->createStub(VideoPortInterface::class);
+        $videos->method('isVisibleByPublicId')->willReturnOnConsecutiveCalls(true, false, false);
+        $videos->method('findByPublicId')->willReturn($video);
+        $parties = $this->createMock(PartyPlaybackGrantPortInterface::class);
+        $parties->expects(self::exactly(2))->method('grant')->with($owner, $party, $videoId)->willReturnOnConsecutiveCalls($grant, null);
+        $parties->expects(self::once())->method('videoScope')->with($grant)->willReturn($granted);
+        $access = new PlaybackMediaAccess($scopes, $this->createStub(StreamPortInterface::class), $videos, $parties);
+
+        self::assertSame($own, $access->videoScope($owner, new PublicId(), $party));
+        self::assertSame($granted, $access->videoScope($owner, new PublicId(), $party));
+        $this->expectException(ConflictException::class);
+        $access->videoScope($owner, new PublicId(), $party);
+    }
+
+    public function testATrackOutsideTheOwnersLibrariesPlaysOnlyThroughTheNamedPartysGrant(): void
+    {
+        $owner = new Uuid();
+        $party = new PublicId();
+        $track = new PublicId();
+        $song = new Uuid();
+        $scopes = $this->createStub(MediaReadScopeProviderInterface::class);
+        $scopes->method('forUser')->willReturn(MediaReadScope::authenticated($owner, LibraryReadScope::none()));
+        $streams = $this->createStub(StreamPortInterface::class);
+        $streams->method('getLibraryIdForTrack')->willReturn(new Uuid());
+        $streams->method('getTrackId')->willReturn($song);
+        $parties = $this->createMock(PartyPlaybackGrantPortInterface::class);
+        $parties->expects(self::exactly(2))->method('grant')->with($owner, $party, $song)
+            ->willReturnOnConsecutiveCalls(new PartyPlaybackGrant(new Uuid(), $party, new Uuid(), $song), null);
+        $access = new PlaybackMediaAccess($scopes, $streams, $this->createStub(VideoPortInterface::class), $parties);
+
+        $access->assertTrackAccess($owner, $track, $party);
+        try {
+            $access->assertTrackAccess($owner, $track);
+            self::fail('A request that names no party was admitted.');
+        } catch (ConflictException) {
+        }
+        $this->expectException(ConflictException::class);
+        $access->assertTrackAccess($owner, $track, $party);
+    }
+
+    /** A request that names no party never consults a party's grant. */
+    private function noParty(): PartyPlaybackGrantPortInterface
+    {
+        $parties = $this->createMock(PartyPlaybackGrantPortInterface::class);
+        $parties->expects(self::never())->method(self::anything());
+
+        return $parties;
     }
 }

@@ -88,6 +88,7 @@ final readonly class DeliveryController
                 ? Uuid::fromString($request->requestId ?? '')->toString()
                 : null;
             $id = PublicId::fromString($request->id);
+            $party = $request->party === null ? null : PublicId::fromString($request->party);
             $destination = new DeliveryDestination(
                 $request->containers,
                 $request->videoCodecs,
@@ -113,18 +114,22 @@ final readonly class DeliveryController
             return $this->errorResponse($error->getMessage());
         }
         $decision = $requestId !== null
-            ? $this->delivery->video($owner, $id, $destination, $requestId)->withRequestId($requestId)
-            : $this->delivery->track($owner, $id, $destination);
+            ? $this->delivery->video($owner, $id, $destination, $requestId, $party)->withRequestId($requestId)
+            : $this->delivery->track($owner, $id, $destination, $party);
         if (
             $decision->url !== null
             && ($decision->kind === DeliveryKind::Cached
                 || ($request->kind === 'track' && $decision->kind === DeliveryKind::Copy))
 
         ) {
-            $signed = $this->signing->signUrl($decision->url);
+            // A completed video under a party's grant names the party inside its signature, as track URLs do.
+            $url = $request->kind === 'video' && $party !== null
+                ? $decision->url . '?' . http_build_query(['party' => $party->toString()])
+                : $decision->url;
+            $signed = $this->signing->signUrl($url);
             if ($request->kind === 'video') {
                 $artifact = $decision->artifact ?? throw new \LogicException('Completed video has no artifact identity.');
-                if (!$this->completed->grant($artifact->jobId, $artifact->generation, $signed['exp'])) {
+                if (!$this->completed->grant($artifact->jobId, $artifact->generation, $signed['exp'], $party)) {
                     return $this->errorResponse('Completed media is unavailable.', 503);
                 }
             }
@@ -135,6 +140,7 @@ final readonly class DeliveryController
             $decision = $decision->withUrl($this->signing->signUrl($path . '?' . http_build_query([
                 'id' => $id->toString(),
                 'owner' => $owner->toString(),
+                'party' => $party?->toString(),
             ]))['url']);
         }
         return $this->json(DeliveryResource::from($decision), headers: ['Cache-Control' => 'private, no-store']);

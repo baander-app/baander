@@ -86,6 +86,25 @@ The outbox relay hands the event to `PartyHistoryListener` in Activity Infrastru
 
 Party tabs post no viewing progress and no plays. A report that arrives anyway, for the current item of a party its sender takes part in, is dropped: `RecordVideoProgressHandler` answers `recorded: false`, and `POST /api/activity/play` answers `204` without recording the song. A party therefore never records a resume position.
 
+### Items as Members See Them
+
+| Method | Path | Controller | Purpose |
+|--------|------|------------|---------|
+| GET | `/api/party/sessions/{publicId}/items/{itemPublicId}` | `PartyItemController` | Get an item as `PartyItemResource`: its kind, state, whether it is current, and the title, artist or series and artwork it recorded when it was added (members only) |
+| GET | `/api/party/sessions/{publicId}/items/{itemPublicId}/artwork` | `PartyItemController` | Serve the item's album cover or imported video artwork (members only) |
+
+Both routes take the member check of every member-scoped route (`PartyMembershipTrait::belongsTo`), so they serve the current item, the waiting ones and the recap after the party ends, and answer anyone else with `404`. `PartyItemDisplayLookup` reads the item's snapshot and reads no member's libraries. A song's artwork is its album's cover, found through Catalog's `PlayableMediaReadInterface::albumCoverImageId`; a video's imported artwork is an image named by an `/api/images/{publicId}/file` URL. The party serves both itself with `Cache-Control: private, no-store`, because the image routes show an image only to readers of its library; a provider's poster or still stays a URL in `artworkUrl`.
+
+### Playback Grant and Transcode Slots
+
+A member plays the party's current item and its waiting items from libraries they cannot see. `PartyPlaybackGrantPortInterface::grant` admits a user, a party named by public ID and a video or song when the user's participation is live, no `party_bars` row bars them, the party has not ended, and the media is the party's current item or a queued one. `PartyPlaybackGrantLookup` answers it with one SQL read. Reads and fetches consult the grant only after the caller's own library scope refuses the media, and only for a request that names a party, so a request without one costs nothing more. The grant then opens the libraries that hold the media (`videoScope`) for the reads that playback makes: source metadata, track lists, subtitles and the original file.
+
+The Media and Transcode contexts carry the party on every request and URL that plays the item: the `party` field of the sign, session create and delivery bodies, a `party` query parameter on the track, original-file, playback-information, timeline-preview and subtitle routes, and the same parameter inside every signed URL these return. `HmacStreamAuthAdapter` signs every query parameter except `sig` and `exp`, so a client cannot add or change the party of a signed URL. A live transcode carries its party on its rows instead: a start that names a party records `party_id` and `party_item_id` on the session and the job, and `LiveDeliveryAccessAdapter` re-reads the grant from the job (`regrant`) on every segment and playlist fetch once the owner's libraries refuse the video. The completed-video and original-file routes check the grant on each request as well.
+
+A start that names a party needs the grant whatever the caller's own access, and takes one of the party's transcode slots. `PartyTranscodeSlots` in Transcode Application counts a slot per member playback, a user and request ID, among the party's live sessions whose member and item the grant still covers (`coverage`), so the quality tiers of one automatic start share a slot and a playback of an item the party left frees its slot at once. A stream copy takes a slot as an encode does; music and direct play take none. A start past `party.max_transcode_slots` is refused with `PartyRefusedException` and `party_no_stream_free`. The count and the record run in the start's transaction under this lock order: the user's advisory lock, the party's advisory lock and `FOR KEY SHARE` on its `party_sessions` row, the video row, then the session, execution and job rows. The key share takes the party row before any transcode row, so a start waits behind a party turn's `FOR UPDATE` while it holds nothing that turn's item deletion clears.
+
+`PartyPlaybackEndListener` ends the playbacks the grant no longer covers on `MemberLeft`, `PartySessionEnded` and `PartyTimelineChanged`, after their commit, through the cancel a player sends (`PartyPlaybackEndPortInterface::endUngranted`). An account departure dispatches none of these events; its member's playback ends at the grant check of the next fetch and by idle-session expiry, and the departed member's sessions stop counting toward the party's slots at once.
+
 ## Ports
 
 | Port | Purpose | Implemented By |
@@ -104,6 +123,8 @@ Party tabs post no viewing progress and no plays. A report that arrives anyway, 
 | `PartyCommandReceiptPortInterface` | The request IDs of accepted commands, each with the revision it produced | `PartyCommandReceipts` |
 | `PartyMediaDurationPortInterface` | The catalogue length of an item's media, which ends the item on the timeline | `CatalogPartyMediaDurations` |
 | `WatchMembershipPortInterface` | Whether a user takes live part in an active party whose current item is a given video or song; Activity and Session use it to drop the user's own reports about that item | `WatchMembershipLookup` |
+| `PartyPlaybackGrantPortInterface` | The playback grant of a live member for the party's current and queued items, the libraries it opens, the members and items it covers, and the slot limit check; Media, Transcode and Catalog read it | `PartyPlaybackGrantLookup` |
+| `PartyItemDisplayPortInterface` | An item's recorded title, artist or series and artwork, and the artwork file the party serves | `PartyItemDisplayLookup` |
 
 ## API Endpoints
 
@@ -177,7 +198,7 @@ A new invitation to a running party dispatches `PartyInvitationIssued`, which gi
 
 The context leaves two things out:
 
-- An invitation is not checked against library access, and neither is a join. Streams are authorized for each viewer by `AuthorizedPlayback` in the Transcode context, so an invitation gives no access to the party's video.
+- An invitation is not checked against library access, and neither is a join. The join gives the member the party's [playback grant](#playback-grant-and-transcode-slots), so a member plays the party's items from libraries they cannot see.
 - Invitations per party are not capped. `maxMembers`, at most 50, bounds who is present.
 
 ### Starting a Party and its Queue
@@ -257,7 +278,10 @@ A member or invited user requests a single-use ticket from `POST /api/ws/tickets
 | Depends on | Catalog | `CatalogPartyMedia` resolves what members queue through Catalog's `PlayableMediaReadInterface` and the following episodes through `MemberViewingReadInterface`; `PartyPublicIdentity` reads the public IDs of the queue's videos and songs from Catalog's `videos` and `songs` tables with SQL; `CatalogPartyMediaDurations` reads video and song lengths through Catalog's `VideoPortInterface` and `SongLookupInterface` |
 | Depends on | Library | `CatalogPartyMedia` reads each member's library scope through `LibraryReadScopeProviderInterface` |
 | Depends on | Auth | User identification and authentication; `PeopleDirectoryInterface` finds people to invite by display name |
+| Depends on | Media | `PartyItemDisplayLookup` reads artwork images through `ImagePortInterface` and resolves their files through `StoragePortInterface` |
+| Depends on | Transcode | `PartyPlaybackEndListener` ends ungranted playbacks through `PartyPlaybackEndPortInterface` |
 | Used by | Notification | Maps `PartyInvitationIssued` to the Party notification category |
+| Used by | Media, Transcode, Catalog | Read `PartyPlaybackGrantPortInterface` once a caller's own libraries refuse media that a request plays through a party |
 
 ## Infrastructure
 
