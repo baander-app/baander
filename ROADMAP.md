@@ -2297,9 +2297,8 @@ without a request.
 - The reconciler has not run inside a running Swoole server; unit tests drive its timer
   and the functional test drives its ticks and wiring.
 
-Open: host transfer and the revoke of a live member bypass the party timeline, so they
-advance no revision and the room never gets their `party.state`. The member-management
-unit takes it; the plan's step for it was added with this checkpoint.
+Resolved by `8bf847fec`: host transfer, the revoke of a live member and removal are timeline
+turns, so the revision advances and the room gets their `party.state`.
 
 ### Account departure checkpoint (U9, `8c0b61984`)
 
@@ -2316,12 +2315,12 @@ edit is no longer overwritten.
   passed 201 and 128 tests. PHPStan, the import check and Deptrac passed.
 
 Open:
-- A join or create in flight during a disable or delete can be missed, because the join
-  takes only `FOR KEY SHARE` on the user row. The member-management unit adds a
-  `FOR SHARE` lock; the plan's step for it was added with this checkpoint.
 - A deletion's `SET NULL` cascade on `party_items.added_by` can deadlock with a party turn
   that updates that item and inserts a row naming the deleted user; PostgreSQL aborts one
   of them. This predates account departure.
+
+Resolved by `8bf847fec`: a join or create locks the joining user's row `FOR SHARE` before the
+party's row, so one that waited for a disable or delete refuses the account.
 
 ### Party history checkpoint (U8, `243ef080a`)
 
@@ -2359,8 +2358,6 @@ recap. Every queue change is a timeline turn, and `party.state` carries the queu
   regenerated identically.
 
 Open:
-- Creating a party while live in another one answers 500; the membership unit's
-  leave-first refusal replaces it.
 - A sign request for an item outside the party is not yet refused; that needs the party
   playback grant.
 - `party.state` carries the whole queue, up to 500 items, on every push.
@@ -2371,6 +2368,40 @@ Resolved by `ee1490e4f`: the following episodes are the series' next episodes in
 including those the host has already watched. Checks: 8 party, episode-lookup, autoplay and
 viewing functional and integration files passed 40 and 31 tests, and the Catalog, Party and
 Session unit tests passed 1880; PHPStan, the import check and Deptrac passed.
+
+Resolved by `8bf847fec`: creating a party while live in another one refuses with
+`party_in_another_party` instead of answering 500.
+
+### Membership checkpoint (U6, `8bf847fec`)
+
+Joining follows one rule set from the link, an invitation or an admitted request. A join
+refuses an ended party, a bar, an uninvited caller, a party switched off, a full party and
+a caller live in another party, each as 409 with its reason. Someone the link does not
+admit asks to join, and the host admits (which issues an invitation) or declines. The host
+removes members, which bars them; host transfer, revoke and removal are timeline turns.
+People search finds accounts to invite, a preview shows the party behind a link, and the
+caller lists their invitations. Notification gains the `party` category: in the app and by
+push for a new account, not by email. The operator notification category table gains its
+missing `admin_operations` row, and the context map's Party block lists Party's current
+types.
+
+- The unit and static-rule suites passed 11845 and 1059 tests. 29 party, notification,
+  scope, schema and account-departure functional and integration files passed 214 and 196
+  tests; the two admin user tests that count seeded preferences, outside that set, were
+  updated to 16 rows and passed in the notification run below. PHPStan, the import check, Deptrac, the OpenAPI check and the web typecheck
+  passed, and the client regenerated identically.
+- Not verified: a browser or preview run, and the full functional suite.
+
+Open:
+- The web notification client does not know the `party` category yet; the plan's
+  entry-points unit gained the step.
+
+Resolved by `4bcc85f16`: email and push delivery treated a channel with no stored preference
+as enabled while the preference list showed the seeded default, so accounts seeded before
+the `party` category got party invitations by email. `NotificationCategory::enabledByDefault()`
+now decides the seed, the list and the delivery fallback. Checks: the unit and static-rule
+suites passed 11846 and 1059 tests, and 18 notification functional and integration files
+passed 111 and 79 tests; PHPStan and the import check passed.
 
 ## Non-security digests on xxh3, 2026-12-12
 

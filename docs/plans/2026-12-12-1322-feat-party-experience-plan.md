@@ -1232,6 +1232,7 @@ U21 updates `docs-book/part-1-operator-guide/media/watch-parties.md`, `docs-book
 
 **Files:**
 - Modify: `ui/web/src/features/catalog/components/menus/SongContextMenu.tsx`, `AlbumContextMenu.tsx`, `ui/web/src/features/catalog/hooks/use-context-actions.tsx`, `ui/web/src/features/movies/hooks/use-movie-item-actions.ts`, `ui/web/src/features/tv/pages/TVDetailPage.tsx`, `ui/web/src/features/tv/components/SeasonTabs.tsx`, `ui/web/src/features/player/components/NowPlayingBar.tsx`, `ui/web/src/features/catalog/components/MoviePlayerOverlay.tsx`, `ui/web/src/features/layout/routes.tsx`, the notification item's actions, `ui/DESIGN.md` (context-menu pointer)
+- Modify: `ui/web/src/features/notification/api/notification-api.ts`, `ui/web/src/features/notification/category-colors.ts`
 - Create: `ui/web/src/features/party/pages/PartyLinkPage.tsx`, `PartyInvitationsPage.tsx`, `ui/web/src/features/party/refusal-messages.ts`
 - Test: menu tests under `ui/web/src/features/catalog/components/menus/__tests__/`, `ui/web/src/features/party/pages/__tests__/`
 
@@ -1242,6 +1243,7 @@ U21 updates `docs-book/part-1-operator-guide/media/watch-parties.md`, `docs-book
 4. The invitations view lists the caller's pending invitations from U6's read, each with Join.
 5. Every refusal code maps to one message saying what happened and what to do next.
 6. Point `ui/DESIGN.md` at the menus' real source, the files above.
+7. Add the server's `party` notification category to the web notification client and its colours, so party invitations and requests show in the notification list with Join.
 
 **Test scenarios:**
 - A user without the permission sees no Start actions.
