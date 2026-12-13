@@ -2775,6 +2775,84 @@ Open:
   it yet.
 - The other three worker-image steps have not run locally with the receipt.
 
+### Phase B: backend coordinator (`477d81c2f`..`a2154ad8e`)
+
+- **Coverage cache once** (`477d81c2f`). Every coverage lane warmed php-code-coverage's
+  static-analysis cache and seeded every unloaded filter file as uncovered, about
+  4.6 s per test file in the pre-change baseline. Discovery now warms the cache once
+  with Xdebug off; lanes run with `includeUncoveredFiles=false`, and finalize seeds the
+  unloaded files once into `run/uncovered.cov`. In the seed-1 run below, the stack
+  lanes spent 0.68 to 1.12 s per file outside their tests.
+- **Weighted stack lanes and shards** (`ab12cadd2`). Stack lanes are filled heaviest file
+  first from `scripts/backend-test-weights.json`, which
+  `scripts/generate-backend-test-weights.php` builds from a run's JUnit reports.
+  `BAANDER_TEST_LANES` selects lanes, which makes the run a backend shard;
+  `BAANDER_TEST_RUN_ID` pins the run id, and `scripts/merge-backend-shards.php` joins
+  passing shards of one run and finalizes them. `make ci` refuses
+  `BAANDER_TEST_LANES`.
+- **Slow integration tests** (`b994f9bbe`). `OpenApiSpecTest` renders the document once,
+  `OAuthProductionConfigurationTest` reuses one RSA key, and `RefreshTokenGraceTest`'s
+  children and the stack lanes' setup run with `XDEBUG_MODE=off`. The worker that
+  wrote the change reported `OpenApiSpecTest` at 52.4 s against 468.7 s; not rerun.
+- **Weights** (`7d52fff5b`) regenerated from the seed-1 run with the shared cache:
+  492 files, 5,616.3 s, at 0.8 s of overhead per file.
+- **Two tests that broke `MediaControlObservationTest`** (`9e373510f`, `a2154ad8e`). The
+  observation fixture rejects any process in its container whose command line passes
+  64 KiB, and two tests in the same ordinary lane started such processes: an ffmpeg
+  call with a 65,536-byte `-metadata` argument and `xargs touch` with 131,072-byte
+  command lines. The comment now comes from an `ffmetadata` file and xargs runs with
+  `-s 32768`. Every seed-2 ordinary lane failed on this before the `xargs` fix.
+- Simplification (`4aee92a35`): named `finalizeRun()`, one suffix constant, shared
+  status helpers, an unused `merge()` parameter and four restating comments removed.
+
+Checks, all in `baander-ci-perf-a:local` (built from `d478f0f52`) with
+`BAANDER_TEST_PROCESSES=4`, before the rebase onto ``d62a1e6f0``. The reference is
+phase C's `make ci` on `0a7c2feec` with seed 1: 18,029 tests, 2,404.8 s, lines 89.38%
+(70,245/78,587).
+
+| Run | Commit | Seed | Result | Elapsed | Stack lanes |
+|---|---|---|---|---|---|
+| Candidate 1 | U6 commit (first weights) | 1 | exit 0, 18,045 tests | 1,719.4 s | 1,274.0–1,592.6 s |
+| Candidate 2 | weights commit | 1 | exit 0, 18,045 tests | 1,689.9 s | 1,467.5–1,523.9 s |
+| Seed 2 | weights commit | 2 | exit 1 (ordinary, native) | 1,619.7 s | 1,421.4–1,480.9 s |
+| Seed-2 shards | simplification and `xargs` commits | 2 | three shards, merge exit 0 | 1,709.6 s (slowest shard) | 1,473.3–1,632.7 s |
+
+The 16 added tests are this phase's `BackendTestRunnerTest` cases; no test was removed.
+Coverage against the reference: candidates 1 and 2 have the same denominators (3,254
+files, 2,719 classes, 13,199 methods, 78,587 statements) and the same executable lines.
+Covered lines differ on single lines that each run covered alone:
+`PublishedPresentationReader.php:115` (reference), `DiscMenuSessionRun.php:678` and
+`:682` (candidate 1), `FlysystemStorage.php:144` (candidate 2). None of those files
+changed since the baseline; they are counted as timing-dependent.
+The seed-2 shards ran under one run id, two at a time on this host: `stack-2,stack-3,stack-4`
+on the simplification commit, then `ordinary` and `native,stack-1` on the `xargs` commit.
+`scripts/merge-backend-shards.php` joined them in 31 s. The merged run has the same
+18,045 test identities as candidate 2 and the same coverage, covered line for covered
+line (70,245).
+After the rebase onto `d62a1e6f0`: `BackendCoordinatorTest`, `BackendComparisonTest` and
+`BackendTestRunnerTest` OK (117 tests, 2,809 assertions, `XDEBUG_MODE=coverage`);
+tooling PHPStan, the tooling format check, the tooling architecture check and
+`check:imports` passed on the changed files; the two fixed tests,
+`MediaControlObservationTest` and `PublicationWorkflowTest` OK (180 tests); `make
+phpstan` on the seven changed application tests: no errors. The backend suite was not
+rerun after the rebase.
+
+Open:
+
+- The native lane failed on a different timing-bound test in two of three seed-2 runs:
+  `LeasedWorkerRuntimeTest::testUnconfirmedRenewalIsRetriedWithinTheConfirmedDeadline`
+  (its five-second wait) and
+  `StreamedResponseProcessorTest::testARangedFileResponseCutMidLoopIsShorterThanItsContentLength`
+  (curl exit 52 instead of 18: the abort came before any byte). Both passed in the
+  other runs. No seed-2 run was made on the code before this phase.
+- Outside the lanes, a run spends about 25 s in discovery, 55 s in finalize (each
+  lane's `.cov` is loaded three times) and 60 s tearing down stacks. The simplify
+  review's proposals for these were not taken.
+- No forge has run phase B.
+- GitHub runs 48999875019 and 49015889539, on trees before phase A, failed "Independent
+  web and worker media ownership in Chromium": the browser checkpoint waited 30 s for a
+  `<video>` element. Not investigated here.
+
 ## One-gigabyte worker footprint, 2026-12-10
 
 The [one-gigabyte worker footprint plan](docs/plans/2026-12-08-1727-fix-one-gigabyte-worker-footprint-plan.md)
