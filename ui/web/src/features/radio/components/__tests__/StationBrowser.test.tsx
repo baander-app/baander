@@ -34,6 +34,7 @@ describe('StationBrowser', () => {
 
   afterEach(() => api.restore())
 
+  // Renders all 501 rows in jsdom: about 3 s alone, past the 5 s default under the full suite's load.
   it('shows the last station of a country with more stations than one page holds', async () => {
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -43,10 +44,10 @@ describe('StationBrowser', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'DK' }))
 
-    expect(await screen.findByText('Station 501', {}, { timeout: 3000 })).toBeInTheDocument()
+    expect(await screen.findByText('Station 501', {}, { timeout: 15_000 })).toBeInTheDocument()
     expect(api.history.get.filter((request) => request.url === '/api/radio/stations').map((request) => request.params)).toEqual([
       { country: 'DK', limit: 500, offset: 0 },
       { country: 'DK', limit: 500, offset: 500 },
     ])
-  })
+  }, 20_000)
 })
