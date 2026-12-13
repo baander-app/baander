@@ -2478,10 +2478,10 @@ administrators get 403.
   and the web typecheck passed on the merged tree.
 
 Open:
-- The other members are not yet told that an administrator acted: an administrator's end
-  sends the host's `party_ended`, and the others see a plain leave after an
-  administrator's removal. A follow-up server step adds both.
 - The acting super admin is recorded only in the log, not in the database.
+
+Resolved by `4e60f21f2`: the other members are told that an administrator removed someone or
+ended the party.
 
 ### Party member view checkpoint (`9f3396a83`)
 
@@ -2505,6 +2505,73 @@ Open:
 Resolved by `9f3396a83`: `party.state` names a member's following device and display
 name, and a voluntary leave or a join from another device reaches the account's other
 tabs.
+
+### Administrator notice checkpoint (U11, `4e60f21f2`)
+
+After a super admin removes a member, the other members' leave event carries
+`removed_by_administrator`; after a super admin ends a party, every member gets
+`party_ended_by_administrator`, from the API and the console alike, and the link preview,
+the admin read and `app:party:show` say an administrator ended it. No frame, preview or
+notice names the administrator. `party_sessions.ended_by_administrator` records the end.
+
+- The unit and static-rule suites ran on this commit: the ordinary lane passed 11891 tests,
+  and the native lane failed 1 of 1060, the load-dependent `MediaWorkerRunnerTest` case
+  (63 of 65 launches), which passed alone afterwards (13 tests). 47 party, playlist,
+  scheduler, schema, naming, scope and OpenAPI functional and integration files passed 357
+  and 354 tests. PHPStan, the import check, Deptrac, the OpenAPI check and the web
+  typecheck passed; the admin, party and live-update web tests passed 635.
+
+### Admin party, guest and hosting screens checkpoint (U19, `5170509ad`)
+
+Super admins get a Parties page (running parties, End and Remove with confirmation), a
+Create guest dialog whose setup link shows once, guest badges with Extend and New setup
+link, and a "May host parties" toggle per user. Ordinary administrators see none of it.
+Accounts without an email address no longer break the user dialogs.
+
+- The web typecheck, lint (11 warnings, none in this commit's files), generate:check and
+  the full web suite (4669 tests in 398 files) passed on this commit.
+- Not verified: the pages in a browser; the typography census in WebKit, which cannot
+  launch on this host.
+
+Open:
+- No live topic carries parties, so the Parties page samples every 5 s while visible.
+- The user list does not carry `party.may_host`; the row menu reads it when it opens.
+
+### Party panel checkpoint (U15, `8d61af7cf`)
+
+The party lives in the context panel, or a bottom sheet below 1024px: members with their
+sync state, the queue with its countdown, join requests and host controls, the recap with
+Save as playlist, and a polite live region for joins, leaves, requests and countdowns. The
+shared sortable list's keyboard reordering works again.
+
+- The web typecheck, lint (12 warnings, one new: the virtualizer warning in
+  `PartyQueue.tsx`), generate:check and the full web suite (4698 tests in 402 files)
+  passed on this commit.
+- Not verified: the panel in a browser; the typography census in WebKit.
+
+Open:
+- The party chip is not yet mounted on the footer console or the video controls; the
+  entry-point and stage units mount it.
+
+### Party playback controller checkpoint (U14, `52701b234`)
+
+A member's tab plays the party's item in step with the party clock in the music and video
+players; personal playback stands down and comes back where it was after the member
+leaves. A local pause or seek steps the member out, Back to the party re-seeks, another
+following device makes this tab stand down with Play here, and a refused stream start
+reports `no_stream`.
+
+- The web typecheck, lint (12 warnings, none in this commit's files), generate:check and
+  the full web suite (4724 tests in 403 files) passed on this commit.
+- Held: the HLS seek precision measurement needs a preview instance; the adaptive seek
+  lead is untested against real HLS.
+- Not verified: playback in a browser against a running server.
+
+Open:
+- The server does not accept the sync health `no_stream` yet; the plan's controller unit
+  gained the server step, and a worker builds it.
+- A guest outside a video's libraries cannot read their subtitle preference (404), so they
+  start party videos with subtitles off; a `party` parameter on that read is not built.
 
 ## Non-security digests on xxh3, 2026-12-12
 

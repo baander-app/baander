@@ -1137,6 +1137,7 @@ U21 updates `docs-book/part-1-operator-guide/media/watch-parties.md`, `docs-book
 7. When `party.state` names another device as this member's following device, the controller stands down on this tab and shows "Playing on another device" with "Play here", which joins again from this tab (R59).
 8. Measure how precisely a seek outside the buffer lands on transcoded HLS against a preview, and record it (KTD7).
 9. Server, built ahead of this unit: each member in `party.state` and the member list carries their following device (`PartyMemberResource`), which step 7 reads; until then the web client cannot tell which device follows.
+10. A member whose stream start the server refuses with `party_no_stream_free` reports the sync health `no_stream`, so every member's row shows them without a stream (R25). Server: `SyncHealth` gains `no_stream`, which never starts a buffering hold, and the participants' sync health constraint accepts it.
 
 **Execution note:** Prove the stand-down first: a test that a personal snapshot change does not pause party audio.
 
