@@ -36,6 +36,10 @@ $copy = static function (string $source, string $target) use ($directory): void 
     };
     $source = $resolve($source);
     $target = $resolve($target);
+    if (!file_exists($source)) {
+        fwrite(STDERR, 'Error response from daemon: Could not find the file ' . $source . "\n");
+        exit(1);
+    }
     $transfer = static function (string $from, string $to) use (&$transfer): void {
         if (is_dir($from)) {
             if (!is_dir($to)) {
@@ -178,9 +182,14 @@ if ($command === 'exec') {
                 'tests/Integration/SecondTest.php' => ['SecondTest::testWorks'],
             ];
         }
+        $coverage = getenv('BACKEND_COVERAGE') === '1';
+        if ($coverage) {
+            mkdir($run . '/phpunit-cache/code-coverage', 0700, true);
+            file_put_contents($run . '/phpunit-cache/code-coverage/warmed', 'static analysis');
+        }
         file_put_contents(
             $run . '/discovery.json',
-            json_encode(['files' => $files, 'coverage' => false, 'runId' => 'fixture', 'reports' => []], JSON_THROW_ON_ERROR),
+            json_encode(['files' => $files, 'coverage' => $coverage, 'runId' => 'fixture', 'reports' => []], JSON_THROW_ON_ERROR),
         );
     } elseif ($mode === 'run') {
         $lane = $arguments[$position + 3];
@@ -201,7 +210,10 @@ if ($command === 'exec') {
         }
         file_put_contents(
             $run . '/' . $lane . '.result.json',
-            json_encode(['status' => 0, 'identities' => ['FixtureTest::testWorks']], JSON_THROW_ON_ERROR),
+            json_encode(
+                ['status' => 0, 'identities' => ['FixtureTest::testWorks'], 'cache' => is_file($run . '/phpunit-cache/code-coverage/warmed')],
+                JSON_THROW_ON_ERROR,
+            ),
         );
         echo "lane output retained\n";
     }

@@ -4,12 +4,27 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/vendor/autoload.php';
 
+use PHPUnit\TextUI\Configuration\Builder;
+use PHPUnit\TextUI\Configuration\SourceMapper;
+use SebastianBergmann\CodeCoverage\CodeCoverage;
+use SebastianBergmann\CodeCoverage\Data\ProcessedCodeCoverageData;
+use SebastianBergmann\CodeCoverage\Data\RawCodeCoverageData;
+use SebastianBergmann\CodeCoverage\Driver\Driver;
+use SebastianBergmann\CodeCoverage\Filter;
 use SebastianBergmann\CodeCoverage\Report\Facade;
 use SebastianBergmann\CodeCoverage\Serialization\Merger;
+use SebastianBergmann\CodeCoverage\Serialization\Serializer;
 use SebastianBergmann\CodeCoverage\Serialization\Unserializer;
+use SebastianBergmann\CodeCoverage\Util\PathReducer;
 
 final class BackendTestRunner
 {
+    /** PHPUnit's cache directory in the run directory: discovery warms its static-analysis cache, and every lane reads it. */
+    public const string COVERAGE_CACHE = 'phpunit-cache';
+
+    /** The serialized coverage and result record of the filter files that no lane loaded. */
+    public const string UNCOVERED = 'uncovered';
+
     public static function readJson(string $path): array
     {
         if (!is_file($path)) {
@@ -164,10 +179,39 @@ final class BackendTestRunner
             }
         }
         self::equalIdentities(array_merge(...array_values($files ?: [[]])), array_merge(...array_values($files ?: [[]])));
-        self::writeJson($directory . '/discovery.json', ['files' => $files, 'arguments' => $arguments, 'config' => $configuration, 'seed' => $seed, 'coverage' => $reports !== [], 'reports' => $reports, 'runId' => bin2hex(random_bytes(16))]);
+        $coverageFilter = null;
+        if ($reports !== []) {
+            $filters = array_values(array_filter($arguments, static fn(string $argument): bool => str_starts_with($argument, '--coverage-filter=')));
+            $status = self::process([PHP_BINARY, '-d', 'memory_limit=512M', 'vendor/bin/phpunit', '-c', $configuration, ...$filters, '--cache-directory=' . $directory . '/' . self::COVERAGE_CACHE, '--warm-coverage-cache']);
+            if ($status !== 0) {
+                throw new RuntimeException('Coverage cache warm-up failed with status ' . $status);
+            }
+            $coverageFilter = self::coverageFilter($configuration, $filters);
+        }
+        self::writeJson($directory . '/discovery.json', ['files' => $files, 'arguments' => $arguments, 'config' => $configuration, 'seed' => $seed, 'coverage' => $reports !== [], 'reports' => $reports, 'coverageFilter' => $coverageFilter, 'runId' => bin2hex(random_bytes(16))]);
     }
 
-    public static function laneConfiguration(array $discovery, array $files, string $target): void
+    /**
+     * The files of PHPUnit's code coverage filter for the configuration, and the settings of the
+     * static analysis that classifies their lines, resolved as the lanes resolve them.
+     *
+     * @param list<string> $filters
+     * @return array{files: list<string>, useAnnotationsForIgnoringCode: bool, ignoreDeprecatedCode: bool}
+     */
+    private static function coverageFilter(string $configuration, array $filters): array
+    {
+        $settings = new Builder()->build(['--configuration', $configuration, ...$filters]);
+        $files = new SourceMapper()->mapForCodeCoverage($settings->source()) |> array_keys(...);
+        sort($files, SORT_STRING);
+        return [
+            'files' => $files,
+            'useAnnotationsForIgnoringCode' => !$settings->disableCodeCoverageIgnore(),
+            'ignoreDeprecatedCode' => $settings->ignoreDeprecatedCodeUnitsFromCodeCoverage(),
+        ];
+    }
+
+    /** @param ?string $coverageCache the static-analysis cache discovery warmed, for a lane that collects coverage */
+    public static function laneConfiguration(array $discovery, array $files, string $target, ?string $coverageCache = null): void
     {
         $document = self::xml($discovery['config']);
         $root = $document->documentElement;
@@ -202,6 +246,13 @@ final class BackendTestRunner
                 }
             }
         }
+        if ($coverageCache !== null) {
+            // Finalization seeds the filter files that no lane loaded, so a worker neither
+            // analyses nor serializes the files it did not load.
+            $root->setAttribute('cacheDirectory', $coverageCache);
+            $coverage = (new DOMXPath($document))->query('/phpunit/coverage')->item(0) ?? $root->appendChild($document->createElement('coverage'));
+            $coverage->setAttribute('includeUncoveredFiles', 'false');
+        }
         $suites = $root->appendChild($document->createElement('testsuites'));
         $suite = $suites->appendChild($document->createElement('testsuite'));
         $suite->setAttribute('name', 'BackendLane');
@@ -219,7 +270,7 @@ final class BackendTestRunner
         $manifest = self::readJson($directory . '/' . $lane . '.json');
         $expected = self::selected($discovery, $manifest);
         $config = dirname(__DIR__) . '/.backend-lane-' . $discovery['runId'] . '-' . $lane . '.xml';
-        self::laneConfiguration($discovery, $manifest['files'], $config);
+        self::laneConfiguration($discovery, $manifest['files'], $config, $discovery['coverage'] ? $directory . '/' . self::COVERAGE_CACHE : null);
         $prefix = $directory . '/' . $lane;
         foreach (['.junit.xml', '.cov', '.result.json'] as $suffix) {
             if (is_file($prefix . $suffix)) {
@@ -256,7 +307,7 @@ final class BackendTestRunner
 
     private static function validLane(string $lane): void
     {
-        if (!preg_match('/^[A-Za-z0-9_-]+$/D', $lane) || in_array($lane, ['discovery', 'finalize'], true)) {
+        if (!preg_match('/^[A-Za-z0-9_-]+$/D', $lane) || in_array($lane, ['discovery', 'finalize', self::UNCOVERED], true)) {
             throw new RuntimeException('Invalid lane name.');
         }
     }
@@ -277,21 +328,146 @@ final class BackendTestRunner
         return $expected;
     }
 
-    public static function finalize(string $directory): void
+    /** @return list<string> the lanes that have a manifest in the run directory */
+    private static function lanes(string $directory): array
     {
-        $discovery = self::readJson($directory . '/discovery.json');
-        $expected = array_merge(...array_values($discovery['files']));
-        $assigned = [];
-        $observed = [];
-        $coverage = [];
-        $signature = null;
+        $lanes = [];
         foreach (glob($directory . '/*.json') ?: [] as $path) {
             $lane = basename($path, '.json');
             if (in_array($lane, ['discovery', 'finalize'], true) || str_ends_with($lane, '.result')) {
                 continue;
             }
             self::validLane($lane);
-            $selected = self::selected($discovery, self::readJson($path));
+            $lanes[] = $lane;
+        }
+        return $lanes;
+    }
+
+    /** @return list<string> the absolute paths of the files that serialized coverage has data for */
+    private static function coveredFiles(array $serialized): array
+    {
+        $base = rtrim($serialized['basePath'], '/');
+        return array_map(
+            static fn(string $file): string => str_starts_with($file, '/') ? $file : $base . '/' . $file,
+            $serialized['codeCoverage']->coveredFiles(),
+        );
+    }
+
+    private static function coverageMatchesRecord(string $prefix, array $result): bool
+    {
+        return is_file($prefix . '.cov') && isset($result['hashes']['coverage']) && self::artifactDigest($prefix . '.cov') === $result['hashes']['coverage'];
+    }
+
+    /** The serialized coverage of an artifact whose digest matches its result record. */
+    private static function verifiedCoverage(string $prefix, array $result): string
+    {
+        if (!self::coverageMatchesRecord($prefix, $result)) {
+            throw new RuntimeException('Missing or changed coverage artifact: ' . basename($prefix));
+        }
+        return $prefix . '.cov';
+    }
+
+    /**
+     * Writes the uncovered-file seed: every filter file that no lane loaded, with all its
+     * executable lines uncovered. Lanes run with includeUncoveredFiles="false", so the seed is
+     * the only source of these files in the merged coverage. It carries the first lane's build
+     * information, which the coverage merger compares, and a result record with its digest.
+     * A failed, stale or changed lane is skipped here and rejected by finalize().
+     */
+    public static function seedUncoveredFiles(string $directory): void
+    {
+        $discovery = self::readJson($directory . '/discovery.json');
+        if (!$discovery['coverage']) {
+            return;
+        }
+        $loaded = [];
+        $build = null;
+        foreach (self::lanes($directory) as $lane) {
+            $prefix = $directory . '/' . $lane;
+            $result = self::readJson($prefix . '.result.json');
+            if ($result['status'] !== 0 || $result['runId'] !== $discovery['runId'] || !self::coverageMatchesRecord($prefix, $result)) {
+                continue;
+            }
+            $serialized = (new Unserializer())->unserialize($prefix . '.cov');
+            $build ??= $serialized['buildInformation'];
+            array_push($loaded, ...self::coveredFiles($serialized));
+        }
+        if ($build === null) {
+            return;
+        }
+        $filter = $discovery['coverageFilter'];
+        $data = self::uncoveredFiles(array_values(array_diff($filter['files'], $loaded)), $filter);
+        // Relative to the common directory of all filter files, as the lanes' serialized paths are.
+        $basePath = (new PathReducer())->reduce($data, $filter['files']);
+        $seed = $directory . '/' . self::UNCOVERED;
+        (new Serializer())->write($seed . '.cov', [
+            'buildInformation' => $build,
+            'basePath' => $basePath,
+            'codeCoverage' => $data,
+            'testResults' => [],
+        ]);
+        self::writeJson($seed . '.result.json', ['status' => 0, 'runId' => $discovery['runId'], 'identities' => [], 'count' => 0, 'hashes' => ['coverage' => self::artifactDigest($seed . '.cov')]]);
+    }
+
+    /**
+     * Coverage data for files that no test loaded, seeded from static analysis the way PHPUnit
+     * seeds them with includeUncoveredFiles. The driver collects nothing. It keeps
+     * Driver::linesDependOnCompilation() true, as Xdebug does, so the executable lines are
+     * classified as in the lanes.
+     *
+     * @param list<string> $files
+     * @param array{useAnnotationsForIgnoringCode: bool, ignoreDeprecatedCode: bool} $settings
+     */
+    private static function uncoveredFiles(array $files, array $settings): ProcessedCodeCoverageData
+    {
+        $filter = new Filter();
+        $filter->includeFiles($files);
+        $coverage = new CodeCoverage(new class extends Driver {
+            public function name(): string
+            {
+                return 'static analysis';
+            }
+
+            public function version(): string
+            {
+                return PHP_VERSION;
+            }
+
+            public function start(): void
+            {
+                throw new LogicException('The uncovered-file seed collects no coverage.');
+            }
+
+            public function stop(): RawCodeCoverageData
+            {
+                throw new LogicException('The uncovered-file seed collects no coverage.');
+            }
+        }, $filter);
+        if ($settings['useAnnotationsForIgnoringCode']) {
+            $coverage->enableAnnotationsForIgnoringCode();
+        } else {
+            $coverage->disableAnnotationsForIgnoringCode();
+        }
+        if ($settings['ignoreDeprecatedCode']) {
+            $coverage->ignoreDeprecatedCode();
+        } else {
+            $coverage->doNotIgnoreDeprecatedCode();
+        }
+        $coverage->includeUncoveredFiles();
+        return $coverage->getData();
+    }
+
+    public static function finalize(string $directory): void
+    {
+        $discovery = self::readJson($directory . '/discovery.json');
+        $expected = array_merge(...array_values($discovery['files']));
+        $sources = $discovery['coverage'] ? array_fill_keys($discovery['coverageFilter']['files'], true) : [];
+        $assigned = [];
+        $observed = [];
+        $coverage = [];
+        $basePaths = [];
+        foreach (self::lanes($directory) as $lane) {
+            $selected = self::selected($discovery, self::readJson($directory . '/' . $lane . '.json'));
             array_push($assigned, ...$selected);
             $result = self::readJson($directory . '/' . $lane . '.result.json');
             if ($result['status'] !== 0 || $result['runId'] !== $discovery['runId']) {
@@ -305,26 +481,36 @@ final class BackendTestRunner
             self::equalIdentities($selected, $identities);
             array_push($observed, ...$identities);
             if ($discovery['coverage']) {
-                if (!is_file($prefix . '.cov') || !isset($result['hashes']['coverage']) || self::artifactDigest($prefix . '.cov') !== $result['hashes']['coverage']) {
-                    throw new RuntimeException('Missing or changed coverage artifact: ' . $lane);
+                $data = (new Unserializer())->unserialize(self::verifiedCoverage($prefix, $result));
+                // A lane holds only the files it loaded; Xdebug and static analysis can classify
+                // the same line differently, and the coverage merger resolves those classifications.
+                $files = self::coveredFiles($data);
+                if (array_any($files, static fn(string $file): bool => !isset($sources[$file]))) {
+                    throw new RuntimeException('Coverage outside the source filter: ' . $lane);
                 }
-                $data = (new Unserializer())->unserialize($prefix . '.cov');
-                $files = $data['codeCoverage']->coveredFiles();
-                sort($files);
-                // Xdebug and static analysis can classify the same source line
-                // differently; the coverage merger resolves those classifications.
-                $current = [$data['basePath'], $files];
-                if ($signature !== null && $signature !== $current) {
-                    throw new RuntimeException('Coverage source paths or filters differ.');
+                if ($files !== []) {
+                    $basePaths[$data['basePath']] = true;
                 }
-                $signature = $current;
                 $coverage[] = $prefix . '.cov';
             }
         }
         self::equalIdentities($expected, $assigned);
         self::equalIdentities($expected, $observed);
         if ($discovery['coverage']) {
-            $merged = (new Merger())->merge($coverage);
+            $seed = $directory . '/' . self::UNCOVERED;
+            $record = self::readJson($seed . '.result.json');
+            if ($record['status'] !== 0 || $record['runId'] !== $discovery['runId']) {
+                throw new RuntimeException('Failed or stale uncovered-file seed.');
+            }
+            $data = (new Unserializer())->unserialize(self::verifiedCoverage($seed, $record));
+            if ($data['codeCoverage']->coveredFiles() !== []) {
+                $basePaths[$data['basePath']] = true;
+            }
+            // The merger aligns paths by base path, so every artifact must share one.
+            if (count($basePaths) > 1) {
+                throw new RuntimeException('Coverage base paths differ.');
+            }
+            $merged = (new Merger())->merge([...$coverage, $seed . '.cov']);
             foreach ($merged['codeCoverage']->coveredFiles() as $file) {
                 $merged['codeCoverage']->renameFile($file, $merged['basePath'] . '/' . $file);
             }
@@ -357,7 +543,10 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
         match ($mode) {
             'discover' => BackendTestRunner::discover($directory, array_slice($_SERVER['argv'], 3)),
             'run' => BackendTestRunner::run($directory, $_SERVER['argv'][3] ?? ''),
-            'finalize' => BackendTestRunner::finalize($directory),
+            'finalize' => (static function (string $directory): void {
+                BackendTestRunner::seedUncoveredFiles($directory);
+                BackendTestRunner::finalize($directory);
+            })($directory),
             default => throw new RuntimeException('Expected discover, run or finalize.'),
         };
     } catch (Throwable $error) {

@@ -29,6 +29,8 @@ class Runtime
 {
     public const string RUN_DIRECTORY = '/tmp/baander-run';
     public const string SWOOLE_LOADER = '/usr/local/etc/php/conf.d/docker-php-ext-swoole.ini';
+    /** The reports scripts/backend-test-runner.php writes for a lane, named after the lane. */
+    private const array LANE_REPORTS = ['.junit.xml', '.cov', '.result.json'];
     public float $deadline;
     public bool $stopped = false;
     /** @var list<string> */
@@ -430,7 +432,13 @@ class Runtime
             mkdir($destination, 0700, true);
         }
         try {
-            $this->independently(fn() => $this->docker(['cp', $app . ':' . self::RUN_DIRECTORY . '/.', $destination], check: true, timeout: 30));
+            // The run directory also holds the static-analysis cache that discovery warmed, so only
+            // the lane's own reports come back. A report the lane did not write is not copied.
+            $this->independently(function () use ($app, $lane, $destination): void {
+                foreach (self::LANE_REPORTS as $suffix) {
+                    $this->docker(['cp', $app . ':' . self::RUN_DIRECTORY . '/' . $lane . $suffix, $destination . '/' . $lane . $suffix], check: false, timeout: 30);
+                }
+            });
             foreach (glob($destination . '/' . $lane . '.*') ?: [] as $path) {
                 if (is_file($path) && !copy($path, $run . '/' . basename($path))) {
                     throw new RuntimeException('Cannot retain lane report: ' . $path);

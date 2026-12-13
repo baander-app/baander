@@ -465,6 +465,20 @@ final class BackendCoordinatorTest extends TestCase
         self::assertContains('anonymous-fixture-volume', $resources['volumes']);
     }
 
+    public function testCoverageCacheReachesEveryLaneAndStaysOutOfTheCollectedArtifacts(): void
+    {
+        $environment = array_replace($this->fakeEnvironment(services: true), ['BACKEND_SERVICES' => 'mixed', 'BACKEND_COVERAGE' => '1']);
+        $result = $this->executor->run(new ProcessSpec([PHP_BINARY, dirname(__DIR__, 4) . '/scripts/test-backend-container.php'], environment: $environment, processGroup: true, replaceEnvironment: true), new CompletionPolicy(null));
+        self::assertSame(0, $result->exitCode, $result->stdout . $result->stderr);
+        $run = glob($this->directory . '/artifacts/*')[0];
+        foreach (['ordinary', 'stack-1', 'stack-2'] as $lane) {
+            $record = json_decode(file_get_contents($run . '/run/' . $lane . '.result.json'), true, flags: JSON_THROW_ON_ERROR);
+            self::assertTrue($record['cache'], $lane . ' ran without the warmed cache');
+            self::assertFileExists($run . '/' . $lane . '/' . $lane . '.result.json');
+            self::assertDirectoryDoesNotExist($run . '/' . $lane . '/phpunit-cache');
+        }
+    }
+
     public function testLaneLogsKeepParaTestProgress(): void
     {
         $result = $this->executor->run(new ProcessSpec([PHP_BINARY, dirname(__DIR__, 4) . '/scripts/test-backend-container.php'], environment: $this->fakeEnvironment(services: true), processGroup: true, replaceEnvironment: true), new CompletionPolicy(null));

@@ -144,7 +144,7 @@ final class BackendTestRunnerTest extends TestCase
     public function testFinalizationRejectsInvalidArtifacts(string $case): void
     {
         $fixture = '/fixture.php';
-        \BackendTestRunner::writeJson($this->directory . '/discovery.json', ['files' => [$fixture => ['A::test']], 'coverage' => $case === 'coverage hash', 'runId' => 'current']);
+        \BackendTestRunner::writeJson($this->directory . '/discovery.json', ['files' => [$fixture => ['A::test']], 'coverage' => $case === 'coverage hash', 'runId' => 'current', 'coverageFilter' => $case === 'coverage hash' ? self::coverageFilter([]) : null]);
         $manifest = ['files' => [$fixture], 'processes' => 1, 'batch' => 1];
         \BackendTestRunner::writeJson($this->directory . '/ordinary.json', $manifest);
         $report = $this->directory . '/ordinary.junit.xml';
@@ -175,7 +175,7 @@ final class BackendTestRunnerTest extends TestCase
     public function testCorruptCoverageIsRejectedBeforePublishing(): void
     {
         $fixture = '/test.php';
-        \BackendTestRunner::writeJson($this->directory . '/discovery.json', ['files' => [$fixture => ['A::test']], 'coverage' => true, 'runId' => 'current']);
+        \BackendTestRunner::writeJson($this->directory . '/discovery.json', ['files' => [$fixture => ['A::test']], 'coverage' => true, 'runId' => 'current', 'coverageFilter' => self::coverageFilter([])]);
         \BackendTestRunner::writeJson($this->directory . '/ordinary.json', ['files' => [$fixture], 'processes' => 1, 'batch' => 1]);
         file_put_contents($this->directory . '/ordinary.junit.xml', '<testsuite><testcase classname="A" name="test"/></testsuite>');
         file_put_contents($this->directory . '/ordinary.cov', 'corrupt');
@@ -199,6 +199,63 @@ final class BackendTestRunnerTest extends TestCase
         self::assertSame($this->directory . '/includes', $document->getElementsByTagName('includePath')->item(0)->textContent);
         self::assertSame($this->directory . '/source', $document->getElementsByTagName('directory')->item(0)->textContent);
         self::assertSame('/absolute/test.php', $document->getElementsByTagName('file')->item(0)->textContent);
+        self::assertSame(0, $document->getElementsByTagName('coverage')->length);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function coverageElements(): iterable
+    {
+        yield 'no coverage element' => [''];
+        yield 'coverage element with a report' => ['<coverage ignoreDeprecatedCodeUnits="true"><report><text outputFile="report.txt"/></report></coverage>'];
+    }
+
+    #[DataProvider('coverageElements')]
+    public function testCoverageLaneReadsTheShippedCacheAndLeavesUncoveredFilesToFinalization(string $coverage): void
+    {
+        $configuration = $this->directory . '/phpunit.xml';
+        file_put_contents($configuration, '<phpunit cacheDirectory="cache">' . $coverage . '<testsuites><testsuite name="original"><file>original.php</file></testsuite></testsuites></phpunit>');
+        $target = $this->directory . '/lane.xml';
+        \BackendTestRunner::laneConfiguration(['config' => $configuration], ['/absolute/test.php'], $target, $this->directory . '/run/phpunit-cache');
+        $document = new \DOMDocument();
+        self::assertTrue($document->load($target));
+        self::assertSame($this->directory . '/run/phpunit-cache', $document->documentElement->getAttribute('cacheDirectory'));
+        $elements = $document->getElementsByTagName('coverage');
+        self::assertSame(1, $elements->length);
+        self::assertSame('false', $elements->item(0)->getAttribute('includeUncoveredFiles'));
+        self::assertSame(0, $document->getElementsByTagName('report')->length);
+        if ($coverage !== '') {
+            self::assertSame('true', $elements->item(0)->getAttribute('ignoreDeprecatedCodeUnits'));
+        }
+    }
+
+    /** @return iterable<string, array{bool}> */
+    public static function coverageReports(): iterable
+    {
+        yield 'with coverage reports' => [true];
+        yield 'without coverage reports' => [false];
+    }
+
+    #[DataProvider('coverageReports')]
+    public function testDiscoveryWarmsTheCoverageCacheOnlyForCoverageReports(bool $reports): void
+    {
+        $fixture = dirname(__DIR__, 5) . '/tests/Fixtures/BackendRunner/DatasetFixtureTest.php';
+        mkdir($this->directory . '/src');
+        file_put_contents($this->directory . '/src/Covered.php', "<?php\nfunction covered(): int\n{\n    return 1;\n}\n");
+        $configuration = $this->directory . '/phpunit.xml';
+        file_put_contents($configuration, '<phpunit><testsuites><testsuite name="Fixtures"><file>' . $fixture . '</file></testsuite></testsuites><source><include><directory>' . $this->directory . '/src</directory></include></source></phpunit>');
+        $run = $this->directory . '/run';
+        $this->runHelper(['discover', $run, '-c', $configuration, ...($reports ? ['--coverage-text=' . $this->directory . '/report.txt'] : [])]);
+        $discovery = \BackendTestRunner::readJson($run . '/discovery.json');
+        if ($reports) {
+            self::assertSame(
+                ['files' => [realpath($this->directory . '/src/Covered.php')], 'useAnnotationsForIgnoringCode' => true, 'ignoreDeprecatedCode' => false],
+                $discovery['coverageFilter'],
+            );
+            self::assertNotSame([], glob($run . '/phpunit-cache/code-coverage/*'));
+        } else {
+            self::assertNull($discovery['coverageFilter']);
+            self::assertDirectoryDoesNotExist($run . '/phpunit-cache');
+        }
     }
 
     public function testSuiteBootstrapConfigurationIsRejected(): void
@@ -234,34 +291,78 @@ function classifiedAsDead(): int
 }
 PHP_SOURCE;
         file_put_contents($this->directory . '/included.php', $source);
+        file_put_contents($this->directory . '/other.php', "<?php\nfunction otherCovered(): int\n{\n    return 5;\n}\n");
+        file_put_contents($this->directory . '/unloaded.php', "<?php\nfunction neverLoaded(): int\n{\n    return 6;\n}\n");
         file_put_contents($this->directory . '/excluded.php', '<?php function excluded(): int { return 4; }');
         $text = $this->directory . '/coverage/report.txt';
         $clover = $this->directory . '/coverage/clover.xml';
-        \BackendTestRunner::writeJson($this->directory . '/discovery.json', ['files' => ['/first.php' => ['A::test'], '/second.php' => ['B::test']], 'coverage' => true, 'runId' => 'current', 'reports' => ['--coverage-text' => $text, '--coverage-clover' => $clover]]);
+        $this->writeCoverageDiscovery(['/first.php' => ['A::test'], '/second.php' => ['B::test']], ['included.php', 'other.php', 'unloaded.php'], ['--coverage-text' => $text, '--coverage-clover' => $clover]);
         foreach (['first' => ['A::test', 4], 'second' => ['B::test', 8]] as $lane => [$identity, $coveredLine]) {
-            \BackendTestRunner::writeJson($this->directory . '/' . $lane . '.json', ['files' => ['/' . $lane . '.php'], 'processes' => 1, 'batch' => 1]);
-            $report = $this->directory . '/' . $lane . '.junit.xml';
-            file_put_contents($report, '<testsuite><testcase classname="' . $identity[0] . '" name="test"/></testsuite>');
-            $data = new ProcessedCodeCoverageData();
             $lines = [4 => null, 8 => null, 12 => [], 16 => $lane === 'first' ? [] : null];
             $lines[$coveredLine] = [0 => 1];
-            $data->setLineCoverage(['included.php' => $lines]);
-            $coverage = $this->directory . '/' . $lane . '.cov';
-            $this->writeCoverage($coverage, $data, $identity);
-            \BackendTestRunner::writeJson($this->directory . '/' . $lane . '.result.json', ['status' => 0, 'runId' => 'current', 'hashes' => ['junit' => hash_file('xxh3', $report), 'coverage' => hash_file('xxh3', $coverage)]]);
+            // The lanes loaded different files: only the second one loaded other.php.
+            $this->writeCoverageLane($lane, $identity, ['included.php' => $lines, ...($lane === 'second' ? ['other.php' => [4 => [0 => 1]]] : [])]);
         }
+        \BackendTestRunner::seedUncoveredFiles($this->directory);
         \BackendTestRunner::finalize($this->directory);
-        self::assertMatchesRegularExpression('/Lines:\s+66\.66% \(2\/3\)/', (string) file_get_contents($text));
+        self::assertMatchesRegularExpression('/Lines:\s+60\.00% \(3\/5\)/', (string) file_get_contents($text));
         $document = new \DOMDocument();
         self::assertTrue($document->load($clover));
-        $files = $document->getElementsByTagName('file');
-        self::assertSame(1, $files->length);
-        self::assertStringEndsWith('/included.php', $files->item(0)->getAttribute('name'));
         $counts = [];
-        foreach ($document->getElementsByTagName('line') as $line) {
-            $counts[(int) $line->getAttribute('num')] = (int) $line->getAttribute('count');
+        foreach ($document->getElementsByTagName('file') as $file) {
+            foreach ($file->getElementsByTagName('line') as $line) {
+                $counts[basename($file->getAttribute('name'))][(int) $line->getAttribute('num')] = (int) $line->getAttribute('count');
+            }
         }
-        self::assertSame([4 => 1, 8 => 1, 12 => 0], $counts);
+        ksort($counts);
+        self::assertSame(['included.php' => [4 => 1, 8 => 1, 12 => 0], 'other.php' => [4 => 1], 'unloaded.php' => [4 => 0]], $counts);
+        self::assertSame(['status' => 0, 'runId' => 'current', 'identities' => [], 'count' => 0, 'hashes' => ['coverage' => hash_file('xxh3', $this->directory . '/uncovered.cov')]], \BackendTestRunner::readJson($this->directory . '/uncovered.result.json'));
+    }
+
+    /** @return iterable<string, array{array<string, array<string, array<int, ?array<int, int>>>>, string}> */
+    public static function lanesOutsideTheCoverageFilter(): iterable
+    {
+        yield 'different base path' => [['first' => ['a/first.php' => [3 => [0 => 1]]], 'second' => ['b/second.php' => [3 => [0 => 1]]]], 'Coverage base paths differ.'];
+        yield 'file outside the filter' => [['first' => ['a/first.php' => [3 => [0 => 1]], 'a/outside.php' => [3 => [0 => 1]]], 'second' => ['b/second.php' => [3 => [0 => 1]]]], 'Coverage outside the source filter: first'];
+    }
+
+    /** @param array<string, array<string, array<int, ?array<int, int>>>> $lanes */
+    #[DataProvider('lanesOutsideTheCoverageFilter')]
+    public function testFinalizationRejectsLaneCoverageOutsideTheSourceFilter(array $lanes, string $message): void
+    {
+        $this->writeCoverageDiscovery(['/first.php' => ['A::test'], '/second.php' => ['B::test']], ['a/first.php', 'b/second.php']);
+        foreach ($lanes as $lane => $lines) {
+            $this->writeCoverageLane($lane, $lane === 'first' ? 'A::test' : 'B::test', $lines);
+        }
+        \BackendTestRunner::seedUncoveredFiles($this->directory);
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage($message);
+        \BackendTestRunner::finalize($this->directory);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function damagedSeeds(): iterable
+    {
+        yield 'changed' => ['changed'];
+        yield 'missing' => ['missing'];
+    }
+
+    #[DataProvider('damagedSeeds')]
+    public function testFinalizationRejectsAnUncoveredFileSeedThatDoesNotMatchItsRecord(string $damage): void
+    {
+        file_put_contents($this->directory . '/covered.php', "<?php\nfunction covered(): int\n{\n    return 1;\n}\n");
+        file_put_contents($this->directory . '/unloaded.php', "<?php\nfunction unloaded(): int\n{\n    return 2;\n}\n");
+        $this->writeCoverageDiscovery(['/ordinary.php' => ['A::test']], ['covered.php', 'unloaded.php']);
+        $this->writeCoverageLane('ordinary', 'A::test', ['covered.php' => [4 => [0 => 1]]]);
+        \BackendTestRunner::seedUncoveredFiles($this->directory);
+        if ($damage === 'changed') {
+            file_put_contents($this->directory . '/uncovered.cov', 'changed');
+        } else {
+            unlink($this->directory . '/uncovered.cov');
+        }
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Missing or changed coverage artifact: uncovered');
+        \BackendTestRunner::finalize($this->directory);
     }
 
     /** @return iterable<string, array{list<string>}> */
@@ -286,20 +387,29 @@ PHP_SOURCE;
         }
     }
 
+    public function testFinalizationReportsACoverageLaneThatFailedBeforeWritingCoverage(): void
+    {
+        file_put_contents($this->directory . '/included.php', "<?php\nfunction covered(): int\n{\n    return 1;\n}\n");
+        $this->writeCoverageDiscovery(['/ordinary.php' => ['A::test']], ['included.php']);
+        $this->writeCoverageLane('ordinary', 'A::test', ['included.php' => [4 => [0 => 1]]]);
+        unlink($this->directory . '/ordinary.cov');
+        $record = \BackendTestRunner::readJson($this->directory . '/ordinary.result.json');
+        \BackendTestRunner::writeJson($this->directory . '/ordinary.result.json', ['status' => 255] + $record);
+        $process = new Process([PHP_BINARY, dirname(__DIR__, 5) . '/scripts/backend-test-runner.php', 'finalize', $this->directory]);
+        $process->setTimeout(120);
+        $process->run();
+        self::assertSame(1, $process->getExitCode());
+        self::assertSame('Failed or stale lane: ordinary' . PHP_EOL, $process->getErrorOutput());
+        self::assertFileDoesNotExist($this->directory . '/finalize.json');
+    }
+
     public function testFailedCoverageReportPublicationDoesNotFinalizeSuccessfully(): void
     {
         file_put_contents($this->directory . '/included.php', "<?php\nfunction covered(): int\n{\n    return 1;\n}\n");
         $target = $this->directory . '/coverage/report.txt';
         mkdir($target, 0700, true);
-        \BackendTestRunner::writeJson($this->directory . '/discovery.json', ['files' => ['/test.php' => ['A::test']], 'coverage' => true, 'runId' => 'current', 'reports' => ['--coverage-text' => $target]]);
-        \BackendTestRunner::writeJson($this->directory . '/ordinary.json', ['files' => ['/test.php'], 'processes' => 1, 'batch' => 1]);
-        $report = $this->directory . '/ordinary.junit.xml';
-        file_put_contents($report, '<testsuite><testcase classname="A" name="test"/></testsuite>');
-        $data = new ProcessedCodeCoverageData();
-        $data->setLineCoverage(['included.php' => [4 => [0 => 1]]]);
-        $coverage = $this->directory . '/ordinary.cov';
-        $this->writeCoverage($coverage, $data, 'A::test');
-        \BackendTestRunner::writeJson($this->directory . '/ordinary.result.json', ['status' => 0, 'runId' => 'current', 'hashes' => ['junit' => hash_file('xxh3', $report), 'coverage' => hash_file('xxh3', $coverage)]]);
+        $this->writeCoverageDiscovery(['/ordinary.php' => ['A::test']], ['included.php'], ['--coverage-text' => $target]);
+        $this->writeCoverageLane('ordinary', 'A::test', ['included.php' => [4 => [0 => 1]]]);
         $process = new Process([PHP_BINARY, dirname(__DIR__, 5) . '/scripts/backend-test-runner.php', 'finalize', $this->directory]);
         $process->setTimeout(120);
         $process->run();
@@ -308,6 +418,39 @@ PHP_SOURCE;
         self::assertDirectoryExists($target);
         self::assertFileExists($target . '.tmp-current');
         self::assertFileDoesNotExist($this->directory . '/finalize.json');
+    }
+
+    /**
+     * @param list<string> $files
+     * @return array{files: list<string>, useAnnotationsForIgnoringCode: bool, ignoreDeprecatedCode: bool}
+     */
+    private static function coverageFilter(array $files): array
+    {
+        return ['files' => $files, 'useAnnotationsForIgnoringCode' => true, 'ignoreDeprecatedCode' => false];
+    }
+
+    /**
+     * @param array<string, list<string>> $tests
+     * @param list<string> $sources source files relative to the test directory
+     * @param array<string, string> $reports
+     */
+    private function writeCoverageDiscovery(array $tests, array $sources, array $reports = []): void
+    {
+        $absolute = array_map(fn(string $source): string => $this->directory . '/' . $source, $sources);
+        \BackendTestRunner::writeJson($this->directory . '/discovery.json', ['files' => $tests, 'coverage' => true, 'runId' => 'current', 'reports' => $reports, 'coverageFilter' => self::coverageFilter($absolute)]);
+    }
+
+    /** @param array<string, array<int, ?array<int, int>>> $lines line coverage by source file relative to the test directory */
+    private function writeCoverageLane(string $lane, string $identity, array $lines): void
+    {
+        \BackendTestRunner::writeJson($this->directory . '/' . $lane . '.json', ['files' => ['/' . $lane . '.php'], 'processes' => 1, 'batch' => 1]);
+        $report = $this->directory . '/' . $lane . '.junit.xml';
+        file_put_contents($report, '<testsuite><testcase classname="' . explode('::', $identity)[0] . '" name="test"/></testsuite>');
+        $data = new ProcessedCodeCoverageData();
+        $data->setLineCoverage($lines);
+        $coverage = $this->directory . '/' . $lane . '.cov';
+        $this->writeCoverage($coverage, $data, $identity);
+        \BackendTestRunner::writeJson($this->directory . '/' . $lane . '.result.json', ['status' => 0, 'runId' => 'current', 'hashes' => ['junit' => hash_file('xxh3', $report), 'coverage' => hash_file('xxh3', $coverage)]]);
     }
 
     private function writeCoverage(string $path, ProcessedCodeCoverageData $data, string $identity): void

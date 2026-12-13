@@ -164,6 +164,16 @@ listed above.
 Scheduling stays at class/file level; the coordinator does not use ParaTest's
 method-level `--functional` mode.
 
+When coverage reports are requested, discovery does two more things. With Xdebug
+off, it warms PHPUnit's static-analysis cache for the coverage filter into
+`phpunit-cache/` in the run directory, and it records the filter's files in
+`discovery.json`. The run directory travels into every lane, so each lane finds the
+analysis already cached instead of analysing the source tree in a fresh container.
+Lanes run with `includeUncoveredFiles="false"`, so a lane's serialized coverage
+holds only the files its tests loaded. When a lane ends, the coordinator copies back
+its JUnit report, serialized coverage and result record; the cache stays in the
+container.
+
 
 Each stack owns its cache, temporary files, sockets, database and Redis server, and
 an RSA key pair when `BAANDER_TEST_ACCESS_TOKEN_SIGNING=rsa`; the default `hmac` mode
@@ -192,10 +202,17 @@ report appears only when the lane completes. Containers, networks and volumes ar
 removed on completion, timeout or interruption, and
 cleanup failure fails the run. Service stacks use bounded
 `docker compose down --volumes --remove-orphans` after collecting diagnostics.
-Final coverage is published only after identity and artifact checks; merging
-retains uncovered executable lines and exclusions. Validate the standard reports
-with `php scripts/validate-backend-coverage.php coverage` before using
-`coverage/metrics.json`.
+Finalization starts by writing the uncovered-file seed, `run/uncovered.cov`. It
+holds every filter file that no lane loaded, with all of that file's executable
+lines uncovered, classified by the same static analysis the lanes use. It carries
+the lanes' build information, which the coverage merger compares, and its result
+record, `run/uncovered.result.json`, holds its digest and no test identities. Final
+coverage is published only after identity and artifact checks: each lane's coverage
+must lie inside the coverage filter, every coverage file that holds data must share
+one base path, and every coverage file, the uncovered-file seed included, must match
+the digest in its record. Merging retains uncovered executable lines and exclusions.
+Validate the standard reports with `php scripts/validate-backend-coverage.php coverage`
+before using `coverage/metrics.json`.
 
 Runner regressions use `composer run-script --timeout=7200 test:tooling` and the
 `BackendTestRunnerTest` PHPUnit file. The destructive isolation probe,
@@ -205,7 +222,8 @@ inherited DSNs. Runtime security drills remain separate serial commands.
 
 For qualification, `php scripts/compare-backend-runs.php <reference> <candidate>` compares
 selected and completed identities, seed, timings, coverage denominators and
-exact executable/covered line sets. Coverage validation and comparison require the
+exact executable/covered line sets. It merges every serialized coverage file under
+`run/`, the uncovered-file seed included. Coverage validation and comparison require the
 PHP DOM extension. Coverage comparison also uses the root Composer dependencies
 to read serialized artifacts.
 

@@ -15,6 +15,7 @@ use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use SebastianBergmann\CodeCoverage\CodeCoverage;
 use SebastianBergmann\CodeCoverage\Data\ProcessedCodeCoverageData;
+use SebastianBergmann\CodeCoverage\Data\RawCodeCoverageData;
 use SebastianBergmann\CodeCoverage\Driver\Driver;
 use SebastianBergmann\CodeCoverage\Driver\Granularity;
 use SebastianBergmann\CodeCoverage\Filter;
@@ -67,14 +68,33 @@ final class BackendComparisonTest extends TestCase
     /** @param array<positive-int,?list<positive-int>> $lines */
     private function lane(string $directory, string $name = 'ordinary', array $lines = [5 => [1]]): void
     {
+        $data = new ProcessedCodeCoverageData();
+        $data->setTestIds([0 => 'ProbeTest::testProbe']);
+        $data->setLineCoverage([self::SOURCE => $lines]);
+        $this->coverageArtifact($directory, $name, $data, ['ProbeTest::testProbe']);
+    }
+
+    /**
+     * The uncovered-file seed that finalization writes for the filter files no lane loaded.
+     *
+     * @param array<string,list<positive-int>> $files executable lines by source file
+     */
+    private function seed(string $directory, array $files): void
+    {
+        $raw = array_map(static fn(array $lines): array => array_fill_keys($lines, Driver::LINE_NOT_EXECUTED), $files);
+        $data = new ProcessedCodeCoverageData();
+        $data->initializeUncoveredFiles(RawCodeCoverageData::fromLineCoverage($raw));
+        $this->coverageArtifact($directory, 'uncovered', $data, []);
+    }
+
+    /** @param list<string> $identities */
+    private function coverageArtifact(string $directory, string $name, ProcessedCodeCoverageData $data, array $identities): void
+    {
         $driver = $this->createStub(Driver::class);
         $driver->method('name')->willReturn('fixture');
         $driver->method('version')->willReturn('1');
         $driver->method('granularity')->willReturn(Granularity::Line);
         $coverage = new CodeCoverage($driver, new Filter());
-        $data = new ProcessedCodeCoverageData();
-        $data->setTestIds([0 => 'ProbeTest::testProbe']);
-        $data->setLineCoverage([self::SOURCE => $lines]);
         $coverage->setData($data);
         $path = $directory . '/run/' . $name . '.cov';
         new Serializer()->serialize($path, $coverage);
@@ -83,10 +103,15 @@ final class BackendComparisonTest extends TestCase
             [
                 'status' => 0,
                 'runId' => 'current',
-                'identities' => ['ProbeTest::testProbe'],
+                'identities' => $identities,
                 'hashes' => ['coverage' => hash_file('xxh3', $path)],
             ],
         );
+    }
+
+    private static function unloaded(): string
+    {
+        return dirname(self::SOURCE) . '/Unloaded.php';
     }
 
     private function clover(
@@ -94,11 +119,12 @@ final class BackendComparisonTest extends TestCase
         int $statements = 1,
         int $covered = 1,
         string $entries = '<line type="method" num="5" count="1"/>',
+        int $files = 1,
     ): void {
         file_put_contents(
             $directory . '/reports/clover.xml',
             '<coverage><project><file name="' . self::SOURCE . '">' . $entries . '</file>'
-            . '<metrics files="1" classes="1" methods="1" statements="' . $statements . '" coveredstatements="' . $covered . '"/></project></coverage>',
+            . '<metrics files="' . $files . '" classes="1" methods="1" statements="' . $statements . '" coveredstatements="' . $covered . '"/></project></coverage>',
         );
     }
 
@@ -187,6 +213,33 @@ final class BackendComparisonTest extends TestCase
         $this->lane($this->directory . '/candidate', lines: [6 => [1]]);
         $this->expectExceptionMessage('executable_difference');
         $this->comparison->compare($this->directory . '/reference', $this->directory . '/candidate');
+    }
+
+    public function testRunsCarryingTheSameUncoveredFileSeedDoNotDiffer(): void
+    {
+        foreach (['reference', 'candidate'] as $run) {
+            $this->seed($this->directory . '/' . $run, [self::unloaded() => [3, 4]]);
+            $this->clover($this->directory . '/' . $run, 3, 1, files: 2);
+        }
+        $result = $this->comparison->compare($this->directory . '/reference', $this->directory . '/candidate');
+        self::assertSame(1, $result['tests']);
+        self::assertSame(['files' => 2, 'classes' => 1, 'methods' => 1, 'statements' => 3], $result['denominators']);
+        self::assertSame(1, $result['covered_lines']);
+    }
+
+    public function testASeedThatLeavesOutAFilterFileIsAnExecutableLineDifference(): void
+    {
+        $this->seed($this->directory . '/reference', [self::unloaded() => [3, 4]]);
+        $this->clover($this->directory . '/reference', 3, 1, files: 2);
+        $this->seed($this->directory . '/candidate', []);
+        try {
+            $this->comparison->compare($this->directory . '/reference', $this->directory . '/candidate');
+            self::fail('Accepted a seed without a filter file.');
+        } catch (RuntimeException $error) {
+            $differences = json_decode($error->getMessage(), true, flags: JSON_THROW_ON_ERROR);
+            self::assertSame(2, $differences['executable_difference']);
+            self::assertSame(0, $differences['covered_difference']);
+        }
     }
 
     /** @return iterable<string,array{string}> */
