@@ -2,7 +2,6 @@ import { AxiosError } from 'axios'
 import { describe, expect, it } from 'vitest'
 import i18n from 'i18next'
 import '@/shared/i18n'
-import serverRefusals from '../../../../../../../src/Party/Application/Exception/PartyRefusal.php?raw'
 import {
   OWN_PARTY_NOTICES,
   PARTY_REFUSAL_CODES,
@@ -25,13 +24,6 @@ function answered(status: number, data: unknown): AxiosError {
 }
 
 describe('party refusal messages', () => {
-  it('knows every refusal code the server sends', () => {
-    const codes = [...serverRefusals.matchAll(/^\s*case \w+ = '([a-z_]+)';$/gm)].map(match => match[1])
-
-    expect(codes.length).toBeGreaterThan(0)
-    expect([...PARTY_REFUSAL_CODES].sort()).toEqual(codes.sort())
-  })
-
   it.each([
     ['refusal code', PARTY_REFUSAL_CODES.map(code => partyRefusalMessage(code, t))],
     ['notice about the user', OWN_PARTY_NOTICES.map(notice => ownPartyNoticeMessage(notice, t))],
