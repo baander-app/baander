@@ -2971,18 +2971,61 @@ after the input in Chromium and 39 to 77 ms in Firefox; the next paint followed 
 owner chose an opt-in production-bundle mode for the browser checks: the 100 ms checks
 assert in that mode and only report on the development build.
 
+Landed later the same day:
+
+- The player's error offers Retry (R11), which starts the failed title again at the
+  last position shown, behind a start wait. A failed player stays failed, so the
+  personal load path mounts a new one for the same video, as the party path already
+  did. A failure that no answer named now says "This video could not be played."
+  instead of nothing; a refused control still names its own failure.
+- `ce-code-review` ran over this day's code (seven reviewers, one validator) and
+  returned "Ready to merge". Its one finding, an untested Retry load failure, got two
+  overlay tests. Two of its residual risks were defects and are fixed: a player
+  mounted again for the video it failed on kept the failed one's state, and the
+  generic message also reached a refused control.
+- The waiting browser checks run against a production bundle when
+  `E2E_PRODUCTION_BUNDLE` names one, and assert the 100 ms checks only there. The
+  long-wait check now ends in Retry. That step found that Retry briefly brought back
+  the dismissed error, because the player hook kept its error while its video was
+  gone; the hook now resets its state and error when its video changes.
+
+On the tree with these commits, the full `yarn vitest run` in `ui/web` passed 4,894
+tests in 422 files, `yarn typecheck` exited 0, and ESLint on the changed files, the
+changed e2e files included, exited 0. The worker that wrote the production mode
+reported these browser runs; not rerun here:
+
+| Run | Chromium | Firefox |
+|---|---|---|
+| Retry, development build: acknowledged; picture at the target | 31 ms; 750 s, no alert | 30 ms; 750 s, no alert |
+| Retry, production bundle: acknowledged; picture at the target | 8 ms; 750 s, no alert | 9 ms; 750 s, no alert |
+| Production bundle, whole spec | 5 of 6 passed | 5 of 6 passed |
+| Production bundle, quality change acknowledged | 51 ms | 95 ms |
+| Production bundle, busy start acknowledged | 96 ms | 91 ms |
+
+The worker's earlier production run, with the host's load average near 35, missed
+100 ms three times: the quality change in Chromium (112 ms) and the busy start (186
+and 197 ms).
+
 Open:
 
-- In progress: Retry beside the player's error (R11). A media failure that no answer
-  named showed no error at all; it now says "This video could not be played."
-- In progress: the production-bundle mode and the 100 ms checks that assert in it.
+- The busy start fails in production mode in both browsers: after the slot holders
+  leave their pages and close, the start is answered `awaiting_video_slot` for another
+  75 to 105 s, then fails. In an earlier run a slot freed about 6 s after the holders
+  closed. Next check: the fixture's occupied-slot count after the holders close, and
+  whether each holder's release request goes out.
 - Rerun the quality change after a resumed paused wait in a browser.
-- The busy start's acknowledgement under load: 214 and 297 ms on the development
-  build; recheck it in the production mode.
 - Not covered by a browser check: a disc title without a preview (AE5; no disc
   fixture), the still of an episode the player advanced to (the TV fixture's episodes
   start without a wait), and a series extra on its series backdrop (no fixture has
   series extras).
+- From the code review, not fixed:
+  - Back after Retry may wait behind the retried start when the failed tab is still
+    the active destination, because the load's abandon signal reaches only a transfer.
+    The detail page's Play has the same gap.
+  - A disc title retried after a failure may play its default audio track, as the
+    menu's audio choice is applied once per title sequence.
+  - A play interrupted by an `AbortError` with nothing playing again leaves its play
+    command to its command timeout.
 - The manual skip check on a 4K HEVC title from the media library.
 - The persistent instance's gateway record named the removed Rancher Desktop CLI on
   2026-12-11; not rechecked since.
