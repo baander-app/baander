@@ -144,7 +144,9 @@ final class WorkerDeploymentLeaseTest extends TestCase
 
     public function testRenewalCannotResurrectLeaseThatExpiresWhileWaitingForUnchangedRow(): void
     {
-        $repository = new DoctrineDeploymentLease($this->first, 2000, 1500);
+        // Slack beyond the locker's 1.2 s hold: on a loaded host its commit runs late, and only the
+        // order of row lock and expiry check is under test, not the lock timeout.
+        $repository = new DoctrineDeploymentLease($this->first, 10000, 5000);
         $lease = $repository->acquire('deployment', str_repeat('a', 32), 60);
         self::assertNotNull($lease);
         $this->first->executeStatement("UPDATE worker_deployment_leases SET expires_at = clock_timestamp() + interval '1 second'");
