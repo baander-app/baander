@@ -36,7 +36,6 @@ final class PublicationWorkflowTest extends TestCase
     private const array GATE_WORKFLOWS = ['ci.yaml', 'website.yaml', 'dsp-analysis.yaml', 'registry-nightly.yaml', 'dependency-advisories.yaml'];
     /** The steps a check job runs before its checks that the merge job, which runs no fixture or browser, leaves out. */
     private const array MERGE_SKIPS = ['Pull fixture images', 'Build movie player for full-stack playback'];
-    /** The step outputs of a master run whose commit is still the head of master. */
     private const array HEAD_OF_MASTER = ['steps' => ['head' => ['outputs' => ['current' => 'true']]]];
     /** The ci.yaml jobs that test the build job's images. */
     private const array IMAGE_CONSUMERS = [
@@ -117,8 +116,7 @@ final class PublicationWorkflowTest extends TestCase
         foreach ($jobs as $jobName => $job) {
             foreach ($job['steps'] as $step) {
                 if (str_contains($step['run'] ?? '', '--target production')) {
-                    // Code that runs in a check job cannot reach the published image through a shared cache.
-                    self::assertStringNotContainsString('--cache-from', $step['run'], $jobName . ' ' . $step['name']);
+                    self::assertStringNotContainsString('--cache-from', $step['run'], $jobName . ' ' . $step['name'] . ' builds the published image without a cache a check job can write');
                 }
             }
         }
@@ -771,7 +769,6 @@ SH;
     {
         $jobs = $this->workflow('ci.yaml')['jobs'];
         foreach (array_diff(self::IMAGE_CONSUMERS, ['quality-gate']) as $jobName) {
-            // Each check job depends on the image build alone, so one failing job stops no other.
             self::assertSame(['build'], $jobs[$jobName]['needs'], $jobName);
             self::assertArrayNotHasKey('if', $jobs[$jobName], $jobName);
             self::assertArrayNotHasKey('continue-on-error', $jobs[$jobName], $jobName);
@@ -854,7 +851,6 @@ SH;
                 }
                 return;
             }
-            // The store job runs only after every check job passed, so it stores the metrics the check job handed on.
             self::assertContains($job, $workflow['jobs'][$storeJob]['needs']);
             foreach (['GitHub' => self::GITHUB, 'Forgejo' => self::FORGEJO] as $forge => $server) {
                 $handoff = $this->step($workflow['jobs'][$job], 'Hand the coverage metrics to publication on ' . $forge);
@@ -1367,7 +1363,6 @@ SH;
             self::assertNotSame([], $own, $jobName);
             $checks = [...$checks, ...$own];
         }
-        // Every check runs in exactly one job.
         self::assertSame(array_unique($checks), $checks);
     }
 
@@ -1385,7 +1380,6 @@ SH;
             self::assertSame($index + 1, $entry['shard']);
             $lanes = [...$lanes, ...explode(',', $entry['lanes'])];
         }
-        // The lane groups are disjoint and together are every lane a run of that size has.
         self::assertSame(array_unique($lanes), $lanes);
         $expected = ['ordinary', 'native', ...array_map(static fn(int $index): string => 'stack-' . $index, range(1, (int) $processes[1]))];
         sort($lanes);
@@ -1475,9 +1469,8 @@ SH;
                 }
             }
         }
-        // The revision tag names one commit, so an older run may still push it.
         $revision = $this->step($jobs['build-and-push'], 'Push verified production image');
-        self::assertTrue(self::runs($revision, self::context(self::GITHUB) + ['steps' => ['head' => ['outputs' => ['current' => 'false']]]]));
+        self::assertTrue(self::runs($revision, self::context(self::GITHUB) + ['steps' => ['head' => ['outputs' => ['current' => 'false']]]]), 'The revision tag names one commit, so an older run still pushes it');
 
         $tools = $this->directory . '/tools';
         new Filesystem()->mkdir($tools);
@@ -1562,7 +1555,6 @@ SH;
         foreach (['"$CI_IMAGE"', '"${CI_IMAGE}-worker"', '"${CI_IMAGE}-proxy"', '"${CI_IMAGE}-production"', '"baander-tooling:${{ github.run_id }}-${{ github.run_attempt }}"'] as $image) {
             self::assertStringContainsString($image, $remove);
         }
-        // Consumers on one daemon share the images, so none of them removes them.
         foreach (self::IMAGE_CONSUMERS as $jobName) {
             foreach ($jobs[$jobName]['steps'] as $step) {
                 self::assertDoesNotMatchRegularExpression('~docker image rm[^\n]*CI_IMAGE~', $step['run'] ?? '', $jobName . ' ' . $step['name']);
