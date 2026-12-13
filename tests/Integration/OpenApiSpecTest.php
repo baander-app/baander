@@ -27,17 +27,30 @@ use Symfony\Component\Validator\Constraints\Choice;
 
 final class OpenApiSpecTest extends KernelTestCase
 {
+    /** Rendered once per class: every kernel this class boots exports the same document. */
+    private static ?string $json = null;
+
     /** @return array<string, mixed> */
     private function getSpec(): array
     {
         self::bootKernel();
 
+        return self::decode(self::$json ??= self::render());
+    }
+
+    private static function render(): string
+    {
         /** @var OpenApiExporterInterface $renderOpenApi */
         $renderOpenApi = self::getContainer()->get(OpenApiExporterInterface::class);
-        $content = $renderOpenApi->render('json');
 
+        return $renderOpenApi->render('json');
+    }
+
+    /** @return array<string, mixed> */
+    private static function decode(string $json): array
+    {
         /** @var array<string, mixed> $spec */
-        $spec = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        $spec = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
 
         return $spec;
     }
@@ -65,7 +78,8 @@ final class OpenApiSpecTest extends KernelTestCase
     #[PreserveGlobalState(false)]
     public function test_actual_application_export_loads_no_deprecated_openapi_classes(): void
     {
-        $spec = $this->getSpec();
+        self::bootKernel();
+        $spec = self::decode(self::render());
         self::assertNotEmpty($spec['paths']);
         $deprecated = array_filter(
             get_declared_classes(),
@@ -490,7 +504,7 @@ final class OpenApiSpecTest extends KernelTestCase
         self::bootKernel();
         $renderer = self::getContainer()->get(OpenApiExporterInterface::class);
         self::assertInstanceOf(OpenApiExporterInterface::class, $renderer);
-        $spec = json_decode($renderer->render('json'), false, 512, JSON_THROW_ON_ERROR);
+        $spec = json_decode(self::$json ??= $renderer->render('json'), false, 512, JSON_THROW_ON_ERROR);
 
         foreach ([
             'CreateRadioSourceRequest' => 'syncConfig',
@@ -629,7 +643,7 @@ final class OpenApiSpecTest extends KernelTestCase
         self::bootKernel();
         $renderer = self::getContainer()->get(OpenApiExporterInterface::class);
         self::assertInstanceOf(OpenApiExporterInterface::class, $renderer);
-        self::assertJson($renderer->render('json'));
+        self::assertJson(self::$json ??= $renderer->render('json'));
     }
 
     public function test_spec_is_openapi_3(): void

@@ -661,6 +661,8 @@ final class RefreshTokenGraceTest extends TestCase
             [PHP_BINARY, dirname(__DIR__) . '/Fixtures/Auth/refresh-race.php', self::$sharedDirectory, $application, $this->ip, $this->keyPath, 'refresh', $refreshToken],
             [0 => ['file', '/dev/null', 'r'], 1 => $output, 2 => $output],
             $pipes,
+            // Child coverage is not merged into PHPUnit; Xdebug would only slow the child's kernel boot.
+            env_vars: [...getenv(), 'XDEBUG_MODE' => 'off'],
         );
         self::assertIsResource($process);
 

@@ -7,6 +7,7 @@ namespace App\Tests\Integration;
 use App\Auth\Infrastructure\Security\OAuth\AccessTokenSigningKey;
 use App\Auth\Infrastructure\Swoole\AccessTokenSigningKeyStartupCheck;
 use App\Kernel;
+use OpenSSLAsymmetricKey;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -14,6 +15,8 @@ use Symfony\Component\Filesystem\Filesystem;
 
 final class OAuthProductionConfigurationTest extends TestCase
 {
+    /** Generated once per class; each test writes it to its own directory. */
+    private static OpenSSLAsymmetricKey|false|null $rsa = null;
     private string $directory;
     /** @var list<OAuthProductionConfigurationKernel> */
     private array $kernels = [];
@@ -24,7 +27,7 @@ final class OAuthProductionConfigurationTest extends TestCase
     {
         $this->directory = sys_get_temp_dir() . '/baander-oauth-prod-' . (random_bytes(8) |> bin2hex(...));
         self::assertTrue(mkdir($this->directory, 0700));
-        $rsa = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+        $rsa = self::$rsa ??= openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
         self::assertNotFalse($rsa);
         self::assertTrue(openssl_pkey_export_to_file($rsa, $this->directory . '/private.pem'));
         $details = openssl_pkey_get_details($rsa);

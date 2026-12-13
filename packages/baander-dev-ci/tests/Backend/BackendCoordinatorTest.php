@@ -593,6 +593,14 @@ final class BackendCoordinatorTest extends TestCase
             }
         }
         self::assertCount(2, array_unique($projects));
+        $setups = array_filter(
+            $this->commands(),
+            static fn(array $arguments): bool => array_any($arguments, static fn(string $argument): bool => str_contains($argument, 'doctrine:migrations:migrate')),
+        );
+        self::assertCount(2, $setups);
+        foreach ($setups as $arguments) {
+            self::assertContains('XDEBUG_MODE=off', $arguments);
+        }
         $run = glob($this->directory . '/artifacts/*')[0];
         foreach ($projects as $project) {
             self::assertStringContainsString('compose log', file_get_contents($run . '/' . $project . '.compose.log'));

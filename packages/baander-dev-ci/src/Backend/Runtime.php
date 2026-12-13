@@ -384,7 +384,8 @@ class Runtime
             if ($spec['services']) {
                 // The test environment's default HMAC mode reads the committed test secret; a run
                 // with OAUTH_ACCESS_TOKEN_SIGNING=rsa signs with a key pair the application creates.
-                $this->docker(['exec', '--user', 'www-data', $app, ...StaticCheck::UMASK, 'sh', '-ec', <<<'SH'
+                // The setup collects no coverage, so it runs without the lane's Xdebug mode.
+                $this->docker(['exec', '--user', 'www-data', '--env', 'XDEBUG_MODE=off', $app, ...StaticCheck::UMASK, 'sh', '-ec', <<<'SH'
                     php -d memory_limit=512M bin/console cache:clear --env=test --no-debug
                     if [ "${OAUTH_ACCESS_TOKEN_SIGNING:-hmac}" = rsa ]; then
                         php -d memory_limit=512M bin/console app:oauth:generate-keys --no-interaction --env=test
