@@ -1,14 +1,9 @@
-import { useState } from 'react'
 import styled from 'styled-components'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 import { Copy } from 'lucide-react'
 import { Button } from '@/shared/components/ui/button'
-import { createLogger } from '@/shared/lib/logger'
-
-const logger = createLogger('ClientSecretReveal')
-
-type CopyState = 'idle' | 'copied' | 'failed'
+import { useClipboardCopy } from '@/shared/hooks/use-clipboard-copy'
 
 const Stack = styled.div`
   display: flex;
@@ -53,17 +48,8 @@ interface ClientSecretRevealProps {
 
 /** Shows a client secret the server returns once, with a copy button and a warning. */
 export function ClientSecretReveal({ clientName, secret }: ClientSecretRevealProps) {
-  const [copyState, setCopyState] = useState<CopyState>('idle')
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(secret)
-      setCopyState('copied')
-    } catch (err: unknown) {
-      logger.warn('Could not copy the client secret:', err)
-      setCopyState('failed')
-    }
-  }
+  const { state: copyState, copy: copyText } = useClipboardCopy()
+  const copy = () => copyText(secret)
 
   return (
     <Stack>

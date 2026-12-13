@@ -4,6 +4,7 @@ import { useGetPartyPeopleSearch, type PartyPersonResource, type PartySessionRes
 import { Button } from '@/shared/components/ui/button'
 import { Input } from '@/shared/components/ui/input'
 import { useTranslation } from '@/shared/i18n'
+import { useClipboardCopy } from '@/shared/hooks/use-clipboard-copy'
 import { textRole } from '@/shared/theme'
 import { partyLink, partyMembers } from '../party-state'
 import { inviteToParty } from '../services/party-actions'
@@ -143,17 +144,10 @@ interface PartyInviteProps {
 export function PartyInvite({ party, isHost }: PartyInviteProps) {
   const { t } = useTranslation()
   const linkId = useId()
-  const [copy, setCopy] = useState<'copied' | 'failed' | null>(null)
+  const { state: copy, copy: copyText } = useClipboardCopy()
   const link = partyLink(party.publicId)
 
-  const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(link)
-      setCopy('copied')
-    } catch {
-      setCopy('failed')
-    }
-  }
+  const copyLink = () => copyText(link)
 
   return (
     <PanelSection aria-label={t('party.invite.title')}>

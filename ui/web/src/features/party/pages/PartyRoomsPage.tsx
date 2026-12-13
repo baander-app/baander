@@ -22,6 +22,7 @@ import {
 import { Input } from '@/shared/components/ui/input'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { useTranslation } from '@/shared/i18n'
+import { useClipboardCopy } from '@/shared/hooks/use-clipboard-copy'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 import { useMayHostParties } from '../hooks/use-may-host'
@@ -346,16 +347,8 @@ function RoomRow({ room }: { room: PartyRoomResource }) {
   const reread = useRereadPartyRooms()
   const [renaming, setRenaming] = useState(false)
   const [deleting, setDeleting] = useState(false)
-  const [copy, setCopy] = useState<'copied' | 'failed' | null>(null)
-
-  const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(partyRoomLink(room.publicId))
-      setCopy('copied')
-    } catch {
-      setCopy('failed')
-    }
-  }
+  const { state: copy, copy: copyText } = useClipboardCopy()
+  const copyLink = () => copyText(partyRoomLink(room.publicId))
 
   return (
     <Room>

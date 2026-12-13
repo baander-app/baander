@@ -1,4 +1,3 @@
-import { captureOwnership, isCurrentOwnership } from '@/shared/live/ownership'
 import { isAxiosError } from 'axios'
 import { useDeletePlaylistRemoveCollaborator, usePatchPlaylistUpdate, usePutPlaylistAddCollaborator } from '@/features/playlist/hooks/use-playlist-mutations'
 import { useState } from 'react'
@@ -6,7 +5,7 @@ import styled from 'styled-components'
 import { Copy, Share2, X } from 'lucide-react'
 import { useGetPlaylistShow } from '@/shared/api-client/gen/endpoints'
 import { parseApiError } from '@/features/auth/lib/parse-api-error'
-import { createLogger } from '@/shared/lib/logger'
+import { useClipboardCopy } from '@/shared/hooks/use-clipboard-copy'
 import { Button } from '@/shared/components/ui/button'
 import { Input } from '@/shared/components/ui/input'
 import { Switch } from '@/shared/components/ui/switch'
@@ -20,7 +19,6 @@ import {
   DialogTrigger,
 } from '@/shared/components/ui/dialog'
 
-const logger = createLogger('playlist.share')
 
 const Section = styled.section`
   display: flex;
@@ -105,8 +103,6 @@ const ErrorText = styled.p`
   color: var(--color-destructive);
 `
 
-type CopyState = 'idle' | 'copied' | 'failed'
-
 interface SharePlaylistDialogProps {
   playlistPublicId: string
 }
@@ -141,7 +137,7 @@ function SharePlaylistForm({ playlistPublicId }: SharePlaylistDialogProps) {
   const playlist = denied ? undefined : data?.data
   const [newCollaborator, setNewCollaborator] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const [copyState, setCopyState] = useState<CopyState>('idle')
+  const { state: copyState, copy: copyText } = useClipboardCopy()
 
   const mutationOptions = (fallback: string) => ({
     mutation: {
@@ -174,18 +170,7 @@ function SharePlaylistForm({ playlistPublicId }: SharePlaylistDialogProps) {
     addCollaborator.mutate({ publicId: playlistPublicId, userPublicId: candidate })
   }
 
-  const copyOwnPublicId = async () => {
-    const owner = captureOwnership()
-    const ownerPublicId = playlist.ownerPublicId ?? ''
-    try {
-      if (!navigator.clipboard) throw new Error('The clipboard is unavailable')
-      await navigator.clipboard.writeText(ownerPublicId)
-      if (isCurrentOwnership(owner)) setCopyState('copied')
-    } catch (failure: unknown) {
-      logger.warn('Could not copy the public id:', failure)
-      if (isCurrentOwnership(owner)) setCopyState('failed')
-    }
-  }
+  const copyOwnPublicId = () => copyText(playlist.ownerPublicId ?? '')
 
   return (
     <>

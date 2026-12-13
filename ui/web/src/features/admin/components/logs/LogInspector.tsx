@@ -5,6 +5,7 @@ import { Slider } from '@/shared/components/ui/slider'
 import { textRole } from '@/shared/theme'
 import type { LogRecord } from '../../api/logs-api'
 import { safeLogText } from './log-text'
+import { useClipboardCopy } from '@/shared/hooks/use-clipboard-copy'
 
 const Inspector = styled.section<{ $height: number }>`
   padding: 12px;
@@ -37,19 +38,13 @@ const Resize = styled.label`
 export function LogInspector({ record, onClose }: { record: LogRecord; onClose: () => void }) {
   const root = useRef<HTMLElement>(null)
   const [height, setHeight] = useState(280)
-  const [copyStatus, setCopyStatus] = useState('')
+  const clipboard = useClipboardCopy()
+  const copyStatus = { idle: '', copied: 'Copied raw record', failed: 'Clipboard unavailable. Select and copy the raw text below.' }[clipboard.state]
   useEffect(() => {
     root.current?.scrollIntoView({ block: 'nearest' })
   }, [record.id])
 
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(safeLogText(record.raw))
-      setCopyStatus('Copied raw record')
-    } catch {
-      setCopyStatus('Clipboard unavailable. Select and copy the raw text below.')
-    }
-  }
+  const copy = () => clipboard.copy(safeLogText(record.raw))
   return <Inspector ref={root} $height={height} aria-label="Record inspector" onKeyDown={event => { if (event.key === 'Escape') onClose() }}>
     <header>
       <h2>Log message</h2>

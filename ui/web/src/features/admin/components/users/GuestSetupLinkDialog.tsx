@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import styled from 'styled-components'
 import { Copy } from 'lucide-react'
 import { useInterfaceLanguage, useTranslation } from '@/shared/i18n'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 import { subscribeOwnership } from '@/shared/live/ownership'
+import { useClipboardCopy } from '@/shared/hooks/use-clipboard-copy'
 import { parseApiError } from '@/features/auth/lib/parse-api-error'
 import type { GuestSetupLinkResource } from '@/shared/api-client/gen/endpoints'
 import { Button } from '@/shared/components/ui/button'
@@ -21,7 +22,6 @@ import type { AdminUser } from '../../api/user-admin-api'
 import { useIssueGuestSetupLink } from '../../hooks/use-users'
 import { formatDateTime } from './format-date-time'
 
-type CopyState = 'idle' | 'copied' | 'failed'
 
 const Stack = styled.div`
   display: flex;
@@ -61,16 +61,8 @@ const ErrorText = styled.p`
 export function SetupLinkReveal({ link }: { link: GuestSetupLinkResource }) {
   const { t } = useTranslation()
   const language = useInterfaceLanguage()
-  const [copyState, setCopyState] = useState<CopyState>('idle')
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(link.setupUrl)
-      setCopyState('copied')
-    } catch {
-      setCopyState('failed')
-    }
-  }
+  const { state: copyState, copy: copyText } = useClipboardCopy()
+  const copy = () => copyText(link.setupUrl)
 
   return (
     <Stack>
