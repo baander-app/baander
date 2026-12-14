@@ -9,6 +9,17 @@ history: the commits, the plans, and the roadmap as it stood before the prunings
 (`git show af78d8652:ROADMAP.md`, and `git show 1c0f1a7e6:ROADMAP.md` for the
 roadmap batch of that day).
 
+Next, in this order (2026-12-14: master `6cca2cb66`, CI green, nothing running):
+
+1. Split `registry-container-quality` into two parallel jobs; see
+   [Test-suite running time](#test-suite-running-time-2026-12-12).
+2. Plan the [test runner consolidation](#test-runner-consolidation) with `ce-plan`.
+3. Move the FFmpeg catalog digest; see [Master CI](#master-ci).
+4. A second batch, recommended but not yet approved by the owner: the guest-expiry and
+   party server items, passkey sign-in on the login page, the log agent spill, the
+   development gateway subnet fix, and disc findings S4, S7, S11 and S12 on the PHP
+   side. Owner decisions stay in their sections; ask before acting on them.
+
 [Master CI](#master-ci) lists the checks failing on `master`. The
 [night disc playback checkpoint](#disc-playback-checkpoint-2026-12-02-night) lists the
 remaining disc work, and the [disc security review](#disc-security-review-december-2026)
@@ -655,6 +666,12 @@ Open:
   the job's name, steps and upload (lines 78, 206-209 and 1093), and the final job's
   `needs` names it. Next on the path: `production-image` (20 min), then the jobs that
   ended 22 min after the first start.
+  `ContainerQualification::run()` in `packages/baander-dev-registry` builds each
+  mode's images under its own run id. On a separate runner the backup job builds its
+  three images without the other job's layer cache, so it may take longer than
+  18 min. Give its upload its own artifact name, and verify with
+  `tests/Unit/Shared/Infrastructure/Ci` in the CI image and the next run's job
+  timings.
 - `frontend-quality` saves its coverage baseline and Yarn cache without the
   head-of-`master` check. While `master` moves during a run, `latest` and the coverage
   baseline wait for a run that finishes at the head.
