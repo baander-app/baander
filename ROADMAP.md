@@ -722,7 +722,8 @@ Open, found during the move and not fixed here:
 The [measurement](docs/verification/security-layer-latency.md) found that an
 authenticated API request spends about 2.6 ms of its 4.3 ms median in security work,
 about 1.9 ms of it in seven sequential PostgreSQL reads, and that every check can
-stay. Its recommendations, none built yet:
+stay. Its recommendations; the last one and the RSA half of the third were built on
+2026-12-14:
 
 1. Read the token's state in one query, an estimated 1.5 ms per authenticated request.
    The smallest first step is a scalar read in `isAccessTokenRevoked`: 794 µs down to
@@ -731,12 +732,14 @@ stay. Its recommendations, none built yet:
    `PING` only after about a second idle, and evaluate the limiter in one script
    instead of a read and a commit, an estimated 100 to 200 µs. `EVALSHA` is not an
    option under the preset's Redis ACL.
-3. Keep parsed keys: the RSA signing key's PEM, about 120 µs per request in RSA mode,
-   and a per-worker cache of parsed DPoP proof keys keyed by thumbprint, about 100 µs.
-4. Set `open_tcp_nodelay: true` in `config/packages/swoole.yaml`. A 2-byte range
-   answer, which Safari sends to start playback, waited about 40 ms on a reused
-   connection, probably behind Nagle's algorithm; measured only with curl over
-   loopback, not through nginx.
+3. Keep parsed keys: a per-worker cache of parsed DPoP proof keys keyed by thumbprint,
+   about 100 µs. The RSA public key is kept since 2026-12-14 (`ParsedKeyRs256Signer`,
+   estimated 120 µs per request in RSA mode, not measured again).
+4. Built 2026-12-14: `open_tcp_nodelay: true` in `config/packages/swoole.yaml`, with
+   `WebExecutionOwnershipTest` asserting the setting. A 2-byte range answer, which
+   Safari sends to start playback, waited about 40 ms on a reused connection, probably
+   behind Nagle's algorithm. Open: measure it again through nginx; the 40 ms was
+   measured only with curl over loopback.
 
 The record also lists the options that would weaken a check, for the owner to decide.
 
