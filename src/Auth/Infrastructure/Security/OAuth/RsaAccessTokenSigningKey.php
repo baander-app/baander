@@ -6,7 +6,6 @@ namespace App\Auth\Infrastructure\Security\OAuth;
 
 use Lcobucci\JWT\Encoding\JoseEncoder;
 use Lcobucci\JWT\Signer\Key\InMemory;
-use Lcobucci\JWT\Signer\Rsa\Sha256;
 use League\OAuth2\Server\CryptKey;
 use LogicException;
 use OpenSSLAsymmetricKey;
@@ -42,7 +41,7 @@ final class RsaAccessTokenSigningKey extends AccessTokenSigningKey
         $this->jwk = self::jwkOf($publicKey);
 
         parent::__construct(
-            new Sha256(),
+            new ParsedKeyRs256Signer(),
             InMemory::plainText($private->getKeyContents(), $passPhrase),
             InMemory::plainText($public->getKeyContents()),
             self::jwkOf($privateKey)['kid'],
