@@ -439,6 +439,25 @@ tier-off host, which this host is not.
   the EnterWorktree tool were not checked. Dependency directories are still
   hard-linked by hand, as AGENTS.md describes.
 
+## Test runner consolidation
+
+Owner decision, 2026-12-14: replace the `test-*` entry points in `scripts/` with one
+command over the existing dev packages rather than write a new runner. Of the 114
+files at the top of `scripts/`, 78 are `test-*` scripts (41 shell, 37 PHP, 2,046
+lines together). They start container stacks, previews, worker deployments and
+browser drills through `bin/env` and the `baander-dev-*` packages; one calls
+`vendor/bin/phpunit` directly.
+
+The proposed shape: one Symfony Console command in `baander-dev-ci` (for example
+`scripts/test <suite>`); a suite registry that records each suite's image, stack,
+browser, environment, timeout and artifact directory; Make targets and workflows
+calling that command; and the `test-*` files removed, not kept as aliases. `scripts/`
+keeps only the tools people run by hand.
+
+Next: plan it with `ce-plan`, starting from a map of each `test-*` script to its
+callers (Make, the three workflow files that name `scripts/test-`, other scripts and
+the developer guide) and the variables it sets.
+
 ## Log agent in-memory tier bound, 2026-12-13
 
 The log agent's in-memory record tier refuses records once it holds its budget
