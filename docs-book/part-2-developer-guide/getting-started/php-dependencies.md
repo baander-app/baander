@@ -190,35 +190,43 @@ fails, the JSON and human output still carry the findings already collected.
 
 ## Remaining stable-release blockers
 
-On 2026-11-24 a full `composer update` moved the root, scripts and TSDuck locks to
-the newest releases Composer could select. Composer 2.11.1 `outdated --locked`,
-run afterwards in the application image, listed seven root packages behind their
-latest stable release, and `why-not --locked` named the requirement that holds each.
-The scripts and TSDuck locks had no packages behind latest stable; the relay lock
-holds no packages.
+The root lock comes from a full update within the existing constraints on
+2026-12-12. On 2026-12-14, Composer 2.11.1 `outdated --locked`, run in the CI image,
+listed 60 root packages behind their latest stable release, and `why-not --locked`
+named a requirement that holds 57 of them. The table groups those 57.
 
 | Root locked package | Locked | Latest stable | Blocking requirement |
 | --- | --- | --- | --- |
-| [monolog/monolog](https://repo.packagist.org/p2/monolog/monolog.json) | 3.10.0 | 3.13.0 | reli-prof requires exactly 3.10.0 |
-| [webmozart/assert](https://repo.packagist.org/p2/webmozart/assert.json) | 2.3.0 | 2.5.1 | reli-prof requires exactly 2.3.0 |
-| [amphp/amp](https://repo.packagist.org/p2/amphp/amp.json) | 3.1.1 | 3.1.3 | reli-prof requires exactly 3.1.1 |
-| [amphp/parallel](https://repo.packagist.org/p2/amphp/parallel.json) | 2.3.3 | 2.4.0 | reli-prof requires exactly 2.3.3 |
-| [symfony/monolog-bundle](https://repo.packagist.org/p2/symfony/monolog-bundle.json) | 4.0.2 | 4.1.0 | Latest requires Monolog ^3.12, conflicting with the profiler pin |
-| [jetbrains/phpstorm-stubs](https://repo.packagist.org/p2/jetbrains/phpstorm-stubs.json) | 2026.2 | 2026.3 | Deptrac 4.7.2 requires 2024.3, 2025.3, 2026.1 or 2026.2 |
-| [swoole/ide-helper](https://repo.packagist.org/p2/swoole/ide-helper.json) | 6.2.4 | 6.2.5 | The root manifest requires exactly 6.2.4, the selected Swoole version |
+| 54 Symfony components, such as [symfony/framework-bundle](https://repo.packagist.org/p2/symfony/framework-bundle.json) | 8.1.0 to 8.1.14 | 8.2.0 or 8.2.1 | The root manifest requires `~8.1` of each component it names, `baander/redis-rate-limiter` requires `~8.1.10` of three components, and `extra.symfony.require` is `8.1.*` |
+| [jetbrains/phpstorm-stubs](https://repo.packagist.org/p2/jetbrains/phpstorm-stubs.json) | 2026.3 | 2026.3.1 | Deptrac 4.7.3 requires 2024.3, 2025.3, 2026.1, 2026.2 or 2026.3 |
+| [swoole-bundle/z-engine](https://repo.packagist.org/p2/swoole-bundle/z-engine.json) | 8.5.2 | 8.5.3 | The root manifest requires exactly 8.5.2, which keeps the PHP 8.5 ZTS initialization patch |
+| [swoole/ide-helper](https://repo.packagist.org/p2/swoole/ide-helper.json) | 6.2.4 | 6.3.1 | The root manifest requires exactly 6.2.4, the selected Swoole version |
 
+Moving to Symfony 8.2 takes a constraint change in three places: the root
+manifest, `baander/redis-rate-limiter` and `extra.symfony.require`. Until then, a
+full update within the constraints keeps the 8.1 components. Deptrac 4.7.3 is its
+latest stable release, so no Deptrac update admits PhpStorm stubs 2026.3.1.
+[Local fixes and native pins](#local-fixes-and-native-pins) explains the z-engine
+and `swoole/ide-helper` pins.
+
+The other three root packages have newer releases that no requirement holds back:
+`predis/predis` 3.8.1, `sebastian/comparator` 8.4.1 and `web-auth/webauthn-lib`
+5.3.19. `why-not --locked` names nothing that depends on an older version, so a full
+update within the constraints can select them. In the TSDuck lock,
+`sebastian/comparator` 8.4.1 is likewise newer than the locked 8.4.0, and nothing
+holds it. The scripts lock has no package behind latest stable, and the relay lock
+holds no packages.
+
+On 2026-11-24 the exact requirements in
 [reli-prof 0.12.0's manifest](https://github.com/reliforp/reli-prof/blob/22ef419d0670cd257fdf7970efafbe0fa09464ae/composer.json)
-owned the exact requirements behind the first five rows, and the table records
-the lock as it stood on 2026-11-24. The profiler left the dev dependencies on
-2026-12-07, and the lock keeps the five packages at their versions until a
-later full `composer update` moves them; the root constraints already permit
-the newer stable releases. Deptrac 4.7.2 was also its latest stable release,
-so no Deptrac update
-admits the newer PhpStorm stubs. The `swoole/ide-helper` stubs stay at the
-selected Swoole version; see [Local fixes and native pins](#local-fixes-and-native-pins).
-This dated currency assessment does not establish that every rebuilt
-image or application qualification gate has passed. Current acceptance evidence
-belongs in [ROADMAP.md](../../../ROADMAP.md).
+held `monolog/monolog`, `webmozart/assert`, `amphp/amp`, `amphp/parallel` and
+`symfony/monolog-bundle` behind latest. The two amphp packages left the lock with
+the profiler on 2026-12-07, and the 2026-12-12 update moved the other three to
+their latest releases.
+
+This dated currency assessment does not establish that every rebuilt image or
+application qualification gate has passed. Current acceptance evidence belongs in
+[ROADMAP.md](../../../ROADMAP.md).
 
 ## Local fixes and native pins
 

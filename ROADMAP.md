@@ -660,9 +660,10 @@ Open:
   online full dependency check, and the PhpStorm pipe-inspection agreement check the
   coding conventions ask for after a PHPStan upgrade.
 - The stable-release blockers table in
-  `docs-book/part-2-developer-guide/getting-started/php-dependencies.md` (2026-11-24)
-  is stale: monolog, webmozart/assert and monolog-bundle moved once `4ad22dd15`
-  removed the profiler that held them.
+  `docs-book/part-2-developer-guide/getting-started/php-dependencies.md` was
+  refreshed on 2026-12-14. It found `predis/predis` 3.8.1, `sebastian/comparator`
+  8.4.1 and `web-auth/webauthn-lib` 5.3.19 newer than the locks with nothing holding
+  them back, so the next full update within the constraints takes them.
 - The shared development gateway reaches Docker through the calling instance's target
   since `5cb21bb1b`; not verified end to end.
 - `stop --cleanup` leaves each run's `docker-proxy`, `log-index`, `logs`,
