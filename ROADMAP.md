@@ -30,7 +30,10 @@ failure below is older than the commit:
 
 - `frontend-quality`: `tests/e2e/audio-graph/playback.spec.ts:91`, "promoted native
   media owns seek, pause, time updates and volume/mute", read the paused position at
-  1.305 s against 1.25 ± 0.05. It failed the same way on `1f46277b1` (1.32 s).
+  1.305 s against 1.25 ± 0.05. It failed the same way on `1f46277b1` (1.32 s). The
+  spec read the clock before the element's `seeked` event, which is when the music
+  adapter moves the clock; since 2026-12-14 it waits for the clock to reach 1.25 s
+  first. The race never reproduced locally, so the next GitHub run is the evidence.
 - Public website run 49137061536: `tests/stability.spec.ts:188` at 390 px on
   `/features/console/`, where text in the fallback faces wraps differently from Geist.
   It has failed since the 2026-12-10 release; the owner chose to deploy with it

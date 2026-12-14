@@ -83,6 +83,8 @@ test('promoted native media owns seek, pause, time updates and volume/mute', asy
   })
   await expect.poll(async () => (await snapshot(page)).elements[1].paused).toBe(true)
   await page.evaluate(() => window.playbackFixture.seek(1.25))
+  // The clock follows the seek only after the element fires `seeked`.
+  await expect.poll(async () => (await snapshot(page)).time).toBeCloseTo(1.25, 1)
   const paused = await snapshot(page)
   expect(paused.active).toBe(1)
   expect(paused.elements[1].time).toBeCloseTo(1.25, 1)
