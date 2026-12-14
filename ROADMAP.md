@@ -25,10 +25,15 @@ verification, [CONCEPTS.md](CONCEPTS.md) defines project terms, and
 
 ## Master CI
 
-GitHub CI run 49283209075 on `b1d2d8b34` (2026-12-14) failed only backend shard 1,
-on `PgroongaCleanupConventionTest`; `3fa178c11` fixes it, and CI run 49336102320 on
-`1c0f1a7e6` is the evidence. The `tests/e2e/audio-graph/playback.spec.ts:91` race
-never reproduced locally, and its fix has one passing GitHub run.
+GitHub CI run 49336102320 on `1c0f1a7e6` (2026-12-14) passed backend shard 1, which
+run 49283209075 had failed on `PgroongaCleanupConventionTest` before `3fa178c11`. Its
+one failure, `worker-chromium`, timed out (exit 124) with the two worker containers
+never started. CI run 49337546368 on `9e0c10f23`, which changes only this file, passed
+that job; its one failure, `browser-playback`, timed out (exit 124) while the
+Playwright image was being pulled, the last line of its log, and had passed on
+`1c0f1a7e6`. Neither timeout was reproduced. The
+`tests/e2e/audio-graph/playback.spec.ts:91` race never reproduced locally; its fix
+has three passing GitHub runs.
 
 Open: the catalog `ffmpeg` digest, `ImageCatalogTest`, its `SourceExceptions` anchor
 and the Forgejo image tag still name the FFmpeg image built from the old
