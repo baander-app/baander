@@ -54,7 +54,7 @@ The music vertical is substantially complete end-to-end. This is not alpha-quali
 | **Settings** | UserPreference context (audio, layout, player prefs, server-side sync) | Volume normalization (LUFS targets), EQ integration, account management, passkey management | Conflict detection, history |
 | **Notifications** | Notification context (push, webhooks with Discord/Slack) | SSE-based bell icon, popout list | |
 | **Session** | Session context (device identity, listening sessions) | Device management, session transfer | |
-| **Party mode** | Party context (SyncedPartySession, PartyMember, PartyInvitation, 11 CQRS handlers, WebSocket-driven sync) | SSE + REST controllers | Real collaborative playback |
+| **Watch parties and jams** | Party context: watch parties for movies and episodes, jams for songs, a shared party queue, invitations and party rooms, WebSocket sync on Swoole | Party rooms, queue, invitations and join requests (`features/party`) | Landed 2026-12-13; [open items](ROADMAP.md#watch-parties-and-jams) |
 | **Recommendations** | Recommendation context (domain services, background jobs) | Discover view, recommendation cards | Uses old positional-arg pattern (migration pending) |
 | **Playlists** | Playlist context (Playlist, SmartPlaylist, collaborator entities) | Add-to-playlist dialog, smart playlist editor | Functional but thin |
 | **Desktop app** | — | Electron wrapper — window management, tray, menus, deep links, keyring, single-instance lock, CSP hardening | Production-quality shell |
@@ -102,30 +102,26 @@ Music and movies are the main browser workflows; other media categories have inc
 ### Track 2: Playback & Streaming
 *The core experience. This is what users do most.*
 
-- **Contexts:** Media, Transcode, Party, Radio
-- **Maturity:** Mature (Transcode, Party, Radio) / Partial (Media)
-- **Focus:** Playback that starts fast and never hangs or leaks a worker, for music, movies, TV and discs: audio streaming, video copy and encode delivery with quality tiers and subtitles, disc titles and authored menus, synchronized Party mode playback, internet radio
+- **Contexts:** Media, Transcode, Radio
+- **Maturity:** Mature (Transcode, Radio) / Partial (Media)
+- **Focus:** Playback that starts fast and never hangs or leaks a worker, for music, movies, TV and discs: audio streaming, video copy and encode delivery with quality tiers and subtitles, disc titles and authored menus, internet radio
 
 ### Track 3: Discovery & Social
 *The engagement layer. Keeps people in the app.*
 
-- **Contexts:** Recommendation, Playlist, Activity, Lyrics, Favorites
-- **Maturity:** Partial (Lyrics most complete)
-- **Focus:** Playlists that look and work well, content-based and collaborative recommendations, smart playlists, listening and viewing history, synced lyrics
+- **Contexts:** Recommendation, Playlist, Activity, Lyrics, Favorites, Party
+- **Maturity:** Partial (Lyrics most complete; watch parties and jams have [open items](ROADMAP.md#watch-parties-and-jams))
+- **Focus:** Watch parties and jams, playlists that look and work well, content-based and collaborative recommendations, smart playlists, listening and viewing history, synced lyrics
+- **Gate:** New features in this track wait while play-to-picture time or failed and stalled plays miss their [targets](#key-metrics). Fixes to shipped features do not wait.
 - **Tech debt:** Recommendation uses old positional-arg aggregate pattern. Migration to state-object pattern pending.
 
-### Track 4: Platform & Trust
-*Multi-user from day one, and the enablers everything depends on.*
+### Track 4: Clients & Reach
+*A UX worth switching for has to reach every device, at home and away, with no vendor account between people and their server.*
 
 - **Contexts:** Auth, UserPreference, Session, Discovery, Shared, Notification, Command, Scheduler, QoL
-- **Maturity:** Mature (Auth) / Partial (UserPreference, Session, Notification, Scheduler) / Utility (Shared, Command)
-- **Focus:** OAuth2, WebAuthn and DPoP sign-in with the security hardening behind them, per-user preferences, session and device management, API surface and generated client, real-time updates, scheduled tasks, capacity bounded by transcode slots
-
-### Track 5: Website & Docs
-*How people find, judge and run Bånder.*
-
-- **Where:** `ui/site` (the public website and feature pages), `docs-book` (operator and developer guides)
-- **Focus:** Present features truthfully, with every claim sourced from shipped code or maintained documentation, and keep the guides current with the product
+- **Beyond `src/`:** `relay/` (the registry relay; Baander hosts the official one), `ui/electron` (desktop app), `ui/site` (the public website and feature pages), `docs-book` (operator and developer guides). Native iOS and Android apps are planned.
+- **Maturity:** Mature (Auth) / Partial (UserPreference, Session, Notification, Scheduler, registry relay) / Utility (Shared, Command)
+- **Focus:** Devices first: native iOS and Android apps, casting to TVs through AirPlay, Chromecast and DLNA (TV apps later), and the registry relay, which lets a client find a server by its public identity. They rest on a platform that is multi-user from day one: OAuth2, WebAuthn and DPoP sign-in and their security hardening, per-user preferences, session and device management, the API surface and generated client, real-time updates, scheduled tasks, and capacity bounded by transcode slots. The website and guides are how people find, judge and run Bånder: they present features truthfully, with every claim sourced from shipped code or maintained documentation, and keep up with the product.
 
 ## Technical Debt
 
@@ -195,3 +191,6 @@ Polish music and movies for daily use. Playback reliability comes first.
 - The React Native app in `ui/rn` and Essentia: no plans, fixes, CI jobs or gates, with no end date (native iOS and Android apps are planned instead)
 - User-generated content / upload flows
 - Federation between Baander instances
+- Compatibility APIs for other products' client apps, such as the Subsonic API: Baander reaches devices through its own apps
+
+_Resist a change when_ it would have people use their library through another product's app instead of Baander's own clients.
