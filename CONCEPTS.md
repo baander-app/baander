@@ -92,6 +92,12 @@ worker snapshot so integrated verification can account for that difference.
 
 The repository's `docker-compose.yml`, which runs the development image with the checkout mounted. It is a developer tool, not an [installation](#installation).
 
+### Image role
+
+A named slot in the development tooling's image configuration, such as the gateway, the development Redis or the browser, that says which image the tooling pulls or builds wherever that role runs.
+
+Each role has a default reference, pinned by digest for most images pulled from a registry, and most roles have an environment setting that replaces the whole reference for one command, so a different registry serving the same digest runs the same image.
+
 ## Web server lifecycle
 
 ### Drain
