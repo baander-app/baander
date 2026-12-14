@@ -25,15 +25,13 @@ verification, [CONCEPTS.md](CONCEPTS.md) defines project terms, and
 
 ## Master CI
 
-GitHub CI run 49336102320 on `1c0f1a7e6` (2026-12-14) passed backend shard 1, which
-run 49283209075 had failed on `PgroongaCleanupConventionTest` before `3fa178c11`. Its
-one failure, `worker-chromium`, timed out (exit 124) with the two worker containers
-never started. CI run 49337546368 on `9e0c10f23`, which changes only this file, passed
-that job; its one failure, `browser-playback`, timed out (exit 124) while the
-Playwright image was being pulled, the last line of its log, and had passed on
-`1c0f1a7e6`. Neither timeout was reproduced. The
+GitHub CI run 49354602396 on `3f2d1d3ba` (2026-12-14) passed every job (28 passed, 1
+skipped), with all of that day's code and the workflow's superseded-run cancellation
+and docs-only skip. The two runs before it each had one job time out (exit 124) that
+passed on the other: `worker-chromium` in run 49336102320 on `1c0f1a7e6` and
+`browser-playback` in run 49337546368 on `9e0c10f23`; neither was reproduced. The
 `tests/e2e/audio-graph/playback.spec.ts:91` race never reproduced locally; its fix
-has three passing GitHub runs.
+has four passing GitHub runs.
 
 Open: the catalog `ffmpeg` digest, `ImageCatalogTest`, its `SourceExceptions` anchor
 and the Forgejo image tag still name the FFmpeg image built from the old
