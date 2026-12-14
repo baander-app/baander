@@ -109,18 +109,7 @@ final class DiscMenuSessionStoreTest extends TestCase
         $connection->executeStatement('ANALYZE disc_menu_sessions');
         $connection->executeStatement("SET LOCAL plan_cache_mode = 'force_generic_plan'");
         $connection->executeStatement(
-            <<<'SQL'
-                PREPARE purge_final(integer) AS
-                DELETE FROM disc_menu_sessions
-                WHERE id = ANY (ARRAY(
-                    SELECT id FROM disc_menu_sessions
-                    WHERE status IN ('failed', 'closed')
-                      AND created_at < CURRENT_TIMESTAMP - INTERVAL '1 day'
-                      AND updated_at < CURRENT_TIMESTAMP - INTERVAL '1 day'
-                    ORDER BY created_at, id
-                    LIMIT $1
-                ))
-                SQL,
+            'PREPARE purge_final(integer) AS ' . str_replace(':limit', '$1', DiscMenuSessionStore::DELETE_FINAL),
         );
         $plan = (string) $connection->fetchOne('EXPLAIN (FORMAT JSON) EXECUTE purge_final(1000)');
         $connection->executeStatement('DEALLOCATE purge_final');

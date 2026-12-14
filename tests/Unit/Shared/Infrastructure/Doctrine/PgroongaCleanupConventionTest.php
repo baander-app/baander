@@ -37,6 +37,8 @@ final class PgroongaCleanupConventionTest extends TestCase
         'tests/Integration/RetagLockOrderTest.php' => 1,
         // Analyzes five playback tables, none of which has a PGroonga index.
         'tests/Fixtures/Session/playback-snapshot-cost.php' => 1,
+        // `ANALYZE disc_menu_sessions`; disc_menu_sessions has no PGroonga index.
+        'tests/Integration/Transcode/DiscMenuSessionStoreTest.php' => 1,
         // The fixture below that calls the cleanup function: source this test reads and never runs.
         'tests/Unit/Shared/Infrastructure/Doctrine/PgroongaCleanupConventionTest.php' => 1,
     ];

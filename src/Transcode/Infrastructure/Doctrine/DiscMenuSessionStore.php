@@ -31,6 +31,19 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
 {
     private const string ENTITY = DiscMenuSessionEntity::class;
     private const string OPEN = "('preparing', 'menu', 'content')";
+
+    /** The purge of final sessions a day after they ended, in batches of :limit rows; see deleteFinal(). */
+    public const string DELETE_FINAL = <<<'SQL'
+        DELETE FROM disc_menu_sessions
+        WHERE id = ANY (ARRAY(
+            SELECT id FROM disc_menu_sessions
+            WHERE status IN ('failed', 'closed')
+              AND created_at < CURRENT_TIMESTAMP - INTERVAL '1 day'
+              AND updated_at < CURRENT_TIMESTAMP - INTERVAL '1 day'
+            ORDER BY created_at, id
+            LIMIT :limit
+        ))
+        SQL;
     /** Seconds a recorded client read stays current before a read records it again. */
     private const int READ_INTERVAL_SECONDS = 5;
     /** Queued commands kept per session; older ones are dropped as new ones arrive. */
@@ -370,17 +383,7 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
         // the delete looks up by primary key: as an IN subquery, a generic plan guesses the
         // limit's row count and hashes a scan of the whole table.
         return (int) $this->connection()->executeStatement(
-            <<<'SQL'
-                DELETE FROM disc_menu_sessions
-                WHERE id = ANY (ARRAY(
-                    SELECT id FROM disc_menu_sessions
-                    WHERE status IN ('failed', 'closed')
-                      AND created_at < CURRENT_TIMESTAMP - INTERVAL '1 day'
-                      AND updated_at < CURRENT_TIMESTAMP - INTERVAL '1 day'
-                    ORDER BY created_at, id
-                    LIMIT :limit
-                ))
-                SQL,
+            self::DELETE_FINAL,
             ['limit' => $limit],
             ['limit' => Types::INTEGER],
         );
