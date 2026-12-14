@@ -6,6 +6,7 @@ namespace App\Transcode\Infrastructure\DiscMenu;
 
 use App\Catalog\Application\Port\DiscTitleSource;
 use App\Catalog\Application\Port\DiscTitleVideoLookupInterface;
+use App\Library\Application\Port\LibraryReadScopeProviderInterface;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuOverlay;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuPresentation;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuSessionClaim;
@@ -27,7 +28,7 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
  * the previous published state names go once no player can still be fetching them. A Blu-ray
  * session also bounds the total size of its runtime scratch, every session bounds the bytes
  * of its directory, and a runtime above the thread ceiling ends the session at its next
- * renewal. A started title keeps the runtime:
+ * renewal, as does an owner who has lost the disc's library. A started title keeps the runtime:
  * the session stays open in content until the player calls a menu or a pop-up, reports the
  * title's end, or closes it. While the title plays without a pop-up, the session gives its video
  * slot back and asks for one again before it forwards the next input. A failure throws a
@@ -146,6 +147,7 @@ final class DiscMenuSessionRun
         private readonly DiscMenuSessionStoreInterface $sessions,
         private readonly DiscMenuFilesInterface $files,
         private readonly DiscTitleVideoLookupInterface $titles,
+        private readonly LibraryReadScopeProviderInterface $scopes,
         private readonly DiscMenuPresentationEncoderInterface $encoder,
         private readonly Closure $event,
         private readonly Closure $stopRequested,
@@ -235,6 +237,7 @@ final class DiscMenuSessionRun
 
                 return;
             }
+            $this->requireLibraryAccess();
             $this->boundScratch();
             $this->boundSessionDirectory();
             $this->boundThreads();
@@ -245,6 +248,18 @@ final class DiscMenuSessionRun
                 throw new DiscMenuFailure('The disc menu was interrupted.', 'The media job was asked to stop.');
             }
             $this->nextStopCheck = $now + self::STOP_CHECK_NANOSECONDS;
+        }
+    }
+
+    /**
+     * The owner can lose the disc's library, or the account, while the menu runs; the claim
+     * checked both once. The renewal reads only the owner's library scope and tests the library
+     * the claim resolved, because resolving the backup again walks its tree.
+     */
+    private function requireLibraryAccess(): void
+    {
+        if (!$this->scopes->forUser($this->claim->ownerId)->allows($this->source->libraryId)) {
+            throw new DiscMenuFailure('This disc is not available.', 'The owner can no longer read the disc\'s library.');
         }
     }
 

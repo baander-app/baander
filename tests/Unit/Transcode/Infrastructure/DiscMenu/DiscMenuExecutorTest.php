@@ -40,6 +40,8 @@ final class DiscMenuExecutorTest extends TestCase
     private DiscMenuSessionClaim $claim;
     private Uuid $backupId;
     private Uuid $libraryId;
+    /** What the session's owner may read now; a test changes it while the session runs. */
+    private LibraryReadScope $ownerScope;
 
     protected function setUp(): void
     {
@@ -535,6 +537,54 @@ final class DiscMenuExecutorTest extends TestCase
 
         self::assertSame(DiscMenuStatus::Closed, $this->sessions->finished['status'] ?? null, $this->sessions->finished['state']->error ?? '');
         self::assertGreaterThanOrEqual(1, $this->sessions->renewals, 'The renewal checked the live runtime and let it run.');
+    }
+
+    #[DataProvider('lostAccess')]
+    public function testASessionWhoseOwnerLosesTheDiscsLibraryFailsAtTheNextRenewal(LibraryReadScope $lost): void
+    {
+        $renewalsAtLoss = null;
+        $this->sessions->onPublish(function () use ($lost, &$renewalsAtLoss): void {
+            $renewalsAtLoss ??= $this->sessions->renewals;
+            $this->ownerScope = $lost;
+        });
+        $scenario = $this->scenario([self::READY, self::overlay(1, 1, 'menu'), ['await' => 1]]);
+        $deadline = hrtime(true) + 10_000_000_000;
+
+        $this->executor($scenario, [$this->title(1, $this->claim->videoPublicId)])
+            ->run($this->claim, static fn (): bool => hrtime(true) >= $deadline);
+
+        self::assertSame(DiscMenuStatus::Failed, $this->sessions->finished['status'] ?? null);
+        self::assertSame('This disc is not available.', $this->sessions->finished['state']->error ?? null);
+        self::assertNotNull($renewalsAtLoss, 'The menu showed before the owner lost the library.');
+        self::assertSame($renewalsAtLoss + 1, $this->sessions->renewals, 'The first renewal after the loss fails the session.');
+        $log = DiscMenuRuntimeProcessTest::log($scenario);
+        self::assertSame(['command' => 'stop'], $log[1] ?? null, 'The runtime is stopped before its files go.');
+        self::assertDirectoryDoesNotExist($this->files->root . '/' . $this->claim->sessionId->toString());
+    }
+
+    /** @return iterable<string, array{LibraryReadScope}> */
+    public static function lostAccess(): iterable
+    {
+        yield 'access to the library removed' => [LibraryReadScope::restricted([Uuid::generate()])];
+        yield 'owner disabled' => [LibraryReadScope::none()];
+    }
+
+    public function testASessionWhoseOwnerKeepsTheDiscsLibraryRunsAcrossItsRenewals(): void
+    {
+        $this->sessions->queue(1, 'key enter', static fn (InMemoryDiscMenuSessionStore $store): bool => $store->renewals >= 2);
+        $scenario = $this->scenario([
+            self::READY,
+            self::overlay(1, 1, 'menu'),
+            ['await' => 1],
+            ['send' => ['type' => 'stopped']],
+        ]);
+        $deadline = hrtime(true) + 10_000_000_000;
+
+        $this->executor($scenario, [$this->title(1, $this->claim->videoPublicId)])
+            ->run($this->claim, static fn (): bool => hrtime(true) >= $deadline);
+
+        self::assertSame(DiscMenuStatus::Closed, $this->sessions->finished['status'] ?? null, $this->sessions->finished['state']->error ?? '');
+        self::assertGreaterThanOrEqual(2, $this->sessions->renewals);
     }
 
     public function testARuntimeThatExitsBetweenRenewalsFailsAsStoppedUnexpectedly(): void
@@ -1161,8 +1211,11 @@ final class DiscMenuExecutorTest extends TestCase
         int $directoryLimitBytes = DiscMenuSessionRun::DIRECTORY_LIMIT_BYTES,
         int $threadCeiling = DiscMenuSessionRun::THREAD_CEILING,
     ): DiscMenuExecutor {
+        $this->ownerScope = $scope ?? LibraryReadScope::restricted([$this->libraryId]);
         $scopes = $this->createStub(LibraryReadScopeProviderInterface::class);
-        $scopes->method('forUser')->willReturn($scope ?? LibraryReadScope::restricted([$this->libraryId]));
+        $scopes->method('forUser')->willReturnCallback(
+            fn (Uuid $userId): LibraryReadScope => $userId->equals($this->claim->ownerId) ? $this->ownerScope : LibraryReadScope::none(),
+        );
         $lookup = new InMemoryDiscTitleVideoLookup();
         array_map($lookup->add(...), $titles);
 

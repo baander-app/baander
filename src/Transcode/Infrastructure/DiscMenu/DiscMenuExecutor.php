@@ -23,9 +23,10 @@ use Throwable;
 
 /**
  * Runs one claimed disc menu session in the media job: it authorizes and resolves the backup
- * again, starts the confined runtime and records how the session ended. Every failure of the
- * session itself ends it as failed, so the job exits normally; only an uncertain native
- * execution outcome or a failing session store escapes to the worker.
+ * again, starts the confined runtime and records how the session ended; the session checks the
+ * owner's library access again at each lease renewal. Every failure of the session itself ends
+ * it as failed, so the job exits normally; only an uncertain native execution outcome or a
+ * failing session store escapes to the worker.
  */
 final readonly class DiscMenuExecutor
 {
@@ -72,6 +73,7 @@ final readonly class DiscMenuExecutor
                 $this->sessions,
                 $this->files,
                 $this->titles,
+                $this->scopes,
                 $this->encoder,
                 self::eventWriter($events),
                 $stopRequested(...),
