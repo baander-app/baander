@@ -83,8 +83,9 @@ try {
                     $cycle['next'] = $now + 1;
                     $collector->tick();
                 }
-            } catch (Throwable) {
-                fwrite(STDERR, "Log collector cycle failed.\n");
+            } catch (Throwable $error) {
+                $message = str_replace(["\r", "\n"], ' ', $error->getMessage());
+                fwrite(STDERR, 'Log collector cycle failed: '.$error::class.': '.mb_strcut($message, 0, 1024, 'UTF-8')."\n");
             } finally {
                 $cycle['busy'] = 0.0;
             }

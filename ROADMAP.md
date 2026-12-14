@@ -462,13 +462,10 @@ Open:
 - While `prune()` keeps throwing, the spill still never runs, so the tier stays
   full and collection stays paused until the disk index can be reclaimed. Memory
   is bounded; intake is not restored.
-- A refusal marks the source `gap`, and later updates keep that status.
-- The collector's `Log collector cycle failed.` line does not name the exception.
 - The spill measures the tier by `page_count`, a high-water mark, so once that
   passes the budget every sweep spills.
 - Records may go missing around a spill: some on-disk checkpoints were dated
   after the last spilled record. This was seen once and not reproduced.
-- No collector-level test drives the per-container or per-file refusal.
 
 ## Watch parties and jams
 

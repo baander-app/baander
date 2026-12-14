@@ -89,9 +89,8 @@ final class LogAgentTest extends TestCase
         new Collector($this->config(), $index)->tick();
         self::assertSame('gap', $index->sources()['items'][0]['status']);
     }
-    public function testAFinalCollectionDrainsARetiringServiceWhileTheInMemoryTierIsFull(): void
+    private static function fillTheInMemoryTier(LogIndex $index): void
     {
-        $index = new LogIndex($this->directory.'/logs.sqlite', memoryRetentionBytes: 262144);
         $index->upsertSource(['id' => 'filler', 'status' => 'following']);
         $refused = false;
         for ($sequence = 1; $sequence <= 10000 && !$refused; ++$sequence) {
@@ -103,10 +102,117 @@ final class LogAgentTest extends TestCase
             }
         }
         self::assertTrue($refused, 'The in-memory tier reached its budget.');
+    }
+
+    /** @return array<string, array<string, mixed>> the collected sources whose origin is the path, by kind and name */
+    private static function sourcesFrom(LogIndex $index, string $path): array
+    {
+        $sources = [];
+        foreach ($index->sources()['items'] as $source) {
+            if (($source['originPath'] ?? null) === $path) {
+                $sources[$source['kind'].':'.$source['name']] = $source;
+            }
+        }
+        ksort($sources);
+
+        return $sources;
+    }
+
+    public function testAFinalCollectionDrainsARetiringServiceWhileTheInMemoryTierIsFull(): void
+    {
+        $index = new LogIndex($this->directory.'/logs.sqlite', memoryRetentionBytes: 262144);
+        self::fillTheInMemoryTier($index);
         $now = gmdate('c');
         file_put_contents($this->directory.'/logs/app.log', "[$now] app.INFO: retiring worker drained\n");
         new Collector($this->config(), $index)->tick('abcdef123456');
         self::assertCount(1, $index->query(new LogQuery(search: 'retiring worker drained'))['items']);
+    }
+
+    public function testAFileRefusedByAFullInMemoryTierCatchesUpAndReportsCurrentOnceASpillMakesRoom(): void
+    {
+        $path = $this->directory.'/logs/app.log';
+        $index = new LogIndex($this->directory.'/logs.sqlite', memoryRetentionBytes: 262144);
+        $collector = new Collector($this->config(), $index);
+        self::fillTheInMemoryTier($index);
+        $now = time();
+        // The second record closes the first, so the first is complete without a grace flush.
+        file_put_contents($path, '['.gmdate('c', $now - 1).'] app.INFO: written while the tier was full'."\n".'['.gmdate('c', $now).'] app.INFO: still open'."\n");
+        $collector->tick();
+        self::assertCount(0, $index->query(new LogQuery(search: 'written while the tier was full'))['items']);
+        $sources = self::sourcesFrom($index, $path);
+        self::assertCount(1, $sources);
+        $refused = array_first($sources);
+        self::assertSame('catching_up', $refused['status']);
+        self::assertTrue($refused['available']);
+        self::assertStringContainsString('Log storage limit reached', implode(' ', $refused['issues']));
+        $index->compact();
+        $collector->tick();
+        self::assertCount(1, $index->query(new LogQuery(search: 'written while the tier was full'))['items']);
+        $current = array_first(self::sourcesFrom($index, $path));
+        self::assertSame('following', $current['status']);
+        self::assertSame([], $current['issues']);
+    }
+
+    public function testARefusalKeepsAGapTheFileAlreadyReported(): void
+    {
+        $path = $this->directory.'/logs/collection-gaps.jsonl';
+        file_put_contents($path, json_encode(['timestamp' => gmdate('c'), 'message' => 'Final collection failed', 'coverage' => 'gap'])."\n");
+        $index = new LogIndex($this->directory.'/logs.sqlite', memoryRetentionBytes: 262144);
+        $collector = new Collector($this->config(), $index);
+        $collector->tick('abcdef123456');
+        self::assertSame('gap', array_first(self::sourcesFrom($index, $path))['status']);
+        self::fillTheInMemoryTier($index);
+        file_put_contents($path, json_encode(['timestamp' => gmdate('c'), 'message' => 'written while the tier was full'])."\n".json_encode(['timestamp' => gmdate('c'), 'message' => 'still open'])."\n", FILE_APPEND);
+        $collector->tick();
+        $refused = array_first(self::sourcesFrom($index, $path));
+        self::assertSame('gap', $refused['status']);
+        self::assertStringContainsString('Log storage limit reached', implode(' ', $refused['issues']));
+        $index->compact();
+        $collector->tick();
+        self::assertCount(1, $index->query(new LogQuery(search: 'written while the tier was full'))['items']);
+        $current = array_first(self::sourcesFrom($index, $path));
+        self::assertSame('gap', $current['status']);
+        self::assertContains('Worker retirement reported an incomplete final collection.', $current['issues']);
+    }
+
+    public function testAnArchiveRefusedByAFullInMemoryTierCatchesUpAndReportsArchivedOnceSpillsMakeRoom(): void
+    {
+        if (!extension_loaded('zip')) {
+            self::markTestSkipped('ZIP runtime required.');
+        }
+        $path = $this->directory.'/logs/rotated.zip';
+        $zip = new \ZipArchive();
+        $zip->open($path, \ZipArchive::CREATE);
+        $zip->addFromString('a.log', "first member record\n");
+        // More than the room one spill leaves, so the tier refuses the second member part-way.
+        $records = array_map(static fn (int $number): string => sprintf("second member record %04d %s\n", $number, hash('xxh128', 'record'.$number)), range(1, 1000));
+        $zip->addFromString('b.log', implode('', $records));
+        $zip->close();
+        $index = new LogIndex($this->directory.'/logs.sqlite', memoryRetentionBytes: 262144);
+        $collector = new Collector($this->config(), $index);
+        self::fillTheInMemoryTier($index);
+        $index->compact();
+        $collector->tick();
+        $sources = self::sourcesFrom($index, $path);
+        self::assertSame(['archive:rotated.zip:a.log', 'archive:rotated.zip:b.log', 'file:local:file:'.$path], array_keys($sources));
+        foreach ($sources as $name => $source) {
+            self::assertSame('catching_up', $source['status'], $name);
+            self::assertTrue($source['available'], $name);
+            self::assertStringContainsString('Log storage limit reached', implode(' ', $source['issues']), $name);
+        }
+        for ($spill = 0; $spill < 50 && 'archived' !== $sources['archive:rotated.zip:b.log']['status']; ++$spill) {
+            $index->compact();
+            $collector->tick();
+            $sources = self::sourcesFrom($index, $path);
+        }
+        foreach ($sources as $name => $source) {
+            self::assertSame('archived', $source['status'], $name);
+            self::assertSame([], $source['issues'], $name);
+            self::assertTrue($source['available'], $name);
+        }
+        foreach (['first member record', 'second member record 0001', 'second member record 1000'] as $line) {
+            self::assertCount(1, $index->query(new LogQuery(search: $line))['items'], $line);
+        }
     }
     public function testDockerInventoryFramesReplayAndOwnerAdmission(): void
     {
@@ -296,16 +402,7 @@ final class LogAgentTest extends TestCase
         $zip->open($this->directory.'/logs/rotated.zip', \ZipArchive::CREATE);
         $zip->addFromString('rotated.log', "[$written] app.INFO: collected from a ZIP archive\n");
         $zip->close();
-        $reservation = stream_socket_server('tcp://127.0.0.1:0', $errno, $error);
-        $address = stream_socket_get_name($reservation, false);
-        $port = (int) substr(strrchr($address, ':'), 1);
-        fclose($reservation);
-        $configuration = array_replace($this->config()->values, ['listenHost' => '127.0.0.1', 'listenPort' => $port]);
-        $target = new Target('/usr/bin/docker', 'unix:///var/run/docker.sock', 'fixture-daemon', null, null);
-        $service = LogCollection::service('baander:fixture', dirname(__DIR__, 2), $target, $this->directory, $configuration);
-        // The rendered service's command, so the agent starts from its role ini as deployed.
-        $process = proc_open([PHP_BINARY, ...$service['command']], [0 => ['file', '/dev/null', 'r'], 1 => ['file', $this->directory.'/stdout', 'w'], 2 => ['file', $this->directory.'/stderr', 'w']], $pipes, null, array_replace(getenv(), $service['environment']));
-        self::assertIsResource($process);
+        [$process, $port, $environment] = $this->startAgent();
         try {
             $curl = curl_init('http://127.0.0.1:'.$port.'/health');
             curl_setopt_array($curl, [CURLOPT_HTTPHEADER => ['Authorization: Bearer '.str_repeat('a', 40)], CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT_MS => 200]);
@@ -333,7 +430,7 @@ final class LogAgentTest extends TestCase
             self::assertCount(2, $collected, (string) file_get_contents($this->directory.'/stderr'));
             self::assertStringContainsString('collected from a ZIP archive', implode('', $collected));
             // The command a retiring worker's containment runs inside the agent's container.
-            $checkpoint = new Process([PHP_BINARY, ...PhpRole::LogAgent->arguments(), dirname(__DIR__, 2).'/bin/log-agent.php', '--checkpoint', 'abcdef123456', '--timeout=2'], env: $service['environment'], timeout: 10);
+            $checkpoint = new Process([PHP_BINARY, ...PhpRole::LogAgent->arguments(), dirname(__DIR__, 2).'/bin/log-agent.php', '--checkpoint', 'abcdef123456', '--timeout=2'], env: $environment, timeout: 10);
             $checkpoint->run();
             self::assertSame(0, $checkpoint->getExitCode(), $checkpoint->getErrorOutput());
             self::assertTrue(json_decode($checkpoint->getOutput(), true)['complete']);
@@ -355,6 +452,61 @@ final class LogAgentTest extends TestCase
             }
             proc_close($process);
         }
+    }
+
+    public function testAFailedCollectionCycleNamesItsException(): void
+    {
+        if (!extension_loaded('swoole')) {
+            self::markTestSkipped('Swoole runtime required.');
+        }
+        // One bounded reclamation pass deletes at most 256 records, so an index several times over
+        // its byte budget fails the retention prune of the agent's first cycles.
+        $seed = new LogIndex($this->directory.'/logs.sqlite');
+        for ($sequence = 1; $sequence <= 1200; ++$sequence) {
+            $entry = str_repeat(sprintf('entry-%04d ', $sequence), 200);
+            $seed->append('seed', 'boot', $sequence, new LogNormalizer()->normalize($entry, ['timestamp' => gmdate('c')]));
+        }
+        unset($seed);
+        [$process] = $this->startAgent(['maxStorageBytes' => 1048576, 'memoryRetentionBytes' => 262144]);
+        try {
+            $stderr = '';
+            $deadline = microtime(true) + 10;
+            while (microtime(true) < $deadline && !str_contains($stderr, 'Log collector cycle failed')) {
+                usleep(50000);
+                $stderr = (string) file_get_contents($this->directory.'/stderr');
+            }
+            self::assertMatchesRegularExpression('/^Log collector cycle failed: '.preg_quote(LogStorageLimitException::class, '/').': Log storage limit reached; [^\n]+$/m', $stderr);
+        } finally {
+            proc_terminate($process, SIGTERM);
+            $stopping = microtime(true);
+            while (proc_get_status($process)['running'] && microtime(true) - $stopping < 5) {
+                usleep(20000);
+            }
+            if (proc_get_status($process)['running']) {
+                proc_terminate($process, SIGKILL);
+            }
+            proc_close($process);
+        }
+    }
+
+    /**
+     * Starts the agent from the rendered service's command, so it runs from its role ini as deployed.
+     * @param array<string, mixed> $settings
+     * @return array{0: resource, 1: int, 2: array<string, string>} the process, its port and its environment
+     */
+    private function startAgent(array $settings = []): array
+    {
+        $reservation = stream_socket_server('tcp://127.0.0.1:0', $errno, $error);
+        $address = stream_socket_get_name($reservation, false);
+        $port = (int) substr(strrchr($address, ':'), 1);
+        fclose($reservation);
+        $configuration = array_replace($this->config()->values, ['listenHost' => '127.0.0.1', 'listenPort' => $port], $settings);
+        $target = new Target('/usr/bin/docker', 'unix:///var/run/docker.sock', 'fixture-daemon', null, null);
+        $service = LogCollection::service('baander:fixture', dirname(__DIR__, 2), $target, $this->directory, $configuration);
+        $process = proc_open([PHP_BINARY, ...$service['command']], [0 => ['file', '/dev/null', 'r'], 1 => ['file', $this->directory.'/stdout', 'w'], 2 => ['file', $this->directory.'/stderr', 'w']], $pipes, null, array_replace(getenv(), $service['environment']));
+        self::assertIsResource($process);
+
+        return [$process, $port, $service['environment']];
     }
 
     public function testCheckpointCommandExitsNonZeroWhenNoAgentListens(): void
@@ -470,6 +622,50 @@ final class LogAgentTest extends TestCase
             self::assertSame(['written after a silent start', 'written before the stop'], self::distinctLines($index));
             $sources = array_column($index->sources()['items'], null, 'id');
             self::assertTrue($sources[LogIndex::sourceId('local:container:'.$id)]['finalCheckpoint']);
+        } finally {
+            \Swoole\Process::kill($pid, SIGTERM);
+            pcntl_waitpid($pid, $status);
+            unlink($socket);
+        }
+    }
+
+    public function testAContainerWhoseReadsWereRefusedReconnectsAsAGap(): void
+    {
+        $socket = $this->directory.'/docker.sock';
+        $listener = stream_socket_server('unix://'.$socket, $errno, $error);
+        self::assertIsResource($listener);
+        $id = str_repeat('e', 64);
+        $frame = static fn (string $line): string => "\x01\0\0\0".pack('N', strlen($line)).$line;
+        $logsFile = $this->directory.'/daemon-logs';
+        file_put_contents($logsFile, $frame(gmdate('Y-m-d\TH:i:s').".000000001Z collected before the refusal\n"));
+        file_put_contents($this->directory.'/daemon-events', '');
+        $pid = LogAgentStreamingDaemon::spawn($listener, [
+            '/v1.45/info' => static fn (): string => json_encode(['ID' => 'expected-daemon']),
+            '/v1.45/containers/json' => static fn (): string => json_encode([['Id' => $id]]),
+            '/v1.45/containers/'.$id.'/json' => static fn (): string => json_encode(['Id' => $id, 'Config' => ['Labels' => ['com.docker.compose.project' => 'preview', 'com.docker.compose.service' => 'web'], 'Tty' => false], 'State' => ['StartedAt' => 'boot'], 'HostConfig' => ['LogConfig' => ['Type' => 'json-file']]]),
+        ], $logsFile, $this->directory.'/daemon-events', $this->directory.'/daemon-requests', $this->directory.'/daemon-stop');
+        $containerSource = LogIndex::sourceId('local:container:'.$id);
+        $collected = static fn (LogIndex $index, string $search): int => count($index->query(new LogQuery(sources: [$containerSource], search: $search))['items']);
+        try {
+            $config = new AgentConfiguration(array_replace($this->config()->values, ['dockerSocket' => $socket, 'expectedDaemonId' => 'expected-daemon', 'containerGroups' => [['labels' => ['com.docker.compose.project' => 'preview'], 'services' => ['web']]]]));
+            $index = new LogIndex($this->directory.'/logs.sqlite', memoryRetentionBytes: 262144);
+            $collector = new Collector($config, $index);
+            $collector->tick();
+            self::assertSame(1, $collected($index, 'collected before the refusal'));
+            self::fillTheInMemoryTier($index);
+            file_put_contents($logsFile, $frame(gmdate('Y-m-d\TH:i:s').".000000002Z written while the tier was full\n"), FILE_APPEND);
+            usleep(150000);
+            $collector->tick();
+            $refused = array_column($index->sources()['items'], null, 'id')[$containerSource];
+            self::assertSame('gap', $refused['status']);
+            self::assertTrue($refused['available']);
+            self::assertStringContainsString('Log storage limit reached', implode(' ', $refused['issues']));
+            $index->compact();
+            $collector->tick();
+            self::assertSame(1, $collected($index, 'written while the tier was full'));
+            $reconnected = array_column($index->sources()['items'], null, 'id')[$containerSource];
+            self::assertSame('gap', $reconnected['status']);
+            self::assertContains('Docker reconnect retention cannot prove uninterrupted history.', $reconnected['issues']);
         } finally {
             \Swoole\Process::kill($pid, SIGTERM);
             pcntl_waitpid($pid, $status);
@@ -792,7 +988,7 @@ final class LogAgentTest extends TestCase
         }
     }
 
-    public function testStorageLimitKeepsReadableFileAndArchiveAvailableWithGap(): void
+    public function testStorageLimitKeepsReadableFileAndArchiveAvailableWhileCatchingUp(): void
     {
         file_put_contents($this->directory.'/logs/limited.log', "first record\nsecond record\n");
         file_put_contents($this->directory.'/logs/limited.log.gz', gzencode("archive record\n"));
@@ -806,7 +1002,8 @@ final class LogAgentTest extends TestCase
         self::assertSame([], $index->query(new LogQuery())['items']);
         foreach ($index->sources()['items'] as $source) {
             self::assertTrue($source['available']);
-            self::assertSame('gap', $source['status']);
+            self::assertSame('catching_up', $source['status']);
+            self::assertStringContainsString('Log storage limit reached', implode(' ', $source['issues']));
             self::assertNull($source['originError']);
         }
         try {

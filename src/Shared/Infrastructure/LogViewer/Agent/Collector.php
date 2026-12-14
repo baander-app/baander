@@ -564,6 +564,10 @@ final class Collector
                         foreach ($observation['members'] as $member) {
                             $this->archive($identity, $path, $member, $root, $archive, $observation['generation']);
                         }
+                        // A refused or failed read left a file-level source for the archive; a full read supersedes it.
+                        if (isset($this->sourceStates[LogIndex::sourceId($identity)])) {
+                            $this->source($identity, ['service' => $root['service'], 'kind' => 'file', 'originPath' => $path, 'originRoot' => $rootPath, 'originError' => null, 'status' => 'archived', 'issues' => []]);
+                        }
                         $this->archiveObservations[$path] = $observation;
                     }
                     $archiveMembers[$path] = $observation['members'];
@@ -581,17 +585,23 @@ final class Collector
                     }
                 }
                 $originError = $storageLimited ? null : ($entry['archive'] && is_readable($path) ? 'archive' : 'read');
+                // A refusal is backpressure: the checkpoint stays on the last accepted record and the
+                // next read resumes there, so the source is catching up, and a gap it reported stays.
                 foreach ($this->sourceStates as $knownId => $known) {
                     if (($known['originPath'] ?? null) === $path) {
                         $known['available'] = $storageLimited;
                         $known['originError'] = $originError;
-                        $known['status'] = $storageLimited ? 'gap' : 'error';
+                        $known['status'] = match (true) {
+                            !$storageLimited => 'error',
+                            'gap' === ($known['status'] ?? null) => 'gap',
+                            default => 'catching_up',
+                        };
                         $known['issues'] = array_values(array_unique([...$known['issues'], mb_strcut($error->getMessage(), 0, 1024, 'UTF-8')]));
                         $this->index->upsertSource($known);
                         $this->sourceStates[$knownId] = $known;
                     }
                 }
-                $this->source($identity, ['service' => $root['service'], 'kind' => 'file', 'originPath' => $path, 'originRoot' => $rootPath, 'originError' => $originError, 'available' => $storageLimited, 'status' => $storageLimited ? 'gap' : 'error', 'issues' => [$error->getMessage()]]);
+                $this->source($identity, ['service' => $root['service'], 'kind' => 'file', 'originPath' => $path, 'originRoot' => $rootPath, 'originError' => $originError, 'available' => $storageLimited, 'status' => $storageLimited ? 'catching_up' : 'error', 'issues' => [$error->getMessage()]]);
             }
         }
         if ($inventory['complete']) {
@@ -722,11 +732,15 @@ final class Collector
         $identity .= ':member:'.$member;
         $sourceId = LogIndex::sourceId($identity);
         $checkpoint = $this->index->checkpoint($sourceId);
-        $complete = ($checkpoint['generation'] ?? '') === $generation && ($checkpoint['complete'] ?? false);
-        $this->source($identity, ['name' => basename($path).':'.$member, 'archive' => basename($path), 'member' => $member, 'originPath' => $path, 'originRoot' => $root['path'], 'originError' => null, 'service' => $root['service'], 'kind' => 'archive', 'status' => $complete ? 'archived' : 'catching_up']);
-        if ($complete) {
+        $fields = ['name' => basename($path).':'.$member, 'archive' => basename($path), 'member' => $member, 'originPath' => $path, 'originRoot' => $root['path'], 'originError' => null, 'service' => $root['service'], 'kind' => 'archive'];
+        // The source merge keeps the issues a write leaves out, so a member that is fully read states
+        // an empty list, or a refusal's issue would outlast the read that recovered from it.
+        $archived = [...$fields, 'status' => 'archived', 'issues' => []];
+        if (($checkpoint['generation'] ?? '') === $generation && ($checkpoint['complete'] ?? false)) {
+            $this->source($identity, $archived);
             return;
         }
+        $this->source($identity, [...$fields, 'status' => 'catching_up']);
         $sequence = 0;
         foreach ($archive->records($path, $member) as $raw) {
             $record = (new LogNormalizer())->normalize($raw, ['node' => $this->config->get('nodeId'), 'service' => $root['service'], 'stream' => 'archive']);
@@ -735,7 +749,7 @@ final class Collector
         if ($sequence > 0) {
             $this->index->append($sourceId, $generation, $sequence, $record, ['generation' => $generation, 'complete' => true]);
         }
-        $this->source($identity, ['name' => basename($path).':'.$member, 'archive' => basename($path), 'member' => $member, 'originPath' => $path, 'originRoot' => $root['path'], 'originError' => null, 'service' => $root['service'], 'kind' => 'archive', 'status' => 'archived']);
+        $this->source($identity, $archived);
     }
 
     public function finalGap(string $containerId): void
