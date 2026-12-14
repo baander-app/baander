@@ -197,8 +197,10 @@ Open:
 
 - `--duration-normal` and `--duration-slow` remain unused; removing them needs the
   owner’s consent.
-- `ui/ICON-GUIDE.md` still has `--` dashes, Title Case headings and rule 5’s “Check
-  this guide”; its published text needs a prose pass.
+- The 2026-12-14 rewrite of `ui/ICON-GUIDE.md` reads rule 4’s “Only add icons when
+  space is a genuine luxury” as “Add icons only where space is genuinely scarce”,
+  which matches the table’s compact-chrome row; the owner may want to confirm that
+  reading.
 - SVG marks inside `<img>` follow the theme’s `color-scheme` in Chromium. Firefox
   and Safari remain unchecked.
 

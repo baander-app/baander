@@ -78,9 +78,9 @@ return [
             'description' => 'When Bånder’s interface uses icons, how many a menu may hold, and the Lucide icon assigned to each concept.',
             'opening' => 'Icons highlight the few options a reader should find first; they do not decorate. Each concept has one assigned Lucide icon, used wherever that concept appears.',
             'borrow' => [
-                ['id' => 'when-to-use-icons', 'document' => 'ui/ICON-GUIDE.md', 'headings' => ['When to Use Icons']],
+                ['id' => 'when-to-use-icons', 'document' => 'ui/ICON-GUIDE.md', 'headings' => ['When to use icons']],
                 ['id' => 'icons-in-menus', 'document' => 'ui/DESIGN.md', 'headings' => ['Components', 'Icons in menu lists']],
-                ['id' => 'assignments', 'document' => 'ui/ICON-GUIDE.md', 'headings' => ['Canonical Concept to Icon Assignments']],
+                ['id' => 'assignments', 'document' => 'ui/ICON-GUIDE.md', 'headings' => ['Assigned icons']],
             ],
         ],
         [

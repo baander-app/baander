@@ -42,7 +42,7 @@ function tables(heading: string): Table[] {
   return found;
 }
 
-const borrowed = ['When to Use Icons', 'Canonical Concept to Icon Assignments'];
+const borrowed = ['When to use icons', 'Assigned icons'];
 
 test('every table borrowed from the icon guide renders with its header row and every row the guide has', async ({ page }) => {
   await page.goto('/design-system/iconography/');
@@ -65,7 +65,7 @@ test('every table borrowed from the icon guide renders with its header row and e
 test('the sections follow the guide and the design language in order, and icons are named, not drawn', async ({ page }) => {
   await page.goto('/design-system/iconography/');
   const article = page.locator('article');
-  expect(await article.locator('h2').allTextContents()).toEqual(['When to Use Icons', 'Icons in menu lists', 'Canonical Concept to Icon Assignments']);
+  expect(await article.locator('h2').allTextContents()).toEqual(['When to use icons', 'Icons in menu lists', 'Assigned icons']);
   await expect(article.locator('svg, img, picture')).toHaveCount(0);
   const imports = article.locator('table').filter({ has: page.locator('thead th', { hasText: /^Import$/ }) }).locator('tbody td:nth-child(2)');
   expect(await imports.count()).toBeGreaterThan(0);
@@ -88,7 +88,7 @@ test('each table sits in a named region that scrolls inside itself at 390 px', a
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 
-  const wide = page.getByRole('region', { name: 'When to Use Icons table', exact: true });
+  const wide = page.getByRole('region', { name: 'When to use icons table', exact: true });
   const [scrollWidth, clientWidth] = await wide.evaluate((element) => [element.scrollWidth, element.clientWidth]);
   expect(scrollWidth).toBeGreaterThan(clientWidth);
   await wide.focus();

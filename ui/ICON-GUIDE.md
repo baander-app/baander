@@ -1,41 +1,41 @@
-# Icon Guide
+# Icon guide
 
-This guide defines the canonical icon-to-concept mapping for the Baander frontend and -- more importantly -- **when** to use icons at all.
+This guide assigns one icon to each concept in the Baander frontend and, more importantly, says **when** to use icons at all.
 
 **Icon library:** [Lucide React](https://lucide.dev/icons/)
 
 ---
 
-## When to Use Icons
+## When to use icons
 
-**Icons are a visual highlight tool, not a decoration tool.** Their purpose is to help the eye land on the most important options in a menu. Overusing them defeats that purpose.
+**Icons are a visual highlight tool, not a decoration tool.** They help the eye land on the most important options in a menu, and overusing them defeats that purpose.
 
 | Context | Icons? | Why |
 |---------|--------|-----|
 | Overlay menus (dropdown, context menu) | Yes, up to 3 | Overlays are scanned quickly; icons anchor the eye to key actions |
-| Compact/chrome areas (player bar, panel tabs) | Yes | Space is limited; icons replace labels by necessity |
-| Static menus (sidebar, admin nav) | No -- text labels | Space is available; text is more scannable at rest. Use icons, if at all, on at most 3 items; a destructive action's icon counts toward the 3 |
-| Buttons with text | Generally no | The label already communicates; an icon adds noise |
-| Standalone icon buttons (no label) | Yes | The icon IS the label -- e.g. play/pause, close, volume |
+| Compact chrome (player bar, panel tabs) | Yes | Space is limited, so icons stand in for labels |
+| Static menus (sidebar, admin nav) | No, text labels | Space is available, and text is easier to scan at rest. Use icons, if at all, on at most 3 items; a destructive action's icon counts toward the 3 |
+| Buttons with text | Generally no | The label already says what the button does; an icon adds noise |
+| Standalone icon buttons (no label) | Yes | The icon is the label, as on the play/pause, close, and volume buttons |
 
 ### Rules
 
-1. **Max 3 icons per menu.** If everything is highlighted, nothing is. A destructive action's icon takes one of the 3 slots.
-2. **Same concept = same icon.** If "favorites" uses `Star` somewhere, it uses `Star` everywhere.
-3. **Overlay menus:** icons make great sense. Use them for destructive, primary, or disambiguating actions.
-4. **Static menus:** text labels are preferred. Only add icons when space is a genuine luxury.
-5. **Check this guide** before importing a new Lucide icon -- the concept may already be assigned.
+1. **At most 3 icons per menu.** If everything is highlighted, nothing is. A destructive action's icon takes one of the 3 slots.
+2. **One concept, one icon.** If "favorites" uses `Star` somewhere, it uses `Star` everywhere.
+3. **Overlay menus:** use icons for destructive, primary, or disambiguating actions.
+4. **Static menus:** prefer text labels. Add icons only where space is genuinely scarce.
+5. **Look up the concept in Assigned icons below** before importing a new Lucide icon; it may already have one.
 6. **Import from `lucide-react` directly.** No wrapper components.
 
 ---
 
-## Sidebar Icons
+## Sidebar icons
 
-The sidebar schemas use string keys mapped in `src/features/layout/schemas/icons.ts`. The sidebar is a **static menu** -- icons are used sparingly here, primarily to visually distinguish media types in the sidebar selector and to mark the current context's home.
+The sidebar schemas name icons by string keys, which `src/features/layout/schemas/icons.ts` maps to components. The sidebar is a **static menu**, so it uses icons sparingly: mainly to tell media types apart in the sidebar selector and to mark the current context's home.
 
-### Current Key Mapping
+### Current key mapping
 
-| Key | Component | Semantic Meaning |
+| Key | Component | Semantic meaning |
 |-----|-----------|-----------------|
 | `home` | `Home` | Section home / landing |
 | `_disc` | `Disc` | Browse / media library root (fallback) |
@@ -43,21 +43,21 @@ The sidebar schemas use string keys mapped in `src/features/layout/schemas/icons
 | `star` | `Star` | Favorites |
 | `sparkles` | `Sparkles` | AI recommendations |
 
-These are the only sidebar icons that should have visual weight. The remaining keys in `icons.ts` exist for schema completeness but should not be treated as a mandate to icon-ify every sidebar row.
+Only these sidebar icons should carry visual weight. The other keys in `icons.ts` exist so the schemas are complete; they are not a mandate to give every sidebar row an icon.
 
-### Known Inconsistencies (not yet fixed)
+### Known inconsistencies (not yet fixed)
 
-- `list-music` used for watchlists, shelves, and subscriptions in non-music contexts -- a generic list icon would be more accurate but this is low priority since sidebar items are text-first
-- `mic-2` used for directors and authors -- semantically "creator" but `Mic2` reads as "performer"
-- `_disc` is the default fallback for all media types -- no unique icon for Movies, Concerts, or TV Shows
+- `list-music` marks watchlists, shelves, and subscriptions outside music. A generic list icon would be more accurate, but the fix is low priority because sidebar items are text-first.
+- `mic-2` marks directors and authors, who are creators, but `Mic2` reads as "performer".
+- `_disc` is the default fallback for every media type, so Movies, Concerts, and TV Shows have no icon of their own.
 
 ---
 
-## Canonical Concept to Icon Assignments
+## Assigned icons
 
-Use these when an icon IS warranted (overlay menu, compact chrome, standalone button).
+Each concept below has one icon. Use it where an icon is warranted (overlay menu, compact chrome, standalone button).
 
-### Playback Controls (compact chrome -- always icon-only)
+### Playback controls (compact chrome, always icon-only)
 
 | Concept | Import |
 |---------|--------|
@@ -70,7 +70,7 @@ Use these when an icon IS warranted (overlay menu, compact chrome, standalone bu
 | Volume (on) | `Volume2` |
 | Volume (muted) | `VolumeX` |
 
-### Core Actions (overlay menus -- pick up to 3)
+### Core actions (overlay menus, up to 3 per menu)
 
 | Concept | Import |
 |---------|--------|
@@ -80,7 +80,7 @@ Use these when an icon IS warranted (overlay menu, compact chrome, standalone bu
 | Favorite / star | `Star` |
 | Play item | `Play` |
 
-### Status Indicators (inline badges, not menu items)
+### Status indicators (inline badges, not menu items)
 
 | Concept | Import |
 |---------|--------|
@@ -90,23 +90,23 @@ Use these when an icon IS warranted (overlay menu, compact chrome, standalone bu
 | Loading (inline) | `Loader2` |
 | Loading (area) | `Loader` |
 
-### UI Primitives (shared components only)
+### UI primitives (shared components only)
 
 | Concept | Import | Notes |
 |---------|--------|-------|
-| Close | `X` | Feature code -- not `XIcon` |
-| Search | `Search` | Feature code -- not `SearchIcon` |
-| Check / selected | `Check` | Feature code -- not `CheckIcon` |
-| Chevron (right) | `ChevronRight` | Feature code -- not `ChevronRightIcon` |
+| Close | `X` | Not `XIcon` in feature code |
+| Search | `Search` | Not `SearchIcon` in feature code |
+| Check / selected | `Check` | Not `CheckIcon` in feature code |
+| Chevron (right) | `ChevronRight` | Not `ChevronRightIcon` in feature code |
 | Chevron (down) | `ChevronDown` | |
 | Chevron (left) | `ChevronLeft` | |
 | Sort toggle | `ArrowUpDown` | `sort-select.tsx` |
 | Drag handle | `GripVertical` | DnD sortable |
 
-> **Do not use `SearchIcon`, `CheckIcon`, `XIcon`, `ChevronRightIcon` in feature code.**
-> Those `*Icon` aliases exist only inside shadcn/ui primitives to avoid name collisions.
+> **Do not use `SearchIcon`, `CheckIcon`, `XIcon`, or `ChevronRightIcon` in feature code.**
+> Those `*Icon` aliases exist only inside the shadcn/ui primitives, where they avoid name collisions.
 
-### Other Assigned Icons
+### Other assigned icons
 
 | Concept | Import | Context |
 |---------|--------|---------|
@@ -149,10 +149,10 @@ Use these when an icon IS warranted (overlay menu, compact chrome, standalone bu
 
 ---
 
-## Adding a New Icon Assignment
+## Adding an icon assignment
 
-1. Is this concept already in the guide? -> Reuse the assigned icon.
-2. Is this a sidebar item? -> Add the key to `icons.ts` AND update this guide.
-3. Is this for an overlay menu? -> Good use case, but limit to 3 icons per menu.
-4. Is this for a static menu? -> Strongly prefer text-only. Do not add an icon.
-5. Is it truly new? -> Add it to the correct table, then `icons.ts` if sidebar-relevant.
+1. If the concept is already in this guide, reuse its icon.
+2. For a sidebar item, add the key to `icons.ts` and record it in this guide.
+3. For an overlay menu, an icon fits, within the limit of 3 per menu.
+4. For a static menu, strongly prefer text only: do not add an icon.
+5. For a concept that is truly new, add it to the right table above, and to `icons.ts` if the sidebar uses it.
