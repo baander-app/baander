@@ -64,6 +64,8 @@ final class SweepTranscodeCacheHandlerTest extends TestCase
     private array $finalDiscMenuBatches = [];
     /** @var list<int> the limit of each purge of final disc menu sessions */
     private array $finalDiscMenuPurges = [];
+    /** What the purge of final disc menu sessions throws, if anything. */
+    private ?RuntimeException $finalDiscMenuFailure = null;
 
     protected function setUp(): void
     {
@@ -91,6 +93,9 @@ final class SweepTranscodeCacheHandlerTest extends TestCase
         });
         $this->discMenuSessions->method('deleteFinal')->willReturnCallback(function (int $limit): int {
             $this->finalDiscMenuPurges[] = $limit;
+            if ($this->finalDiscMenuFailure !== null) {
+                throw $this->finalDiscMenuFailure;
+            }
 
             return array_shift($this->finalDiscMenuBatches) ?? 0;
         });
@@ -501,6 +506,21 @@ final class SweepTranscodeCacheHandlerTest extends TestCase
             ),
             $outcome,
         );
+    }
+
+    public function testAFailedPurgeOfDiscMenuSessionsLeavesTheCacheFilesSweptAndReachesTheCaller(): void
+    {
+        $dir = $this->cacheRoot . '/' . Uuid::v7()->toString();
+        $this->writeSegment($dir . '/p1080', 'v0_a0_p1080_0.m4s', 'data', 3600 * 26);
+        $this->finalDiscMenuFailure = new RuntimeException('The database refused the purge.');
+
+        try {
+            $this->buildHandler()->sweep(['ttl_hours' => 24]);
+            self::fail('The purge failure must reach the caller.');
+        } catch (RuntimeException $failure) {
+            self::assertSame('The database refused the purge.', $failure->getMessage());
+        }
+        self::assertDirectoryDoesNotExist($dir);
     }
 
     public function testADryRunDeletesNoDiscMenuSession(): void

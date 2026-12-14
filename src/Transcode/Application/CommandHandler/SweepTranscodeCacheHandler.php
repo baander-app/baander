@@ -139,8 +139,6 @@ final class SweepTranscodeCacheHandler
         $ttlCutoff = (new DateTimeImmutable())->modify(sprintf('-%d hours', $ttlHours));
         $activeCutoff = (new DateTimeImmutable())->modify(sprintf('-%d seconds', $activeWindow));
 
-        $deletedDiscMenuSessions = $dryRun ? 0 : $this->deleteEndedDiscMenuSessions();
-
         // Cache units: each video directory, then each track's audio renditions.
         $directories = [];
         $active = [];
@@ -262,6 +260,10 @@ final class SweepTranscodeCacheHandler
                 $retained[$unit] = true;
             }
         }
+
+        // After the file passes, so a failing purge fails the run without stopping the cleanup on
+        // disk. A final session retains no files, so the order changes nothing those passes decide.
+        $deletedDiscMenuSessions = $dryRun ? 0 : $this->deleteEndedDiscMenuSessions();
 
         return new SweepTranscodeCacheResult(
             // PHP turns numeric-string keys into ints, so cast the units back to strings.
