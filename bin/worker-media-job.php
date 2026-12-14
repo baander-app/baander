@@ -91,7 +91,7 @@ try {
     $clientGeneration = getenv(EnvironmentVariable::BAANDER_NATIVE_CLIENT_GENERATION);
     $generation = is_string($clientGeneration) ? filter_var($clientGeneration, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
     if (!is_string($clientId) || !in_array($clientId, $profile->mediaClientIds(MediaWorkerRunner::slotKind($kind)), true) || $generation === false
-        || !is_string($clientGeneration) || preg_match('/\A[1-9][0-9]*\z/D', $clientGeneration) !== 1
+        || preg_match('/\A[1-9][0-9]*\z/D', $clientGeneration) !== 1
     ) {
         throw new RuntimeException('Media job requires a native client launch fence.');
     }
@@ -106,17 +106,19 @@ try {
     $kernel->boot();
     $container = $kernel->getContainer();
     $container->set(NativeExecutionClientInterface::class, $native);
-    $authorityChecking = false;
-    $stopRequested = static function () use (&$stopping, &$authorityChecking, $authority): bool {
+    // The control timer may interrupt a suspended check from the main coroutine.
+    // Only the in-flight check uses this dedicated connection; its result is shared.
+    $authorityCheck = new class {
+        public bool $inFlight = false;
+    };
+    $stopRequested = static function () use (&$stopping, $authorityCheck, $authority): bool {
         if ($stopping) {
             return true;
         }
-        // The control timer may interrupt a suspended check from the main coroutine.
-        // Only the in-flight check uses this dedicated connection; its result is shared.
-        if ($authorityChecking) {
+        if ($authorityCheck->inFlight) {
             return false;
         }
-        $authorityChecking = true;
+        $authorityCheck->inFlight = true;
         try {
             $authority->assertActive();
             return false;
@@ -124,7 +126,7 @@ try {
             $stopping = true;
             return true;
         } finally {
-            $authorityChecking = false;
+            $authorityCheck->inFlight = false;
         }
     };
     if (!$stopRequested()) {

@@ -583,9 +583,6 @@ Open:
 - The OAuth client key set cache key (`ClientKeySetProvider`) is xxh128 because the
   server assigns both its inputs; a flow that lets a client choose its `client_id`,
   such as dynamic registration, moves it under the third question.
-- `bin/worker-media-job.php` has two PHPStan errors (an `is_string` that always holds
-  and an `if` that is always false); `bin/` is outside the configured paths, and the
-  errors predate the change.
 - The next baander.app deploy needs the screenshot check for diagrams: website block
   ids seed the Mermaid renderer and changed with xxh128.
 - A worktree that hard-links `vendor`, `scripts/vendor`, `relay/vendor` or
