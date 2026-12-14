@@ -118,7 +118,7 @@ describe('PasskeyManagement', () => {
     await user.type(screen.getByLabelText('Current password'), 'not-the-password')
     await user.click(screen.getByRole('button', { name: 'Delete' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Password or code is incorrect')
+    expect(await screen.findByRole('alert')).toHaveTextContent('The password or code was not accepted. Check what you entered and try again.')
     expect(screen.getByRole('dialog', { name: 'Delete passkey' })).toBeInTheDocument()
     expect(deletePasskey).toHaveBeenCalledWith({ publicId: 'passkey-yubikey', stepUp: { currentPassword: 'not-the-password' } })
   })

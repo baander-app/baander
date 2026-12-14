@@ -103,7 +103,7 @@ describe('ResetPasswordPage', () => {
     cleanup()
     mount()
     await choose('a-new-password', 'a-different-password')
-    expect(screen.getByRole('alert')).toHaveTextContent('The passwords do not match.')
+    expect(screen.getByRole('alert')).toHaveTextContent('The passwords do not match. Enter the same password in both fields.')
 
     expect(mockRequest).not.toHaveBeenCalled()
   })

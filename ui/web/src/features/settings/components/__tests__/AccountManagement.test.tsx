@@ -223,7 +223,7 @@ describe('AccountManagement', () => {
 
       await saveAccountChange('password')
 
-      expect(await screen.findByRole('alert')).toHaveTextContent('Password or code is incorrect')
+      expect(await screen.findByRole('alert')).toHaveTextContent('The password or code was not accepted. Check what you entered and try again.')
       expect(screen.getByLabelText('Current password')).toHaveValue('')
       expect(screen.getByLabelText('Authentication code')).toHaveValue('')
       expect(screen.getByLabelText('New password')).toHaveValue('new-password')
@@ -283,7 +283,7 @@ describe('AccountManagement', () => {
 
       await saveAccountChange('email')
 
-      expect(await screen.findByRole('alert')).toHaveTextContent('Password or code is incorrect')
+      expect(await screen.findByRole('alert')).toHaveTextContent('The password or code was not accepted. Check what you entered and try again.')
       expect(screen.getByRole('dialog', { name: 'Change email' })).toBeInTheDocument()
       expect(screen.getByLabelText('Current password')).toHaveValue('')
       expect(screen.getByLabelText('Authentication code')).toHaveValue('')

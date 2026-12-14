@@ -273,7 +273,7 @@ describe('GuestSetupPage', () => {
     await user.clear(screen.getByLabelText('Password'))
     await user.type(screen.getByLabelText('Password'), 'a-new-password')
     await user.click(screen.getByRole('button', { name: 'Set up with a password' }))
-    expect(screen.getByRole('alert')).toHaveTextContent('The passwords do not match.')
+    expect(screen.getByRole('alert')).toHaveTextContent('The passwords do not match. Enter the same password in both fields.')
 
     expect(completeGuestSetup).not.toHaveBeenCalled()
   })

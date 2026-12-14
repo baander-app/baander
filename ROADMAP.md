@@ -196,11 +196,6 @@ Open:
 
 - `--duration-normal` and `--duration-slow` remain unused; removing them needs the
   owner’s consent.
-- Five English errors in `ui/web/src/shared/i18n/locales/en/translation.json` need
-  the Writing rule’s explanation and next action: `common.error`,
-  `auth.stepUp.failed` (also missing its period), `auth.passwordMismatch`,
-  `player.compatibility.audio_stream_unavailable` and `auth.consent.unsafeRedirect`.
-  The file also mixes straight and curly apostrophes.
 - `ui/ICON-GUIDE.md` still has `--` dashes, Title Case headings and rule 5’s “Check
   this guide”; its published text needs a prose pass.
 - SVG marks inside `<img>` follow the theme’s `color-scheme` in Chromium. Firefox

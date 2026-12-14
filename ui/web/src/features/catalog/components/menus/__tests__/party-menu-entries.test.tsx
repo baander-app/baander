@@ -192,6 +192,6 @@ describe('party entries of the song and album menus', () => {
     await openMenu('Song row')
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Add to party' }))
 
-    await waitFor(() => expect(toasts.error).toHaveBeenCalledWith("The party's queue is full. Ask the host to remove items before you add more."))
+    await waitFor(() => expect(toasts.error).toHaveBeenCalledWith("The party’s queue is full. Ask the host to remove items before you add more."))
   })
 })

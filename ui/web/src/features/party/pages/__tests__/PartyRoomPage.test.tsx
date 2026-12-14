@@ -85,7 +85,7 @@ describe('a party room link', () => {
     openRoom(OTHER_ROOM_ID)
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Sunday jams' })).toBeInTheDocument()
-    expect(screen.getByText("Cleo's room")).toBeInTheDocument()
+    expect(screen.getByText("Cleo’s room")).toBeInTheDocument()
     expect(screen.getByText('No party is on right now. This page shows the next one as soon as it starts.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Join' })).toBeNull()
 
@@ -178,7 +178,7 @@ describe('a party room link', () => {
   it('says a link to a room that does not exist does not work', async () => {
     openRoom('roomNobodyOwns0000001')
 
-    expect(await screen.findByText("This room link does not work. Ask the room's owner to send it again.")).toBeInTheDocument()
+    expect(await screen.findByText("This room link does not work. Ask the room’s owner to send it again.")).toBeInTheDocument()
     expect(screen.queryByRole('heading', { level: 1 })).toBeNull()
   })
 })

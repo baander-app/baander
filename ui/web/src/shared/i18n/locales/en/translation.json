@@ -1,7 +1,7 @@
 {
   "common": {
     "loading": "Loading…",
-    "error": "Something went wrong",
+    "error": "Something went wrong. Try again, and contact the server’s administrator if it keeps failing.",
     "retry": "Retry",
     "save": "Save",
     "cancel": "Cancel",
@@ -30,11 +30,11 @@
     "loginThrottled": "Too many sign-in attempts. Wait a minute and try again.",
     "passkey": "Passkey",
     "name": "Name",
-    "passwordMismatch": "The passwords do not match.",
+    "passwordMismatch": "The passwords do not match. Enter the same password in both fields.",
     "forgotPassword": "Forgot password?",
     "stepUp": {
       "currentPassword": "Current password",
-      "failed": "Password or code is incorrect",
+      "failed": "The password or code was not accepted. Check what you entered and try again.",
       "limited": "Too many attempts. Try again later.",
       "signsOutOtherSessions": "This signs you out on your other devices and apps."
     },
@@ -45,7 +45,7 @@
     },
     "passwordReset": {
       "requestTitle": "Reset your password",
-      "requestIntro": "Enter the email address you log in with. If it belongs to an account, you'll get an email with a link to choose a new password.",
+      "requestIntro": "Enter the email address you log in with. If it belongs to an account, you’ll get an email with a link to choose a new password.",
       "sendLink": "Send reset link",
       "requestSent": "If that address belongs to an account, a reset link is on its way. Check your inbox and spam folder.",
       "backToLogin": "Back to log in",
@@ -79,7 +79,7 @@
       "resendSent": "If your email address still needs verification, a new link is on its way. Check your inbox and spam folder.",
       "notVerified": "Not verified",
       "notVerifiedHint": "Open the link in the verification email we sent to this address, or send a new one.",
-      "changeEmailDescription": "Enter your new email address. We'll send a link to it, and your account keeps its current address until you open that link.",
+      "changeEmailDescription": "Enter your new email address. We’ll send a link to it, and your account keeps its current address until you open that link.",
       "pendingChange": "Waiting for confirmation",
       "pendingChangeHint": "Open the link we sent to {{email}} to switch your account to that address."
     },
@@ -131,10 +131,10 @@
       "allow": "Allow",
       "deny": "Deny",
       "redirecting": "Returning you to the app…",
-      "invalidRequest": "This sign-in request is not valid, so you can't continue. Go back to the app and try again.",
+      "invalidRequest": "This sign-in request is not valid, so you can’t continue. Go back to the app and try again.",
       "requestUnavailable": "This sign-in request has expired or was already used. Start again from the app.",
       "scopeUnavailable": "This sign-in request asks for no access Bånder can give. Start again from the app.",
-      "unsafeRedirect": "The server answered with an unexpected return address, so you were not sent back to the app.",
+      "unsafeRedirect": "The server answered with an unexpected return address, so you were not sent back to the app. Close this page and start signing in again from the app.",
       "rateLimited_one": "Too many attempts. Try again in {{count}} second.",
       "rateLimited_other": "Too many attempts. Try again in {{count}} seconds.",
       "tryAgain": "Try again"
@@ -211,7 +211,7 @@
       "audio_channels_unsupported": "This device cannot play this audio channel layout without re-encoding.",
       "container_unsupported": "This item’s container cannot be played or remuxed for this device.",
       "audio_stream_selection_requires_remux": "The selected audio track needs remuxing into a format this device can play.",
-      "audio_stream_unavailable": "The selected audio track is no longer available.",
+      "audio_stream_unavailable": "The selected audio track is no longer available. Choose another audio track.",
       "audio_transcoding_disabled": "This audio needs re-encoding, which is disabled in the server’s settings.",
       "media_unavailable": "This item’s file is no longer inside its library on the server, so it cannot play."
     }
@@ -373,7 +373,7 @@
       "link": {
         "createdTitle": "Guest account created",
         "newTitle": "New setup link",
-        "newDescription": "The current link stops working. The guest's passkeys, password and two-step codes are removed and they are signed out everywhere, so they set the account up again through the new link.",
+        "newDescription": "The current link stops working. The guest’s passkeys, password and two-step codes are removed and they are signed out everywhere, so they set the account up again through the new link.",
         "issue": "Issue new link",
         "issuing": "Issuing…",
         "issueFailed": "No new link was issued: {{reason}}",
@@ -451,7 +451,7 @@
         "party_concurrent_limit": "As many parties as this server allows are running. Try again when one ends.",
         "party_no_stream_free": "No stream is free for this party. Try again when another member stops playing.",
         "party_may_not_host": "You may not host parties. Ask an administrator for permission, or join a party someone else hosts.",
-        "party_queue_full": "The party's queue is full. Ask the host to remove items before you add more.",
+        "party_queue_full": "The party’s queue is full. Ask the host to remove items before you add more.",
         "party_in_another_party": "You are in another party. Leave it first, then try again.",
         "party_not_invited": "You are not invited to this party. Ask to join, and the host can let you in.",
         "party_invitee_removed_by_administrator": "An administrator removed this person from the party, so they cannot be invited back. Ask an administrator.",
@@ -557,7 +557,7 @@
     "controls": {
       "title": "Controls",
       "sharedControl": "Everyone controls playback",
-      "sharedNoteHost": "While this is on, anyone's pause, seek or skip steers the party for everyone.",
+      "sharedNoteHost": "While this is on, anyone’s pause, seek or skip steers the party for everyone.",
       "sharedNoteMember": "Everyone controls playback, so your pause, seek or skip steers the party for everyone.",
       "waitForEveryone": "Wait for everyone",
       "waitHint": "Playback holds for up to 30 seconds while a member buffers.",
@@ -604,7 +604,7 @@
     },
     "stage": {
       "label": "Party video",
-      "nothingPlaying": "Nothing is playing yet. Add a movie or an episode to the party's queue.",
+      "nothingPlaying": "Nothing is playing yet. Add a movie or an episode to the party’s queue.",
       "standby": "The party is not playing on any of your devices.",
       "elsewhere": "The party is playing on another of your devices.",
       "playHere": "Play here",
@@ -666,13 +666,13 @@
         "forgetLabel": "Forget {{name}}"
       },
       "link": {
-        "ownedBy": "{{name}}'s room",
+        "ownedBy": "{{name}}’s room",
         "waiting": "No party is on right now. This page shows the next one as soon as it starts.",
         "ownerHint": "To start a party here, choose Start a watch party in a room or Start a jam in a room from the menu of a movie, an episode, a song or an album.",
         "past": "Past parties",
-        "pastFailed": "The room's past parties could not be loaded.",
+        "pastFailed": "The room’s past parties could not be loaded.",
         "pastEnded": "Ended {{date}}",
-    "notFound": "This room link does not work. Ask the room's owner to send it again."
+    "notFound": "This room link does not work. Ask the room’s owner to send it again."
       },
       "start": {
         "jam": "Start a jam in a room…",
