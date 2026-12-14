@@ -55,7 +55,6 @@ use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Domain\ValueObject\EncoderProfile;
 use App\Transcode\Domain\ValueObject\PresentationSelection;
 use App\Transcode\Domain\ValueObject\QualityTier;
-use App\Transcode\Domain\ValueObject\SubtitleTrackInfo;
 use App\Transcode\Domain\ValueObject\TranscodeStatus;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Infrastructure\FFmpeg\AacImplementationProbe;
@@ -1804,24 +1803,6 @@ final class TranscodeWorkerExecutionTest extends TestCase
         self::assertContains('cancelled', $this->observed);
         self::assertNotContains('failed', $this->observed);
         self::assertSame(0, $this->allocations);
-    }
-
-    public function testExpiredSubtitleBatchRetiresHelpersAndClearsQueuedTracks(): void
-    {
-        $track = SubtitleTrackInfo::fromProbeStream(['index' => 2, 'codec_name' => 'subrip']);
-        $path = $this->root . '/subtitles/s2/full.vtt';
-        $key = $this->helpers->extractSubtitles($this->job, VideoSourceInput::file($this->root . '/source'), 2, $path, 1);
-        file_put_contents($path . '.part', 'unfinished');
-        $queue = [$track];
-        $active = [$key => $track];
-        $storage = new TranscodeFileStorage(new SegmentFileResolver($this->root));
-        $arguments = [$this->current, $this->job, VideoSourceInput::file($this->root . '/source'), $storage, 0.0, null, &$queue, &$active, hrtime(true) - 1];
-        new \ReflectionMethod(TranscodeSessionSubscriber::class, 'pollSubtitles')->invokeArgs($this->worker, $arguments);
-        self::assertSame([], $queue);
-        self::assertSame([], $active);
-        self::assertSame([1], $this->subtitleStopped);
-        self::assertFileDoesNotExist($path);
-        self::assertFileDoesNotExist($path . '.part');
     }
 
     public function testVideoOnlyGenerationDoesNotAdvertiseOrMapAudio(): void

@@ -26,7 +26,6 @@ use App\Transcode\Domain\ValueObject\AudioStreamInfo;
 use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Domain\ValueObject\PresentationSelection;
 use App\Transcode\Domain\ValueObject\SessionState;
-use App\Transcode\Domain\ValueObject\SubtitleTrackInfo;
 use App\Transcode\Domain\ValueObject\TranscodeStatus;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Application\DTO\DesiredTranscodeState;
@@ -252,7 +251,6 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
             $generation = null;
             $start = 0;
             $output = null;
-            $scoped = null;
             $paused = false;
             $throttled = false;
             $ready = false;
@@ -263,9 +261,6 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
             $seen = [];
             $publication = null;
             $nativeClockCaptured = false;
-            $subtitleQueue = [];
-            $subtitleActive = [];
-            $subtitleDeadline = 0;
             $attemptStartedAt = null;
             $firstPublicationMs = null;
             $firstCoverageMs = null;
@@ -296,9 +291,6 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                         $this->streamManager->stopStream($jobId);
                         $this->processPool->shutdown();
                         $reapedAt = hrtime(true);
-                        $subtitleQueue = [];
-                        $subtitleActive = [];
-                        $subtitleDeadline = hrtime(true) + 30_000_000_000;
                         $active = $latest;
                         $scoped = $this->storage->forGeneration(
                             $job->getVideoId(),
@@ -484,20 +476,9 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                         $finished = !$this->streamManager->pollOnce($jobId);
                     }
                     $this->assertCurrent($active, $local, $stopRequested);
-                    if ($output === null || $scoped === null) {
+                    if ($output === null) {
                         throw new RuntimeException('Generation output has not initialized.');
                     }
-                    $this->pollSubtitles(
-                        $active,
-                        $job,
-                        $source,
-                        $scoped,
-                        $startTime,
-                        $probe->sourceTimestampOrigin,
-                        $subtitleQueue,
-                        $subtitleActive,
-                        $subtitleDeadline,
-                    );
                     $publication = $this->streamManager->publication($jobId);
                     if ($admitted) {
                         $work = $this->streamManager->encoderWork($jobId);
@@ -552,7 +533,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                     }
                     if (
                         (!$ready || $appliedRevision !== $active->runtime->desiredRevision)
-                        && $cursorCovered && $subtitleQueue === [] && $subtitleActive === []
+                        && $cursorCovered
                         && ($ready || $desiredPaused || self::coversRunway(
                             $publication,
                             $active->runtime->desired->position,
@@ -585,10 +566,6 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                         $this->persistSessionReady($active);
                     }
                     if ($finished) {
-                        if (!$ready && ($subtitleQueue !== [] || $subtitleActive !== [])) {
-                            Async::sleep(0.1);
-                            continue;
-                        }
                         // A control revision, such as a playback progress report, can land while the
                         // completion persists; the retry then records the sealed generation again
                         // instead of judging a publication whose stream has already stopped.
@@ -761,7 +738,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                 return self::packetsCoverInterval($packets, $start, $target);
             }
             if (hrtime(true) >= $deadline) {
-                // No subtitle helpers have started for this generation yet.
+                // The pool shut down when this generation began, so the packet probe is its only helper.
                 $this->processPool->shutdown();
                 return false;
             }
@@ -1203,68 +1180,6 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
         $temporary = $path . '.part';
         if (file_put_contents($temporary, $contents) === false || !rename($temporary, $path)) {
             throw new RuntimeException($error);
-        }
-    }
-
-    /**
-     * @param list<SubtitleTrackInfo> $queue
-     * @param array<string, SubtitleTrackInfo> $active
-     */
-    private function pollSubtitles(
-        TranscodeExecutionClaim $claim,
-        TranscodeJob $job,
-        VideoSourceInput $source,
-        TranscodeStoragePortInterface $storage,
-        float $startTime,
-        ?float $sourceTimestampOrigin,
-        array &$queue,
-        array &$active,
-        int $deadline,
-    ): void {
-        if (($queue !== [] || $active !== []) && hrtime(true) >= $deadline) {
-            $this->processPool->shutdown();
-            $this->logger->warning(
-                'Subtitle startup deadline expired; unfinished tracks omitted',
-                [
-                    'jobId' => $job->getId()->toString(),
-                    'generation' => $claim->runtime->generation,
-                    'tracks' => count($queue) + count($active),
-                ],
-            );
-            $queue = $active = [];
-            return;
-        }
-        foreach ($active as $key => $track) {
-            $result = $this->processPool->readResult($key);
-            if ($result === null) {
-                continue;
-            }
-            unset($active[$key]);
-            if ($result['status'] !== 'ok') {
-                $this->logger->warning(
-                    'Subtitle extraction failed; track omitted',
-                    [
-                        'jobId' => $job->getId()->toString(),
-                        'track' => $track->trackKey(),
-                        'error' => $result['data'],
-                    ],
-                );
-            }
-        }
-        // A video client's native allowance holds its encoder and one helper, so tracks extract one at a time.
-        while ($active === [] && $queue !== []) {
-            $track = array_shift($queue);
-            $path = $storage->resolveSubtitleSegmentPath($job->getVideoId(), $track->trackKey(), 'full');
-            $key = $this->processPool->extractSubtitles(
-                $job,
-                $source,
-                $track->index,
-                $path,
-                $claim->runtime->generation,
-                $startTime,
-                $sourceTimestampOrigin,
-            );
-            $active[$key] = $track;
         }
     }
 }

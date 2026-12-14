@@ -1554,7 +1554,6 @@ Open:
 - The manual skip check on a 4K HEVC title from the media library.
 - The persistent instance's gateway record named the removed Rancher Desktop CLI on
   2026-12-11; not rechecked since.
-- Remove the inert subtitle readiness gate in
-  `src/Transcode/Infrastructure/Swoole/TranscodeSessionSubscriber.php`:
-  `$subtitleQueue` is never filled, so the gate always passes (the plan's deferred
-  item).
+- `TranscodeProcessPool::extractSubtitles()` has no production caller since the
+  subtitle readiness gate, which nothing filled, was removed on 2026-12-14; it stays
+  for movie subtitle extraction.
