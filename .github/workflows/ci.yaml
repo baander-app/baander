@@ -4,6 +4,12 @@ on:
     push:
         branches:
             - master
+        # No job reads these files; a push that changes only them starts no run.
+        paths-ignore:
+            - ROADMAP.md
+            - docs/plans/**
+            - docs/solutions/**
+            - docs/model-behavior/**
     pull_request:
         types: [ opened, synchronize, reopened ]
 
@@ -23,9 +29,11 @@ env:
 permissions:
     contents: read
 
+# A newer push to the same ref supersedes the run in progress; images publish only from
+# the head of master.
 concurrency:
     group: ci-${{ github.ref }}
-    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    cancel-in-progress: true
 
 jobs:
     build:

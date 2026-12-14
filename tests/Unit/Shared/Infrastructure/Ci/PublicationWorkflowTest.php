@@ -1816,7 +1816,14 @@ SH;
     private static function workflowViolations(string $path, array $workflow): array
     {
         $violations = [];
-        if (!isset($workflow['concurrency']['group']) || ($workflow['concurrency']['cancel-in-progress'] ?? null) !== self::CANCEL_PULL_REQUESTS) {
+        // The gate workflow publishes only from the head of master, so a newer push may
+        // cancel its run; every other workflow keeps its master runs.
+        $cancelInProgress = $workflow['concurrency']['cancel-in-progress'] ?? null;
+        if ($path === '.github/workflows/ci.yaml') {
+            if (!isset($workflow['concurrency']['group']) || $cancelInProgress !== true) {
+                $violations[] = $path . ': needs concurrency per ref that cancels the run in progress';
+            }
+        } elseif (!isset($workflow['concurrency']['group']) || $cancelInProgress !== self::CANCEL_PULL_REQUESTS) {
             $violations[] = $path . ': needs concurrency per ref that cancels in progress only for pull requests';
         }
         $permissions = $workflow['permissions'] ?? null;
