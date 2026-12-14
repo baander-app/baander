@@ -17,7 +17,9 @@ Users enable and disable time-based one-time password (TOTP) two-factor
 authentication through the API, using a compatible authenticator app.
 
 The setup endpoint needs a verified email address and the user's current password,
-and returns a secret and provisioning URI. The user confirms a code from their
+and returns a secret and provisioning URI. The authenticator app names the account by
+its email address, or by the display name while a guest has not confirmed an address.
+The user confirms a code from their
 authenticator before TOTP is enabled; disabling TOTP requires the current password and
 a current code. Turning TOTP on or off signs the user out of every other session,
 paired devices and apps included. Each code works once. Baander stores the secret encrypted under

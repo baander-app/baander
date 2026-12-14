@@ -509,8 +509,7 @@ Open on the server:
   revision.
 - The acting super admin of an administrator end or removal is recorded only in the
   log.
-- A guest without an email address gets the user ID as TOTP label, and a passkey-only
-  guest cannot step up, because step-up checks a password.
+- A passkey-only guest cannot step up, because step-up checks a password.
 - A member with no following device renews no lease and shows as away after 60 s.
   Every web join and start claims a device at once, so only other clients reach this.
 - Not built: a way for an invitee to decline an invitation, and a cap on invitations

@@ -7,6 +7,7 @@ namespace App\Auth\Interface\Controller\Totp;
 use App\Auth\Application\Command\Totp\DisableTotpCommand;
 use App\Auth\Application\Command\Totp\EnableTotpCommand;
 use App\Auth\Application\Command\Totp\StartTotpSetupCommand;
+use App\Auth\Application\DTO\TotpSetup;
 use App\Auth\Application\Exception\TotpChangeRefusal;
 use App\Auth\Application\Exception\TotpChangeRefusedException;
 use App\Auth\Application\Http\AccessTokenAttributes;
@@ -119,18 +120,18 @@ final class TotpController
         }
 
         try {
-            $secret = $this->commandBus->dispatch(new StartTotpSetupCommand($user->getId(), $payload->currentPassword))
+            $setup = $this->commandBus->dispatch(new StartTotpSetupCommand($user->getId(), $payload->currentPassword))
                 ->last(HandledStamp::class)?->getResult();
         } catch (\Throwable $exception) {
             return $this->refusal($exception);
         }
-        if (!is_string($secret)) {
+        if (!$setup instanceof TotpSetup) {
             throw new \LogicException('TOTP setup returned no secret.');
         }
 
         return $this->successResponse([
-            'secret' => $secret,
-            'provisioningUri' => $this->buildProvisioningUri($secret, $user->getUserIdentifier()),
+            'secret' => $setup->secret,
+            'provisioningUri' => $this->buildProvisioningUri($setup->secret, $setup->accountLabel),
         ]);
     }
 

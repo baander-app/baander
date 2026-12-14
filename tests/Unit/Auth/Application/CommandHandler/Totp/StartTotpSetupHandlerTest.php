@@ -60,8 +60,41 @@ final class StartTotpSetupHandlerTest extends TestCase
         $first = $handler(new StartTotpSetupCommand($this->user->getId()->toString(), 'current-password'));
         $second = $handler(new StartTotpSetupCommand($this->user->getId()->toString(), 'current-password'));
 
-        $this->assertSame(['FIRSTSECRET', 'SECONDSECRET'], [$first, $second]);
+        $this->assertSame(['FIRSTSECRET', 'SECONDSECRET'], [$first->secret, $second->secret]);
         $this->assertSame('SECONDSECRET', $pending->find($this->user->getId()));
+    }
+
+    public function testTheAuthenticatorLabelIsTheConfirmedAddress(): void
+    {
+        $setup = $this->handler(new PendingTotpSecrets(new ArrayAdapter(), self::cipher()), ['FIRSTSECRET'])(
+            new StartTotpSetupCommand($this->user->getId()->toString(), 'current-password'),
+        );
+
+        $this->assertSame('test@baander.app', $setup->accountLabel);
+    }
+
+    public function testAGuestWhoseAddressIsUnconfirmedIsLabelledWithTheirDisplayName(): void
+    {
+        $this->user = $this->guestWithPassword('Party guest');
+        $this->user->requestEmailChange(new Email('party.guest@baander.app'));
+
+        $setup = $this->handler(new PendingTotpSecrets(new ArrayAdapter(), self::cipher()), ['FIRSTSECRET'])(
+            new StartTotpSetupCommand($this->user->getId()->toString(), 'current-password'),
+        );
+
+        $this->assertSame('Party guest', $setup->accountLabel);
+    }
+
+    /** The otpauth key URI separates the issuer from the account name with a colon, so the name holds none. */
+    public function testAColonInTheDisplayNameBecomesASpace(): void
+    {
+        $this->user = $this->guestWithPassword('Movie night: Bob');
+
+        $setup = $this->handler(new PendingTotpSecrets(new ArrayAdapter(), self::cipher()), ['FIRSTSECRET'])(
+            new StartTotpSetupCommand($this->user->getId()->toString(), 'current-password'),
+        );
+
+        $this->assertSame('Movie night Bob', $setup->accountLabel);
     }
 
     public function testThePendingSecretExpiresAfterTenMinutes(): void
@@ -101,6 +134,14 @@ final class StartTotpSetupHandlerTest extends TestCase
         } catch (StepUpFailedException) {
         }
         $this->assertNull($pending->find($this->user->getId()));
+    }
+
+    private function guestWithPassword(string $name): User
+    {
+        $guest = User::createGuest($name, new \DateTimeImmutable('+1 week'));
+        $guest->changePassword('hashed');
+
+        return $guest;
     }
 
     private static function cipher(): SodiumTotpSecretCipher

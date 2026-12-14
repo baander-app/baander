@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Controller;
 
 use App\Auth\Domain\Model\User;
+use App\Shared\Domain\Model\Email;
 use App\Tests\Functional\TestCase;
+use OTPHP\Factory;
 use OTPHP\TOTP;
 use Symfony\Component\Clock\MockClock;
 
@@ -59,6 +61,26 @@ final class TotpControllerTest extends TestCase
         parse_str((string) parse_url($uri, PHP_URL_QUERY), $parameters);
         $this->assertSame('Bånder', $parameters['issuer']);
         $this->assertSame($data['data']['secret'], $parameters['secret']);
+    }
+
+    /**
+     * A guest's address stays pending until its link is used, so the authenticator app names the
+     * account by the display name, without the colon the key URI reserves for the issuer.
+     */
+    public function testAGuestWithAnUnconfirmedAddressIsLabelledWithTheirDisplayName(): void
+    {
+        $guest = User::createGuest('Movie night: Bob', new \DateTimeImmutable('+1 week'));
+        $guest->changePassword(password_hash('password123', PASSWORD_BCRYPT));
+        $guest->requestEmailChange(new Email('guest-' . bin2hex(random_bytes(4)) . '@baander.app'));
+        $this->userRepository->save($guest);
+
+        $response = $this->authenticatedRequest('POST', '/api/auth/totp/setup', $guest, ['currentPassword' => 'password123']);
+
+        $uri = $this->assertJsonResponse($response, 200, 'data')['data']['provisioningUri'];
+        $this->assertSame('/Bånder:Movie night Bob', rawurldecode((string) parse_url($uri, PHP_URL_PATH)));
+        $provisioned = Factory::loadFromProvisioningUri($uri, new MockClock());
+        $this->assertSame('Movie night Bob', $provisioned->getLabel());
+        $this->assertSame('Bånder', $provisioned->getIssuer());
     }
 
     /** TOTP is turned off first, which takes a current code. */
