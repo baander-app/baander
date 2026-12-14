@@ -64,7 +64,9 @@ The budget was enforced only by the drain, and the drain sat behind a step that 
 - Measure an SQLite database's live size as `page_count - freelist_count`. `page_count` alone is a high-water mark, in memory and on disk alike until a vacuum.
 - After deleting rows behind an external-content FTS5 index, run a merge that reaches the oldest segment (a negative `'merge'` count) if the freed space must be reusable soon.
 - When native memory grows past `memory_limit`, compare the agent's checkpoints with what reached disk before hunting a leak: records that were accepted but never persisted sit in a tier, not in a lost reference.
-- Still open, as of this writing: collection stays paused while `prune()` keeps throwing before `compact()`. A refusal marks the source `gap`, and `Collector::source()` keeps that status through every later update, which the index stores. The cycle-failed line should carry the exception class and message; that is the cheap always-on signal that would have shown this cause at once. The merge also raises the tier's `page_count` high-water mark slightly (501.0 to 504.6 MB over six sweeps at 500 MB); whether it levels off was not measured.
+- Log the exception class and message in a loop's failure line. Since `470d106b8` the "Log collector cycle failed." line carries both, cut to 1024 bytes; without them, 1427 repeats of the line never named this cause.
+- Since the same commit, a file or archive the tier refuses reports `catching_up` with the refusal issue, because its checkpoint stays on the last accepted record and the next read resumes there. It no longer stays `gap` through every later update. A refused container still reconnects as `gap`, since its history is uncertain. `LogAgentTest` holds the per-file, per-archive and per-container refusals and the cycle line.
+- Still open, as of 2026-12-14: collection stays paused while `prune()` keeps throwing before `compact()`. The merge also raises the tier's `page_count` high-water mark slightly (501.0 to 504.6 MB over six sweeps at 500 MB); whether it levels off was not measured.
 
 ## Related Issues
 
