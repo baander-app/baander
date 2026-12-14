@@ -62,7 +62,7 @@ services:
         volumes: ['postgres_data:/var/lib/postgresql']
         networks: [private]
     redis:
-        image: ${BAANDER_TEST_REDIS_IMAGE:-redis/redis-stack-server:edge}
+        image: ${BAANDER_TEST_REDIS_IMAGE:-redis/redis-stack-server:edge@sha256:4225f5c02d336b1bac3a1b7d7be2258e2ff1c2e77c856e82e2e5723f77679825}
         environment:
             # The preset's ACL (RedisCredentials::APPLICATION_RULES): default cannot
             # authenticate and the application user has the application's commands. The

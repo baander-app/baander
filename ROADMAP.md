@@ -417,8 +417,9 @@ Open after this checkpoint:
     required); `RedisClientFactory` parses only `redis://` while worker validation
     accepts `rediss://`; CI signs and attests no image; the registry's rclone is
     built with `tlssha1=1`; ML-DSA certificates for the registry wait on an
-    end-to-end test with rqlite; and `compose.test.yaml` defaults to the floating
-    `redis/redis-stack-server:edge`.
+    end-to-end test with rqlite; and the development stack's `docker-compose.yml`
+    runs the floating `redis/redis-stack-server:edge` (`compose.test.yaml` takes the
+    catalog's digest since 2026-12-14).
 
 ## Preset ladder measurements, 2026-12-05
 

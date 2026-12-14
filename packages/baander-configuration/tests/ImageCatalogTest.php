@@ -31,6 +31,13 @@ final class ImageCatalogTest extends TestCase
         $images->role('browser')->assertPlaywrightVersion('1.64.1');
     }
 
+    public function testTheTestStackDefaultsToTheCatalogsFixtureRedis(): void
+    {
+        $compose = (string) file_get_contents(dirname(__DIR__, 3) . '/compose.test.yaml');
+        self::assertSame(1, preg_match('/\$\{BAANDER_TEST_REDIS_IMAGE:-([^}]+)\}/', $compose, $default));
+        self::assertSame(ToolingConfiguration::resolve()->images->role('fixtureRedis')->reference, $default[1]);
+    }
+
     public function testMirrorDigestAndDeclaredCompatibilityNeedNoPhpChanges(): void
     {
         $reference = 'mirror.baander.app/browser@sha256:' . str_repeat('a', 64);
