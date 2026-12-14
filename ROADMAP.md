@@ -49,9 +49,10 @@ failure below is older than the commit:
   the FFmpeg image build. Open: the catalog `ffmpeg` digest, `ImageCatalogTest`, its
   `SourceExceptions` anchor and the Forgejo image tag still name the image built
   from the old base. Move them together after that build passes its capability gate
-  and a component diff against the current image. The advisory checks passed; the tar 7 advisories
-  in `ui/web` pass as policy exceptions until the
-  [node-gyp update](#javascript-dependency-update-2026-12-10).
+  and a component diff against the current image. The advisory checks passed. Since
+  2026-12-14 `ui/web` and its player package lock node-gyp 13.2.0 and tar 8.1.7, so
+  their tar exceptions are gone; `ui/site`, `ui/electron` and
+  `packages/baander-audio-core` keep theirs.
 
 ## Disc backup streaming and menus
 
@@ -697,21 +698,6 @@ Open:
   Docker CLI as `/opt/rancher-desktop/resources/resources/linux/bin/docker`, which this
   host no longer has: `stop --cleanup` exits 127 before reaching Docker, so those runs'
   volumes stay in the guests.
-
-## JavaScript dependency update, 2026-12-10
-
-Every in-scope JavaScript project is updated to the newest versions its ranges
-admit. The advisories the current ranges cannot fix have policy exceptions in
-`packages/baander-dev-dependencies/resources/javascript-dependencies.json`.
-
-Open:
-
-- From 2026-12-12 07:56 CET, run `corepack yarn up -R node-gyp` in `ui/web` and
-  in `ui/web/packages/baander-player`. node-gyp 13.2.0 accepts tar 8, but the
-  three-day Yarn age gate holds it back until then. That removes tar 7 from
-  both projects and, by the update agent's count, 44 more alerts; then drop
-  `ui/web` and the player package from the tar exceptions. Owner decision,
-  2026-12-10.
 
 ## Developer documentation moved into the manual, 2026-12-10
 
