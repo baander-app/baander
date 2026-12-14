@@ -24,35 +24,30 @@ verification, [CONCEPTS.md](CONCEPTS.md) defines project terms, and
 
 ## Master CI
 
-GitHub CI run 49137061603 on `af78d8652` (2026-12-13) passed every job except
-`frontend-quality`. The other workflows on that commit failed one check each. Every
-failure below is older than the commit:
+GitHub CI run 49283209075 on `b1d2d8b34` (2026-12-14) passed every job but backend
+shard 1, where `PgroongaCleanupConventionTest` found an `ANALYZE` in
+`DiscMenuSessionStoreTest` that its reviewed list did not name; `3fa178c11` reviews
+it, and the next run is the evidence. Both failures of the 2026-12-13 run
+(49137061603 on `af78d8652`) now pass:
 
-- `frontend-quality`: `tests/e2e/audio-graph/playback.spec.ts:91`, "promoted native
-  media owns seek, pause, time updates and volume/mute", read the paused position at
-  1.305 s against 1.25 ± 0.05. It failed the same way on `1f46277b1` (1.32 s). The
-  spec read the clock before the element's `seeked` event, which is when the music
-  adapter moves the clock; since 2026-12-14 it waits for the clock to reach 1.25 s
-  first. The race never reproduced locally, so the next GitHub run is the evidence.
-- Public website run 49137061536: `tests/stability.spec.ts:188` at 390 px on
-  `/features/console/`, where text in the fallback faces wraps differently from Geist.
-  It had failed since the 2026-12-10 release, from the limit `bb89449a9` reworded to
-  name `app:serve`. Since 2026-12-14 that limit names `app:server:drain:watch`, the
-  page counts 183 commands in 17 families, and the test passes locally in both faces;
-  the next Public website run is the evidence.
-- Dependency advisories run 49153440720: the image drift check found four pins whose
-  tags have moved. On 2026-12-14 `docker:cli` (`.github/workflows/runner.yaml`) moved
-  to the Docker 29.10.2 rebuild, and `nginx:alpine` and `nginx:alpine3.24`
-  (`docker/nginx/Dockerfile` and `Dockerfile.test`) to the nginx 1.31.11 rebuild.
-  `buildpack-deps:trixie` (`docker/ffmpeg/Dockerfile:2`) moved the same day to the
-  2026-12-04 rebuild, which adds `libcrypt-dev` to the build tools. Its push starts
-  the FFmpeg image build. Open: the catalog `ffmpeg` digest, `ImageCatalogTest`, its
-  `SourceExceptions` anchor and the Forgejo image tag still name the image built
-  from the old base. Move them together after that build passes its capability gate
-  and a component diff against the current image. The advisory checks passed. Since
-  2026-12-14 `ui/web` and its player package lock node-gyp 13.2.0 and tar 8.1.7, so
-  their tar exceptions are gone; `ui/site`, `ui/electron` and
-  `packages/baander-audio-core` keep theirs.
+- `frontend-quality` passed with `tests/e2e/audio-graph/playback.spec.ts:91`, which
+  since 2026-12-14 waits for the clock to reach 1.25 s before it reads the paused
+  position. The race never reproduced locally, so one passing run is all the
+  evidence so far.
+- `tests/stability.spec.ts:188` at 390 px on `/features/console/` passed in Public
+  website runs 49282022356 (`db481a303`) and 49283208889 (`b1d2d8b34`), after the
+  page's limit was changed to name `app:server:drain:watch`.
+
+Open from the image drift check of run 49153440720: on 2026-12-14
+`buildpack-deps:trixie` (`docker/ffmpeg/Dockerfile:2`) moved to the 2026-12-04
+rebuild, which adds `libcrypt-dev` to the build tools. Build FFmpeg Image run
+49277740272 on `c5547b134` built the image from that base, ran
+`ffmpeg-capability-gate` against both capability lists, and pushed
+`ghcr.io/baander-app/ffmpeg-baander-static:c5547b134246998fce27c7a6449ccef858561183`
+(manifest list `sha256:27bb92d40054b39cba0a5c05a1c7d3e13716ac896335dc45f796c22b7adec5c0`).
+The catalog `ffmpeg` digest, `ImageCatalogTest`, its `SourceExceptions` anchor and
+the Forgejo image tag still name the image built from the old base; move them
+together after a component diff of that image against the current one.
 
 ## Disc backup streaming and menus
 
@@ -490,7 +485,11 @@ Open on the server:
   exchanges and the guest setup links refuse a guest from its expiry. Open sockets,
   signed media URLs and disc menu sessions still end only at the minute sweep, and a
   password reset or email verification still accepts an expired guest, though
-  neither issues a token.
+  neither issues a token. WebSocket ticket redemption reads only `users.disabled`,
+  so a ticket issued in the 30 s before the expiry can still open a socket, and
+  `TokenPairIssuer` rechecks only the credential epoch, so a guest that expires
+  between its gate and the insert still gets tokens; the sweep ends both (from the
+  code review of 2026-12-14).
 - An account departure stops counting the member's encode at once, but the member's
   transcode sessions run on until they idle out (the grant re-check refuses their
   fetches meanwhile), so a party can briefly run more encodes than
@@ -755,8 +754,8 @@ deployment - the standing pre-release policy holds.
 ### Findings in the runtime, the image and the sessions
 
 The fix plan's scope table also leaves N8, N9 and the scoped form of N12 to separate
-work. S5, S6, S8 and S10 were fixed on 2026-12-14; the cache sweep deletes
-only final sessions, so an open session whose worker died and whose player never
+work. S5, S6, S8 and S10 were fixed on 2026-12-14; the cache sweep deletes,
+after its file passes, only final sessions, so an open session whose worker died and whose player never
 returns keeps its row. The code review of those fixes found that S6's cap counted a
 Blu-ray chain of timed stills as one navigation: the Blu-ray runtime ends a timed
 still without the `navigate` message the DVD runtime sends. Since then the
