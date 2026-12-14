@@ -21,7 +21,6 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 /**
  * Starts TOTP setup: refuses while TOTP is on, which only step-up with a current code turns off, and
  * for an unverified email address, confirms the current password, and holds a new secret for the user until enable confirms it.
- * Returns the secret with the account name the authenticator app shows.
  */
 final readonly class StartTotpSetupHandler
 {

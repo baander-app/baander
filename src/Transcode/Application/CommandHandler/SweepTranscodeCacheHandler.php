@@ -75,7 +75,6 @@ final class SweepTranscodeCacheHandler
     /** Prefix of the reported name of a disc menu session's files. */
     public const string DISC_MENU_UNIT_PREFIX = 'disc-menus/';
 
-    /** Ended disc menu sessions deleted per statement. */
     public const int DISC_MENU_SESSION_BATCH = 1000;
 
     /** Failed units the scheduled run's outcome names; it counts the others. */
