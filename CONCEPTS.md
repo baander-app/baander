@@ -606,7 +606,8 @@ returns to the menu, the title ends or a Blu-ray pop-up menu opens. A pop-up is
 `content` with an overlay flagged `popup`. A session whose worker stops renewing
 its lease fails, and the client opens a new one. A session also fails once its
 runtime passes a bound: more private data memory, threads, written-file bytes,
-scratch bytes or session-directory bytes than a menu may use, each with its own
+scratch bytes, session-directory bytes or presentations in one navigation than a
+menu may use, each with its own
 member-facing message and the session's directories gone with it. It also fails at
 its next lease renewal once its owner can no longer read the disc's library or the
 account is disabled. An open session counts toward the

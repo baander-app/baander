@@ -50,6 +50,12 @@ final class DiscMenuSessionRun
     /** What a runtime may run in threads, checked on each lease renewal. */
     public const int THREAD_CEILING = 256;
     /**
+     * Presentation messages one navigation may send, from an input or a timed still's end to the
+     * menu that waits. Each one rewrites the published state and queues an encode, and native
+     * disc code can chain program chains or BD-J events without end.
+     */
+    public const int PRESENTATIONS_PER_NAVIGATION = 64;
+    /**
      * How long a file stays after it left the previous published state. A player that applied
      * an older state may still ask for its files: it hears of a newer state by push, or within
      * its 5 s backstop read, and treats a missing file as a failed menu.
@@ -75,6 +81,9 @@ final class DiscMenuSessionRun
 
     /** @var array<int, DiscMenuPresentation> by sequence, in arrival order */
     private array $presentations = [];
+
+    /** Presentation messages since the current list started; a repeated sequence counts again. */
+    private int $listPresentations = 0;
 
     /** @var list<list<int>> the sequences of each list the current one replaced, oldest first; a title or an empty start is a list without any */
     private array $replacedLists = [];
@@ -391,6 +400,12 @@ final class DiscMenuSessionRun
         if ($newList) {
             $this->replacePresentations();
         }
+        if (++$this->listPresentations > self::PRESENTATIONS_PER_NAVIGATION) {
+            throw new DiscMenuFailure(
+                'The disc menu stopped: the disc showed more videos in one step than a menu may.',
+                sprintf('A navigation passed %d presentations.', self::PRESENTATIONS_PER_NAVIGATION),
+            );
+        }
         $sequence = $message->integer('sequence');
         $aspect = $message->text('aspect') === '16:9' ? '16:9' : '4:3';
         $mode = match ($message->text('mode')) {
@@ -515,6 +530,7 @@ final class DiscMenuSessionRun
     {
         $this->replacedLists[] = array_keys($this->presentations);
         $this->presentations = [];
+        $this->listPresentations = 0;
     }
 
     /**

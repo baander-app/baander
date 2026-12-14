@@ -611,6 +611,54 @@ final class DiscMenuExecutorTest extends TestCase
         self::assertGreaterThanOrEqual(1, $this->sessions->renewals);
     }
 
+    public function testANavigationOfMoreThanSixtyFourPresentationsFailsTheSession(): void
+    {
+        $scenario = $this->scenario([
+            self::READY,
+            ...self::presentations(1, 65),
+            ['await' => 1],
+        ]);
+        $deadline = hrtime(true) + 10_000_000_000;
+
+        $this->executor($scenario, [$this->title(1, $this->claim->videoPublicId)])
+            ->run($this->claim, static fn (): bool => hrtime(true) >= $deadline);
+
+        self::assertSame(DiscMenuStatus::Failed, $this->sessions->finished['status'] ?? null);
+        self::assertSame(
+            'The disc menu stopped: the disc showed more videos in one step than a menu may.',
+            $this->sessions->finished['state']->error ?? null,
+        );
+        $listed = array_map(static fn (array $published): int => count($published['state']->presentations), $this->sessions->published);
+        self::assertSame(64, max($listed), 'The 65th presentation is never published.');
+        $log = DiscMenuRuntimeProcessTest::log($scenario);
+        self::assertSame(['command' => 'stop'], $log[1] ?? null, 'The runtime is stopped before its files go.');
+        self::assertDirectoryDoesNotExist($this->files->root . '/' . $this->claim->sessionId->toString());
+    }
+
+    public function testEachNavigationMayShowSixtyFourPresentations(): void
+    {
+        $secondListShown = static function (InMemoryDiscMenuSessionStore $store): bool {
+            $presentations = $store->published === [] ? [] : end($store->published)['state']->presentations;
+
+            return count($presentations) === 64 && $presentations[0]->sequence === 65;
+        };
+        $this->sessions->queue(1, 'key enter', $secondListShown);
+        $scenario = $this->scenario([
+            self::READY,
+            ...self::presentations(1, 64),
+            ['send' => ['type' => 'navigate', 'reason' => 'activate']],
+            ...self::presentations(65, 128),
+            ['await' => 1],
+            ['send' => ['type' => 'stopped']],
+        ]);
+        $deadline = hrtime(true) + 10_000_000_000;
+
+        $this->executor($scenario, [$this->title(1, $this->claim->videoPublicId)])
+            ->run($this->claim, static fn (): bool => hrtime(true) >= $deadline);
+
+        self::assertSame(DiscMenuStatus::Closed, $this->sessions->finished['status'] ?? null, $this->sessions->finished['state']->error ?? '');
+    }
+
     public function testACellWithoutCapturedPacksIsLeftOutOfTheEncode(): void
     {
         $scenario = $this->scenario([
@@ -1301,6 +1349,25 @@ final class DiscMenuExecutorTest extends TestCase
     private function bluRayTitle(): DiscTitleSource
     {
         return $this->title(800, $this->claim->videoPublicId, format: DiscFormat::Bluray);
+    }
+
+    /**
+     * Menu presentations numbered from first to last, each after the capture of its own cell,
+     * which its encode consumes.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function presentations(int $first, int $last): array
+    {
+        $steps = [];
+        foreach (range($first, $last) as $sequence) {
+            $steps[] = ['send' => ['type' => 'cell', 'cell' => $sequence], 'payload' => 'cell-' . $sequence];
+            $steps[] = [
+                'send' => ['type' => 'presentation', 'sequence' => $sequence, 'mode' => 'loop', 'domain' => 'menu', 'width' => 720, 'height' => 480, 'aspect' => '4:3', 'cells' => [$sequence]],
+            ];
+        }
+
+        return $steps;
     }
 
     /** @return array<string, mixed> */
