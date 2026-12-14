@@ -172,9 +172,10 @@ final class OAuth2Authenticator extends AbstractAuthenticator
                 }
 
                 // Disabling revokes the account's tokens; this also refuses any token
-                // issued past that revocation, such as by a refresh racing the disable.
-                if ($user->isDisabled()) {
-                    $this->logger->info('OAuth2 token of a disabled account refused.', ['public_id' => $publicId]);
+                // issued past that revocation, such as by a refresh racing the disable, and
+                // every token of a guest from its expiry until the sweep disables it.
+                if ($user->isAccessEndedAt(new \DateTimeImmutable())) {
+                    $this->logger->info('OAuth2 token of a disabled account or an expired guest refused.', ['public_id' => $publicId]);
                     throw new CustomUserMessageAuthenticationException(
                         AuthenticationFailureMessage::INVALID_TOKEN,
                         ['error_code' => 'AUTH_INVALID_TOKEN'],

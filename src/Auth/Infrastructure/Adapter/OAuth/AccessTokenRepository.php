@@ -58,7 +58,7 @@ final class AccessTokenRepository implements AccessTokenRepositoryInterface
             if ($domainUser === null) {
                 throw OAuthServerException::accessDenied('User account is unavailable.');
             }
-            if ($domainUser->isDisabled()) {
+            if ($domainUser->isAccessEndedAt(new \DateTimeImmutable())) {
                 throw OAuthServerException::accessDenied('User account is disabled.');
             }
 

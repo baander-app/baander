@@ -15,6 +15,7 @@ use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use League\OAuth2\Server\Exception\OAuthServerException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\RequestStack;
 
@@ -36,17 +37,30 @@ final class AccessTokenUserIdentityTest extends TestCase
         }
     }
 
-    public function testDisabledExplicitUserCannotBecomeClientIdentity(): void
+    /** @return iterable<string, array{\Closure(): User}> */
+    public static function accountsWhoseAccessEnded(): iterable
     {
-        $user = User::register(Email::fromString('disabled@baander.app'), 'hashed', 'Disabled user');
-        $user->disable();
+        yield 'disabled' => [static function (): User {
+            $user = User::register(Email::fromString('disabled@baander.app'), 'hashed', 'Disabled user');
+            $user->disable();
+
+            return $user;
+        }];
+        yield 'expired guest' => [static fn (): User => User::createGuest('Party guest', new \DateTimeImmutable('-1 minute'))];
+    }
+
+    /** @param \Closure(): User $account */
+    #[DataProvider('accountsWhoseAccessEnded')]
+    public function testAnExplicitUserWhoseAccessEndedCannotBecomeClientIdentity(\Closure $account): void
+    {
+        $user = $account();
         $users = $this->createMock(UserRepositoryInterface::class);
         $users->expects(self::once())->method('findByPublicId')->with(self::equalTo($user->getPublicId()))->willReturn($user);
         $repository = $this->repository($users);
 
         try {
             $repository->getNewToken($this->client(), [], $user->getPublicId()->toString());
-            self::fail('A disabled user must not produce a client token.');
+            self::fail('A user whose access ended must not produce a client token.');
         } catch (OAuthServerException $error) {
             self::assertSame('access_denied', $error->getErrorType());
             self::assertSame('User account is disabled.', $error->getHint());

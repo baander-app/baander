@@ -192,9 +192,17 @@ final class PasswordAuthenticatorTest extends TestCase
         $this->assertSame([['secret', '$argon2id$dummy'], ['other', '$argon2id$dummy']], $verified);
     }
 
-    public function testADisabledAccountWithAWrongPasswordIsInvalid(): void
+    /** @return iterable<string, array{bool, ?string}> whether the account is disabled, and when it expires as a guest */
+    public static function accountsWhoseAccessEnded(): iterable
     {
-        $this->userRepository->method('findByEmail')->willReturn($this->createUser(disabled: true));
+        yield 'disabled' => [true, null];
+        yield 'expired guest' => [false, '-1 minute'];
+    }
+
+    #[DataProvider('accountsWhoseAccessEnded')]
+    public function testAnAccountWhoseAccessEndedWithAWrongPasswordIsInvalid(bool $disabled, ?string $guestExpiry): void
+    {
+        $this->userRepository->method('findByEmail')->willReturn($this->createUser(disabled: $disabled, guestExpiry: $guestExpiry));
         $this->passwordHasher->method('verify')->willReturn(false);
 
         $this->expectException(BadCredentialsException::class);
@@ -203,9 +211,10 @@ final class PasswordAuthenticatorTest extends TestCase
         $this->authenticator->authenticate($this->request(['email' => 'alice@baander.app', 'password' => 'wrong']));
     }
 
-    public function testADisabledAccountIsReportedOnlyAfterTheRightPassword(): void
+    #[DataProvider('accountsWhoseAccessEnded')]
+    public function testAnAccountWhoseAccessEndedIsReportedAsDisabledOnlyAfterTheRightPassword(bool $disabled, ?string $guestExpiry): void
     {
-        $this->userRepository->method('findByEmail')->willReturn($this->createUser(disabled: true));
+        $this->userRepository->method('findByEmail')->willReturn($this->createUser(disabled: $disabled, guestExpiry: $guestExpiry));
         $this->passwordHasher->method('verify')->willReturn(true);
         $request = $this->request(['email' => 'alice@baander.app', 'password' => 'secret']);
 
@@ -506,7 +515,8 @@ final class PasswordAuthenticatorTest extends TestCase
         self::fail('The login must not authenticate.');
     }
 
-    private function createUser(?string $totpSecretCiphertext = null, bool $disabled = false): User
+    /** @param ?string $guestExpiry makes the account a guest expiring at this time relative to now */
+    private function createUser(?string $totpSecretCiphertext = null, bool $disabled = false, ?string $guestExpiry = null): User
     {
         return User::reconstitute(new UserState(
             id: Uuid::fromString('01959fae-7c5b-7f00-8e00-000000000001'),
@@ -518,6 +528,8 @@ final class PasswordAuthenticatorTest extends TestCase
             createdAt: new \DateTimeImmutable(),
             updatedAt: new \DateTimeImmutable(),
             disabled: $disabled,
+            guest: $guestExpiry !== null,
+            guestExpiresAt: $guestExpiry === null ? null : new \DateTimeImmutable($guestExpiry),
         ));
     }
 }

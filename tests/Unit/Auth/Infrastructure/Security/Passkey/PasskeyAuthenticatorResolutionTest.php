@@ -24,6 +24,7 @@ use App\Shared\Infrastructure\Redis\RedisClientFactory;
 use App\Tests\Fixtures\Auth\AuthenticationFailureMessages;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
 use DateTimeImmutable;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpFoundation\Request;
@@ -126,14 +127,23 @@ final class PasskeyAuthenticatorResolutionTest extends TestCase
         $this->assertGenericFailure($authenticator, $this->request());
     }
 
-    public function testDisabledUserCannotSignIn(): void
+    /** @return iterable<string, array{bool, ?string}> whether the account is disabled, and when it expires as a guest */
+    public static function accountsWhoseAccessEnded(): iterable
+    {
+        yield 'disabled' => [true, null];
+        yield 'expired guest' => [false, '-1 minute'];
+    }
+
+    #[DataProvider('accountsWhoseAccessEnded')]
+    public function testAnAccountWhoseAccessEndedCannotSignIn(bool $disabled, ?string $guestExpiry): void
     {
         $repository = $this->createMock(UserRepositoryInterface::class);
         $now = new DateTimeImmutable();
         $user = User::reconstitute(new UserState(
             id: Uuid::fromString(self::OWNER), publicId: new PublicId(), name: 'Owner', email: 'owner@baander.app',
             password: 'stored-password-hash', totpSecretCiphertext: null, createdAt: $now, updatedAt: $now,
-            roles: ['ROLE_USER'], disabled: true,
+            roles: ['ROLE_USER'], disabled: $disabled,
+            guest: $guestExpiry !== null, guestExpiresAt: $guestExpiry === null ? null : new DateTimeImmutable($guestExpiry),
         ));
         $repository->expects($this->once())->method('findByUuid')->willReturn($user);
         $bus = $this->createMock(MessageBusInterface::class);

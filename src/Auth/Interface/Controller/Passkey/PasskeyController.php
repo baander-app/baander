@@ -507,9 +507,9 @@ final class PasskeyController
             return $this->checkRefused();
         }
 
-        // Passkey sign-in refuses a disabled account once the assertion holds, and so does the check.
+        // Passkey sign-in refuses a disabled account or an expired guest once the assertion holds, and so does the check.
         $owner = $verified instanceof AuthenticatedPasskeyOwner ? $this->users->findByUuid($verified->userId) : null;
-        if ($owner === null || $owner->isDisabled()) {
+        if ($owner === null || $owner->isAccessEndedAt(new \DateTimeImmutable())) {
             return $this->checkRefused();
         }
 

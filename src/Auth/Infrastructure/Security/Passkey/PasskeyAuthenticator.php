@@ -139,8 +139,8 @@ final class PasskeyAuthenticator extends AbstractAuthenticator
                 if ($user === null) {
                     throw new BadCredentialsException(AuthenticationFailureMessage::INVALID_CREDENTIALS);
                 }
-                // Same rule as password login: a disabled account cannot sign in.
-                if ($user->isDisabled()) {
+                // Same rule as password login: a disabled account or an expired guest cannot sign in.
+                if ($user->isAccessEndedAt(new \DateTimeImmutable())) {
                     throw new CustomUserMessageAuthenticationException(AuthenticationFailureMessage::ACCOUNT_DISABLED);
                 }
                 return new SecurityUser(

@@ -102,6 +102,22 @@ final class GuestSetupLinkTest extends TestCase
         ), 'One link is outstanding per guest.');
     }
 
+    public function testTheLinkOfAGuestWhoseExpiryPassedAnswersInvalidBeforeTheSweep(): void
+    {
+        $link = $this->createGuest();
+        $token = self::setupToken($link->url);
+        $this->entityManager->getConnection()->executeStatement(
+            "UPDATE users SET guest_expires_at = now() - interval '1 minute' WHERE id = ?",
+            [$link->user->getId()->toString()],
+        );
+        $this->entityManager->clear();
+
+        self::assertSetupRefused($this->inspectSetupToken($token), 'invalid');
+        self::assertSetupRefused($this->guestPasskeyOptions($token), 'invalid');
+        self::assertSetupRefused($this->setUpGuestPassword($token, ['email' => $this->address(), 'password' => self::GUEST_PASSWORD]), 'invalid');
+        self::assertNull($this->storedPassword($link->user));
+    }
+
     public function testAnUnknownTokenAnswersInvalid(): void
     {
         $unknown = bin2hex(random_bytes(32));

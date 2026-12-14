@@ -74,7 +74,7 @@ final readonly class ExchangeDeviceCodeHandler
         }
 
         $user = $deviceCode->getUser();
-        if ($user === null || $user->isDisabled()) {
+        if ($user === null || $user->isAccessEndedAt(new \DateTimeImmutable())) {
             throw OAuthProtocolException::invalidGrant('The approving user account is unavailable.');
         }
         // An approved device code without a recorded credential epoch is refused.

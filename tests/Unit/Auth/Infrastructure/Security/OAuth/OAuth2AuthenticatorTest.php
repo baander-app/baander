@@ -244,14 +244,23 @@ final class OAuth2AuthenticatorTest extends TestCase
         $this->createAuthenticator($this->createStub(TokenMetadataRepositoryInterface::class), credentialEpoch: null)->authenticate($request);
     }
 
-    public function testATokenOfADisabledAccountDoesNotAuthenticate(): void
+    /** @return iterable<string, array{\Closure(): User}> */
+    public static function accountsWhoseAccessEnded(): iterable
     {
-        $user = User::register(
-            new Email('disabled@baander.app'),
-            'hashed-pw',
-            'Disabled User',
-        );
-        $user->disable();
+        yield 'disabled' => [static function (): User {
+            $user = User::register(new Email('disabled@baander.app'), 'hashed-pw', 'Disabled User');
+            $user->disable();
+
+            return $user;
+        }];
+        yield 'expired guest' => [static fn (): User => User::createGuest('Party guest', new \DateTimeImmutable('-1 minute'))];
+    }
+
+    /** @param \Closure(): User $account */
+    #[DataProvider('accountsWhoseAccessEnded')]
+    public function testATokenOfAnAccountWhoseAccessEndedDoesNotAuthenticate(\Closure $account): void
+    {
+        $user = $account();
         $this->presentToken(TokenId::generate()->toString(), $user->getPublicId()->toString());
 
         $request = Request::create('/');
@@ -260,7 +269,7 @@ final class OAuth2AuthenticatorTest extends TestCase
 
         try {
             $passport->getUser();
-            self::fail('A disabled account must not authenticate.');
+            self::fail('An account whose access ended must not authenticate.');
         } catch (CustomUserMessageAuthenticationException $exception) {
             self::assertSame('Invalid or expired token.', $exception->getMessageKey());
             self::assertSame(401, $this->authenticator->onAuthenticationFailure($request, $exception)->getStatusCode());

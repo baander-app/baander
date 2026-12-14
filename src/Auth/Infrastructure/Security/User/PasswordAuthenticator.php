@@ -45,10 +45,10 @@ use Symfony\Component\Serializer\Exception\NotEncodableValueException;
  * VerifiedPasswordLogin on the request; the login controller issues tokens only from it.
  *
  * Unknown, disabled and wrong-password accounts get the same answer after the same work:
- * an unknown address is checked against a dummy hash, and a disabled account is reported
- * only once its password matches. Before any account is looked up, the attempt reserves a
- * failure against the address, whether or not an account holds it; an address over its
- * failure limit is refused there. The reservation stays charged for a wrong password or code
+ * an unknown address is checked against a dummy hash, and a disabled account or an expired
+ * guest is reported only once its password matches. Before any account is looked up, the
+ * attempt reserves a failure against the address, whether or not an account holds it; an
+ * address over its failure limit is refused there. The reservation stays charged for a wrong password or code
  * and is refunded on every other outcome.
  */
 final class PasswordAuthenticator extends AbstractAuthenticator
@@ -218,8 +218,9 @@ final class PasswordAuthenticator extends AbstractAuthenticator
     }
 
     /**
-     * The account the password belongs to. The disabled state is reported only after the
-     * password matches, so it reveals nothing to someone who does not know the password.
+     * The account the password belongs to. A disabled account or an expired guest is reported
+     * only after the password matches, so it reveals nothing to someone who does not know the
+     * password; both get the disabled account's answer.
      *
      * @throws BadCredentialsException for an unknown address or a wrong password
      */
@@ -242,8 +243,8 @@ final class PasswordAuthenticator extends AbstractAuthenticator
             throw new BadCredentialsException(AuthenticationFailureMessage::INVALID_CREDENTIALS);
         }
 
-        if ($user->isDisabled()) {
-            $this->logger->debug('Password authentication failed: user is disabled.', ['email' => $address->toString()]);
+        if ($user->isAccessEndedAt(new \DateTimeImmutable())) {
+            $this->logger->debug('Password authentication failed: the account is disabled or an expired guest.', ['email' => $address->toString()]);
             throw new CustomUserMessageAuthenticationException(AuthenticationFailureMessage::ACCOUNT_DISABLED);
         }
 

@@ -30,7 +30,7 @@ make exec cmd="php bin/console app:user:guest:extend aB3dE5fG7hJ9kL1mN3pQr week"
 
 The new expiry counts from the later of now and the current expiry: extending a guest who has two days left by a week leaves nine days. A guest whose expiry has passed gets the time from now.
 
-Extending does not enable an account that the expiry has already disabled; enable it with [app:user:enable](app-user-enable.md). The command refuses a member account; the admin API answers `409` with `details.reason` `not_a_guest_account`.
+A guest extended after its expiry passed but before the scheduled job disabled it signs in again and keeps its sessions. Extending does not enable an account that the expiry has already disabled; enable it with [app:user:enable](app-user-enable.md). The command refuses a member account; the admin API answers `409` with `details.reason` `not_a_guest_account`.
 
 With `--json` the command prints only the user as the API's `data` object: `publicId`, `name`, `email`, `emailVerifiedAt`, `roles`, `disabled`, `guest`, `guestExpiresAt`, `createdAt` and `updatedAt`.
 

@@ -137,6 +137,29 @@ final class DeviceCodeGrantTest extends TestCase
         self::assertSame([], $this->issuedRefreshTokens);
     }
 
+    /** @return iterable<string, array{\Closure(): User}> */
+    public static function approversWhoseAccessEnded(): iterable
+    {
+        yield 'disabled' => [static function (): User {
+            $user = User::register(new Email('viewer@baander.app'), 'hashed', 'Viewer');
+            $user->disable();
+
+            return $user;
+        }];
+        yield 'expired guest' => [static fn (): User => User::createGuest('Party guest', new \DateTimeImmutable('-1 minute'))];
+    }
+
+    /** @param \Closure(): User $approver */
+    #[DataProvider('approversWhoseAccessEnded')]
+    public function testACodeApprovedByAUserWhoseAccessEndedIssuesNothing(\Closure $approver): void
+    {
+        $deviceCode = $this->authorize()->deviceCode;
+        $this->codes[$deviceCode]->approve($approver(), 0);
+
+        $this->assertProtocolError('invalid_grant', fn () => $this->poll($deviceCode));
+        self::assertSame([], $this->issuedAccessTokens);
+    }
+
     public function testDeniedCodeAnswersAccessDenied(): void
     {
         $deviceCode = $this->authorize()->deviceCode;

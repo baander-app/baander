@@ -201,10 +201,22 @@ final class AuthorizationCodeGrantTest extends TestCase
         $this->assertUnusableRequest(fn () => $this->decide($request));
     }
 
-    public function testADisabledUserIsSentBackWithAccessDeniedAndTheRequestStaysPending(): void
+    /** @return iterable<string, array{bool}> whether the user is an expired guest rather than a disabled account */
+    public static function usersWhoseAccessEnded(): iterable
+    {
+        yield 'disabled' => [false];
+        yield 'expired guest' => [true];
+    }
+
+    #[DataProvider('usersWhoseAccessEnded')]
+    public function testAUserWhoseAccessEndedIsSentBackWithAccessDeniedAndTheRequestStaysPending(bool $expiredGuest): void
     {
         $request = $this->pushRequest();
-        $this->user->disable();
+        if ($expiredGuest) {
+            $this->user = User::createGuest('Party guest', $this->clock->now()->modify('-1 minute'));
+        } else {
+            $this->user->disable();
+        }
 
         $exception = $this->assertProtocolError('access_denied', fn () => $this->decide($request));
 
@@ -276,6 +288,17 @@ final class AuthorizationCodeGrantTest extends TestCase
 
         ($this->exchanger())($this->exchange($code));
         self::assertCount(1, $this->issuedAccessTokens, 'The bound key can still redeem the code.');
+    }
+
+    public function testACodeOfAGuestWhoseExpiryPassedSinceTheApprovalIsRejected(): void
+    {
+        $this->user = User::createGuest('Party guest', new DateTimeImmutable('+1 hour'));
+        $code = $this->issuedCode();
+        $this->user->getState()->guestExpiresAt = new DateTimeImmutable('-1 second');
+
+        $this->assertProtocolError('invalid_grant', fn () => ($this->exchanger())($this->exchange($code)));
+        self::assertSame([], $this->issuedAccessTokens);
+        self::assertSame([], $this->redeemed);
     }
 
     public function testACodeExchangedAfterItsLifetimeIsRejected(): void

@@ -152,7 +152,7 @@ final readonly class AuthorizationRequestValidator
         }
 
         $user = $this->userRepository->findByUuid($userId);
-        if ($user === null || $user->isDisabled()) {
+        if ($user === null || $user->isAccessEndedAt($this->clock->now())) {
             throw OAuthProtocolException::accessDenied('The user account is unavailable.');
         }
 

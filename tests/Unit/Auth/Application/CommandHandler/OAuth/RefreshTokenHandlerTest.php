@@ -81,6 +81,8 @@ final class RefreshTokenHandlerTest extends TestCase
     private bool $chainExpired = false;
     /** @var array<string, true> IDs of the users the user repository reports as disabled */
     private array $disabledUserIds = [];
+    /** @var array<string, true> IDs of the users the user repository reports as guests whose expiry has passed */
+    private array $expiredGuestUserIds = [];
     /** @var array<string, true> IDs of the users the user repository no longer finds */
     private array $deletedUserIds = [];
     /** @var array<string, RefreshToken> The stored rows, by token id; the pre-transaction read and the locked read both return them. */
@@ -783,11 +785,24 @@ final class RefreshTokenHandlerTest extends TestCase
         self::assertFalse($refreshToken->hasBeenUsed());
     }
 
-    public function testATokenOfADisabledAccountCannotBeRefreshed(): void
+    /** @return iterable<string, array{bool}> whether the account is an expired guest rather than a disabled account */
+    public static function accountsWhoseAccessEnded(): iterable
+    {
+        yield 'disabled' => [false];
+        yield 'expired guest' => [true];
+    }
+
+    #[DataProvider('accountsWhoseAccessEnded')]
+    public function testATokenOfAnAccountWhoseAccessEndedCannotBeRefreshed(bool $expiredGuest): void
     {
         $refreshToken = $this->boundRefreshToken();
-        // The stored account is disabled; the user loaded with the token does not say so.
-        $this->disabledUserIds[$refreshToken->getAccessToken()->getUser()?->getId()->toString() ?? ''] = true;
+        // The stored account's access ended; the user loaded with the token does not say so.
+        $userId = $refreshToken->getAccessToken()->getUser()?->getId()->toString() ?? '';
+        if ($expiredGuest) {
+            $this->expiredGuestUserIds[$userId] = true;
+        } else {
+            $this->disabledUserIds[$userId] = true;
+        }
 
         $rejection = null;
         try {
@@ -797,7 +812,7 @@ final class RefreshTokenHandlerTest extends TestCase
         }
 
         // A grant rejection, which the token endpoint reports as invalid_grant.
-        self::assertNotNull($rejection, 'A disabled account must not refresh.');
+        self::assertNotNull($rejection, 'An account whose access ended must not refresh.');
         self::assertInstanceOf(RefreshTokenRejectedException::class, $rejection);
         self::assertFalse($refreshToken->hasBeenUsed());
         self::assertSame([], $this->savedAccessTokens);
@@ -1339,6 +1354,8 @@ final class RefreshTokenHandlerTest extends TestCase
             createdAt: new \DateTimeImmutable(),
             updatedAt: new \DateTimeImmutable(),
             disabled: isset($this->disabledUserIds[$id->toString()]),
+            guest: isset($this->expiredGuestUserIds[$id->toString()]),
+            guestExpiresAt: isset($this->expiredGuestUserIds[$id->toString()]) ? new \DateTimeImmutable('-1 minute') : null,
         )));
         $users->method('lockCredentialEpoch')->willReturnCallback(function (Uuid $id): ?int {
             $this->events[] = 'lock user';

@@ -148,12 +148,13 @@ final class RefreshTokenHandler
         }
 
         // A disabled account's sessions end. Disabling revokes the tokens; this also
-        // rejects a pair that a refresh racing the disable rotated past that revocation.
+        // rejects a pair that a refresh racing the disable rotated past that revocation,
+        // and refuses an expired guest before the sweep disables it, without revoking.
         // The user loaded with the token does not carry the flag, so ask the repository.
         $tokenUser = $refreshToken->getAccessToken()->getUser();
         if ($tokenUser !== null) {
             $user = $this->userRepository->findByUuid($tokenUser->getId());
-            if ($user === null || $user->isDisabled()) {
+            if ($user === null || $user->isAccessEndedAt(new \DateTimeImmutable())) {
                 throw RefreshTokenRejectedException::accountDisabled();
             }
         }

@@ -100,6 +100,19 @@ final class PasskeyEndpointsTest extends RateLimitTestCase
         $this->assertRefused($this->check($this->assertion($credential)));
     }
 
+    public function testAGuestWhoseExpiryPassedIsRefused(): void
+    {
+        $user = $this->createTestUser();
+        $credential = $this->storePasskey($user);
+        $this->entityManager->getConnection()->executeStatement(
+            "UPDATE users SET guest = true, guest_expires_at = now() - interval '1 minute' WHERE id = ?",
+            [$user->getId()->toString()],
+        );
+        $this->entityManager->clear();
+
+        $this->assertRefused($this->check($this->assertion($credential)));
+    }
+
     public function testRegistrationAsksForADiscoverableCredential(): void
     {
         $user = $this->createTestUser(verified: true);

@@ -234,6 +234,17 @@ final class User
     }
 
     /**
+     * Whether the account may no longer sign in, refresh or call the API at the given time: it is
+     * disabled, or it is a guest whose expiry has passed. An expired guest stays enabled until the
+     * expired-guest sweep disables it and revokes its sessions, so extending the guest first lets
+     * those sessions work again.
+     */
+    public function isAccessEndedAt(DateTimeImmutable $at): bool
+    {
+        return $this->state->disabled || $this->isGuestExpiredAt($at);
+    }
+
+    /**
      * Gives a guest account the time again, counted from the later of now and its current
      * expiry, so extending a guest who still has time adds to it.
      *

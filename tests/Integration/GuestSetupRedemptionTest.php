@@ -8,6 +8,7 @@ use App\Auth\Application\Command\User\CompleteGuestPasswordSetupCommand;
 use App\Auth\Application\Command\User\CreateGuestAccountCommand;
 use App\Auth\Application\Command\User\DisableExpiredGuestAccountsCommand;
 use App\Auth\Application\Command\User\DisableUserCommand;
+use App\Auth\Application\Command\User\ExtendGuestAccountCommand;
 use App\Auth\Application\Command\User\IssueGuestSetupLinkCommand;
 use App\Auth\Application\DTO\GuestSetupLink;
 use App\Auth\Application\Port\EmailVerificationTokenRepositoryInterface;
@@ -225,7 +226,7 @@ final class GuestSetupRedemptionTest extends TestCase
         self::assertSame(200, $signedIn->getStatusCode(), (string) $signedIn->getContent());
     }
 
-    public function testAnExpiredGuestsSignInGetsTheSameAnswerAsADisabledAccount(): void
+    public function testAnExpiredGuestIsRefusedLikeADisabledAccountBeforeTheSweepDisablesIt(): void
     {
         $member = User::createByOperator(new Email($this->address()), password_hash(self::PASSWORD, PASSWORD_BCRYPT), 'Disabled member', ['ROLE_USER']);
         $this->users->save($member);
@@ -237,11 +238,7 @@ final class GuestSetupRedemptionTest extends TestCase
         $address = $this->address();
         [$session, $key] = $this->setUpWithPassword($token, $address);
         $this->verifyAddress($guest, $session, $key, $address);
-        $this->connection->executeStatement(
-            "UPDATE users SET guest_expires_at = now() - interval '1 minute' WHERE id = ?",
-            [$guest->getId()->toString()],
-        );
-        $this->bus()->dispatch(new DisableExpiredGuestAccountsCommand());
+        $this->expire($guest);
 
         $expired = $this->signIn($address, self::PASSWORD);
 
@@ -250,7 +247,48 @@ final class GuestSetupRedemptionTest extends TestCase
             json_decode((string) $disabled->getContent(), true, flags: JSON_THROW_ON_ERROR),
             json_decode((string) $expired->getContent(), true, flags: JSON_THROW_ON_ERROR),
         );
-        self::assertSame(401, $this->me($session['accessToken'], $key)->getStatusCode(), 'The expiry ended the guest\'s session.');
+        self::assertSame(401, $this->me($session['accessToken'], $key)->getStatusCode(), 'The expiry ends API access at once.');
+        self::assertSame(401, $this->refresh($session['refreshToken'], $key)->getStatusCode(), 'The expiry ends refreshing at once.');
+        self::assertFalse($this->isDisabled($guest), 'Only the expiry refused the guest; the sweep has not run.');
+
+        $this->bus()->dispatch(new DisableExpiredGuestAccountsCommand());
+
+        self::assertTrue($this->isDisabled($guest));
+        self::assertSame(0, $this->liveAccessTokens($guest), 'The sweep revokes the expired guest\'s sessions.');
+        self::assertSame(
+            json_decode((string) $disabled->getContent(), true, flags: JSON_THROW_ON_ERROR),
+            json_decode((string) $this->signIn($address, self::PASSWORD)->getContent(), true, flags: JSON_THROW_ON_ERROR),
+        );
+    }
+
+    public function testAGuestExtendedBeforeTheSweepKeepsTheirSessionAndSignsInAgain(): void
+    {
+        [$guest, $token] = $this->createGuest();
+        $address = $this->address();
+        [$session, $key] = $this->setUpWithPassword($token, $address);
+        $this->verifyAddress($guest, $session, $key, $address);
+        $this->expire($guest);
+        self::assertSame(401, $this->me($session['accessToken'], $key)->getStatusCode());
+
+        $this->bus()->dispatch(new ExtendGuestAccountCommand($guest->getPublicId()->toString(), GuestAccountExpiry::Week));
+
+        self::assertSame(200, $this->me($session['accessToken'], $key)->getStatusCode(), 'The extension restores the session the expiry refused.');
+        $signedIn = $this->signIn($address, self::PASSWORD);
+        self::assertSame(200, $signedIn->getStatusCode(), (string) $signedIn->getContent());
+    }
+
+    /** Moves the guest's expiry into the past without running the sweep that disables expired guests. */
+    private function expire(User $guest): void
+    {
+        $this->connection->executeStatement(
+            "UPDATE users SET guest_expires_at = now() - interval '1 minute' WHERE id = ?",
+            [$guest->getId()->toString()],
+        );
+    }
+
+    private function isDisabled(User $user): bool
+    {
+        return (bool) $this->connection->fetchOne('SELECT disabled FROM users WHERE id = ?', [$user->getId()->toString()]);
     }
 
     private function assertReadCommitted(): void

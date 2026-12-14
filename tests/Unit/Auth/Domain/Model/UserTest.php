@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Auth\Domain\Model;
 
+use App\Auth\Domain\Model\GuestAccountExpiry;
 use App\Auth\Domain\Model\User;
 use App\Auth\Domain\Model\UserState;
 use App\Shared\Domain\Model\Email;
@@ -255,6 +256,41 @@ final class UserTest extends TestCase
         $this->assertFalse($user->hasTotp());
         $this->assertNull($user->getPendingEmail());
         $this->assertSame('alice@baander.app', $user->getEmail());
+    }
+
+    public function testAGuestsAccessEndsAtTheMomentItExpires(): void
+    {
+        $expiresAt = new DateTimeImmutable('2026-12-14 12:00:00');
+        $guest = User::createGuest('Party guest', $expiresAt);
+
+        $this->assertFalse($guest->isAccessEndedAt(new DateTimeImmutable('2026-12-14 11:59:59')));
+        $this->assertTrue($guest->isAccessEndedAt($expiresAt));
+        $this->assertTrue($guest->isAccessEndedAt(new DateTimeImmutable('2026-12-14 12:00:01')));
+        $this->assertFalse($guest->isDisabled(), 'Expiry leaves the account enabled for the sweep to disable.');
+    }
+
+    public function testAnExtendedGuestsAccessContinues(): void
+    {
+        $now = new DateTimeImmutable('2026-12-14 12:00:00');
+        $guest = User::createGuest('Party guest', new DateTimeImmutable('2026-12-14 11:00:00'));
+
+        $guest->extendGuestAccess(GuestAccountExpiry::Day, $now);
+
+        $this->assertFalse($guest->isAccessEndedAt($now));
+    }
+
+    public function testAccessEndsForADisabledAccountAndNeverByTimeAlone(): void
+    {
+        $member = User::register(new Email('alice@baander.app'), 'hashed-pw', 'Alice');
+        $openEndedGuest = User::createGuest('Party guest', null);
+        $later = new DateTimeImmutable('+10 years');
+
+        $this->assertFalse($member->isAccessEndedAt($later));
+        $this->assertFalse($openEndedGuest->isAccessEndedAt($later));
+
+        $member->disable();
+
+        $this->assertTrue($member->isAccessEndedAt(new DateTimeImmutable()));
     }
 
     public function testGettersReturnExpectedTypes(): void

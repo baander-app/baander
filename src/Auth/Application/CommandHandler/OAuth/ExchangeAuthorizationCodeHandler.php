@@ -64,7 +64,7 @@ final readonly class ExchangeAuthorizationCodeHandler
         }
 
         $user = $authCode->getUser();
-        if ($user->isDisabled()) {
+        if ($user->isAccessEndedAt(new \DateTimeImmutable())) {
             throw OAuthProtocolException::invalidGrant('The user account is unavailable.');
         }
 

@@ -121,7 +121,7 @@ final readonly class GuestSetupLinks
         }
 
         $guest = $this->users->findByUuid($record->userId);
-        if ($guest === null || !$guest->isGuest() || $guest->isDisabled()) {
+        if ($guest === null || !$guest->isGuest() || $guest->isAccessEndedAt($at)) {
             throw GuestSetupRefusedException::because(GuestSetupRefusal::Invalid);
         }
 

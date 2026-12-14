@@ -486,9 +486,11 @@ recording for the current song of the caller's party.
 
 Open on the server:
 
-- Guest expiry is enforced only by the minute sweep. Sign-in, token refresh and setup
-  links do not read `guest_expires_at`, so an expired guest keeps access while the
-  Scheduler is stopped.
+- Since 2026-12-14 sign-in, refresh, token-authenticated requests, the code
+  exchanges and the guest setup links refuse a guest from its expiry. Open sockets,
+  signed media URLs and disc menu sessions still end only at the minute sweep, and a
+  password reset or email verification still accepts an expired guest, though
+  neither issues a token.
 - An account departure stops counting the member's encode at once, but the member's
   transcode sessions run on until they idle out (the grant re-check refuses their
   fetches meanwhile), so a party can briefly run more encodes than
