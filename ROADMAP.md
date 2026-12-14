@@ -293,10 +293,8 @@ The full numerical and deployment decisions are in the immutable record above.
   file. The [Compose guide](docs-book/part-2-developer-guide/getting-started/compose-stack.md)
   records the gap.
 - **Browser checks:** the quiet rerun of
-  `tests/e2e/settings/sign-in-conflict.spec.ts` remains unrecorded. The three admin
-  cases in `tests/e2e/admin/admin.spec.ts` still target `/admin/monitor` and
-  “Job Monitor”, while the app redirects to `/admin?tab=jobs`. The full backend
-  release does not close these browser gaps.
+  `tests/e2e/settings/sign-in-conflict.spec.ts` remains unrecorded. The full backend
+  release does not close this browser gap.
 - **Additional public origins:** the WebSocket handshake accepts `APP_URL` or
   `app.websocket.allowed_origins`, but does not derive its allowlist from
   `AUTH_EXTRA_ORIGINS`. The bundle configurator needs a runtime origin policy;
