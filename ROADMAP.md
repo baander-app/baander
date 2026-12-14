@@ -6,7 +6,8 @@ Choose work from the [retained plans](docs/plans/) and the open items below. Eac
 section lists only what is still open. Delivered work and its evidence are in git
 history: the commits, the plans, and the roadmap as it stood before the prunings of
 2026-12-13 (`git show 0c908102d:ROADMAP.md`) and 2026-12-14
-(`git show af78d8652:ROADMAP.md`).
+(`git show af78d8652:ROADMAP.md`, and `git show 1c0f1a7e6:ROADMAP.md` for the
+roadmap batch of that day).
 
 [Master CI](#master-ci) lists the checks failing on `master`. The
 [night disc playback checkpoint](#disc-playback-checkpoint-2026-12-02-night) lists the
@@ -24,30 +25,18 @@ verification, [CONCEPTS.md](CONCEPTS.md) defines project terms, and
 
 ## Master CI
 
-GitHub CI run 49283209075 on `b1d2d8b34` (2026-12-14) passed every job but backend
-shard 1, where `PgroongaCleanupConventionTest` found an `ANALYZE` in
-`DiscMenuSessionStoreTest` that its reviewed list did not name; `3fa178c11` reviews
-it, and the next run is the evidence. Both failures of the 2026-12-13 run
-(49137061603 on `af78d8652`) now pass:
+GitHub CI run 49283209075 on `b1d2d8b34` (2026-12-14) failed only backend shard 1,
+on `PgroongaCleanupConventionTest`; `3fa178c11` fixes it, and CI run 49336102320 on
+`1c0f1a7e6` is the evidence. The `tests/e2e/audio-graph/playback.spec.ts:91` race
+never reproduced locally, and its fix has one passing GitHub run.
 
-- `frontend-quality` passed with `tests/e2e/audio-graph/playback.spec.ts:91`, which
-  since 2026-12-14 waits for the clock to reach 1.25 s before it reads the paused
-  position. The race never reproduced locally, so one passing run is all the
-  evidence so far.
-- `tests/stability.spec.ts:188` at 390 px on `/features/console/` passed in Public
-  website runs 49282022356 (`db481a303`) and 49283208889 (`b1d2d8b34`), after the
-  page's limit was changed to name `app:server:drain:watch`.
-
-Open from the image drift check of run 49153440720: on 2026-12-14
-`buildpack-deps:trixie` (`docker/ffmpeg/Dockerfile:2`) moved to the 2026-12-04
-rebuild, which adds `libcrypt-dev` to the build tools. Build FFmpeg Image run
-49277740272 on `c5547b134` built the image from that base, ran
-`ffmpeg-capability-gate` against both capability lists, and pushed
-`ghcr.io/baander-app/ffmpeg-baander-static:c5547b134246998fce27c7a6449ccef858561183`
-(manifest list `sha256:27bb92d40054b39cba0a5c05a1c7d3e13716ac896335dc45f796c22b7adec5c0`).
-The catalog `ffmpeg` digest, `ImageCatalogTest`, its `SourceExceptions` anchor and
-the Forgejo image tag still name the image built from the old base; move them
-together after a component diff of that image against the current one.
+Open: the catalog `ffmpeg` digest, `ImageCatalogTest`, its `SourceExceptions` anchor
+and the Forgejo image tag still name the FFmpeg image built from the old
+`buildpack-deps:trixie` base. Build FFmpeg Image run 49277740272 on `c5547b134`
+built and pushed the image from the new base
+(`ghcr.io/baander-app/ffmpeg-baander-static:c5547b134246998fce27c7a6449ccef858561183`,
+manifest list `sha256:27bb92d40054b39cba0a5c05a1c7d3e13716ac896335dc45f796c22b7adec5c0`).
+Move them together after a component diff of that image against the current one.
 
 ## Disc backup streaming and menus
 
@@ -415,8 +404,7 @@ Open after this checkpoint:
     accepts `rediss://`; CI signs and attests no image; the registry's rclone is
     built with `tlssha1=1`; ML-DSA certificates for the registry wait on an
     end-to-end test with rqlite; and the development stack's `docker-compose.yml`
-    runs the floating `redis/redis-stack-server:edge` (`compose.test.yaml` takes the
-    catalog's digest since 2026-12-14).
+    runs the floating `redis/redis-stack-server:edge`.
 
 ## Preset ladder measurements, 2026-12-05
 
@@ -481,15 +469,13 @@ recording for the current song of the caller's party.
 
 Open on the server:
 
-- Since 2026-12-14 sign-in, refresh, token-authenticated requests, the code
-  exchanges and the guest setup links refuse a guest from its expiry. Open sockets,
-  signed media URLs and disc menu sessions still end only at the minute sweep, and a
-  password reset or email verification still accepts an expired guest, though
-  neither issues a token. WebSocket ticket redemption reads only `users.disabled`,
-  so a ticket issued in the 30 s before the expiry can still open a socket, and
-  `TokenPairIssuer` rechecks only the credential epoch, so a guest that expires
-  between its gate and the insert still gets tokens; the sweep ends both (from the
-  code review of 2026-12-14).
+- An expired guest's open sockets, signed media URLs and disc menu sessions end
+  only at the minute sweep; the sign-in and token gates refuse the guest from its
+  expiry. A password reset or email verification still accepts an expired guest,
+  though neither issues a token. WebSocket ticket redemption reads only
+  `users.disabled`, so a ticket issued in the 30 s before the expiry can still open a
+  socket, and `TokenPairIssuer` rechecks only the credential epoch, so a guest that
+  expires between its gate and the insert still gets tokens; the sweep ends both.
 - An account departure stops counting the member's encode at once, but the member's
   transcode sessions run on until they idle out (the grant re-check refuses their
   fetches meanwhile), so a party can briefly run more encodes than
@@ -661,11 +647,11 @@ Open:
 - Not run after the full PHP dependency update (PHPStan 2.3.7 to 2.4.0 among it): the
   online full dependency check, and the PhpStorm pipe-inspection agreement check the
   coding conventions ask for after a PHPStan upgrade.
-- The stable-release blockers table in
-  `docs-book/part-2-developer-guide/getting-started/php-dependencies.md` was
-  refreshed on 2026-12-14. It found `predis/predis` 3.8.1, `sebastian/comparator`
-  8.4.1 and `web-auth/webauthn-lib` 5.3.19 newer than the locks with nothing holding
-  them back, so the next full update within the constraints takes them.
+- `predis/predis` 3.8.1, `sebastian/comparator` 8.4.1 and `web-auth/webauthn-lib`
+  5.3.19 are newer than the locks with nothing holding them back (the stable-release
+  blockers table in
+  `docs-book/part-2-developer-guide/getting-started/php-dependencies.md`), so the
+  next full update within the constraints takes them.
 - The shared development gateway reaches Docker through the calling instance's target
   since `5cb21bb1b`; not verified end to end.
 - `stop --cleanup` leaves each run's `docker-proxy`, `log-index`, `logs`,
@@ -707,25 +693,21 @@ Open, found during the move and not fixed here:
 The [measurement](docs/verification/security-layer-latency.md) found that an
 authenticated API request spends about 2.6 ms of its 4.3 ms median in security work,
 about 1.9 ms of it in seven sequential PostgreSQL reads, and that every check can
-stay. Its recommendations; the last one, the first step of the first and the RSA half
-of the third were built on 2026-12-14:
+stay. Its recommendations, as far as they are open:
 
 1. Read the token's state in one query, an estimated 1.5 ms per authenticated request.
-   The smallest first step, a scalar read in `isAccessTokenRevoked` (794 µs down to
-   135 µs in the component bench), is built; the rest of the query and a new
-   measurement are open.
+   Only the scalar read in `isAccessTokenRevoked` is built (794 µs down to 135 µs in
+   the component bench); the rest of the query and a new measurement are open.
 2. Trim the Redis work around the rate limiter and the jti check: send the pool's
    `PING` only after about a second idle, and evaluate the limiter in one script
    instead of a read and a commit, an estimated 100 to 200 µs. `EVALSHA` is not an
    option under the preset's Redis ACL.
-3. Keep parsed keys: a per-worker cache of parsed DPoP proof keys keyed by thumbprint,
-   about 100 µs. The RSA public key is kept since 2026-12-14 (`ParsedKeyRs256Signer`,
-   estimated 120 µs per request in RSA mode, not measured again).
-4. Built 2026-12-14: `open_tcp_nodelay: true` in `config/packages/swoole.yaml`, with
-   `WebExecutionOwnershipTest` asserting the setting. A 2-byte range answer, which
-   Safari sends to start playback, waited about 40 ms on a reused connection, probably
-   behind Nagle's algorithm. Open: measure it again through nginx; the 40 ms was
-   measured only with curl over loopback.
+3. Keep parsed DPoP proof keys in a per-worker cache keyed by thumbprint, about
+   100 µs. The parsed RSA public key is already kept; its saving was not measured
+   again.
+4. Measure the 2-byte range answer again through nginx now that `open_tcp_nodelay` is
+   on. Safari sends that request to start playback; it waited about 40 ms on a reused
+   connection, measured only with curl over loopback.
 
 The record also lists the options that would weaken a check, for the owner to decide.
 
@@ -754,14 +736,12 @@ deployment - the standing pre-release policy holds.
 ### Findings in the runtime, the image and the sessions
 
 The fix plan's scope table also leaves N8, N9 and the scoped form of N12 to separate
-work. S5, S6, S8 and S10 were fixed on 2026-12-14; the cache sweep deletes,
-after its file passes, only final sessions, so an open session whose worker died and whose player never
-returns keeps its row. The code review of those fixes found that S6's cap counted a
-Blu-ray chain of timed stills as one navigation: the Blu-ray runtime ends a timed
-still without the `navigate` message the DVD runtime sends. Since then the
-presentation after a timed still starts the count again. Such a chain still shares
-one presentation list, so its files go only at the next navigation. The open findings
-follow as the reviewers recorded them.
+work. Two limits remain from the fixed findings. The cache sweep deletes only final
+sessions, so an open session whose worker died and whose player never returns keeps
+its row. The Blu-ray runtime ends a timed still without the `navigate` message the
+DVD runtime sends, so a chain of timed stills shares one presentation list and its
+files go only at the next navigation. The open findings follow as the reviewers
+recorded them.
 
 "Input and effect" gives the reviewer's account of the defect, and "Established" says
 how far it was tested and by whom. In an S row, "read" covers what the sessions
