@@ -659,6 +659,41 @@ final class DiscMenuExecutorTest extends TestCase
         self::assertSame(DiscMenuStatus::Closed, $this->sessions->finished['status'] ?? null, $this->sessions->finished['state']->error ?? '');
     }
 
+    public function testABluRayChainOfTimedStillsCountsEachStillsEndAsANavigation(): void
+    {
+        // The Blu-ray runtime ends a timed still without a navigate message, so the stills share one list.
+        $scenario = $this->scenario([
+            self::bluRayReady(bdj: false),
+            ...self::stills(1, 80, 1.0),
+            ['send' => ['type' => 'stopped']],
+        ]);
+        $deadline = hrtime(true) + 10_000_000_000;
+
+        $this->executor($scenario, [$this->title(800, $this->claim->videoPublicId, [0.0], DiscFormat::Bluray)])
+            ->run($this->claim, static fn (): bool => hrtime(true) >= $deadline);
+
+        self::assertSame(DiscMenuStatus::Closed, $this->sessions->finished['status'] ?? null, $this->sessions->finished['state']->error ?? '');
+    }
+
+    public function testAChainOfStillsWithoutATimeIsOneNavigation(): void
+    {
+        $scenario = $this->scenario([
+            self::bluRayReady(bdj: false),
+            ...self::stills(1, 65, null),
+            ['await' => 1],
+        ]);
+        $deadline = hrtime(true) + 10_000_000_000;
+
+        $this->executor($scenario, [$this->title(800, $this->claim->videoPublicId, [0.0], DiscFormat::Bluray)])
+            ->run($this->claim, static fn (): bool => hrtime(true) >= $deadline);
+
+        self::assertSame(DiscMenuStatus::Failed, $this->sessions->finished['status'] ?? null);
+        self::assertSame(
+            'The disc menu stopped: the disc showed more videos in one step than a menu may.',
+            $this->sessions->finished['state']->error ?? null,
+        );
+    }
+
     public function testACellWithoutCapturedPacksIsLeftOutOfTheEncode(): void
     {
         $scenario = $this->scenario([
@@ -1364,6 +1399,24 @@ final class DiscMenuExecutorTest extends TestCase
             $steps[] = ['send' => ['type' => 'cell', 'cell' => $sequence], 'payload' => 'cell-' . $sequence];
             $steps[] = [
                 'send' => ['type' => 'presentation', 'sequence' => $sequence, 'mode' => 'loop', 'domain' => 'menu', 'width' => 720, 'height' => 480, 'aspect' => '4:3', 'cells' => [$sequence]],
+            ];
+        }
+
+        return $steps;
+    }
+
+    /**
+     * Blu-ray still presentations, each on its own cell, timed when $seconds is set.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function stills(int $first, int $last, ?float $seconds): array
+    {
+        $steps = [];
+        foreach (range($first, $last) as $sequence) {
+            $steps[] = ['send' => ['type' => 'cell', 'cell' => $sequence], 'payload' => 'cell-' . $sequence];
+            $steps[] = [
+                'send' => ['type' => 'presentation', 'sequence' => $sequence, 'mode' => 'still', 'domain' => 'menu', 'width' => 1920, 'height' => 1080, 'aspect' => '16:9', 'container' => 'mpegts', 'stillSeconds' => $seconds, 'cells' => [$sequence]],
             ];
         }
 

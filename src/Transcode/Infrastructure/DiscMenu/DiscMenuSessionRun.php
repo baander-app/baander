@@ -82,8 +82,17 @@ final class DiscMenuSessionRun
     /** @var array<int, DiscMenuPresentation> by sequence, in arrival order */
     private array $presentations = [];
 
-    /** Presentation messages since the current list started; a repeated sequence counts again. */
+    /**
+     * Presentation messages since the current list started or the last timed still ended; a
+     * repeated sequence counts again.
+     */
     private int $listPresentations = 0;
+
+    /**
+     * Whether the latest presentation is a still with a time. The Blu-ray runtime ends such a
+     * still without a navigate message, so the next presentation starts the count again.
+     */
+    private bool $timedStillShown = false;
 
     /** @var list<list<int>> the sequences of each list the current one replaced, oldest first; a title or an empty start is a list without any */
     private array $replacedLists = [];
@@ -400,6 +409,9 @@ final class DiscMenuSessionRun
         if ($newList) {
             $this->replacePresentations();
         }
+        if ($this->timedStillShown) {
+            $this->listPresentations = 0;
+        }
         if (++$this->listPresentations > self::PRESENTATIONS_PER_NAVIGATION) {
             throw new DiscMenuFailure(
                 'The disc menu stopped: the disc showed more videos in one step than a menu may.',
@@ -413,7 +425,7 @@ final class DiscMenuSessionRun
             'still' => 'still',
             default => 'once',
         };
-        $this->presentations[$sequence] = new DiscMenuPresentation(
+        $presentation = new DiscMenuPresentation(
             $sequence,
             $mode,
             $aspect,
@@ -422,6 +434,8 @@ final class DiscMenuSessionRun
             false,
             $mode === 'still' ? $message->optionalNumber('stillSeconds') : null,
         );
+        $this->presentations[$sequence] = $presentation;
+        $this->timedStillShown = $presentation->stillSeconds !== null;
         $this->pendingEncodes[$sequence] = [
             'cells' => $message->integers('cells'),
             'transport' => $message->optionalText('container') === 'mpegts',

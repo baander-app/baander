@@ -757,8 +757,12 @@ deployment - the standing pre-release policy holds.
 The fix plan's scope table also leaves N8, N9 and the scoped form of N12 to separate
 work. S5, S6, S8 and S10 were fixed on 2026-12-14; the cache sweep deletes
 only final sessions, so an open session whose worker died and whose player never
-returns keeps its row. The open findings follow as the
-reviewers recorded them.
+returns keeps its row. The code review of those fixes found that S6's cap counted a
+Blu-ray chain of timed stills as one navigation: the Blu-ray runtime ends a timed
+still without the `navigate` message the DVD runtime sends. Since then the
+presentation after a timed still starts the count again. Such a chain still shares
+one presentation list, so its files go only at the next navigation. The open findings
+follow as the reviewers recorded them.
 
 "Input and effect" gives the reviewer's account of the defect, and "Established" says
 how far it was tested and by whom. In an S row, "read" covers what the sessions
