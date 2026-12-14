@@ -17,8 +17,10 @@ use LogicException;
  * and dies with its parent. Its output is version 1 of the menu protocol: one JSON header
  * per line, followed by exactly `bytes` payload bytes for cells and overlays. Every bound
  * is checked before a payload is buffered, and anything outside the protocol fails the session,
- * as does a message the runtime leaves incomplete for longer than its progress deadline. DVD
- * and Blu-ray runtimes speak the same protocol with the differences each check names.
+ * as does a message the runtime leaves incomplete for longer than its progress deadline. Each
+ * read of its output, its error output or output being discarded takes at most a byte budget,
+ * so a runtime that writes without pause cannot hold the session's loop. DVD and Blu-ray
+ * runtimes speak the same protocol with the differences each check names.
  */
 final class DiscMenuRuntimeProcess
 {
@@ -100,6 +102,7 @@ final class DiscMenuRuntimeProcess
         private array $pipes,
         private readonly DiscFormat $format,
         private readonly int $messageProgressNanoseconds,
+        private readonly int $drainBudgetBytes,
     ) {
         $this->pid = proc_get_status($this->process)['pid'];
         $this->errors = new OutputTail(self::ERROR_TAIL_BYTES);
@@ -150,7 +153,8 @@ final class DiscMenuRuntimeProcess
      * Starts the runtime on one backup with nothing of the worker's environment. A Blu-ray runtime
      * also takes a private scratch directory, which BD-J titles write to.
      *
-     * @param list<string> $command the runtime executable, after any interpreter that runs it
+     * @param list<string> $command          the runtime executable, after any interpreter that runs it
+     * @param int          $drainBudgetBytes what one read of the error output, or of output being discarded, takes at most
      */
     public static function start(
         array $command,
@@ -158,6 +162,7 @@ final class DiscMenuRuntimeProcess
         DiscFormat $format = DiscFormat::Dvd,
         ?string $scratch = null,
         int $messageProgressNanoseconds = self::MESSAGE_PROGRESS_NANOSECONDS,
+        int $drainBudgetBytes = self::READ_BUDGET_BYTES,
     ): self
     {
         if (!str_starts_with($backupPath, '/')) {
@@ -184,7 +189,7 @@ final class DiscMenuRuntimeProcess
             stream_set_blocking($pipe, false);
         }
 
-        return new self($process, $pipes, $format, $messageProgressNanoseconds);
+        return new self($process, $pipes, $format, $messageProgressNanoseconds, $drainBudgetBytes);
     }
 
     /** Whether a member's command is one the runtime's input grammar admits, on one line. */
@@ -264,7 +269,11 @@ final class DiscMenuRuntimeProcess
         return mb_strcut($scrubbed, strlen($scrubbed) - $limit, $limit, 'UTF-8');
     }
 
-    /** The newest standard error of the runtime, for diagnostics only. */
+    /**
+     * The runtime's standard error read so far, its newest bytes up to the tail's size, for
+     * diagnostics only. A runtime that writes more per read than the drain budget leaves the
+     * rest waiting in the pipe.
+     */
     public function errorTail(): string
     {
         $this->drainErrors();
@@ -347,18 +356,31 @@ final class DiscMenuRuntimeProcess
 
     private function drainErrors(): void
     {
-        $stderr = $this->pipes[2] ?? null;
-        while (is_resource($stderr) && ($chunk = fread($stderr, 65_536)) !== false && $chunk !== '') {
-            $this->errors->append($chunk);
-        }
+        $this->drain($this->pipes[2] ?? null, $this->errors);
     }
 
     private function discardOutput(): void
     {
         $this->drainErrors();
-        $stdout = $this->pipes[1] ?? null;
-        while (is_resource($stdout) && ($chunk = fread($stdout, self::READ_CHUNK_BYTES)) !== false && $chunk !== '') {
-            continue;
+        $this->drain($this->pipes[1] ?? null, null);
+    }
+
+    /**
+     * Reads what the stream holds, up to the drain budget, into the tail or nowhere. A writer
+     * that refills the pipe as fast as it is read would otherwise keep the caller here.
+     *
+     * @param resource|null $stream
+     */
+    private function drain($stream, ?OutputTail $tail): void
+    {
+        $budget = $this->drainBudgetBytes;
+        while (is_resource($stream) && $budget > 0) {
+            $chunk = fread($stream, min(self::READ_CHUNK_BYTES, $budget));
+            if ($chunk === false || $chunk === '') {
+                return;
+            }
+            $budget -= strlen($chunk);
+            $tail?->append($chunk);
         }
     }
 

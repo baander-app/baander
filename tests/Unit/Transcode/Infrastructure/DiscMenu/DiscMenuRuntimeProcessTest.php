@@ -316,6 +316,29 @@ final class DiscMenuRuntimeProcessTest extends TestCase
         self::assertSame(1, $runtime->exitCode());
     }
 
+    public function testOneErrorReadTakesAtMostItsBudget(): void
+    {
+        $scenario = self::scenario($this->directory, [
+            ['stderr' => str_repeat('e', 60_000)],
+            ['exit' => 0],
+        ]);
+        $runtime = DiscMenuRuntimeProcess::start(self::command(), $scenario, drainBudgetBytes: 4096);
+        try {
+            // Until it is reaped, the exited runtime's whole error output waits in the pipe.
+            $deadline = hrtime(true) + 5_000_000_000;
+            while (($runtime->status()['state'] ?? null) !== 'Z' && hrtime(true) < $deadline) {
+                usleep(10_000);
+            }
+            $first = strlen($runtime->errorTail());
+            $second = strlen($runtime->errorTail());
+        } finally {
+            $runtime->stop();
+        }
+
+        self::assertSame(4096, $first);
+        self::assertSame(8192, $second, 'The next read takes the next budget.');
+    }
+
     /** @param list<array<string, mixed>> $steps */
     #[DataProvider('protocolViolations')]
     public function testAMessageOutsideTheProtocolFailsTheSession(array $steps, string $reason): void
