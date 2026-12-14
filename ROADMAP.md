@@ -458,6 +458,15 @@ Next: plan it with `ce-plan`, starting from a map of each `test-*` script to its
 callers (Make, the three workflow files that name `scripts/test-`, other scripts and
 the developer guide) and the variables it sets.
 
+Targeted runs (owner question, 2026-12-14): every push to `master` runs the whole CI
+workflow, because `.github/workflows/ci.yaml` has no path filter or change detection
+and its concurrency group cancels in-progress runs only for pull requests. The plan
+should let each registry entry name the paths it depends on and select suites from
+the diff against the last green `master`, running everything when shared inputs
+change (`config/`, Composer and npm locks, Dockerfiles, migrations, the workflows)
+and in a scheduled full run. Until then, a push that changes only `ROADMAP.md` or a
+plan carries `[skip ci]`.
+
 ## Log agent in-memory tier bound, 2026-12-13
 
 The log agent's in-memory record tier refuses records once it holds its budget
