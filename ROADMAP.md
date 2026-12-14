@@ -38,10 +38,11 @@ failure below is older than the commit:
   in that page's limits list (`app:worker` to `app:serve`). The same commit removed
   the `app:worker` command, so the page's count of 153 commands may be one too high.
 - Dependency advisories run 49153440720: the image drift check found four pins whose
-  tags have moved: `buildpack-deps:trixie` (`docker/ffmpeg/Dockerfile:2`),
-  `docker:cli` (`.github/workflows/runner.yaml:27`), and `nginx:alpine` and
-  `nginx:alpine3.24` (`docker/nginx/Dockerfile` and `Dockerfile.test`). Each new image
-  needs a review before its pin moves. The advisory checks passed; the tar 7 advisories
+  tags have moved. On 2026-12-14 `docker:cli` (`.github/workflows/runner.yaml`) moved
+  to the Docker 29.10.2 rebuild, and `nginx:alpine` and `nginx:alpine3.24`
+  (`docker/nginx/Dockerfile` and `Dockerfile.test`) to the nginx 1.31.11 rebuild.
+  `buildpack-deps:trixie` (`docker/ffmpeg/Dockerfile:2`) still needs its review before
+  its pin moves. The advisory checks passed; the tar 7 advisories
   in `ui/web` pass as policy exceptions until the
   [node-gyp update](#javascript-dependency-update-2026-12-10).
 
