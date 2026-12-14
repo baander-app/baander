@@ -649,6 +649,14 @@ Open:
   in with `REGISTRY_TOKEN`, so the push token reaches more containers than before the
   split.
 - Every GitHub check job builds the movie player again, about 28 s each.
+- CI run 49337546368's jobs started 23 min after its push, queued behind the previous
+  master run (`3f2d1d3ba` now cancels a superseded run); the jobs took 27.3 min from
+  the first start. The critical path is `registry-container-quality`: 8.4 min for the
+  container contract, then 18 min for the encrypted backup qualification, which builds
+  its own images, so the two can run as parallel jobs. `PublicationWorkflowTest` pins
+  the job's name, steps and upload (lines 78, 206-209 and 1093), and the final job's
+  `needs` names it. Next on the path: `production-image` (20 min), then the jobs that
+  ended 22 min after the first start.
 - `frontend-quality` saves its coverage baseline and Yarn cache without the
   head-of-`master` check. While `master` moves during a run, `latest` and the coverage
   baseline wait for a run that finishes at the head.
