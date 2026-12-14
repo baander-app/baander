@@ -36,10 +36,10 @@ failure below is older than the commit:
   first. The race never reproduced locally, so the next GitHub run is the evidence.
 - Public website run 49137061536: `tests/stability.spec.ts:188` at 390 px on
   `/features/console/`, where text in the fallback faces wraps differently from Geist.
-  It has failed since the 2026-12-10 release; the owner chose to deploy with it
-  failing. The likely cause, not confirmed, is `bb89449a9`, which changed one sentence
-  in that page's limits list (`app:worker` to `app:serve`). The same commit removed
-  the `app:worker` command, so the page's count of 153 commands may be one too high.
+  It had failed since the 2026-12-10 release, from the limit `bb89449a9` reworded to
+  name `app:serve`. Since 2026-12-14 that limit names `app:server:drain:watch`, the
+  page counts 183 commands in 17 families, and the test passes locally in both faces;
+  the next Public website run is the evidence.
 - Dependency advisories run 49153440720: the image drift check found four pins whose
   tags have moved. On 2026-12-14 `docker:cli` (`.github/workflows/runner.yaml`) moved
   to the Docker 29.10.2 rebuild, and `nginx:alpine` and `nginx:alpine3.24`
