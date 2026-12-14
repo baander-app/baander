@@ -44,8 +44,12 @@ failure below is older than the commit:
   tags have moved. On 2026-12-14 `docker:cli` (`.github/workflows/runner.yaml`) moved
   to the Docker 29.10.2 rebuild, and `nginx:alpine` and `nginx:alpine3.24`
   (`docker/nginx/Dockerfile` and `Dockerfile.test`) to the nginx 1.31.11 rebuild.
-  `buildpack-deps:trixie` (`docker/ffmpeg/Dockerfile:2`) still needs its review before
-  its pin moves. The advisory checks passed; the tar 7 advisories
+  `buildpack-deps:trixie` (`docker/ffmpeg/Dockerfile:2`) moved the same day to the
+  2026-12-04 rebuild, which adds `libcrypt-dev` to the build tools. Its push starts
+  the FFmpeg image build. Open: the catalog `ffmpeg` digest, `ImageCatalogTest`, its
+  `SourceExceptions` anchor and the Forgejo image tag still name the image built
+  from the old base. Move them together after that build passes its capability gate
+  and a component diff against the current image. The advisory checks passed; the tar 7 advisories
   in `ui/web` pass as policy exceptions until the
   [node-gyp update](#javascript-dependency-update-2026-12-10).
 

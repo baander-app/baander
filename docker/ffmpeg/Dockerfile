@@ -1,5 +1,5 @@
 # Stage: System dependencies + Rust toolchain (shared base for all builder stages)
-FROM buildpack-deps:trixie@sha256:e7fa9e45c297f7b752fb6337df32cd744f354b3d7494195e151ece03fdb7e3e8 AS base-builder
+FROM buildpack-deps:trixie@sha256:53cc146418fe93a530d1e2dc2deac5ed5b075e3612d5e17ab3b5f6bfaade48fb AS base-builder
 
 RUN set -xe \
     && DEBIAN_FRONTEND=noninteractive apt-get update -qq \
