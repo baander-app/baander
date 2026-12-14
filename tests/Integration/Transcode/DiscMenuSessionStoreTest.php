@@ -21,6 +21,7 @@ use App\Transcode\Application\DTO\DiscMenu\DiscMenuStatus;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuTitle;
 use App\Transcode\Infrastructure\DiscMenu\DiscMenuRuntimeProcess;
 use App\Transcode\Infrastructure\Doctrine\DiscMenuSessionStore;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use PHPUnit\Framework\TestCase;
@@ -71,7 +72,7 @@ final class DiscMenuSessionStoreTest extends TestCase
         self::assertStringNotContainsString('"Node Type": "Sort"', $plan, 'The index gives the queue order.');
     }
 
-    /** A start counts the open sessions of every member, and no finished session is ever deleted. */
+    /** A start counts the open sessions of every member, and final sessions stay in the table for a day. */
     public function testTheCountOfOpenSessionsReadsThePartialIndexOfOpenSessions(): void
     {
         $connection = $this->manager->getConnection();
@@ -82,6 +83,105 @@ final class DiscMenuSessionStoreTest extends TestCase
         );
 
         self::assertStringContainsString('"Index Name": "uniq_disc_menu_sessions_owner_user_id_client_id"', $plan);
+    }
+
+    /**
+     * The purge as the store sends it, over 20,000 analyzed sessions, prepared with its limit and
+     * forced to a generic plan: the literal statuses alone must prove the partial index's
+     * predicate, and the batch must reach its rows by primary key, not by a scan of the table.
+     */
+    public function testThePurgeOfFinalSessionsReadsThePartialIndexAndDeletesByPrimaryKey(): void
+    {
+        $connection = $this->manager->getConnection();
+        $connection->executeStatement(
+            <<<'SQL'
+                INSERT INTO disc_menu_sessions (
+                    id, owner_user_id, client_id, video_id, video_public_id, status, revision, state, inputs,
+                    last_input_sequence, forwarded_input_sequence, client_read_at, idle_since, created_at, updated_at
+                )
+                SELECT gen_random_uuid(), :owner, gen_random_uuid(), v.id, v.public_id,
+                    CASE WHEN g % 10 = 0 THEN 'menu' WHEN g % 2 = 0 THEN 'closed' ELSE 'failed' END, 1, '{}', '[]', 0, 0,
+                    now(), now(), now() - make_interval(secs => g * 30), now() - make_interval(secs => g * 30 - 20)
+                FROM videos v, generate_series(1, 20000) g WHERE v.public_id = :video
+                SQL,
+            ['owner' => $this->createUser()->toString(), 'video' => $this->video()->toString()],
+        );
+        $connection->executeStatement('ANALYZE disc_menu_sessions');
+        $connection->executeStatement("SET LOCAL plan_cache_mode = 'force_generic_plan'");
+        $connection->executeStatement(
+            <<<'SQL'
+                PREPARE purge_final(integer) AS
+                DELETE FROM disc_menu_sessions
+                WHERE id = ANY (ARRAY(
+                    SELECT id FROM disc_menu_sessions
+                    WHERE status IN ('failed', 'closed')
+                      AND created_at < CURRENT_TIMESTAMP - INTERVAL '1 day'
+                      AND updated_at < CURRENT_TIMESTAMP - INTERVAL '1 day'
+                    ORDER BY created_at, id
+                    LIMIT $1
+                ))
+                SQL,
+        );
+        $plan = (string) $connection->fetchOne('EXPLAIN (FORMAT JSON) EXECUTE purge_final(1000)');
+        $connection->executeStatement('DEALLOCATE purge_final');
+
+        self::assertStringContainsString('"Index Name": "idx_disc_menu_sessions_created_at_id_final"', $plan, $plan);
+        self::assertStringContainsString('"Index Name": "disc_menu_sessions_pkey"', $plan, $plan);
+        self::assertStringNotContainsString('"Node Type": "Seq Scan"', $plan, $plan);
+        self::assertStringNotContainsString('"Node Type": "Sort"', $plan, 'The index gives the purge order.');
+    }
+
+    public function testFinalSessionsADayAfterTheirEndAreDeletedAndOpenSessionsStayAtAnyAge(): void
+    {
+        $owner = $this->createUser();
+        $twoDays = 2 * 86_400;
+        $closedLong = $this->open($owner, Uuid::v7());
+        $this->store()->close($closedLong->id, $owner, $closedLong->clientId);
+        $failedLong = $this->open($owner, Uuid::v7());
+        $this->store()->finish($this->claim($failedLong->id), DiscMenuStatus::Failed, new DiscMenuState(error: 'runtime stopped'));
+        $closedRecently = $this->open($owner, Uuid::v7());
+        $this->store()->close($closedRecently->id, $owner, $closedRecently->clientId);
+        $endedAfterALongRun = $this->open($owner, Uuid::v7());
+        $this->store()->close($endedAfterALongRun->id, $owner, $endedAfterALongRun->clientId);
+        $preparing = $this->open($owner, Uuid::v7());
+        $menu = $this->open($owner, Uuid::v7());
+        $this->menu($menu->id);
+        $content = $this->open($owner, Uuid::v7());
+        self::assertTrue($this->store()->publish($this->claim($content->id), DiscMenuStatus::Content, $this->menuState(), 0));
+        foreach ([$closedLong, $failedLong, $preparing, $menu, $content] as $session) {
+            $this->age($session->id, 'created_at', $twoDays + 60);
+            $this->age($session->id, 'updated_at', $twoDays);
+        }
+        $this->age($closedRecently->id, 'created_at', 3_660);
+        $this->age($closedRecently->id, 'updated_at', 3_600);
+        $this->age($endedAfterALongRun->id, 'created_at', $twoDays);
+        $this->age($endedAfterALongRun->id, 'updated_at', 3_600);
+
+        self::assertSame(2, $this->store()->deleteFinal(100));
+
+        self::assertSame([], $this->stored([$closedLong->id, $failedLong->id]));
+        self::assertEqualsCanonicalizing(
+            [$closedRecently->id->toString(), $endedAfterALongRun->id->toString(), $preparing->id->toString(), $menu->id->toString(), $content->id->toString()],
+            $this->stored([$closedRecently->id, $endedAfterALongRun->id, $preparing->id, $menu->id, $content->id]),
+        );
+    }
+
+    public function testThePurgeDeletesAtMostItsLimitOldestFirst(): void
+    {
+        $owner = $this->createUser();
+        $sessions = [];
+        foreach ([4, 3, 2] as $days) {
+            $session = $this->open($owner, Uuid::v7());
+            $this->store()->close($session->id, $owner, $session->clientId);
+            $this->age($session->id, 'created_at', $days * 86_400);
+            $this->age($session->id, 'updated_at', $days * 86_400);
+            $sessions[] = $session->id;
+        }
+
+        self::assertSame(2, $this->store()->deleteFinal(2));
+        self::assertSame([$sessions[2]->toString()], $this->stored($sessions));
+        self::assertSame(1, $this->store()->deleteFinal(2));
+        self::assertSame([], $this->stored($sessions));
     }
 
     public function testAPlayerHasOneOpenSessionAtATime(): void
@@ -566,6 +666,20 @@ final class DiscMenuSessionStoreTest extends TestCase
         return $this->manager->getConnection()->fetchOne(
             sprintf('SELECT %s FROM disc_menu_sessions WHERE id = :id', $column),
             ['id' => $sessionId->toString()],
+        );
+    }
+
+    /**
+     * @param list<Uuid> $sessionIds
+     *
+     * @return list<string> the given sessions still stored, in ID order
+     */
+    private function stored(array $sessionIds): array
+    {
+        return $this->manager->getConnection()->fetchFirstColumn(
+            'SELECT id FROM disc_menu_sessions WHERE id IN (?) ORDER BY id',
+            [array_map(static fn (Uuid $id): string => $id->toString(), $sessionIds)],
+            [ArrayParameterType::STRING],
         );
     }
 

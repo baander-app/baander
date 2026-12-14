@@ -16,8 +16,13 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Table(name: 'disc_menu_sessions')]
 #[ORM\Index(name: 'idx_disc_menu_sessions_owner_user_id_status', columns: ['owner_user_id', 'status'])]
 #[ORM\Index(name: 'idx_disc_menu_sessions_video_id', columns: ['video_id'])]
-// The partial predicate is written as PostgreSQL reports it.
+// The partial predicates are written as PostgreSQL reports them.
 #[ORM\Index(name: 'idx_disc_menu_sessions_created_at_id', columns: ['created_at', 'id'], options: ['where' => "(status = 'preparing'::text)"])]
+#[ORM\Index(
+    name: 'idx_disc_menu_sessions_created_at_id_final',
+    columns: ['created_at', 'id'],
+    options: ['where' => "(status = ANY (ARRAY['failed'::text, 'closed'::text]))"],
+)]
 // One live session per player: the owner and the playback client that opened it.
 #[ORM\UniqueConstraint(
     name: 'uniq_disc_menu_sessions_owner_user_id_client_id',

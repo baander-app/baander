@@ -25,7 +25,7 @@ use InvalidArgumentException;
  * Reads go through the mapping as DQL and return plain rows, never managed entities. A row is
  * changed by one DQL update whose predicate is the guard; the worker's writes are fenced by its
  * claim token, the player's by its owner and playback client. The database clock stamps every
- * instant. One statement stays SQL, for the reason given where it stands.
+ * instant. Two statements stay SQL, each for the reason given where it stands.
  */
 final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterface
 {
@@ -358,6 +358,32 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
                 ['id' => $claim->sessionId, 'token' => $claim->token],
             );
         });
+    }
+
+    public function deleteFinal(int $limit): int
+    {
+        // DQL has no limited DELETE. No statement writes a final row, so its updated_at is when it
+        // ended. The partial index of final sessions keys on created_at, which no write changes,
+        // so the lease renewals that stamp updated_at stay HOT updates; a session opens before it
+        // ends, so the cutoff bounds created_at as well, and the index range scan serves it. The
+        // literal statuses prove the index predicate under a generic plan. The batch is an array
+        // the delete looks up by primary key: as an IN subquery, a generic plan guesses the
+        // limit's row count and hashes a scan of the whole table.
+        return (int) $this->connection()->executeStatement(
+            <<<'SQL'
+                DELETE FROM disc_menu_sessions
+                WHERE id = ANY (ARRAY(
+                    SELECT id FROM disc_menu_sessions
+                    WHERE status IN ('failed', 'closed')
+                      AND created_at < CURRENT_TIMESTAMP - INTERVAL '1 day'
+                      AND updated_at < CURRENT_TIMESTAMP - INTERVAL '1 day'
+                    ORDER BY created_at, id
+                    LIMIT :limit
+                ))
+                SQL,
+            ['limit' => $limit],
+            ['limit' => Types::INTEGER],
+        );
     }
 
     /**

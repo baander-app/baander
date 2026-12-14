@@ -33,6 +33,8 @@ The age limit is checked first. If the cache is still over the budget afterwards
 
 The sweep also deletes the files a stopped media worker left of a disc menu session that no worker can run again, Blu-ray scratch included, whatever their age, and reports them as `disc-menus/<session>`. A session that is still preparing or held by a live worker claim keeps its files, and the age limit and size budget never apply to them; their bytes count in the cache totals. Files of a session that the sweep cannot measure or remove stay where they are: the sweep logs each at `error`, goes on with the other units, and tries them again on its next run. The command lists them and exits with code 1; the scheduled job's result names the first five and counts the rest. The finished menu videos in `disc-menus/encodes` are not swept: the media worker keeps them under 1 GiB itself, as [Disc menus](../media/transcoding.md#disc-menus) describes.
 
+It also deletes the records of disc menu sessions that failed or closed more than a day ago, so the database keeps one day of ended menus. An open session stays at any age, and a dry run deletes no session. When the sweep deleted any, the output and the scheduled job's result give their number.
+
 ## Schedule
 
 An install schedules the sweep as the `messenger` job **Sweep the transcode cache**, every day at 04:30 UTC, with this command's default age limit, budget and active window. Change its time, pause it, or give it the parameters `ttlHours` and `maxGb` on the admin **Scheduler** page or with the [scheduler commands](app-scheduler-update.md). `maxGb` takes whole gigabytes, such as `{"maxGb": 20}`. The job's last result reports how many units it deleted and kept and how many bytes it freed.

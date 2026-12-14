@@ -60,6 +60,10 @@ final class SweepTranscodeCacheHandlerTest extends TestCase
     private array $retainingDiscMenus = [];
     /** @var list<list<string>> the sessions of each lookup */
     private array $discMenuLookups = [];
+    /** @var list<int> what each purge of final disc menu sessions deletes, in order; later purges delete none */
+    private array $finalDiscMenuBatches = [];
+    /** @var list<int> the limit of each purge of final disc menu sessions */
+    private array $finalDiscMenuPurges = [];
 
     protected function setUp(): void
     {
@@ -84,6 +88,11 @@ final class SweepTranscodeCacheHandlerTest extends TestCase
             $this->discMenuLookups[] = array_map(static fn (Uuid $id): string => $id->toString(), $ids);
 
             return array_values(array_filter($ids, fn (Uuid $id): bool => in_array($id->toString(), $this->retainingDiscMenus, true)));
+        });
+        $this->discMenuSessions->method('deleteFinal')->willReturnCallback(function (int $limit): int {
+            $this->finalDiscMenuPurges[] = $limit;
+
+            return array_shift($this->finalDiscMenuBatches) ?? 0;
         });
     }
 
@@ -475,6 +484,46 @@ final class SweepTranscodeCacheHandlerTest extends TestCase
         self::assertSame('Deleted 1 cache units and freed 4 bytes; kept 1, 0 of them in use; 6 bytes remain.', $outcome);
         self::assertDirectoryDoesNotExist($this->cacheRoot . '/' . $idle);
         self::assertFileExists($this->cacheRoot . '/' . $recent . '/p1080/a.m4s');
+    }
+
+    public function testFinalDiscMenuSessionsAreDeletedABatchAtATimeUntilABatchComesUpShort(): void
+    {
+        $batch = SweepTranscodeCacheHandler::DISC_MENU_SESSION_BATCH;
+        $this->finalDiscMenuBatches = [$batch, $batch, 7];
+
+        $outcome = ($this->buildHandler())(new SweepTranscodeCacheCommand());
+
+        self::assertSame([$batch, $batch, $batch], $this->finalDiscMenuPurges);
+        self::assertSame(
+            sprintf(
+                'Deleted 0 cache units and freed 0 bytes; kept 0, 0 of them in use; 0 bytes remain. Deleted %d disc menu sessions that ended more than a day ago.',
+                2 * $batch + 7,
+            ),
+            $outcome,
+        );
+    }
+
+    public function testADryRunDeletesNoDiscMenuSession(): void
+    {
+        $this->finalDiscMenuBatches = [5];
+
+        $result = $this->buildHandler()->sweep(['dry_run' => true]);
+        $console = new CommandTester(new SweepTranscodeCacheConsoleCommand($this->buildHandler()));
+        $console->execute(['--dry-run' => true]);
+
+        self::assertSame([], $this->finalDiscMenuPurges);
+        self::assertSame(0, $result->deletedDiscMenuSessions);
+        self::assertStringNotContainsString('disc menu session', $console->getDisplay());
+    }
+
+    public function testTheConsoleSweepReportsTheDiscMenuSessionsItDeleted(): void
+    {
+        $this->finalDiscMenuBatches = [3];
+
+        $console = new CommandTester(new SweepTranscodeCacheConsoleCommand($this->buildHandler()));
+
+        self::assertSame(Command::SUCCESS, $console->execute([]));
+        self::assertStringContainsString('Deleted 3 disc menu sessions that ended more than a day ago.', $console->getDisplay());
     }
 
     public function testTheScheduledSweepDefaultsToTheConsoleCommandsAgeAndBudget(): void

@@ -23,7 +23,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * video whose job is still encoding or whose session was touched within the active-playback
  * window (default 70 min), or a track whose audio rendition was written within that window.
  * It also deletes the files a dead media worker left of a disc menu session that no worker can
- * run again, whatever their age. Files it cannot measure or remove stay and fail the run.
+ * run again, whatever their age, and the disc menu sessions that ended more than a day ago. Files
+ * it cannot measure or remove stay and fail the run.
  *
  * Usage:
  *   php bin/console app:transcode:cache-sweep
@@ -104,6 +105,10 @@ final class SweepTranscodeCacheCommand extends Command implements SchedulableCon
             $io->text(sprintf('<info>%s %d director%s.</info>', $verb, $result->deletedCount(), $result->deletedCount() === 1 ? 'y' : 'ies'));
         } else {
             $io->text('<info>No directories matched the sweep policy.</info>');
+        }
+
+        if ($result->deletedDiscMenuSessions > 0) {
+            $io->text($result->describeDeletedDiscMenuSessions());
         }
 
         if (count($result->skippedActive) > 0) {

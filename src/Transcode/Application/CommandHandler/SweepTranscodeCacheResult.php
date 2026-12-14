@@ -12,7 +12,8 @@ namespace App\Transcode\Application\CommandHandler;
  * the unit tests can assert on the outcome without scraping log lines.
  * A directory is named by its video ID, `audio-renditions/<track>` for a
  * track's audio renditions, or `disc-menus/<session>` for a disc menu
- * session's files.
+ * session's files. Ended disc menu sessions are rows, not directories, so
+ * they are only counted.
  */
 final class SweepTranscodeCacheResult
 {
@@ -31,11 +32,21 @@ final class SweepTranscodeCacheResult
         public readonly int $totalCacheBytesAfter,
         public readonly bool $dryRun,
         public readonly array $failedDirectories = [],
+        public readonly int $deletedDiscMenuSessions = 0,
     ) {
     }
 
     public function deletedCount(): int
     {
         return count($this->deletedDirectories);
+    }
+
+    public function describeDeletedDiscMenuSessions(): string
+    {
+        return sprintf(
+            'Deleted %d disc menu session%s that ended more than a day ago.',
+            $this->deletedDiscMenuSessions,
+            $this->deletedDiscMenuSessions === 1 ? '' : 's',
+        );
     }
 }

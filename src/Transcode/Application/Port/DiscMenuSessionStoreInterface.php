@@ -88,4 +88,10 @@ interface DiscMenuSessionStoreInterface
 
     /** Ends a claimed session as failed or closed and releases the claim. */
     public function finish(DiscMenuSessionClaim $claim, DiscMenuStatus $status, DiscMenuState $state): void;
+
+    /**
+     * Deletes up to the limit of sessions that became failed or closed more than a day ago, oldest
+     * first, and answers how many it deleted. An open session stays at any age.
+     */
+    public function deleteFinal(int $limit): int;
 }

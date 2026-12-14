@@ -114,7 +114,7 @@ final class InitialSchemaMigrationTest extends TestCase
         );
         $factory = $this->factory();
         $factory->getMetadataStorage()->ensureInitialized();
-        self::assertCount(94, $factory->getMigrationRepository()->getMigrations());
+        self::assertCount(95, $factory->getMigrationRepository()->getMigrations());
         self::assertSame(0, $this->migrate($factory));
         self::assertSame([
             'DoctrineMigrations\\Version20261017000000',
@@ -211,6 +211,7 @@ final class InitialSchemaMigrationTest extends TestCase
             'DoctrineMigrations\\Version20261213040000',
             'DoctrineMigrations\\Version20261213050000',
             'DoctrineMigrations\\Version20261213060000',
+            'DoctrineMigrations\\Version20261214123000',
         ], $this->connection->fetchFirstColumn('SELECT version FROM doctrine_migration_versions ORDER BY version'));
         self::assertSame(133, (int) $this->connection->fetchOne("SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'doctrine_migration_versions'"));
         foreach ([
@@ -870,6 +871,23 @@ SQL, [$jobs[0], $runtimeSession, $desired, str_repeat('a', 32)]);
         self::assertSame(
             array_values(array_filter($seeds, static fn (array $job): bool => !in_array($job['id'], [$sweep, ...$later], true))),
             $this->connection->fetchAllAssociative('SELECT * FROM scheduled_jobs ORDER BY id'),
+        );
+    }
+
+    public function testTheIndexOfFinalDiscMenuSessionsIsAddedAndDownDropsIt(): void
+    {
+        self::assertSame(0, $this->migrate($this->factory(), 'DoctrineMigrations\\Version20261214123000'));
+        self::assertSame(
+            "CREATE INDEX idx_disc_menu_sessions_created_at_id_final ON public.disc_menu_sessions USING btree (created_at, id) WHERE (status = ANY (ARRAY['failed'::text, 'closed'::text]))",
+            $this->connection->fetchOne("SELECT pg_get_indexdef('idx_disc_menu_sessions_created_at_id_final'::regclass)"),
+        );
+
+        self::assertSame(0, $this->migrate($this->factory(), 'DoctrineMigrations\\Version20261213060000'));
+        self::assertNull($this->connection->fetchOne("SELECT to_regclass('idx_disc_menu_sessions_created_at_id_final')::text"));
+        self::assertSame(
+            'idx_disc_menu_sessions_created_at_id',
+            $this->connection->fetchOne("SELECT to_regclass('idx_disc_menu_sessions_created_at_id')::text"),
+            'The index of preparing sessions stays.',
         );
     }
 

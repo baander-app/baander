@@ -146,4 +146,9 @@ final class InMemoryDiscMenuSessionStore implements DiscMenuSessionStoreInterfac
         }
         $this->finished = ['status' => $status, 'state' => $state];
     }
+
+    public function deleteFinal(int $limit): int
+    {
+        throw new LogicException('The worker never deletes sessions.');
+    }
 }

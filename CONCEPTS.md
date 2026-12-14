@@ -614,6 +614,8 @@ without input for ten minutes fails with a message to open it again. The movie
 page keeps a `content` session, still read, for five minutes after the viewer
 closes the title's player, so Disc menu returns to the menu from there. A title started from the player's
 open menu starts fewer automatic quality tiers so the menu fits beside it.
+The daily cache sweep deletes a failed or closed session more than a day after it
+ended.
 
 ### Disc entry point
 

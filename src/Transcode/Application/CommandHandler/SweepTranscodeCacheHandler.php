@@ -50,6 +50,10 @@ use Throwable;
  * worker left behind when it died, once no worker can run the session again.
  * Neither the TTL nor the size budget applies to them. Files the sweep cannot measure or remove
  * stay, are logged, and are named in the result; the next sweep tries them again.
+ *
+ * The sweep also deletes the disc menu sessions that failed or closed more than a day ago, a
+ * batch per statement, so each batch commits on its own and holds its rows' locks only while
+ * it runs. A dry run deletes none.
  */
 final class SweepTranscodeCacheHandler
 {
@@ -70,6 +74,9 @@ final class SweepTranscodeCacheHandler
 
     /** Prefix of the reported name of a disc menu session's files. */
     public const string DISC_MENU_UNIT_PREFIX = 'disc-menus/';
+
+    /** Ended disc menu sessions deleted per statement. */
+    public const int DISC_MENU_SESSION_BATCH = 1000;
 
     /** Failed units the scheduled run's outcome names; it counts the others. */
     private const int NAMED_FAILURES = 5;
@@ -111,6 +118,9 @@ final class SweepTranscodeCacheHandler
                 $failed > count($named) ? sprintf(' and %d more', $failed - count($named)) : '',
             );
         }
+        if ($result->deletedDiscMenuSessions > 0) {
+            $outcome .= ' ' . $result->describeDeletedDiscMenuSessions();
+        }
 
         return $outcome;
     }
@@ -128,6 +138,8 @@ final class SweepTranscodeCacheHandler
         $maxBytes = (int) round($maxGb * 1024 * 1024 * 1024);
         $ttlCutoff = (new DateTimeImmutable())->modify(sprintf('-%d hours', $ttlHours));
         $activeCutoff = (new DateTimeImmutable())->modify(sprintf('-%d seconds', $activeWindow));
+
+        $deletedDiscMenuSessions = $dryRun ? 0 : $this->deleteEndedDiscMenuSessions();
 
         // Cache units: each video directory, then each track's audio renditions.
         $directories = [];
@@ -261,7 +273,19 @@ final class SweepTranscodeCacheHandler
             totalCacheBytesAfter: $totalBytes,
             dryRun: $dryRun,
             failedDirectories: $failed,
+            deletedDiscMenuSessions: $deletedDiscMenuSessions,
         );
+    }
+
+    private function deleteEndedDiscMenuSessions(): int
+    {
+        $deleted = 0;
+        do {
+            $batch = $this->discMenuSessions->deleteFinal(self::DISC_MENU_SESSION_BATCH);
+            $deleted += $batch;
+        } while ($batch === self::DISC_MENU_SESSION_BATCH);
+
+        return $deleted;
     }
 
     /**
