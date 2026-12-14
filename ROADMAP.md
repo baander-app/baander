@@ -709,12 +709,13 @@ Open, found during the move and not fixed here:
 The [measurement](docs/verification/security-layer-latency.md) found that an
 authenticated API request spends about 2.6 ms of its 4.3 ms median in security work,
 about 1.9 ms of it in seven sequential PostgreSQL reads, and that every check can
-stay. Its recommendations; the last one and the RSA half of the third were built on
-2026-12-14:
+stay. Its recommendations; the last one, the first step of the first and the RSA half
+of the third were built on 2026-12-14:
 
 1. Read the token's state in one query, an estimated 1.5 ms per authenticated request.
-   The smallest first step is a scalar read in `isAccessTokenRevoked`: 794 µs down to
-   135 µs in the component bench.
+   The smallest first step, a scalar read in `isAccessTokenRevoked` (794 µs down to
+   135 µs in the component bench), is built; the rest of the query and a new
+   measurement are open.
 2. Trim the Redis work around the rate limiter and the jti check: send the pool's
    `PING` only after about a second idle, and evaluate the limiter in one script
    instead of a read and a commit, an estimated 100 to 200 µs. `EVALSHA` is not an

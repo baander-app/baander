@@ -20,8 +20,10 @@ use App\Auth\Infrastructure\Doctrine\Entity\OAuth\ClientEntity;
 use App\Auth\Infrastructure\Doctrine\Entity\UserEntity;
 use App\Auth\Infrastructure\Doctrine\UserEntityMapping;
 use App\Shared\Domain\Model\Uuid;
+use DateTimeImmutable;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\ParameterType;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Serializer\Encoder\JsonEncoder;
 
@@ -57,6 +59,23 @@ final class AccessTokenRepository implements AccessTokenRepositoryInterface
             ->findOneBy(['tokenId' => $tokenId->toString()]);
 
         return $entity !== null ? $this->toDomain($entity) : null;
+    }
+
+    public function isLive(TokenId $tokenId, DateTimeImmutable $at): bool
+    {
+        // A scalar result, so a token the entity manager already holds cannot answer from the
+        // state it was loaded with; one statement on every authenticated request.
+        $live = $this->entityManager->createQuery(
+            'SELECT COUNT(token.id) FROM ' . AccessTokenEntity::class . ' token
+              WHERE token.tokenId = :tokenId
+                AND token.revoked = false
+                AND (token.expiresAt IS NULL OR token.expiresAt >= :at)',
+        )
+            ->setParameter('tokenId', $tokenId->toString())
+            ->setParameter('at', $at, Types::DATETIME_IMMUTABLE)
+            ->getSingleScalarResult();
+
+        return (int) $live > 0;
     }
 
     public function findTokenIdsByChainId(ChainId $chainId): array

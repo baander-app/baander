@@ -199,9 +199,10 @@ Fixing the 2-byte range delay (`open_tcp_nodelay: true`) sits outside the securi
 but it saves about 40 ms on each such answer on a reused connection, which is more than all
 three items above combined.
 
-Built since the measurement, on 2026-12-14: the web server sets `open_tcp_nodelay`, and in
-RSA mode `ParsedKeyRs256Signer` keeps the parsed public key, the RSA half of the third item.
-Neither saving has been measured again.
+Built since the measurement, on 2026-12-14: the web server sets `open_tcp_nodelay`; in RSA
+mode `ParsedKeyRs256Signer` keeps the parsed public key, the RSA half of the third item; and
+`isAccessTokenRevoked` reads the token's state as one scalar `COUNT`, the first step of the
+first item. None of these savings has been measured again.
 
 Small costs not worth a change on their own: `DpopBindingListener` parses the access token
 a second time (11 µs), each proof's JWK thumbprint is computed twice (1 µs each), and the

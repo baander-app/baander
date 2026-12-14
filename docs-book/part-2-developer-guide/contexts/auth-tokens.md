@@ -44,7 +44,7 @@ Installing a bundle's `oauth.env` and restarting is a change of mode or secret a
 - It is inside its validity: `iat` and `nbf` are not after the current time and `exp` is after it, with no leeway. A token without `exp` passes this check, and its stored row decides.
 - It names `auth.oauth.issuer` in `iss` and in `aud`. The audience is a string or a list of strings.
 - A `client_id` claim, when present, is a non-empty string. A token without one names no client, and the authenticator refuses it.
-- Its `jti` names a stored row that is neither revoked nor expired, which the League `AccessTokenRepositoryInterface` adapter answers.
+- Its `jti` names a stored row that is neither revoked nor expired, which the League `AccessTokenRepositoryInterface` adapter answers through the domain repository's `isLive()`: one scalar `COUNT` over that row, with the expiry compared to this process's clock. It loads neither the token's user nor its client, and a token entity the entity manager already holds cannot answer from the state it was loaded with.
 
 Every refusal is `OAuthServerException::accessDenied`, which the authenticator answers with `401` and `AUTH_INVALID_TOKEN`. The validated request carries the token id, the client id from the `client_id` claim, the user id from `sub`, the scopes, and the `cnf.jkt` thumbprint of a bound token.
 

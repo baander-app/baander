@@ -238,6 +238,37 @@ class OAuthFirewallAcceptanceTest extends TestCase
         self::assertSame('OAuth acceptance user', $users->findByUuid($this->user->getId())?->getName());
     }
 
+    /** @return iterable<string, array{'revoked'|'expired'|'deleted'}> */
+    public static function committedTokenRowChanges(): iterable
+    {
+        yield 'token revoked' => ['revoked'];
+        yield 'token expired' => ['expired'];
+        yield 'token row deleted' => ['deleted'];
+    }
+
+    /** @param 'revoked'|'expired'|'deleted' $change */
+    #[DataProvider('committedTokenRowChanges')]
+    public function testARequestReadsTheCommittedTokenRowDespiteAStaleManagedToken(string $change): void
+    {
+        $jwt = $this->accessJwt();
+        $external = DriverManager::getConnection($this->manager->getConnection()->getParams());
+        try {
+            match ($change) {
+                'revoked' => $external->executeStatement('UPDATE oauth_access_tokens SET revoked=true WHERE token_id=?', [$this->token->getTokenId()]),
+                'expired' => $external->executeStatement("UPDATE oauth_access_tokens SET expires_at=clock_timestamp() - INTERVAL '1 second' WHERE token_id=?", [$this->token->getTokenId()]),
+                'deleted' => $external->executeStatement('DELETE FROM oauth_access_tokens WHERE token_id=?', [$this->token->getTokenId()]),
+            };
+        } finally {
+            $external->close();
+        }
+        self::assertFalse($this->token->isRevoked(), 'The identity map must retain its stale token for this regression.');
+        self::assertGreaterThan(new \DateTimeImmutable(), $this->token->getExpiryDateTime(), 'The identity map must retain its stale expiry for this regression.');
+
+        $response = $this->request($jwt, $this->proof->create('GET', 'https://baander.app/api/auth/me', $jwt));
+
+        self::assertSame(401, $response->getStatusCode(), (string) $response->getContent());
+    }
+
     #[DataProvider('profileMethods')]
     public function testAProofForAnotherMethodCannotReadOrUpdateTheProfile(string $method): void
     {

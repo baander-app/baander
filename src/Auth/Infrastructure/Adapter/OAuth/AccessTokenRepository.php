@@ -134,23 +134,10 @@ final class AccessTokenRepository implements AccessTokenRepositoryInterface
         }
     }
 
+    /** A token the database does not hold counts as revoked; expiry is read on this process's clock. */
     public function isAccessTokenRevoked(string $tokenId): bool
     {
-        $domain = $this->domainRepository->findByTokenId(TokenId::fromString($tokenId));
-
-        if ($domain === null) {
-            return true;
-        }
-
-        if ($domain->isRevoked()) {
-            return true;
-        }
-
-        if ($domain->isExpired()) {
-            return true;
-        }
-
-        return false;
+        return !$this->domainRepository->isLive(TokenId::fromString($tokenId), new \DateTimeImmutable());
     }
 
     private function ensureAccessTokenEntity(AccessTokenEntityInterface $entity): AccessTokenEntity

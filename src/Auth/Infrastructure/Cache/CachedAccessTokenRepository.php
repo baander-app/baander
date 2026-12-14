@@ -11,6 +11,7 @@ use App\Auth\Domain\Model\OAuth\ValueObject\ChainId;
 use App\Auth\Domain\Repository\OAuth\AccessTokenRepositoryInterface;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Cache\CacheTags;
+use DateTimeImmutable;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\Cache\TagAwareCacheInterface;
 use Throwable;
@@ -48,6 +49,11 @@ final readonly class CachedAccessTokenRepository implements AccessTokenRepositor
         // Even cached true can describe a revocation that later rolled back.
         // Consumers need the actual aggregate for revocation and expiry checks.
         return $this->inner->findByTokenId($tokenId);
+    }
+
+    public function isLive(TokenId $tokenId, DateTimeImmutable $at): bool
+    {
+        return $this->inner->isLive($tokenId, $at);
     }
 
     public function findTokenIdsByChainId(ChainId $chainId): array

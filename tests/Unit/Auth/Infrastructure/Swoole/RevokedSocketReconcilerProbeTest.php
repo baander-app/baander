@@ -40,6 +40,7 @@ final class TickRepository implements App\Auth\Domain\Repository\OAuth\AccessTok
     }
     public function save(App\Auth\Domain\Model\OAuth\AccessToken $accessToken, bool $flush = true): void {}
     public function findByTokenId(App\Auth\Domain\Model\OAuth\TokenId $tokenId): ?App\Auth\Domain\Model\OAuth\AccessToken { return null; }
+    public function isLive(App\Auth\Domain\Model\OAuth\TokenId $tokenId, DateTimeImmutable $at): bool { return false; }
     public function findTokenIdsByChainId(App\Auth\Domain\Model\OAuth\ValueObject\ChainId $chainId): array { return []; }
     public function revokeByChainId(App\Auth\Domain\Model\OAuth\ValueObject\ChainId $chainId): void {}
     public function revokeByIds(array $ids): int { return 0; }

@@ -54,6 +54,18 @@ final class CachedAccessTokenRepositoryTest extends TestCase
         self::assertSame($this->token, $this->decorator($inner)->findByTokenId($this->token->getTokenId()));
     }
 
+    #[DataProvider('cachedStatuses')]
+    public function testLivenessComesFromTheDatabaseWhateverTheCacheHolds(?bool $status): void
+    {
+        $this->seed($status);
+        $at = new \DateTimeImmutable();
+        $inner = $this->createMock(AccessTokenRepositoryInterface::class);
+        $inner->expects($this->once())->method('isLive')
+            ->with($this->token->getTokenId(), $at)->willReturn(true);
+
+        self::assertTrue($this->decorator($inner)->isLive($this->token->getTokenId(), $at));
+    }
+
     public function testChainTokenIdsComeFromTheDatabaseAndTouchNoCache(): void
     {
         $chainId = ChainId::generate();
