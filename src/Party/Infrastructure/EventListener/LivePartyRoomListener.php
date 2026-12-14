@@ -17,7 +17,6 @@ use App\Party\Domain\ValueObject\JoinRequestOutcome;
 use App\Party\Domain\ValueObject\LeaveReason;
 use App\Party\Domain\ValueObject\PartyNotice;
 use App\Shared\Domain\Model\Uuid;
-use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Application\Port\LivePartyRoomsPortInterface;
 use App\Shared\Application\Port\PartySocketInterface;
 use Closure;
@@ -31,6 +30,14 @@ use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
  * reason; and when the party ends, its members are told so, and whether an administrator ended
  * it, before the room empties. A change made where these calls do nothing, such as in a console
  * process, reaches the room through the party room reconciler instead.
+ *
+ * Each event arrives after its change committed, so a failure here is logged rather than thrown
+ * at the request that made the change, and the reconciler repairs the room at its next tick: it
+ * sends the room the party's state, sends a member who left the notice for their leave reason and
+ * takes their sockets out, and sends the users in the room of an ended party the end's notice
+ * before it empties the room. The room is emptied here only after the end's notices went out, or
+ * when the party is gone. The reconciler reaches only users with a socket in the room; a user
+ * without one learns of the change from their next read over HTTP.
  *
  * A user who joins or starts a party is told so on each of their sockets outside its room, so
  * another of their open tabs can follow the party. Requests to join are told to the people they
@@ -56,19 +63,27 @@ final readonly class LivePartyRoomListener
         $sessionId = $event->getSessionId();
         $userId = $event->getUserId();
         try {
-            $session = $this->sessions->findByUuid($sessionId) ?? throw new NotFoundException('Party session not found.');
+            $session = $this->sessions->findByUuid($sessionId);
+            if ($session === null) {
+                $this->rooms->close($sessionId);
+
+                return;
+            }
+
             $userPublicId = $this->identities->userPublicId($userId);
             $reason = $this->members->findByUserAndSession($userId, $sessionId)?->getLeaveReason();
+            $notice = $reason === null ? null : PartyNotice::forLeave($reason, $session);
+            if ($notice !== null) {
+                $this->rooms->notify($userId, $session->getPublicId(), $notice->value);
+            }
+            $this->rooms->removeMember($sessionId, $userId, $session->getPublicId(), $userPublicId, $reason?->value);
         } catch (\Throwable $error) {
-            $this->rooms->close($sessionId);
-            throw $error;
+            $this->logger->error('A party member who left was not taken out of the party\'s live room; the party room reconciler takes them out.', [
+                'session_id' => $sessionId->toString(),
+                'user_id' => $userId->toString(),
+                'exception' => $error,
+            ]);
         }
-
-        $notice = $reason === null ? null : PartyNotice::forLeave($reason, $session);
-        if ($notice !== null) {
-            $this->rooms->notify($userId, $session->getPublicId(), $notice->value);
-        }
-        $this->rooms->removeMember($sessionId, $userId, $session->getPublicId(), $userPublicId, $reason?->value);
     }
 
     #[AsEventListener(event: MemberJoined::class)]
@@ -91,17 +106,20 @@ final readonly class LivePartyRoomListener
         $sessionId = $event->getSessionId();
         try {
             $session = $this->sessions->findByUuid($sessionId);
-            if ($session === null) {
-                return;
-            }
-            $notice = PartyNotice::forEnd($session);
-            foreach ($this->members->findMembersBySession($sessionId) as $member) {
-                if ($member->getLeaveReason() === LeaveReason::PartyEnded) {
-                    $this->rooms->notify($member->getUserId(), $session->getPublicId(), $notice->value);
+            if ($session !== null) {
+                $notice = PartyNotice::forEnd($session);
+                foreach ($this->members->findMembersBySession($sessionId) as $member) {
+                    if ($member->getLeaveReason() === LeaveReason::PartyEnded) {
+                        $this->rooms->notify($member->getUserId(), $session->getPublicId(), $notice->value);
+                    }
                 }
             }
-        } finally {
             $this->rooms->close($sessionId);
+        } catch (\Throwable $error) {
+            $this->logger->error('The members of a party that ended were not all told; the party room reconciler tells them and empties the room.', [
+                'session_id' => $sessionId->toString(),
+                'exception' => $error,
+            ]);
         }
     }
 
@@ -122,10 +140,6 @@ final readonly class LivePartyRoomListener
         };
     }
 
-    /**
-     * The change has committed, so a state that cannot be read is logged rather than thrown at
-     * the request that made the change; the reconciler sends the room that revision.
-     */
     #[AsEventListener(event: PartyTimelineChanged::class)]
     public function onTimelineChanged(PartyTimelineChanged $event): void
     {

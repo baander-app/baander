@@ -20,7 +20,6 @@ use App\Party\Domain\ValueObject\LeaveReason;
 use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Domain\ValueObject\PlaybackState;
 use App\Party\Infrastructure\EventListener\LivePartyRoomListener;
-use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Application\Port\LivePartyRoomsPortInterface;
 use App\Shared\Application\Port\PartySocketInterface;
 use App\Shared\Domain\Model\PublicId;
@@ -161,7 +160,7 @@ final class LivePartyRoomListenerTest extends TestCase
         ], $rooms->calls);
     }
 
-    public function testAnEndedPartyWhoseMembersCannotBeReadStillEmptiesItsRoom(): void
+    public function testAnEndedPartyWhoseMembersCannotBeReadIsLoggedAndItsRoomKeptForTheReconciler(): void
     {
         $session = SyncedPartySession::create(Uuid::generate(), PartyKind::WatchParty);
         $rooms = new RecordingLivePartyRooms();
@@ -170,16 +169,22 @@ final class LivePartyRoomListenerTest extends TestCase
         $failure = new \RuntimeException('the database went away');
         $members = $this->createStub(PartyMemberPortInterface::class);
         $members->method('findMembersBySession')->willThrowException($failure);
-        $listener = new LivePartyRoomListener($rooms, $sessions, $this->createStub(PartyPublicIdentityPortInterface::class), $members, $this->createStub(PartySocketInterface::class), new NullLogger());
+        $logger = new ListenerRecordingLogger();
+        $listener = new LivePartyRoomListener(
+            $rooms,
+            $sessions,
+            $this->createStub(PartyPublicIdentityPortInterface::class),
+            $members,
+            $this->createStub(PartySocketInterface::class),
+            $logger,
+        );
 
-        try {
-            $listener->onSessionEnded(new PartySessionEnded($session->getId(), Uuid::generate()));
-            self::fail('The failed read must propagate.');
-        } catch (\RuntimeException $error) {
-            self::assertSame($failure, $error);
-        }
+        $listener->onSessionEnded(new PartySessionEnded($session->getId(), Uuid::generate()));
 
-        self::assertSame([['close', $session->getId()->toString()]], $rooms->calls);
+        self::assertSame([], $rooms->calls, 'The room keeps its sockets, so the reconciler finds them and tells them the party ended.');
+        self::assertSame(['error'], array_column($logger->records, 0));
+        self::assertSame($session->getId()->toString(), $logger->records[0][2]['session_id']);
+        self::assertSame($failure, $logger->records[0][2]['exception']);
     }
 
     public function testEachChangeOfThePartyTimelineSendsTheRoomThePartysStateAsItsMembersReadIt(): void
@@ -218,47 +223,72 @@ final class LivePartyRoomListenerTest extends TestCase
         self::assertInstanceOf(\RuntimeException::class, $logger->records[0][2]['exception']);
     }
 
-    public function testMissingSessionClosesRoomBeforePropagatingFailure(): void
+    public function testALeaveFromAPartyThatIsGoneEmptiesItsRoom(): void
     {
         $sessionId = Uuid::generate();
-        $closed = false;
-        $rooms = $this->createMock(LivePartyRoomsPortInterface::class);
-        $rooms->expects(self::once())->method('close')->with($sessionId)
-            ->willReturnCallback(static function () use (&$closed): void { $closed = true; });
-        $rooms->expects(self::never())->method('removeMember');
+        $rooms = new RecordingLivePartyRooms();
 
-        try {
-            $this->dispatcher($rooms)->dispatch(new MemberLeft($sessionId, Uuid::generate()));
-            self::fail('Missing session must propagate its failure.');
-        } catch (NotFoundException $error) {
-            self::assertTrue($closed, 'Room must close before the lookup failure propagates.');
-            self::assertSame('Party session not found.', $error->getMessage());
-        }
+        $this->dispatcher($rooms)->dispatch(new MemberLeft($sessionId, Uuid::generate()));
+
+        self::assertSame([['close', $sessionId->toString()]], $rooms->calls);
     }
 
-    public function testUserProjectionOutageClosesRoomBeforePropagatingOriginalFailure(): void
+    /** @return iterable<string, array{string}> the read of the departed user that fails */
+    public static function departedUserReads(): iterable
+    {
+        yield 'their public ID' => ['public ID'];
+        yield 'their participation' => ['participation'];
+    }
+
+    #[DataProvider('departedUserReads')]
+    public function testALeaveWhoseUserCannotBeReadIsLoggedAndTheRoomKeepsItsSocketsForTheReconciler(string $read): void
     {
         $userId = Uuid::generate();
-        $session = SyncedPartySession::create($userId, PartyKind::WatchParty);
-        $closed = false;
-        $rooms = $this->createMock(LivePartyRoomsPortInterface::class);
-        $rooms->expects(self::once())->method('close')->with($session->getId())
-            ->willReturnCallback(static function () use (&$closed): void { $closed = true; });
-        $rooms->expects(self::never())->method('removeMember');
+        $session = SyncedPartySession::create(Uuid::generate(), PartyKind::WatchParty);
+        $rooms = new RecordingLivePartyRooms();
+        $failure = new \RuntimeException('the database went away');
         $sessions = $this->createStub(PartySessionPortInterface::class);
         $sessions->method('findByUuid')->willReturn($session);
-        $failure = new \RuntimeException('Identity read unavailable');
         $identities = $this->createStub(PartyPublicIdentityPortInterface::class);
-        $identities->method('userPublicId')->willThrowException($failure);
-        $listener = new LivePartyRoomListener($rooms, $sessions, $identities, $this->createStub(PartyMemberPortInterface::class), $this->createStub(PartySocketInterface::class), new NullLogger());
-
-        try {
-            $listener->onMemberLeft(new MemberLeft($session->getId(), $userId));
-            self::fail('Identity outage must propagate its failure.');
-        } catch (\RuntimeException $error) {
-            self::assertTrue($closed, 'Room must close before the lookup failure propagates.');
-            self::assertSame($failure, $error);
+        $members = $this->createStub(PartyMemberPortInterface::class);
+        if ($read === 'public ID') {
+            $identities->method('userPublicId')->willThrowException($failure);
+        } else {
+            $identities->method('userPublicId')->willReturn(new PublicId());
+            $members->method('findByUserAndSession')->willThrowException($failure);
         }
+        $logger = new ListenerRecordingLogger();
+        $listener = new LivePartyRoomListener(
+            $rooms,
+            $sessions,
+            $identities,
+            $members,
+            $this->createStub(PartySocketInterface::class),
+            $logger,
+        );
+
+        $listener->onMemberLeft(new MemberLeft($session->getId(), $userId));
+
+        self::assertSame([], $rooms->calls, 'The room keeps every socket, the departed user\'s too, for the reconciler to take out.');
+        self::assertSame(['error'], array_column($logger->records, 0));
+        self::assertSame($session->getId()->toString(), $logger->records[0][2]['session_id']);
+        self::assertSame($userId->toString(), $logger->records[0][2]['user_id']);
+        self::assertSame($failure, $logger->records[0][2]['exception']);
+    }
+
+    public function testALeaveTheRoomCannotCarryOutIsLoggedAndTheLeaveStands(): void
+    {
+        $userId = Uuid::generate();
+        $session = SyncedPartySession::create(Uuid::generate(), PartyKind::WatchParty);
+        $rooms = $this->createStub(LivePartyRoomsPortInterface::class);
+        $rooms->method('removeMember')->willThrowException(new \RuntimeException('The socket server is away.'));
+        $logger = new ListenerRecordingLogger();
+
+        $this->dispatcher($rooms, $session, members: [self::left($userId, $session, LeaveReason::Left)], logger: $logger)
+            ->dispatch(new MemberLeft($session->getId(), $userId));
+
+        self::assertSame(['error'], array_column($logger->records, 0));
+        self::assertSame($userId->toString(), $logger->records[0][2]['user_id']);
     }
 
     /** The user's participation in the party, ended for the reason. */

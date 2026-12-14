@@ -62,7 +62,7 @@ final class PartyLiveRoomWiringTest extends TestCase
     private array $pushed = [];
 
     /** What the reconciler built by reconciler() logged. */
-    private PartyRoomReconcilerLog $reconcilerLog;
+    private PartyLiveRoomLog $reconcilerLog;
 
     public function testTheListenerHearsAJoinALeaveAnEndAndATimelineChange(): void
     {
@@ -388,6 +388,57 @@ final class PartyLiveRoomWiringTest extends TestCase
             ['type' => 'party.member_event', 'sessionId' => $party, 'action' => 'leave', 'userId' => $guest->getPublicId()->toString(), 'reason' => 'removed_by_administrator'],
             self::answer($this->pushed, 1, 'party.member_event'),
         );
+        self::assertSame([], $this->reconcilerLog->records);
+    }
+
+    public function testALeaveOverHttpWhoseListenerFailsSucceedsAndTheNextReconcilerTickTakesTheMemberOutOfTheRoom(): void
+    {
+        [, $registry, $party, $host, $guest] = $this->partyWithItsRoomAndTwoUsersWhoAreNotMembers();
+        $room = $this->room($party);
+        $listenerLog = $this->roomListenerWhoseMemberReadsFail();
+        $reconciler = $this->reconciler();
+        $reconciler->tick();
+        $this->pushed = [];
+
+        $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/party/sessions/' . $party . '/leave', $guest), 200);
+
+        // The turn's later events still went out: the host's socket heard the party without the guest.
+        self::assertSame([$host->getPublicId()->toString()], array_column(self::answer($this->pushed, 1, 'party.state')['party']['members'], 'userId'));
+        self::assertEqualsCanonicalizing([1, 2], $registry->getRoomMembers($room));
+        self::assertSame(['error'], array_column($listenerLog->records, 0));
+
+        $this->pushed = [];
+        $reconciler->tick();
+
+        self::assertSame([['type' => 'party.notice', 'sessionId' => $party, 'notice' => 'left']], self::payloadsTo($this->pushed, 2));
+        self::assertSame([1], $registry->getRoomMembers($room));
+        self::assertSame(
+            ['type' => 'party.member_event', 'sessionId' => $party, 'action' => 'leave', 'userId' => $guest->getPublicId()->toString(), 'reason' => 'left'],
+            self::answer($this->pushed, 1, 'party.member_event'),
+        );
+        self::assertSame([], $this->reconcilerLog->records);
+    }
+
+    public function testAnEndOverHttpWhoseListenerFailsSucceedsAndTheNextReconcilerTickTellsTheMembersAndEmptiesTheRoom(): void
+    {
+        [, $registry, $party, $host] = $this->partyWithItsRoomAndTwoUsersWhoAreNotMembers();
+        $room = $this->room($party);
+        $listenerLog = $this->roomListenerWhoseMemberReadsFail();
+
+        $this->assertJsonResponse($this->authenticatedRequest('DELETE', '/api/party/sessions/' . $party, $host), 200);
+
+        self::assertEqualsCanonicalizing([1, 2], $registry->getRoomMembers($room));
+        self::assertSame(['error'], array_column($listenerLog->records, 0));
+        self::assertFalse($this->session($party, $host)['isActive']);
+
+        $reconciler = $this->reconciler();
+        $this->pushed = [];
+        $reconciler->tick();
+
+        $ended = ['type' => 'party.notice', 'sessionId' => $party, 'notice' => 'party_ended'];
+        self::assertSame([$ended], self::payloadsTo($this->pushed, 1));
+        self::assertSame([$ended], self::payloadsTo($this->pushed, 2));
+        self::assertSame([], $registry->getRoomMembers($room));
         self::assertSame([], $this->reconcilerLog->records);
     }
 
@@ -921,7 +972,7 @@ final class PartyLiveRoomWiringTest extends TestCase
     private function reconciler(): PartyRoomReconciler
     {
         $container = self::getContainer();
-        $this->reconcilerLog = new PartyRoomReconcilerLog();
+        $this->reconcilerLog = new PartyLiveRoomLog();
 
         return new PartyRoomReconciler(
             self::service($container->get(PartySessionPortInterface::class), PartySessionPortInterface::class),
@@ -932,6 +983,45 @@ final class PartyLiveRoomWiringTest extends TestCase
             self::service($container->get(MessageBusInterface::class), MessageBusInterface::class),
             $this->reconcilerLog,
         );
+    }
+
+    /**
+     * Puts a live room listener whose reads of the party's members fail, as they do when the
+     * database goes away after a turn committed, in the place of the application's for leaves
+     * and ends. The application's listener still sends the room each new state.
+     *
+     * @return PartyLiveRoomLog what the listener logs
+     */
+    private function roomListenerWhoseMemberReadsFail(): PartyLiveRoomLog
+    {
+        $container = self::getContainer();
+        $failure = new \RuntimeException('the database went away');
+        $identities = $this->createStub(PartyPublicIdentityPortInterface::class);
+        $identities->method('userPublicId')->willThrowException($failure);
+        $members = $this->createStub(PartyMemberPortInterface::class);
+        $members->method('findByUserAndSession')->willThrowException($failure);
+        $members->method('findMembersBySession')->willThrowException($failure);
+        $log = new PartyLiveRoomLog();
+        $failing = new LivePartyRoomListener(
+            self::service($container->get(LivePartyRoomsPortInterface::class), LivePartyRoomsPortInterface::class),
+            self::service($container->get(PartySessionPortInterface::class), PartySessionPortInterface::class),
+            $identities,
+            $members,
+            self::service($container->get(PartySocketInterface::class), PartySocketInterface::class),
+            $log,
+        );
+
+        $dispatcher = self::service($container->get('event_dispatcher'), EventDispatcherInterface::class);
+        foreach ([MemberLeft::class => 'onMemberLeft', PartySessionEnded::class => 'onSessionEnded'] as $event => $method) {
+            foreach ($dispatcher->getListeners($event) as $listener) {
+                if (is_array($listener) && $listener[0] instanceof LivePartyRoomListener) {
+                    $dispatcher->removeListener($event, $listener);
+                }
+            }
+            $dispatcher->addListener($event, [$failing, $method]);
+        }
+
+        return $log;
     }
 
     /**
@@ -1076,7 +1166,7 @@ final class PartyLiveRoomWiringTest extends TestCase
     }
 }
 
-final class PartyRoomReconcilerLog extends AbstractLogger
+final class PartyLiveRoomLog extends AbstractLogger
 {
     /** @var list<array{string, string, array<mixed>}> */
     public array $records = [];

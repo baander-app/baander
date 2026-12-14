@@ -64,7 +64,7 @@ Members connect over the application WebSocket: a single-use ticket from `POST /
 | Event | Category | Consumers |
 |-------|----------|-----------|
 | `PartySessionCreated` | — | none |
-| `PartySessionEnded` | — | `LivePartyRoomListener` (Party Infrastructure), which tells the members the end took out with `party.notice`, `party_ended_by_administrator` when an administrator ended the party, and closes the party's room |
+| `PartySessionEnded` | — | `LivePartyRoomListener` (Party Infrastructure), which tells the members the end took out with `party.notice`, `party_ended_by_administrator` when an administrator ended the party, and then closes the party's room |
 | `MemberLeft` | — | `LivePartyRoomListener` (Party Infrastructure), which tells the member why with `party.notice`, `left` after their own leave, takes the member's sockets out of the party's room, and sends the sockets left in it a `party.member_event` leave with the leave reason |
 | `MemberJoined` | — | `LivePartyRoomListener` (Party Infrastructure), which tells the user's sockets outside the party's room with the `party.notice` `joined`, so another open tab can follow the party |
 | `PartyTimelineChanged` | — | `LivePartyRoomListener` (Party Infrastructure), which sends `party.state` to the party's room |
@@ -74,7 +74,7 @@ Members connect over the application WebSocket: a single-use ticket from `POST /
 
 A revoke or a removal that ends a member's participation raises `MemberLeft`, as a leave does. A turn dispatches `PartyInvitationIssued` and `PartyItemCompleted` inside its transaction, so the outbox captures each with the change that raised it; the other events leave after the commit.
 
-The listener reaches sockets only from an HTTP worker of the web server. `PartyRoomReconciler` runs once a second in HTTP worker 0: it takes users who are no longer live members out of the party rooms, telling each user and the room their leave reason; it settles parties whose deadline has passed and sends `party.state` for each revision newer than the last it sent, so what a console process changes and deadlines that fall due with no request reach the rooms too.
+The listener reaches sockets only from an HTTP worker of the web server. `PartyRoomReconciler` runs once a second in HTTP worker 0: it takes users who are no longer live members out of the party rooms, telling each user and the room their leave reason; it settles parties whose deadline has passed and sends `party.state` for each revision newer than the last it sent, so what a console process changes and deadlines that fall due with no request reach the rooms too. The listener runs after the change committed, so it logs a failure instead of failing the request, and the reconciler repairs the room at its next tick. The listener empties the room of an ended party only after the end's notices went out.
 
 ## Interactions
 

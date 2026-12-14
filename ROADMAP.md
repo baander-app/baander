@@ -495,17 +495,6 @@ Open on the server:
   transcode sessions run on until they idle out (the grant re-check refuses their
   fetches meanwhile), so a party can briefly run more encodes than
   `party.max_transcode_slots`.
-- A failed room listener closes the room and returns an error after the change has
-  committed, for a leave and for an end. When the party, the user's public ID or the
-  participation cannot be read, `LivePartyRoomListener::onMemberLeft` closes the
-  whole room and rethrows, and `onSessionEnded` closes the room and rethrows a failed
-  member read; `PartyTimelines::take` dispatches these events after the commit.
-  Reading the code (not run) suggests that the remaining members' sockets then stay
-  out of the room until they send `party.join` again. Tests pin the close and rethrow:
-  `LivePartyRoomListenerTest::testMissingSessionClosesRoomBeforePropagatingFailure`,
-  `testUserProjectionOutageClosesRoomBeforePropagatingOriginalFailure` and
-  `testAnEndedPartyWhoseMembersCannotBeReadStillEmptiesItsRoom`. Timeline changes and
-  notices already log their failures and leave delivery to the reconciler.
 - A deletion's `SET NULL` cascade on `party_items.added_by` can deadlock with a party
   turn that updates that item and inserts a row naming the deleted user; PostgreSQL
   aborts one of them.
