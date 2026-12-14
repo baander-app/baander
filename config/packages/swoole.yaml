@@ -74,6 +74,8 @@ swoole:
             heartbeat_check_interval: 1
             heartbeat_idle_time: 300
             # max_wait_time is not set here: DrainCoordinator derives it from WEB_DRAIN_SECONDS.
+            # Send small writes at once: Nagle held a 2-byte range answer about 40 ms on a reused connection.
+            open_tcp_nodelay: true
             # Fixed dispatch — all requests from the same client FD go to the
             # same worker. Best for stateful SSE/WebSocket connections.
             dispatch_mode: 2

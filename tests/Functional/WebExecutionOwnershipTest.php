@@ -72,6 +72,9 @@ final class WebExecutionOwnershipTest extends TestCase
             $hooks = $configuration->getSwooleSettings()['hook_flags'] ?? 0;
             self::assertSame(SWOOLE_HOOK_NATIVE_CURL, $hooks & SWOOLE_HOOK_NATIVE_CURL);
             self::assertSame(SWOOLE_HOOK_PROC, $hooks & SWOOLE_HOOK_PROC);
+            /** @var array<string, mixed> $settings */
+            $settings = $configuration->getSwooleSettings();
+            self::assertTrue($settings['open_tcp_nodelay'] ?? false, 'Nagle must not hold small responses on reused connections.');
             self::assertSame(0, $configuration->getTaskWorkerCount());
             self::assertInstanceOf(DrainCoordinator::class, $container->get('web.ownership.before_shutdown'));
             self::assertInstanceOf(DrainShutdownHandler::class, $container->get('web.ownership.shutdown'));
