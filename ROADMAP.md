@@ -19,7 +19,7 @@ Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 495205062
    agent spill, the development gateway subnet fix, and disc findings S4, S7, S11 and
    S12 on the PHP side), taken up under the owner's instruction of 2026-12-15 to work
    through this roadmap and take the recommended options, its groups in parallel
-   worktrees. Landed: U1, U2, U4, U5, U6, U7, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22. Passkey sign-in is proven in
+   worktrees. Landed: U1, U2, U4, U5, U6, U7, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23. Passkey sign-in is proven in
    Chromium on a preview (`tests/e2e/auth/passkey-login.spec.ts`, 2 passed, as the
    Web worker ran it): a passkey guest signs out and back in to its return path, and
    a prompt without a passkey leaves the form usable.
@@ -837,11 +837,15 @@ video slot maximum reserves the parked children's 8 pooled connections: 142 vide
 slots at the 16 GB size instead of 145, and 134 instead of 137 beside 12 audio
 slots. The cap is a fixed constant, not a profile setting.
 
-**Left open, not the plan's gates:** the entry bound
-per folder backup (S7; since batch two's U20 each process reuses a backup's walk
-verdict, a refusal included, for 60 s, while the library lookup, the confinement
-and the presence check still run on every lookup) and the cap on titles bound per
-backup (S11); source quality admission by pixel count (S12);
+S7 is closed by batch two's U20 and U23: each process reuses a backup's walk
+verdict, a refusal included, for 60 s, and the walk stops at the first entry past
+100,000, counting the Blu-ray `CERTIFICATE` tree too, and reads directories lazily.
+Such a folder is refused at scan with a warning and at play with "A disc backup
+holds more than 100000 entries." One lookup lists at most 100,000 entries, at most
+once a minute per process. No test walks the real 100,000; the tests use a smaller
+limit through the same parameter.
+
+**Left open, not the plan's gates:** the cap on titles bound per backup (S11); source quality admission by pixel count (S12);
 FFmpeg's own confinement, which the review kept outside scope; libudfread
 1.1.2, which the rebuild still links and whose loops the record reads; the
 `stat` oracle (N6), recorded as a residual in the threat model; and N10, which

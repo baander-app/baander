@@ -13,57 +13,68 @@ use UnexpectedValueException;
  * The files a disc library opens for a folder backup. FFmpeg opens them by name outside any
  * sandbox, so a member whose real path leaves the backup would stream a file the library does
  * not hold. libdvdread reads the VIDEO_TS directory; libbluray reads the BDMV directory and the
- * CERTIFICATE directory beside it.
+ * CERTIFICATE directory beside it. A tree with more entries than a disc holds is refused too,
+ * because each source lookup of the backup walks it.
  */
 final class DiscFolderMembers
 {
+    /** Entries a folder backup may hold: far more than a real disc's tree. */
+    public const int ENTRY_LIMIT = 100_000;
+
     /**
      * Symlinked directories are not descended: a link that stays inside is walked at its real
      * location. A dangling link or a directory that cannot be listed counts as an escape,
-     * because nothing shows that what it leads to stays inside.
+     * because nothing shows that what it leads to stays inside. Every file, directory and link
+     * below the walked directories counts as an entry, and the walk stops at the first entry
+     * past the limit.
      *
      * @param string $folder the real path of the VIDEO_TS or BDMV directory
      * @param string $libraryRoot the real library root; beside a folder at the root nothing is read
-     * @return string|null the first member path whose real path leaves the backup
+     * @return DiscFolderRefusal|null the first member whose real path leaves the backup, or the
+     *     directory where the walk passed the entry limit
      */
-    public static function firstEscape(string $folder, DiscCandidateKind $kind, string $libraryRoot): ?string
+    public static function refusal(string $folder, DiscCandidateKind $kind, string $libraryRoot, int $entryLimit = self::ENTRY_LIMIT): ?DiscFolderRefusal
     {
         // A long-running worker must not judge a retargeted link by PHP's cached real path.
         clearstatcache(true);
 
         return match ($kind) {
-            DiscCandidateKind::DvdFolder => self::walk([$folder]),
-            DiscCandidateKind::BlurayFolder => self::blurayEscape($folder, $folder === $libraryRoot ? null : dirname($folder)),
+            DiscCandidateKind::DvdFolder => self::walk([$folder], $entryLimit),
+            DiscCandidateKind::BlurayFolder => self::blurayRefusal($folder, $folder === $libraryRoot ? null : dirname($folder), $entryLimit),
             DiscCandidateKind::IsoImage => null,
         };
     }
 
-    private static function blurayEscape(string $folder, ?string $parent): ?string
+    private static function blurayRefusal(string $folder, ?string $parent, int $entryLimit): ?DiscFolderRefusal
     {
         $trees = [$folder];
         $certificate = $parent === null ? null : $parent . '/CERTIFICATE';
         if ($certificate !== null && is_link($certificate)) {
-            return $certificate;
+            return DiscFolderRefusal::escape($certificate);
         }
         if ($certificate !== null && is_dir($certificate)) {
             $trees[] = $certificate;
         }
 
-        return self::walk($trees);
+        return self::walk($trees, $entryLimit);
     }
 
     /** @param non-empty-list<string> $trees real directory paths */
-    private static function walk(array $trees): ?string
+    private static function walk(array $trees, int $entryLimit): ?DiscFolderRefusal
     {
         $pending = $trees;
+        $counted = 0;
         while (($directory = array_pop($pending)) !== null) {
             $entries = self::entries($directory);
             if ($entries === null) {
-                return $directory;
+                return DiscFolderRefusal::escape($directory);
             }
             foreach ($entries as $entry) {
+                if (++$counted > $entryLimit) {
+                    return DiscFolderRefusal::tooManyEntries($directory, $entryLimit);
+                }
                 if (!self::inside($entry->getRealPath(), $trees)) {
-                    return $entry->getPathname();
+                    return DiscFolderRefusal::escape($entry->getPathname());
                 }
                 if ($entry->isDir() && !$entry->isLink()) {
                     $pending[] = $entry->getPathname();
@@ -74,11 +85,16 @@ final class DiscFolderMembers
         return null;
     }
 
-    /** @return list<SplFileInfo>|null null when the directory cannot be listed */
-    private static function entries(string $directory): ?array
+    /**
+     * Lazy, so a directory of a million entries is not held in memory before the count stops
+     * the walk.
+     *
+     * @return FilesystemIterator<string, SplFileInfo>|null null when the directory cannot be listed
+     */
+    private static function entries(string $directory): ?FilesystemIterator
     {
         try {
-            return iterator_to_array(new FilesystemIterator($directory, FilesystemIterator::SKIP_DOTS), false);
+            return new FilesystemIterator($directory, FilesystemIterator::SKIP_DOTS);
         } catch (UnexpectedValueException) {
             return null;
         }

@@ -286,6 +286,23 @@ final class DirectoryScannerTest extends TestCase
         self::assertSame([['warning', $disc]], $this->logger->records);
     }
 
+    public function testADiscFolderPastTheEntryLimitIsSkippedWithAWarning(): void
+    {
+        $atTheLimit = $this->root . '/dvd/VIDEO_TS';
+        $pastTheLimit = $this->root . '/bluray/BDMV';
+        // Three entries for the DVD; eight for the Blu-ray, its directories counted.
+        $this->completeDisc($atTheLimit);
+        $this->completeDisc($pastTheLimit);
+
+        $sources = new DirectoryScanner($this->logger, discEntryLimit: 3)->scanSources(new LibraryPath($this->root));
+        $discs = array_filter($sources, static fn($source): bool => $source instanceof DiscCandidate)
+            |> array_values(...)
+            |> (static fn(array $discs): array => array_map(static fn(DiscCandidate $disc): string => $disc->absolutePath, $discs));
+
+        self::assertSame([$atTheLimit], $discs);
+        self::assertSame([['warning', $pastTheLimit]], $this->logger->records);
+    }
+
     public function testLinksThatStayInsideTheBackupKeepTheFolder(): void
     {
         $dvd = $this->root . '/dvd/VIDEO_TS';

@@ -565,6 +565,8 @@ its authored structure intact. That structure describes title playback order,
 tracks and chapters, and supplies the disc's authored menus when present.
 See the [DVD-Video format notes](https://ffmpeg.org/ffmpeg-formats.html#dvdvideo)
 and [VideoLAN's Blu-ray navigation description](https://images.videolan.org/developers/libbluray.html).
+A folder backup with more than 100,000 files and directories, its Blu-ray
+`CERTIFICATE` folder included, is refused at scan and at play.
 
 ### Disc title binding
 

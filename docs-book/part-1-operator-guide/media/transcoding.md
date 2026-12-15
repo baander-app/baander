@@ -176,7 +176,10 @@ A web player that leaves its stream ends the session itself: a closed tab, a rel
 A disc menu plays the disc's own navigation. The menu runtime captures each warning, transition and menu screen, and the media worker encodes each as a short video, one at a time on the session's video slot. The player shows the first video as soon as it is ready. The worker encodes the menu screen next, ahead of any intro that plays between the two, so **Skip to menu** appears early; the intro is encoded while the first video plays.
 
 A movie library's scan takes an ISO image, or a `VIDEO_TS` (DVD) or `BDMV` (Blu-ray)
-folder, as a disc backup. A movie whose version is a disc backup shows a **Disc menu** button beside **Play** on its
+folder, as a disc backup. It skips a folder that holds more than 100,000 files and
+directories, a Blu-ray's `CERTIFICATE` folder included, with a warning, because every
+playback of a disc title checks the whole folder; playback refuses a backup that has grown
+past the limit since its scan. A movie whose version is a disc backup shows a **Disc menu** button beside **Play** on its
 page. The menu opens over the page. Choose a button with the arrow keys and press Enter or
 the space bar, or point at it and click; on a touch screen a direction pad appears below
 the menu. A button that leads to another menu opens it, and a button that starts the film,

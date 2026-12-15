@@ -21,8 +21,10 @@ use UnexpectedValueException;
 
 final class DirectoryScanner implements DirectoryScannerPortInterface
 {
-    public function __construct(private readonly LoggerInterface $logger)
-    {
+    public function __construct(
+        private readonly LoggerInterface $logger,
+        private readonly int $discEntryLimit = DiscFolderMembers::ENTRY_LIMIT,
+    ) {
     }
 
     /**
@@ -149,11 +151,12 @@ final class DirectoryScanner implements DirectoryScannerPortInterface
             'VIDEO_TS' => $this->isDvdFolder($path) ? DiscCandidateKind::DvdFolder : null,
             'BDMV' => $this->isBlurayFolder($path) ? DiscCandidateKind::BlurayFolder : null,
         };
-        $escape = $kind === null ? null : DiscFolderMembers::firstEscape($path, $kind, $libraryRoot);
-        if ($kind === null || $escape !== null) {
-            $this->logger->warning('Incomplete, unsupported or unconfined disc folder: {path}', [
+        $refusal = $kind === null ? null : DiscFolderMembers::refusal($path, $kind, $libraryRoot, $this->discEntryLimit);
+        if ($kind === null || $refusal !== null) {
+            $this->logger->warning('Incomplete, unsupported, unconfined or oversized disc folder: {path}', [
                 'path' => $path,
-                'member' => $escape,
+                'member' => $refusal?->path,
+                'reason' => $refusal?->reason,
             ]);
 
             return null;

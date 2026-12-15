@@ -6,6 +6,7 @@ namespace App\Library\Infrastructure;
 
 use App\Library\Application\DTO\DiscCandidateKind;
 use App\Library\Infrastructure\Scanner\DiscFolderMembers;
+use App\Library\Infrastructure\Scanner\DiscFolderRefusal;
 use DateTimeImmutable;
 use Psr\Clock\ClockInterface;
 
@@ -20,31 +21,33 @@ final class DiscFolderWalkMemo
 {
     private const float LIFETIME_SECONDS = 60.0;
 
-    /** @var array<string, array{walkedAt: float, escape: string|null}> */
+    /** @var array<string, array{walkedAt: float, refusal: DiscFolderRefusal|null}> */
     private array $verdicts = [];
 
-    public function __construct(private readonly ClockInterface $clock)
-    {
+    public function __construct(
+        private readonly ClockInterface $clock,
+        private readonly int $entryLimit = DiscFolderMembers::ENTRY_LIMIT,
+    ) {
     }
 
-    /** @see DiscFolderMembers::firstEscape() */
-    public function firstEscape(string $folder, DiscCandidateKind $kind, string $libraryRoot): ?string
+    /** @see DiscFolderMembers::refusal() */
+    public function refusal(string $folder, DiscCandidateKind $kind, string $libraryRoot): ?DiscFolderRefusal
     {
         $now = self::seconds($this->clock->now());
         // No path holds a NUL byte, so the joined key is unambiguous.
         $key = implode("\0", [$kind->value, $libraryRoot, $folder]);
         $verdict = $this->verdicts[$key] ?? null;
         if ($verdict !== null && self::fresh($verdict['walkedAt'], $now)) {
-            return $verdict['escape'];
+            return $verdict['refusal'];
         }
-        $escape = DiscFolderMembers::firstEscape($folder, $kind, $libraryRoot);
+        $refusal = DiscFolderMembers::refusal($folder, $kind, $libraryRoot, $this->entryLimit);
         $this->verdicts = array_filter(
             $this->verdicts,
             static fn (array $kept): bool => self::fresh($kept['walkedAt'], $now),
         );
-        $this->verdicts[$key] = ['walkedAt' => $now, 'escape' => $escape];
+        $this->verdicts[$key] = ['walkedAt' => $now, 'refusal' => $refusal];
 
-        return $escape;
+        return $refusal;
     }
 
     /** A verdict from a later time, after the clock stepped back, is stale too. */

@@ -14,6 +14,7 @@ use App\Library\Domain\ValueObject\LibrarySlug;
 use App\Library\Domain\ValueObject\LibraryType;
 use App\Library\Infrastructure\DiscFolderWalkMemo;
 use App\Library\Infrastructure\LibraryDiscBackups;
+use App\Library\Infrastructure\Scanner\DiscFolderMembers;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\FilesystemType;
 use Doctrine\ORM\EntityManagerInterface;
@@ -29,6 +30,7 @@ final class LibraryDiscBackupsTest extends TestCase
     private string $outside;
     private string $libraryPath;
     private MockClock $clock;
+    private LibraryRepositoryInterface $libraries;
     private LibraryDiscBackups $backups;
 
     protected function setUp(): void
@@ -46,8 +48,8 @@ final class LibraryDiscBackupsTest extends TestCase
         $filesystem->dumpFile($this->outside . '/private.m2ts', 'another library');
         $filesystem->symlink($this->outside . '/BDMV', $this->root . '/Escaped/BDMV');
         $this->libraryPath = $this->root;
-        $libraries = $this->createStub(LibraryRepositoryInterface::class);
-        $libraries->method('findByUuid')->willReturnCallback(fn (): Library => Library::create(
+        $this->libraries = $this->createStub(LibraryRepositoryInterface::class);
+        $this->libraries->method('findByUuid')->willReturnCallback(fn (): Library => Library::create(
             'Movies',
             new LibrarySlug('movies'),
             new LibraryPath($this->libraryPath),
@@ -55,11 +57,7 @@ final class LibraryDiscBackupsTest extends TestCase
             FilesystemType::Local,
         ));
         $this->clock = new MockClock('2026-12-15 12:00:00');
-        $this->backups = new LibraryDiscBackups(
-            $this->createStub(EntityManagerInterface::class),
-            $libraries,
-            new DiscFolderWalkMemo($this->clock),
-        );
+        $this->backups = $this->backupsWithEntryLimit(DiscFolderMembers::ENTRY_LIMIT);
     }
 
     protected function tearDown(): void
@@ -125,6 +123,48 @@ final class LibraryDiscBackupsTest extends TestCase
 
         self::assertSame($root . '/Heat (1995)/VIDEO_TS', $dvd->inputPath);
         self::assertSame($root . '/Ronin (1998)', $bluray->inputPath);
+    }
+
+    /**
+     * @return iterable<string, array{string, DiscCandidateKind, list<string>, string}> the backup, its kind, members
+     *     that make four entries with the directories they create, and the member past the limit
+     */
+    public static function treesAtTheEntryLimit(): iterable
+    {
+        yield 'DVD with a nested directory' => ['Heat (1995)/VIDEO_TS', DiscCandidateKind::DvdFolder, ['VIDEO_TS.IFO', 'VTS_01_0.IFO', 'EXTRA/notes.txt'], 'VTS_01_1.VOB'];
+        yield 'Blu-ray with its certificate tree' => ['Ronin (1998)/BDMV', DiscCandidateKind::BlurayFolder, ['index.bdmv', 'STREAM/00001.m2ts', '../CERTIFICATE/id.bdmv'], 'STREAM/00002.m2ts'];
+    }
+
+    /** @param list<string> $members */
+    #[DataProvider('treesAtTheEntryLimit')]
+    public function testAFolderBackupPastTheEntryLimitIsRefusedWithItsOwnMessage(
+        string $relativePath,
+        DiscCandidateKind $kind,
+        array $members,
+        string $pastTheLimit,
+    ): void {
+        $filesystem = new Filesystem();
+        foreach ($members as $member) {
+            $filesystem->dumpFile($this->root . '/' . $relativePath . '/' . $member, 'member');
+        }
+        $backups = $this->backupsWithEntryLimit(4);
+        $backup = $this->backup($relativePath, $kind);
+
+        $atTheLimit = $backups->resolve($backup);
+        $filesystem->dumpFile($this->root . '/' . $relativePath . '/' . $pastTheLimit, 'member');
+        $this->clock->sleep(60);
+
+        self::assertSame((string) realpath($this->root . '/' . $relativePath), $atTheLimit->backupPath);
+        $this->expectExceptionObject(new LibraryMediaFileRefusedException('A disc backup holds more than 4 entries.'));
+        $backups->resolve($backup);
+    }
+
+    public function testAMemberLeavingTheBackupKeepsItsOwnMessage(): void
+    {
+        $this->linkOutside('Heat (1995)/VIDEO_TS/VTS_01_1.VOB');
+
+        $this->expectExceptionObject(new LibraryMediaFileRefusedException('A disc backup member lies outside the backup.'));
+        $this->backups->resolve($this->backup('Heat (1995)/VIDEO_TS', DiscCandidateKind::DvdFolder));
     }
 
     public function testABackupOfAnotherKindIsRefused(): void
@@ -229,6 +269,15 @@ final class LibraryDiscBackupsTest extends TestCase
         } catch (LibraryMediaFileRefusedException) {
             return 'refused';
         }
+    }
+
+    private function backupsWithEntryLimit(int $entryLimit): LibraryDiscBackups
+    {
+        return new LibraryDiscBackups(
+            $this->createStub(EntityManagerInterface::class),
+            $this->libraries,
+            new DiscFolderWalkMemo($this->clock, $entryLimit),
+        );
     }
 
     private function linkOutside(string $member): void

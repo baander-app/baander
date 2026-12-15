@@ -79,8 +79,9 @@ final readonly class LibraryDiscBackups implements LibraryDiscBackupsInterface
             : $backupPath;
         // The verdict may be up to a minute old. FFmpeg opens the members later, confined to the input path,
         // so a member replaced by an escaping link since the walk is refused then.
-        if ($this->walks->firstEscape($backupPath, $backup->kind, self::confined($root, $root)) !== null) {
-            throw new LibraryMediaFileRefusedException('A disc backup member lies outside the backup.');
+        $refusal = $this->walks->refusal($backupPath, $backup->kind, self::confined($root, $root));
+        if ($refusal !== null) {
+            throw new LibraryMediaFileRefusedException($refusal->reason);
         }
 
         return new ResolvedDiscBackup($backupPath, $inputPath);
