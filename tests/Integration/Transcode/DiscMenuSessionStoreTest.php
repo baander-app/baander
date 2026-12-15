@@ -489,6 +489,31 @@ final class DiscMenuSessionStoreTest extends TestCase
         self::assertFalse($this->store()->renew($claim, self::LEASE, self::SILENCE));
     }
 
+    public function testAnOpenPopUpWithoutInputForTenMinutesFailsOnRenewal(): void
+    {
+        $owner = $this->createUser();
+        $player = Uuid::v7();
+        $session = $this->open($owner, $player);
+        $claim = $this->claim($session->id);
+        $title = new DiscMenuTitle($this->video(), 1, 60.5, 'eng', null, 800, 1, 0, null);
+        $popup = new DiscMenuOverlay(1, 0, 0, [], false, 1920, 1080, true);
+        self::assertTrue($this->store()->publish($claim, DiscMenuStatus::Content, new DiscMenuState(overlay: $popup, title: $title), 0));
+
+        $this->age($session->id, 'idle_since', DiscMenuSessionStore::MENU_IDLE_SECONDS + 1);
+        $this->store()->queueInput($session->id, $owner, $player, DiscMenuControl::key('down'));
+        self::assertTrue($this->store()->renew($claim, self::LEASE, self::SILENCE), 'An input in the pop-up starts the wait again.');
+        $this->age($session->id, 'idle_since', DiscMenuSessionStore::MENU_IDLE_SECONDS);
+        self::assertTrue($this->store()->renew($claim, self::LEASE, self::SILENCE), 'Exactly ten minutes is not yet idle.');
+        $this->age($session->id, 'idle_since', DiscMenuSessionStore::MENU_IDLE_SECONDS + 1);
+        self::assertFalse($this->store()->renew($claim, self::LEASE, self::SILENCE));
+
+        $view = $this->store()->read($session->id, $owner, $player);
+        self::assertSame(DiscMenuStatus::Failed, $view?->status);
+        self::assertSame('The disc menu stopped after ten minutes without input. Open it again to continue.', $view->state->error);
+        self::assertEquals($popup, $view->state->overlay);
+        self::assertEquals($title, $view->state->title);
+    }
+
     public function testTheIdleWaitStartsWhenTheFirstMenuShowsAndAgainAtEachInput(): void
     {
         $owner = $this->createUser();

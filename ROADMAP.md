@@ -19,7 +19,7 @@ Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 495205062
    agent spill, the development gateway subnet fix, and disc findings S4, S7, S11 and
    S12 on the PHP side), taken up under the owner's instruction of 2026-12-15 to work
    through this roadmap and take the recommended options, its groups in parallel
-   worktrees. Landed: U1, U2, U6, U12, U13, U14, U20. Passkey sign-in is proven in
+   worktrees. Landed: U1, U2, U6, U12, U13, U14, U20, U21. Passkey sign-in is proven in
    Chromium on a preview (`tests/e2e/auth/passkey-login.spec.ts`, 2 passed, as the
    Web worker ran it): a passkey guest signs out and back in to its return path, and
    a prompt without a passkey leaves the form usable.
@@ -799,7 +799,11 @@ fixes landed in `8243dfee9`, `8edab7ea5`, `5593a95db`, `03b6318cc` and `2ea76dc1
 The review's full record, with every finding, the libbluray triage and the
 qualification of the fixes, is in `git show 0c908102d:ROADMAP.md`.
 
-**Left open, not the plan's gates:** the parked-menu cap (S4); the entry bound
+**Left open, not the plan's gates:** the parked-menu cap (S4; since batch two's
+U21 an open Blu-ray pop-up idles out after the menu's 600 s without input and fails
+the session with the menu's message, counted from the member's last input, so a
+pop-up the disc opens by itself after ten quiet minutes fails at the next renewal;
+a title without a pop-up stays untimed until U22); the entry bound
 per folder backup (S7; since batch two's U20 each process reuses a backup's walk
 verdict, a refusal included, for 60 s, while the library lookup, the confinement
 and the presence check still run on every lookup) and the cap on titles bound per

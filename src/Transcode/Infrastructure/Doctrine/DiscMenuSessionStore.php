@@ -52,7 +52,7 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
     private const int LOOKUP_BATCH = 1000;
     /** The runtime reads one command line of at most 128 bytes, newline included. */
     private const int COMMAND_BYTES = 127;
-    /** How long a menu waits for its member's input before it closes and gives its video slot back. */
+    /** How long a menu, or a title's open pop-up menu, waits for its member's input before it closes and gives its video slot back. */
     public const int MENU_IDLE_SECONDS = 600;
     private const string SILENT_CLIENT = 'The disc menu stopped because its player stopped reading it.';
     private const string IDLE_MENU = 'The disc menu stopped after ten minutes without input. Open it again to continue.';
@@ -175,8 +175,7 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
             if ($row === null) {
                 return null;
             }
-            $popupOpen = DiscMenuState::fromArray($row['state'])->overlay?->popup === true;
-            if (!$control->acceptedIn(DiscMenuStatus::from($row['status']), $popupOpen)) {
+            if (!$control->acceptedIn(DiscMenuStatus::from($row['status']), self::popupOpen($row))) {
                 throw $control->refusal();
             }
             $sequence = $row['lastInputSequence'] + 1;
@@ -270,7 +269,7 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
         return $this->connection()->transactional(function () use ($claim, $lease, $silence, $idle): bool {
             $result = $this->rows(
                 "SELECT s, CASE WHEN s.clientReadAt < {$silence} THEN true ELSE false END AS silent,"
-                . " CASE WHEN s.status = 'menu' AND s.idleSince < {$idle} THEN true ELSE false END AS idle"
+                . " CASE WHEN s.idleSince < {$idle} THEN true ELSE false END AS idle"
                 . ' FROM ' . self::ENTITY . ' s WHERE s.id = :id AND s.claimToken = :token AND s.status IN ' . self::OPEN
                 . ' AND s.leaseExpiresAt > CURRENT_TIMESTAMP()',
                 ['id' => $claim->sessionId, 'token' => $claim->token],
@@ -281,7 +280,7 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
             }
             $failure = match (true) {
                 $result['silent'] === true => self::SILENT_CLIENT,
-                $result['idle'] === true => self::IDLE_MENU,
+                $result['idle'] === true && self::awaitsInput($result[0]) => self::IDLE_MENU,
                 default => null,
             };
             if ($failure !== null) {
@@ -485,6 +484,26 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
         }
 
         return $seconds;
+    }
+
+    /**
+     * A menu, or a title under its open pop-up menu, waits for the member; a title alone plays on.
+     *
+     * @param array<string, mixed> $row
+     */
+    private static function awaitsInput(array $row): bool
+    {
+        return match (DiscMenuStatus::from($row['status'])) {
+            DiscMenuStatus::Menu => true,
+            DiscMenuStatus::Content => self::popupOpen($row),
+            default => false,
+        };
+    }
+
+    /** @param array<string, mixed> $row */
+    private static function popupOpen(array $row): bool
+    {
+        return DiscMenuState::fromArray($row['state'])->overlay?->popup === true;
     }
 
     /** @param array<string, mixed> $row */

@@ -618,8 +618,9 @@ member-facing message and the session's directories gone with it. It also fails 
 its next lease renewal once its owner can no longer read the disc's library or the
 account is disabled. An open session counts toward the
 member's `transcode.sessions_per_user` share like a transcode session, with
-the member's last input or its first menu as its sign of life; a menu left
-without input for ten minutes fails with a message to open it again. The movie
+the member's last input or its first menu as its sign of life; a menu, or an
+open pop-up menu, left without input for ten minutes fails with a message to open
+it again; after a pop-up fails, the title plays on without its menu return. The movie
 page keeps a `content` session, still read, for five minutes after the viewer
 closes the title's player, so Disc menu returns to the menu from there. A title started from the player's
 open menu starts fewer automatic quality tiers so the menu fits beside it.
