@@ -147,6 +147,11 @@ final class InMemoryDiscMenuSessionStore implements DiscMenuSessionStoreInterfac
         $this->finished = ['status' => $status, 'state' => $state];
     }
 
+    public function failLapsedSessions(int $limit): int
+    {
+        throw new LogicException('The worker never sweeps sessions.');
+    }
+
     public function deleteFinal(int $limit): int
     {
         throw new LogicException('The worker never deletes sessions.');

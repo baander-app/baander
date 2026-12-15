@@ -19,8 +19,10 @@ use App\Transcode\Application\DTO\DiscMenu\DiscMenuSessionView;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuState;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuStatus;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuTitle;
+use App\Transcode\Application\DTO\HeldTranscodeSession;
 use App\Transcode\Infrastructure\DiscMenu\DiscMenuRuntimeProcess;
 use App\Transcode\Infrastructure\Doctrine\DiscMenuSessionStore;
+use App\Transcode\Infrastructure\Doctrine\TranscodeSessionShareStore;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
@@ -120,7 +122,149 @@ final class DiscMenuSessionStoreTest extends TestCase
         self::assertStringNotContainsString('"Node Type": "Sort"', $plan, 'The index gives the purge order.');
     }
 
-    public function testFinalSessionsADayAfterTheirEndAreDeletedAndOpenSessionsStayAtAnyAge(): void
+    /**
+     * The sweep's failure of lapsed sessions as the store sends it, over 20,000 analyzed sessions of
+     * which three in a hundred are open: a player has one open session at a time, so open rows stay
+     * few beside a day of final ones. Under a custom plan, which the store's unnamed statements get,
+     * and under a generic plan, the select must reach the open rows through the partial unique index
+     * of open sessions or the owner's status index, alone or combined, and the update its batch by
+     * primary key; neither may scan the table.
+     */
+    public function testTheFailureOfLapsedSessionsReadsAnIndexOfOpenSessionsAndUpdatesByPrimaryKey(): void
+    {
+        $connection = $this->manager->getConnection();
+        $owners = array_map(fn (): string => $this->createUser()->toString(), range(1, 8));
+        $connection->executeStatement(
+            <<<'SQL'
+                INSERT INTO disc_menu_sessions (
+                    id, owner_user_id, client_id, video_id, video_public_id, status, revision, state, inputs,
+                    last_input_sequence, forwarded_input_sequence, claim_token, lease_expires_at, client_read_at,
+                    idle_since, created_at, updated_at
+                )
+                SELECT gen_random_uuid(), o.owner, gen_random_uuid(), v.id, v.public_id,
+                    CASE g % 100 WHEN 0 THEN 'menu' WHEN 1 THEN 'content' WHEN 50 THEN 'preparing'
+                        ELSE (CASE WHEN g % 2 = 0 THEN 'closed' ELSE 'failed' END) END, 1, '{}', '[]', 0, 0,
+                    CASE WHEN g % 100 IN (0, 1) THEN 'worker.baander.app' END,
+                    CASE WHEN g % 100 IN (0, 1) THEN now() + make_interval(secs => CASE WHEN g % 1000 IN (0, 1) THEN -60 ELSE 30 END) END,
+                    now(), now(), now() - make_interval(secs => g * 30), now() - make_interval(secs => g * 30 - 20)
+                FROM videos v, generate_series(1, 20000) g
+                JOIN unnest(CAST(:owners AS uuid ARRAY)) WITH ORDINALITY AS o(owner, member) ON o.member = 1 + g % 8
+                WHERE v.public_id = :video
+                SQL,
+            ['owners' => '{' . implode(',', $owners) . '}', 'video' => $this->video()->toString()],
+        );
+        $connection->executeStatement('ANALYZE disc_menu_sessions');
+
+        foreach (['force_custom_plan', 'force_generic_plan'] as $mode) {
+            $connection->executeStatement("SET LOCAL plan_cache_mode = '{$mode}'");
+            $connection->executeStatement(
+                'PREPARE fail_lapsed(text, integer) AS '
+                . str_replace([':reason', ':limit'], ['$1', '$2'], DiscMenuSessionStore::FAIL_LAPSED),
+            );
+            $plan = (string) $connection->fetchOne("EXPLAIN (FORMAT JSON) EXECUTE fail_lapsed('stopped', 1000)");
+            $connection->executeStatement('DEALLOCATE fail_lapsed');
+
+            self::assertMatchesRegularExpression(
+                '/"Index Name": "(idx_disc_menu_sessions_owner_user_id_status|uniq_disc_menu_sessions_owner_user_id_client_id)"/',
+                $plan,
+                $mode . $plan,
+            );
+            self::assertStringContainsString('"Index Name": "disc_menu_sessions_pkey"', $plan, $mode . $plan);
+            self::assertStringNotContainsString('"Node Type": "Seq Scan"', $plan, $mode . $plan);
+        }
+    }
+
+    public function testTheSweepFailsAMenuOrTitleWhoseWorkerStoppedAsItsPlayersReadWould(): void
+    {
+        $owner = $this->createUser();
+        $player = Uuid::v7();
+        $menu = $this->lapsedMenu($owner, $player);
+        $title = $this->open($owner, Uuid::v7());
+        $titleClaim = $this->claim($title->id);
+        $playing = new DiscMenuState(title: new DiscMenuTitle($this->video(), 1, 0.0, null, null, 1, 1, null, null));
+        self::assertTrue($this->store()->publish($titleClaim, DiscMenuStatus::Content, $playing, 0));
+        $this->expire($title->id);
+        // Too late to finish: the title stays open and only the claim goes.
+        $this->store()->finish($titleClaim, DiscMenuStatus::Closed, $playing);
+        self::assertNull($this->column($title->id, 'claim_token'));
+        $readByItsPlayer = $this->lapsedMenu($owner, Uuid::v7());
+        $failedByARead = $this->store()->read($readByItsPlayer->id, $owner, $readByItsPlayer->clientId);
+        self::assertSame(DiscMenuStatus::Failed, $failedByARead?->status);
+        $running = $this->open($owner, Uuid::v7());
+        $this->menu($running->id);
+        $waiting = $this->open($owner, Uuid::v7());
+        $reclaimable = $this->open($owner, Uuid::v7());
+        $this->claim($reclaimable->id);
+        $this->expire($reclaimable->id);
+        $unchanged = [$running->id, $waiting->id, $reclaimable->id, $readByItsPlayer->id];
+        $before = array_map($this->statusAndRevision(...), $unchanged);
+
+        self::assertSame(2, $this->store()->failLapsedSessions(100));
+
+        $failedMenu = $this->store()->read($menu->id, $owner, $player);
+        self::assertSame(DiscMenuStatus::Failed, $failedMenu?->status);
+        self::assertSame(2, $failedMenu->revision);
+        self::assertSame('The disc menu stopped because its media worker stopped. Open it again.', $failedMenu->state->error);
+        self::assertEquals($this->menuState()->presentations, $failedMenu->state->presentations);
+        self::assertEquals($failedByARead->state, $failedMenu->state, 'The sweep gives the answer a read by the player gives.');
+        $failedTitle = $this->store()->read($title->id, $owner, $title->clientId);
+        self::assertSame(DiscMenuStatus::Failed, $failedTitle?->status);
+        self::assertSame(2, $failedTitle->revision);
+        self::assertEquals(new DiscMenuState($playing->presentations, $playing->overlay, $playing->title, $failedMenu->state->error), $failedTitle->state);
+        self::assertSame($before, array_map($this->statusAndRevision(...), $unchanged), 'A live lease and a preparing session are not lapsed.');
+        self::assertSame(0, $this->store()->failLapsedSessions(100));
+    }
+
+    public function testASessionTheSweepFailedIsDeletedADayAfterItFailed(): void
+    {
+        $session = $this->lapsedMenu($this->createUser(), Uuid::v7());
+        $this->age($session->id, 'created_at', 2 * 86_400 + 60);
+        $this->age($session->id, 'updated_at', 2 * 86_400);
+
+        self::assertSame(1, $this->store()->failLapsedSessions(100));
+        self::assertSame(0, $this->store()->deleteFinal(100), 'It failed just now.');
+        $this->age($session->id, 'updated_at', 86_400);
+        self::assertSame(0, $this->store()->deleteFinal(100), 'Exactly a day is not yet more than a day.');
+        $this->age($session->id, 'updated_at', 86_400 + 1);
+        self::assertSame(1, $this->store()->deleteFinal(100));
+        self::assertSame([], $this->stored([$session->id]));
+    }
+
+    public function testASessionTheSweepFailedNoLongerCountsAmongItsMembersHeldSessions(): void
+    {
+        $owner = $this->createUser();
+        $session = $this->lapsedMenu($owner, Uuid::v7());
+        $share = new TranscodeSessionShareStore($this->manager->getConnection());
+        $held = static fn (): array => array_map(
+            static fn (HeldTranscodeSession $heldSession): string => $heldSession->sessionId->toString(),
+            $share->heldBy($owner),
+        );
+        self::assertSame([$session->id->toString()], $held(), 'A lapsed menu counts until it fails.');
+
+        $this->store()->failLapsedSessions(100);
+
+        self::assertSame([], $held());
+    }
+
+    public function testTheSweepFailsMoreLapsedSessionsThanOneBatchAcrossBatches(): void
+    {
+        $owner = $this->createUser();
+        $sessions = array_map(fn (): Uuid => $this->lapsedMenu($owner, Uuid::v7())->id, range(1, 5));
+
+        $failedPerBatch = array_map(fn (): int => $this->store()->failLapsedSessions(2), range(1, 4));
+
+        self::assertSame([2, 2, 1, 0], $failedPerBatch);
+        self::assertSame(
+            ['failed'],
+            $this->manager->getConnection()->fetchFirstColumn(
+                'SELECT DISTINCT status FROM disc_menu_sessions WHERE id IN (?)',
+                [array_map(static fn (Uuid $id): string => $id->toString(), $sessions)],
+                [ArrayParameterType::STRING],
+            ),
+        );
+    }
+
+    public function testFinalSessionsADayAfterTheirEndAreDeletedAndOpenSessionsUnderALiveLeaseStayAtAnyAge(): void
     {
         $owner = $this->createUser();
         $twoDays = 2 * 86_400;
@@ -146,6 +290,7 @@ final class DiscMenuSessionStoreTest extends TestCase
         $this->age($endedAfterALongRun->id, 'created_at', $twoDays);
         $this->age($endedAfterALongRun->id, 'updated_at', 3_600);
 
+        self::assertSame(0, $this->store()->failLapsedSessions(100));
         self::assertSame(2, $this->store()->deleteFinal(100));
 
         self::assertSame([], $this->stored([$closedLong->id, $failedLong->id]));
@@ -662,6 +807,22 @@ final class DiscMenuSessionStoreTest extends TestCase
     private function menu(Uuid $sessionId): void
     {
         self::assertTrue($this->store()->publish($this->claim($sessionId), DiscMenuStatus::Menu, $this->menuState(), 0));
+    }
+
+    /** A menu whose worker stopped renewing its lease. */
+    private function lapsedMenu(Uuid $owner, Uuid $client): DiscMenuSessionView
+    {
+        $session = $this->open($owner, $client);
+        $this->menu($session->id);
+        $this->expire($session->id);
+
+        return $session;
+    }
+
+    /** @return array{string, int} */
+    private function statusAndRevision(Uuid $sessionId): array
+    {
+        return [(string) $this->column($sessionId, 'status'), (int) $this->column($sessionId, 'revision')];
     }
 
     private function menuState(): DiscMenuState

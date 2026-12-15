@@ -25,7 +25,7 @@ use InvalidArgumentException;
  * Reads go through the mapping as DQL and return plain rows, never managed entities. A row is
  * changed by one DQL update whose predicate is the guard; the worker's writes are fenced by its
  * claim token, the player's by its owner and playback client. The database clock stamps every
- * instant. Two statements stay SQL, each for the reason given where it stands.
+ * instant. Three statements stay SQL, each for the reason given where it stands.
  */
 final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterface
 {
@@ -42,6 +42,23 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
               AND updated_at < CURRENT_TIMESTAMP - INTERVAL '1 day'
             ORDER BY created_at, id
             LIMIT :limit
+        ))
+        SQL;
+    /**
+     * The sweep's failure of menus and titles whose worker's lease lapsed, in batches of :limit rows,
+     * with :reason as the error; see failLapsedSessions(). The predicate is the lapse rule of LAPSED.
+     */
+    public const string FAIL_LAPSED = <<<'SQL'
+        UPDATE disc_menu_sessions
+        SET status = 'failed', state = jsonb_set(state, '{error}', to_jsonb(CAST(:reason AS text))),
+            revision = revision + 1, updated_at = CURRENT_TIMESTAMP
+        WHERE id = ANY (ARRAY(
+            SELECT id FROM disc_menu_sessions
+            WHERE status IN ('menu', 'content')
+              AND (claim_token IS NULL OR lease_expires_at <= CURRENT_TIMESTAMP)
+            ORDER BY owner_user_id, client_id
+            LIMIT :limit
+            FOR UPDATE SKIP LOCKED
         ))
         SQL;
     /** Seconds a recorded client read stays current before a read records it again. */
@@ -241,7 +258,8 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
         }
         $lease = self::after($leaseSeconds);
         // Only a preparing session is claimed. A menu or title whose worker stopped renewing fails
-        // when its player next reads it, because the runtime's navigation went with the worker.
+        // when its player next reads it or the cache sweep finds it, because the runtime's
+        // navigation went with the worker.
         $claimed = $this->change(
             'UPDATE ' . self::ENTITY . " s SET s.claimToken = :token, s.leaseExpiresAt = {$lease}, s.updatedAt = CURRENT_TIMESTAMP()"
             . " WHERE s.id = :id AND s.status = 'preparing' AND (s.claimToken IS NULL OR s.leaseExpiresAt <= CURRENT_TIMESTAMP())",
@@ -376,6 +394,24 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
                 ['id' => $claim->sessionId, 'token' => $claim->token],
             );
         });
+    }
+
+    public function failLapsedSessions(int $limit): int
+    {
+        // DQL has neither a limited UPDATE, SKIP LOCKED, nor a write of one key of a JSON document;
+        // setting only the error key keeps what the session showed. A read and the sweep each
+        // re-check the lapse rule under the row lock, so neither fails a row twice, and SKIP LOCKED
+        // keeps the sweep from waiting on a row another transaction holds: that row is left to its
+        // holder, then to the next read or sweep. The batch is an array the update looks up by primary
+        // key, as the purge's. It follows the key of the partial unique index of open sessions, so a
+        // table scan would have to read every row before the limit and the plan reaches the open rows
+        // through an index. Unordered, the planner expects a table scan to fill the batch early, while
+        // lapsed rows are too few to fill it.
+        return (int) $this->connection()->executeStatement(
+            self::FAIL_LAPSED,
+            ['reason' => self::LAPSED_WORKER, 'limit' => $limit],
+            ['reason' => Types::STRING, 'limit' => Types::INTEGER],
+        );
     }
 
     public function deleteFinal(int $limit): int

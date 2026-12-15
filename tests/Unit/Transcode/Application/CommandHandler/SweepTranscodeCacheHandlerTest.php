@@ -60,8 +60,12 @@ final class SweepTranscodeCacheHandlerTest extends TestCase
     private array $retainingDiscMenus = [];
     /** @var list<list<string>> the sessions of each lookup */
     private array $discMenuLookups = [];
+    /** @var list<int> what each failure of lapsed disc menu sessions fails, in order; later ones fail none */
+    private array $lapsedDiscMenuBatches = [];
     /** @var list<int> what each purge of final disc menu sessions deletes, in order; later purges delete none */
     private array $finalDiscMenuBatches = [];
+    /** @var list<array{string, int}> each statement on disc menu sessions, in order, with its limit */
+    private array $discMenuSessionStatements = [];
     /** @var list<int> the limit of each purge of final disc menu sessions */
     private array $finalDiscMenuPurges = [];
     /** What the purge of final disc menu sessions throws, if anything. */
@@ -91,7 +95,13 @@ final class SweepTranscodeCacheHandlerTest extends TestCase
 
             return array_values(array_filter($ids, fn (Uuid $id): bool => in_array($id->toString(), $this->retainingDiscMenus, true)));
         });
+        $this->discMenuSessions->method('failLapsedSessions')->willReturnCallback(function (int $limit): int {
+            $this->discMenuSessionStatements[] = ['fail lapsed', $limit];
+
+            return array_shift($this->lapsedDiscMenuBatches) ?? 0;
+        });
         $this->discMenuSessions->method('deleteFinal')->willReturnCallback(function (int $limit): int {
+            $this->discMenuSessionStatements[] = ['delete final', $limit];
             $this->finalDiscMenuPurges[] = $limit;
             if ($this->finalDiscMenuFailure !== null) {
                 throw $this->finalDiscMenuFailure;
@@ -508,6 +518,18 @@ final class SweepTranscodeCacheHandlerTest extends TestCase
         );
     }
 
+    public function testLapsedDiscMenuSessionsFailABatchAtATimeBeforeTheEndedOnesAreDeleted(): void
+    {
+        $batch = SweepTranscodeCacheHandler::DISC_MENU_SESSION_BATCH;
+        $this->lapsedDiscMenuBatches = [$batch, 3];
+        $this->finalDiscMenuBatches = [2];
+
+        $result = $this->buildHandler()->sweep();
+
+        self::assertSame([['fail lapsed', $batch], ['fail lapsed', $batch], ['delete final', $batch]], $this->discMenuSessionStatements);
+        self::assertSame(2, $result->deletedDiscMenuSessions);
+    }
+
     public function testAFailedPurgeOfDiscMenuSessionsLeavesTheCacheFilesSweptAndReachesTheCaller(): void
     {
         $dir = $this->cacheRoot . '/' . Uuid::v7()->toString();
@@ -523,15 +545,16 @@ final class SweepTranscodeCacheHandlerTest extends TestCase
         self::assertDirectoryDoesNotExist($dir);
     }
 
-    public function testADryRunDeletesNoDiscMenuSession(): void
+    public function testADryRunFailsAndDeletesNoDiscMenuSession(): void
     {
+        $this->lapsedDiscMenuBatches = [4];
         $this->finalDiscMenuBatches = [5];
 
         $result = $this->buildHandler()->sweep(['dry_run' => true]);
         $console = new CommandTester(new SweepTranscodeCacheConsoleCommand($this->buildHandler()));
         $console->execute(['--dry-run' => true]);
 
-        self::assertSame([], $this->finalDiscMenuPurges);
+        self::assertSame([], $this->discMenuSessionStatements);
         self::assertSame(0, $result->deletedDiscMenuSessions);
         self::assertStringNotContainsString('disc menu session', $console->getDisplay());
     }

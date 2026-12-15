@@ -50,7 +50,8 @@ Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 495205062
    the menu runtime opens the backup beneath the canonical library root), U4 (the
    Blu-ray runtime sends `navigate` `still` when a timed still ends), U8 (the threat
    model's path-metadata residual and read budgets, and the closures with their
-   commits under [Disc security review](#disc-security-review-december-2026)).
+   commits under [Disc security review](#disc-security-review-december-2026)), U6 (the
+   cache sweep fails disc menu sessions whose worker's lease lapsed).
 5. Move the Forgejo FFmpeg tag; see [Master CI](#master-ci).
 6. `registry-backup-quality` has a BuildKit cache and `production-image`'s time is
    explained (a cold build by design, kept); the first `master` run with the cache
@@ -1320,8 +1321,11 @@ them, and N10 with them:
 
 Two limits remained from the fixed findings:
 
-- The cache sweep deletes only final sessions, so an open session whose worker died
-  and whose player never returns keeps its row.
+- The cache sweep, the fourth batch's U6: it deleted only final sessions, so an open
+  session whose worker died and whose player never returns kept its row. The daily
+  sweep now first fails each `menu` or `content` session whose worker's lease lapsed,
+  as the player's next read would, and deletes it a day later with the other final
+  sessions; a session still preparing is unchanged.
 - The Blu-ray timed still, `fa2b34276`: the runtime ended a timed still without the
   `navigate` message the DVD runtime sends, so a chain of timed stills shared one
   presentation list and its files went only at the next navigation. It now sends

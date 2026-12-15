@@ -611,8 +611,10 @@ shows and takes input), `content` (the player plays a title the menu started),
 `failed` and `closed`. In `content` the runtime stays alive but gives its video
 slot back; it asks for a slot again through the same admission when the viewer
 returns to the menu, the title ends or a Blu-ray pop-up menu opens. A pop-up is
-`content` with an overlay flagged `popup`. A session whose worker stops renewing
-its lease fails, and the client opens a new one. A session also fails once its
+`content` with an overlay flagged `popup`. A `menu` or `content` session whose
+worker stops renewing its lease fails, with the same message, when its player next
+reads it or the daily cache sweep finds it, whichever comes first, and the client
+opens a new one. A session also fails once its
 runtime passes a bound: more private data memory, threads, written-file bytes,
 scratch bytes, session-directory bytes or presentations in one navigation than a
 menu may use, each with its own
@@ -630,8 +632,8 @@ if none is waiting, the longest-parked one fails with its own message. The movie
 page keeps a `content` session, still read, for five minutes after the viewer
 closes the title's player, so Disc menu returns to the menu from there. A title started from the player's
 open menu starts fewer automatic quality tiers so the menu fits beside it.
-The daily cache sweep deletes a failed or closed session more than a day after it
-ended.
+The daily cache sweep fails each `menu` or `content` session whose worker's lease
+lapsed, then deletes a failed or closed session more than a day after it ended.
 
 ### Disc entry point
 

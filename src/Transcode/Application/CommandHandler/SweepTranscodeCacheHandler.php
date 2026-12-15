@@ -51,9 +51,11 @@ use Throwable;
  * Neither the TTL nor the size budget applies to them. Files the sweep cannot measure or remove
  * stay, are logged, and are named in the result; the next sweep tries them again.
  *
- * The sweep also deletes the disc menu sessions that failed or closed more than a day ago, a
- * batch per statement, so each batch commits on its own and holds its rows' locks only while
- * it runs. A dry run deletes none.
+ * The sweep also fails each disc menu or title whose worker stopped renewing its lease, as its
+ * player's next read would, and then deletes the disc menu sessions that failed or closed more
+ * than a day ago, so a session it fails goes a day later. Both work a batch per statement, so
+ * each batch commits on its own and holds its rows' locks only while it runs. A dry run fails
+ * and deletes none.
  */
 final class SweepTranscodeCacheHandler
 {
@@ -260,9 +262,14 @@ final class SweepTranscodeCacheHandler
             }
         }
 
-        // After the file passes, so a failing purge fails the run without stopping the cleanup on
-        // disk. A final session retains no files, so the order changes nothing those passes decide.
-        $deletedDiscMenuSessions = $dryRun ? 0 : $this->deleteEndedDiscMenuSessions();
+        // After the file passes, so a failing statement fails the run without stopping the cleanup on
+        // disk. A lapsed or final session retains no files, so the order changes nothing those passes
+        // decide.
+        $deletedDiscMenuSessions = 0;
+        if (!$dryRun) {
+            $this->failLapsedDiscMenuSessions();
+            $deletedDiscMenuSessions = $this->deleteEndedDiscMenuSessions();
+        }
 
         return new SweepTranscodeCacheResult(
             // PHP turns numeric-string keys into ints, so cast the units back to strings.
@@ -276,6 +283,13 @@ final class SweepTranscodeCacheHandler
             failedDirectories: $failed,
             deletedDiscMenuSessions: $deletedDiscMenuSessions,
         );
+    }
+
+    private function failLapsedDiscMenuSessions(): void
+    {
+        do {
+            $batch = $this->discMenuSessions->failLapsedSessions(self::DISC_MENU_SESSION_BATCH);
+        } while ($batch === self::DISC_MENU_SESSION_BATCH);
     }
 
     private function deleteEndedDiscMenuSessions(): int

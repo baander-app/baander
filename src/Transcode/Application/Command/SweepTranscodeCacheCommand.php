@@ -25,7 +25,7 @@ final readonly class SweepTranscodeCacheCommand implements SchedulableCommandInt
 
     public static function schedulerDescription(): string
     {
-        return 'Delete idle transcode cache units by age and size budget, the files of disc menu sessions no worker can run again, and the disc menu sessions that ended more than a day ago.';
+        return 'Delete idle transcode cache units by age and size budget and the files of disc menu sessions no worker can run again, fail the disc menu sessions whose worker stopped, and delete the disc menu sessions that ended more than a day ago.';
     }
 
     public static function schedulerParameters(): array

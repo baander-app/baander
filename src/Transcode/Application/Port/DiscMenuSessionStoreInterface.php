@@ -90,6 +90,14 @@ interface DiscMenuSessionStoreInterface
     public function finish(DiscMenuSessionClaim $claim, DiscMenuStatus $status, DiscMenuState $state): void;
 
     /**
+     * Fails up to the limit of menus and titles whose worker stopped renewing its lease, as a read by
+     * their player would: with the same message, keeping what they showed, under the next revision.
+     * Answers how many it failed. A session another transaction holds is left to that transaction or
+     * the next call.
+     */
+    public function failLapsedSessions(int $limit): int;
+
+    /**
      * Deletes up to the limit of sessions that became failed or closed more than a day ago, oldest
      * first, and answers how many it deleted. An open session stays at any age.
      */

@@ -24,8 +24,9 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * video whose job is still encoding or whose session was touched within the active-playback
  * window (default 70 min), or a track whose audio rendition was written within that window.
  * It also deletes the files a dead media worker left of a disc menu session that no worker can
- * run again, whatever their age, and the disc menu sessions that ended more than a day ago. Files
- * it cannot measure or remove stay and fail the run.
+ * run again, whatever their age, fails the menus and titles whose worker stopped renewing its
+ * lease, and deletes the disc menu sessions that ended more than a day ago. Files it cannot
+ * measure or remove stay and fail the run.
  *
  * Usage:
  *   php bin/console app:transcode:cache-sweep

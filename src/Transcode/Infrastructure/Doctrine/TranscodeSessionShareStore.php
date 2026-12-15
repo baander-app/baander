@@ -43,7 +43,8 @@ final readonly class TranscodeSessionShareStore implements TranscodeSessionShare
     /**
      * Open disc menu sessions, written as the predicate of the partial unique index of open sessions,
      * so a count of them reads that index. A menu whose worker's lease lapsed still counts until its
-     * player reads it and it fails, and still gives way to a new menu of its player.
+     * player reads it or the cache sweep finds it, and it fails; until then it still gives way to a
+     * new menu of its player.
      */
     private const string DISC_MENU_HELD = "d.status IN ('preparing', 'menu', 'content')";
 
