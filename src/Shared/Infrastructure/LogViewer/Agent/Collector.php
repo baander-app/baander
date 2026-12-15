@@ -57,7 +57,7 @@ final class Collector
     /** @var array<string,bool> */
     private array $connectedSources = [];
 
-    public function __construct(private readonly AgentConfiguration $config, private readonly LogIndex $index, ?\Closure $archiveHasher = null, float $heartbeatSeconds = 30.0)
+    public function __construct(private readonly AgentConfiguration $config, private readonly LogIndex $index, ?\Closure $archiveHasher = null, float $heartbeatSeconds = 30.0, private readonly float $sweepSeconds = 60.0)
     {
         $this->archiveHasher = $archiveHasher ?? static fn (string $path): string => hash_file('xxh128', $path);
         $this->sourceTimestampTtl = max(0.0, $heartbeatSeconds);
@@ -79,21 +79,48 @@ final class Collector
         $this->finalDeadline = $deadline ?? microtime(true) + 5;
         $this->fileFailure = false;
         $this->finalService = null;
-        if ($this->final) {
-            $this->index->pastMemoryBudget(function () use ($finalContainer): void {
-                $this->collect($finalContainer);
-            });
-        } else {
+        if (!$this->final) {
+            $this->collect(null);
+            $this->maintainStorage();
+
+            return;
+        }
+        $this->index->pastMemoryBudget(function () use ($finalContainer): void {
             $this->collect($finalContainer);
-        }
-        if (microtime(true) >= $this->retentionSweepAt) {
-            $this->retentionSweepAt = microtime(true) + 60;
-            $this->index->prune(gmdate('c', time() - $this->config->get('retentionDays', 7) * 86400));
-            $this->index->compact();
-        }
-        $this->index->pruneToSize($this->index->maxStorageBytes());
-        if ($this->final && $this->fileFailure) {
+        });
+        // A retiring container's collection answers by its own outcome. Storage maintenance waits
+        // for the next regular cycle: neither its failure nor a sweep that outlasts the deadline
+        // decides whether the final collection completed.
+        if ($this->fileFailure) {
             throw new \RuntimeException('Final file collection incomplete.');
+        }
+    }
+
+    /**
+     * Each step runs whether or not an earlier one threw: a disk the prune cannot bring under its
+     * budget is still merged and vacuumed, and the tier's spill still runs once the disk has room.
+     * The first failure is rethrown, so the cycle still reports it.
+     */
+    private function maintainStorage(): void
+    {
+        $steps = [];
+        if (microtime(true) >= $this->retentionSweepAt) {
+            $this->retentionSweepAt = microtime(true) + $this->sweepSeconds;
+            $before = gmdate('c', time() - $this->config->get('retentionDays', 7) * 86400);
+            $steps[] = fn (): int => $this->index->prune($before);
+            $steps[] = $this->index->compact(...);
+        }
+        $steps[] = fn (): int => $this->index->pruneToSize($this->index->maxStorageBytes());
+        $failure = null;
+        foreach ($steps as $step) {
+            try {
+                $step();
+            } catch (\Throwable $error) {
+                $failure ??= $error;
+            }
+        }
+        if (null !== $failure) {
+            throw $failure;
         }
     }
 

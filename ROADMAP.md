@@ -493,15 +493,20 @@ before workflow selection if that is under a tenth. Not started.
 The log agent's in-memory record tier refuses records once it holds its budget
 (`6ef45afc6..03f27282a`); the
 [learning](docs/solutions/performance-issues/an-in-memory-sqlite-tier-drained-only-after-a-throwing-prune-grows-without-bound.md)
-records the diagnosis. Not verified: a running agent carrying the fix, and the
-2048-page FTS5 merge on the CI or production image's SQLite (measured only on the
-host's 3.54.1).
+records the diagnosis. Each retention sweep now runs `prune()`, `compact()` and
+`pruneToSize()` independently and rethrows the first failure (batch two's U14). The
+tier's time retention runs even when the disk prune throws, and `compact()` spills
+only while the disk index is within its budget, so a full tier waits and is
+readmitted once the disk has room. A final collection runs no storage maintenance;
+the next regular cycle reports any failure. Not added: a full-text merge in
+`pruneToSize()`, since with independent steps a loose overshoot (1/17 of the
+budget) came under budget within two sweeps on the CI image's SQLite 3.46.1, as
+the worker measured. `LogIndexTest`'s merge tests pass in the CI image. Not
+verified: a running agent carrying the fix, and the merge on the production
+image's SQLite.
 
 Open:
 
-- While `prune()` keeps throwing, the spill still never runs, so the tier stays
-  full and collection stays paused until the disk index can be reclaimed. Memory
-  is bounded; intake is not restored.
 - The spill measures the tier by `page_count`, a high-water mark, so once that
   passes the budget every sweep spills.
 - Records may go missing around a spill: some on-disk checkpoints were dated

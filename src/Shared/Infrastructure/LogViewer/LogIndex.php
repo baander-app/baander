@@ -547,13 +547,26 @@ final class LogIndex
     public function prune(string $before): int
     {
         $before = (new \DateTimeImmutable($before))->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.u\Z');
-        $deleted = $this->pruneTier($this->db, $before);
-        if ($this->hot !== null) {
-            $hotDeleted = $this->pruneTier($this->hot, $before);
-            if ($hotDeleted > 0) {
-                $this->mergeHotIndex();
-            }
-            $deleted += $hotDeleted;
+        $deleted = 0;
+        // The disk prune throws while its byte budget cannot be reclaimed; the tier's time
+        // retention does not wait on it.
+        try {
+            $deleted = $this->pruneTier($this->db, $before);
+        } finally {
+            $deleted += $this->pruneHotTier($before);
+        }
+
+        return $deleted;
+    }
+
+    private function pruneHotTier(string $before): int
+    {
+        if ($this->hot === null) {
+            return 0;
+        }
+        $deleted = $this->pruneTier($this->hot, $before);
+        if ($deleted > 0) {
+            $this->mergeHotIndex();
         }
 
         return $deleted;
@@ -671,15 +684,22 @@ final class LogIndex
         if ($this->path === ':memory:') {
             return;
         }
-        if ($this->hot !== null) {
-            $this->spillHot();
-            $this->syncRetentionBoundaries();
+        try {
+            if ($this->hot !== null) {
+                // A spill grows the disk store, so it waits while the disk is over its budget and
+                // the full tier keeps refusing records: the disk overshoots by one spill at most.
+                if ($this->storageBytes() <= $this->maxStorageBytes) {
+                    $this->spillHot();
+                }
+                $this->syncRetentionBoundaries();
+            }
+        } finally {
+            // Without deletions there are no tombstones to reclaim: SQLite's automerge already
+            // consolidates insert-driven segments, so an unconditional merge only rewrites pages.
+            // The count survives a reclamation that failed, so the next sweep still merges.
+            $this->reclaimPages($this->deletionsSinceCompact > 0 ? 512 : 0, 1024);
+            $this->deletionsSinceCompact = 0;
         }
-        // Without deletions there are no tombstones to reclaim: SQLite's automerge already
-        // consolidates insert-driven segments, so an unconditional merge only rewrites pages.
-        $mergePages = $this->deletionsSinceCompact > 0 ? 512 : 0;
-        $this->deletionsSinceCompact = 0;
-        $this->reclaimPages($mergePages, 1024);
     }
 
     private function spillHot(): void

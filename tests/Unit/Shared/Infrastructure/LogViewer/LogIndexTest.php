@@ -404,6 +404,86 @@ final class LogIndexTest extends TestCase
             }
         }
     }
+    public function testTheTiersTimeRetentionRunsWhileTheDiskPruneThrows(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'baander-log-tier-retention-');
+        $index = null;
+        try {
+            // One bounded reclamation pass deletes at most 256 records, so a disk store several
+            // times over its budget fails the disk part of every prune.
+            $seed = new LogIndex($path);
+            for ($sequence = 1; $sequence <= 1200; ++$sequence) {
+                $entry = str_repeat(sprintf('entry-%04d ', $sequence), 200);
+                $seed->append('seed', 'boot', $sequence, (new LogNormalizer())->normalize($entry, ['timestamp' => '2026-12-13T12:00:00Z']));
+            }
+            unset($seed);
+            $index = new LogIndex($path, false, 1048576, 262144);
+            $index->upsertSource(['id' => 'a', 'status' => 'following']);
+            $index->append('a', 'boot', 1, (new LogNormalizer())->normalize('expired tier record', ['timestamp' => '2026-11-01T12:00:00Z']), ['offset' => 1]);
+            $index->append('a', 'boot', 2, (new LogNormalizer())->normalize('retained tier record', ['timestamp' => '2026-12-14T12:00:00Z']), ['offset' => 2]);
+            try {
+                $index->prune('2026-12-01T00:00:00Z');
+                self::fail('A disk store the bounded pass cannot reclaim fails the prune.');
+            } catch (LogStorageLimitException $exception) {
+                self::assertStringContainsString('ingestion is suspended', $exception->getMessage());
+            }
+            self::assertCount(0, $index->query(new LogQuery(search: 'expired tier record'))['items'], 'The tier drops its expired records whether or not the disk prune threw.');
+            self::assertCount(1, $index->query(new LogQuery(search: 'retained tier record'))['items']);
+        } finally {
+            unset($index);
+            foreach ([$path, $path.'-wal', $path.'-shm'] as $file) {
+                if (is_file($file)) {
+                    unlink($file);
+                }
+            }
+        }
+    }
+    public function testASpillWaitsWhileTheDiskIsOverItsBudget(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'baander-log-tier-busy-');
+        $index = null;
+        $reader = null;
+        try {
+            $budget = 524288;
+            $index = new LogIndex($path, false, $budget, 262144);
+            $index->upsertSource(['id' => 'a', 'status' => 'following']);
+            $sequence = 0;
+            self::fillTier($index, $sequence, '2026-12-13');
+            // A reader's open snapshot blocks every WAL reclamation, so nothing the spills write
+            // can leave the disk store while it holds.
+            $reader = new \SQLite3($path, SQLITE3_OPEN_READONLY);
+            $reader->exec('BEGIN');
+            $reader->querySingle('SELECT COUNT(*) FROM logs');
+            $storage = [];
+            for ($sweep = 0; $sweep < 5; ++$sweep) {
+                self::sweep($index);
+                $storage[] = $index->storageBytes();
+                self::fillTier($index, $sequence, '2026-12-13');
+            }
+            $crossing = array_find_key($storage, static fn (int $bytes): bool => $bytes > $budget);
+            self::assertIsInt($crossing, 'A spill carried the disk store past its budget: '.implode(', ', $storage));
+            $sinceCrossing = array_slice($storage, $crossing);
+            self::assertLessThanOrEqual($storage[$crossing], max($sinceCrossing), 'No spill runs while the disk store is over its budget: '.implode(', ', $storage));
+            self::assertLessThan(2 * 262144, $index->hotStorageBytes(), 'The full tier refuses records instead of growing.');
+            $reader->exec('COMMIT');
+            $reader->close();
+            $reader = null;
+            $readmitted = 0;
+            for ($sweep = 0; $sweep < 3 && 0 === $readmitted; ++$sweep) {
+                self::sweep($index);
+                $readmitted = self::fillTier($index, $sequence, '2026-12-13');
+            }
+            self::assertGreaterThan(0, $readmitted, 'The tier admits records again once the disk store has room.');
+        } finally {
+            $reader?->close();
+            unset($index);
+            foreach ([$path, $path.'-wal', $path.'-shm'] as $file) {
+                if (is_file($file)) {
+                    unlink($file);
+                }
+            }
+        }
+    }
     public function testAFinalCollectionWritesPastTheInMemoryBudgetOnlyWhileItRuns(): void
     {
         $path = tempnam(sys_get_temp_dir(), 'baander-log-tier-final-');
@@ -553,6 +633,21 @@ final class LogIndexTest extends TestCase
                 if (is_file($file)) {
                     unlink($file);
                 }
+            }
+        }
+    }
+    /** One retention sweep as the collector runs it: each step runs whether or not an earlier one refused. */
+    private static function sweep(LogIndex $index): void
+    {
+        $steps = [
+            static fn (): int => $index->prune('2026-12-01T00:00:00Z'),
+            $index->compact(...),
+            static fn (): int => $index->pruneToSize($index->maxStorageBytes()),
+        ];
+        foreach ($steps as $step) {
+            try {
+                $step();
+            } catch (LogStorageLimitException) {
             }
         }
     }

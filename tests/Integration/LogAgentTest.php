@@ -7,6 +7,7 @@ namespace App\Tests\Integration;
 use App\Shared\Application\LogViewer\LogQuery;
 use App\Shared\Infrastructure\LogViewer\Agent\AgentConfiguration;
 use App\Shared\Infrastructure\LogViewer\Agent\AgentProtocol;
+use App\Shared\Infrastructure\LogViewer\Agent\CheckpointExchange;
 use App\Shared\Infrastructure\LogViewer\Agent\Collector;
 use App\Shared\Infrastructure\LogViewer\Agent\DockerClient;
 use App\Shared\Infrastructure\LogViewer\Agent\DockerLogSession;
@@ -126,6 +127,106 @@ final class LogAgentTest extends TestCase
         file_put_contents($this->directory.'/logs/app.log', "[$now] app.INFO: retiring worker drained\n");
         new Collector($this->config(), $index)->tick('abcdef123456');
         self::assertCount(1, $index->query(new LogQuery(search: 'retiring worker drained'))['items']);
+    }
+
+    /** Writes records straight to the disk store, so the agent opens an index this full. */
+    private static function seedDiskStore(string $path, int $records, \Closure $text): void
+    {
+        $seed = new LogIndex($path);
+        for ($sequence = 1; $sequence <= $records; ++$sequence) {
+            $record = new LogNormalizer()->normalize($text($sequence), ['timestamp' => gmdate('c')]);
+            $seed->append('seed', 'boot', $sequence, $record);
+        }
+    }
+
+    /** One bounded reclamation pass deletes at most 256 records, so this store fails the agent's first prunes against a 1 MiB budget. */
+    private static function seedDiskStoreFarOverItsBudget(string $path): void
+    {
+        self::seedDiskStore($path, 1200, static fn (int $sequence): string => str_repeat(sprintf('entry-%04d ', $sequence), 200));
+    }
+
+    public function testASweepMergesADiskStoreOverBudgetThroughFullTextPagesWhileItsPruneThrows(): void
+    {
+        $path = $this->directory.'/logs.sqlite';
+        // Every record carries hundreds of distinct trigrams, so the full-text index outweighs the
+        // rows, and a deleted record writes about as many tombstones as it frees until a merge
+        // drops both.
+        self::seedDiskStore($path, 4000, static fn (int $sequence): string => sprintf(
+            '%s %s %s %s',
+            hash('xxh128', $sequence.':1'),
+            hash('xxh128', $sequence.':2'),
+            hash('xxh128', $sequence.':3'),
+            hash('xxh128', $sequence.':4'),
+        ));
+        $opened = new LogIndex($path);
+        $storage = $opened->storageBytes();
+        unset($opened);
+        // An overshoot under a sixteenth of the budget is loose: a bounded pass deletes records
+        // without merging and leaves the merge to the sweep's compaction.
+        $budget = intdiv($storage * 16, 17) + 4096;
+        $index = new LogIndex($path, maxStorageBytes: $budget);
+        $collector = new Collector($this->config(), $index, sweepSeconds: 0.0);
+        try {
+            $collector->tick();
+            self::fail('The first sweep\'s prune cannot bring the disk store under its budget.');
+        } catch (LogStorageLimitException $error) {
+            self::assertStringContainsString('Log storage limit reached', $error->getMessage());
+        }
+        for ($sweep = 2; $sweep <= 3 && $index->storageBytes() > $budget; ++$sweep) {
+            try {
+                $collector->tick();
+            } catch (LogStorageLimitException) {
+            }
+        }
+        self::assertLessThanOrEqual($budget, $index->storageBytes(), 'Three sweeps bring the disk store under its budget.');
+        $reader = new \SQLite3($path, SQLITE3_OPEN_READONLY);
+        $retained = (int) $reader->querySingle('SELECT COUNT(*) FROM logs');
+        $reader->close();
+        self::assertGreaterThan(intdiv(4000 * 2, 3), $retained, 'A loose overshoot costs at most a third of the records.');
+    }
+
+    public function testATierFullBehindADiskStoreOverBudgetAdmitsRecordsOnceTheDiskRecovers(): void
+    {
+        self::seedDiskStoreFarOverItsBudget($this->directory.'/logs.sqlite');
+        $index = new LogIndex($this->directory.'/logs.sqlite', maxStorageBytes: 1048576, memoryRetentionBytes: 262144);
+        $collector = new Collector($this->config(), $index, sweepSeconds: 0.0);
+        self::fillTheInMemoryTier($index);
+        $now = time();
+        // The second record closes the first, so the first is complete without a grace flush.
+        file_put_contents($this->directory.'/logs/app.log', '['.gmdate('c', $now - 1).'] app.INFO: written while the tier was full'."\n".'['.gmdate('c', $now).'] app.INFO: still open'."\n");
+        try {
+            $collector->tick();
+            self::fail('The first sweep cannot bring the disk store under its budget.');
+        } catch (LogStorageLimitException $error) {
+            self::assertStringContainsString('Log storage limit reached', $error->getMessage());
+        }
+        $collected = static fn (): int => count($index->query(new LogQuery(search: 'written while the tier was full'))['items']);
+        for ($sweep = 0; $sweep < 20 && 0 === $collected(); ++$sweep) {
+            try {
+                $collector->tick();
+            } catch (LogStorageLimitException) {
+            }
+        }
+        self::assertSame(1, $collected(), 'The tier spills and collection resumes once the disk store has room.');
+    }
+
+    public function testAFinalCollectionIsReportedCompleteWhileStorageMaintenanceFails(): void
+    {
+        self::seedDiskStoreFarOverItsBudget($this->directory.'/logs.sqlite');
+        $index = new LogIndex($this->directory.'/logs.sqlite', maxStorageBytes: 1048576, memoryRetentionBytes: 262144);
+        $collector = new Collector($this->config(), $index);
+        file_put_contents($this->directory.'/logs/app.log', '['.gmdate('c')."] app.INFO: retiring worker drained\n");
+        $exchange = new CheckpointExchange($this->directory.'/logs.sqlite');
+        $request = $exchange->request('abcdef123456', 5.0);
+        $exchange->process($collector);
+        self::assertSame(['complete' => true, 'containerId' => 'abcdef123456'], $exchange->result($request));
+        self::assertCount(1, $index->query(new LogQuery(search: 'retiring worker drained'))['items']);
+        try {
+            $collector->tick();
+            self::fail('The next regular cycle reports the storage maintenance that failed.');
+        } catch (LogStorageLimitException $error) {
+            self::assertStringContainsString('Log storage limit reached', $error->getMessage());
+        }
     }
 
     public function testAFileRefusedByAFullInMemoryTierCatchesUpAndReportsCurrentOnceASpillMakesRoom(): void
@@ -459,14 +560,7 @@ final class LogAgentTest extends TestCase
         if (!extension_loaded('swoole')) {
             self::markTestSkipped('Swoole runtime required.');
         }
-        // One bounded reclamation pass deletes at most 256 records, so an index several times over
-        // its byte budget fails the retention prune of the agent's first cycles.
-        $seed = new LogIndex($this->directory.'/logs.sqlite');
-        for ($sequence = 1; $sequence <= 1200; ++$sequence) {
-            $entry = str_repeat(sprintf('entry-%04d ', $sequence), 200);
-            $seed->append('seed', 'boot', $sequence, new LogNormalizer()->normalize($entry, ['timestamp' => gmdate('c')]));
-        }
-        unset($seed);
+        self::seedDiskStoreFarOverItsBudget($this->directory.'/logs.sqlite');
         [$process] = $this->startAgent(['maxStorageBytes' => 1048576, 'memoryRetentionBytes' => 262144]);
         try {
             $stderr = '';
