@@ -12,6 +12,7 @@ enum Subcommand: string
     case Run = 'run';
     case Hook = 'hook';
     case Child = 'child';
+    case Select = 'select';
     case Help = 'help';
 
     /** Whether this subcommand starts entries of the kind; `run` refuses hooks and children. */
@@ -21,7 +22,7 @@ enum Subcommand: string
             self::Run => $kind->runnable(),
             self::Hook => $kind === EntryKind::Hook,
             self::Child => $kind === EntryKind::Child,
-            self::List, self::Help => false,
+            self::List, self::Select, self::Help => false,
         };
     }
 }

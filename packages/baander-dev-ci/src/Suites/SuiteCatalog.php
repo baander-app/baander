@@ -68,7 +68,7 @@ final readonly class SuiteCatalog
     /** @param list<string> $drivers */
     public static function fromFile(SuiteFile $file, array $drivers): self
     {
-        JsonDocument::keys($file->document, ['version', 'requirements', 'suites'], 'test suite catalog');
+        JsonDocument::keys($file->document, ['version', 'requirements', 'suites', 'selection'], 'test suite catalog');
         $requirements = self::vocabulary($file->document['requirements'] ?? null);
         $defaults = ToolingConfiguration::resolve();
         $known = [

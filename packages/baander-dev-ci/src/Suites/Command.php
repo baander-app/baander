@@ -44,6 +44,20 @@ final class Command
           php scripts/test.php child ID [ARGUMENTS...]
               Start an entry point that package code starts by id. These print no
               summary line.
+          php scripts/test.php select [--base REF] [--head REF] [--format text|github]
+              Name the CI check jobs that the changes since the base can affect, and
+              why. Without --base, a scheduled or manual run selects every job and any
+              other run uses the newest successful master run of ci.yaml whose commit
+              is an ancestor of the head, read from the forge's runs API
+              (GITHUB_SERVER_URL, GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_TOKEN,
+              GITHUB_RUN_ID). Without --head, the changes reach the working tree,
+              untracked files included. --format github appends one JOB=run|skip line
+              per job to GITHUB_OUTPUT, and after any failure writes none and exits 0,
+              so every job runs.
+          php scripts/test.php select --replay COUNT
+              Apply the selection to the newest COUNT master push runs on GitHub, each
+              against the base it would have found, and print the check-job minutes
+              it would have saved.
           php scripts/test.php --help
 
         A suite's exit code is the command's exit code. The command exits 2 on a usage
@@ -95,6 +109,9 @@ final class Command
         if ($invocation->subcommand === Subcommand::Help) {
             fwrite($this->output, self::HELP);
             return 0;
+        }
+        if ($invocation->subcommand === Subcommand::Select) {
+            return new Select($this->root, $this->environment, $this->catalog, $this->output, $this->errors)->main($invocation->arguments);
         }
         try {
             $catalog = $this->suites();

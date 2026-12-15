@@ -6,7 +6,10 @@ namespace Baander\DevCi\Suites;
 
 use InvalidArgumentException;
 
-/** The parsed command line of `scripts/test.php`; arguments after an entry id are kept verbatim. */
+/**
+ * The parsed command line of `scripts/test.php`; arguments after an entry id, and the options of
+ * `select`, are kept verbatim.
+ */
 final readonly class Invocation
 {
     /** @param list<string> $arguments */
@@ -15,12 +18,12 @@ final readonly class Invocation
     /** @param list<string> $arguments */
     public static function parse(array $arguments): self
     {
-        $name = $arguments[0] ?? throw new InvalidArgumentException('Choose a subcommand: list, run, hook or child.');
+        $name = $arguments[0] ?? throw new InvalidArgumentException('Choose a subcommand: list, run, hook, child or select.');
         if (self::help($name)) {
             return new self(Subcommand::Help);
         }
         $subcommand = Subcommand::tryFrom($name)
-            ?? throw new InvalidArgumentException('Unknown subcommand: ' . $name . '. Choose list, run, hook or child.');
+            ?? throw new InvalidArgumentException('Unknown subcommand: ' . $name . '. Choose list, run, hook, child or select.');
         $rest = array_slice($arguments, 1);
         if ($subcommand === Subcommand::Help || self::help($rest[0] ?? '')) {
             return new self(Subcommand::Help);
@@ -30,6 +33,9 @@ final readonly class Invocation
                 throw new InvalidArgumentException('list takes no arguments.');
             }
             return new self($subcommand);
+        }
+        if ($subcommand === Subcommand::Select) {
+            return new self($subcommand, '', $rest);
         }
         $id = $rest[0] ?? '';
         if ($id === '' || str_starts_with($id, '-')) {

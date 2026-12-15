@@ -12,8 +12,9 @@ roadmap batch of that day).
 Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 49520506280 on
 `f78b05e76` green):
 
-1. The [test runner consolidation](#test-runner-consolidation): U10 and U1 to U5
-   landed; U9 next.
+1. The [test runner consolidation](#test-runner-consolidation): U10, U1 to U5 and U9
+   landed; U6, then U7 and U12, then U8. U11 holds: the selection replay put the
+   saving at 5.1%, under the plan's tenth.
 2. The second batch ([plan](docs/plans/2026-12-15-1214-fix-roadmap-batch-two-plan.md):
    guest expiry and party server items, passkey sign-in on the login page, the log
    agent spill, the development gateway subnet fix, and disc findings S4, S7, S11 and
@@ -540,7 +541,47 @@ configuration is built; the movie presets name `two-command-browser`. The worker
 compared each hook and the child with the old script (exit codes and output) and ran
 the WebSocket proxy suite both ways; only CI exercises the live-capacity suite, the
 capacity checkpoints and the worker browser checkpoints, which need the application
-image.
+image. U9 adds job records to the catalog (each selectable `ci.yaml` job's claimed
+paths, with the CI-wide shared inputs and an ignore list that equals `ci.yaml`'s
+`paths-ignore`, which now also skips `docs/**` and the `.agents` subtrees no job
+reads) and `php scripts/test.php select`, which finds the green base through the
+forge's runs API (GitHub or Forgejo) and names each job `run` or `skip` with a
+reason; a scheduled or manual run selects everything, and any failure in the
+workflow format selects everything. The backend jobs do not claim `ui/web/src`,
+though the CI image's `public/build` comes from it: `build` always runs and checks
+the manifest, and the daily full run covers the rest (kept under the autonomy
+instruction). The worker's replay over the newest 50 GitHub `master` push runs
+(49113067647 to 49581575975) put the saving at 5.1% of check-job minutes (342 of
+6,733): 29 of the 50 runs would have diffed against `f78b05e76`, the last green
+run, and 42 would have run everything because this consolidation keeps changing
+shared inputs (`ci.yaml`, the catalog, `deptrac-tooling.yaml`, `baander-dev-ci`).
+Under a tenth, the plan's stop condition holds U11 for the owner; the replay is to
+be run again once U6 to U8 have landed. Not verified: the Forgejo runs API shape
+(tested against a stub only) and any CI run of `select`.
+
+Checks at landing, run by the lead in the CI image (workers' parity runs are in the
+commit messages): U10 `8f76e4043`, `tests/Unit/Shared/Infrastructure/Ci` 185 OK and
+PHPStan clean. U1 `e2f9ca4f4`, the dev-ci `Suites` and configuration tooling tests 80
+OK. U2 `2998995e6`, dev-ci and configuration 290 OK, dev-environment 399 OK (6
+skipped), `WorkerDrillTest` 35 OK. U3 `a34a40f03`, the dev-qualification, dev-ci and
+configuration suites exit 0, dev-environment 399 OK (6 skipped), and the Xdebug
+container checks passed. U4 `cf9cdca0c`, dev-ci and configuration 313 OK,
+dev-qualification 682 OK. U5 `42eb29001`, dev-ci and configuration 320 OK,
+dev-qualification 686 OK, and `run websocket-proxy-logs` with 9 PASS lines. U9,
+the `Ci` workflow tests 186 OK, dev-ci and configuration 396 OK, and `select` on
+three real ranges (two that change only ignored paths, one web fix). For each unit,
+tooling PHPStan, tooling architecture (0 violations), tooling format and the import
+check were clean, and from U3 on the source policy check too.
+
+The phase review of U10 and U1 to U5 (seven reviewers, a validator) found no P0 or
+P1. Its two P2 findings, both reproduced twice: a shell drill is killed after the
+120 s cleanup grace before its trap runs (an interrupt during the adaptive drill's
+`timeout`-bounded browser step leaves its containers), and the dev-environment chain
+absorbs a signal that arrives during the database part's cleanup, runs the
+worker-source part, and with `--components-only` exits 0. Also a lost assertion that
+the browser hook receives the `complete` phase, display-only catalog budgets that
+repeat driver literals, unread hook and child fields, and the disc menu drill
+resolving relative paths against the root. Their fixes are under way.
 
 ## Log agent in-memory tier bound, 2026-12-13
 

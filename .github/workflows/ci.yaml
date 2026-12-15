@@ -5,11 +5,29 @@ on:
         branches:
             - master
         # No job reads these files; a push that changes only them starts no run.
+        # The selection's ignore list in the test suite catalog equals this list; a test pins them.
         paths-ignore:
             - ROADMAP.md
-            - docs/plans/**
-            - docs/solutions/**
-            - docs/model-behavior/**
+            - docs/**
+            - .agents/agents/**
+            - .agents/hooks/**
+            - .agents/rules/**
+            - .agents/skills/architecture-review/**
+            - .agents/skills/backend-scaffold/**
+            - .agents/skills/cached-repository/**
+            - .agents/skills/documentation-maintainer/**
+            - .agents/skills/forgejo/**
+            - .agents/skills/frontend-review/**
+            - .agents/skills/migrate-to-state-object/**
+            - .agents/skills/postgres-remediation/**
+            - .agents/skills/prose-fix/SKILL.md
+            - .agents/skills/prose-fix/references/**
+            - .agents/skills/release/**
+            - .agents/skills/verified-commit-claims/**
+            - .claude/**
+            - .codex/**
+            - .compound-engineering/**
+            - .idea/**
     pull_request:
         types: [ opened, synchronize, reopened ]
     # Full runs: every check, daily at an off-peak minute and on demand.

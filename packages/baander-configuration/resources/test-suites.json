@@ -559,5 +559,121 @@
             "artifacts": "REGISTRY_INVENTORY_OUTPUT, else var/test-runs/registry-inventory/<run id>/",
             "ci": ["registry-backup-quality"]
         }
-    ]
+    ],
+    "selection": {
+        "always": ["build", "production-image"],
+        "shared": [
+            ".github/workflows/**",
+            ".github/actions/**",
+            "Makefile",
+            "Dockerfile",
+            ".dockerignore",
+            "docker/**",
+            "config/**",
+            "migrations/**",
+            ".env.example",
+            ".env.test",
+            "compose.test.yaml",
+            "**/composer.json",
+            "**/composer.lock",
+            "**/package.json",
+            "**/package-lock.json",
+            "**/yarn.lock",
+            "phpunit.xml.dist",
+            "phpunit-tooling.xml.dist",
+            "phpstan.dist.neon",
+            "phpstan-tooling.neon",
+            "phpstan/**",
+            "deptrac.yaml",
+            "deptrac-tooling.yaml",
+            "deptrac.baseline.yaml",
+            "scripts/test.php",
+            "scripts/bootstrap.php",
+            "packages/baander-dev-ci/**",
+            "packages/baander-configuration/**",
+            "packages/baander-core/**",
+            "packages/baander-containers/**",
+            "packages/baander-filesystem/**",
+            "packages/baander-images/**",
+            "packages/baander-process/**"
+        ],
+        "ignored": [
+            "ROADMAP.md",
+            "docs/**",
+            ".agents/agents/**",
+            ".agents/hooks/**",
+            ".agents/rules/**",
+            ".agents/skills/architecture-review/**",
+            ".agents/skills/backend-scaffold/**",
+            ".agents/skills/cached-repository/**",
+            ".agents/skills/documentation-maintainer/**",
+            ".agents/skills/forgejo/**",
+            ".agents/skills/frontend-review/**",
+            ".agents/skills/migrate-to-state-object/**",
+            ".agents/skills/postgres-remediation/**",
+            ".agents/skills/prose-fix/SKILL.md",
+            ".agents/skills/prose-fix/references/**",
+            ".agents/skills/release/**",
+            ".agents/skills/verified-commit-claims/**",
+            ".claude/**",
+            ".codex/**",
+            ".compound-engineering/**",
+            ".idea/**"
+        ],
+        "checks": [
+            {
+                "summary": "the backend suites start the CI image and claim its build context except the web client's sources, which no file under src or tests reads",
+                "jobs": ["backend-runtime", "backend-shard", "quality-gate"],
+                "claims": ["**"],
+                "exclusions": ["ui/web/src/**"]
+            },
+            {
+                "summary": "jobs that start the CI image or its worker target claim its whole build context",
+                "jobs": ["static-checks", "tooling-regressions", "tooling-runner-image", "development-safety", "browser-playback", "worker-chromium", "worker-firefox", "worker-runtime-drills", "web-runtime-drills"],
+                "claims": ["**"]
+            },
+            {
+                "summary": "the web, shared, desktop and token checks, with the repository files their tests read",
+                "jobs": ["frontend-quality"],
+                "claims": [
+                    "ui/web/**",
+                    "ui/shared/**",
+                    "ui/electron/**",
+                    "ui/design-tokens/**",
+                    "ui/rn/**",
+                    "openapi.json",
+                    "public/**",
+                    "packages/dsp/**",
+                    "packages/baander-audio-core/**",
+                    "scripts/build-wasm.ts",
+                    "scripts/ci-package-store.php",
+                    "src/Party/Application/Exception/PartyRefusal.php",
+                    "tests/Fixtures/Equalizer/**",
+                    "tests/Fixtures/LiveUpdates/**",
+                    "tests/browser/**"
+                ]
+            },
+            {
+                "summary": "the DSP analysis modules and the shipped copies of their artifacts",
+                "jobs": ["dsp-quality"],
+                "claims": [
+                    "packages/dsp/**",
+                    "public/dsp/**",
+                    "public/audio-worklets/**",
+                    "ui/electron/public/dsp/**",
+                    "scripts/test-dsp-analysis.sh"
+                ]
+            },
+            {
+                "summary": "the registry and its qualification, built from relay",
+                "jobs": ["registry-quality", "registry-static-quality", "registry-container-quality", "registry-backup-quality", "registry-thread-quality", "registry-fuzz-quality"],
+                "claims": [
+                    "relay/**",
+                    "packages/baander-dev-registry/**",
+                    "scripts/test-registry*",
+                    "scripts/verify-registry-image.php"
+                ]
+            }
+        ]
+    }
 }
