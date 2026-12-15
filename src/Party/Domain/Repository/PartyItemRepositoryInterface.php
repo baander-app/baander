@@ -20,4 +20,7 @@ interface PartyItemRepositoryInterface
      * @return list<PartyItem>
      */
     public function findBySession(Uuid $sessionId): array;
+
+    /** Clears the adder of every item the user added; each item keeps the adder's name. */
+    public function clearAdder(Uuid $userId): void;
 }

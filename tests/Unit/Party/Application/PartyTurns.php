@@ -12,6 +12,7 @@ use App\Party\Application\Port\PartySessionPortInterface;
 use App\Party\Application\Service\HostingEligibility;
 use App\Party\Application\Service\PartyTimelines;
 use App\Party\Domain\Model\PartyItem;
+use App\Party\Domain\Model\PartyItemState;
 use App\Party\Domain\Repository\PartyItemRepositoryInterface;
 use App\Party\Domain\ValueObject\MediaKind;
 use App\Shared\Application\Port\TransactionPortInterface;
@@ -158,6 +159,27 @@ final class PartyTurns
                 usort($items, static fn (PartyItem $a, PartyItem $b): int => $a->getPosition() <=> $b->getPosition());
 
                 return array_map(static fn (PartyItem $item): PartyItem => PartyItem::reconstitute(clone $item->getState()), $items);
+            }
+
+            public function clearAdder(Uuid $userId): void
+            {
+                foreach ($this->items as $key => $item) {
+                    if ($item->getAddedBy()?->equals($userId) === true) {
+                        $state = $item->getState();
+                        $this->items[$key] = PartyItem::reconstitute(new PartyItemState(
+                            id: $state->id,
+                            sessionId: $state->sessionId,
+                            position: $state->position,
+                            mediaKind: $state->mediaKind,
+                            mediaId: $state->mediaId,
+                            state: $state->state,
+                            addedBy: null,
+                            addedAt: $state->addedAt,
+                            publicId: $state->publicId,
+                            snapshot: $state->snapshot,
+                        ));
+                    }
+                }
             }
         };
     }

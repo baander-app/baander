@@ -184,6 +184,25 @@ final class PartyAccountDepartureTest extends TestCase
         self::assertSame('left', $this->leaveReason($former, $party));
     }
 
+    public function testDeletingAHostPassesTheRoleInTheirLivePartyAndLeavesTheirEndedPartyAndItemsWithoutThem(): void
+    {
+        $library = $this->library();
+        $host = $this->viewer($library);
+        $member = $this->viewer($library);
+        $ended = $this->createParty($host, $this->video($library));
+        $this->assertJsonResponse($this->authenticatedRequest('DELETE', self::PARTY_SESSIONS_URI . $ended, $host), 200);
+        $live = $this->createParty($host, $this->video($library));
+        $this->invite($host, $member, $live);
+        $this->join($member, $live);
+
+        $this->bus()->dispatch(new DeleteUserCommand($host->getPublicId()->toString()));
+
+        self::assertSame($member->getId()->toString(), $this->partyRow($live)['host_user_id']);
+        self::assertNull($this->partyRow($ended)['host_user_id']);
+        $adder = [null, $host->getName()];
+        self::assertSame([[$adder], [$adder]], [$this->adders($ended), $this->adders($live)], 'Each item keeps the name of the deleted user who added it.');
+    }
+
     public function testDeletingAMemberWhoEncodesForThePartyRemovesTheirTranscodeSessionJobAndRuntimeState(): void
     {
         $movies = $this->mediaLibrary('movie');
@@ -438,6 +457,17 @@ final class PartyAccountDepartureTest extends TestCase
         self::assertIsArray($row, 'The party is kept.');
 
         return $row;
+    }
+
+    /** @return list<array{?string, ?string}> the adder and the recorded adder's name of each of the party's items, in queue order */
+    private function adders(string $party): array
+    {
+        $rows = $this->entityManager->getConnection()->fetchAllAssociative(
+            'SELECT i.added_by, i.added_by_name FROM party_items i JOIN party_sessions s ON s.id = i.session_id WHERE s.public_id = ? ORDER BY i.position, i.id',
+            [$party],
+        );
+
+        return array_map(static fn (array $row): array => [$row['added_by'], $row['added_by_name']], $rows);
     }
 
     /** @return array<string, mixed>|null the user's participation in the party as stored, or null when they have none */

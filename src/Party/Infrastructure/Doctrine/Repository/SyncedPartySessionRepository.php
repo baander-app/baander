@@ -175,13 +175,55 @@ final class SyncedPartySessionRepository implements SyncedPartySessionRepository
         }
     }
 
+    public function lockPartiesOf(Uuid $userId): void
+    {
+        $connection = $this->entityManager->getConnection();
+        if (!$connection->isTransactionActive()) {
+            throw new \LogicException('Lock a user\'s parties inside the transaction that changes them.');
+        }
+
+        // SQL because DQL has no UNION. FOR UPDATE, the mode lockByUuid takes, so a later turn on
+        // one of the parties waits at its own lock; ID order, so two transactions that lock
+        // parties this way cannot wait on each other in a cycle. Every user column here leads an
+        // index.
+        $connection->executeQuery(
+            <<<'SQL'
+                SELECT party.id
+                FROM party_sessions party
+                WHERE party.host_user_id = :user
+                   OR party.room_id IN (SELECT room.id FROM party_rooms room WHERE room.owner_user_id = :user)
+                   OR party.id IN (
+                       SELECT item.session_id FROM party_items item WHERE item.added_by = :user
+                       UNION SELECT participant.session_id FROM party_participants participant WHERE participant.user_id = :user
+                       UNION SELECT invitation.session_id FROM party_invitations invitation WHERE invitation.user_id = :user
+                       UNION SELECT bar.session_id FROM party_bars bar WHERE bar.user_id = :user
+                       UNION SELECT request.session_id FROM party_join_requests request WHERE request.user_id = :user
+                       UNION SELECT event.session_id FROM party_events event WHERE event.user_id = :user
+                   )
+                ORDER BY party.id
+                FOR UPDATE OF party
+                SQL,
+            ['user' => $userId->toString()],
+        )->free();
+    }
+
+    public function clearHost(Uuid $userId): void
+    {
+        $this->entityManager->getConnection()->executeStatement(
+            'UPDATE party_sessions SET host_user_id = NULL WHERE host_user_id = :user',
+            ['user' => $userId->toString()],
+        );
+    }
+
     public function purgeEnded(int $days, int $limit): int
     {
         // SQL because DQL has neither clock_timestamp() nor a limited DELETE. The foreign keys of
         // the party's own tables cascade. A party room keeps its parties' recaps while it exists,
         // so its parties stay. The table holds the running parties, the rooms' parties and those
         // that ended within the recap's 30 days, and the purge runs daily, so a scan serves it
-        // without an index on ended_at.
+        // without an index on ended_at. SKIP LOCKED passes over a party a transaction holds, such
+        // as one an account deletion locked, instead of holding the batch's other rows while it
+        // waits; that party goes on the next run.
         return (int) $this->entityManager->getConnection()->executeStatement(
             <<<'SQL'
                 DELETE FROM party_sessions
@@ -191,6 +233,7 @@ final class SyncedPartySessionRepository implements SyncedPartySessionRepository
                       AND room_id IS NULL
                     ORDER BY ended_at, id
                     LIMIT :limit
+                    FOR UPDATE SKIP LOCKED
                 )
                 SQL,
             ['days' => $days, 'limit' => $limit],

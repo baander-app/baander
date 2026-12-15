@@ -60,6 +60,15 @@ final class PartyItemRepository implements PartyItemRepositoryInterface
         return array_map($this->toDomain(...), $entities);
     }
 
+    public function clearAdder(Uuid $userId): void
+    {
+        // SQL for a bulk update; the identity map's items keep their adder, which no save writes.
+        $this->entityManager->getConnection()->executeStatement(
+            'UPDATE party_items SET added_by = NULL WHERE added_by = :user',
+            ['user' => $userId->toString()],
+        );
+    }
+
     /** The media reference and the snapshot are written once, here; only the media's foreign key clears its reference afterwards. */
     private function newEntity(PartyItem $item): PartyItemEntity
     {

@@ -19,7 +19,7 @@ Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 495205062
    agent spill, the development gateway subnet fix, and disc findings S4, S7, S11 and
    S12 on the PHP side), taken up under the owner's instruction of 2026-12-15 to work
    through this roadmap and take the recommended options, its groups in parallel
-   worktrees. Landed: U1, U2, U4, U5, U6, U7, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U26. Passkey sign-in is proven in
+   worktrees. Landed: U1, U2, U4, U5, U6, U7, U8, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U26. Passkey sign-in is proven in
    Chromium on a preview (`tests/e2e/auth/passkey-login.spec.ts`, 2 passed, as the
    Web worker ran it): a passkey guest signs out and back in to its return path, and
    a prompt without a passkey leaves the form usable.
@@ -572,9 +572,18 @@ Open on the server:
   and WebSocket ticket gates refuse the guest from its expiry. `TokenPairIssuer`
   rechecks only the credential epoch, so a guest that expires between its gate and
   the insert still gets tokens; the sweep ends them.
-- A deletion's `SET NULL` cascade on `party_items.added_by` can deadlock with a party
-  turn that updates that item and inserts a row naming the deleted user; PostgreSQL
-  aborts one of them.
+- Account deletion against party writes (batch two's U8): `PartyDeletionLockOrderTest`
+  reproduced two deadlocks on master, an administrator's removal from an ended party
+  beside the deletion of the party's host (40P01 locking a `users` tuple) and the
+  purge beside a deletion (40P01 deleting a `party_invitations` tuple). The turn cycle
+  this entry used to name did not deadlock: the turn takes FOR KEY SHARE on the user
+  before it saves items. Crossed deletions take turns on the super admin removal
+  lock. A deletion now locks, in ID order, every party that names the user (hosted,
+  in an owned room, or through an item, participation, invitation, bar, join request
+  or event) before it writes, and clears `added_by` and `host_user_id` itself; the
+  purge selects its batch with SKIP LOCKED. Not reproduced by a test: the cycle
+  between the purge and the deletion's cascade over two purged parties, which the
+  wider lock set is there to prevent.
 - Party link and room link previews take the party's row lock in a full turn, and no
   rate limiter guards those routes; contention is not measured.
 - Party socket errors carry a `reason` only for party refusals and never echo the

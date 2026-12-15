@@ -62,9 +62,22 @@ interface SyncedPartySessionRepositoryInterface
     public function delete(SyncedPartySession $session): void;
 
     /**
+     * Locks FOR UPDATE, in one statement and in ID order, every party with a row that refers to
+     * the user: the parties the user hosts, takes or took part in, is invited to, barred from or
+     * asked to join, the parties holding an item the user added or an event about the user, and
+     * the parties of the user's party rooms. The locks last until the caller's transaction ends.
+     * Refused outside a transaction, where they would end with the statement.
+     */
+    public function lockPartiesOf(Uuid $userId): void;
+
+    /** Leaves every party the user hosts without a host. */
+    public function clearHost(Uuid $userId): void;
+
+    /**
      * Deletes, in one statement, up to the limit of the parties without a party room that ended
      * the given number of days or more before the database clock, oldest end first, with every
-     * row that belongs to them. A party a concurrent transaction holds waits for it.
+     * row that belongs to them. A party a concurrent transaction holds is passed over and goes
+     * on a later call.
      *
      * @return int the parties deleted
      */
