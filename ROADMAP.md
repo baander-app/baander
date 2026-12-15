@@ -48,7 +48,9 @@ Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 495205062
    and U3 (N9 and N10: a `popup` before any playlist is ignored, and every libbluray
    call counts toward the navigation and pop-up read budgets), U5 (N12's scoped form:
    the menu runtime opens the backup beneath the canonical library root), U4 (the
-   Blu-ray runtime sends `navigate` `still` when a timed still ends).
+   Blu-ray runtime sends `navigate` `still` when a timed still ends), U8 (the threat
+   model's path-metadata residual and read budgets, and the closures with their
+   commits under [Disc security review](#disc-security-review-december-2026)).
 5. Move the Forgejo FFmpeg tag; see [Master CI](#master-ci).
 6. `registry-backup-quality` has a BuildKit cache and `production-image`'s time is
    explained (a cold build by design, kept); the first `master` run with the cache
@@ -127,8 +129,9 @@ Remaining work:
    because the earlier checks held playback for 5 s instead of 12 s.)
 2. **Browser checks.** Not yet seen in a browser: the Source quality, tiers above
    4K and the signing retry.
-3. **CI on master.** `bluray_fixture_check.py` in
-   `packages/baander-disc-runtime/tests` is Python outside the scanned roots.
+3. **CI on master.** Closed by batch three's `a012f55a2`: `PythonBoundaryTest`
+   walks every package and names `bluray_fixture_check.py` as a hand-run exception
+   whose only caller is the package's `bluray-fixture-check` rule.
 4. **Encoders.** `hevc_vaapi` on the RX 9070 (Mesa 25.0.7) writes init-segment
    parameter sets that differ from the stream's; qualification rejects it, so this
    host encodes `h264_vaapi` and offers no tier above 4K. DVD closed captions make
@@ -1286,32 +1289,46 @@ signalled level was not compared.
 
 **Left open, not the plan's gates:** FFmpeg's own confinement, which the review kept outside scope; libudfread
 1.1.2, which the rebuild still links and whose loops the record reads; the
-`stat` oracle (N6), recorded as a residual in the threat model; and N10, which
-the native reviewer asked the libbluray reviewer to take and neither took.
+`stat` oracle (N6), recorded as a residual in the threat model. N10, which the
+native reviewer asked the libbluray reviewer to take and neither took, was closed
+by the fourth batch (see the next section).
 Not run by anyone: a real disc, a fuzzer, any AArch64 build, and a production
 deployment - the standing pre-release policy holds.
 
 ### Findings in the runtime, the image and the sessions
 
-The fix plan's scope table also leaves N8, N9 and the scoped form of N12 to separate
-work; the fourth batch takes them, and N8 is closed: both helpers now build with
-Debian's hardening set, and `make check` fails a helper that lacks `GNU_RELRO`,
-immediate binding, `__stack_chk_fail` or a fortified `__*_chk` import. N9 and N10
-are closed: a `popup` before any playlist is answered `ignored` instead of reading
-`info_` while it is null, and a libbluray call that returns no data charges 6,144
-bytes, so the pop-up read-ahead stops after 64 MiB of such calls (10,923) and a
-navigation that returns only events fails after 1 GiB of them (174,763) with the
-existing read-budget error. N12's scoped form is closed: the worker starts the menu
-runtime with the canonical library root and the canonical backup path relative to
-it (`.` for the root), both from `LibraryDiscBackups::resolve()`, so `RESOLVE_BENEATH`
-holds the open inside the library rather than inside the backup's parent directory. Two limits remained from the fixed findings. The cache sweep deletes only final
-sessions, so an open session whose worker died and whose player never returns keeps
-its row. The Blu-ray runtime ended a timed still without the `navigate` message the
-DVD runtime sends, so a chain of timed stills shared one presentation list and its
-files went only at the next navigation; it now sends `navigate` with reason `still`,
-each still starts a list of its own, and the parent's `timedStillShown` workaround is
-gone. The open findings follow as the reviewers
-recorded them.
+The fix plan's scope table left N8, N9 and the scoped form of N12 to separate work.
+The [fourth batch](docs/plans/2026-12-15-2123-fix-roadmap-batch-four-plan.md) closed
+them, and N10 with them:
+
+- N8, `f4fb6205d`: both helpers build with Debian's hardening set, and `make check`
+  fails a helper that lacks `GNU_RELRO`, immediate binding, `__stack_chk_fail` or a
+  fortified `__*_chk` import.
+- N9 and N10, `503e1b766`: a `popup` before any playlist is answered `ignored`
+  instead of reading `info_` while it is null. A libbluray call that returns no data
+  charges 6,144 bytes, so the pop-up read-ahead stops after 64 MiB of such calls
+  (10,923) and a navigation that returns only events fails after 1 GiB of them
+  (174,763) with the existing read-budget error.
+- N12's scoped form, `015fdb8b4`: the worker starts the menu runtime with the
+  canonical library root and the canonical backup path relative to it (`.` for the
+  root), both from `LibraryDiscBackups::resolve()`, so `RESOLVE_BENEATH` holds the
+  open inside the library rather than inside the backup's parent directory.
+- N6: the threat model's BD-J row records the `stat` oracle as a residual, with the
+  other path calls that Landlock leaves unmediated and the filter allows (`access`,
+  `faccessat2`, `readlink` and the path-based xattr reads). The filter refuses the
+  directory watches N6 also named.
+
+Two limits remained from the fixed findings:
+
+- The cache sweep deletes only final sessions, so an open session whose worker died
+  and whose player never returns keeps its row.
+- The Blu-ray timed still, `fa2b34276`: the runtime ended a timed still without the
+  `navigate` message the DVD runtime sends, so a chain of timed stills shared one
+  presentation list and its files went only at the next navigation. It now sends
+  `navigate` with reason `still`, each still starts a list of its own, and the
+  parent's `timedStillShown` workaround is gone.
+
+The findings follow as the reviewers recorded them, the closed ones included.
 
 "Input and effect" gives the reviewer's account of the defect, and "Established" says
 how far it was tested and by whom. In an S row, "read" covers what the sessions
