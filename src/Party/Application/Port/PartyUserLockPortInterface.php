@@ -19,7 +19,7 @@ interface PartyUserLockPortInterface
      * delete in progress and holds back the next one until the caller's transaction ends. So such
      * a change either finds the new participation or comes after it.
      *
-     * @return bool whether the account exists and is enabled once the lock is held
+     * @return bool whether the account exists, is enabled and is no guest at or past its expiry once the lock is held
      */
     public function holdForJoin(Uuid $userId): bool;
 
