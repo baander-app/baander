@@ -9,16 +9,19 @@ history: the commits, the plans, and the roadmap as it stood before the prunings
 (`git show af78d8652:ROADMAP.md`, and `git show 1c0f1a7e6:ROADMAP.md` for the
 roadmap batch of that day).
 
-Next, in this order (2026-12-15: master `f78b05e76` pushed, its CI run not yet read):
+Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 49520506280 on
+`f78b05e76` green):
 
-1. Read the first CI run with `registry-backup-quality`; see
+1. Review and land the [test runner consolidation](#test-runner-consolidation) plan,
+   then implement its Phase A.
+2. The second batch (guest expiry and party server items, passkey sign-in on the login
+   page, the log agent spill, the development gateway subnet fix, and disc findings
+   S4, S7, S11 and S12 on the PHP side), taken up under the owner's instruction of
+   2026-12-15 to work through this roadmap and take the recommended options; its plan
+   is being written, then its groups run in parallel worktrees.
+3. Move the Forgejo FFmpeg tag; see [Master CI](#master-ci).
+4. Speed up `registry-backup-quality` and look into `production-image`'s time; see
    [Test-suite running time](#test-suite-running-time-2026-12-12).
-2. Plan the [test runner consolidation](#test-runner-consolidation) with `ce-plan`.
-3. Move the FFmpeg catalog digest; see [Master CI](#master-ci).
-4. A second batch, recommended but not yet approved by the owner: the guest-expiry and
-   party server items, passkey sign-in on the login page, the log agent spill, the
-   development gateway subnet fix, and disc findings S4, S7, S11 and S12 on the PHP
-   side. Owner decisions stay in their sections; ask before acting on them.
 
 [Master CI](#master-ci) lists the checks failing on `master`. The
 [night disc playback checkpoint](#disc-playback-checkpoint-2026-12-02-night) lists the
@@ -36,21 +39,24 @@ verification, [CONCEPTS.md](CONCEPTS.md) defines project terms, and
 
 ## Master CI
 
-GitHub CI run 49354602396 on `3f2d1d3ba` (2026-12-14) passed every job (28 passed, 1
-skipped), with all of that day's code and the workflow's superseded-run cancellation
-and docs-only skip. The two runs before it each had one job time out (exit 124) that
-passed on the other: `worker-chromium` in run 49336102320 on `1c0f1a7e6` and
-`browser-playback` in run 49337546368 on `9e0c10f23`; neither was reproduced. The
+GitHub CI run 49520506280 on `f78b05e76` (2026-12-15) passed every job (29 passed, 1
+skipped), the first with `registry-backup-quality` as its own job. The two runs before
+run 49354602396 each had one job time out (exit 124) that passed on the other:
+`worker-chromium` in run 49336102320 on `1c0f1a7e6` and `browser-playback` in run
+49337546368 on `9e0c10f23`; neither was reproduced. The
 `tests/e2e/audio-graph/playback.spec.ts:91` race never reproduced locally; its fix
 has four passing GitHub runs.
 
-Open: the catalog `ffmpeg` digest, `ImageCatalogTest`, its `SourceExceptions` anchor
-and the Forgejo image tag still name the FFmpeg image built from the old
-`buildpack-deps:trixie` base. Build FFmpeg Image run 49277740272 on `c5547b134`
-built and pushed the image from the new base
-(`ghcr.io/baander-app/ffmpeg-baander-static:c5547b134246998fce27c7a6449ccef858561183`,
-manifest list `sha256:27bb92d40054b39cba0a5c05a1c7d3e13716ac896335dc45f796c22b7adec5c0`).
-Move them together after a component diff of that image against the current one.
+`a9f65cbab` moves the catalog's `ffmpeg` role to the image GitHub's image workflow run
+49277740272 pushed from `c5547b134`
+(`sha256:27bb92d40054b39cba0a5c05a1c7d3e13716ac896335dc45f796c22b7adec5c0`), after a
+worker's component diff found the FFmpeg build unchanged; its commit message holds the
+diff. Open: `ci.yaml` still points Forgejo at its registry copy tagged `7aa5172fb`, an
+image from 2026-11-26 that predates the disc title inputs (`bb802d650`, `6651f3146`),
+so Forgejo's CI runs an older FFmpeg than GitHub's. Moving the tag needs a check that
+Forgejo's registry holds a copy built from `c5547b134` or later. This host cannot read
+that registry: `registry.baander.app` answers 404 from Vercel, and the LAN registry at
+`192.168.50.151:3000` refuses anonymous pulls.
 
 ## Disc backup streaming and menus
 
@@ -657,17 +663,15 @@ Open:
   in with `REGISTRY_TOKEN`, so the push token reaches more containers than before the
   split.
 - Every GitHub check job builds the movie player again, about 28 s each.
-- CI run 49337546368's jobs started 23 min after its push, queued behind the previous
-  master run (`3f2d1d3ba` now cancels a superseded run); the jobs took 27.3 min from
-  the first start. Its critical path was `registry-container-quality`: 8.4 min for the
-  container contract, then 18 min for the encrypted backup qualification.
-  `f78b05e76` moves the backup into `registry-backup-quality`, which runs beside the
-  container job and uploads `registry-backup-inventory`; the workflow tests passed in
-  the CI image. Not verified on either forge: the next run's timings show whether the
-  backup job, which on its own runner builds its three images without the container
-  job's layer cache, finishes sooner than the 27.4 min job it replaces. Next on the
-  path: `production-image` (20 min), then the jobs that ended 22 min after the first
-  start.
+- `f78b05e76` moved the encrypted backup qualification into `registry-backup-quality`.
+  In run 49520506280 `registry-container-quality` took 8.1 min and
+  `registry-backup-quality` 25.3 min, against 27.4 min for the combined job in run
+  49337546368: on its own runner the backup job builds its three images without the
+  container job's layer cache (18 min as a step there). The run took 32.6 min from the
+  first job's start to the end of `build-and-push`, because `production-image` took
+  30.9 min (20 min in run 49337546368, not investigated). The critical path is now
+  `production-image`, then `registry-backup-quality`. A BuildKit cache for the backup
+  job's image builds is the next candidate.
 - `frontend-quality` saves its coverage baseline and Yarn cache without the
   head-of-`master` check. While `master` moves during a run, `latest` and the coverage
   baseline wait for a run that finishes at the head.
