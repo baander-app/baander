@@ -19,7 +19,7 @@ Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 495205062
    agent spill, the development gateway subnet fix, and disc findings S4, S7, S11 and
    S12 on the PHP side), taken up under the owner's instruction of 2026-12-15 to work
    through this roadmap and take the recommended options, its groups in parallel
-   worktrees. Landed: U1, U2, U4, U5, U6, U7, U12, U13, U14, U15, U20, U21. Passkey sign-in is proven in
+   worktrees. Landed: U1, U2, U4, U5, U6, U7, U12, U13, U14, U15, U16, U20, U21. Passkey sign-in is proven in
    Chromium on a preview (`tests/e2e/auth/passkey-login.spec.ts`, 2 passed, as the
    Web worker ran it): a passkey guest signs out and back in to its return path, and
    a prompt without a passkey leaves the form usable.
@@ -525,10 +525,14 @@ budget (U15). `page_count` stays the footprint measure. It levels off above budg
 plus schema by the post-spill merge's rewrite, at most one 2048-page pass: 21% of a
 32 MiB budget and 2.6% of 128 MiB on SQLite 3.46.1, as the worker measured.
 
-Open:
-
-- Records may go missing around a spill: some on-disk checkpoints were dated
-  after the last spilled record. This was seen once and not reproduced.
+The spill copies records in arrival order and, for each source, carries the
+checkpoint of its last spilled record, or its leading checkpoint once the tier holds
+none of that source's records (U16). A tier-only `record_checkpoints` table,
+cleared by an `AFTER DELETE` trigger, holds each record's checkpoint, and a
+restarted tier seeds its source rows from disk, so a restart reads again every
+record that had not spilled, up to the tier budget. This answers the one-off report
+of disk checkpoints dated after the last spilled record. Not verified: a running
+agent across a restart.
 
 ## Watch parties and jams
 

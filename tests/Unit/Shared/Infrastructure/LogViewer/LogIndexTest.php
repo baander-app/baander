@@ -563,6 +563,132 @@ final class LogIndexTest extends TestCase
             }
         }
     }
+    public function testAPartialSpillCarriesTheCheckpointOfItsLastRecord(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'baander-log-tier-partial-');
+        $index = null;
+        try {
+            $index = new LogIndex($path, false, 1073741824, 262144);
+            $index->upsertSource(['id' => 'a', 'status' => 'following']);
+            $sequence = 0;
+            $filled = self::fillTier($index, $sequence, '2026-12-13');
+            $index->compact();
+            self::assertLessThan($filled, self::diskRows($path), 'The spill leaves records in memory.');
+            $index = null;
+            self::assertSpilledThroughCheckpoint($path, 'a');
+        } finally {
+            unset($index);
+            foreach ([$path, $path.'-wal', $path.'-shm'] as $file) {
+                if (is_file($file)) {
+                    unlink($file);
+                }
+            }
+        }
+    }
+    public function testASpillKeepsEachSourcesCheckpointBehindItsOwnRecords(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'baander-log-tier-sources-');
+        $index = null;
+        try {
+            $index = new LogIndex($path, false, 1073741824, 262144);
+            $index->upsertSource(['id' => 'a', 'status' => 'following']);
+            $index->upsertSource(['id' => 'b', 'status' => 'following']);
+            // Source b arrives alongside a with records an hour older, so the oldest records in
+            // the tier are not the earliest arrivals.
+            $starts = ['a' => '2026-12-13T13:00:00Z', 'b' => '2026-12-13T12:00:00Z'];
+            $refused = false;
+            for ($sequence = 1; $sequence <= 10000 && !$refused; ++$sequence) {
+                foreach ($starts as $source => $start) {
+                    try {
+                        $index->append($source, 'boot', $sequence, self::requestLine($sequence, $start), ['offset' => $sequence]);
+                    } catch (LogStorageLimitException) {
+                        $refused = true;
+                        break;
+                    }
+                }
+            }
+            self::assertTrue($refused, 'The two sources fill the tier.');
+            $index->compact();
+            $index = null;
+            self::assertSpilledThroughCheckpoint($path, 'a');
+            self::assertSpilledThroughCheckpoint($path, 'b');
+        } finally {
+            unset($index);
+            foreach ([$path, $path.'-wal', $path.'-shm'] as $file) {
+                if (is_file($file)) {
+                    unlink($file);
+                }
+            }
+        }
+    }
+    public function testAnArchiveMemberCompletedInMemoryStaysIncompleteOnDiskUntilItsRecordsSpill(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'baander-log-tier-archive-');
+        $index = null;
+        $restarted = null;
+        try {
+            $index = new LogIndex($path, false, 1073741824, 262144);
+            $index->upsertSource(['id' => 'member', 'status' => 'catching_up']);
+            $index->upsertSource(['id' => 'a', 'status' => 'following']);
+            $reading = ['generation' => 'archive', 'complete' => false];
+            // The collector reads a member from its first record on every pass, and the full tier
+            // refuses this one part-way.
+            $accepted = 0;
+            try {
+                for ($sequence = 1; $sequence <= 10000; ++$sequence) {
+                    $index->append('member', 'archive', $sequence, self::requestLine($sequence, '2026-12-13T12:00:00Z'), $reading);
+                    $accepted = $sequence;
+                }
+                self::fail('The in-memory tier never reached its budget.');
+            } catch (LogStorageLimitException) {
+            }
+            $index->compact();
+            // The next pass replays what the tier and the disk store hold and completes the member.
+            $last = $accepted + 20;
+            for ($sequence = 1; $sequence <= $last; ++$sequence) {
+                $index->append('member', 'archive', $sequence, self::requestLine($sequence, '2026-12-13T12:00:00Z'), $reading);
+            }
+            $index->append('member', 'archive', $last, self::requestLine($last, '2026-12-13T12:00:00Z'), ['generation' => 'archive', 'complete' => true]);
+            self::assertTrue($index->checkpoint('member')['complete']);
+            // Another source fills the tier, and the next spill takes only the member's earliest
+            // records.
+            $sequence = 0;
+            self::fillTier($index, $sequence, '2026-12-14');
+            $index->compact();
+            $index = null;
+            $restarted = new LogIndex($path, false, 1073741824, 262144);
+            self::assertFalse($restarted->checkpoint('member')['complete'] ?? false, 'A restart reads the member again, because some of its records never reached disk.');
+        } finally {
+            unset($index, $restarted);
+            foreach ([$path, $path.'-wal', $path.'-shm'] as $file) {
+                if (is_file($file)) {
+                    unlink($file);
+                }
+            }
+        }
+    }
+    public function testTimeRetentionTakesARecordsCheckpointWithIt(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'baander-log-tier-expiry-');
+        $index = null;
+        try {
+            $index = new LogIndex($path, false, 1073741824, 262144);
+            $index->upsertSource(['id' => 'a', 'status' => 'following']);
+            $index->append('a', 'boot', 1, (new LogNormalizer())->normalize('expired tier record', ['timestamp' => '2026-11-01T12:00:00Z']), ['offset' => 1]);
+            $index->append('a', 'boot', 2, (new LogNormalizer())->normalize('retained tier record', ['timestamp' => '2026-12-14T12:00:00Z']), ['offset' => 2]);
+            $index->prune('2026-12-01T00:00:00Z');
+            $tier = (new \ReflectionProperty(LogIndex::class, 'hot'))->getValue($index);
+            self::assertInstanceOf(\SQLite3::class, $tier);
+            self::assertSame('{"offset":2}', $tier->querySingle('SELECT group_concat(checkpoint) FROM record_checkpoints'));
+        } finally {
+            unset($index);
+            foreach ([$path, $path.'-wal', $path.'-shm'] as $file) {
+                if (is_file($file)) {
+                    unlink($file);
+                }
+            }
+        }
+    }
     public function testAMergedWalkKeepsUndeliveredRecordsVisibleAcrossASpill(): void
     {
         $path = tempnam(sys_get_temp_dir(), 'baander-log-walk-');
@@ -739,17 +865,44 @@ final class LogIndexTest extends TestCase
     {
         for ($accepted = 0; $accepted < 10000; ++$accepted) {
             $next = $sequence + 1;
-            // Hashed text gives every record its own trigrams, so most of the tier is full-text
-            // postings, which a delete only tombstones.
-            $text = sprintf('GET /api/library/tracks/%s 200 "https://baander.app/%s" request_id=%s', hash('xxh128', 'track'.$next), hash('xxh3', 'referer'.$next), hash('xxh128', 'request'.$next));
-            $timestamp = (new \DateTimeImmutable($day.'T12:00:00Z'))->modify('+'.$next.' seconds')->format('Y-m-d\TH:i:s\Z');
             try {
-                $index->append('a', 'boot', $next, (new LogNormalizer())->normalize($text, ['timestamp' => $timestamp]), ['offset' => $next]);
+                $index->append('a', 'boot', $next, self::requestLine($next, $day.'T12:00:00Z'), ['offset' => $next]);
             } catch (LogStorageLimitException) {
                 return $accepted;
             }
             $sequence = $next;
         }
         self::fail('The in-memory tier never reached its budget.');
+    }
+
+    /**
+     * Hashed text gives every record its own trigrams, so most of the tier is full-text postings,
+     * which a delete only tombstones.
+     * @return array<string, mixed>
+     */
+    private static function requestLine(int $sequence, string $start): array
+    {
+        $text = sprintf('GET /api/library/tracks/%s 200 "https://baander.app/%s" request_id=%s', hash('xxh128', 'track'.$sequence), hash('xxh3', 'referer'.$sequence), hash('xxh128', 'request'.$sequence));
+        $timestamp = (new \DateTimeImmutable($start))->modify('+'.$sequence.' seconds')->format('Y-m-d\TH:i:s\Z');
+
+        return (new LogNormalizer())->normalize($text, ['timestamp' => $timestamp]);
+    }
+
+    /** A restart resumes the source at its durable checkpoint, so every record up to that offset must be on the disk store. */
+    private static function assertSpilledThroughCheckpoint(string $path, string $source): void
+    {
+        $restarted = new LogIndex($path, false, 1073741824, 262144);
+        $offset = $restarted->checkpoint($source)['offset'] ?? 0;
+        self::assertGreaterThan(0, $offset, 'Source '.$source.' spilled records and their checkpoint.');
+        $reader = new \SQLite3($path, SQLITE3_OPEN_READONLY);
+        try {
+            $statement = $reader->prepare('SELECT COUNT(DISTINCT source_sequence) FROM logs WHERE source_id=:source AND source_sequence <= :offset');
+            $statement->bindValue(':source', $source, SQLITE3_TEXT);
+            $statement->bindValue(':offset', $offset, SQLITE3_INTEGER);
+            $spilled = (int) $statement->execute()->fetchArray(SQLITE3_NUM)[0];
+        } finally {
+            $reader->close();
+        }
+        self::assertSame($offset, $spilled, 'Source '.$source.' checkpoint '.$offset.' passes records that never reached disk.');
     }
 }

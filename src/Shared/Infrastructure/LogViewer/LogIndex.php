@@ -36,8 +36,38 @@ final class LogIndex
                 $this->hot->enableExceptions(true);
                 $this->hot->busyTimeout(3000);
                 $this->createSchema($this->hot);
+                $this->createTierSchema($this->hot);
                 $this->hotSchemaBytes = $this->hotUsedBytes();
+                $this->seedTierSources();
             }
+        }
+    }
+
+    /**
+     * The tier keeps each record's checkpoint beside it, so a spill can carry the checkpoint of the
+     * last record it copied. The rows leave with their records through the delete trigger,
+     * whichever path deletes them. The disk store never holds this table.
+     */
+    private function createTierSchema(\SQLite3 $db): void
+    {
+        $db->exec('CREATE TABLE record_checkpoints (seq INTEGER PRIMARY KEY, source_id TEXT NOT NULL, checkpoint TEXT);
+                CREATE INDEX record_checkpoints_source ON record_checkpoints(source_id,seq);
+                CREATE TRIGGER record_checkpoints_delete AFTER DELETE ON logs BEGIN DELETE FROM record_checkpoints WHERE seq=old.seq; END;');
+    }
+
+    /** A restarted tier starts from the durable source rows, so the first checkpoint a session saves has a row to update. */
+    private function seedTierSources(): void
+    {
+        $this->hot->exec('BEGIN');
+        try {
+            $sources = $this->db->query('SELECT id,payload,checkpoint FROM sources');
+            while ($source = $sources->fetchArray(SQLITE3_ASSOC)) {
+                $this->execute('INSERT INTO sources(id,payload,checkpoint) VALUES (:id,:payload,:checkpoint)', $source, $this->hot);
+            }
+            $this->hot->exec('COMMIT');
+        } catch (\Throwable $exception) {
+            $this->hot->exec('ROLLBACK');
+            throw $exception;
         }
     }
 
@@ -196,15 +226,19 @@ final class LogIndex
         $record['id'] = $id;
         $record['sourceId'] = $sourceId;
         $parameters = $this->recordParameters($id, $sourceId, $generation, $sequence, $record);
+        $encoded = $checkpoint === null ? null : json_encode($checkpoint, JSON_THROW_ON_ERROR);
         $this->hot->exec('BEGIN IMMEDIATE');
         try {
             // A replayed record may already be retained on the disk store; the tier holds no second
-            // copy, but the checkpoint still advances past it.
+            // copy and no record checkpoint, but the source's leading checkpoint still advances.
             if (false === $this->execute('SELECT id FROM logs WHERE id=:id', ['id' => $id], $this->db)->fetchArray(SQLITE3_ASSOC)) {
                 $this->insertRecord($this->hot, $parameters);
+                if ($this->hot->changes() === 1) {
+                    $this->execute('INSERT INTO record_checkpoints(seq,source_id,checkpoint) VALUES (:seq,:source,:checkpoint)', ['seq' => $this->hot->lastInsertRowID(), 'source' => $sourceId, 'checkpoint' => $encoded], $this->hot);
+                }
             }
-            if ($checkpoint !== null) {
-                $this->execute('UPDATE sources SET checkpoint=:checkpoint WHERE id=:id', ['id' => $sourceId, 'checkpoint' => json_encode($checkpoint, JSON_THROW_ON_ERROR)], $this->hot);
+            if ($encoded !== null) {
+                $this->execute('UPDATE sources SET checkpoint=:checkpoint WHERE id=:id', ['id' => $sourceId, 'checkpoint' => $encoded], $this->hot);
             }
             $this->hot->exec('COMMIT');
         } catch (\Throwable $exception) {
@@ -254,8 +288,9 @@ final class LogIndex
     /** @return array<string, mixed>|null */
     public function checkpoint(string $sourceId): ?array
     {
-        // The mirror's checkpoint leads the durable one between spills; after a restart the tier
-        // starts empty and the disk store's last flushed position resumes collection.
+        // The mirror's checkpoint leads the durable one between spills. A restarted tier starts
+        // from the durable checkpoints, the last spilled records', so collection reads again
+        // whatever had not spilled.
         if ($this->hot !== null && null !== ($checkpoint = $this->tierCheckpoint($this->hot, $sourceId))) {
             return $checkpoint;
         }
@@ -715,7 +750,9 @@ final class LogIndex
         $count = (int) $this->hot->querySingle('SELECT COUNT(*) FROM logs');
         $average = (int) ceil($bytes / max(1, $count));
         $limit = min(65536, max(1, (int) ceil(($bytes - $target) / max(1, $average))));
-        $result = $this->execute('SELECT seq,id,source_id,generation,source_sequence,timestamp,level,channel,message,context,extra,raw,correlation_id,node,service,stream,truncated,format FROM logs ORDER BY timestamp,seq LIMIT ' . $limit, [], $this->hot);
+        // Arrival order: a source's records up to its last spilled one all spill with it, so that
+        // record's checkpoint is the furthest the disk store can hold.
+        $result = $this->execute('SELECT seq,id,source_id,generation,source_sequence,timestamp,level,channel,message,context,extra,raw,correlation_id,node,service,stream,truncated,format FROM logs ORDER BY seq LIMIT ' . $limit, [], $this->hot);
         $rows = [];
         while ($row = $result->fetchArray(SQLITE3_ASSOC)) {
             $rows[] = $row;
@@ -723,6 +760,8 @@ final class LogIndex
         if ($rows === []) {
             return;
         }
+        $last = $rows[array_key_last($rows)]['seq'];
+        $checkpoints = $this->spilledCheckpoints($last);
         $this->db->exec('BEGIN IMMEDIATE');
         try {
             // The in-memory sequence rides along as the tier marker, so a walk pinned before the
@@ -733,19 +772,43 @@ final class LogIndex
                 unset($parameters['seq']);
                 $this->insertRecord($this->db, $parameters);
             }
-            $checkpoints = $this->hot->query('SELECT id,checkpoint FROM sources WHERE checkpoint IS NOT NULL');
-            while ($checkpoint = $checkpoints->fetchArray(SQLITE3_ASSOC)) {
-                $this->execute('UPDATE sources SET checkpoint=:checkpoint WHERE id=:id', ['id' => $checkpoint['id'], 'checkpoint' => $checkpoint['checkpoint']], $this->db);
+            foreach ($checkpoints as $sourceId => $checkpoint) {
+                $this->execute('UPDATE sources SET checkpoint=:checkpoint WHERE id=:id', ['id' => $sourceId, 'checkpoint' => $checkpoint], $this->db);
             }
             $this->db->exec('COMMIT');
         } catch (\Throwable $exception) {
             $this->db->exec('ROLLBACK');
             throw $exception;
         }
-        // Records and checkpoints are durable before the copies vanish; a crash between the two
-        // leaves a duplicate the unique id ignores and the next spill's delete removes.
-        $this->hot->exec('DELETE FROM logs WHERE id IN (SELECT id FROM logs ORDER BY timestamp,seq LIMIT ' . count($rows) . ')');
+        // Records and checkpoints are durable before the copies vanish; a failure between the two
+        // leaves copies the unique id ignores when the next spill copies them again.
+        $this->execute('DELETE FROM logs WHERE seq <= :last', ['last' => $last], $this->hot);
         $this->mergeHotIndex();
+    }
+
+    /**
+     * The checkpoint each source can carry to the disk store with a spill through $last: the one its
+     * last spilled record carried while the tier keeps more of its records, and its leading one once
+     * the tier keeps none.
+     * @return array<string, string> checkpoints by source ID
+     */
+    private function spilledCheckpoints(int $last): array
+    {
+        $checkpoints = [];
+        $sources = $this->hot->query('SELECT id,checkpoint FROM sources');
+        while ($source = $sources->fetchArray(SQLITE3_ASSOC)) {
+            $parameters = ['source' => $source['id'], 'last' => $last];
+            $checkpoint = $source['checkpoint'];
+            if (false !== $this->execute('SELECT 1 FROM record_checkpoints WHERE source_id=:source AND seq > :last LIMIT 1', $parameters, $this->hot)->fetchArray(SQLITE3_NUM)) {
+                $spilled = $this->execute('SELECT checkpoint FROM record_checkpoints WHERE source_id=:source AND seq <= :last AND checkpoint IS NOT NULL ORDER BY seq DESC LIMIT 1', $parameters, $this->hot)->fetchArray(SQLITE3_ASSOC);
+                $checkpoint = false === $spilled ? null : $spilled['checkpoint'];
+            }
+            if (is_string($checkpoint)) {
+                $checkpoints[$source['id']] = $checkpoint;
+            }
+        }
+
+        return $checkpoints;
     }
 
     /**

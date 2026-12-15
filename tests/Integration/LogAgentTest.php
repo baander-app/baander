@@ -767,10 +767,66 @@ final class LogAgentTest extends TestCase
         }
     }
 
+    public function testARestartReadsAgainTheFileRecordsThatNeverSpilled(): void
+    {
+        $now = time();
+        $lines = array_map(static fn (int $number): string => sprintf('[%s] app.INFO: line %d GET /api/library/tracks/%s request_id=%s session=%s', gmdate('c', $now), $number, hash('xxh128', 'track'.$number), hash('xxh128', 'request'.$number), hash('xxh128', 'session'.$number)), range(1, 300));
+        file_put_contents($this->directory.'/logs/app.log', implode("\n", $lines)."\n");
+        $index = new LogIndex($this->directory.'/logs.sqlite', memoryRetentionBytes: 262144);
+        // The tier refuses the file part-way, and the cycle's sweep spills a quarter of it.
+        new Collector($this->config(), $index)->tick();
+        $reader = new \SQLite3($this->directory.'/logs.sqlite', SQLITE3_OPEN_READONLY);
+        $spilled = (int) $reader->querySingle('SELECT COUNT(*) FROM logs');
+        $reader->close();
+        self::assertGreaterThan(0, $spilled);
+        self::assertLessThan(100, $spilled, 'The spill leaves records in memory.');
+        $index = null;
+        $restarted = new LogIndex($this->directory.'/logs.sqlite', memoryRetentionBytes: 262144);
+        new Collector($this->config(), $restarted)->tick('abcdef123456');
+        $collected = self::distinctLines($restarted);
+        sort($collected);
+        sort($lines);
+        self::assertSame($lines, $collected, 'The records the tier held when the agent stopped are read again.');
+    }
+
+    public function testARestartedTierSavesTheCheckpointsOfAKnownContainer(): void
+    {
+        $socket = $this->directory.'/docker.sock';
+        $listener = stream_socket_server('unix://'.$socket, $errno, $error);
+        self::assertIsResource($listener);
+        $id = str_repeat('f', 64);
+        $frame = static fn (string $line): string => "\x01\0\0\0".pack('N', strlen($line)).$line;
+        $logsFile = $this->directory.'/daemon-logs';
+        file_put_contents($logsFile, $frame(gmdate('Y-m-d\TH:i:s').".000000001Z collected before the restart\n"));
+        file_put_contents($this->directory.'/daemon-events', '');
+        $pid = LogAgentStreamingDaemon::spawn($listener, [
+            '/v1.45/info' => static fn (): string => json_encode(['ID' => 'expected-daemon']),
+            '/v1.45/containers/json' => static fn (): string => json_encode([['Id' => $id]]),
+            '/v1.45/containers/'.$id.'/json' => static fn (): string => json_encode(['Id' => $id, 'Config' => ['Labels' => ['com.docker.compose.project' => 'preview', 'com.docker.compose.service' => 'web'], 'Tty' => false], 'State' => ['StartedAt' => 'boot'], 'HostConfig' => ['LogConfig' => ['Type' => 'json-file']]]),
+        ], $logsFile, $this->directory.'/daemon-events', $this->directory.'/daemon-requests', $this->directory.'/daemon-stop');
+        $containerSource = LogIndex::sourceId('local:container:'.$id);
+        try {
+            $config = new AgentConfiguration(array_replace($this->config()->values, ['dockerSocket' => $socket, 'expectedDaemonId' => 'expected-daemon', 'containerGroups' => [['labels' => ['com.docker.compose.project' => 'preview'], 'services' => ['web']]]]));
+            new Collector($config, new LogIndex($this->directory.'/logs.sqlite', memoryRetentionBytes: 262144))->tick();
+            // The restarted agent knows the container from the disk store's source row.
+            $restarted = new LogIndex($this->directory.'/logs.sqlite', memoryRetentionBytes: 262144);
+            file_put_contents($logsFile, $frame(gmdate('Y-m-d\TH:i:s').".000000002Z collected after the restart\n"), FILE_APPEND);
+            new Collector($config, $restarted)->tick();
+            self::assertSame(['collected before the restart', 'collected after the restart'], self::distinctLines($restarted));
+            $source = array_column($restarted->sources()['items'], null, 'id')[$containerSource];
+            self::assertNotContains('Cannot save a checkpoint for an unknown log source.', $source['issues']);
+            self::assertNotNull($restarted->checkpoint($containerSource), 'The tier holds the restarted session\'s checkpoint.');
+        } finally {
+            \Swoole\Process::kill($pid, SIGTERM);
+            pcntl_waitpid($pid, $status);
+            unlink($socket);
+        }
+    }
+
     /** @return list<string> the distinct collected lines, oldest first */
     private static function distinctLines(LogIndex $index): array
     {
-        return $index->query(new LogQuery(order: 'asc'))['items']
+        return $index->query(new LogQuery(limit: 500, order: 'asc'))['items']
             |> (static fn (array $items): array => array_map(static fn (array $item): string => trim($item['raw']), $items))
             |> array_unique(...)
             |> array_values(...);
