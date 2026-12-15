@@ -122,6 +122,8 @@ final class VideoQualityChoicesTest extends TestCase
         yield 'frame below the smallest tier through 360p' => [320, 240, true];
         yield 'scope frame through the unqualified 1080p' => [1920, 800, false];
         yield 'full HD frame through the unqualified 1080p' => [1920, 1080, false];
+        yield 'crafted 8192x360 frame through the unqualified 1440p, not 360p' => [8192, 360, false];
+        yield 'portrait 720x1280 frame through 720p, not 1440p' => [720, 1280, true];
         yield 'no frame' => [0, 1080, false];
     }
 

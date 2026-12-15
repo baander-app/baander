@@ -377,7 +377,8 @@ final readonly class AuthorizedPlayback implements PlaybackPortInterface
 
     /**
      * The source quality encodes the source's frame under the rule delivery applies: the quality policy
-     * qualifies the tier its bitrates come from, and the worker's encoder takes the frame. A refusal
+     * qualifies the tier its bitrates come from, chosen by the frame's pixel count rather than its
+     * height, and the worker's encoder takes the frame. A refusal
      * holds until the policy or the worker's encoder changes, so it is a client error rather than a
      * startup to retry, and it comes before any session gives way.
      */

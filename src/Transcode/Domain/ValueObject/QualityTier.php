@@ -111,7 +111,8 @@ final readonly class QualityTier implements JsonSerializable
      * The source's own quality: the encoder keeps the source's coded frame and sample aspect ratio,
      * rounded down to even dimensions for 4:2:0 output. The bitrates are those of the reference tier,
      * scaled by the ratio of the frame's pixels to that tier's, so the frame gets the bits per pixel
-     * the ladder spends at its height.
+     * the ladder spends at its pixel count. The declared level is that of the tier whose own frame
+     * holds the frame's pixels, which is the reference tier unless the frame lies in its margin.
      */
     public static function source(int $width, int $height): self
     {
@@ -120,7 +121,8 @@ final readonly class QualityTier implements JsonSerializable
         }
         $width -= $width % 2;
         $height -= $height % 2;
-        $reference = self::reference($height);
+        $reference = self::reference($width, $height);
+        $level = self::holding($width, $height);
         $scale = static fn(int $bitrate): int => max(
             1_000,
             (int) round($bitrate * $width * $height / ($reference->width * $reference->height) / 1_000) * 1_000,
@@ -133,17 +135,38 @@ final readonly class QualityTier implements JsonSerializable
             videoBitrate: $scale($reference->videoBitrate),
             maxBitrate: $scale($reference->maxBitrate),
             bufferSize: $scale($reference->bufferSize),
-            codec: $reference->codec,
-            rfc6381Codec: $reference->rfc6381Codec,
+            codec: $level->codec,
+            rfc6381Codec: $level->rfc6381Codec,
         );
     }
 
-    /** The reference tier of a frame: the smallest tier at least as tall as it, or the tallest tier. */
-    public static function reference(int $height): self
+    /**
+     * The reference tier of a frame: the smallest tier whose pixel count, with the common encoder
+     * frame's margin over 4K, covers the frame's, or the tallest tier. Pixels rather than height, so
+     * a frame far wider than 16:9 is not admitted and paid as the tier of its height; the margin
+     * keeps DCI 4K (4096x2160) on the 4K tier.
+     */
+    public static function reference(int $width, int $height): self
+    {
+        [$commonWidth, $commonHeight] = EncoderProfile::COMMON_FRAME;
+        $fourK = self::p4K();
+
+        return self::smallestCovering($width * $height, $commonWidth * $commonHeight, $fourK->width * $fourK->height);
+    }
+
+    /** The smallest tier whose own frame has at least the frame's pixels, or the tallest tier: its level holds the frame. */
+    public static function holding(int $width, int $height): self
+    {
+        return self::smallestCovering($width * $height, 1, 1);
+    }
+
+    /** The smallest tier whose pixel count times numerator over denominator is at least the pixels, compared in integers. */
+    private static function smallestCovering(int $pixels, int $numerator, int $denominator): self
     {
         $ladder = self::ladder();
 
-        return array_find($ladder, static fn(self $tier): bool => $tier->height >= $height) ?? $ladder[array_key_last($ladder)];
+        return array_find($ladder, static fn(self $tier): bool => $tier->width * $tier->height * $numerator >= $pixels * $denominator)
+            ?? $ladder[array_key_last($ladder)];
     }
 
     /** A tier by its name in any letter case, or by its frame height, such as "2160p" for 4K. */
@@ -174,7 +197,7 @@ final readonly class QualityTier implements JsonSerializable
      */
     public function qualifyingTier(): self
     {
-        return $this->isSource() ? self::reference($this->height) : $this;
+        return $this->isSource() ? self::reference($this->width, $this->height) : $this;
     }
 
     /** The name a viewer reads: the frame height, followed for a tier named otherwise by its name, as in "2160p / 4K". */

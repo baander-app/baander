@@ -50,6 +50,7 @@ final readonly class VideoQualityChoices implements VideoQualityChoicesPortInter
         return $choices;
     }
 
+    /** The policy qualifies the source's reference tier, which its pixel count chooses, not its height. */
     public function encodesSource(int $sourceWidth, int $sourceHeight): bool
     {
         if (!self::framed($sourceWidth, $sourceHeight)) {

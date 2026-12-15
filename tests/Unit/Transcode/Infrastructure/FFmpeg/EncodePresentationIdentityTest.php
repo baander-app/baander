@@ -66,7 +66,11 @@ final class EncodePresentationIdentityTest extends TestCase
         );
         $source = $derive(QualityTier::source(1920, 1080));
 
-        self::assertSame(QualityTier::p1080()->videoBitrate, QualityTier::source(1920, 1080)->videoBitrate, 'the same frame and bitrates');
+        self::assertSame(
+            [...QualityTier::p1080()->jsonSerialize(), 'name' => 'source'],
+            QualityTier::source(1920, 1080)->jsonSerialize(),
+            'the same frame, bitrates and level as the 1080p tier, so the identity of a full HD source encode stays as it was',
+        );
         self::assertNotSame($derive(QualityTier::p1080())->canonicalKey(), $source->canonicalKey());
         self::assertSame($source->canonicalKey(), $derive(QualityTier::named('source', 1920, 1080))->canonicalKey(), 'a job rebuilds the identity it was admitted with');
     }

@@ -19,7 +19,7 @@ Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 495205062
    agent spill, the development gateway subnet fix, and disc findings S4, S7, S11 and
    S12 on the PHP side), taken up under the owner's instruction of 2026-12-15 to work
    through this roadmap and take the recommended options, its groups in parallel
-   worktrees. Landed: U1, U2, U4, U5, U6, U7, U8, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U26. Passkey sign-in is proven in
+   worktrees. Landed: U1, U2, U4, U5, U6, U7, U8, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U25, U26. Passkey sign-in is proven in
    Chromium on a preview (`tests/e2e/auth/passkey-login.spec.ts`, 2 passed, as the
    Web worker ran it): a passkey guest signs out and back in to its return path, and
    a prompt without a passkey leaves the form usable.
@@ -873,8 +873,17 @@ playable linear title of 30 s or more. Those probes run when a title is first bo
 or the disc's revision changes; a failed probe is retried only after 24 hours or a
 changed revision (`MovieDiscIngest::PROBE_RETRY_SECONDS`, since `6ff74e0d1`).
 
-**Left open, not the plan's gates:** source quality admission by pixel count (S12);
-FFmpeg's own confinement, which the review kept outside scope; libudfread
+S12 is closed by batch two's U25, under the recommended answer to OQ4: the source
+quality qualifies through the smallest tier whose pixel count, with the margin of
+`EncoderProfile::COMMON_FRAME` (4096x2304) over 4K, covers the frame's, so 5120x1440
+qualifies through 4K and 8192x360 through 1440p, and the latter is refused with 422
+`requested_quality_unavailable` under a policy that stops at 720p. DCI 4096x2160
+stays on 4K. The declared codec level comes from the smallest tier whose own frame
+holds the pixels, because the margin admits frames above the reference tier's HEVC
+level (1360x768 on 720p, 2048x1152 on 1080p). A PAL frame (720x576) now takes the
+480p tier's bitrates, about 1.4 Mbps instead of 2.2. No encode ran at the new frames.
+
+**Left open, not the plan's gates:** FFmpeg's own confinement, which the review kept outside scope; libudfread
 1.1.2, which the rebuild still links and whose loops the record reads; the
 `stat` oracle (N6), recorded as a residual in the threat model; and N10, which
 the native reviewer asked the libbluray reviewer to take and neither took.

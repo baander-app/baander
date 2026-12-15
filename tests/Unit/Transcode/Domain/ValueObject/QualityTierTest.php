@@ -178,6 +178,33 @@ class QualityTierTest extends TestCase
         yield '12K frame matches the 12K tier' => [12288, 6912, '12K', 12288, 6912, [114_000_000, 171_000_000, 228_000_000]];
         yield 'frame above 12K scales up from 12K' => [15360, 8640, '12K', 15360, 8640, [178_125_000, 267_188_000, 356_250_000]];
         yield 'odd frame rounds down to even' => [721, 481, '480p', 720, 480, [1_180_000, 1_770_000, 2_361_000]];
+        yield '4K frame matches the 4K tier' => [3840, 2160, '4K', 3840, 2160, [20_000_000, 30_000_000, 40_000_000]];
+        yield 'DCI 4K frame stays on 4K within the common frame' => [4096, 2160, '4K', 4096, 2160, [21_333_000, 32_000_000, 42_667_000]];
+        yield 'portrait full HD frame qualifies through 1080p' => [1080, 1920, '1080p', 1080, 1920, [5_000_000, 7_500_000, 10_000_000]];
+        yield 'PAL DVD frame qualifies through 480p by its pixels' => [720, 576, '480p', 720, 576, [1_416_000, 2_125_000, 2_833_000]];
+        yield '32:9 frame qualifies through 4K by its pixels, not 1440p by its height' => [5120, 1440, '4K', 5120, 1440, [17_778_000, 26_667_000, 35_556_000]];
+        yield 'crafted 8192x360 frame qualifies through 1440p, not 360p' => [8192, 360, '1440p', 8192, 360, [8_000_000, 12_000_000, 16_000_000]];
+    }
+
+    /**
+     * A tier admits frames up to the common frame's margin over 4K beyond its own pixels; a frame in
+     * that margin keeps the tier's bitrates but declares the level of the tier whose frame holds it.
+     */
+    #[DataProvider('framesInATiersMargin')]
+    public function testAFrameInsideATiersMarginDeclaresTheLevelOfTheTierThatHoldsIt(int $width, int $height, string $reference, string $level): void
+    {
+        $tier = QualityTier::source($width, $height);
+
+        self::assertSame($reference, $tier->qualifyingTier()->name);
+        self::assertSame(QualityTier::fromString($level)->rfc6381Codec, $tier->rfc6381Codec);
+    }
+
+    /** @return iterable<string, array{int, int, string, string}> */
+    public static function framesInATiersMargin(): iterable
+    {
+        yield '2048x1152 at the top of 1080p\'s margin' => [2048, 1152, '1080p', '1440p'];
+        yield '1360x768 inside 720p\'s margin' => [1360, 768, '720p', '1080p'];
+        yield '8192x4608 inside 8K\'s margin' => [8192, 4608, '8K', '10K'];
     }
 
     public function testTheSourceQualityNeedsAFrame(): void

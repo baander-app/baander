@@ -12,6 +12,7 @@ use App\Media\Application\Port\MediaReadScopeProviderInterface;
 use App\Media\Application\Port\PlaybackMediaAccessInterface;
 use App\Media\Application\Port\StreamPortInterface;
 use App\Media\Application\Port\VideoQualityChoicesPortInterface;
+use App\QoL\Application\Port\AllowedQualityTiersPortInterface;
 use App\Media\Application\Service\DeliveryCompatibility;
 use App\Media\Application\Service\DeliveryDecisionService;
 use App\Media\Interface\Resource\DeliveryResource;
@@ -37,6 +38,9 @@ use App\Transcode\Application\Port\AudioRenditionFormat;
 use App\Transcode\Application\Port\AudioRenditionPortInterface;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Application\Settings\TranscodeSettingDefinitions;
+use App\Transcode\Domain\ValueObject\EncoderProfile;
+use App\Transcode\Infrastructure\FFmpeg\WorkerEncoderCapabilitiesSnapshotStore;
+use App\Transcode\Infrastructure\VideoQualityChoices;
 use PHPUnit\Framework\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -896,6 +900,36 @@ final class DeliveryDecisionServiceTest extends TestCase
             new DeliveryDestination(['mp4'], ['h264'], ['aac'], transports: ['file', 'hls'], qualityTier: '1080p'), false, true];
     }
 
+    #[DataProvider('sourceFramesUnderAPolicyTo720p')]
+    public function testTheSourceQualityIsOfferedOnlyWhereThePolicyQualifiesTheTierItsPixelsNeed(int $width, int $height, bool $offered): void
+    {
+        $policy = $this->createStub(AllowedQualityTiersPortInterface::class);
+        $policy->method('qualifiedTierNames')->willReturn(['360p', '480p', '720p']);
+        $snapshotPath = sys_get_temp_dir() . '/baander-delivery-capabilities-' . bin2hex(random_bytes(6)) . '.json';
+        $snapshots = new WorkerEncoderCapabilitiesSnapshotStore($snapshotPath);
+        // libx265 takes every frame, so only the quality policy can refuse the encode.
+        $snapshots->publish(EncoderProfile::fromEncoderName('libx265'), 1.0, 'worker.baander.app');
+
+        try {
+            $decision = $this->service(
+                videos: $this->video('movie.mp4', 'mov,mp4,m4a,3gp,3g2,mj2', width: $width, height: $height),
+                profile: new DeploymentProfile(),
+                qualityChoices: new VideoQualityChoices($policy, $snapshots),
+            )->video(new Uuid(), new PublicId(), new DeliveryDestination(['mp4'], ['hevc'], ['aac'], transports: ['hls']));
+        } finally {
+            unlink($snapshotPath);
+        }
+
+        self::assertSame($offered, $decision->sourceQualityAvailable);
+    }
+
+    /** @return iterable<string, array{int, int, bool}> */
+    public static function sourceFramesUnderAPolicyTo720p(): iterable
+    {
+        yield 'crafted 8192x360 frame, whose pixels need 1440p' => [8192, 360, false];
+        yield '640x360 frame through 360p' => [640, 360, true];
+    }
+
     public function testRequestingTheSourceQualityEncodesOnlyWhereThePolicyQualifiesTheEncode(): void
     {
         $destination = new DeliveryDestination(['mp4'], ['hevc'], ['aac'], transports: ['hls'], qualityTier: 'source');
@@ -928,8 +962,14 @@ final class DeliveryDecisionServiceTest extends TestCase
     }
 
     /** A source whose served type is unknown, so only its probe and extension can name the container. */
-    private function video(string $filename, string $format, string $videoCodec = 'h264', string $audioCodec = 'aac'): VideoPortInterface
-    {
+    private function video(
+        string $filename,
+        string $format,
+        string $videoCodec = 'h264',
+        string $audioCodec = 'aac',
+        int $width = 1920,
+        int $height = 1080,
+    ): VideoPortInterface {
         $videos = $this->createStub(VideoPortInterface::class);
         $videos->method('getSourceMetadata')->willReturn(new VideoSourceMetadata(
             new Uuid(),
@@ -943,8 +983,8 @@ final class DeliveryDecisionServiceTest extends TestCase
             $videoCodec,
             0,
             [['codec' => $audioCodec, 'channels' => 2, 'streamIndex' => 1, 'isDefault' => true]],
-            1920,
-            1080,
+            $width,
+            $height,
             24.0,
             100.0,
             pixFmt: 'yuv420p',
@@ -966,6 +1006,7 @@ final class DeliveryDecisionServiceTest extends TestCase
         bool $qualityAllowed = true,
         ?VideoSubtitleInventoryPort $subtitles = null,
         bool $encodesSource = true,
+        ?VideoQualityChoicesPortInterface $qualityChoices = null,
     ): DeliveryDecisionService {
         $profile ??= new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 2);
         $scopes = $this->createStub(MediaReadScopeProviderInterface::class);
@@ -989,12 +1030,14 @@ final class DeliveryDecisionServiceTest extends TestCase
         $streams->method('resolveTrackPath')->willReturn($metadata->filePath ?? '/library/song.flac');
         $settings = $this->createStub(SystemSettingsPortInterface::class);
         $settings->method('get')->willReturnCallback(static fn(string $key): mixed => $key === TranscodeSettingDefinitions::ENABLED ? $enabled : 192);
-        $qualityChoices = $this->createStub(VideoQualityChoicesPortInterface::class);
-        $qualityChoices->method('choices')->willReturnCallback(static fn(?int $width, ?int $height): array => [
-            ...($width === null || $height === null ? [] : [['id' => 'source', 'label' => sprintf('Source (%dp)', $height), 'width' => $width, 'height' => $height]]),
-            ...($qualityAllowed ? [['id' => '1080p', 'label' => '1080p', 'width' => 1920, 'height' => 1080]] : []),
-        ]);
-        $qualityChoices->method('encodesSource')->willReturn($encodesSource);
+        if ($qualityChoices === null) {
+            $qualityChoices = $this->createStub(VideoQualityChoicesPortInterface::class);
+            $qualityChoices->method('choices')->willReturnCallback(static fn(?int $width, ?int $height): array => [
+                ...($width === null || $height === null ? [] : [['id' => 'source', 'label' => sprintf('Source (%dp)', $height), 'width' => $width, 'height' => $height]]),
+                ...($qualityAllowed ? [['id' => '1080p', 'label' => '1080p', 'width' => 1920, 'height' => 1080]] : []),
+            ]);
+            $qualityChoices->method('encodesSource')->willReturn($encodesSource);
+        }
         return new DeliveryDecisionService(
             $access ?? $this->createStub(PlaybackMediaAccessInterface::class),
             $scopes,

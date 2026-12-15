@@ -29,6 +29,7 @@ use App\Transcode\Application\Port\TranscodeSessionSharePort;
 use App\Transcode\Application\Service\TranscodeStartupWait;
 use App\Transcode\Domain\Model\TranscodeSession;
 use App\Transcode\Domain\ValueObject\AudioProfile;
+use App\Transcode\Domain\ValueObject\EncoderProfile;
 use App\Transcode\Domain\ValueObject\PresentationSelection;
 use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Infrastructure\Auth\AuthorizedPlayback;
@@ -47,6 +48,14 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 final class AuthorizedPlaybackTest extends TestCase
 {
+    /** @var list<string> capability snapshots a test published */
+    private array $snapshotPaths = [];
+
+    protected function tearDown(): void
+    {
+        array_map(unlink(...), array_filter($this->snapshotPaths, is_file(...)));
+    }
+
     use AcceptingTranscodeStartup;
     use FreeTranscodeSessionShare;
 
@@ -541,8 +550,14 @@ final class AuthorizedPlaybackTest extends TestCase
     }
 
     #[DataProvider('namedTiers')]
-    public function testAQualityNamedAtCreationMustBeOneTheSourceCanGet(int $width, int $height, string $quality, ?string $frame, bool $qualified = true): void
-    {
+    public function testAQualityNamedAtCreationMustBeOneTheSourceCanGet(
+        int $width,
+        int $height,
+        string $quality,
+        ?string $frame,
+        bool $qualified = true,
+        ?string $encoder = null,
+    ): void {
         $connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
         $connection->executeStatement('CREATE TABLE videos (id TEXT PRIMARY KEY, height INTEGER, width INTEGER)');
         $videoId = new Uuid();
@@ -558,7 +573,7 @@ final class AuthorizedPlaybackTest extends TestCase
             $this->freeSessionShare(),
             $this->presentations(),
             $this->createStub(MediaExecutionPolicyInterface::class),
-            new VideoQualityChoices($tiers, self::unreportedWorker()),
+            new VideoQualityChoices($tiers, $encoder === null ? self::unreportedWorker() : $this->reportedWorker($encoder)),
             $this->acceptingStartup(),
         );
         if ($frame === null) {
@@ -575,7 +590,7 @@ final class AuthorizedPlaybackTest extends TestCase
         }
     }
 
-    /** @return iterable<string, array{0: int, 1: int, 2: string, 3: ?string, 4?: bool}> */
+    /** @return iterable<string, array{0: int, 1: int, 2: string, 3: ?string, 4?: bool, 5?: string}> */
     public static function namedTiers(): iterable
     {
         yield '12K of a 1080p source upscales' => [1920, 1080, '12K', null];
@@ -591,6 +606,9 @@ final class AuthorizedPlaybackTest extends TestCase
         yield 'source of an 8K frame before a worker reports a larger frame' => [7680, 4320, 'source', null];
         yield 'source whose reference tier is not qualified' => [1920, 1080, 'source', null, false];
         yield 'source of an unknown frame' => [0, 0, 'source', null];
+        // libx265 takes every frame, so only the quality policy, which stops at 720p here, can refuse these.
+        yield 'source of a crafted 8192x360 frame, whose pixels need 1440p' => [8192, 360, 'source', null, false, 'libx265'];
+        yield 'source of a 640x360 frame, through 360p' => [640, 360, 'source', 'source 640x360', false, 'libx265'];
     }
 
     private function presentations(): EncodePresentationPort
@@ -605,6 +623,17 @@ final class AuthorizedPlaybackTest extends TestCase
     private function qualityChoices(bool $qualified = true): VideoQualityChoicesPortInterface
     {
         return new VideoQualityChoices($this->qualityTiers($qualified), self::unreportedWorker());
+    }
+
+    /** A worker that reported this encoder, without a measured frame. */
+    private function reportedWorker(string $encoder): WorkerEncoderCapabilitiesSnapshotStore
+    {
+        $path = sys_get_temp_dir() . '/baander-reported-capabilities-' . bin2hex(random_bytes(6)) . '.json';
+        $this->snapshotPaths[] = $path;
+        $snapshots = new WorkerEncoderCapabilitiesSnapshotStore($path);
+        $snapshots->publish(EncoderProfile::fromEncoderName($encoder), 1.0, 'worker.baander.app');
+
+        return $snapshots;
     }
 
     /** A worker that has not reported its encoder: every encode keeps the common 4096x2304 frame. */

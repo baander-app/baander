@@ -970,10 +970,11 @@ describes the API and runtime contract.
 The manual video quality `source`, which delivers the source at its own frame size
 by the first path the destination plays: the original file, then a copy, then an
 encode at the source's coded size and sample aspect ratio. The encode takes its
-bitrates from its reference tier, scaled by pixel count: the smallest tier at least as
-tall as the source, or 12K, the tallest tier, for a taller source. That tier's
-qualification admits the encode when the worker's encoder takes the source frame. The
-source quality never scales down to a smaller destination, and the quality menu offers
+bitrates from its reference tier, scaled by pixel count: the smallest tier whose pixel
+count, raised by the margin of the 4096x2304 common encoder frame over 4K, covers the
+source's, or 12K for a larger source. That tier's qualification admits the encode
+when the worker's encoder takes the source frame; the encode declares the level of
+the smallest tier whose own frame holds the source's pixels. The source quality never scales down to a smaller destination, and the quality menu offers
 it only where the latest delivery decision found it playable.
 *Avoid: original quality, which reads as the original file only.*
 

@@ -152,8 +152,9 @@ at the source's coded size with its sample aspect ratio and no scale filter, in
 that order. Delivery refuses it with `requested_quality_unavailable` for a
 destination smaller than the source. It also refuses an encode that the worker's
 encoder cannot take at the source frame, or that the quality policy does not qualify
-through the reference tier: the smallest tier at least as tall as the source, or 12K,
-the tallest tier, for a taller source. Session creation and stream signing refuse such
+through the reference tier: the smallest tier whose pixel count, raised by the
+margin of `EncoderProfile::COMMON_FRAME` (4096x2304) over the 4K tier's 3840x2160,
+covers the source's, or 12K, the tallest tier, for a larger source. Session creation and stream signing refuse such
 a `source` encode by the same rule, with `422` and `requested_quality_unavailable`
 rather than `503` with `Retry-After`. A video delivery decision carries `sourceQualityAvailable`, which
 judges the same destination and selection at the source quality without starting
