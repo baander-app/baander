@@ -31,7 +31,8 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
  * renewal, as does an owner who has lost the disc's library. A started title keeps the runtime:
  * the session stays open in content until the player calls a menu or a pop-up, reports the
  * title's end, or closes it. While the title plays without a pop-up, the session gives its video
- * slot back and asks for one again before it forwards the next input. A failure throws a
+ * slot back and asks for one again before it forwards the next input; the media worker may end
+ * a parked session to bound how many it keeps. A failure throws a
  * DiscMenuFailure for the executor to record; a lost claim ends the loop silently.
  */
 #[Exclude]
@@ -244,6 +245,10 @@ final class DiscMenuSessionRun
         }
         $now = hrtime(true);
         if ($now >= $this->nextInputPoll) {
+            if ($this->parked) {
+                // Hears the media worker end the session even while no input asks for a slot.
+                $this->slot->held();
+            }
             $this->forwardInputs();
             $this->nextInputPoll = $now + ($this->status === DiscMenuStatus::Content
                 ? self::CONTENT_INPUT_POLL_NANOSECONDS

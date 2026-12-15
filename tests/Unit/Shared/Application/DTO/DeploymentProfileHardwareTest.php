@@ -19,7 +19,7 @@ final class DeploymentProfileHardwareTest extends TestCase
         $profile = new DeploymentProfile(hardware: new HardwareEncoder('vaapi', '/dev/dri/renderD128'));
 
         self::assertSame([self::MEASURED_HARDWARE_VIDEO_SLOTS, 12], [$profile->videoEncoderSlots, $profile->audioEncoderSlots]);
-        self::assertSame(145, $profile->mediaSlotBounds()?->maximumVideoSlots);
+        self::assertSame(142, $profile->mediaSlotBounds()?->maximumVideoSlots);
     }
 
     public function testUnsetVideoSlotsWithoutHardwareStayAtEight(): void
@@ -32,10 +32,10 @@ final class DeploymentProfileHardwareTest extends TestCase
         $hardware = new HardwareEncoder('vaapi', '/dev/dri/renderD128');
 
         self::assertSame(3, (new DeploymentProfile(videoEncoderSlots: 3, audioEncoderSlots: 12, hardware: $hardware))->videoEncoderSlots);
-        self::assertSame(145, (new DeploymentProfile(videoEncoderSlots: 145, audioEncoderSlots: 0, hardware: $hardware))->videoEncoderSlots);
+        self::assertSame(142, (new DeploymentProfile(videoEncoderSlots: 142, audioEncoderSlots: 0, hardware: $hardware))->videoEncoderSlots);
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('at most 145 video slots');
-        new DeploymentProfile(videoEncoderSlots: 146, audioEncoderSlots: 0, hardware: $hardware);
+        $this->expectExceptionMessage('at most 142 video slots');
+        new DeploymentProfile(videoEncoderSlots: 143, audioEncoderSlots: 0, hardware: $hardware);
     }
 
     public function testHardwareRoundTripsAndChangesTheFingerprint(): void

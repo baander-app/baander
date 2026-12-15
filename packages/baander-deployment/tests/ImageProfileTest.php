@@ -159,7 +159,7 @@ final class ImageProfileTest extends TestCase
         $program = new \ReflectionClassConstant(ImageProfile::class, 'PROGRAM')->getValue();
         self::assertIsString($program);
         foreach ([
-            [self::transcodeSettings(['videoEncoderSlots' => 146]), 'at most 145 video slots'],
+            [self::transcodeSettings(['videoEncoderSlots' => 143]), 'at most 142 video slots'],
             [self::transcodeSettings(['webWorkers' => 17]), 'between 1 and 16 web workers'],
             [self::remuxSettings(['sharedCopySlots' => 9]), 'between 1 and 8 copy slots'],
         ] as [$settings, $reason]) {

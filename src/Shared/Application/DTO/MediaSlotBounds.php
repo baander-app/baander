@@ -12,7 +12,9 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
  * The pooler's client limit is the only fixed resource bound on media work: web workers,
  * worker roles and media jobs all hold pooled client connections, and PgBouncer refuses
  * clients beyond its `max_client_conn`. The web and worker processes hold a number fixed by
- * the deployment size; what remains is left for media jobs, each opening its own connections. A kind's
+ * the deployment size; what remains is left for media jobs, each opening its own connections.
+ * Disc menus run on video slots, and the media worker keeps up to a fixed number of them parked
+ * without a slot, so any video slot also reserves the parked menus' connections. A kind's
  * maximum is that remainder with the other kind at zero, and together the two kinds must fit
  * it as well.
  */
@@ -40,6 +42,10 @@ final readonly class MediaSlotBounds
     public const int VIDEO_JOB_CONNECTIONS = 3;
     /** An audio job's Doctrine and media authority connections. */
     public const int AUDIO_JOB_CONNECTIONS = 2;
+    /** Disc menu jobs the media worker keeps parked behind playing titles, holding no slot. */
+    public const int PARKED_DISC_MENUS = 4;
+    /** A disc menu job's Doctrine and media authority connections; on a slot it holds fewer than a video job. */
+    public const int DISC_MENU_JOB_CONNECTIONS = 2;
 
     /** Pooled client connections the web and worker processes hold, without media jobs. */
     public int $fixedClients;
@@ -61,7 +67,7 @@ final readonly class MediaSlotBounds
         if ($this->mediaJobClients < 0) {
             throw new \LogicException('Web and worker processes alone exceed the pooler client limit.');
         }
-        $this->maximumVideoSlots = intdiv($this->mediaJobClients, self::VIDEO_JOB_CONNECTIONS);
+        $this->maximumVideoSlots = intdiv(max(0, $this->mediaJobClients - self::parkedDiscMenuConnections(1)), self::VIDEO_JOB_CONNECTIONS);
         $this->maximumAudioSlots = intdiv($this->mediaJobClients, self::AUDIO_JOB_CONNECTIONS);
     }
 
@@ -73,16 +79,17 @@ final readonly class MediaSlotBounds
                 throw new \InvalidArgumentException(sprintf('A transcode deployment requires zero or more %s slots.', $kind));
             }
             if ($slots > $maximum) {
+                $parked = $kind === 'video' ? sprintf(', parked disc menus hold %d', self::parkedDiscMenuConnections(1)) : '';
                 throw new \InvalidArgumentException(sprintf(
-                    'A transcode deployment accepts at most %d %s slots: the pooler admits %d client connections, web and worker processes hold %d, and each %s job opens %d.',
-                    $maximum, $kind, self::POOLER_CLIENT_LIMIT, $this->fixedClients, $kind, $connections,
+                    'A transcode deployment accepts at most %d %s slots: the pooler admits %d client connections, web and worker processes hold %d%s, and each %s job opens %d.',
+                    $maximum, $kind, self::POOLER_CLIENT_LIMIT, $this->fixedClients, $parked, $kind, $connections,
                 ));
             }
         }
         $needed = $this->mediaJobConnections($videoSlots, $audioSlots);
         if ($needed > $this->mediaJobClients) {
             throw new \InvalidArgumentException(sprintf(
-                'A transcode deployment cannot run %d video and %d audio slots together: their jobs open %d pooled client connections, more than the %d the pooler\'s %d leave after web and worker processes.',
+                'A transcode deployment cannot run %d video and %d audio slots together: their jobs, parked disc menus included, open %d pooled client connections, more than the %d the pooler\'s %d leave after web and worker processes.',
                 $videoSlots, $audioSlots, $needed, $this->mediaJobClients, self::POOLER_CLIENT_LIMIT,
             ));
         }
@@ -90,6 +97,13 @@ final readonly class MediaSlotBounds
 
     public function mediaJobConnections(int $videoSlots, int $audioSlots): int
     {
-        return $videoSlots * self::VIDEO_JOB_CONNECTIONS + $audioSlots * self::AUDIO_JOB_CONNECTIONS;
+        return $videoSlots * self::VIDEO_JOB_CONNECTIONS + $audioSlots * self::AUDIO_JOB_CONNECTIONS
+            + self::parkedDiscMenuConnections($videoSlots);
+    }
+
+    /** Without a video slot no disc menu runs, so none can park. */
+    private static function parkedDiscMenuConnections(int $videoSlots): int
+    {
+        return $videoSlots > 0 ? self::PARKED_DISC_MENUS * self::DISC_MENU_JOB_CONNECTIONS : 0;
     }
 }

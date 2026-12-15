@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Transcode\Infrastructure\Worker;
 
 use App\Shared\Application\DTO\DeploymentProfile;
+use App\Shared\Application\DTO\MediaSlotBounds;
 use App\Shared\Domain\Model\Uuid;
 use App\Transcode\Application\DTO\AudioRenditionInput;
 use App\Transcode\Application\DTO\AudioRenditionRuntimeSnapshot;
@@ -24,8 +25,9 @@ use Symfony\Component\Filesystem\Filesystem;
 /**
  * A disc menu session runs in a media child on a video slot, because the session encodes its
  * menu videos; a session parked in a title gives the slot back over its slot channel and asks for
- * one again. The children here record their launch and either wait or exit on a release file, or
- * follow a plan of slot channel lines.
+ * one again; beyond the cap of parked menus, the runner ends the longest-parked one. The children
+ * here record their launch and either wait or exit on a release file, or follow a plan of slot
+ * channel lines and mark their exit.
  */
 final class MediaWorkerRunnerDiscMenuTest extends TestCase
 {
@@ -59,6 +61,7 @@ final class MediaWorkerRunnerDiscMenuTest extends TestCase
                         }
                     }
                 }
+                touch(__DIR__ . '/exited-' . $argv[2]);
                 exit(0);
             }
             while (!is_file(__DIR__ . '/release-' . $argv[2]) && microtime(true) < $deadline) {
@@ -261,6 +264,87 @@ final class MediaWorkerRunnerDiscMenuTest extends TestCase
         self::assertSame(['video', $jobs[1]->jobId->toString(), 'media-video-0', '3'], $this->launches()[2] ?? null);
     }
 
+    public function testAParkBeyondTheCapEndsTheLongestParkedMenuAndNoOther(): void
+    {
+        $menus = self::menuKeys(MediaSlotBounds::PARKED_DISC_MENUS + 1);
+        foreach ($menus as $menu) {
+            $this->plan($menu, [['say' => 'park'], ['grant' => true]]);
+        }
+
+        $this->runUntilSettled(
+            new DeploymentProfile(videoEncoderSlots: 1, audioEncoderSlots: 0),
+            $this->videoJobs(static fn (): array => []),
+            $this->menusParkingInTurn($menus),
+            count($menus),
+            settleUntil: fn (): bool => $this->grants($menus[0]) !== [],
+        );
+
+        self::assertSame(['end'], $this->grants($menus[0]), 'The menu parked longest is told to end.');
+        foreach (array_slice($menus, 1) as $menu) {
+            self::assertSame([], $this->grants($menu), 'Every other parked menu runs on.');
+        }
+    }
+
+    public function testAMenuThatResumedOntoASlotLeavesTheParkedCount(): void
+    {
+        $menus = self::menuKeys(MediaSlotBounds::PARKED_DISC_MENUS + 1);
+        $first = $menus[0];
+        // After its grant the first menu keeps its slot and reads what the runner says next.
+        $this->plan($first, [['say' => 'park'], ['await' => 'again'], ['say' => 'resume'], ['grant' => true], ['grant' => true]]);
+        foreach (array_slice($menus, 1) as $menu) {
+            $this->plan($menu, [['say' => 'park'], ['grant' => true]]);
+        }
+        $last = count($menus) - 1;
+
+        $this->runUntilSettled(
+            new DeploymentProfile(videoEncoderSlots: 2, audioEncoderSlots: 0),
+            $this->videoJobs(static fn (): array => []),
+            // The last menu comes once the first holds a slot again, and parks on the other one.
+            $this->menusParkingInTurn($menus, fn (int $index): bool => $index < $last || $this->grants($first) !== []),
+            count($menus),
+            function () use ($menus, $first, $last): void {
+                if ($this->said($menus[$last - 1]->toString(), 'park')) {
+                    touch($this->directory . '/release-' . $first->toString() . '-again');
+                }
+            },
+            settleUntil: fn (): bool => $this->said($menus[$last]->toString(), 'park'),
+        );
+
+        // The launches of the four menus before the last took the first slot's first four generations.
+        self::assertSame(['slot media-video-0 5'], $this->grants($first), 'The resumed menu holds its slot and is not ended.');
+        foreach (array_slice($menus, 1) as $menu) {
+            self::assertSame([], $this->grants($menu), 'Four parked menus are within the cap.');
+        }
+    }
+
+    public function testAMenuThatExitedLeavesTheParkedCount(): void
+    {
+        $menus = self::menuKeys(MediaSlotBounds::PARKED_DISC_MENUS + 1);
+        $first = $menus[0];
+        $this->plan($first, [['say' => 'park'], ['await' => 'leave']]);
+        foreach (array_slice($menus, 1) as $menu) {
+            $this->plan($menu, [['say' => 'park'], ['grant' => true]]);
+        }
+        $last = count($menus) - 1;
+
+        $this->runUntilSettled(
+            new DeploymentProfile(videoEncoderSlots: 1, audioEncoderSlots: 0),
+            $this->videoJobs(static fn (): array => []),
+            $this->menusParkingInTurn($menus, fn (int $index): bool => $index < $last || is_file($this->directory . '/exited-' . $first->toString())),
+            count($menus),
+            function () use ($menus, $first, $last): void {
+                if ($this->said($menus[$last - 1]->toString(), 'park')) {
+                    touch($this->directory . '/release-' . $first->toString() . '-leave');
+                }
+            },
+            settleUntil: fn (): bool => $this->said($menus[$last]->toString(), 'park'),
+        );
+
+        foreach ($menus as $menu) {
+            self::assertSame([], $this->grants($menu), 'No menu is ended while the parked count stays within the cap.');
+        }
+    }
+
     public function testOnlyADiscMenuChildIsToldOfItsSlotChannel(): void
     {
         $menu = Uuid::generate();
@@ -324,9 +408,44 @@ final class MediaWorkerRunnerDiscMenuTest extends TestCase
     /** Whether the child of the session has said the slot channel line. */
     private function said(string $key, string $line): bool
     {
-        $said = $this->directory . '/said-' . $key;
+        return $this->saidCount($key, $line) > 0;
+    }
 
-        return is_file($said) && in_array($line, file($said, FILE_IGNORE_NEW_LINES) ?: [], true);
+    private function saidCount(string $key, string $line): int
+    {
+        $said = $this->directory . '/said-' . $key;
+        $lines = is_file($said) ? (file($said, FILE_IGNORE_NEW_LINES) ?: []) : [];
+
+        return count(array_keys($lines, $line, true));
+    }
+
+    /**
+     * Each menu is pending once every menu launched before it has parked, so the menus park in
+     * order on one video slot.
+     *
+     * @param list<Uuid>                  $menus
+     * @param (Closure(int): bool)|null   $admits whether the menu at an index may be pending yet
+     */
+    private function menusParkingInTurn(array $menus, ?Closure $admits = null): DiscMenuSessionStoreInterface
+    {
+        return $this->menus(function () use ($menus, $admits): array {
+            $launched = array_column($this->launches(), 1);
+            if (array_any($launched, fn (string $key): bool => !$this->said($key, 'park'))) {
+                return [];
+            }
+            $index = count($launched);
+            if (!isset($menus[$index]) || !($admits?->__invoke($index) ?? true)) {
+                return [];
+            }
+
+            return [$menus[$index]];
+        });
+    }
+
+    /** @return list<Uuid> */
+    private static function menuKeys(int $count): array
+    {
+        return array_map(static fn (): Uuid => Uuid::generate(), range(1, $count));
     }
 
     /** @return list<string> the slot grants the menu child read */

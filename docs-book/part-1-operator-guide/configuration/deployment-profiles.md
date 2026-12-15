@@ -256,9 +256,12 @@ The maximums come from the pooler, the only fixed resource bound left. PgBouncer
 admits 500 client connections. The web workers, worker roles, scheduler, lease
 agents, and an operator's console command and deployment controller hold a number
 that follows the size; at the 16 GB starting point they hold 65, which leaves 435
-for media jobs. A video job opens 3 pooled connections and an audio job 2, so at
-that size a profile accepts at most 145 video slots or 217 audio slots, and both
-kinds together must satisfy `3 × videoSlots + 2 × audioSlots ≤ 435`. A smaller
+for media jobs. A video job opens 3 pooled connections and an audio job 2. Disc
+menus run on video slots, and each media worker keeps up to 4 of them without a
+slot while their titles play, at 2 connections each, so a profile with video slots
+also reserves 8. At that size a profile accepts at most 142 video slots or 217
+audio slots, and both kinds together must satisfy
+`3 × videoSlots + 2 × audioSlots + 8 ≤ 435` when it has video slots. A smaller
 size leaves more connections for media jobs.
 [`app:deployment:profile:show`](../commands/app-deployment-profile-show.md) prints the
 maximums for any size. Rendering the preset and building the profile both reject a

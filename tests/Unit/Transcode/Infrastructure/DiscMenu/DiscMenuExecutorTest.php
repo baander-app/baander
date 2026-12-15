@@ -21,6 +21,7 @@ use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Infrastructure\DiscMenu\DiscMenuExecutor;
 use App\Transcode\Infrastructure\DiscMenu\DiscMenuRuntimeProcess;
 use App\Transcode\Infrastructure\DiscMenu\DiscMenuSessionRun;
+use App\Transcode\Infrastructure\Worker\ChannelDiscMenuSlot;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -310,6 +311,36 @@ final class DiscMenuExecutorTest extends TestCase
             [['command' => 'activate 50 60'], ['command' => 'menu root 1 70.000'], ['command' => 'key down'], ['command' => 'stop']],
             array_slice(DiscMenuRuntimeProcessTest::log($scenario), 1),
         );
+    }
+
+    public function testAParkedSessionThatTheMediaWorkerEndsFailsWithItsMessageAndLeavesNoFiles(): void
+    {
+        $slot = new ScriptedDiscMenuSlot(grantAfterPolls: 1, endWhileParked: ChannelDiscMenuSlot::ENDED);
+        $this->sessions->queue(1, 'activate 50 60', static fn (InMemoryDiscMenuSessionStore $store): bool => $store->readySequences() === [1]);
+        $scenario = $this->scenario([
+            self::READY,
+            ['send' => ['type' => 'cell', 'cell' => 1], 'payload' => 'menu'],
+            ['send' => ['type' => 'presentation', 'sequence' => 1, 'mode' => 'loop', 'domain' => 'menu', 'width' => 720, 'height' => 480, 'aspect' => '4:3', 'cells' => [1]]],
+            self::overlay(1, 1, 'main'),
+            ['await' => 1],
+            ['send' => ['type' => 'navigate', 'reason' => 'activate']],
+            ['send' => ['type' => 'title', 'titleKey' => 'dvd:title:1', 'title' => 1, 'chapter' => 1, 'seconds' => 0.0, 'audio' => 0, 'audioLanguage' => 'en', 'subtitle' => -1, 'subtitleLanguage' => null]],
+            ['await' => 1],
+        ]);
+        $deadline = hrtime(true) + 10_000_000_000;
+
+        $this->executor($scenario, [$this->title(1, $this->claim->videoPublicId)])
+            ->run($this->claim, static fn (): bool => hrtime(true) >= $deadline, $slot);
+
+        self::assertSame(DiscMenuStatus::Failed, $this->sessions->finished['status'] ?? null);
+        self::assertSame(ChannelDiscMenuSlot::ENDED, $this->sessions->finished['state']->error ?? null);
+        self::assertSame(1, $slot->releases, 'The session parked behind its title before the worker ended it.');
+        self::assertSame(
+            [['command' => 'activate 50 60'], ['command' => 'stop']],
+            array_slice(DiscMenuRuntimeProcessTest::log($scenario), 1),
+            'The runtime is stopped before its files go.',
+        );
+        self::assertDirectoryDoesNotExist($this->files->root . '/' . $this->claim->sessionId->toString());
     }
 
     public function testABluRayTitleOpensAPopUpOverThePlayingTitleAndJumpsWithinIt(): void

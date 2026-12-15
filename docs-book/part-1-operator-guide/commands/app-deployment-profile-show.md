@@ -76,10 +76,11 @@ The video and audio slot maximums of a `transcode` profile come from the pooler,
 which admits 500 client connections. The web workers, the worker roles, one
 operator console command and the deployment controller hold a number that follows
 the size. At the 16 GB starting point they hold 65, which leaves 435 for media jobs.
-A video job opens 3 pooled connections and an audio job 2, so that profile accepts
-at most 145 video slots or 217 audio slots, and both kinds together must fit the
-435. A value beyond a bound is rejected with the bound it exceeds. A `remux`
-profile prints no slot maximums and rejects video slots, audio slots and a
+A video job opens 3 pooled connections and an audio job 2, and video slots also
+reserve 8 for the 4 disc menus the media worker keeps without a slot, so that
+profile accepts at most 142 video slots or 217 audio slots, and both kinds together
+must fit the 435. A value beyond a bound is rejected with the bound it exceeds. A
+`remux` profile prints no slot maximums and rejects video slots, audio slots and a
 hardware encoder.
 
 Web health compares this fingerprint with the one recorded by the active worker

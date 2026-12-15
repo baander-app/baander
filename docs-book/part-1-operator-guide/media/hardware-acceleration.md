@@ -60,7 +60,7 @@ the image's `.env`.
 
 With a hardware encoder, unset video slots take the measured hardware default of
 12. Audio stays at 12, and the video maximum still follows the pooler bound: at the
-16 GB starting point, 145 slots without audio slots, or 137 beside the 12 audio slots.
+16 GB starting point, 142 slots without audio slots, or 134 beside the 12 audio slots.
 
 The default of 12 follows `hevc_vaapi`, the encoder media control tries first. On an AMD Radeon RX 9070 XT with VAAPI, every 1080p stream ran at 1.12x real time or faster with 12 streams, and at 1.08x or faster with 14. `h264_vaapi` keeps up with fewer streams: 1.12x with 8 and 0.91x with 10. A deployment that uses `h264_vaapi`, because `VIDEO_ENCODER` names it or because `hevc_vaapi` failed qualification, should therefore set `videoSlots` to 8 on that GPU. The video engine was fully busy at every step.
 

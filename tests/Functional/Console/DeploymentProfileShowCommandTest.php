@@ -49,7 +49,7 @@ final class DeploymentProfileShowCommandTest extends KernelTestCase
         self::assertSame($profile->fingerprint(), $document['fingerprint']);
         self::assertSame([
             'videoSlots' => 8, 'audioSlots' => 12, 'sharedCopySlots' => 0,
-            'maximumVideoSlots' => 145, 'maximumAudioSlots' => 217,
+            'maximumVideoSlots' => 142, 'maximumAudioSlots' => 217,
             'nativeCommandLimit' => 29, 'nativeResultLimit' => 60, 'nativeClientLimit' => 22, 'nativePeerLimit' => 26,
             'supervisorChildCeiling' => ['control' => 1 + 3 + 1 + 20, 'execution' => 1 + (4 + 1) * 2 + 1],
         ], $document['limits']);
@@ -89,8 +89,8 @@ final class DeploymentProfileShowCommandTest extends KernelTestCase
 
     public function testSlotsBeyondTheirBoundAreRejectedAsInvalidInputNamingTheBound(): void
     {
-        self::assertSame(Command::INVALID, $this->command->execute(['--capability' => 'transcode', '--video-slots' => '146'], ['capture_stderr_separately' => true]));
-        self::assertStringContainsString('at most 145 video slots', $this->command->getErrorOutput());
+        self::assertSame(Command::INVALID, $this->command->execute(['--capability' => 'transcode', '--video-slots' => '143'], ['capture_stderr_separately' => true]));
+        self::assertStringContainsString('at most 142 video slots', $this->command->getErrorOutput());
         self::assertSame('', $this->command->getDisplay());
     }
 

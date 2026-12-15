@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Transcode\Infrastructure\Worker;
 
 use App\Shared\Application\DTO\DeploymentProfile;
+use App\Shared\Application\DTO\MediaSlotBounds;
 use App\Shared\Infrastructure\Worker\DescendantOwningLoop;
 use App\Shared\Infrastructure\Worker\StopSignals;
 use App\Transcode\Application\Port\AudioRenditionRuntimePort;
@@ -18,8 +19,9 @@ use Closure;
  * slot. A disc menu child encodes its menu videos on a video slot, but a session that hands a
  * title to the player keeps its runtime parked without one: the child gives the slot back over
  * its slot channel and asks again before the menu resumes. A waiting child is granted the next
- * free slot under a new generation before any new job is admitted. Remux deployments encode no
- * video, so they run no disc menus.
+ * free slot under a new generation before any new job is admitted. A park beyond the cap of
+ * children without a slot ends the longest-parked one: its pooled connections are counted in the
+ * deployment's slot bounds. Remux deployments encode no video, so they run no disc menus.
  *
  * A step reaps children, serves slot channels and admits pending jobs; it is due every 50 ms,
  * whether the runner's own loop or a cooperative host steps it.
@@ -35,15 +37,21 @@ final class MediaWorkerRunner implements DescendantOwningLoop
     /** A child line on the slot channel: it gave its slot back, or it needs one. */
     public const string PARK = 'park';
     public const string RESUME = 'resume';
+    /** The runner line that ends a parked child's session. */
+    public const string END = 'end';
 
     /** Bytes of unanswered channel input after which a child's line is malformed. */
     private const int CHANNEL_LINE_BYTES = 64;
 
     /**
-     * @var array<string, array{process: resource, kind: string, slot: ?string, channel: resource|null, buffer: string, waiting: bool}>
-     *      a parked disc menu child holds no slot; a waiting one asked for one
+     * @var array<string, array{process: resource, kind: string, slot: ?string, channel: resource|null, buffer: string, waiting: bool, parked: ?int}>
+     *      a parked disc menu child holds no slot, and parked orders it by when it parked; a
+     *      waiting one asked for a slot
      */
     private array $children = [];
+
+    /** Orders parks; the lowest live value is the longest-parked child. */
+    private int $parks = 0;
 
     /** @var array<string, int> */
     private array $slotGenerations = [];
@@ -118,6 +126,7 @@ final class MediaWorkerRunner implements DescendantOwningLoop
             $this->nextAuthorityCheck = $now + $this->authorityCadenceSeconds;
         }
         $this->readSlotChannels();
+        $this->endParkedBeyondCap();
         $this->grantWaitingSlots();
         if ($this->admitting) {
             $this->admit($now, $busySlots, $stopRequested);
@@ -225,7 +234,7 @@ final class MediaWorkerRunner implements DescendantOwningLoop
         if (!is_resource($process)) {
             throw new \RuntimeException('Media execution child could not launch.');
         }
-        $this->children[$childKey] = ['process' => $process, 'kind' => $kind, 'slot' => $slot, 'channel' => $channel, 'buffer' => '', 'waiting' => false];
+        $this->children[$childKey] = ['process' => $process, 'kind' => $kind, 'slot' => $slot, 'channel' => $channel, 'buffer' => '', 'waiting' => false, 'parked' => null];
     }
 
     private function nextGeneration(string $slot): int
@@ -261,6 +270,7 @@ final class MediaWorkerRunner implements DescendantOwningLoop
                 $line = substr($buffer, 0, $newline);
                 $buffer = substr($buffer, $newline + 1);
                 if ($line === self::PARK) {
+                    $this->children[$key]['parked'] = $this->parks++;
                     $this->children[$key]['slot'] = null;
                     $this->children[$key]['waiting'] = false;
                 } elseif ($line === self::RESUME) {
@@ -277,6 +287,26 @@ final class MediaWorkerRunner implements DescendantOwningLoop
                 continue;
             }
             $this->children[$key]['buffer'] = $buffer;
+        }
+    }
+
+    /**
+     * Children without a slot still hold their pooled connections, so beyond the cap the
+     * longest-parked ones, waiting or not, are told to end and their channels close. Each child
+     * fails its session on its own and exits.
+     */
+    private function endParkedBeyondCap(): void
+    {
+        $parked = array_filter(
+            array_map(static fn (array $child): ?int => $child['channel'] === null ? null : $child['parked'], $this->children),
+            is_int(...),
+        );
+        asort($parked);
+        $beyondCap = max(0, count($parked) - MediaSlotBounds::PARKED_DISC_MENUS);
+        foreach (array_slice(array_keys($parked), 0, $beyondCap) as $key) {
+            // A failed write closes the channel all the same; the child then fails on its end of file.
+            @fwrite($this->children[$key]['channel'], self::END . "\n");
+            $this->closeChannel($key);
         }
     }
 
@@ -300,6 +330,7 @@ final class MediaWorkerRunner implements DescendantOwningLoop
             }
             $this->children[$key]['slot'] = $slot;
             $this->children[$key]['waiting'] = false;
+            $this->children[$key]['parked'] = null;
         }
     }
 

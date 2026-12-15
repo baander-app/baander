@@ -243,7 +243,8 @@ final class DeploymentProfileTest extends TestCase
         // 2 lease agents; 5 scheduler; 5 other control roles; 2 operator clients.
         self::assertSame(44 + 4 + 3 + 2 + 5 + 5 + 2, $bounds->fixedClients);
         self::assertSame(500 - 65, $bounds->mediaJobClients);
-        self::assertSame([145, 217], [$bounds->maximumVideoSlots, $bounds->maximumAudioSlots]);
+        // Video slots also run disc menus, and up to four parked ones hold two connections each.
+        self::assertSame([intdiv(435 - 4 * 2, 3), 217], [$bounds->maximumVideoSlots, $bounds->maximumAudioSlots]);
         self::assertNull(self::remux()->mediaSlotBounds());
     }
 
@@ -257,11 +258,11 @@ final class DeploymentProfileTest extends TestCase
 
     public function testTranscodeAcceptsEachKindUpToItsMaximum(): void
     {
-        self::assertSame(145, (new DeploymentProfile(videoEncoderSlots: 145, audioEncoderSlots: 0))->videoEncoderSlots);
+        self::assertSame(142, (new DeploymentProfile(videoEncoderSlots: 142, audioEncoderSlots: 0))->videoEncoderSlots);
         self::assertSame(217, (new DeploymentProfile(videoEncoderSlots: 0, audioEncoderSlots: 217))->audioEncoderSlots);
-        // 3 × 101 + 2 × 66 = 435 pooled connections, exactly what media jobs may hold.
-        $shared = new DeploymentProfile(videoEncoderSlots: 101, audioEncoderSlots: 66);
-        self::assertSame([101, 66], [$shared->videoEncoderSlots, $shared->audioEncoderSlots]);
+        // 3 × 99 + 2 × 65 + 4 parked disc menus × 2 = 435 pooled connections, exactly what media jobs may hold.
+        $shared = new DeploymentProfile(videoEncoderSlots: 99, audioEncoderSlots: 65);
+        self::assertSame([99, 65], [$shared->videoEncoderSlots, $shared->audioEncoderSlots]);
     }
 
     /** @param array{int, int} $slots */
@@ -282,17 +283,18 @@ final class DeploymentProfileTest extends TestCase
     {
         yield 'negative video' => [[-1, 1], 'zero or more video slots'];
         yield 'negative audio' => [[1, -1], 'zero or more audio slots'];
-        yield 'one video above its maximum' => [[146, 0], 'at most 145 video slots'];
+        yield 'one video above its maximum' => [[143, 0], 'at most 142 video slots'];
+        yield 'one video above its maximum, naming the parked disc menus' => [[143, 0], 'parked disc menus hold 8'];
         yield 'one audio above its maximum' => [[0, 218], 'at most 217 audio slots'];
-        yield 'both kinds above the shared remainder' => [[101, 67], 'open 437 pooled client connections, more than the 435'];
+        yield 'both kinds above the shared remainder' => [[99, 66], 'open 437 pooled client connections, more than the 435'];
     }
 
     public function testJsonBeyondTheBoundsIsRejectedWhenTheProfileIsBuilt(): void
     {
         $fields = json_decode((new DeploymentProfile())->toJson(), true, flags: JSON_THROW_ON_ERROR);
-        $fields['videoEncoderSlots'] = 146;
+        $fields['videoEncoderSlots'] = 143;
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('at most 145 video slots');
+        $this->expectExceptionMessage('at most 142 video slots');
         DeploymentProfile::fromJson(json_encode($fields, JSON_THROW_ON_ERROR));
     }
 

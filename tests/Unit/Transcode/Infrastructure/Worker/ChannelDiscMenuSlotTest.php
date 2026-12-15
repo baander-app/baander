@@ -72,6 +72,51 @@ final class ChannelDiscMenuSlotTest extends TestCase
         self::assertSame([['media-video-0', 2]], $this->adopted);
     }
 
+    public function testAParkedSlotThatTheRunnerEndsFailsTheSessionWithItsOwnMessage(): void
+    {
+        $slot = $this->slot();
+        $slot->release();
+        self::assertFalse($slot->held());
+
+        fwrite($this->runner, "end\n");
+
+        try {
+            $slot->held();
+            self::fail('The parked session went on after the runner ended it.');
+        } catch (DiscMenuFailure $failure) {
+            self::assertSame(ChannelDiscMenuSlot::ENDED, $failure->getMessage());
+            self::assertStringContainsString('parked', $failure->diagnostics);
+        }
+        self::assertSame([], $this->adopted);
+    }
+
+    /** @return iterable<string, array{string, bool, string}> */
+    public static function brokenParkedChannels(): iterable
+    {
+        yield 'runner gone' => ['', true, 'closed'];
+        yield 'grant nobody asked for' => ["slot media-video-0 3\n", false, 'malformed'];
+    }
+
+    #[DataProvider('brokenParkedChannels')]
+    public function testAParkedSlotHearsABrokenChannelWithoutAskingForASlot(string $line, bool $close, string $diagnostics): void
+    {
+        $slot = $this->slot();
+        $slot->release();
+        fwrite($this->runner, $line);
+        if ($close) {
+            fclose($this->runner);
+        }
+
+        try {
+            $slot->held();
+            self::fail('The broken channel went unnoticed while parked.');
+        } catch (DiscMenuFailure $failure) {
+            self::assertSame('The disc menu lost its media slot.', $failure->getMessage());
+            self::assertStringContainsString($diagnostics, $failure->diagnostics);
+        }
+        self::assertSame([], $this->adopted);
+    }
+
     #[DataProvider('brokenChannels')]
     public function testABrokenChannelFailsTheSession(string $grant, bool $close, string $diagnostics): void
     {

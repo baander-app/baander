@@ -54,8 +54,11 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
     private const int COMMAND_BYTES = 127;
     /** How long a menu, or a title's open pop-up menu, waits for its member's input before it closes and gives its video slot back. */
     public const int MENU_IDLE_SECONDS = 600;
+    /** How long a title plays without its member's input before the session closes and its parked runtime goes. */
+    public const int TITLE_IDLE_SECONDS = 21_600;
     private const string SILENT_CLIENT = 'The disc menu stopped because its player stopped reading it.';
     private const string IDLE_MENU = 'The disc menu stopped after ten minutes without input. Open it again to continue.';
+    private const string IDLE_TITLE = 'The disc menu stopped after six hours without input. Open it again to continue.';
     private const string LAPSED_WORKER = 'The disc menu stopped because its media worker stopped. Open it again.';
     /** A runtime that shows a menu or plays a title holds a live lease; a lapsed one has no worker behind it. */
     private const string LAPSED = "s.status IN ('menu', 'content') AND (s.claimToken IS NULL OR s.leaseExpiresAt <= CURRENT_TIMESTAMP())";
@@ -265,11 +268,13 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
         $lease = self::after($leaseSeconds);
         $silence = self::before($clientSilenceSeconds);
         $idle = self::before(self::MENU_IDLE_SECONDS);
+        $titleIdle = self::before(self::TITLE_IDLE_SECONDS);
 
-        return $this->connection()->transactional(function () use ($claim, $lease, $silence, $idle): bool {
+        return $this->connection()->transactional(function () use ($claim, $lease, $silence, $idle, $titleIdle): bool {
             $result = $this->rows(
                 "SELECT s, CASE WHEN s.clientReadAt < {$silence} THEN true ELSE false END AS silent,"
-                . " CASE WHEN s.idleSince < {$idle} THEN true ELSE false END AS idle"
+                . " CASE WHEN s.idleSince < {$idle} THEN true ELSE false END AS idle,"
+                . " CASE WHEN s.idleSince < {$titleIdle} THEN true ELSE false END AS titleIdle"
                 . ' FROM ' . self::ENTITY . ' s WHERE s.id = :id AND s.claimToken = :token AND s.status IN ' . self::OPEN
                 . ' AND s.leaseExpiresAt > CURRENT_TIMESTAMP()',
                 ['id' => $claim->sessionId, 'token' => $claim->token],
@@ -281,6 +286,7 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
             $failure = match (true) {
                 $result['silent'] === true => self::SILENT_CLIENT,
                 $result['idle'] === true && self::awaitsInput($result[0]) => self::IDLE_MENU,
+                $result['titleIdle'] === true && DiscMenuStatus::from($result[0]['status']) === DiscMenuStatus::Content => self::IDLE_TITLE,
                 default => null,
             };
             if ($failure !== null) {

@@ -14,11 +14,13 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
  * when it gives its native slot back and `resume` when it needs one; the runner answers a resume
  * with `slot <client> <generation>`, a native slot and a launch generation newer than any the
  * slot had. The adopt callback opens the native client under that identity before the child
- * runs native work again.
+ * runs native work again. To a parked child the runner may say `end` instead, which ends the
+ * session.
  */
 #[Exclude]
 final class ChannelDiscMenuSlot implements DiscMenuSlotInterface
 {
+    public const string ENDED = 'The disc menu stopped to make room for other disc menus. Open it again to continue.';
     private const string GRANT = '/\Aslot ([A-Za-z0-9_.:-]{1,128}) ([1-9][0-9]{0,18})\z/D';
     private const int GRANT_BYTES = 256;
 
@@ -39,8 +41,8 @@ final class ChannelDiscMenuSlot implements DiscMenuSlotInterface
 
     public function held(): bool
     {
-        if ($this->held || !$this->requested) {
-            return $this->held;
+        if ($this->held) {
+            return true;
         }
         $read = fread($this->channel, self::GRANT_BYTES);
         if ($read === false || ($read === '' && feof($this->channel))) {
@@ -57,7 +59,10 @@ final class ChannelDiscMenuSlot implements DiscMenuSlotInterface
         }
         $line = substr($this->buffer, 0, $newline);
         $this->buffer = substr($this->buffer, $newline + 1);
-        if (preg_match(self::GRANT, $line, $grant) !== 1) {
+        if ($line === MediaWorkerRunner::END) {
+            throw new DiscMenuFailure(self::ENDED, 'The media worker ended the session, its longest-parked disc menu, to keep its parked menus within their cap.');
+        }
+        if (!$this->requested || preg_match(self::GRANT, $line, $grant) !== 1) {
             throw new DiscMenuFailure('The disc menu lost its media slot.', 'The media worker sent a malformed slot grant.');
         }
         ($this->adopt)($grant[1], (int) $grant[2]);

@@ -536,16 +536,26 @@ final class DiscMenuSessionStoreTest extends TestCase
         self::assertFalse($this->store()->renew($claim, self::LEASE, self::SILENCE));
     }
 
-    public function testATitleIsNeverClosedForIdleness(): void
+    public function testATitleWithoutInputForSixHoursFailsOnRenewal(): void
     {
         $owner = $this->createUser();
-        $session = $this->open($owner, Uuid::v7());
+        $player = Uuid::v7();
+        $session = $this->open($owner, $player);
         $claim = $this->claim($session->id);
-        self::assertTrue($this->store()->publish($claim, DiscMenuStatus::Content, new DiscMenuState(title: new DiscMenuTitle($this->video(), 1, 0.0, null, null, 1, 1, null, null)), 0));
+        $title = new DiscMenuTitle($this->video(), 1, 0.0, null, null, 1, 1, null, null);
+        self::assertTrue($this->store()->publish($claim, DiscMenuStatus::Content, new DiscMenuState(title: $title), 0));
 
         $this->age($session->id, 'idle_since', 7200);
-
         self::assertTrue($this->store()->renew($claim, self::LEASE, self::SILENCE), 'The member watches the title the menu started.');
+        $this->age($session->id, 'idle_since', DiscMenuSessionStore::TITLE_IDLE_SECONDS);
+        self::assertTrue($this->store()->renew($claim, self::LEASE, self::SILENCE), 'Exactly six hours is not yet idle.');
+        $this->age($session->id, 'idle_since', DiscMenuSessionStore::TITLE_IDLE_SECONDS + 1);
+        self::assertFalse($this->store()->renew($claim, self::LEASE, self::SILENCE));
+
+        $view = $this->store()->read($session->id, $owner, $player);
+        self::assertSame(DiscMenuStatus::Failed, $view?->status);
+        self::assertSame('The disc menu stopped after six hours without input. Open it again to continue.', $view->state->error);
+        self::assertEquals($title, $view->state->title);
     }
 
     public function testPublishingIsFencedByTheClaimAndAdvancesTheRevision(): void
