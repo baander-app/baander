@@ -30,6 +30,15 @@ final class ResourcesTest extends TestCase
         $this->assertNull($result['emailVerifiedAt']);
         $this->assertArrayHasKey('createdAt', $result);
         $this->assertFalse($result['totpEnabled']);
+        $this->assertTrue($result['hasPassword']);
+    }
+
+    public function testAGuestWithoutAPasswordSaysSo(): void
+    {
+        $result = UserResource::from(User::createGuest('Party guest', null));
+
+        $this->assertFalse($result['hasPassword']);
+        $this->assertArrayNotHasKey('hasPassword', UserResource::forDelegatedToken(User::createGuest('Party guest', null), ['profile', 'email']));
     }
 
     public function testUserResourceFromDomainBackwardCompat(): void

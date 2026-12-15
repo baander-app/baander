@@ -609,9 +609,9 @@ Open on the server:
   user's passkeys, user verification required, 300 s, single use), so a
   passkey-only guest can step up on the server. Since U27 the web app's step-up
   dialog offers it: the password form first with a "Use a passkey instead" switch
-  when the account has a passkey, and only the passkey proof for a passkey-only
-  guest, which the profile cannot yet name, so the dialog infers it from a guest
-  with no address (the follow-up adds `hasPassword` to the profile).
+  when the account has a passkey, and only the passkey proof for an account whose
+  profile says `hasPassword: false` (a delegated token's profile leaves the field
+  out, as it does `totpEnabled`).
   The same unit fixed `PasskeyRepository::markUsed()`, which never saved the
   signature counter, so the cloned-authenticator check compared against the
   registration value.

@@ -43,6 +43,10 @@ use OpenApi\Spec as OA;
             description: 'Whether TOTP is on, so a sensitive change needs a code',
             type: 'boolean',
         ),
+        'hasPassword' => new OA\Schema(
+            description: 'Whether the account holds a password; a guest set up with only a passkey has none, so a sensitive change needs the passkey',
+            type: 'boolean',
+        ),
         'guest' => new OA\Schema(description: 'Whether this is a guest account, which a super admin created for a friend', type: 'boolean'),
         'guestExpiresAt' => new OA\Schema(
             description: 'When the guest account is disabled; null for a member, or a guest account that never expires',
@@ -57,7 +61,7 @@ use OpenApi\Spec as OA;
             nullable: true,
         ),
     ],
-    required: ['publicId', 'name', 'email', 'createdAt', 'roles', 'totpEnabled', 'guest', 'guestExpiresAt'],
+    required: ['publicId', 'name', 'email', 'createdAt', 'roles', 'totpEnabled', 'hasPassword', 'guest', 'guestExpiresAt'],
     component: 'UserResource',
 )]
 final class UserResource extends AbstractResource
@@ -74,6 +78,7 @@ final class UserResource extends AbstractResource
             'createdAt' => $source->getCreatedAt()->format(\DateTimeInterface::ATOM),
             'roles' => $source->getRoles(),
             'totpEnabled' => $source->hasTotp(),
+            'hasPassword' => $source->hasPassword(),
             'guest' => $source->isGuest(),
             'guestExpiresAt' => $source->getGuestExpiresAt()?->format(\DateTimeInterface::ATOM),
             'pendingEmail' => $source->getPendingEmail(),
@@ -82,8 +87,8 @@ final class UserResource extends AbstractResource
 
     /**
      * The profile a delegated token reads: the email fields only with the email scope, and
-     * never the roles, which a delegated token does not carry, the account's TOTP state, an
-     * unconfirmed email change or whether it is a guest account.
+     * never the roles, which a delegated token does not carry, the account's TOTP or password
+     * state, an unconfirmed email change or whether it is a guest account.
      *
      * @param list<string> $scopes
      *
@@ -92,7 +97,7 @@ final class UserResource extends AbstractResource
     public static function forDelegatedToken(User $user, array $scopes): array
     {
         $profile = self::from($user);
-        unset($profile['roles'], $profile['totpEnabled'], $profile['pendingEmail'], $profile['guest'], $profile['guestExpiresAt']);
+        unset($profile['roles'], $profile['totpEnabled'], $profile['hasPassword'], $profile['pendingEmail'], $profile['guest'], $profile['guestExpiresAt']);
         if (!in_array('email', $scopes, true)) {
             unset($profile['email'], $profile['emailVerifiedAt']);
         }
@@ -103,7 +108,7 @@ final class UserResource extends AbstractResource
     /**
      * @deprecated Use from() instead. Kept for backward compatibility during migration.
      */
-    /** @return array{publicId: string, name: string, email: string|null, emailVerifiedAt: string|null, createdAt: string, roles: array<array-key, string>, totpEnabled: bool, guest: bool, guestExpiresAt: string|null, pendingEmail: string|null} */
+    /** @return array{publicId: string, name: string, email: string|null, emailVerifiedAt: string|null, createdAt: string, roles: array<array-key, string>, totpEnabled: bool, hasPassword: bool, guest: bool, guestExpiresAt: string|null, pendingEmail: string|null} */
     public static function fromDomain(User $user): array
     {
         return self::from($user);

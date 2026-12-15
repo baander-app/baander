@@ -42,6 +42,11 @@ export interface User {
   /** Whether TOTP is on, so sensitive changes ask for a code. Absent until the profile is read. */
   totpEnabled?: boolean
   /**
+   * Whether the account holds a password; false for a guest set up with only a passkey, whose
+   * sensitive changes the passkey confirms. Absent until the profile is read.
+   */
+  hasPassword?: boolean
+  /**
    * The address an email change waits to confirm; the account keeps `email` until the link sent
    * to it is opened. Null when no change is pending; absent until the profile is read.
    */

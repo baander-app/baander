@@ -1,7 +1,7 @@
 import { type ComponentProps, type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { AxiosError } from 'axios'
 import styled from 'styled-components'
-import { type User, useAuthStore } from '@/features/auth/stores/auth-store'
+import { useAuthStore } from '@/features/auth/stores/auth-store'
 import { parseApiError } from '@/features/auth/lib/parse-api-error'
 import { postPasskeyStepUpOptions, type StepUpPasskeyRequest } from '@/shared/api-client/gen/endpoints'
 import { useTranslation } from '@/shared/i18n'
@@ -90,16 +90,6 @@ function refusalOf(err: unknown, fallback: string, proof: Proof): Refusal {
   }
 }
 
-/**
- * The profile names no password, so a passkey-only account is inferred. Only a guest can lack a
- * password, and a guest who chose a password gave a sign-in address, pending or verified. A guest
- * who keeps an address after a new setup link removed its password is missed, and sees the
- * password form with the passkey as the alternative.
- */
-function isPasswordless(user: User | null): boolean {
-  return user?.guest === true && !user.email && !user.pendingEmail
-}
-
 /** Asks for the options and the browser's passkey; null when the prompt ended without one. */
 async function passkeyCredentials(): Promise<StepUpCredentials | null> {
   const answer = await postPasskeyStepUpOptions()
@@ -142,7 +132,8 @@ export function StepUpDialog({
 }: StepUpDialogProps) {
   const { t } = useTranslation()
   const totpEnabled = useAuthStore((s) => s.user?.totpEnabled === true)
-  const passwordless = useAuthStore((s) => isPasswordless(s.user))
+  // Unknown until the profile is read, which leaves the password form first.
+  const passwordless = useAuthStore((s) => s.user?.hasPassword === false)
   const passkeys = usePasskeyList({ enabled: open && !passwordless })
   const hasPasskey = (passkeys.data?.length ?? 0) > 0
   const [chosenProof, setChosenProof] = useState<Proof>('password')

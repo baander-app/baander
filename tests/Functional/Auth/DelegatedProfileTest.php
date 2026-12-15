@@ -40,7 +40,7 @@ final class DelegatedProfileTest extends TestCase
         $response = $this->authenticatedRequest('GET', '/api/auth/me', $admin);
 
         self::assertSame(200, $response->getStatusCode());
-        self::assertSame(['publicId', 'name', 'email', 'emailVerifiedAt', 'createdAt', 'roles', 'totpEnabled', 'guest', 'guestExpiresAt', 'pendingEmail'], array_keys($this->data($response)));
+        self::assertSame(['publicId', 'name', 'email', 'emailVerifiedAt', 'createdAt', 'roles', 'totpEnabled', 'hasPassword', 'guest', 'guestExpiresAt', 'pendingEmail'], array_keys($this->data($response)));
     }
 
     public function testATokenWithoutAProfileScopeCannotReadIt(): void

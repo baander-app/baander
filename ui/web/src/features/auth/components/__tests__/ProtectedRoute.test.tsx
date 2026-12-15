@@ -65,6 +65,7 @@ const REGISTRANT: UserResource = {
   createdAt: '2026-11-22T09:00:00+00:00',
   roles: ['ROLE_USER'],
   totpEnabled: false,
+  hasPassword: true,
   guest: false,
   guestExpiresAt: null,
   pendingEmail: null,

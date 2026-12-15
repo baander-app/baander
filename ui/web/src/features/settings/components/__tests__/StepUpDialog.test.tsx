@@ -95,8 +95,17 @@ describe('StepUpDialog', () => {
 describe('StepUpDialog with a passkey', () => {
   const STEP_UP_OPTIONS = '/api/auth/passkey/step-up/options'
   const PASSKEY = { publicId: 'passkey-laptop', name: 'Laptop', createdAt: '2026-12-01T09:00:00Z', lastUsedAt: null }
-  const MEMBER: User = { publicId: 'usr_member', name: 'Member', email: 'member@baander.app', roles: ['ROLE_USER'], guest: false }
-  const PASSKEY_GUEST: User = { publicId: 'usr_guest', name: 'Cleo', email: '', pendingEmail: null, roles: ['ROLE_USER'], guest: true }
+  const MEMBER: User = { publicId: 'usr_member', name: 'Member', email: 'member@baander.app', roles: ['ROLE_USER'], guest: false, hasPassword: true }
+  // A new setup link removed the password this guest chose and kept the address it waits to confirm.
+  const PASSKEY_GUEST: User = {
+    publicId: 'usr_guest',
+    name: 'Cleo',
+    email: '',
+    pendingEmail: 'cleo@baander.app',
+    roles: ['ROLE_USER'],
+    guest: true,
+    hasPassword: false,
+  }
 
   const mockRequest = vi.mocked(customInstance)
   const getCredential = vi.fn<(options?: CredentialRequestOptions) => Promise<Credential | null>>()
@@ -238,6 +247,15 @@ describe('StepUpDialog with a passkey', () => {
 
     await waitFor(() => expect(onConfirm).toHaveBeenCalledOnce())
     expect(onConfirm.mock.calls[0][0]).toMatchObject({ passkey: { challengeKey: 'step-up-challenge' } })
+  })
+
+  it('shows the password form until the profile says whether the account holds a password', () => {
+    passkeyList.data = []
+    signedInAs({ publicId: 'usr_guest', name: 'Cleo', email: '', roles: ['ROLE_USER'], guest: true })
+    render(<Harness expose={() => {}} />)
+
+    expect(screen.getByLabelText('Current password')).toBeInTheDocument()
+    expect(screen.queryByText('When you confirm, your device asks for your passkey.')).not.toBeInTheDocument()
   })
 
   it('keeps the dialog open and quiet when the prompt is closed', async () => {

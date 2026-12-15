@@ -27,6 +27,7 @@ function profile(overrides: Partial<UserResource> = {}): UserResource {
     createdAt: '2026-10-01T09:00:00+00:00',
     roles: ['ROLE_USER'],
     totpEnabled: false,
+    hasPassword: true,
     guest: false,
     guestExpiresAt: null,
     pendingEmail: null,

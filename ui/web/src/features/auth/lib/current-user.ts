@@ -18,6 +18,7 @@ export function applyCurrentUser(resource: GetAuthMe200Data): void {
     name: resource.name,
     emailVerifiedAt: resource.emailVerifiedAt ?? null,
     totpEnabled: resource.totpEnabled,
+    hasPassword: resource.hasPassword,
     pendingEmail: resource.pendingEmail ?? null,
     guest: resource.guest,
   })

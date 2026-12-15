@@ -51,6 +51,31 @@ final class GuestSetupLinkTest extends TestCase
         self::assertSetupRefused($this->setUpGuestPassword($token, ['email' => $this->address(), 'password' => self::GUEST_PASSWORD]), 'used');
     }
 
+    /**
+     * A new link removes the password a guest set up but keeps the pending address, so only the
+     * profile's own word tells that the guest who then sets a passkey has no password.
+     */
+    public function testTheProfileSaysWhetherTheAccountHoldsAPassword(): void
+    {
+        $member = $this->createTestUser();
+        $link = $this->createGuest();
+        $passwordSetup = $this->setUpGuestPassword(self::setupToken($link->url), ['email' => $this->address(), 'password' => self::GUEST_PASSWORD]);
+        self::assertTrue($this->assertJsonResponse($passwordSetup, 200, 'data')['data']['user']['hasPassword']);
+
+        $issued = $this->assertJsonResponse(
+            $this->authenticatedRequest('POST', '/api/admin/users/' . $link->user->getPublicId()->toString() . '/setup-link', $this->createSuperAdminUser()),
+            200,
+            'data',
+        )['data'];
+        $passkeySetup = $this->setUpGuestPasskey($link->user, self::setupToken($issued['setupUrl']));
+
+        self::assertFalse($this->assertJsonResponse($passkeySetup, 200, 'data')['data']['user']['hasPassword']);
+        $guestProfile = $this->assertJsonResponse($this->authenticatedRequest('GET', '/api/auth/me', $link->user), 200, 'data')['data'];
+        self::assertSame([false, true], [$guestProfile['hasPassword'], $guestProfile['guest']]);
+        self::assertIsString($guestProfile['pendingEmail']);
+        self::assertTrue($this->assertJsonResponse($this->authenticatedRequest('GET', '/api/auth/me', $member), 200, 'data')['data']['hasPassword']);
+    }
+
     public function testOnlyTheTokensSha256HashIsStored(): void
     {
         $link = $this->createGuest();

@@ -39875,6 +39875,10 @@
                         "type": "boolean",
                         "description": "Whether TOTP is on, so a sensitive change needs a code"
                     },
+                    "hasPassword": {
+                        "type": "boolean",
+                        "description": "Whether the account holds a password; a guest set up with only a passkey has none, so a sensitive change needs the passkey"
+                    },
                     "guest": {
                         "type": "boolean",
                         "description": "Whether this is a guest account, which a super admin created for a friend"
@@ -39899,6 +39903,7 @@
                     "createdAt",
                     "roles",
                     "totpEnabled",
+                    "hasPassword",
                     "guest",
                     "guestExpiresAt"
                 ]

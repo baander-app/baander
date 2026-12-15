@@ -3735,6 +3735,8 @@ export interface UserResource {
   roles: string[];
   /** Whether TOTP is on, so a sensitive change needs a code */
   totpEnabled: boolean;
+  /** Whether the account holds a password; a guest set up with only a passkey has none, so a sensitive change needs the passkey */
+  hasPassword: boolean;
   /** Whether this is a guest account, which a super admin created for a friend */
   guest: boolean;
   /**

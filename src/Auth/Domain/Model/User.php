@@ -217,6 +217,11 @@ final class User
         return $this->state->password;
     }
 
+    public function hasPassword(): bool
+    {
+        return $this->state->password !== null;
+    }
+
     public function isGuest(): bool
     {
         return $this->state->guest;
