@@ -356,6 +356,14 @@ history has been checked. It does not reverse a migration. `make restart` refres
 the selected instance. `make ssh`, `make logs`, and dependency or migration commands
 use the same explicit instance selection.
 
+Before `make dev-down` or `make preview-down` stops anything, it saves the phase
+`stopping`, so a down that fails or is killed after that point leaves the instance
+at `stopping`. Run the down again to finish the stop, or start the instance with
+`make dev-up` or `make preview-up`; neither needs recovery. Recovery is only for an
+interrupted activation. A down of such an instance saves `blocked` in place of
+`stopping` and ends at `blocked` whether its stop succeeds or fails. Startup then
+refuses to start a release until recovery has succeeded.
+
 State defaults to `${XDG_STATE_HOME:-$HOME/.local/state}/baander/development`.
 For an isolated controller test or another state directory, use the dispatcher's
 `--state-root` option before its subcommand:

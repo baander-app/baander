@@ -35,7 +35,7 @@ Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 495205062
    console show escaping and a PHPStan rule that keeps console output escaped,
    development `down()`, the personal-state seed failure and the live-query clock,
    the Python boundary over every package, and two items closed from their evidence.
-   Landed: U8, U9, U1, U5, U6.
+   Landed: U8, U9, U1, U5, U6, U4.
 4. Move the Forgejo FFmpeg tag; see [Master CI](#master-ci).
 5. `registry-backup-quality` has a BuildKit cache and `production-image`'s time is
    explained (a cold build by design, kept); the first `master` run with the cache
@@ -250,8 +250,6 @@ Open:
 - Registry load smoke failed twice in three full runner-image release runs with
   `lookup failed for load-057: HTTP 503`, but passed four isolated runs on both
   trees. The cause remains unknown.
-- Development `down()` saves `quiescing` before `compose stop`; a failed stop can
-  leave the preview requiring `recover`.
 - Frontend coverage run `45653910522` had four unexplained `waitFor` failures in
   three files. CI runs the suite unshuffled, where the personal-state principal
   leak fixed in batch three is harmless, so that leak does not explain them.
@@ -301,6 +299,13 @@ Fixed in batch three:
   worker measured a hinted refresh at 60.4 s before and 0.4 s after, a retry at
   61 s and 1 s, another family's hint behind a 16 s backoff at 10.3 s and 0.1 s, and
   the next sample at 64.1 s and 4.1 s. No browser or real-device clock step was run.
+- U4: a development `down` saves `stopping` before it stops anything, so a down that
+  fails or is killed is finished by another `down`, or followed by `up`, without
+  `recover`; a down of an interrupted activation still saves and ends at `blocked`.
+  The worker's new tests failed first (10 failures in 52 tests). The package suite
+  passes in the CI image (415 tests, 6 skipped), and a real preview went up, down,
+  up and down again, reporting `ready`, `stopped`, `ready` with web and workers
+  ready.
 
 ## Pipe-operator inspection check, 2026-11-26
 

@@ -3,7 +3,8 @@
 declare(strict_types=1);
 
 // A stateful Docker stand-in for removal: the daemon's volumes and containers are JSON
-// documents under the root, and every command is appended to docker-calls.jsonl.
+// documents under the root, and every command is appended to docker-calls.jsonl. A
+// fail-<step> file under the root makes that step fail.
 
 $root = $_SERVER['argv'][1];
 $arguments = array_slice($_SERVER['argv'], 4);
@@ -26,6 +27,10 @@ $keep = static function (string $kind, callable $predicate) use ($root, $invento
 if (in_array('info', $arguments, true)) {
     echo '{"ID":"daemon"}';
 } elseif (in_array('compose', $arguments, true) || in_array('stop', $arguments, true)) {
+    if (in_array('stop', $arguments, true) && is_file($root . '/fail-stop')) {
+        fwrite(STDERR, 'removal fixture: compose stop failed');
+        exit(4);
+    }
     if (in_array('down', $arguments, true)) {
         if (is_file($root . '/fail-down')) {
             fwrite(STDERR, 'removal fixture: compose down failed');

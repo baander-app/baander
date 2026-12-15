@@ -216,7 +216,7 @@ class Updater
                 'failure_stage' => null,
             ]);
             if ($instance['kind'] === 'persistent' && !$this->store->enabled($identity)) {
-                $this->save($instance, ['phase' => $wasReady ? 'ready' : 'stopped']);
+                $this->save($instance, ['phase' => $wasReady ? 'ready' : ($previousPhase === 'stopping' ? 'stopping' : 'stopped')]);
                 return;
             }
             try {
@@ -225,7 +225,7 @@ class Updater
                 $current = $this->required($identity);
                 if (($current['phase'] ?? null) === 'preflight') {
                     $this->save($current, [
-                        'phase' => $wasReady ? 'ready' : ($previousPhase === 'stopped' ? 'stopped' : 'preparation_failed'),
+                        'phase' => $wasReady ? 'ready' : (in_array($previousPhase, ['stopped', 'stopping'], true) ? $previousPhase : 'preparation_failed'),
                         'failed_revision' => $retainedRelease !== null ? null : $release['revision'],
                         'failure' => 'Release preflight failed; existing data and runtime were not changed.',
                     ]);
@@ -290,11 +290,13 @@ class Updater
         return $this->store->load($identity) ?? throw new WorkflowError('Development instance state disappeared; retain recovery artifacts.');
     }
 
-    /** @param array<string,mixed> $instance */
-    public function freeze(array &$instance, bool $route = true): void
+    /** Saves $phase as the write-ahead record, then stops the writers.
+     * @param array<string,mixed> $instance
+     */
+    public function freeze(array &$instance, bool $route = true, string $phase = 'quiescing'): void
     {
         $this->save($instance, [
-            'phase' => 'quiescing',
+            'phase' => $phase,
             'writers_stopped' => false,
             'readiness' => null,
             'last_ready_revision' => $instance['running_revision'] ?? $instance['last_ready_revision'] ?? null,
@@ -551,7 +553,11 @@ class Updater
         return $instance['release']['effective']['budgets']['cleanup'] ?? $instance['prepared_release']['effective']['budgets']['cleanup'] ?? 120.0;
     }
 
-    /** Stops the generated runtime and drops its gateway route; evidence of an interrupted activation stays blocked.
+    /**
+     * Stops the generated runtime and drops its gateway route. The phase saved before the stop
+     * is `stopping`, which a repeated down or an update continues from; evidence of an
+     * interrupted activation is saved as `blocked` instead and stays so.
+     *
      * @param array<string,mixed>|null $instance
      */
     private function bringDown(?array $instance): void
@@ -562,7 +568,7 @@ class Updater
         ReleaseContract::validateGeneratedInputs($instance);
         $this->workers->assertRetirable($instance);
         $blocked = in_array($instance['phase'] ?? null, self::INTERRUPTED_PHASES, true);
-        $this->freeze($instance, route: is_file($this->store->root . '/gateway/state.json'));
+        $this->freeze($instance, route: is_file($this->store->root . '/gateway/state.json'), phase: $blocked ? 'blocked' : 'stopping');
         $this->runtime->down($instance);
         $this->gateway->remove($instance);
         $this->save($instance, ['phase' => $blocked ? 'blocked' : 'stopped', 'readiness' => null]);

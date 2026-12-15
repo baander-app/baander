@@ -15,6 +15,7 @@ use Baander\DevEnvironment\Worker\WorkerDeployment;
 use Baander\DevEnvironment\WorkflowError;
 use Baander\Filesystem\PrivateDirectory;
 use Baander\Images\Inventory\Collector;
+use Baander\Process\Execution\CommandFailure;
 use Baander\Process\Execution\EngineExecutor;
 use Baander\Process\Execution\ExecutionContext;
 use Baander\Process\Execution\ProcessResult;
@@ -602,27 +603,117 @@ final class DevelopmentActivationTest extends TestCase
         }
     }
 
-    public function testDownRetainsInterruptedEvidenceAndBlocksFutureUpdate(): void
+    /** @return iterable<string,array{string}> */
+    public static function interruptedPhases(): iterable
     {
         foreach (['blocked', 'database_mutating', 'checkpointing', 'quiescing', 'activating'] as $phase) {
-            $checkpoint = ['directory' => '/checkpoint/recovery-source', 'verified' => true];
-            $this->store->save(
-                'persistent',
-                array_replace($this->instance, ['phase' => $phase, 'checkpoint' => $checkpoint, 'prepared_release' => $this->new]),
-            );
+            yield $phase => [$phase];
+        }
+    }
+
+    #[DataProvider('interruptedPhases')]
+    public function testDownRetainsInterruptedEvidenceAndBlocksFutureUpdate(string $phase): void
+    {
+        $checkpoint = ['directory' => '/checkpoint/recovery-source', 'verified' => true];
+        $this->store->save(
+            'persistent',
+            array_replace($this->instance, ['phase' => $phase, 'checkpoint' => $checkpoint, 'prepared_release' => $this->new]),
+        );
+        $this->failDown();
+        self::assertSame('blocked', $this->store->load('persistent')['phase']);
+        $this->assertUpdateDemandsRecovery();
+
+        $this->updater->down('persistent');
+        $saved = $this->store->load('persistent');
+        self::assertSame('blocked', $saved['phase']);
+        self::assertSame($checkpoint, $saved['checkpoint']);
+        self::assertEquals($this->new, $saved['prepared_release']);
+        self::assertFalse($this->store->enabled('persistent'));
+        $this->assertUpdateDemandsRecovery();
+    }
+
+    public function testUpStartsAReleaseAfterAFailedDown(): void
+    {
+        $this->failDown();
+        $saved = $this->store->load('persistent');
+        self::assertSame('stopping', $saved['phase']);
+        self::assertNull($saved['running_revision']);
+        self::assertNull($saved['readiness']);
+
+        $this->store->setEnabled('persistent', true);
+        $this->updater->update('persistent');
+        $saved = $this->store->load('persistent');
+        self::assertSame(['ready', 'new'], [$saved['phase'], $saved['running_revision']]);
+    }
+
+    public function testUpStartsAReleaseFromTheStoppingPhaseAKilledDownLeaves(): void
+    {
+        $this->store->save('persistent', $this->stopping());
+        $this->updater->update('persistent');
+        $saved = $this->store->load('persistent');
+        self::assertSame(['ready', 'new'], [$saved['phase'], $saved['running_revision']]);
+    }
+
+    public function testAPreflightFailureFromStoppingKeepsStopping(): void
+    {
+        $this->store->save('persistent', $this->stopping());
+        $database = $this->createStub(Database::class);
+        $database->method('inspect')->willThrowException(new WorkflowError('incompatible history'));
+        $this->updater->database = $database;
+        try {
+            $this->updater->update('persistent');
+            self::fail('Expected preflight refusal');
+        } catch (WorkflowError $error) {
+            self::assertSame('incompatible history', $error->getMessage());
+        }
+        $saved = $this->store->load('persistent');
+        self::assertSame('stopping', $saved['phase']);
+        self::assertStringContainsString('preflight failed', $saved['failure']);
+    }
+
+    public function testDisablingDuringPreparationFromStoppingKeepsStopping(): void
+    {
+        $this->store->save('persistent', $this->stopping());
+        $builder = $this->createStub(ReleaseBuilder::class);
+        $builder->method('prepare')->willReturnCallback(function (): array {
+            $this->store->setEnabled('persistent', false);
+            return $this->new;
+        });
+        $this->updater->builder = $builder;
+        $this->updater->update('persistent');
+        $saved = $this->store->load('persistent');
+        self::assertSame('stopping', $saved['phase']);
+        self::assertSame('new', $saved['prepared_release']['revision']);
+    }
+
+    /** @return array<string,mixed> The instance as a down that died after it started stopping leaves it. */
+    private function stopping(): array
+    {
+        return array_replace($this->instance, ['phase' => 'stopping', 'running_revision' => null, 'readiness' => null, 'last_ready_revision' => 'old']);
+    }
+
+    /** Runs a down whose `compose stop` fails. */
+    private function failDown(): void
+    {
+        file_put_contents($this->root . '/fail-compose-stop', '1');
+        try {
             $this->updater->down('persistent');
-            $saved = $this->store->load('persistent');
-            self::assertSame('blocked', $saved['phase']);
-            self::assertSame($checkpoint, $saved['checkpoint']);
-            self::assertEquals($this->new, $saved['prepared_release']);
-            self::assertFalse($this->store->enabled('persistent'));
-            $this->store->setEnabled('persistent', true);
-            try {
-                $this->updater->update('persistent');
-                self::fail('Expected recovery requirement');
-            } catch (WorkflowError $error) {
-                self::assertStringContainsString('explicit recovery', $error->getMessage());
-            }
+            self::fail('A failed stop completed the down.');
+        } catch (CommandFailure $error) {
+            self::assertStringContainsString('cannot stop container', $error->getMessage());
+        } finally {
+            unlink($this->root . '/fail-compose-stop');
+        }
+    }
+
+    private function assertUpdateDemandsRecovery(): void
+    {
+        $this->store->setEnabled('persistent', true);
+        try {
+            $this->updater->update('persistent');
+            self::fail('Expected recovery requirement');
+        } catch (WorkflowError $error) {
+            self::assertStringContainsString('explicit recovery', $error->getMessage());
         }
     }
 }

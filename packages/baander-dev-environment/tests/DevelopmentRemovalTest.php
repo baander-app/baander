@@ -244,8 +244,38 @@ final class DevelopmentRemovalTest extends TestCase
         self::assertSame($names, $this->volumeNames());
         self::assertDirectoryExists($directory);
         self::assertSame(self::ID, $this->store->load(self::ID)['id']);
+        self::assertSame('stopping', $this->store->load(self::ID)['phase'], 'a repeated down or remove continues from the saved phase');
         self::assertSame([], $this->callsStartingWith(['volume']));
         self::assertSame([], array_filter($this->calls(), static fn(array $call): bool => in_array('--volumes', $call, true)));
+    }
+
+    public function testAFailedStopLeavesStoppingAndASecondDownStopsThePreview(): void
+    {
+        $this->store->save(self::ID, array_replace($this->instance, [
+            'phase' => 'ready',
+            'running_revision' => 'running',
+            'readiness' => ['web_ready' => true],
+        ]));
+        file_put_contents($this->root . '/fail-stop', '1');
+        try {
+            $this->updater()->down(self::ID);
+            self::fail('A failed stop completed the down.');
+        } catch (CommandFailure $error) {
+            self::assertSame(4, $error->getCode());
+        }
+        $saved = $this->store->load(self::ID);
+        self::assertSame('stopping', $saved['phase']);
+        self::assertNull($saved['running_revision']);
+        self::assertNull($saved['readiness']);
+        self::assertSame('running', $saved['last_ready_revision']);
+
+        unlink($this->root . '/fail-stop');
+        $this->updater()->down(self::ID);
+        self::assertSame('stopped', $this->store->load(self::ID)['phase']);
+        self::assertSame(
+            [['stop', '--timeout', '35', 'app', 'vite'], ['stop', '--timeout', '35', 'app', 'vite'], ['down', '--remove-orphans']],
+            array_map(static fn(array $call): array => array_slice($call, 5), $this->callsStartingWith(['compose'])),
+        );
     }
 
     public function testAnUnresolvedReceiptIsSettledByItsLedgerBeforeTheVolumesAreSelected(): void

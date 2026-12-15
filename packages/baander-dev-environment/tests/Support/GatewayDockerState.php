@@ -8,7 +8,8 @@ namespace Baander\DevEnvironment\Tests\Support;
  * A Docker daemon kept in files under the state root: containers in `fixture-containers`, networks in
  * `fixture-networks.json`, and every command it receives in `fixture-docker-calls.jsonl`. Flag files under the
  * root make commands fail: `fail-network-create` every creation with a subnet, `fail-compose-up` every `up` of the
- * gateway project, and `fail-network-connect` every connect of the container it names.
+ * gateway project, `fail-compose-stop` every `stop` of any project, and `fail-network-connect` every connect of the
+ * container it names.
  */
 final class GatewayDockerState
 {
@@ -219,6 +220,10 @@ final class GatewayDockerState
         $project = $arguments[array_search('--project-name', $arguments, true) + 1];
         $file = $arguments[array_search('--file', $arguments, true) + 1];
         $command = $arguments[array_search('--file', $arguments, true) + 2] ?? '';
+        if ($command === 'stop' && is_file($root . '/fail-compose-stop')) {
+            fwrite(STDERR, 'Error response from daemon: cannot stop container ' . $project . '-app-1: permission denied');
+            exit(1);
+        }
         if ($command === 'down') {
             foreach (self::containers($root) as $container) {
                 if (($container['Config']['Labels']['com.docker.compose.project'] ?? null) === $project) {
