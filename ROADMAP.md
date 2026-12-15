@@ -12,13 +12,17 @@ roadmap batch of that day).
 Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 49520506280 on
 `f78b05e76` green):
 
-1. Review and land the [test runner consolidation](#test-runner-consolidation) plan,
-   then implement its Phase A.
-2. The second batch (guest expiry and party server items, passkey sign-in on the login
-   page, the log agent spill, the development gateway subnet fix, and disc findings
-   S4, S7, S11 and S12 on the PHP side), taken up under the owner's instruction of
-   2026-12-15 to work through this roadmap and take the recommended options; its plan
-   is being written, then its groups run in parallel worktrees.
+1. The [test runner consolidation](#test-runner-consolidation): U10 and U1 landed;
+   U2 to U5, then U9.
+2. The second batch ([plan](docs/plans/2026-12-15-1214-fix-roadmap-batch-two-plan.md):
+   guest expiry and party server items, passkey sign-in on the login page, the log
+   agent spill, the development gateway subnet fix, and disc findings S4, S7, S11 and
+   S12 on the PHP side), taken up under the owner's instruction of 2026-12-15 to work
+   through this roadmap and take the recommended options, its groups in parallel
+   worktrees. Landed: U1, U2, U6, U12, U13, U14, U20. Passkey sign-in is proven in
+   Chromium on a preview (`tests/e2e/auth/passkey-login.spec.ts`, 2 passed, as the
+   Web worker ran it): a passkey guest signs out and back in to its return path, and
+   a prompt without a passkey leaves the form usable.
 3. Move the Forgejo FFmpeg tag; see [Master CI](#master-ci).
 4. Speed up `registry-backup-quality` and look into `production-image`'s time; see
    [Test-suite running time](#test-suite-running-time-2026-12-12).
