@@ -105,7 +105,7 @@
             "kind": "suite",
             "summary": "The development database drill: a real checkpoint of a disposable PostgreSQL and Redis pair, the isolated rehearsal of the pending migration, archive integrity and the restore of every state archive; the application image is BAANDER_DATABASE_APP_IMAGE, else BAANDER_TEST_IMAGE, else baander-development-app:qualification",
             "driver": "dev-database",
-            "images": ["postgres", "fixtureRedis"],
+            "images": ["application", "postgres", "fixtureRedis"],
             "budget": "backend",
             "requirements": ["docker"],
             "artifacts": "the system temporary directory: baander-dev-database-<id>/, kept only while it holds unresolved resource receipts, and baander-dev-database-failure-<id>/ with a failed command's redacted log"
@@ -431,7 +431,7 @@
             "kind": "shell",
             "summary": "Progressive DASH publication played to completion in the browser, against a disposable fixture container of the CI image that BAANDER_TEST_IMAGE names",
             "script": "packages/baander-dev-qualification/drills/transcode-publication-browser.sh",
-            "images": ["browser"],
+            "images": ["application", "browser"],
             "budget": null,
             "requirements": ["docker", "corepack"],
             "browsers": ["chromium"],
@@ -460,7 +460,7 @@
                     "short-audio-seek"
                 ]
             },
-            "images": ["browser"],
+            "images": ["application", "browser"],
             "budget": null,
             "requirements": ["docker", "corepack"],
             "browsers": ["chromium"],

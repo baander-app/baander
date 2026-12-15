@@ -48,10 +48,22 @@ and prints `SHIP_BEFORE=<sha>`, the pre-landing `master`. Keep that SHA.
 Then run `gates.sh "$SHIP_BEFORE"`. It picks the gates from the changed files:
 `git diff --check`; for PHP, `php -l`, `make phpstan` on the changed paths and
 `composer check:imports`; changed PHPUnit test files through
-`php scripts/test.php run backend`; and for website sources (the paths of
+`php scripts/test.php run backend`; the catalog suites that CI would run for the
+change, as described below; and for website sources (the paths of
 `.github/workflows/website.yaml`), the render tests, typecheck, `make website-build`
 and the Chromium suite. Add `--full` for `make ci` when the user asks for it or the
 change touches shared configuration. It prints `SHIP_SITE_AFFECTED=0|1`.
+
+The catalog suites come from
+`php scripts/test.php select --base "$SHIP_BEFORE" --head HEAD`, which names the CI
+check jobs the change can affect; `build` and `production-image` are always among
+them. A suite whose catalog entry lists a selected job runs here, once and with its
+default arguments, when two conditions hold: it starts none of the images that CI
+builds from the commit (the `application`, `postgres` and `proxy` roles), and this
+host meets every requirement its entry names. The script prints every other suite
+of a selected job, with the reason, and every selected job that has no catalog
+suite, as left to CI. The push's CI run covers them, along with the arguments a CI
+job passes that the gates do not, such as the registry's thread and fuzz modes.
 
 On a failing gate, stop: report the gate, its log path and the last error, and
 that local `master` holds unpushed merges on top of `$SHIP_BEFORE`. Ask whether to
@@ -93,7 +105,8 @@ next to the latest release entry, in the house voice (`prose-fix`), following th
 
 - the date and the landed range `$SHIP_BEFORE..<new master>` with the branches;
 - two to five highlights from the commit subjects;
-- each gate that ran and its result, and which gates did not run;
+- each gate that ran and its result, which gates did not run, and the suites and
+  jobs `gates.sh` left to CI;
 - the deployment URL and the live checks, or that the site was not deployed;
 - the CI runs as started, not passed.
 
@@ -121,7 +134,7 @@ Europe/Copenhagen):
 ```
 [x] Preflight   20:41  clean, 2 branches chosen
 [x] Merge       20:43  5593a95db..3a4edf2ae (ff: feat/x, merge: fix/y)
-[x] Gates       21:02  phpstan, imports, 3 test files, website build + 412 Chromium checks
+[x] Gates       21:02  phpstan, imports, 3 test files, 2 catalog suites (19 left to CI), website build + 412 Chromium checks
 [x] Push        21:03  origin and baander-github at 3a4edf2ae
 [x] Deploy      21:09  <deployment URL>; 10 pages 200, revision and social card match
 [x] Record      21:11  ROADMAP.md 7c1d2e0aa, pushed

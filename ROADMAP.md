@@ -12,9 +12,9 @@ roadmap batch of that day).
 Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 49520506280 on
 `f78b05e76` green):
 
-1. The [test runner consolidation](#test-runner-consolidation): U10, U1 to U6 and U9
-   landed; the phase review's fixes, then U7 and U12, then U8 after a green GitHub
-   run of U6. U11 holds: the selection replay put the
+1. The [test runner consolidation](#test-runner-consolidation): U10, U1 to U7, U9 and
+   U12 landed, with the phase review's fixes; U8 waits for a green GitHub run of
+   the switched jobs. U11 holds: the selection replay put the
    saving at 5.1%, under the plan's tenth.
 2. The second batch ([plan](docs/plans/2026-12-15-1214-fix-roadmap-batch-two-plan.md):
    guest expiry and party server items, passkey sign-in on the login page, the log
@@ -672,6 +672,17 @@ the hooks README (the summary-line rule) and the developers page's figure name
 suites instead of `scripts/test-*` files. `docs/verification/worker-runtime-history.md`
 keeps the old names as a historical record, which U8's check exempts. The
 transcode investigation of 2026-10-22 has its reproduction recipe updated.
+
+U12 has the release skill's `gates.sh` take its catalog suites from `select`. A suite
+of a selected job runs locally, once with its default arguments, when it starts no
+image that CI builds from the commit (`application`, `postgres`, `proxy`) and the
+host meets every requirement its catalog entry names; every other suite, and every
+selected job without a suite, is printed as left to CI. The catalog now lists the
+`application` image for the two transcode browser drills and `dev-database`, whose
+drivers need `BAANDER_TEST_IMAGE`. The worker ran the gates over
+`87cc029cc..1c3e5ea1d` (exit 0: `docker-context` and `container-startup` ran, 19
+suites and 5 jobs were left to CI). The requirement probes in `gates.sh` are a
+hand-kept copy of the catalog's requirement names and `ci.yaml`'s built roles.
 
 ## Log agent in-memory tier bound, 2026-12-13
 
