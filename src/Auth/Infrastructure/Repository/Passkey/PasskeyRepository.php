@@ -116,17 +116,17 @@ final class PasskeyRepository implements PasskeyRepositoryInterface
         return $entity->getUser()->getId();
     }
 
+    /**
+     * One UPDATE with GREATEST: a sign-in and a step-up that verified the same passkey at once
+     * each record their own counter, and whichever writes last must not lower the stored one.
+     * The row is written in place, so a loaded entity of it keeps the values it was read with.
+     */
     public function markUsed(Passkey $passkey): void
     {
-        $entity = $this->entityManager
-            ->getRepository(PasskeyEntity::class)
-            ->find($passkey->getId());
-
-        if ($entity !== null) {
-            $entity->setCounter($passkey->getCounter());
-            $entity->markUsed();
-            $this->entityManager->flush();
-        }
+        $this->entityManager->getConnection()->executeStatement(
+            'UPDATE passkeys SET counter = GREATEST(counter, :counter), last_used_at = now(), updated_at = now() WHERE id = :id',
+            ['counter' => $passkey->getCounter(), 'id' => $passkey->getId()->toString()],
+        );
     }
 
     private function toDomain(PasskeyEntity $entity): Passkey

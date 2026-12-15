@@ -615,7 +615,14 @@ Open on the server:
   dialog offers it: the password form first with a "Use a passkey instead" switch
   when the account has a passkey, and only the passkey proof for an account whose
   profile says `hasPassword: false` (a delegated token's profile leaves the field
-  out, as it does `totpEnabled`).
+  out, as it does `totpEnabled`). The group's code review led to these changes. An
+  account without a password cannot remove its last passkey (409
+  `last_sign_in_method`, checked before step-up and again under the account's row
+  lock; the web app disables that delete); this narrows a capability and was taken
+  under the owner's 2026-12-15 instruction, for the owner's review. The five step-up
+  routes declare their 503 with `Retry-After`. The signature counter never moves
+  backwards (`GREATEST`). The six requests share their step-up constraints. The
+  review's untested paths now have tests.
   The same unit fixed `PasskeyRepository::markUsed()`, which never saved the
   signature counter, so the cloned-authenticator check compared against the
   registration value.

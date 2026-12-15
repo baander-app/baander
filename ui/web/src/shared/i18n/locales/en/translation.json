@@ -29,6 +29,7 @@
     "totpRejected": "That code was not accepted. Wait for the next code and try again.",
     "loginThrottled": "Too many sign-in attempts. Wait a minute and try again.",
     "passkey": "Passkey",
+    "lastPasskey": "This passkey is the only way to sign in to your account. Add another passkey or set a password before you delete it.",
     "name": "Name",
     "passwordMismatch": "The passwords do not match. Enter the same password in both fields.",
     "forgotPassword": "Forgot password?",

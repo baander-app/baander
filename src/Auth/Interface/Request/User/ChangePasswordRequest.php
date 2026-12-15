@@ -4,21 +4,20 @@ declare(strict_types=1);
 
 namespace App\Auth\Interface\Request\User;
 
-use App\Auth\Application\DTO\PasswordStepUp;
 use App\Auth\Application\DTO\StepUpProof;
+use App\Auth\Interface\Request\Passkey\BlankBesidePasskey;
+use App\Auth\Interface\Request\Passkey\CurrentPasswordUnlessPasskey;
 use App\Auth\Interface\Request\Passkey\StepUpPasskeyRequest;
 use OpenApi\Spec as OA;
-use Symfony\Component\Validator\Constraints\Blank;
 use Symfony\Component\Validator\Constraints\Length;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\Valid;
-use Symfony\Component\Validator\Constraints\When;
 
 #[OA\Schema(
     type: 'object',
     properties: [
         'currentPassword' => new OA\Schema(
-            description: 'The current password; needed unless `passkey` is given',
+            description: StepUpPasskeyRequest::CURRENT_PASSWORD,
             type: 'string',
             example: '********',
             default: '',
@@ -31,7 +30,7 @@ use Symfony\Component\Validator\Constraints\When;
             default: '',
         ),
         'totpCode' => new OA\Schema(
-            description: 'A current TOTP code; needed with `currentPassword` when TOTP is on',
+            description: StepUpPasskeyRequest::TOTP_CODE,
             type: 'string',
             nullable: true,
             example: '123456',
@@ -45,15 +44,14 @@ use Symfony\Component\Validator\Constraints\When;
 final readonly class ChangePasswordRequest
 {
     public function __construct(
-        #[When('this.passkey === null', constraints: [new NotBlank(message: 'Current password is required.')], otherwise: [new Blank(message: StepUpPasskeyRequest::ONE_PROOF)])]
+        #[CurrentPasswordUnlessPasskey]
         public string $currentPassword = '',
 
         #[NotBlank(message: 'New password is required.')]
         #[Length(min: 8, max: 255, minMessage: 'Password must be at least {{ limit }} characters.')]
         public string $newPassword = '',
 
-        // Optional on purpose: a missing code gets the same answer as a wrong password.
-        #[When('this.passkey !== null', constraints: [new Blank(message: StepUpPasskeyRequest::ONE_PROOF)])]
+        #[BlankBesidePasskey]
         public ?string $totpCode = null,
 
         #[Valid]
@@ -63,6 +61,6 @@ final readonly class ChangePasswordRequest
 
     public function stepUp(): StepUpProof
     {
-        return $this->passkey?->proof() ?? new PasswordStepUp($this->currentPassword, $this->totpCode);
+        return StepUpPasskeyRequest::stepUpOf($this->passkey, $this->currentPassword, $this->totpCode);
     }
 }

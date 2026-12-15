@@ -16,6 +16,7 @@ use App\Auth\Application\DTO\ClientCredentials;
 use App\Auth\Application\DTO\PushedAuthorizationRequestDTO;
 use App\Auth\Application\DTO\TokenResponseDTO;
 use App\Auth\Application\Exception\OAuthProtocolException;
+use App\Auth\Application\Exception\WebSocketTicketRejectedException;
 use App\Auth\Application\Port\WebSocketTicketIssuerInterface;
 use App\Auth\Application\Port\WebSocketTicketRedeemerInterface;
 use App\Auth\Application\Service\WebSocketOriginPolicy;
@@ -79,6 +80,31 @@ final class DisabledUserAccessTest extends TestCase
         self::assertNull($this->webSocketUserId($pendingTicket), 'Disabling the account invalidates a ticket issued before the disable.');
         self::assertSame('invalid_grant', $this->refreshError($clientPublicId, $tokens->getRefreshToken()));
         self::assertSame(['access' => 0, 'refresh' => 0], $this->activeTokenCounts($user));
+    }
+
+    /**
+     * A guest whose expiry passed is refused before the sweep disables the account: no new
+     * ticket is issued, and a ticket issued before the expiry is not redeemed.
+     */
+    public function testAGuestWhoseExpiryPassedGetsNoWebSocketTicket(): void
+    {
+        $user = $this->createTestUser();
+        $clientPublicId = $this->createPersonalAccessClient($user);
+        $tokens = $this->refresh($clientPublicId, $this->issueTokens($user, $clientPublicId)->getRefreshToken());
+        $pendingTicket = $this->webSocketTicket($user, $tokens->getAccessToken());
+
+        $this->entityManager->getConnection()->executeStatement(
+            "UPDATE users SET guest = true, guest_expires_at = now() - interval '1 minute' WHERE id = ?",
+            [$user->getId()->toString()],
+        );
+        $this->entityManager->clear();
+
+        try {
+            $this->webSocketTicket($user, $tokens->getAccessToken());
+            self::fail('An expired guest must get no WebSocket ticket.');
+        } catch (WebSocketTicketRejectedException) {
+        }
+        self::assertNull($this->webSocketUserId($pendingTicket));
     }
 
     public function testDisablingADisabledUserSucceedsWithoutChange(): void

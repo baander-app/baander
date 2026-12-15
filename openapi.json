@@ -5846,7 +5846,7 @@
                         }
                     },
                     "503": {
-                        "description": "The passkey challenge store is unavailable; retry after the Retry-After delay.",
+                        "description": "A service the request needs did not answer, for example the passkey challenge store or the step-up attempt limiter, and nothing changed. Send the request again after the Retry-After delay; a passkey assertion may already have spent its challenge, so sign a new one from `POST /api/auth/passkey/step-up/options` first.",
                         "headers": {
                             "Retry-After": {
                                 "description": "Seconds to wait before retrying",
@@ -6203,7 +6203,7 @@
                     "Auth"
                 ],
                 "summary": "Delete a passkey",
-                "description": "Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. Instead of the password and code, `passkey` may carry an assertion that answers `POST /api/auth/passkey/step-up/options`; one that fails gets the same 422. An unknown passkey answers 404 before any step-up attempt is spent. Signs the account out of every other session, paired devices and third-party apps included; the session that made the request stays signed in.",
+                "description": "Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. Instead of the password and code, `passkey` may carry an assertion that answers `POST /api/auth/passkey/step-up/options`; one that fails gets the same 422. An unknown passkey answers 404, and the only passkey of an account without a password 409, both before any step-up attempt is spent. Signs the account out of every other session, paired devices and third-party apps included; the session that made the request stays signed in.",
                 "operationId": "delete_passkey_delete",
                 "parameters": [
                     {
@@ -6273,6 +6273,16 @@
                             }
                         }
                     },
+                    "409": {
+                        "description": "This is the only passkey of an account without a password, which keeps it (`details.reason` `last_sign_in_method`); refused before any step-up attempt is spent",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
                     "422": {
                         "description": "Validation error, or the step-up proof is wrong",
                         "content": {
@@ -6285,6 +6295,25 @@
                     },
                     "429": {
                         "description": "Too many step-up attempts for this account",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "A service the request needs did not answer, for example the passkey challenge store or the step-up attempt limiter, and nothing changed. Send the request again after the Retry-After delay; a passkey assertion may already have spent its challenge, so sign a new one from `POST /api/auth/passkey/step-up/options` first.",
+                        "headers": {
+                            "Retry-After": {
+                                "description": "Seconds to wait before retrying",
+                                "schema": {
+                                    "type": "integer",
+                                    "example": 1
+                                }
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -6475,6 +6504,25 @@
                                 }
                             }
                         }
+                    },
+                    "503": {
+                        "description": "A service the request needs did not answer, for example the passkey challenge store or the step-up attempt limiter, and nothing changed. Send the request again after the Retry-After delay; a passkey assertion may already have spent its challenge, so sign a new one from `POST /api/auth/passkey/step-up/options` first.",
+                        "headers": {
+                            "Retry-After": {
+                                "description": "Seconds to wait before retrying",
+                                "schema": {
+                                    "type": "integer",
+                                    "example": 1
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -6634,6 +6682,25 @@
                     },
                     "429": {
                         "description": "Too many step-up attempts for this account",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "A service the request needs did not answer, for example the passkey challenge store or the step-up attempt limiter, and nothing changed. Send the request again after the Retry-After delay; a passkey assertion may already have spent its challenge, so sign a new one from `POST /api/auth/passkey/step-up/options` first.",
+                        "headers": {
+                            "Retry-After": {
+                                "description": "Seconds to wait before retrying",
+                                "schema": {
+                                    "type": "integer",
+                                    "example": 1
+                                }
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -7486,6 +7553,25 @@
                                 }
                             }
                         }
+                    },
+                    "503": {
+                        "description": "A service the request needs did not answer, for example the passkey challenge store or the step-up attempt limiter, and nothing changed. Send the request again after the Retry-After delay; a passkey assertion may already have spent its challenge, so sign a new one from `POST /api/auth/passkey/step-up/options` first.",
+                        "headers": {
+                            "Retry-After": {
+                                "description": "Seconds to wait before retrying",
+                                "schema": {
+                                    "type": "integer",
+                                    "example": 1
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -7552,6 +7638,25 @@
                     },
                     "429": {
                         "description": "Too many step-up attempts for this account",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "A service the request needs did not answer, for example the passkey challenge store or the step-up attempt limiter, and nothing changed. Send the request again after the Retry-After delay; a passkey assertion may already have spent its challenge, so sign a new one from `POST /api/auth/passkey/step-up/options` first.",
+                        "headers": {
+                            "Retry-After": {
+                                "description": "Seconds to wait before retrying",
+                                "schema": {
+                                    "type": "integer",
+                                    "example": 1
+                                }
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {

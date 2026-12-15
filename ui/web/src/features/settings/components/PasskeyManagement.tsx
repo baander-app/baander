@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import styled from 'styled-components';
 import { Button } from '@/shared/components/ui/button';
 import { Input } from '@/shared/components/ui/input';
 import { Trash2, Loader2 } from 'lucide-react';
+import { useAuthStore } from '@/features/auth/stores/auth-store';
 import { useTranslation } from '@/shared/i18n';
 import { textRole } from '@/shared/theme';
 import { ContentText } from '@/shared/typography';
@@ -120,9 +121,13 @@ export function PasskeyManagement() {
   const [deleteTarget, setDeleteTarget] = useState<{ publicId: string; name: string } | null>(null);
   const [showRegister, setShowRegister] = useState(false);
   const [passkeyName, setPasskeyName] = useState('');
+  const keptNoteId = useId();
+  const passwordless = useAuthStore((s) => s.user?.hasPassword === false);
 
   const items = passkeys ?? [];
   const isLastPasskey = items.length === 1;
+  // The server refuses it too: an account without a password signs in only with its passkeys.
+  const keepsLastPasskey = passwordless && isLastPasskey;
 
   async function handleRegister(stepUp: StepUpCredentials) {
     const registered = await register(passkeyName.trim() || 'Passkey', stepUp);
@@ -185,13 +190,15 @@ export function PasskeyManagement() {
                 variant="ghost"
                 style={{ flexShrink: 0, height: 28, width: 28 }}
                 aria-label={`Delete ${passkey.name}`}
+                aria-describedby={keepsLastPasskey ? keptNoteId : undefined}
                 onClick={() => setDeleteTarget(passkey)}
-                disabled={deletePasskey.isPending}
+                disabled={deletePasskey.isPending || keepsLastPasskey}
               >
                 <Trash2 size={14} style={{ color: 'var(--color-muted-foreground)' }} />
               </Button>
             </PasskeyItem>
           ))}
+          {keepsLastPasskey && <Subheading id={keptNoteId}>{t('auth.lastPasskey')}</Subheading>}
         </PasskeyList>
       )}
 

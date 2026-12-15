@@ -7,6 +7,7 @@ namespace App\Auth\Application\CommandHandler\Passkey;
 use App\Auth\Application\Command\Passkey\DeletePasskeyCommand;
 use App\Auth\Application\DTO\RevokedSessions;
 use App\Auth\Application\Exception\CredentialsChangedException;
+use App\Auth\Application\Exception\LastSignInMethodException;
 use App\Auth\Application\Exception\StepUpFailedException;
 use App\Auth\Application\Exception\StepUpRateLimitedException;
 use App\Auth\Application\Exception\UserNotFoundException;
@@ -25,7 +26,7 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
  * A signed-in user removes one of their own passkeys after step-up, and PasskeyDeleted is
- * recorded with the removal.
+ * recorded with the removal. An account without a password keeps its last passkey.
  *
  * Removing a passkey is a credential change: the session that asked stays signed in and every
  * other session ends, paired devices and third-party apps included, their WebSocket connections
@@ -47,6 +48,7 @@ final readonly class DeletePasskeyHandler
      * @return list<string> the credential IDs of the passkeys the user keeps
      *
      * @throws NotFoundException           when the user has no passkey with that public ID, before any step-up attempt is spent
+     * @throws LastSignInMethodException   when the account has no password and this is its last passkey, before any step-up attempt is spent
      * @throws StepUpFailedException       when the step-up proof does not confirm the user
      * @throws StepUpRateLimitedException  when the account has used up its step-up attempts
      * @throws CredentialsChangedException when another change ended the requesting session first
@@ -61,6 +63,7 @@ final readonly class DeletePasskeyHandler
             $passkeys,
             static fn (Passkey $passkey): bool => $passkey->getPublicId()->toString() === $command->passkeyPublicId,
         ) ?? throw new NotFoundException('Passkey not found.');
+        LastSignInMethodException::unlessAnotherRemains($user, $target, $passkeys);
         $this->stepUp->verify($user, $command->stepUp);
 
         $sessions = $this->transaction->run(fn (): RevokedSessions => $this->credentialChangeRevoker->revokeSessions(
@@ -76,8 +79,13 @@ final readonly class DeletePasskeyHandler
             |> array_values(...);
     }
 
+    /**
+     * Runs under the account's row lock, which every passkey removal takes, so the passkeys read
+     * here include whatever a concurrent removal left.
+     */
     private function remove(User $user, Passkey $passkey): void
     {
+        LastSignInMethodException::unlessAnotherRemains($user, $passkey, $this->passkeyRepository->forUser($user->getId()));
         $this->passkeyRepository->remove($passkey);
         $this->eventDispatcher->dispatch(new PasskeyDeleted($user->getId(), $passkey->getId()));
     }

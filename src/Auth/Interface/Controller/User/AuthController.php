@@ -33,6 +33,7 @@ use App\Auth\Infrastructure\Security\OAuth\DpopNonceManager;
 use App\Auth\Infrastructure\Security\OAuth\DpopProofValidator;
 use App\Auth\Infrastructure\Security\Passkey\PasskeyService;
 use App\Auth\Interface\Request\OAuth\RefreshTokenRequest;
+use App\Auth\Interface\Request\Passkey\StepUpPasskeyRequest;
 use App\Auth\Interface\Request\User\ChangeEmailRequest;
 use App\Auth\Interface\Request\User\ChangePasswordRequest;
 use App\Auth\Interface\Request\User\RegisterRequest;
@@ -962,6 +963,20 @@ final class AuthController
                     schema: new OA\Schema(ref: ApiError::class),
                 ),
             ),
+            new OA\Response(
+                response: '503',
+                description: StepUpPasskeyRequest::UNAVAILABLE,
+                headers: [
+                    new OA\Header(
+                        header: 'Retry-After',
+                        description: 'Seconds to wait before retrying',
+                        schema: new OA\Schema(type: 'integer', example: 1),
+                    ),
+                ],
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
         ],
     )]
     #[Route('/me/email', name: 'me_email', methods: ['PUT'])]
@@ -1036,6 +1051,20 @@ final class AuthController
             new OA\Response(
                 response: '429',
                 description: 'Too many step-up attempts for this account',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
+            new OA\Response(
+                response: '503',
+                description: StepUpPasskeyRequest::UNAVAILABLE,
+                headers: [
+                    new OA\Header(
+                        header: 'Retry-After',
+                        description: 'Seconds to wait before retrying',
+                        schema: new OA\Schema(type: 'integer', example: 1),
+                    ),
+                ],
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(ref: ApiError::class),
                 ),

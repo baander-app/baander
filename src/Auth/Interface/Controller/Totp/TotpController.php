@@ -12,6 +12,7 @@ use App\Auth\Application\Exception\TotpChangeRefusal;
 use App\Auth\Application\Exception\TotpChangeRefusedException;
 use App\Auth\Application\Http\AccessTokenAttributes;
 use App\Auth\Infrastructure\Security\SecurityUser;
+use App\Auth\Interface\Request\Passkey\StepUpPasskeyRequest;
 use App\Auth\Interface\Request\Totp\DisableTotpRequest;
 use App\Auth\Interface\Request\Totp\EnableTotpRequest;
 use App\Auth\Interface\Request\Totp\StartTotpSetupRequest;
@@ -105,6 +106,20 @@ final class TotpController
             new OA\Response(
                 response: '429',
                 description: 'Too many step-up attempts for this account',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
+            new OA\Response(
+                response: '503',
+                description: StepUpPasskeyRequest::UNAVAILABLE,
+                headers: [
+                    new OA\Header(
+                        header: 'Retry-After',
+                        description: 'Seconds to wait before retrying',
+                        schema: new OA\Schema(type: 'integer', example: 1),
+                    ),
+                ],
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(ref: ApiError::class),
                 ),
@@ -270,6 +285,20 @@ final class TotpController
             new OA\Response(
                 response: '429',
                 description: 'Too many step-up attempts for this account',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
+            new OA\Response(
+                response: '503',
+                description: StepUpPasskeyRequest::UNAVAILABLE,
+                headers: [
+                    new OA\Header(
+                        header: 'Retry-After',
+                        description: 'Seconds to wait before retrying',
+                        schema: new OA\Schema(type: 'integer', example: 1),
+                    ),
+                ],
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(ref: ApiError::class),
                 ),

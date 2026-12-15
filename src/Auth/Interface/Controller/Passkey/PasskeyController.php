@@ -21,6 +21,7 @@ use App\Auth\Infrastructure\Security\SecurityUser;
 use App\Auth\Interface\Request\Passkey\DeletePasskeyRequest;
 use App\Auth\Interface\Request\Passkey\PasskeyRegistrationOptionsRequest;
 use App\Auth\Interface\Request\Passkey\RegisterPasskeyRequest;
+use App\Auth\Interface\Request\Passkey\StepUpPasskeyRequest;
 use App\Auth\Interface\Request\Passkey\VerifyPasskeyChallengeRequest;
 use App\Shared\Application\Exception\HandlerFailure;
 use App\Shared\Domain\Model\PublicId;
@@ -184,7 +185,7 @@ final class PasskeyController
             ),
             new OA\Response(
                 response: '503',
-                description: 'The passkey challenge store is unavailable; retry after the Retry-After delay.',
+                description: StepUpPasskeyRequest::UNAVAILABLE,
                 headers: [
                     new OA\Header(
                         header: 'Retry-After',
@@ -608,7 +609,7 @@ final class PasskeyController
     #[OA\Operation\Delete(
         path: '/api/auth/passkey/{publicId}',
         summary: 'Delete a passkey',
-        description: 'Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. Instead of the password and code, `passkey` may carry an assertion that answers `POST /api/auth/passkey/step-up/options`; one that fails gets the same 422. An unknown passkey answers 404 before any step-up attempt is spent. Signs the account out of every other session, paired devices and third-party apps included; the session that made the request stays signed in.',
+        description: 'Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. Instead of the password and code, `passkey` may carry an assertion that answers `POST /api/auth/passkey/step-up/options`; one that fails gets the same 422. An unknown passkey answers 404, and the only passkey of an account without a password 409, both before any step-up attempt is spent. Signs the account out of every other session, paired devices and third-party apps included; the session that made the request stays signed in.',
         parameters: [
             new OA\Parameter(
                 name: 'publicId',
@@ -662,6 +663,13 @@ final class PasskeyController
                 ),
             ),
             new OA\Response(
+                response: '409',
+                description: 'This is the only passkey of an account without a password, which keeps it (`details.reason` `last_sign_in_method`); refused before any step-up attempt is spent',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
+            new OA\Response(
                 response: '422',
                 description: 'Validation error, or the step-up proof is wrong',
                 content: new OA\MediaType\Json(
@@ -671,6 +679,20 @@ final class PasskeyController
             new OA\Response(
                 response: '429',
                 description: 'Too many step-up attempts for this account',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
+            new OA\Response(
+                response: '503',
+                description: StepUpPasskeyRequest::UNAVAILABLE,
+                headers: [
+                    new OA\Header(
+                        header: 'Retry-After',
+                        description: 'Seconds to wait before retrying',
+                        schema: new OA\Schema(type: 'integer', example: 1),
+                    ),
+                ],
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(ref: ApiError::class),
                 ),
@@ -691,8 +713,9 @@ final class PasskeyController
             return $this->errorResponse($this->trans('errors.invalid_public_id'));
         }
 
-        // A refused step-up, a missing passkey or a session another change ended propagates to
-        // the exception listeners, which answer 422, 429, 404 or 401.
+        // A refused step-up, a missing passkey, the last sign-in method, a session another change
+        // ended or an unavailable check propagates to the exception listeners, which answer 422,
+        // 429, 404, 409, 401 or 503.
         $remainingCredentialIds = $this->commandBus->dispatch(new DeletePasskeyCommand(
             userId: $user->getId(),
             passkeyPublicId: $publicId,

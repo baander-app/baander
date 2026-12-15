@@ -22140,7 +22140,7 @@ export const getDeletePasskeyDeleteUrl = (publicId: string,) => {
 }
 
 /**
- * Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. Instead of the password and code, `passkey` may carry an assertion that answers `POST /api/auth/passkey/step-up/options`; one that fails gets the same 422. An unknown passkey answers 404 before any step-up attempt is spent. Signs the account out of every other session, paired devices and third-party apps included; the session that made the request stays signed in.
+ * Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. Instead of the password and code, `passkey` may carry an assertion that answers `POST /api/auth/passkey/step-up/options`; one that fails gets the same 422. An unknown passkey answers 404, and the only passkey of an account without a password 409, both before any step-up attempt is spent. Signs the account out of every other session, paired devices and third-party apps included; the session that made the request stays signed in.
  * @summary Delete a passkey
  */
 export const deletePasskeyDelete = async (publicId: string,
@@ -22194,7 +22194,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeletePasskeyDeleteMutationVariables = {publicId: string;data: BodyType<DeletePasskeyRequest>}
 
     /**
- * Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. Instead of the password and code, `passkey` may carry an assertion that answers `POST /api/auth/passkey/step-up/options`; one that fails gets the same 422. An unknown passkey answers 404 before any step-up attempt is spent. Signs the account out of every other session, paired devices and third-party apps included; the session that made the request stays signed in.
+ * Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. Instead of the password and code, `passkey` may carry an assertion that answers `POST /api/auth/passkey/step-up/options`; one that fails gets the same 422. An unknown passkey answers 404, and the only passkey of an account without a password 409, both before any step-up attempt is spent. Signs the account out of every other session, paired devices and third-party apps included; the session that made the request stays signed in.
  * @summary Delete a passkey
  */
 export const useDeletePasskeyDelete = <TError = ErrorType<ApiError | ValidationError>,

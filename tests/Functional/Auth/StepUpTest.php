@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Auth;
 
+use App\Auth\Application\Exception\PasskeyChallengeUnavailableException;
+use App\Auth\Application\Port\PasskeyChallengeStoreInterface;
 use App\Auth\Domain\Model\Passkey\Passkey;
 use App\Auth\Domain\Model\User;
 use App\Auth\Domain\Repository\Passkey\PasskeyRepositoryInterface;
@@ -302,6 +304,14 @@ final class StepUpTest extends RateLimitTestCase
         yield 'removing a passkey' => ['DELETE', '/api/auth/passkey/{passkey}', [], 200];
     }
 
+    /** @return iterable<string, array{string, string, array<string, mixed>}> */
+    public static function stepUpChanges(): iterable
+    {
+        foreach (self::passkeyStepUpRoutes() as $name => [$method, $path, $change]) {
+            yield $name => [$method, $path, $change];
+        }
+    }
+
     /** @param array<string, mixed> $change */
     #[DataProvider('passkeyStepUpRoutes')]
     public function testAPasskeyConfirmsEveryStepUpChange(string $method, string $path, array $change, int $status): void
@@ -398,6 +408,152 @@ final class StepUpTest extends RateLimitTestCase
         self::assertNull($this->storedUser($user)->getPendingEmail());
     }
 
+    /**
+     * The proofs are checked before any step-up: neither refusal spends the assertion, which then
+     * confirms the change on its own. TOTP setup takes no code, so a code beside a passkey is not
+     * a second proof there.
+     *
+     * @param array<string, mixed> $change
+     */
+    #[DataProvider('passkeyStepUpRoutes')]
+    public function testEveryStepUpRouteTakesOneProofOnly(string $method, string $path, array $change, int $status): void
+    {
+        $user = $this->createTestUser();
+        if ($path === '/api/auth/totp/disable') {
+            $this->enrolTotp($user);
+        }
+        $credential = $this->storeCredential($user);
+        $path = str_replace('{passkey}', $this->storePasskey($user)->getPublicId()->toString(), $path);
+        $proof = $this->passkeyProof($this->stepUpOptions($user), $credential);
+
+        $withPassword = $this->authenticatedRequest($method, $path, $user, [...$change, 'currentPassword' => self::PASSWORD, 'passkey' => $proof]);
+        self::assertArrayHasKey('currentPassword', $this->assertJsonResponse($withPassword, 422, 'error')['error']['details'] ?? []);
+        if ($path !== '/api/auth/totp/setup') {
+            $withCode = $this->authenticatedRequest($method, $path, $user, [...$change, 'totpCode' => '123456', 'passkey' => $proof]);
+            self::assertArrayHasKey('totpCode', $this->assertJsonResponse($withCode, 422, 'error')['error']['details'] ?? []);
+        }
+
+        $this->assertJsonResponse($this->authenticatedRequest($method, $path, $user, [...$change, 'passkey' => $proof]), $status, 'data');
+    }
+
+    /**
+     * Turning TOTP off takes neither the password nor the code as required, so that a missing
+     * one gets the answer of a wrong one; every other route asks for the password.
+     *
+     * @param array<string, mixed> $change
+     */
+    #[DataProvider('stepUpChanges')]
+    public function testARequestWithNeitherProofIsRefused(string $method, string $path, array $change): void
+    {
+        $user = $this->createTestUser();
+        $this->enrolTotp($user);
+        $path = str_replace('{passkey}', $this->storePasskey($user)->getPublicId()->toString(), $path);
+
+        $response = $this->authenticatedRequest($method, $path, $user, $change);
+
+        if ($path === '/api/auth/totp/disable') {
+            $this->assertStepUpFailed($response);
+        } else {
+            self::assertArrayHasKey('currentPassword', $this->assertJsonResponse($response, 422, 'error')['error']['details'] ?? []);
+        }
+        self::assertTrue($this->storedUser($user)->hasTotp());
+    }
+
+    /** The challenge is spent before the assertion is checked, so a refused one cannot be tried again. */
+    public function testARefusedAssertionSpendsItsChallenge(): void
+    {
+        $user = $this->createTestUser();
+        $credential = $this->storeCredential($user);
+        $options = $this->stepUpOptions($user);
+        $forged = $this->passkeyProof($options, $credential);
+        $signature = random_bytes(64) |> base64_encode(...);
+        $forged['response']['response']['signature'] = rtrim(strtr($signature, '+/', '-_'), '=');
+
+        $this->assertStepUpFailed($this->authenticatedRequest('PUT', '/api/auth/me/email', $user, ['email' => $this->uniqueEmail(), 'passkey' => $forged]));
+        $this->assertStepUpFailed($this->authenticatedRequest('PUT', '/api/auth/me/email', $user, ['email' => $this->uniqueEmail(), 'passkey' => $this->passkeyProof($options, $credential)]));
+
+        self::assertNull($this->storedUser($user)->getPendingEmail());
+        $this->assertJsonResponse($this->authenticatedRequest('PUT', '/api/auth/me/email', $user, ['email' => $this->uniqueEmail(), 'passkey' => $this->passkeyProof($this->stepUpOptions($user), $credential)]), 202);
+    }
+
+    public function testAChallengeStoreOutageAnswers503WithRetryAfterAndChangesNothing(): void
+    {
+        // Replaced before the first request builds the passkey services; the store fails before
+        // the assertion is read, so the proof needs no real challenge.
+        $user = $this->createTestUser();
+        $proof = ['challengeKey' => 'step-up-challenge', 'response' => ['id' => 'AQID', 'rawId' => 'AQID', 'type' => 'public-key', 'response' => []]];
+        static::getContainer()->set(PasskeyChallengeStoreInterface::class, new class implements PasskeyChallengeStoreInterface {
+            public function put(string $ceremony, string $challengeKey, string $options, int $ttlSeconds): void
+            {
+                throw new PasskeyChallengeUnavailableException('Connection refused');
+            }
+
+            public function take(string $ceremony, string $challengeKey): ?string
+            {
+                throw new PasskeyChallengeUnavailableException('Connection refused');
+            }
+        });
+
+        $response = $this->authenticatedRequest('PUT', '/api/auth/me/email', $user, ['email' => $this->uniqueEmail(), 'passkey' => $proof]);
+
+        $this->assertJsonResponse($response, 503, 'error');
+        self::assertSame((string) PasskeyChallengeUnavailableException::RETRY_AFTER_SECONDS, $response->headers->get('Retry-After'));
+        self::assertNull($this->storedUser($user)->getPendingEmail());
+    }
+
+    /**
+     * An account without a password signs in only with its passkeys, so it keeps the last one.
+     * The refusal comes before step-up: the assertion it was sent stays unspent.
+     */
+    public function testAnAccountWithoutAPasswordKeepsItsOnlyPasskey(): void
+    {
+        $guest = User::createGuest('Passkey guest', null);
+        $this->userRepository->save($guest);
+        $credential = $this->storeCredential($guest);
+        $passkey = $this->onlyPasskeyOf($guest);
+        $epoch = $this->storedUser($guest)->getCredentialEpoch();
+        $proof = $this->passkeyProof($this->stepUpOptions($guest), $credential);
+
+        $response = $this->authenticatedRequest('DELETE', '/api/auth/passkey/' . $passkey->getPublicId()->toString(), $guest, ['passkey' => $proof]);
+
+        $error = $this->assertJsonResponse($response, 409, 'error');
+        self::assertSame('last_sign_in_method', $error['error']['details']['reason'] ?? null, (string) $response->getContent());
+        self::assertSame('This passkey is the only way to sign in to this account. Add another passkey or set a password first.', $error['error']['message']);
+        self::assertNotNull($this->passkeys()->ofId($passkey->getId()), 'The passkey stays.');
+        self::assertSame($epoch, $this->storedUser($guest)->getCredentialEpoch(), 'No session was ended.');
+        self::assertSame([], $this->recordedEvents($guest, 'user.passkey_deleted'));
+        $this->assertJsonResponse($this->authenticatedRequest('PUT', '/api/auth/me/email', $guest, ['email' => $this->uniqueEmail(), 'passkey' => $proof]), 202);
+    }
+
+    public function testAnAccountWithoutAPasswordRemovesOneOfTwoPasskeys(): void
+    {
+        $guest = User::createGuest('Passkey guest', null);
+        $this->userRepository->save($guest);
+        $credential = $this->storeCredential($guest);
+        $kept = $this->onlyPasskeyOf($guest);
+        $spare = $this->storePasskey($guest);
+
+        $response = $this->authenticatedRequest('DELETE', '/api/auth/passkey/' . $spare->getPublicId()->toString(), $guest, ['passkey' => $this->passkeyProof($this->stepUpOptions($guest), $credential)]);
+
+        $this->assertJsonResponse($response, 200, 'data');
+        $this->entityManager->clear();
+        self::assertNull($this->passkeys()->ofId($spare->getId()));
+        self::assertNotNull($this->passkeys()->ofId($kept->getId()));
+    }
+
+    public function testAnAccountWithAPasswordRemovesItsOnlyPasskeyWithThatPasskey(): void
+    {
+        $user = $this->createTestUser();
+        $credential = $this->storeCredential($user);
+        $passkey = $this->onlyPasskeyOf($user);
+
+        $response = $this->authenticatedRequest('DELETE', '/api/auth/passkey/' . $passkey->getPublicId()->toString(), $user, ['passkey' => $this->passkeyProof($this->stepUpOptions($user), $credential)]);
+
+        $this->assertJsonResponse($response, 200, 'data');
+        $this->entityManager->clear();
+        self::assertNull($this->passkeys()->ofId($passkey->getId()));
+    }
+
     public function testStepUpOptionsNeedAPasskey(): void
     {
         $user = $this->createTestUser();
@@ -437,6 +593,14 @@ final class StepUpTest extends RateLimitTestCase
         $this->passkeys()->save($credential->passkey(), $user->getId());
 
         return $credential;
+    }
+
+    private function onlyPasskeyOf(User $user): Passkey
+    {
+        $passkeys = $this->passkeys()->forUser($user->getId());
+        self::assertCount(1, $passkeys);
+
+        return $passkeys[0];
     }
 
     private function relyingPartyId(): string

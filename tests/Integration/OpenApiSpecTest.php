@@ -501,6 +501,23 @@ final class OpenApiSpecTest extends KernelTestCase
         self::assertArrayHasKey('409', $spec['paths']['/api/auth/passkey/step-up/options']['post']['responses']);
     }
 
+    /**
+     * A step-up that meets an unavailable challenge store or attempt limiter answers 503. The
+     * answer must not invite resending the same passkey proof, whose challenge may be spent.
+     */
+    public function test_step_up_routes_document_an_unavailable_check_and_the_last_passkey(): void
+    {
+        $paths = $this->getSpec()['paths'];
+
+        foreach ([['/api/auth/me/email', 'put'], ['/api/auth/me/password', 'put'], ['/api/auth/totp/setup', 'post'], ['/api/auth/totp/disable', 'post'], ['/api/auth/passkey/options', 'post'], ['/api/auth/passkey/{publicId}', 'delete']] as [$path, $method]) {
+            $unavailable = $paths[$path][$method]['responses']['503'] ?? null;
+            self::assertIsArray($unavailable, $method . ' ' . $path);
+            self::assertArrayHasKey('Retry-After', $unavailable['headers'] ?? [], $method . ' ' . $path);
+            self::assertStringContainsString('/api/auth/passkey/step-up/options', $unavailable['description'], $method . ' ' . $path);
+        }
+        self::assertStringContainsString('`last_sign_in_method`', $paths['/api/auth/passkey/{publicId}']['delete']['responses']['409']['description'] ?? '');
+    }
+
     /** @param array<string, mixed> $schema */
     private function assertPublicIdentifierSchema(array $schema): void
     {

@@ -42,7 +42,8 @@ interface PasskeyRepositoryInterface
     public function userIdForCredentialId(string $credentialId): ?Uuid;
 
     /**
-     * Persist a passkey's use: its signature counter and the time of use.
+     * Persist a passkey's use: the time of use, and its signature counter unless the stored one
+     * is already higher.
      */
     public function markUsed(Passkey $passkey): void;
 }
