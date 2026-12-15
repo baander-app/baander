@@ -642,8 +642,7 @@ final class DiscTitleBindingTest extends TestCase
         self::assertSame($this->publicId($videos['dvd:title:1'])->toString(), $source->videoPublicId->toString());
         self::assertSame($backup->toString(), $source->backupId->toString());
         self::assertSame($this->library->toString(), $source->libraryId->toString());
-        self::assertSame(self::BACKUP, $source->backupRelativePath);
-        self::assertSame(realpath($this->root . '/' . self::BACKUP), $source->backupPath);
+        self::assertSame([realpath($this->root), self::BACKUP], [$source->libraryRoot, $source->backupRelativePath]);
         self::assertSame(DiscFormat::Dvd, $source->format);
         self::assertSame('dvd:title:1', $source->titleKey);
         self::assertSame(1, $source->titleNumber);

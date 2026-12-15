@@ -53,7 +53,7 @@ final class DiscMenuRuntimeMalformedMessageTest extends TestCase
     #[DataProvider('malformedOutput')]
     public function testMalformedOutputIsRefusedWhileTheRuntimeStillRuns(array $steps, string $reason): void
     {
-        $runtime = DiscMenuRuntimeProcess::start(DiscMenuRuntimeProcessTest::command(), $this->scenario([self::READY, ...$steps]));
+        $runtime = $this->runtime([self::READY, ...$steps]);
         $started = hrtime(true);
         try {
             $this->readUntilRefused($runtime);
@@ -139,10 +139,7 @@ final class DiscMenuRuntimeMalformedMessageTest extends TestCase
 
     public function testAnUnknownTypeIsNamedInTheDiagnosticsOnlyUpToItsBound(): void
     {
-        $runtime = DiscMenuRuntimeProcess::start(
-            DiscMenuRuntimeProcessTest::command(),
-            $this->scenario([self::READY, ['send' => ['type' => str_repeat('z', 300)]]]),
-        );
+        $runtime = $this->runtime([self::READY, ['send' => ['type' => str_repeat('z', 300)]]]);
         try {
             $this->readUntilRefused($runtime);
             self::fail('An unknown message type was accepted.');
@@ -157,12 +154,12 @@ final class DiscMenuRuntimeMalformedMessageTest extends TestCase
     {
         $png = DiscMenuRuntimeProcessTest::PNG;
         $overlay = $png . str_repeat("\0", DiscMenuRuntimeProcess::OVERLAY_BYTES - strlen($png));
-        $runtime = DiscMenuRuntimeProcess::start(DiscMenuRuntimeProcessTest::command(), $this->scenario([
+        $runtime = $this->runtime([
             self::READY,
             ['send' => ['type' => 'error', 'message' => str_repeat('m', self::errorPadding())]],
             [...self::overlay([self::button(1)]), 'payload64' => base64_encode($overlay)],
             self::STOPPED,
-        ]));
+        ]);
         try {
             $messages = $this->readMessages($runtime, 4);
         } finally {
@@ -176,11 +173,11 @@ final class DiscMenuRuntimeMalformedMessageTest extends TestCase
 
     public function testARuntimeThatExitsMidPayloadClosesItsOutputWithoutAMessage(): void
     {
-        $runtime = DiscMenuRuntimeProcess::start(DiscMenuRuntimeProcessTest::command(), $this->scenario([
+        $runtime = $this->runtime([
             self::READY,
             ['send' => ['type' => 'cell', 'cell' => 1, 'bytes' => 100], 'payload' => 'abc'],
             ['exit' => 0],
-        ]));
+        ]);
         $messages = [];
         $deadline = hrtime(true) + (int) (self::WAIT_SECONDS * 1e9);
         while (!$runtime->exited() && hrtime(true) < $deadline) {
@@ -195,11 +192,11 @@ final class DiscMenuRuntimeMalformedMessageTest extends TestCase
 
     public function testAPayloadCutWhileTheRuntimeRunsKeepsEveryReadWithinItsWait(): void
     {
-        $runtime = DiscMenuRuntimeProcess::start(DiscMenuRuntimeProcessTest::command(), $this->scenario([
+        $runtime = $this->runtime([
             self::READY,
             ['send' => ['type' => 'cell', 'cell' => 1, 'bytes' => 100], 'payload' => 'abc'],
             ['await' => 1],
-        ]));
+        ]);
         try {
             self::assertSame(['ready'], array_map(static fn (DiscMenuRuntimeMessage $message): string => $message->type, $this->readMessages($runtime, 1)));
             for ($poll = 0; $poll < 5; ++$poll) {
@@ -313,6 +310,23 @@ final class DiscMenuRuntimeMalformedMessageTest extends TestCase
         return DiscMenuRuntimeProcessTest::scenario($this->directory . '/library/Film', $steps);
     }
 
+    /**
+     * The fake runtime on the steps, started as the executor starts it: the library root and the
+     * backup's path beneath it.
+     *
+     * @param list<array<string, mixed>> $steps
+     */
+    private function runtime(array $steps): DiscMenuRuntimeProcess
+    {
+        $this->scenario($steps);
+
+        return DiscMenuRuntimeProcess::start(
+            DiscMenuRuntimeProcessTest::command(),
+            $this->directory . '/library',
+            'Film/' . DiscMenuRuntimeProcessTest::BACKUP,
+        );
+    }
+
     private function readUntilRefused(DiscMenuRuntimeProcess $runtime): void
     {
         $deadline = hrtime(true) + (int) (self::WAIT_SECONDS * 1e9);
@@ -342,8 +356,8 @@ final class DiscMenuRuntimeMalformedMessageTest extends TestCase
         $titles->add(new DiscTitleSource(
             Uuid::generate(),
             $libraryId,
-            'Film/Film Disc.iso',
-            $this->directory . '/library/Film/Film Disc.iso',
+            $this->directory . '/library',
+            'Film/' . DiscMenuRuntimeProcessTest::BACKUP,
             DiscFormat::Dvd,
             'dvd:title:1',
             1,

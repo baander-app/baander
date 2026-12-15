@@ -383,8 +383,8 @@ final class DiscMenuControllerTest extends TestCase
             self::getContainer()->get(InMemoryDiscTitleVideoLookup::class)->add(new DiscTitleSource(
                 Uuid::v7(),
                 $library->getId(),
-                'Film',
-                $directory . '/Film/VIDEO_TS',
+                $directory,
+                'Film/VIDEO_TS',
                 $format,
                 $format === DiscFormat::Dvd ? 'dvd:title:1' : 'bluray:playlist:00800',
                 1,

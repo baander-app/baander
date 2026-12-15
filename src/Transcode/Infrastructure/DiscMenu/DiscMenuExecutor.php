@@ -65,7 +65,13 @@ final readonly class DiscMenuExecutor
             $this->files->remove($claim->sessionId);
             $this->files->directory($claim->sessionId);
             $scratch = $source->format === DiscFormat::Bluray ? $this->files->scratchDirectory($claim->sessionId) : null;
-            $runtime = DiscMenuRuntimeProcess::start($this->runtimeCommand, $source->backupPath, $source->format, $scratch);
+            $runtime = DiscMenuRuntimeProcess::start(
+                $this->runtimeCommand,
+                $source->libraryRoot,
+                $source->backupRelativePath,
+                $source->format,
+                $scratch,
+            );
             $run = new DiscMenuSessionRun(
                 $claim,
                 $source,

@@ -232,7 +232,7 @@ final class VideoServiceTest extends TestCase
         $observed = new DiscBackupObserved($backup, $library, 'Heat (1995)/BDMV', DiscCandidateKind::BlurayFolder, true, self::metadata());
         $backups = $this->createStub(LibraryDiscBackupsInterface::class);
         $backups->method('findConfirmed')->willReturn([$backup->toString() => $observed]);
-        $backups->method('resolve')->willReturn(new ResolvedDiscBackup('/media/Heat (1995)/BDMV', '/media/Heat (1995)'));
+        $backups->method('resolve')->willReturn(new ResolvedDiscBackup('/media/Heat (1995)/BDMV', '/media/Heat (1995)', '/media', 'Heat (1995)/BDMV'));
 
         return [$videos, $bindings, $backups, $video, $backup];
     }

@@ -69,6 +69,7 @@ final readonly class LibraryDiscBackups implements LibraryDiscBackupsInterface
         $library = $this->libraries->findByUuid($backup->libraryId)
             ?? throw new InvalidArgumentException('Disc backup library not found.');
         $root = $library->getPath()->toString();
+        $libraryRoot = self::confined($root, $root);
         $backupPath = self::confined($root, rtrim($root, '/') . '/' . $backup->relativePath);
         $present = $backup->kind === DiscCandidateKind::IsoImage ? is_file($backupPath) : is_dir($backupPath);
         if (!$present) {
@@ -79,12 +80,29 @@ final readonly class LibraryDiscBackups implements LibraryDiscBackupsInterface
             : $backupPath;
         // The verdict may be up to a minute old. FFmpeg opens the members later, confined to the input path,
         // so a member replaced by an escaping link since the walk is refused then.
-        $refusal = $this->walks->refusal($backupPath, $backup->kind, self::confined($root, $root));
+        $refusal = $this->walks->refusal($backupPath, $backup->kind, $libraryRoot);
         if ($refusal !== null) {
             throw new LibraryMediaFileRefusedException($refusal->reason);
         }
 
-        return new ResolvedDiscBackup($backupPath, $inputPath);
+        return new ResolvedDiscBackup($backupPath, $inputPath, $libraryRoot, self::beneath($libraryRoot, $backupPath));
+    }
+
+    /**
+     * The canonical path below the canonical root. The two are canonicalised in turn, so a link
+     * on the root replaced in between can leave the path outside the root.
+     */
+    private static function beneath(string $root, string $path): string
+    {
+        if ($path === $root) {
+            return '.';
+        }
+        $prefix = rtrim($root, '/') . '/';
+        if (!str_starts_with($path, $prefix)) {
+            throw new LibraryMediaFileRefusedException('Disc backup lies outside its library.');
+        }
+
+        return substr($path, strlen($prefix));
     }
 
     private static function uuid(mixed $value): Uuid

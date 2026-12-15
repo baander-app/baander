@@ -46,7 +46,8 @@ Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 495205062
    log-agent test that failed CI run 49631792472. Landed: U1 (N8: both disc helpers
    build with Debian's hardening set, and `make check` reads them with `readelf`), U2
    and U3 (N9 and N10: a `popup` before any playlist is ignored, and every libbluray
-   call counts toward the navigation and pop-up read budgets).
+   call counts toward the navigation and pop-up read budgets), U5 (N12's scoped form:
+   the menu runtime opens the backup beneath the canonical library root).
 5. Move the Forgejo FFmpeg tag; see [Master CI](#master-ci).
 6. `registry-backup-quality` has a BuildKit cache and `production-image`'s time is
    explained (a cold build by design, kept); the first `master` run with the cache
@@ -1299,7 +1300,10 @@ are closed: a `popup` before any playlist is answered `ignored` instead of readi
 `info_` while it is null, and a libbluray call that returns no data charges 6,144
 bytes, so the pop-up read-ahead stops after 64 MiB of such calls (10,923) and a
 navigation that returns only events fails after 1 GiB of them (174,763) with the
-existing read-budget error. Two limits remain from the fixed findings. The cache sweep deletes only final
+existing read-budget error. N12's scoped form is closed: the worker starts the menu
+runtime with the canonical library root and the canonical backup path relative to
+it (`.` for the root), both from `LibraryDiscBackups::resolve()`, so `RESOLVE_BENEATH`
+holds the open inside the library rather than inside the backup's parent directory. Two limits remain from the fixed findings. The cache sweep deletes only final
 sessions, so an open session whose worker died and whose player never returns keeps
 its row. The Blu-ray runtime ends a timed still without the `navigate` message the
 DVD runtime sends, so a chain of timed stills shares one presentation list and its

@@ -149,8 +149,8 @@ final class DiscMenuSessionsTest extends TestCase
         $titles->add(new DiscTitleSource(
             Uuid::v7(),
             Uuid::v7(),
+            '/media/library',
             'Film',
-            '/media/library/Film',
             $format,
             $format === DiscFormat::Dvd ? 'dvd:title:1' : 'bluray:playlist:00800',
             1,

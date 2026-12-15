@@ -1084,7 +1084,7 @@ PHP;
         $connection = $stack['connection'];
         $titles = new InMemoryDiscTitleVideoLookup();
         foreach ($videos as $video) {
-            $titles->add(new DiscTitleSource(Uuid::generate(), Uuid::generate(), 'Film', '/media/share/Film', DiscFormat::Dvd, 'dvd:title:1', 1, $this->publicId($connection, $video), [0.0]));
+            $titles->add(new DiscTitleSource(Uuid::generate(), Uuid::generate(), '/media/share', 'Film', DiscFormat::Dvd, 'dvd:title:1', 1, $this->publicId($connection, $video), [0.0]));
         }
         $publicView = $this->createStub(TranscodePublicViewInterface::class);
         $publicView->method('videoId')->willReturnCallback(static function (PublicId $video) use ($connection): ?Uuid {

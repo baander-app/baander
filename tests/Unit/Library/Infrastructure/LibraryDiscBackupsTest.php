@@ -78,6 +78,45 @@ final class LibraryDiscBackupsTest extends TestCase
         self::assertSame([$root . '/Ronin (1998)/BDMV', $root . '/Ronin (1998)'], [$bluray->backupPath, $bluray->inputPath]);
     }
 
+    public function testABackupCarriesTheCanonicalLibraryRootAndItsPathBeneathIt(): void
+    {
+        $root = (string) realpath($this->root);
+
+        $iso = $this->backups->resolve($this->backup('Heat (1995)/Heat.iso', DiscCandidateKind::IsoImage));
+        $bluray = $this->backups->resolve($this->backup('Ronin (1998)/BDMV', DiscCandidateKind::BlurayFolder));
+
+        self::assertSame([$root, 'Heat (1995)/Heat.iso'], [$iso->libraryRoot, $iso->relativePath]);
+        self::assertSame([$root, 'Ronin (1998)/BDMV'], [$bluray->libraryRoot, $bluray->relativePath]);
+    }
+
+    public function testABackupThatIsTheLibraryRootIsTheRootItself(): void
+    {
+        $this->libraryPath = $this->root . '/Heat (1995)/VIDEO_TS';
+
+        $dvd = $this->backups->resolve($this->backup('.', DiscCandidateKind::DvdFolder));
+
+        self::assertSame([(string) realpath($this->libraryPath), '.'], [$dvd->libraryRoot, $dvd->relativePath]);
+    }
+
+    public function testALibraryRootReachedThroughALinkResolvesToItsTarget(): void
+    {
+        $this->libraryPath = dirname($this->root) . '/linked-library';
+        new Filesystem()->symlink($this->root, $this->libraryPath);
+
+        $iso = $this->backups->resolve($this->backup('Heat (1995)/Heat.iso', DiscCandidateKind::IsoImage));
+
+        self::assertSame([(string) realpath($this->root), 'Heat (1995)/Heat.iso'], [$iso->libraryRoot, $iso->relativePath]);
+    }
+
+    public function testAFolderLinkedInsideTheLibraryGivesThePathTheBackupResolvesTo(): void
+    {
+        new Filesystem()->symlink($this->root . '/Heat (1995)', $this->root . '/Heat');
+
+        $iso = $this->backups->resolve($this->backup('Heat/Heat.iso', DiscCandidateKind::IsoImage));
+
+        self::assertSame([(string) realpath($this->root), 'Heat (1995)/Heat.iso'], [$iso->libraryRoot, $iso->relativePath]);
+    }
+
     public function testABlurayFolderAtTheLibraryRootIsRefusedBecauseItsDiscRootLiesOutside(): void
     {
         $this->expectException(LibraryMediaFileRefusedException::class);

@@ -56,8 +56,8 @@ final readonly class DiscTitleVideoLookup implements DiscTitleVideoLookupInterfa
         return new DiscTitleSource(
             $available->backup->backupId,
             $available->backup->libraryId,
-            $available->backup->relativePath,
-            $paths->backupPath,
+            $paths->libraryRoot,
+            $paths->relativePath,
             $title->format,
             $title->key(),
             $title->number,

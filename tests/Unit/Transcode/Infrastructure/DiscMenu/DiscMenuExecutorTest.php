@@ -153,6 +153,11 @@ final class DiscMenuExecutorTest extends TestCase
         self::assertCount(2, $this->sessions->published[2]['state']->overlay->buttons ?? []);
         $log = DiscMenuRuntimeProcessTest::log($scenario);
         self::assertSame(
+            ['dvd', $this->directory . '/library', 'Film/Film Disc.iso'],
+            $log[0]['arguments'],
+            'The runtime opens the backup beneath its library root.',
+        );
+        self::assertSame(
             [['command' => 'key down'], ['command' => 'key enter'], ['command' => 'activate 50 60'], ['command' => 'ended 2'], ['command' => 'stop']],
             array_slice($log, 1),
         );
@@ -414,8 +419,10 @@ final class DiscMenuExecutorTest extends TestCase
         $title = $this->sessions->published[3]['state']->title;
         self::assertSame(['eng', 'spa', 800], [$title?->audioLanguage, $title?->subtitleLanguage, $title?->number]);
         $log = DiscMenuRuntimeProcessTest::log($scenario);
-        self::assertSame('bluray', $log[0]['arguments'][0]);
-        self::assertSame($this->files->root . '/scratch-' . $this->claim->sessionId->toString(), $log[0]['arguments'][3] ?? null);
+        self::assertSame(
+            ['bluray', $this->directory . '/library', 'Film/Film Disc.iso', $this->files->root . '/scratch-' . $this->claim->sessionId->toString()],
+            $log[0]['arguments'],
+        );
         self::assertDirectoryDoesNotExist($log[0]['arguments'][3], 'The scratch goes with the session.');
         self::assertSame(
             [['command' => 'key enter'], ['command' => 'popup 800 125.500'], ['command' => 'key enter'], ['command' => 'popup 800 1210.000'], ['command' => 'ended 800'], ['command' => 'stop']],
@@ -1401,8 +1408,8 @@ final class DiscMenuExecutorTest extends TestCase
         return new DiscTitleSource(
             $this->backupId,
             $this->libraryId,
-            'Film/Film Disc.iso',
-            $this->directory . '/library/Film/Film Disc.iso',
+            $this->directory . '/library',
+            'Film/' . DiscMenuRuntimeProcessTest::BACKUP,
             $format,
             $format === DiscFormat::Bluray ? sprintf('bluray:playlist:%05d', $number) : 'dvd:title:' . $number,
             $number,

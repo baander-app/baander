@@ -15,6 +15,8 @@ use Symfony\Component\Filesystem\Filesystem;
 final class DiscMenuRuntimeProcessTest extends TestCase
 {
     public const string PNG = "\x89PNG\r\n\x1a\n" . 'overlay-pixels';
+    /** The scenario file's name in its directory, which a test passes as the backup's relative path. */
+    public const string BACKUP = 'Film Disc.iso';
 
     private string $directory;
 
@@ -38,7 +40,7 @@ final class DiscMenuRuntimeProcessTest extends TestCase
     /** @param list<array<string, mixed>> $steps */
     public static function scenario(string $directory, array $steps): string
     {
-        $path = $directory . '/Film Disc.iso';
+        $path = $directory . '/' . self::BACKUP;
         file_put_contents($path, json_encode($steps, JSON_THROW_ON_ERROR));
 
         return $path;
@@ -67,7 +69,7 @@ final class DiscMenuRuntimeProcessTest extends TestCase
             ['send' => ['type' => 'error', 'message' => 'navigation read failed']],
             ['send' => ['type' => 'stopped']],
         ]);
-        $runtime = DiscMenuRuntimeProcess::start(self::command(), $scenario);
+        $runtime = DiscMenuRuntimeProcess::start(self::command(), $this->directory, self::BACKUP);
         try {
             $messages = $this->readUntil($runtime, static fn (array $messages): bool => count($messages) >= 10);
         } finally {
@@ -95,14 +97,14 @@ final class DiscMenuRuntimeProcessTest extends TestCase
     {
         // Each cell is four 64 KiB pipe buffers; the runtime writes them all at once.
         $cell = str_repeat('c', 262_144);
-        $scenario = self::scenario($this->directory, [
+        self::scenario($this->directory, [
             ['send' => ['type' => 'ready', 'protocol' => 1, 'format' => 'dvd', 'libdvdnav' => '6.1.1']],
             ['send' => ['type' => 'cell', 'cell' => 1], 'payload' => $cell],
             ['send' => ['type' => 'cell', 'cell' => 2], 'payload' => $cell],
             ['send' => ['type' => 'cell', 'cell' => 3], 'payload' => $cell],
             ['await' => 1],
         ]);
-        $runtime = DiscMenuRuntimeProcess::start(self::command(), $scenario);
+        $runtime = DiscMenuRuntimeProcess::start(self::command(), $this->directory, self::BACKUP);
         $messages = [];
         $reads = 0;
         try {
@@ -128,7 +130,7 @@ final class DiscMenuRuntimeProcessTest extends TestCase
     public function testAnOverlayCarriesItsActionImageAfterTheHighlightImage(): void
     {
         $action = "\x89PNG\r\n\x1a\n" . 'activated-pixels';
-        $scenario = self::scenario($this->directory, [
+        self::scenario($this->directory, [
             ['send' => ['type' => 'ready', 'protocol' => 1, 'format' => 'dvd', 'libdvdnav' => '6.1.1']],
             [
                 'send' => [
@@ -148,7 +150,7 @@ final class DiscMenuRuntimeProcessTest extends TestCase
             ['send' => ['type' => 'presentation', 'sequence' => 3, 'mode' => 'still', 'domain' => 'menu', 'width' => 720, 'height' => 480, 'aspect' => '4:3', 'cells' => [1], 'stillSeconds' => null]],
             ['send' => ['type' => 'ignored', 'command' => 'key left']],
         ]);
-        $runtime = DiscMenuRuntimeProcess::start(self::command(), $scenario);
+        $runtime = DiscMenuRuntimeProcess::start(self::command(), $this->directory, self::BACKUP);
         try {
             $messages = $this->readUntil($runtime, static fn (array $messages): bool => count($messages) >= 6);
         } finally {
@@ -176,7 +178,7 @@ final class DiscMenuRuntimeProcessTest extends TestCase
             ['send' => ['type' => 'navigate', 'reason' => 'still']],
             ['send' => ['type' => 'title', 'titleKey' => 'bluray:playlist:00000', 'title' => 0, 'chapter' => 1, 'seconds' => 1.25, 'audio' => 31, 'audioLanguage' => 'eng', 'subtitle' => 254, 'subtitleLanguage' => 'spa']],
         ]);
-        $runtime = DiscMenuRuntimeProcess::start(self::command(), $scenario, DiscFormat::Bluray, $this->directory . '/scratch');
+        $runtime = DiscMenuRuntimeProcess::start(self::command(), $this->directory, self::BACKUP, DiscFormat::Bluray, $this->directory . '/scratch');
         try {
             $messages = $this->readUntil($runtime, static fn (array $messages): bool => count($messages) >= 6);
         } finally {
@@ -197,7 +199,29 @@ final class DiscMenuRuntimeProcessTest extends TestCase
     {
         $this->expectException(DiscMenuFailure::class);
 
-        DiscMenuRuntimeProcess::start(self::command(), $this->directory . '/Film Disc.iso', DiscFormat::Bluray, 'scratch');
+        DiscMenuRuntimeProcess::start(self::command(), $this->directory, self::BACKUP, DiscFormat::Bluray, 'scratch');
+    }
+
+    #[DataProvider('unconfinedBackups')]
+    public function testABackupTheRuntimeCannotOpenBeneathAnAbsoluteRootIsRefusedBeforeItStarts(
+        string $libraryRoot,
+        string $relativePath,
+        string $diagnostics,
+    ): void {
+        try {
+            DiscMenuRuntimeProcess::start(self::command(), $libraryRoot, $relativePath);
+            self::fail('The runtime started.');
+        } catch (DiscMenuFailure $failure) {
+            self::assertSame(['The disc menu could not start.', $diagnostics], [$failure->getMessage(), $failure->diagnostics]);
+        }
+    }
+
+    /** @return iterable<string, array{string, string, string}> the library root, the backup's relative path, the diagnostics */
+    public static function unconfinedBackups(): iterable
+    {
+        yield 'relative library root' => ['library', 'Film/Film Disc.iso', 'The library root is not absolute.'];
+        yield 'empty relative path' => ['/media/library', '', 'The backup path is not relative to the library root.'];
+        yield 'absolute relative path' => ['/media/library', '/media/library/Film/Film Disc.iso', 'The backup path is not relative to the library root.'];
     }
 
     /** @param list<array<string, mixed>> $steps */
@@ -205,8 +229,8 @@ final class DiscMenuRuntimeProcessTest extends TestCase
     public function testAMessageOfTheOtherFormatFailsTheSession(DiscFormat $format, array $steps): void
     {
         $ready = ['send' => ['type' => 'ready', 'protocol' => 1, 'format' => $format->value]];
-        $scenario = self::scenario($this->directory, [$ready, ...$steps]);
-        $runtime = DiscMenuRuntimeProcess::start(self::command(), $scenario, $format, $this->directory . '/scratch');
+        self::scenario($this->directory, [$ready, ...$steps]);
+        $runtime = DiscMenuRuntimeProcess::start(self::command(), $this->directory, self::BACKUP, $format, $this->directory . '/scratch');
         try {
             $this->readUntil($runtime, static fn (): bool => false);
             self::fail('The runtime output was accepted.');
@@ -238,12 +262,12 @@ final class DiscMenuRuntimeProcessTest extends TestCase
 
     public function testAMessageThatStopsProgressingFailsTheSession(): void
     {
-        $scenario = self::scenario($this->directory, [
+        self::scenario($this->directory, [
             ['send' => ['type' => 'ready', 'protocol' => 1, 'format' => 'dvd']],
             ['send' => ['type' => 'cell', 'cell' => 1, 'bytes' => 100], 'payload' => 'abc'],
             ['await' => 1],
         ]);
-        $runtime = DiscMenuRuntimeProcess::start(self::command(), $scenario, messageProgressNanoseconds: 300_000_000);
+        $runtime = DiscMenuRuntimeProcess::start(self::command(), $this->directory, self::BACKUP, messageProgressNanoseconds: 300_000_000);
         $started = hrtime(true);
         try {
             $this->readUntil($runtime, static fn (): bool => false);
@@ -263,7 +287,7 @@ final class DiscMenuRuntimeProcessTest extends TestCase
             ['send' => ['type' => 'ready', 'protocol' => 1, 'format' => 'dvd', 'libdvdnav' => '6.1.1']],
             ['await' => 2],
         ]);
-        $runtime = DiscMenuRuntimeProcess::start(self::command(), $scenario);
+        $runtime = DiscMenuRuntimeProcess::start(self::command(), $this->directory, self::BACKUP);
         $this->readUntil($runtime, static fn (array $messages): bool => $messages !== []);
         $runtime->send('key down');
         $runtime->send('pointer 120 64');
@@ -285,7 +309,7 @@ final class DiscMenuRuntimeProcessTest extends TestCase
     public function testStopKillsARuntimeThatIgnoresItAfterTheGracePeriod(): void
     {
         $scenario = self::scenario($this->directory, [['hang' => true]]);
-        $runtime = DiscMenuRuntimeProcess::start(self::command(), $scenario);
+        $runtime = DiscMenuRuntimeProcess::start(self::command(), $this->directory, self::BACKUP);
         $deadline = hrtime(true) + 5_000_000_000;
         while (self::log($scenario) === [] && hrtime(true) < $deadline) {
             usleep(10_000);
@@ -300,11 +324,11 @@ final class DiscMenuRuntimeProcessTest extends TestCase
 
     public function testAnExitShowsAsClosedOutputWithTheErrorTail(): void
     {
-        $scenario = self::scenario($this->directory, [
+        self::scenario($this->directory, [
             ['stderr' => "Disc menu failed: cannot enforce disc source confinement\n"],
             ['exit' => 1],
         ]);
-        $runtime = DiscMenuRuntimeProcess::start(self::command(), $scenario);
+        $runtime = DiscMenuRuntimeProcess::start(self::command(), $this->directory, self::BACKUP);
         $deadline = hrtime(true) + 5_000_000_000;
         while (!$runtime->exited() && hrtime(true) < $deadline) {
             self::assertSame([], $runtime->read(0.02));
@@ -318,11 +342,11 @@ final class DiscMenuRuntimeProcessTest extends TestCase
 
     public function testOneErrorReadTakesAtMostItsBudget(): void
     {
-        $scenario = self::scenario($this->directory, [
+        self::scenario($this->directory, [
             ['stderr' => str_repeat('e', 60_000)],
             ['exit' => 0],
         ]);
-        $runtime = DiscMenuRuntimeProcess::start(self::command(), $scenario, drainBudgetBytes: 4096);
+        $runtime = DiscMenuRuntimeProcess::start(self::command(), $this->directory, self::BACKUP, drainBudgetBytes: 4096);
         try {
             // Until it is reaped, the exited runtime's whole error output waits in the pipe.
             $deadline = hrtime(true) + 5_000_000_000;
@@ -343,11 +367,11 @@ final class DiscMenuRuntimeProcessTest extends TestCase
     #[DataProvider('protocolViolations')]
     public function testAMessageOutsideTheProtocolFailsTheSession(array $steps, string $reason): void
     {
-        $scenario = self::scenario($this->directory, [
+        self::scenario($this->directory, [
             ['send' => ['type' => 'ready', 'protocol' => 1, 'format' => 'dvd', 'libdvdnav' => '6.1.1']],
             ...$steps,
         ]);
-        $runtime = DiscMenuRuntimeProcess::start(self::command(), $scenario);
+        $runtime = DiscMenuRuntimeProcess::start(self::command(), $this->directory, self::BACKUP);
         try {
             $this->readUntil($runtime, static fn (): bool => false);
             self::fail('The runtime output was accepted.');
@@ -484,11 +508,11 @@ final class DiscMenuRuntimeProcessTest extends TestCase
 
     public function testTheRuntimeReportsItsOwnStatusWhileItRunsAndNoneOnceItIsReaped(): void
     {
-        $scenario = self::scenario($this->directory, [
+        self::scenario($this->directory, [
             ['send' => ['type' => 'ready', 'protocol' => 1, 'format' => 'dvd', 'libdvdnav' => '6.1.1']],
             ['await' => 1],
         ]);
-        $runtime = DiscMenuRuntimeProcess::start(self::command(), $scenario);
+        $runtime = DiscMenuRuntimeProcess::start(self::command(), $this->directory, self::BACKUP);
         try {
             $status = $runtime->status();
         } finally {

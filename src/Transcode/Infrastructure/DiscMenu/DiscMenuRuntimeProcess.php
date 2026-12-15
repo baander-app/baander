@@ -150,25 +150,31 @@ final class DiscMenuRuntimeProcess
     }
 
     /**
-     * Starts the runtime on one backup with nothing of the worker's environment. A Blu-ray runtime
-     * also takes a private scratch directory, which BD-J titles write to.
+     * Starts the runtime on one backup with nothing of the worker's environment. The runtime opens
+     * the backup with `RESOLVE_BENEATH` from the library root. A Blu-ray runtime also takes a
+     * private scratch directory, which BD-J titles write to.
      *
      * @param list<string> $command          the runtime executable, after any interpreter that runs it
+     * @param string       $relativePath     the backup below the library root, `.` for the root itself
      * @param int          $drainBudgetBytes what one read of the error output, or of output being discarded, takes at most
      */
     public static function start(
         array $command,
-        string $backupPath,
+        string $libraryRoot,
+        string $relativePath,
         DiscFormat $format = DiscFormat::Dvd,
         ?string $scratch = null,
         int $messageProgressNanoseconds = self::MESSAGE_PROGRESS_NANOSECONDS,
         int $drainBudgetBytes = self::READ_BUDGET_BYTES,
     ): self
     {
-        if (!str_starts_with($backupPath, '/')) {
-            throw new DiscMenuFailure('The disc menu could not start.', 'The backup path is not absolute.');
+        if (!str_starts_with($libraryRoot, '/')) {
+            throw new DiscMenuFailure('The disc menu could not start.', 'The library root is not absolute.');
         }
-        $arguments = [$format->value, dirname($backupPath), basename($backupPath)];
+        if ($relativePath === '' || str_starts_with($relativePath, '/')) {
+            throw new DiscMenuFailure('The disc menu could not start.', 'The backup path is not relative to the library root.');
+        }
+        $arguments = [$format->value, $libraryRoot, $relativePath];
         if ($format === DiscFormat::Bluray) {
             if ($scratch === null || !str_starts_with($scratch, '/')) {
                 throw new DiscMenuFailure('The disc menu could not start.', 'A Blu-ray runtime needs an absolute scratch directory.');
