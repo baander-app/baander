@@ -11,6 +11,7 @@ use App\Party\Domain\Repository\PartyRoomRepositoryInterface;
 use App\Party\Domain\Repository\SyncedPartySessionRepositoryInterface;
 use App\Party\Domain\Service\PartyTimeline;
 use App\Party\Domain\ValueObject\LeaveReason;
+use App\Shared\Application\Port\AccountDeletionCascadeLockInterface;
 use App\Shared\Application\Port\AccountDepartureParticipantInterface;
 use App\Shared\Application\Port\AccountDepartureReason;
 use App\Shared\Domain\Model\Uuid;
@@ -32,7 +33,11 @@ use DateTimeImmutable;
  * at most (uniq_party_participants_live).
  *
  * A deletion locks the user's party rooms in ID order, then every party with a row that refers to
- * the user, the rooms' parties among them, in ID order, before it writes anything. It deletes the
+ * the user, the rooms' parties among them, in ID order, then the rows of other contexts that the
+ * user row's DELETE cascades to (AccountDeletionCascadeLockInterface: the user's transcode runtime
+ * rows, sessions and jobs), before it writes anything. Those rows come after the parties because a
+ * transcode start locks its party before them, and before the writes because deleting the rooms'
+ * ended parties sets the party columns of transcode sessions and jobs to null. It deletes the
  * rooms, as their owner's deletion of them: the rooms' ended parties go, and a party running in
  * one plays on without it. It then takes the user out of their live party, and clears the user
  * from the items they added and the parties they host, so the user row's ON DELETE SET NULL
@@ -49,6 +54,7 @@ final readonly class PartyAccountDeparture implements AccountDepartureParticipan
         private PartyItemRepositoryInterface $items,
         private PartyTimelines $timelines,
         private PartyRoomRepositoryInterface $rooms,
+        private AccountDeletionCascadeLockInterface $cascades,
     ) {
     }
 
@@ -64,6 +70,7 @@ final readonly class PartyAccountDeparture implements AccountDepartureParticipan
     {
         $rooms = $this->lockRoomsOf($userId);
         $this->sessions->lockPartiesOf($userId);
+        $this->cascades->lockFor($userId);
         foreach ($rooms as $room) {
             $this->rooms->delete($room);
         }

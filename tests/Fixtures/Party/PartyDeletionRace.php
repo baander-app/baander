@@ -43,6 +43,7 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Auth\SuperAdminRemovalRace;
 use App\Tests\Unit\Party\Application\PartySettings;
+use App\Transcode\Infrastructure\Doctrine\TranscodeAccountDeletionLock;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\ORM\EntityManager;
@@ -55,10 +56,10 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 /**
  * The production account deletion, party turns and ended-party purge over one disposable schema,
  * shared by PartyDeletionLockOrderTest and the child process it runs (party-deletion.php) as a
- * second PostgreSQL session, and by PartyPreviewLockTest. The schema copies the users table and
- * every party table with their indexes, and adds back the foreign keys among them in the order
- * the migrated schema created them, so a deletion's and a purge's cascades fire in the migrated
- * order.
+ * second PostgreSQL session, by AccountDeletionTranscodeLockTest and by PartyPreviewLockTest. The
+ * schema copies the users table, every party table and the transcode tables a user's deletion
+ * reaches, with their indexes, and adds back the foreign keys among them in the order the migrated
+ * schema created them, so a deletion's and a purge's cascades fire in the migrated order.
  */
 final class PartyDeletionRace
 {
@@ -75,6 +76,10 @@ final class PartyDeletionRace
         'party_room_members',
         'party_command_receipts',
         'party_events',
+        'transcode_jobs',
+        'transcode_sessions',
+        'transcode_runtime_state',
+        'transcode_control_receipts',
     ];
 
     /** Every queued item lasts this long, so an item cued a minute ago has played to its end. */
@@ -159,6 +164,7 @@ final class PartyDeletionRace
             new PartyItemRepository($manager),
             self::timelines($manager, $transaction),
             new PartyRoomRepository($manager),
+            new TranscodeAccountDeletionLock($manager->getConnection()),
         );
 
         new DeleteUserHandler(

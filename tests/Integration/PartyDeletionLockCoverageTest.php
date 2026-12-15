@@ -129,7 +129,7 @@ final class PartyDeletionLockCoverageTest extends TestCase
         $tables = $this->observer->fetchFirstColumn(
             "SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p') AND relname LIKE 'party\\_%' ORDER BY relname",
         );
-        $copied = array_values(array_diff(PartyDeletionRace::TABLES, ['users']));
+        $copied = array_values(array_filter(PartyDeletionRace::TABLES, static fn (string $table): bool => str_starts_with($table, 'party_')));
         sort($copied);
         self::assertSame($tables, $copied, 'The race schema copies every party table, so its cascades are the migrated ones.');
     }

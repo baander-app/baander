@@ -24,10 +24,10 @@ Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 495205062
    Web worker ran it): a passkey guest signs out and back in to its return path, and
    a prompt without a passkey leaves the form usable. The six group reviews'
    findings are applied: Auth `f952805be`, Log `2b73c1237`, Web `5faa0cca3`, Party
-   `4c635f7fe`, Disc `739d2c5df`, and the Gateway restore fix. Open from them: a
-   possible deadlock between an account deletion's cascade and a worker's
-   `withOwnership()` (runtime row, then job or session row), read from the code and
-   being reproduced.
+   `4c635f7fe`, Disc `739d2c5df`, and the Gateway restore fix `75d8040c2`. The
+   deadlock the Party review read from the code, between an account deletion's
+   cascade and a worker's `withOwnership()`, reproduced and is fixed (see
+   [Watch parties and jams](#watch-parties-and-jams)).
 3. Move the Forgejo FFmpeg tag; see [Master CI](#master-ci).
 4. `registry-backup-quality` has a BuildKit cache and `production-image`'s time is
    explained (a cold build by design, kept); the first `master` run with the cache
@@ -638,6 +638,18 @@ Open on the server:
   order through `pg_locks`. A failure ending one of a disabled user's parties is
   logged and the user's other parties still end. Each guard failed with its fix or
   branch removed (the worker's runs).
+- Account deletion against the media worker: `AccountDeletionTranscodeLockTest`
+  reproduced a deadlock on `4c635f7fe`. A worker in `withOwnership()` holds a
+  runtime row FOR UPDATE and then updates its job or session; the `users` cascade
+  deletes the sessions and jobs before their runtime rows, so the deletion failed
+  with 40P01 in the cascade's runtime-row delete, in both cases. After the party
+  locks and before any write, the deletion now locks the user's runtime rows (in
+  session ID order), then its sessions and jobs (in ID order), through Shared's
+  `AccountDeletionCascadeLockInterface` (Transcode's `TranscodeAccountDeletionLock`),
+  and waits for the worker at the runtime row. A NOWAIT case pins which rows it
+  takes and failed with two branches removed; a catalogue guard lists the cascade
+  paths into the transcode tables. Not covered: a start by the departing user that
+  commits between the lock and the user row's DELETE.
 - Party link and room link previews read the party without its row lock and write
   nothing (`PartyTimelines::observe()`, batch two's U9); `PartyPreviewLockTest` shows
   both answer while another transaction holds the row FOR UPDATE under a 500 ms

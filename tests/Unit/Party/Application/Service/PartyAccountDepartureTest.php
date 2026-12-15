@@ -16,6 +16,7 @@ use App\Party\Domain\ValueObject\LeaveReason;
 use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Infrastructure\PartyMemberService;
 use App\Party\Infrastructure\PartySessionService;
+use App\Shared\Application\Port\AccountDeletionCascadeLockInterface;
 use App\Shared\Application\Port\AccountDepartureReason;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
@@ -29,9 +30,10 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 /**
  * An account deletion's steps in the party context, in the order its locks need: the user's rooms,
- * then every party that names the user, are locked before anything is written; the rooms go; the
- * leave turn passes the host role on while the party still names the departing host; only then are
- * the user's items and hosted parties cleared, so the foreign keys' SET NULL finds nothing to update.
+ * then every party that names the user, then the rows of other contexts the user's DELETE cascades
+ * to, are locked before anything is written; the rooms go; the leave turn passes the host role on
+ * while the party still names the departing host; only then are the user's items and hosted
+ * parties cleared, so the foreign keys' SET NULL finds nothing to update.
  */
 final class PartyAccountDepartureTest extends TestCase
 {
@@ -56,13 +58,14 @@ final class PartyAccountDepartureTest extends TestCase
             $this->createStub(EventDispatcherInterface::class),
             new PartySettings()->hosting(),
         );
-        $departure = new PartyAccountDeparture($sessions, $this->items(), $timelines, $this->rooms(PartyRoom::open($departing, 'Movie night')));
+        $departure = new PartyAccountDeparture($sessions, $this->items(), $timelines, $this->rooms(PartyRoom::open($departing, 'Movie night')), $this->cascades());
 
         $departure->depart($departing, AccountDepartureReason::AccountDeleted);
 
         self::assertSame([
             'lock the room',
             'lock the parties',
+            'lock the cascade\'s rows',
             'delete the room',
             'find the live parties',
             'turn on a party hosted by the departing user',
@@ -219,6 +222,22 @@ final class PartyAccountDepartureTest extends TestCase
             public function clearAdder(Uuid $userId): void
             {
                 ($this->record)('clear the items\' adder');
+            }
+        };
+    }
+
+    private function cascades(): AccountDeletionCascadeLockInterface
+    {
+        return new class ($this->record(...)) implements AccountDeletionCascadeLockInterface {
+            /** @param \Closure(string): void $record */
+            public function __construct(
+                private readonly \Closure $record,
+            ) {
+            }
+
+            public function lockFor(Uuid $userId): void
+            {
+                ($this->record)('lock the cascade\'s rows');
             }
         };
     }
