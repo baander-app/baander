@@ -464,13 +464,16 @@ gives the defaults.
 A disc menu child encodes on a video slot. While the title it started plays
 without a pop-up, it gives the slot back with `park` on its slot channel and says
 `resume` before its menu runs again; the runner grants a free slot under a new
-generation before it admits new work. The runner keeps at most four of these
-children without a slot (`MediaSlotBounds::PARKED_DISC_MENUS`). A park beyond the
-cap sends the longest-parked child `end` and closes its channel; the child then
+generation before it applies the cap below and before it admits new work. The
+runner keeps at most four of these children without a slot
+(`MediaSlotBounds::PARKED_DISC_MENUS`). A park beyond the cap sends `end` to the
+longest-parked child whose channel is open and closes that channel; the child then
 fails its session with its own message and removes the session's files.
 `MediaSlotBounds` reserves the parked children's pooled connections in the video
-slot maximum, and renewal fails a session whose title has played six hours without
-input.
+slot maximum. An ended child holds its connections until it exits, so while more
+than four children lack a slot, the runner keeps one video slot from new jobs for
+each child beyond the cap. Renewal fails a session whose title has played six hours
+without input.
 
 Each job child boots a fresh kernel in control. Probes, FFmpeg and media helpers
 run in execution: the child submits them to the native daemon over the Unix socket

@@ -19,9 +19,12 @@ use Closure;
  * slot. A disc menu child encodes its menu videos on a video slot, but a session that hands a
  * title to the player keeps its runtime parked without one: the child gives the slot back over
  * its slot channel and asks again before the menu resumes. A waiting child is granted the next
- * free slot under a new generation before any new job is admitted. A park beyond the cap of
- * children without a slot ends the longest-parked one: its pooled connections are counted in the
- * deployment's slot bounds. Remux deployments encode no video, so they run no disc menus.
+ * free slot under a new generation before the cap is applied and before any new job is admitted.
+ * A park beyond the cap of parked children ends the longest-parked one whose channel is open. The
+ * deployment's slot bounds reserve pooled connections for the cap's children without a slot. An
+ * ended child holds its connections until it exits, so while more children than the cap lack a
+ * slot, each one beyond it keeps a video slot from new jobs. Remux deployments encode no video,
+ * so they run no disc menus.
  *
  * A step reaps children, serves slot channels and admits pending jobs; it is due every 50 ms,
  * whether the runner's own loop or a cooperative host steps it.
@@ -126,8 +129,9 @@ final class MediaWorkerRunner implements DescendantOwningLoop
             $this->nextAuthorityCheck = $now + $this->authorityCadenceSeconds;
         }
         $this->readSlotChannels();
-        $this->endParkedBeyondCap();
+        // A park read in this step frees its slot for a waiting child, which then no longer counts as parked.
         $this->grantWaitingSlots();
+        $this->endParkedBeyondCap();
         if ($this->admitting) {
             $this->admit($now, $busySlots, $stopRequested);
         }
@@ -148,8 +152,8 @@ final class MediaWorkerRunner implements DescendantOwningLoop
     /** @param Closure():bool $stopRequested */
     private function admit(float $now, int $busySlots, Closure $stopRequested): void
     {
-        $videoSlotFree = $this->freeSlot('video') !== null;
-        $audioSlotFree = $this->freeSlot('audio') !== null;
+        $videoSlotFree = $this->admissibleSlot('video') !== null;
+        $audioSlotFree = $this->admissibleSlot('audio') !== null;
         // A slot freeing - a child exiting or a parked menu giving its slot back - is the
         // event that admits work; the next query is immediate, not on the cadence.
         if ($this->busySlots() < $busySlots) {
@@ -200,7 +204,7 @@ final class MediaWorkerRunner implements DescendantOwningLoop
         if (isset($this->children[$childKey])) {
             return;
         }
-        $slot = $this->freeSlot($kind);
+        $slot = $this->admissibleSlot($kind);
         if ($slot === null) {
             return;
         }
@@ -292,8 +296,9 @@ final class MediaWorkerRunner implements DescendantOwningLoop
 
     /**
      * Children without a slot still hold their pooled connections, so beyond the cap the
-     * longest-parked ones, waiting or not, are told to end and their channels close. Each child
-     * fails its session on its own and exits.
+     * longest-parked ones are told to end and their channels close. A closed channel takes a child
+     * out of the parked count, but the child fails its session and exits later; until it is
+     * reaped it counts in withheldVideoSlots().
      */
     private function endParkedBeyondCap(): void
     {
@@ -347,18 +352,46 @@ final class MediaWorkerRunner implements DescendantOwningLoop
     /** The first configured native client of the kind no running child holds; shared copy slots serve every kind. */
     private function freeSlot(string $kind): ?string
     {
-        $held = array_filter(array_column($this->children, 'slot'), is_string(...));
-        $free = array_diff($this->deploymentProfile->mediaClientIds(self::slotKind($kind)), $held);
-
-        return $free === [] ? null : reset($free);
+        return $this->freeSlots($kind)[0] ?? null;
     }
 
-    /** Slots held by live children; a drop means a child exited or a menu parked its slot away. */
+    /** A free slot a new job of the kind may take: the video slots withheld for children without a slot are not offered. */
+    private function admissibleSlot(string $kind): ?string
+    {
+        $withheld = self::slotKind($kind) === 'video' ? $this->withheldVideoSlots() : 0;
+
+        return $this->freeSlots($kind)[$withheld] ?? null;
+    }
+
+    /** @return list<string> */
+    private function freeSlots(string $kind): array
+    {
+        $held = array_filter(array_column($this->children, 'slot'), is_string(...));
+
+        return array_diff($this->deploymentProfile->mediaClientIds(self::slotKind($kind)), $held) |> array_values(...);
+    }
+
+    /**
+     * Video slots kept from new jobs: every live child without a slot, ended or not, holds a disc
+     * menu job's pooled connections, and the slot bounds reserve them for the cap's children only.
+     * A video job's connections on the withheld slot cover the fewer of each child beyond it.
+     */
+    private function withheldVideoSlots(): int
+    {
+        $slotless = array_filter(array_column($this->children, 'slot'), is_null(...));
+
+        return max(0, count($slotless) - MediaSlotBounds::PARKED_DISC_MENUS);
+    }
+
+    /**
+     * Slots held by live children and withheld for children without one; a drop means a slot
+     * became free for a new job.
+     */
     private function busySlots(): int
     {
         $held = array_filter(array_column($this->children, 'slot'), is_string(...));
 
-        return count($held);
+        return count($held) + $this->withheldVideoSlots();
     }
 
     /** The slot kind a job kind runs on: a disc menu session encodes video. */

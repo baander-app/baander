@@ -17,6 +17,30 @@ final readonly class QualityTier implements JsonSerializable
      */
     public const array NAMES = ['360p', '480p', '720p', '1080p', '1440p', '4K', '6K', '8K', '10K', '12K'];
 
+    /**
+     * The Main tier limits of the HEVC levels the ladder declares and of those above it, by
+     * general_level_idc (Rec. ITU-T H.265 (V11), Tables A.8 and A.9): MaxLumaPs, the largest
+     * picture in luma samples; MaxLumaSr, the luma samples per second; and MaxBR and MaxCPB, scaled
+     * by the Main profile's VCL factor of 1000 to bits per second and bits. A picture's width and
+     * height may each reach Sqrt(MaxLumaPs * 8) (clause A.4.1).
+     */
+    private const array HEVC_LEVELS = [
+        93 => [983_040, 33_177_600, 10_000_000, 10_000_000],
+        120 => [2_228_224, 66_846_720, 12_000_000, 12_000_000],
+        150 => [8_912_896, 267_386_880, 25_000_000, 25_000_000],
+        186 => [35_651_584, 4_278_190_080, 240_000_000, 240_000_000],
+        189 => [80_216_064, 4_812_963_840, 320_000_000, 240_000_000],
+        210 => [142_606_336, 4_812_963_840, 320_000_000, 240_000_000],
+        213 => [142_606_336, 8_556_380_160, 480_000_000, 480_000_000],
+        216 => [142_606_336, 17_112_760_320, 960_000_000, 960_000_000],
+    ];
+
+    /** Level 8.5, which sets no limits, declared with the High tier flag that H.265 requires of it. */
+    private const string HEVC_UNCONSTRAINED_LEVEL = 'hvc1.1.6.H255.B0';
+
+    /** The frame rate an encode is capped to. */
+    private const int ENCODE_FRAME_RATE = 30;
+
     public function __construct(
         public string $name,
         public int $height,
@@ -111,8 +135,12 @@ final readonly class QualityTier implements JsonSerializable
      * The source's own quality: the encoder keeps the source's coded frame and sample aspect ratio,
      * rounded down to even dimensions for 4:2:0 output. The bitrates are those of the reference tier,
      * scaled by the ratio of the frame's pixels to that tier's, so the frame gets the bits per pixel
-     * the ladder spends at its pixel count. The declared level is that of the tier whose own frame
-     * holds the frame's pixels, which is the reference tier unless the frame lies in its margin.
+     * the ladder spends at its pixel count. The declared level is that of the tier that holds the
+     * frame, which is the reference tier unless the frame lies in its margin or exceeds the
+     * reference tier's level in width or height. A frame no tier holds declares the lowest level,
+     * from the tallest tier's up, whose Main tier holds its picture, its luma samples at the
+     * encode's frame rate, its peak rate and its buffer, which grow past the tallest tier's with
+     * the frame's pixels; when no level does, it declares level 8.5.
      */
     public static function source(int $width, int $height): self
     {
@@ -127,16 +155,25 @@ final readonly class QualityTier implements JsonSerializable
             1_000,
             (int) round($bitrate * $width * $height / ($reference->width * $reference->height) / 1_000) * 1_000,
         );
+        $maxBitrate = $scale($reference->maxBitrate);
+        $bufferSize = $scale($reference->bufferSize);
+        $holds = static fn(array $limits): bool => self::admitsPicture($limits[0], $width, $height)
+            && $width * $height * self::ENCODE_FRAME_RATE <= $limits[1]
+            && $maxBitrate <= $limits[2]
+            && $bufferSize <= $limits[3];
+        $lowest = self::levelIdc($level);
+        $candidates = array_filter(self::HEVC_LEVELS, static fn(int $idc): bool => $idc >= $lowest, ARRAY_FILTER_USE_KEY);
+        $declared = array_find_key($candidates, $holds);
 
         return new self(
             name: self::SOURCE,
             height: $height,
             width: $width,
             videoBitrate: $scale($reference->videoBitrate),
-            maxBitrate: $scale($reference->maxBitrate),
-            bufferSize: $scale($reference->bufferSize),
+            maxBitrate: $maxBitrate,
+            bufferSize: $bufferSize,
             codec: $level->codec,
-            rfc6381Codec: $level->rfc6381Codec,
+            rfc6381Codec: $declared === null ? self::HEVC_UNCONSTRAINED_LEVEL : sprintf('hvc1.1.6.L%d.B0', $declared),
         );
     }
 
@@ -154,10 +191,32 @@ final readonly class QualityTier implements JsonSerializable
         return self::smallestCovering($width * $height, $commonWidth * $commonHeight, $fourK->width * $fourK->height);
     }
 
-    /** The smallest tier whose own frame has at least the frame's pixels, or the tallest tier: its level holds the frame. */
+    /**
+     * The smallest tier whose own frame has at least the frame's pixels and whose level admits the
+     * frame's width and height, so its level holds the frame; a frame no tier holds takes the
+     * tallest tier.
+     */
     public static function holding(int $width, int $height): self
     {
-        return self::smallestCovering($width * $height, 1, 1);
+        $ladder = self::ladder();
+
+        return array_find(
+            $ladder,
+            static fn(self $tier): bool => $tier->width * $tier->height >= $width * $height
+                && self::admitsPicture(self::HEVC_LEVELS[self::levelIdc($tier)][0], $width, $height),
+        ) ?? $ladder[array_key_last($ladder)];
+    }
+
+    /** Whether a level of the largest picture holds the frame's luma samples and, compared in integers, its width and height. */
+    private static function admitsPicture(int $maxLumaPs, int $width, int $height): bool
+    {
+        return $width * $height <= $maxLumaPs && max($width, $height) ** 2 <= $maxLumaPs * 8;
+    }
+
+    /** The general_level_idc a ladder tier declares, read from its RFC 6381 codec string. */
+    private static function levelIdc(self $tier): int
+    {
+        return (int) preg_replace('/\A.*\.L(\d+)\..*\z/', '$1', $tier->rfc6381Codec);
     }
 
     /** The smallest tier whose pixel count times numerator over denominator is at least the pixels, compared in integers. */

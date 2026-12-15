@@ -624,8 +624,9 @@ the member's last input or its first menu as its sign of life; a menu, or an
 open pop-up menu, left without input for ten minutes fails with a message to open
 it again, and a title left without input for six hours fails the same way; when a
 session fails while its title plays, the title plays on without its menu return.
-Each media worker keeps at most four sessions in `content` without a video slot;
-when a fifth parks, the longest-parked one fails with its own message. The movie
+Each media worker keeps at most four sessions in `content` without a video slot.
+When a fifth parks, a parked session waiting to show its menu takes a free slot;
+if none is waiting, the longest-parked one fails with its own message. The movie
 page keeps a `content` session, still read, for five minutes after the viewer
 closes the title's player, so Disc menu returns to the menu from there. A title started from the player's
 open menu starts fewer automatic quality tiers so the menu fits beside it.
@@ -973,8 +974,11 @@ encode at the source's coded size and sample aspect ratio. The encode takes its
 bitrates from its reference tier, scaled by pixel count: the smallest tier whose pixel
 count, raised by the margin of the 4096x2304 common encoder frame over 4K, covers the
 source's, or 12K for a larger source. That tier's qualification admits the encode
-when the worker's encoder takes the source frame; the encode declares the level of
-the smallest tier whose own frame holds the source's pixels. The source quality never scales down to a smaller destination, and the quality menu offers
+when the worker's encoder takes the source frame; the encode declares the HEVC level
+of the smallest tier whose own frame holds the source's pixels and whose level admits
+the source's width and height. A source that no tier holds declares the lowest level
+from 7 up whose Main tier holds its picture, peak rate and buffer, or level 8.5 when
+none does. The source quality never scales down to a smaller destination, and the quality menu offers
 it only where the latest delivery decision found it playable.
 *Avoid: original quality, which reads as the original file only.*
 

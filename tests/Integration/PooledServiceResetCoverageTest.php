@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Kernel;
+use App\Library\Infrastructure\DiscFolderWalkMemo;
 use App\Shared\Infrastructure\Logging\BoundedWebProcessor;
 use App\Shared\Infrastructure\Logging\CorrelationIdProcessor;
 use PHPUnit\Framework\TestCase;
@@ -83,6 +84,13 @@ final class PooledServiceResetCoverageTest extends TestCase
         }
     }
 
+    public function testTheDiscFolderWalkMemoIsOneSharedInstancePerProcess(): void
+    {
+        // A pooled memo would give each coroutine its own empty copy, so each source lookup of a backup would walk it again.
+        self::assertTrue(self::$kernel->shared[DiscFolderWalkMemo::class] ?? false, 'The memo is a shared service of the production container.');
+        self::assertArrayNotHasKey(DiscFolderWalkMemo::class, self::$kernel->pools);
+    }
+
     /**
      * @return array<string, list<string>> by service id, the kernel.reset methods its pool's resetter does not run
      */
@@ -134,6 +142,9 @@ final class PooledServiceResetCoverageKernel extends Kernel
 
     /** @var array<string, array{class: string, methods: list<string>, resetter: ?string}> by pooled service id */
     public array $pools = [];
+
+    /** @var array<string, bool> by service id, whether the container shares one instance of it */
+    public array $shared = [];
 
     public function __construct(private readonly string $directory)
     {
@@ -189,6 +200,7 @@ final class PooledServiceResetCoverageKernel extends Kernel
         $truncated->setArgument(0, array_slice($truncated->getArgument(0), 0, 1));
 
         foreach ($container->getDefinitions() as $id => $definition) {
+            $this->shared[$id] = $definition->isShared();
             if ($definition->getClass() !== DiServicePool::class || !str_ends_with($id, self::POOL_SUFFIX)) {
                 continue;
             }

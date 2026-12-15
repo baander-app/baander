@@ -926,13 +926,20 @@ most four disc menu children without a slot and tells the longest-parked one `en
 over its slot channel; that child fails its session and removes its files. The
 video slot maximum reserves the parked children's 8 pooled connections: 142 video
 slots at the 16 GB size instead of 145, and 134 instead of 137 beside 12 audio
-slots. The cap is a fixed constant, not a profile setting.
+slots. The cap is a fixed constant, not a profile setting. After the Disc group's
+review the runner grants a waiting menu its slot before it applies the cap, so a menu
+that asked for a slot is no longer ended when another parks (the review's probe, now
+a regression test). An ended child holds its pooled connections until it exits: while
+more than four children lack a slot, the runner keeps one video slot from new jobs
+for each child beyond the cap, which keeps the connections within the reserve. No
+measurement against PgBouncer.
 
 S7 is closed by batch two's U20 and U23: each process reuses a backup's walk
 verdict, a refusal included, for 60 s, and the walk stops at the first entry past
 100,000, counting the Blu-ray `CERTIFICATE` tree too, and reads directories lazily.
 Such a folder is refused at scan with a warning and at play with "A disc backup
-holds more than 100000 entries." One lookup lists at most 100,000 entries, at most
+holds more than 100000 entries." The scan no longer descends into a folder backup it
+refuses, so ordinary files inside one (an .mkv, sidecars) are no longer indexed. One lookup lists at most 100,000 entries, at most
 once a minute per process. No test walks the real 100,000; the tests use a smaller
 limit through the same parameter.
 
@@ -957,7 +964,14 @@ stays on 4K. The declared codec level comes from the smallest tier whose own fra
 holds the pixels, because the margin admits frames above the reference tier's HEVC
 level (1360x768 on 720p, 2048x1152 on 1080p). A PAL frame (720x576) now takes the
 480p tier's bitrates scaled by pixel count, 1.416 Mbps where the 720p tier's gave
-1.26 Mbps. No encode ran at the new frames.
+1.26 Mbps. After the Disc group's review the declared HEVC level also respects
+H.265's per-dimension bound, Sqrt(8 x MaxLumaPs) (Rec. ITU-T H.265 (V11), A.4.1,
+Tables A.8 and A.9): 2880x320 declares level 4, not 3.1. A source no tier holds
+declares the lowest of levels 7, 7.1 and 7.2 whose Main tier holds its picture, its
+rates at 30 fps and its buffer (15360x8640: 7.1, as its 356 Mbit buffer passes level
+7's 240 Mbit), else level 8.5; `VideoProcessingRules::codecRfc6381()` declares the
+same for HEVC above the ladder. No encode ran at the new frames, and x265's own
+signalled level was not compared.
 
 **Left open, not the plan's gates:** FFmpeg's own confinement, which the review kept outside scope; libudfread
 1.1.2, which the rebuild still links and whose loops the record reads; the

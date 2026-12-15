@@ -180,7 +180,21 @@ final class VideoProcessingRulesTest extends TestCase
         self::assertSame(QualityTier::p1080()->rfc6381Codec, VideoProcessingRules::codecRfc6381('libx265', 1080));
         self::assertSame(QualityTier::fromString('8K')->rfc6381Codec, VideoProcessingRules::codecRfc6381('hevc_nvenc', 4320));
         self::assertSame('hvc1.1.6.L189.B0', VideoProcessingRules::codecRfc6381('libx265', 5000), 'a frame between 8K and 10K takes 10K\'s level');
-        self::assertSame('hvc1.1.6.L210.B0', VideoProcessingRules::codecRfc6381('libx265', 8640), 'a frame above the ladder takes its top level');
+    }
+
+    /** Above the ladder the peak rate and buffer grow with the frame, as the source quality's do. */
+    public function testAnHevcEncodeAboveTheLadderDeclaresTheLevelTheSourceQualityDeclares(): void
+    {
+        self::assertSame('hvc1.1.6.L210.B0', VideoProcessingRules::codecRfc6381('libx265', 6912), 'the 12K frame keeps the 12K tier\'s level 7');
+        self::assertSame('hvc1.1.6.L213.B0', VideoProcessingRules::codecRfc6381('libx265', 8640), '15360x8640 buffers past level 7\'s 240 Mbit');
+        self::assertSame('hvc1.1.6.H255.B0', VideoProcessingRules::codecRfc6381('hevc_nvenc', 8958), '15926x8958 is larger than every level\'s picture');
+        foreach ([360, 1080, 2304, 5000, 6912, 7200, 8640, 8956, 8958] as $height) {
+            self::assertSame(
+                QualityTier::source(intdiv($height * 16 + 8, 9), $height)->rfc6381Codec,
+                VideoProcessingRules::codecRfc6381('libx265', $height),
+                sprintf('height %d', $height),
+            );
+        }
     }
 
     public function testAnAv1EncodeDeclaresTheLowestLevelThatHoldsItsReferenceTierAtThirtyFramesAndItsPeakRate(): void

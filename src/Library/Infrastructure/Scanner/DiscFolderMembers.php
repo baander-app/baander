@@ -10,11 +10,13 @@ use SplFileInfo;
 use UnexpectedValueException;
 
 /**
- * The files a disc library opens for a folder backup. FFmpeg opens them by name outside any
- * sandbox, so a member whose real path leaves the backup would stream a file the library does
- * not hold. libdvdread reads the VIDEO_TS directory; libbluray reads the BDMV directory and the
- * CERTIFICATE directory beside it. A tree with more entries than a disc holds is refused too,
- * because each source lookup of the backup walks it.
+ * The files a disc library opens for a folder backup. libdvdread reads the VIDEO_TS directory;
+ * libbluray reads the BDMV directory and the CERTIFICATE directory beside it. FFmpeg opens the
+ * members by name and follows symbolic links, so the scan and the play-time lookup refuse a
+ * backup with a member whose real path leaves it. FFmpeg then runs in a Landlock domain that
+ * reads only beneath the backup's folder, so a member replaced by such a link after the walk
+ * fails to open. A tree with more entries than a disc holds is refused too, because a source
+ * lookup of the backup walks it.
  */
 final class DiscFolderMembers
 {

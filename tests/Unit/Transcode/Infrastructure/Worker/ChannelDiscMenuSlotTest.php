@@ -72,10 +72,22 @@ final class ChannelDiscMenuSlotTest extends TestCase
         self::assertSame([['media-video-0', 2]], $this->adopted);
     }
 
-    public function testAParkedSlotThatTheRunnerEndsFailsTheSessionWithItsOwnMessage(): void
+    /** @return iterable<string, array{bool}> */
+    public static function parkedSlots(): iterable
+    {
+        yield 'parked' => [false];
+        // The runner ends the session before it reads the request.
+        yield 'asking for a slot' => [true];
+    }
+
+    #[DataProvider('parkedSlots')]
+    public function testAParkedSlotThatTheRunnerEndsFailsTheSessionWithItsOwnMessage(bool $asked): void
     {
         $slot = $this->slot();
         $slot->release();
+        if ($asked) {
+            $slot->request();
+        }
         self::assertFalse($slot->held());
 
         fwrite($this->runner, "end\n");

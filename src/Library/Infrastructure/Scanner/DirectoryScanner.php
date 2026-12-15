@@ -71,25 +71,32 @@ final class DirectoryScanner implements DirectoryScannerPortInterface
             return [];
         }
         if ($includeDiscs) {
-            $kind = $this->discFolderKind($realPath, $realPath);
-            if ($kind !== null) {
+            $disc = $this->discFolder($realPath, $realPath);
+            if ($disc instanceof DiscFolderRefusal) {
+                return [];
+            }
+            if ($disc !== null) {
                 $checkpoint?->__invoke();
 
-                return [new DiscCandidate($realPath, '.', $kind)];
+                return [new DiscCandidate($realPath, '.', $disc)];
             }
             $root = new RecursiveCallbackFilterIterator($root, function (SplFileInfo $entry) use ($realPath, $checkpoint, &$files): bool {
                 if (!$entry->isDir() || $entry->isLink()) {
                     return true;
                 }
-                $kind = $this->discFolderKind($entry->getPathname(), $realPath);
-                if ($kind === null) {
+                $disc = $this->discFolder($entry->getPathname(), $realPath);
+                if ($disc === null) {
                     return true;
+                }
+                // A refused backup is not descended: its walk may have read up to the entry limit already.
+                if ($disc instanceof DiscFolderRefusal) {
+                    return false;
                 }
                 $checkpoint?->__invoke();
                 $files[] = new DiscCandidate(
                     $entry->getPathname(),
                     substr($entry->getPathname(), strlen($realPath) + 1),
-                    $kind,
+                    $disc,
                 );
 
                 return false;
@@ -140,7 +147,11 @@ final class DirectoryScanner implements DirectoryScannerPortInterface
         return $files;
     }
 
-    private function discFolderKind(string $path, string $libraryRoot): ?DiscCandidateKind
+    /**
+     * @return DiscCandidateKind|DiscFolderRefusal|null the kind of a folder backup, why a complete one is
+     *     refused, or null for a directory that is no complete backup, which the scan descends
+     */
+    private function discFolder(string $path, string $libraryRoot): DiscCandidateKind|DiscFolderRefusal|null
     {
         $name = strtoupper(basename($path));
         if ($name !== 'VIDEO_TS' && $name !== 'BDMV') {
@@ -158,11 +169,9 @@ final class DirectoryScanner implements DirectoryScannerPortInterface
                 'member' => $refusal?->path,
                 'reason' => $refusal?->reason,
             ]);
-
-            return null;
         }
 
-        return $kind;
+        return $refusal ?? $kind;
     }
 
     private function isDvdFolder(string $path): bool

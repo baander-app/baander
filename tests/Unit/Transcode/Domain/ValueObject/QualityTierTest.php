@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Transcode\Domain\ValueObject;
 
+use App\Transcode\Domain\Service\VideoProcessingRules;
 use App\Transcode\Domain\ValueObject\QualityTier;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -154,6 +155,7 @@ class QualityTierTest extends TestCase
         int $encodedWidth,
         int $encodedHeight,
         array $bitrates,
+        ?string $level = null,
     ): void {
         $tier = QualityTier::source($width, $height);
 
@@ -162,11 +164,14 @@ class QualityTierTest extends TestCase
         self::assertSame([$encodedWidth, $encodedHeight], [$tier->width, $tier->height]);
         self::assertSame($bitrates, [$tier->videoBitrate, $tier->maxBitrate, $tier->bufferSize]);
         self::assertSame($reference, $tier->qualifyingTier()->name);
-        self::assertSame($tier->qualifyingTier()->rfc6381Codec, $tier->rfc6381Codec);
+        self::assertSame($level ?? $tier->qualifyingTier()->rfc6381Codec, $tier->rfc6381Codec);
         self::assertEquals($tier, QualityTier::named('source', $tier->width, $tier->height), 'a job rebuilds the tier from its recorded frame');
     }
 
-    /** @return iterable<string, array{int, int, string, int, int, array{int, int, int}}> */
+    /**
+     * @return iterable<string, array{0: int, 1: int, 2: string, 3: int, 4: int, 5: array{int, int, int}, 6?: string}> the
+     *     declared level, when given, differs from the reference tier's
+     */
     public static function sourceFrames(): iterable
     {
         yield 'NTSC DVD frame: 480p bits per pixel over 720 of its 854 columns' => [720, 480, '480p', 720, 480, [1_180_000, 1_770_000, 2_361_000]];
@@ -176,7 +181,8 @@ class QualityTierTest extends TestCase
         yield '5K frame takes the 6K tier' => [5120, 2880, '6K', 5120, 2880, [27_778_000, 41_667_000, 55_556_000]];
         yield '8K frame matches the 8K tier' => [7680, 4320, '8K', 7680, 4320, [56_000_000, 84_000_000, 112_000_000]];
         yield '12K frame matches the 12K tier' => [12288, 6912, '12K', 12288, 6912, [114_000_000, 171_000_000, 228_000_000]];
-        yield 'frame above 12K scales up from 12K' => [15360, 8640, '12K', 15360, 8640, [178_125_000, 267_188_000, 356_250_000]];
+        // Level 7's Main tier buffers 240 Mbit.
+        yield 'frame above 12K scales up from 12K and buffers beyond level 7' => [15360, 8640, '12K', 15360, 8640, [178_125_000, 267_188_000, 356_250_000], 'hvc1.1.6.L213.B0'];
         yield 'odd frame rounds down to even' => [721, 481, '480p', 720, 480, [1_180_000, 1_770_000, 2_361_000]];
         yield '4K frame matches the 4K tier' => [3840, 2160, '4K', 3840, 2160, [20_000_000, 30_000_000, 40_000_000]];
         yield 'DCI 4K frame stays on 4K within the common frame' => [4096, 2160, '4K', 4096, 2160, [21_333_000, 32_000_000, 42_667_000]];
@@ -205,6 +211,72 @@ class QualityTierTest extends TestCase
         yield '2048x1152 at the top of 1080p\'s margin' => [2048, 1152, '1080p', '1440p'];
         yield '1360x768 inside 720p\'s margin' => [1360, 768, '720p', '1080p'];
         yield '8192x4608 inside 8K\'s margin' => [8192, 4608, '8K', '10K'];
+    }
+
+    /**
+     * H.265 bounds each picture dimension by Sqrt(8 * MaxLumaPs) as well as the picture's luma
+     * samples, so a frame far wider or taller than 16:9 can need a level above the one its pixels
+     * fit; past every level's bound it declares level 8.5, which carries no limits.
+     */
+    #[DataProvider('framesBeyondALevelsDimensions')]
+    public function testAFrameWiderOrTallerThanALevelAdmitsDeclaresAHigherLevel(int $width, int $height, string $level): void
+    {
+        self::assertSame($level, QualityTier::source($width, $height)->rfc6381Codec);
+    }
+
+    /** @return iterable<string, array{int, int, string}> */
+    public static function framesBeyondALevelsDimensions(): iterable
+    {
+        yield '2880x320 is wider than level 3.1\'s 2804 columns' => [2880, 320, 'hvc1.1.6.L120.B0'];
+        yield '2804x320 at level 3.1\'s width' => [2804, 320, 'hvc1.1.6.L93.B0'];
+        yield '2806x320 past level 3.1\'s width' => [2806, 320, 'hvc1.1.6.L120.B0'];
+        yield '320x2880 is taller than level 3.1\'s 2804 rows' => [320, 2880, 'hvc1.1.6.L120.B0'];
+        yield '8448x360 is wider than level 5\'s 8444 columns' => [8448, 360, 'hvc1.1.6.L186.B0'];
+        yield '33776x400 at level 7\'s width' => [33776, 400, 'hvc1.1.6.L210.B0'];
+        yield '33778x400 is wider than every level admits' => [33778, 400, 'hvc1.1.6.H255.B0'];
+    }
+
+    /**
+     * Above the ladder a frame declares the lowest level whose Main tier holds its picture at the 30
+     * frames per second an encode is capped to, with its peak rate and buffer, which grow with its
+     * pixels; a frame no level holds declares level 8.5.
+     */
+    #[DataProvider('framesAboveTheLadder')]
+    public function testAFrameAboveTheLadderDeclaresTheLowestLevelThatHoldsItsPictureAndRates(int $width, int $height, string $level): void
+    {
+        self::assertSame($level, QualityTier::source($width, $height)->rfc6381Codec);
+    }
+
+    /** @return iterable<string, array{int, int, string}> */
+    public static function framesAboveTheLadder(): iterable
+    {
+        yield '12K frame at the 12K tier\'s level 7' => [12288, 6912, 'hvc1.1.6.L210.B0'];
+        // The 12K tier's buffer scaled by the pixels: 237.5 Mbit at 12800x6912, 253.3 Mbit at 13312x7088.
+        yield '12800x6912 within level 7\'s 240 Mbit buffer' => [12800, 6912, 'hvc1.1.6.L210.B0'];
+        yield '13312x7088 past level 7\'s buffer' => [13312, 7088, 'hvc1.1.6.L213.B0'];
+        yield '16384x8704 fills level 7.1\'s picture' => [16384, 8704, 'hvc1.1.6.L213.B0'];
+        yield '16386x8704 is larger than every level\'s picture' => [16386, 8704, 'hvc1.1.6.H255.B0'];
+    }
+
+    /**
+     * A 16:9 frame stays within every level's dimension bound, so the bound never moves it off the
+     * tier of its pixels, whose frame an AV1 encode's declared level is taken from.
+     */
+    public function testA16By9FrameKeepsTheTierOfItsPixelsSoAnAv1EncodeKeepsItsLevel(): void
+    {
+        $ladder = QualityTier::ladder();
+        for ($height = 2; $height <= 8640; $height += 2) {
+            $width = intdiv($height * 16 + 8, 9);
+            $byPixels = array_find($ladder, static fn(QualityTier $tier): bool => $tier->width * $tier->height >= $width * $height)
+                ?? $ladder[array_key_last($ladder)];
+
+            self::assertSame($byPixels->name, QualityTier::holding($width, $height)->name, sprintf('%dx%d', $width, $height));
+            self::assertSame(
+                VideoProcessingRules::codecRfc6381('libsvtav1', $byPixels->height),
+                VideoProcessingRules::codecRfc6381('libsvtav1', $height),
+                sprintf('%dx%d', $width, $height),
+            );
+        }
     }
 
     public function testTheSourceQualityNeedsAFrame(): void

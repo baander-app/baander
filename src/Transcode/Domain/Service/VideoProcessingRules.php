@@ -159,17 +159,21 @@ final class VideoProcessingRules
     }
 
     /**
-     * Map an encoder name to the RFC 6381 codec string used in HLS/DASH manifests. An HEVC or AV1
-     * encode declares the level of the tier whose frame holds a 16:9 frame of the height.
+     * Map an encoder name to the RFC 6381 codec string used in HLS/DASH manifests, for a 16:9 frame
+     * of the height. An HEVC encode declares the level the source quality declares for that frame:
+     * the level of the tier whose frame holds it, or above the ladder the lowest level that holds
+     * its picture and rates. An AV1 encode takes its level from the frame of the tier that holds
+     * the frame.
      */
     public static function codecRfc6381(string $encoder, int $height = 1080): string
     {
-        $level = QualityTier::holding(intdiv($height * 16 + 8, 9), $height);
+        $width = intdiv($height * 16 + 8, 9);
+        $tier = QualityTier::holding($width, $height);
 
         return match ($encoder) {
-            'libx265', 'hevc_nvenc', 'hevc_vaapi', 'hevc_videotoolbox', 'hevc_qsv', 'hevc_amf' => $level->rfc6381Codec,
+            'libx265', 'hevc_nvenc', 'hevc_vaapi', 'hevc_videotoolbox', 'hevc_qsv', 'hevc_amf' => QualityTier::source($width, $height)->rfc6381Codec,
             'libx264', 'h264_nvenc', 'h264_vaapi', 'h264_videotoolbox', 'h264_qsv', 'h264_amf' => 'avc1.64001f',
-            'libsvtav1' => self::av1Codec($level),
+            'libsvtav1' => self::av1Codec($tier),
             default => 'hvc1.1.6.L93.B0',
         };
     }

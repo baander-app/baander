@@ -345,6 +345,119 @@ final class MediaWorkerRunnerDiscMenuTest extends TestCase
         }
     }
 
+    public function testAWaitingMenuTakesTheSlotOfAMenuParkingBeyondTheCapAndNoMenuIsEnded(): void
+    {
+        $menus = self::menuKeys(MediaSlotBounds::PARKED_DISC_MENUS + 1);
+        $first = $menus[0];
+        $last = count($menus) - 1;
+        $this->plan($first, [['say' => 'park'], ['await' => 'again'], ['say' => 'resume'], ['grant' => true]]);
+        foreach (array_slice($menus, 1, $last - 1) as $menu) {
+            $this->plan($menu, [['say' => 'park'], ['grant' => true]]);
+        }
+        // The last menu holds the only slot while the first asks for it, then parks.
+        $this->plan($menus[$last], [['await' => 'park'], ['say' => 'park'], ['grant' => true]]);
+        $resumedAt = null;
+
+        $this->runUntilSettled(
+            new DeploymentProfile(videoEncoderSlots: 1, audioEncoderSlots: 0),
+            $this->videoJobs(static fn (): array => []),
+            $this->menusParkingInTurn($menus),
+            count($menus),
+            function () use ($menus, $first, $last, &$resumedAt): void {
+                if (count($this->launches()) === count($menus)) {
+                    touch($this->directory . '/release-' . $first->toString() . '-again');
+                }
+                if (!$this->said($first->toString(), 'resume')) {
+                    return;
+                }
+                // Four steps, so the runner has read the resume before the last menu parks.
+                $resumedAt ??= microtime(true);
+                if (microtime(true) - $resumedAt >= 4 * MediaWorkerRunner::REAP_INTERVAL_SECONDS) {
+                    touch($this->directory . '/release-' . $menus[$last]->toString() . '-park');
+                }
+            },
+            settleUntil: fn (): bool => $this->grants($first) !== [],
+        );
+
+        // The five launches took the slot's first five generations.
+        self::assertSame(['slot media-video-0 6'], $this->grants($first), 'The waiting menu takes the slot the park freed.');
+        foreach (array_slice($menus, 1) as $menu) {
+            self::assertSame([], $this->grants($menu), 'Four menus stay parked, within the cap.');
+        }
+    }
+
+    public function testAMenuThatParksAgainIsNoLongerTheLongestParked(): void
+    {
+        $menus = self::menuKeys(MediaSlotBounds::PARKED_DISC_MENUS + 1);
+        $first = $menus[0];
+        $last = count($menus) - 1;
+        // The first menu resumes onto the slot after the others parked, parks again and reads what the runner says next.
+        $this->plan($first, [['say' => 'park'], ['await' => 'again'], ['say' => 'resume'], ['grant' => true], ['say' => 'park'], ['grant' => true]]);
+        foreach (array_slice($menus, 1) as $menu) {
+            $this->plan($menu, [['say' => 'park'], ['grant' => true]]);
+        }
+
+        $this->runUntilSettled(
+            new DeploymentProfile(videoEncoderSlots: 1, audioEncoderSlots: 0),
+            $this->videoJobs(static fn (): array => []),
+            // The last menu comes once the first has parked again.
+            $this->menusParkingInTurn($menus, fn (int $index): bool => $index < $last || $this->saidCount($first->toString(), 'park') === 2),
+            count($menus),
+            function () use ($menus, $first, $last): void {
+                if ($this->said($menus[$last - 1]->toString(), 'park')) {
+                    touch($this->directory . '/release-' . $first->toString() . '-again');
+                }
+            },
+            settleUntil: fn (): bool => $this->grants($menus[1]) !== [],
+        );
+
+        // The launches of the four menus before the last took the slot's first four generations.
+        self::assertSame(['slot media-video-0 5'], $this->grants($first), 'The menu that parked again runs on.');
+        self::assertSame(['end'], $this->grants($menus[1]), 'The menu parked longest is now the second.');
+        foreach (array_slice($menus, 2) as $menu) {
+            self::assertSame([], $this->grants($menu));
+        }
+    }
+
+    public function testAnEndedMenuKeepsAVideoSlotFromAdmissionUntilItExits(): void
+    {
+        $menus = self::menuKeys(MediaSlotBounds::PARKED_DISC_MENUS + 1);
+        $first = $menus[0];
+        $job = self::videoJob();
+        // The ended menu holds its pooled connections while it fails its session.
+        $this->plan($first, [['say' => 'park'], ['grant' => true], ['await' => 'leave']]);
+        foreach (array_slice($menus, 1) as $menu) {
+            $this->plan($menu, [['say' => 'park'], ['grant' => true]]);
+        }
+        $endedAt = null;
+        $admittedWhileEnded = null;
+
+        $this->runUntilSettled(
+            new DeploymentProfile(videoEncoderSlots: 1, audioEncoderSlots: 0),
+            $this->videoJobs(fn (): array => count($this->launches()) >= count($menus) ? [$job] : []),
+            $this->menusParkingInTurn($menus),
+            count($menus) + 1,
+            function () use ($menus, $first, &$endedAt, &$admittedWhileEnded): void {
+                if ($admittedWhileEnded !== null || $this->grants($first) !== ['end']) {
+                    return;
+                }
+                $endedAt ??= microtime(true);
+                // Past the pending cadence, so a job admitted onto the parked slot has launched.
+                if (microtime(true) - $endedAt >= 0.6) {
+                    $admittedWhileEnded = count($this->launches()) > count($menus);
+                    touch($this->directory . '/release-' . $first->toString() . '-leave');
+                }
+            },
+            settleUntil: fn (): bool => is_file($this->directory . '/release-' . $first->toString() . '-leave'),
+        );
+
+        self::assertFalse($admittedWhileEnded, 'The ended menu still holds its connections, so no job takes the slot.');
+        self::assertSame(['video', $job->jobId->toString(), 'media-video-0', '6'], $this->launches()[count($menus)] ?? null, 'Its exit admits the job.');
+        foreach (array_slice($menus, 1) as $menu) {
+            self::assertSame([], $this->grants($menu), 'A menu ended and not yet exited ends no other.');
+        }
+    }
+
     public function testOnlyADiscMenuChildIsToldOfItsSlotChannel(): void
     {
         $menu = Uuid::generate();

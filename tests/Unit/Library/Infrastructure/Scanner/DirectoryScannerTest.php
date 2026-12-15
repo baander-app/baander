@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Library\Infrastructure\Scanner;
 
 use App\Library\Domain\ValueObject\LibraryPath;
 use App\Library\Infrastructure\Scanner\DirectoryScanner;
+use App\Library\Infrastructure\Scanner\DiscFolderMembers;
 use App\Library\Application\DTO\MediaFile;
 use App\Library\Application\DTO\DiscCandidate;
 use App\Library\Application\DTO\DiscCandidateKind;
@@ -301,6 +302,47 @@ final class DirectoryScannerTest extends TestCase
 
         self::assertSame([$atTheLimit], $discs);
         self::assertSame([['warning', $pastTheLimit]], $this->logger->records);
+    }
+
+    /**
+     * @return iterable<string, array{string, int, string|null}> the disc folder, the scanner's entry limit and a
+     *     member linked outside the library
+     */
+    public static function refusedBackups(): iterable
+    {
+        yield 'Blu-ray folder past the entry limit' => ['bluray/BDMV', 3, null];
+        yield 'DVD folder with an escaping member' => ['dvd/VIDEO_TS', DiscFolderMembers::ENTRY_LIMIT, 'VTS_01_2.VOB'];
+    }
+
+    #[DataProvider('refusedBackups')]
+    public function testTheScanDoesNotDescendIntoARefusedBackup(string $folder, int $entryLimit, ?string $escapingMember): void
+    {
+        $disc = $this->root . '/' . $folder;
+        $this->completeDisc($disc);
+        file_put_contents($disc . '/padding.mkv', 'inside the backup');
+        if ($escapingMember !== null) {
+            self::assertTrue(symlink($this->directory . '/elsewhere/private.mkv', $disc . '/' . $escapingMember));
+        }
+
+        $sources = new DirectoryScanner($this->logger, discEntryLimit: $entryLimit)->scanSources(new LibraryPath($this->root));
+
+        self::assertSame(
+            [$this->root . '/album/track.flac'],
+            array_map(static fn(MediaFile|DiscCandidate $source): string => $source instanceof MediaFile ? $source->getAbsolutePath() : $source->absolutePath, $sources),
+        );
+        self::assertSame([['warning', $disc]], $this->logger->records);
+    }
+
+    public function testARefusedBackupAtTheLibraryRootYieldsNothing(): void
+    {
+        $disc = $this->root . '/VIDEO_TS';
+        $this->completeDisc($disc);
+        file_put_contents($disc . '/padding.mkv', 'inside the backup');
+
+        $sources = new DirectoryScanner($this->logger, discEntryLimit: 2)->scanSources(new LibraryPath($disc));
+
+        self::assertSame([], $sources);
+        self::assertSame([['warning', $disc]], $this->logger->records);
     }
 
     public function testLinksThatStayInsideTheBackupKeepTheFolder(): void
