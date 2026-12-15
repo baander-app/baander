@@ -26,7 +26,7 @@ final class ImageCatalogTest extends TestCase
         self::assertSame('redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe', $images->role('developmentRedis')->reference);
         self::assertSame('redis/redis-stack-server:edge@sha256:4225f5c02d336b1bac3a1b7d7be2258e2ff1c2e77c856e82e2e5723f77679825', $images->role('fixtureRedis')->reference);
         self::assertSame('mcr.microsoft.com/playwright:v1.64.1-noble@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f', $images->role('browser')->reference);
-        self::assertSame('ghcr.io/baander-app/ffmpeg-baander-static@sha256:615f852c2d7d704ad0f135c302f00d695bc3401826ccce548d716761ca04fb08', $images->role('ffmpeg')->reference);
+        self::assertSame('ghcr.io/baander-app/ffmpeg-baander-static@sha256:27bb92d40054b39cba0a5c05a1c7d3e13716ac896335dc45f796c22b7adec5c0', $images->role('ffmpeg')->reference);
         self::assertSame('ffmpeg.baander.app/static@sha256:' . str_repeat('b', 64), ToolingConfiguration::resolve(environment: ['BAANDER_FFMPEG_IMAGE' => 'ffmpeg.baander.app/static@sha256:' . str_repeat('b', 64)])->images->role('ffmpeg')->reference);
         $images->role('browser')->assertPlaywrightVersion('1.64.1');
     }
