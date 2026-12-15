@@ -17,7 +17,7 @@ make exec cmd="php bin/console app:user:guest:expire"
 
 Each expired guest account is disabled as [app:user:disable](app-user-disable.md) disables an account: its sessions end and the web server closes its open WebSocket connections. The command checks each account's expiry again when it disables it, so a guest that [app:user:guest:extend](app-user-guest-extend.md) extended in the meantime stays enabled. When one guest cannot be disabled, the command logs why and goes on to the others, then exits with an error that names the guests it could not disable.
 
-An expired guest gets a disabled account's answer from the moment its expiry passes, before this command or the scheduled job disables it: sign-in, token refresh, setup links and API requests are refused. Its open WebSocket connections, signed media URLs and disc menu sessions last until the disable. Give a disabled guest time with `app:user:guest:extend`, then enable it with [app:user:enable](app-user-enable.md).
+An expired guest gets a disabled account's answer from the moment its expiry passes, before this command or the scheduled job disables it: sign-in, token refresh, setup links, password resets, email verification links, new WebSocket connections, party joins and API requests are refused. Its open WebSocket connections, signed media URLs and disc menu sessions last until the disable, though a party join sent over an open connection is refused. Give a disabled guest time with `app:user:guest:extend`, then enable it with [app:user:enable](app-user-enable.md).
 
 The scheduled job is installed with the database schema as **Disable expired guest accounts**; pause or change it in the admin panel's scheduler.
 
