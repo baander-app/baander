@@ -128,6 +128,20 @@ final class LauncherTest extends TestCase
         }
     }
 
+    public function testTheLiveCapacityFixtureHookKeepsStandardOutputForItsJsonLines(): void
+    {
+        $cases = [
+            [[], 2, "Usage: php scripts/test.php hook live-capacity-fixture MANIFEST\n"],
+            [[$this->directory . '/missing-manifest.json'], 1, "Capacity manifest must be a private file owned by the current user.\n"],
+        ];
+        foreach ($cases as [$arguments, $status, $error]) {
+            $result = $this->launch(['hook', 'live-capacity-fixture', ...$arguments], ProcessEnvironment::clean());
+            self::assertSame($status, $result->exitCode, $result->stderr);
+            self::assertSame('', $result->stdout);
+            self::assertSame($error, $result->stderr);
+        }
+    }
+
     public function testAnUnknownSuiteExitsTwoWithoutASummary(): void
     {
         $result = $this->launch(['run', 'nosuch'], ProcessEnvironment::clean());

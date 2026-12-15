@@ -30,9 +30,21 @@ fixture="baander-adaptive-fixture-$(date +%s)-$$"
 browser="${fixture}-browser"
 fixture_created=0
 browser_created=0
+step=
+# Runs one bounded step in the background and waits for it: bash runs an INT or TERM trap only
+# between commands, and `wait` returns as soon as one arrives.
+bounded() {
+    local status=0
+    timeout "$@" &
+    step=$!
+    wait "$step" || status=$?
+    step=
+    return "$status"
+}
 cleanup() {
     local status=$? cleanup_status=0
     trap - EXIT INT TERM
+    if [ -n "$step" ]; then kill "$step" 2>/dev/null || true; fi
     if [ "$browser_created" = 1 ]; then
         timeout 10s docker logs "$browser" > "$artifacts/browser.log" 2>&1 || true
         if mkdir -p "$artifacts/browser"; then
@@ -103,7 +115,7 @@ cp tests/browser/https-proxy.mjs "$workspace/browser/"
 cp -R ui/web/node_modules/playwright-core "$workspace/browser/node_modules/"
 cp "$workspace/browser/versions.json" "$artifacts/versions.json"
 cp "$workspace/browser/bundle-inputs.json" "$artifacts/bundle-inputs.json"
-timeout 30s docker create --name "$fixture" --network none --memory=2g --pids-limit=128 --user root \
+bounded 30s docker create --name "$fixture" --network none --memory=2g --pids-limit=128 --user root \
     -e BAANDER_ADAPTIVE_DIRECTORY=/tmp/baander-adaptive \
     -e BAANDER_ADAPTIVE_AUDIO_PROFILE="$audio_profile" \
     -e BAANDER_ADAPTIVE_AAC_IMPLEMENTATION="$aac_implementation" \
@@ -112,26 +124,26 @@ timeout 30s docker create --name "$fixture" --network none --memory=2g --pids-li
 fixture_created=1
 # Current source and fixture assets are copied into disposable containers.
 # No application service, credentials, database or original media are mounted.
-timeout 30s docker cp src/. "$fixture:/var/www/html/src/"
-timeout 30s docker cp tests/Fixtures/Transcode "$fixture:/var/www/html/tests/Fixtures/"
-timeout 30s docker cp "$workspace/assets" "$fixture:/tmp/baander-adaptive-assets"
-timeout 30s docker cp "$workspace/media" "$fixture:/tmp/baander-adaptive"
+bounded 30s docker cp src/. "$fixture:/var/www/html/src/"
+bounded 30s docker cp tests/Fixtures/Transcode "$fixture:/var/www/html/tests/Fixtures/"
+bounded 30s docker cp "$workspace/assets" "$fixture:/tmp/baander-adaptive-assets"
+bounded 30s docker cp "$workspace/media" "$fixture:/tmp/baander-adaptive"
 docker start "$fixture" >/dev/null
 ready=0
 ready_deadline=$((SECONDS + 90))
 while [ "$SECONDS" -lt "$ready_deadline" ]; do
-    if timeout 2s docker exec "$fixture" test -s /tmp/baander-adaptive/ready.json; then ready=1; break; fi
+    if bounded 2s docker exec "$fixture" test -s /tmp/baander-adaptive/ready.json; then ready=1; break; fi
     if [ "$(docker inspect --format '{{.State.Running}}' "$fixture")" != true ]; then break; fi
     sleep 0.2
 done
 if [ "$ready" != 1 ]; then echo 'The real adaptive media fixture did not become ready.' >&2; exit 1; fi
 docker cp "$fixture:/tmp/baander-adaptive/ready.json" "$workspace/browser/ready.json"
-timeout 30s docker create --name "$browser" --network "container:$fixture" --memory=1g --pids-limit=256 \
+bounded 30s docker create --name "$browser" --network "container:$fixture" --memory=1g --pids-limit=256 \
     --entrypoint node "$browser_image" /work/browser.mjs >/dev/null
 browser_created=1
 docker cp "$workspace/browser" "$browser:/work"
 echo "Adaptive browser evidence: $artifacts"
-timeout "${browser_timeout}s" docker start -a "$browser"
+bounded "${browser_timeout}s" docker start -a "$browser"
 test "$(docker inspect --format '{{.State.ExitCode}}' "$browser")" = 0
 docker cp "$browser:/work/evidence/result.json" "$artifacts/result.json"
 node - "$artifacts/result.json" <<'JS'

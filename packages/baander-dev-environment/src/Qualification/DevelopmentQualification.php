@@ -18,7 +18,9 @@ use RuntimeException;
  * Qualifies the development environment on disposable resources: database safety, then worker
  * source admission, then, unless `--components-only` is given, the integrated acceptance of the
  * real controller. The Docker target is resolved once and every part receives it through
- * BAANDER_TOOLING_TARGET_FILE. A part that returns a non-zero status or throws ends the chain.
+ * BAANDER_TOOLING_TARGET_FILE. A part that returns a non-zero status or throws ends the chain, and
+ * so does SIGINT or SIGTERM arriving while a part runs: a part that still returns 0 ends the chain
+ * with 128 plus the signal.
  */
 final readonly class DevelopmentQualification
 {
@@ -28,6 +30,7 @@ final readonly class DevelopmentQualification
      * @param array<string,string> $environment
      * @param Closure(array<string,string>):int $database runs the database drill with these variables added
      * @param Closure(array<string,string>):int $workerSource runs the worker source drill with these variables added
+     * @param Closure():?int $interrupted the SIGINT or SIGTERM that arrived since the chain started, or null
      */
     public function __construct(
         private string $root,
@@ -36,6 +39,7 @@ final readonly class DevelopmentQualification
         private CommandExecutor $executor,
         private Closure $database,
         private Closure $workerSource,
+        private Closure $interrupted,
     ) {}
 
     /** @param list<string> $arguments empty, or `--components-only` */
@@ -56,11 +60,11 @@ final readonly class DevelopmentQualification
             }
         }
         $shared = ['BAANDER_TOOLING_TARGET_FILE' => $this->target()];
-        $status = ($this->database)([...$shared, 'BAANDER_DATABASE_TEST_IMAGE' => $this->environment['BAANDER_TEST_POSTGRES_IMAGE']]);
+        $status = $this->part($this->database, [...$shared, 'BAANDER_DATABASE_TEST_IMAGE' => $this->environment['BAANDER_TEST_POSTGRES_IMAGE']]);
         if ($status !== 0) {
             return $status;
         }
-        $status = ($this->workerSource)($shared);
+        $status = $this->part($this->workerSource, $shared);
         if ($status !== 0) {
             return $status;
         }
@@ -87,6 +91,17 @@ final readonly class DevelopmentQualification
         ), new CompletionPolicy([0]));
         echo "PASS: component safety, source admission and integrated disposable workflow acceptance.\n";
         return 0;
+    }
+
+    /**
+     * @param Closure(array<string,string>):int $part
+     * @param array<string,string> $variables
+     */
+    private function part(Closure $part, array $variables): int
+    {
+        $status = $part($variables);
+        $signal = $status === 0 ? ($this->interrupted)() : null;
+        return $signal === null ? $status : 128 + $signal;
     }
 
     private function required(string $variable, string $message): string

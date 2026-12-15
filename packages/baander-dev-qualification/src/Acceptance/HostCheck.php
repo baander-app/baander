@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Baander\DevQualification\Acceptance;
 
+use Baander\Configuration\Suites\SuiteFile;
 use Baander\DevEnvironment\Host\HostSetup;
 use Baander\DevEnvironment\Host\ProcessEnvironment;
 use Baander\DevEnvironment\State\InstanceStateStore;
@@ -31,7 +32,7 @@ final class HostCheck
         try {
             $requirements();
             $temporary = Support::temporary('baander-host-check-');
-            $executor = new EngineExecutor(ExecutionContext::bounded(120, ProcessEnvironment::clean()));
+            $executor = new EngineExecutor(ExecutionContext::bounded(SuiteFile::load()->seconds('dev-environment-host'), ProcessEnvironment::clean()));
             new HostSetup(new InstanceStateStore($temporary), $executor)->inspect();
             $executor->run(new ProcessSpec(['systemctl', '--user', 'show-environment'], processGroup: true));
             foreach (self::NAMES as $name) {

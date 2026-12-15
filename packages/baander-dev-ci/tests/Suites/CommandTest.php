@@ -7,10 +7,12 @@ namespace Baander\DevCi\Tests\Suites;
 use Baander\DevCi\Suites\Command;
 use Baander\Filesystem\PrivateDirectory;
 use Baander\Images\Inventory\Collector;
+use Baander\Process\Execution\SignalScope;
 use Closure;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Swoole\Process;
 
 final class CommandTest extends TestCase
 {
@@ -40,8 +42,10 @@ final class CommandTest extends TestCase
             self::entry('failing', 'suite', 'failing', ['budget' => null]),
             self::entry('usage', 'suite', 'usage'),
             self::entry('crashing', 'suite', 'crashing'),
-            self::entry('two-command-browser', 'hook', 'hook', ['php' => ['precision' => '7']]),
-            self::entry('operator-child', 'child', 'child'),
+            self::entry('chain', 'suite', 'chain'),
+            self::entry('signalled', 'suite', 'signalled'),
+            ['id' => 'two-command-browser', 'kind' => 'hook', 'summary' => 'The browser hook fixture', 'driver' => 'hook', 'php' => ['precision' => '7']],
+            ['id' => 'operator-child', 'kind' => 'child', 'summary' => 'The operator child fixture', 'driver' => 'child'],
         ]);
         $output = fopen('php://memory', 'w+');
         $errors = fopen('php://memory', 'w+');
@@ -82,7 +86,7 @@ final class CommandTest extends TestCase
         file_put_contents($this->directory . '/test-suites.json', json_encode($document, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
     }
 
-    /** @return array<string,Closure(list<string>):int> */
+    /** @return array<string,Closure(list<string>,Command):int> */
     private function drivers(): array
     {
         $record = fn(string $driver, int $status): Closure => function (array $arguments) use ($driver, $status): int {
@@ -101,6 +105,18 @@ final class CommandTest extends TestCase
                 return 3;
             },
             'child' => $record('child', 0),
+            'chain' => static fn(array $arguments, Command $command): int => $command->call($arguments[0] ?? ''),
+            // A driver whose own signal handling saw SIGINT and still returned 0.
+            'signalled' => static function (): int {
+                $signals = new SignalScope();
+                try {
+                    Process::kill((int) getmypid(), SIGINT);
+                    $signals->dispatch();
+                    return 0;
+                } finally {
+                    $signals->close();
+                }
+            },
         ];
     }
 
@@ -212,6 +228,31 @@ final class CommandTest extends TestCase
         self::assertSame(0, $this->command(['child', 'operator-child', 'cleanup']));
         self::assertSame(['child', ['cleanup']], $this->calls[1]);
         self::assertSame("child diagnostics\n", self::contents($this->errors));
+    }
+
+    public function testAChainCallToAnUnknownSuiteOrAHookIsAUsageError(): void
+    {
+        foreach (['nosuch', 'two-command-browser'] as $id) {
+            self::assertSame(Command::USAGE, $this->command(['run', 'chain', $id]), $id);
+            self::assertStringStartsWith('Unknown suite: ' . $id . ".\nscripts/test.php run chain: failed (exit 2)", self::contents($this->errors));
+            ftruncate($this->errors, 0);
+        }
+        self::assertSame([], $this->calls);
+    }
+
+    public function testADriverThatReturnsZeroAfterASignalExitsWithTheSignalsStatus(): void
+    {
+        self::assertSame(130, $this->command(['run', 'signalled']));
+        self::assertStringStartsWith('scripts/test.php run signalled: failed (exit 130)', self::contents($this->errors));
+    }
+
+    public function testUnknownHooksAndChildrenAreUsageErrors(): void
+    {
+        self::assertSame(Command::USAGE, $this->command(['hook', 'nosuch', 'phase']));
+        self::assertSame(Command::USAGE, $this->command(['child', 'nosuch']));
+        self::assertSame("Unknown hook: nosuch.\nUnknown child: nosuch.\n", self::contents($this->errors));
+        self::assertSame('', self::contents($this->output));
+        self::assertSame([], $this->calls);
     }
 
     public function testRunRefusesHooksAndChildrenAndHookRefusesSuites(): void

@@ -36,6 +36,8 @@ final readonly class SuiteCatalog
     ];
     /** Fields only a preset names. */
     private const array PRESET_KEYS = ['base', 'arguments', 'defaultArguments', 'environment'];
+    /** Fields a hook or child names: package code starts it by id, so only its driver and PHP settings apply. */
+    private const array STARTED_KEYS = ['id', 'kind', 'php', 'summary', 'driver'];
     /** Fields a preset takes from its base suite unless it names them itself. */
     private const array INHERITED_KEYS = ['images', 'budget', 'budgetOverrides', 'requirements', 'browsers', 'artifacts'];
     private const array BROWSERS = ['chromium', 'firefox'];
@@ -134,6 +136,9 @@ final readonly class SuiteCatalog
      */
     private static function suite(EntryPoint $entryPoint, array $entry, array $known): Suite
     {
+        if (!$entryPoint->kind->runnable()) {
+            return self::started($entryPoint, $entry, $known['drivers']);
+        }
         $id = $entryPoint->id;
         $shell = $entryPoint->kind === EntryKind::Shell;
         self::fields($id, $entry, ['summary', $shell ? 'script' : 'driver', 'budget', 'artifacts']);
@@ -142,10 +147,6 @@ final readonly class SuiteCatalog
             throw new InvalidArgumentException('Test suite ' . $id . ': only a preset names ' . implode(', ', $misplaced) . '.');
         }
         [$driver, $script] = $shell ? [null, self::script($entryPoint, $entry)] : [self::driver($id, $entry, $known['drivers']), null];
-        $ci = self::names($id, $entry, 'ci', null, self::NAME);
-        if ($ci !== [] && !$entryPoint->kind->runnable()) {
-            throw new InvalidArgumentException('Test suite ' . $id . ': a ' . $entryPoint->kind->value . ' is never run by a CI job.');
-        }
         return new Suite(
             id: $id,
             kind: $entryPoint->kind,
@@ -157,9 +158,38 @@ final readonly class SuiteCatalog
             requirements: self::names($id, $entry, 'requirements', $known['requirements']),
             browsers: self::names($id, $entry, 'browsers', self::BROWSERS),
             artifacts: self::artifacts($id, $entry['artifacts']),
-            ci: $ci,
+            ci: self::names($id, $entry, 'ci', null, self::NAME),
             script: $script,
             switches: self::switches($id, $entry['switches'] ?? []),
+        );
+    }
+
+    /**
+     * @param array<mixed> $entry
+     * @param list<string> $drivers
+     */
+    private static function started(EntryPoint $entryPoint, array $entry, array $drivers): Suite
+    {
+        $id = $entryPoint->id;
+        self::fields($id, $entry, ['summary', 'driver']);
+        $other = array_diff(array_keys($entry), self::STARTED_KEYS);
+        if ($other !== []) {
+            throw new InvalidArgumentException(
+                'Test suite ' . $id . ': a ' . $entryPoint->kind->value . ' names only its summary, driver and php settings, not ' . implode(', ', $other) . '.',
+            );
+        }
+        return new Suite(
+            id: $id,
+            kind: $entryPoint->kind,
+            summary: self::text($entry['summary'], 'Test suite ' . $id . ': summary must be a sentence.'),
+            driver: self::driver($id, $entry, $drivers),
+            images: [],
+            budget: new Budget(null, null, []),
+            ini: $entryPoint->ini,
+            requirements: [],
+            browsers: [],
+            artifacts: null,
+            ci: [],
         );
     }
 

@@ -33,6 +33,9 @@ final class DevelopmentQualificationTest extends TestCase
     private array $statuses = [];
     /** @var list<string> */
     private array $targets = [];
+    /** @var array<string,int> the signal that arrives while a part runs, by part */
+    private array $signals = [];
+    private ?int $signal = null;
 
     protected function setUp(): void
     {
@@ -90,6 +93,7 @@ final class DevelopmentQualificationTest extends TestCase
         $part = fn(string $name): \Closure => function (array $environment) use ($name): int {
             $this->parts[] = [$name, $environment];
             $this->targets[] = $environment['BAANDER_TOOLING_TARGET_FILE'];
+            $this->signal ??= $this->signals[$name] ?? null;
             return $this->statuses[$name] ?? 0;
         };
         return new DevelopmentQualification(
@@ -104,6 +108,7 @@ final class DevelopmentQualificationTest extends TestCase
             $executor,
             $part('database'),
             $part('worker-source'),
+            fn(): ?int => $this->signal,
         );
     }
 
@@ -140,6 +145,24 @@ final class DevelopmentQualificationTest extends TestCase
         $this->parts = [];
         $this->statuses = ['worker-source' => 3];
         self::assertSame(3, $this->qualification([
+            'BAANDER_QUALIFICATION_WORKSPACE' => '/disposable/workspace',
+            'BAANDER_QUALIFICATION_STATE_ROOT' => '/disposable/state',
+        ])->run([]));
+        self::assertSame(['database', 'worker-source'], array_column($this->parts, 0));
+        self::assertSame([], $this->started());
+    }
+
+    public function testASignalDuringAPartThatStillPassesStopsTheChainWithTheSignalsStatus(): void
+    {
+        $this->signals = ['database' => 2];
+        $this->expectOutputString('');
+        self::assertSame(130, $this->qualification()->run([DevelopmentQualification::COMPONENTS_ONLY]));
+        self::assertSame(['database'], array_column($this->parts, 0));
+
+        $this->parts = [];
+        $this->signal = null;
+        $this->signals = ['worker-source' => 15];
+        self::assertSame(143, $this->qualification([
             'BAANDER_QUALIFICATION_WORKSPACE' => '/disposable/workspace',
             'BAANDER_QUALIFICATION_STATE_ROOT' => '/disposable/state',
         ])->run([]));

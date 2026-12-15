@@ -336,8 +336,14 @@ final class WorkerCleanupTest extends TestCase
                 'stopped' => $stopped,
             ],
         );
-        unset($this->environment['BAANDER_TEST_TWO_COMMAND_CHECKPOINT']);
+        // The real browser hook through scripts/test.php, on a browser container it recorded earlier.
+        $this->environment['BAANDER_TEST_TWO_COMMAND_CHECKPOINT'] = 'two-command-browser';
         $q = new OperatorQualification(dirname(__DIR__, 3), $this->environment);
+        AtomicFile::writeJson($q->artifact('browser-container'), [
+            'target' => new Target($this->directory . '/bin/docker', 'unix:///fixture.sock', 'fixture-daemon', null, null)->toArray(),
+            'resources' => [['kind' => 'container', 'name' => 'fixture-browser', 'id' => null]],
+        ]);
+        AtomicFile::writeJson($q->artifact('browser.json'), ['email' => 'operator@baander.app']);
         $q->state->imageId = 'fixture-image';
         $q->state->appHome = '/fixture/application';
         $q->state->workerName = 'worker-current';
@@ -361,6 +367,11 @@ final class WorkerCleanupTest extends TestCase
         self::assertNotNull($stop);
         self::assertLessThan($cancel, $top);
         self::assertLessThan($stop, $cancel);
+        $phases = array_map(
+            static fn(string $input): mixed => json_decode($input, true, flags: JSON_THROW_ON_ERROR)['phase'] ?? null,
+            OperatorConfiguration::json($this->statePath)['browserInputs'] ?? [],
+        );
+        self::assertSame(['complete'], $phases);
     }
 
     /** @return iterable<string,array{array<string,string>}> */

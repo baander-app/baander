@@ -10,6 +10,7 @@ use Baander\Process\Execution\CompletionPolicy;
 use Baander\Process\Execution\EngineExecutor;
 use Baander\Process\Execution\ExecutionContext;
 use Baander\Process\Execution\ProcessSpec;
+use Baander\Process\Execution\SignalScope;
 use Closure;
 use InvalidArgumentException;
 use Throwable;
@@ -17,12 +18,14 @@ use Throwable;
 /**
  * `scripts/test.php`: lists the catalog and calls composed entries in this process. A suite's
  * driver keeps its own budget, signal handling and exit codes; `run` adds one summary line on
- * standard error after the entry returns, and `hook` and `child` add nothing. A shell drill runs
- * as a bash child in the repository root, in its own process group, with inherited standard
- * streams and BAANDER_ROOT set; SIGINT and SIGTERM reach it, and it keeps the cleanup budget to
- * act on them before the group is killed. A preset's variables are set with putenv for the
- * length of its call and restored afterwards, so the driver and the processes it starts see them
- * and the caller's environment keeps its values.
+ * standard error after the entry returns, and `hook` and `child` add nothing. An entry that
+ * returns 0 after SIGINT or SIGTERM arrived during its call exits with 128 plus the signal, so
+ * an interrupted run never reads as passed. A shell drill runs as a bash child in the caller's
+ * working directory, in its own process group, with inherited standard streams and BAANDER_ROOT
+ * set; SIGINT and SIGTERM reach it, and it keeps the cleanup budget to act on them before the
+ * group is killed. A preset's variables are set with putenv for the length of its call and
+ * restored afterwards, so the driver and the processes it starts see them and the caller's
+ * environment keeps its values.
  */
 final class Command
 {
@@ -177,15 +180,14 @@ final class Command
             $previous[$name] = getenv($name);
             putenv($name . '=' . $value);
         }
+        $signals = new SignalScope();
         try {
-            return $driver($suite->arguments($arguments), $this);
-        } catch (InvalidArgumentException $error) {
-            $this->error($error->getMessage());
-            return self::USAGE;
-        } catch (Throwable $error) {
-            $this->error($error->getMessage());
-            return 1;
+            $status = $this->drive($driver, $suite->arguments($arguments));
+            $signals->dispatch();
+            $signal = $signals->receivedSignal();
+            return $status === 0 && $signal !== null ? 128 + $signal : $status;
         } finally {
+            $signals->close();
             foreach ($previous as $name => $value) {
                 putenv($value === false ? $name : $name . '=' . $value);
             }
@@ -193,8 +195,26 @@ final class Command
     }
 
     /**
-     * Runs a shell drill's script with bash and returns its exit status, 128 plus the signal
-     * when a signal ended it.
+     * @param Closure(list<string>,self):int $driver
+     * @param list<string> $arguments
+     */
+    private function drive(Closure $driver, array $arguments): int
+    {
+        try {
+            return $driver($arguments, $this);
+        } catch (InvalidArgumentException $error) {
+            $this->error($error->getMessage());
+            return self::USAGE;
+        } catch (Throwable $error) {
+            $this->error($error->getMessage());
+            return 1;
+        }
+    }
+
+    /**
+     * Runs a shell drill's script with bash and returns its exit status. After a forwarded
+     * signal it returns the status the drill's trap chose, or 128 plus the signal when the trap
+     * exited 0 or the group was killed.
      *
      * @param list<string> $arguments
      */
@@ -207,10 +227,13 @@ final class Command
         }
         $environment = getenv();
         $grace = ToolingConfiguration::forRepository($this->root, $environment)->budgets->seconds('cleanup');
-        $executor = new EngineExecutor(new ExecutionContext($environment, $this->root));
+        $executor = new EngineExecutor(new ExecutionContext($environment));
         try {
+            // A thread-safe PHP build's chdir() moves only its virtual working directory, which a
+            // child inherits only when it is passed explicitly.
             return $executor->run(new ProcessSpec(
                 ['bash', $script, ...$arguments],
+                cwd: getcwd() ?: null,
                 environment: ['BAANDER_ROOT' => $this->root],
                 timeout: null,
                 passthrough: true,
@@ -218,8 +241,8 @@ final class Command
                 terminationGrace: $grace,
             ), new CompletionPolicy(null))->exitCode;
         } catch (CommandFailure $failure) {
-            // A forwarded signal: the drill's trap chose the status, or the group was killed.
-            return $failure->result->exitCode ?? $failure->getCode();
+            $status = $failure->result?->exitCode;
+            return $status !== null && $status !== 0 ? $status : $failure->getCode();
         } finally {
             $executor->close();
         }

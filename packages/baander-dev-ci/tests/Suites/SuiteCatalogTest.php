@@ -73,7 +73,9 @@ final class SuiteCatalogTest extends TestCase
         yield 'override of a fixed budget' => [['budget' => 40, 'budgetOverrides' => ['--timeout']], 'only a named budget has overrides'];
         yield 'malformed override' => [['budgetOverrides' => ['timeout']], 'Test suite fixture-suite: unknown budget override timeout.'];
         yield 'image role twice' => [['images' => ['application', 'application']], 'Test suite fixture-suite: images names application twice.'];
-        yield 'hook with a CI job' => [['kind' => 'hook'], 'Test suite fixture-suite: a hook is never run by a CI job.'];
+        yield 'hook with suite fields' => [['kind' => 'hook'], 'Test suite fixture-suite: a hook names only its summary, driver and php settings, not images, budget, requirements, artifacts, ci.'];
+        yield 'child with a CI job' => [['kind' => 'child', 'images' => null, 'budget' => null, 'requirements' => null, 'artifacts' => null], 'Test suite fixture-suite: a child names only its summary, driver and php settings, not ci.'];
+        yield 'hook without a driver' => [['kind' => 'hook', 'driver' => null], 'Test suite fixture-suite: missing field driver.'];
     }
 
     /** @param array<string,mixed> $change */
@@ -108,14 +110,24 @@ final class SuiteCatalogTest extends TestCase
         SuiteCatalog::fromFile(SuiteFile::fromArray($document), ['fixture']);
     }
 
+    /** @return array<string,mixed> */
+    private static function started(string $id, string $kind): array
+    {
+        return ['id' => $id, 'kind' => $kind, 'summary' => 'A fixture ' . $kind, 'driver' => 'fixture'];
+    }
+
     public function testOnlySuitesAndPresetsAreListed(): void
     {
-        $hook = [...self::entry(), 'id' => 'fixture-hook', 'kind' => 'hook', 'ci' => []];
-        $child = [...self::entry(), 'id' => 'fixture-child', 'kind' => 'child', 'ci' => []];
+        $hook = [...self::started('fixture-hook', 'hook'), 'php' => ['memory_limit' => '512M']];
+        $child = self::started('fixture-child', 'child');
         $preset = ['id' => 'fixture-preset', 'kind' => 'preset', 'summary' => 'A fixture preset', 'base' => 'fixture-suite'];
         $catalog = self::catalog([$hook, $preset, self::entry(), $child]);
         self::assertSame(['fixture-preset', 'fixture-suite'], array_column($catalog->listed(), 'id'));
-        self::assertSame(EntryKind::Hook, $catalog->find('fixture-hook')?->kind);
+        $started = $catalog->find('fixture-hook');
+        self::assertNotNull($started);
+        self::assertSame(EntryKind::Hook, $started->kind);
+        self::assertSame(['memory_limit' => '512M'], $started->ini);
+        self::assertSame('fixture', $catalog->find('fixture-child')?->driver);
         self::assertNull($catalog->find('nosuch'));
     }
 
@@ -273,7 +285,7 @@ final class SuiteCatalogTest extends TestCase
         );
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage($message);
-        self::catalog([self::entry(), [...self::entry(), 'id' => 'fixture-hook', 'kind' => 'hook', 'ci' => []], $preset]);
+        self::catalog([self::entry(), self::started('fixture-hook', 'hook'), $preset]);
     }
 
     public function testOnlyAPresetNamesABaseArgumentsOrEnvironment(): void

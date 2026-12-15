@@ -76,6 +76,34 @@ final class SuiteFileTest extends TestCase
         );
     }
 
+    public function testAnEntryGivesTheSecondsItFixesAsItsBudget(): void
+    {
+        $file = SuiteFile::fromArray(self::document([
+            ['id' => 'startup', 'kind' => 'suite', 'budget' => 40],
+            ['id' => 'backend', 'kind' => 'suite', 'budget' => 'backend'],
+            ['id' => 'unbounded', 'kind' => 'suite', 'budget' => null],
+            ['id' => 'zero', 'kind' => 'suite', 'budget' => 0],
+        ]));
+        self::assertSame(40, $file->seconds('startup'));
+        foreach (['backend', 'unbounded', 'zero'] as $id) {
+            try {
+                $file->seconds($id);
+                self::fail('Gave seconds for ' . $id);
+            } catch (InvalidArgumentException $error) {
+                self::assertSame('Test suite ' . $id . ' fixes no budget in seconds.', $error->getMessage());
+            }
+        }
+        $this->expectExceptionMessage('Unknown test suite entry: nosuch');
+        $file->seconds('nosuch');
+    }
+
+    public function testTheCatalogFixesTheStartupAndHostCheckBudgets(): void
+    {
+        $file = SuiteFile::load();
+        self::assertSame(40, $file->seconds('container-startup'));
+        self::assertSame(120, $file->seconds('dev-environment-host'));
+    }
+
     public function testAnUnknownIdFails(): void
     {
         $file = SuiteFile::fromArray(self::document([['id' => 'backend', 'kind' => 'suite']]));

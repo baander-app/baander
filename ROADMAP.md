@@ -582,7 +582,18 @@ absorbs a signal that arrives during the database part's cleanup, runs the
 worker-source part, and with `--components-only` exits 0. Also a lost assertion that
 the browser hook receives the `complete` phase, display-only catalog budgets that
 repeat driver literals, unread hook and child fields, and the disc menu drill
-resolving relative paths against the root. Their fixes are under way.
+resolving relative paths against the root. Their fixes: the browser drills run each
+`timeout`-bounded step in the background and wait for it, so a trap fires at once and
+cleanup kills the step; `run` returns 128 plus the signal when a drill or a driver ends
+with 0 after one; the dev-environment chain stops between parts once a signal arrived;
+the final drill's test runs the real browser hook and checks it receives `complete`;
+hook and child entries hold only summary, driver and php; the two listed suites'
+drivers read their budgets from the catalog; and a shell drill starts in the caller's
+directory, which the command passes to it explicitly because the CI image's
+thread-safe PHP moves only a virtual directory on `chdir()`. The worker showed each
+P2 test failing first (137 without cleanup, and 0 after a signal); the lead's
+container run failed the directory test before the explicit directory and passed
+after.
 
 U6 moves every caller to the command: `ci.yaml`, `dsp-analysis.yaml` and
 `registry-nightly.yaml` start suites only as `php scripts/test.php run <id>`, keeping

@@ -12,7 +12,9 @@ use Baander\Images\Inventory\Collector;
 use Baander\Process\Execution\CompletionPolicy;
 use Baander\Process\Execution\EngineExecutor;
 use Baander\Process\Execution\ExecutionContext;
+use Baander\Process\Execution\ProcessResult;
 use Baander\Process\Execution\ProcessSpec;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class ShellDrillTest extends TestCase
@@ -39,6 +41,14 @@ final class ShellDrillTest extends TestCase
                     'summary' => 'A fixture drill',
                     'script' => 'packages/baander-dev-ci/tests/Suites/Fixtures/drill.sh',
                     'switches' => ['BAANDER_TEST_VIDEO_SCENARIO' => ['adaptive', 'sparse-seek']],
+                    'budget' => null,
+                    'artifacts' => null,
+                ],
+                [
+                    'id' => 'fixture-missing',
+                    'kind' => 'shell',
+                    'summary' => 'A drill whose script is gone',
+                    'script' => 'packages/baander-dev-ci/tests/Suites/Fixtures/missing.sh',
                     'budget' => null,
                     'artifacts' => null,
                 ],
@@ -86,7 +96,7 @@ final class ShellDrillTest extends TestCase
         self::assertMatchesRegularExpression('/^scripts\/test\.php run fixture-drill: failed \(exit 3\) in [0-9.]+ s\n$/D', $this->errors());
     }
 
-    public function testTheDrillStartsInTheRootFromAnyWorkingDirectory(): void
+    public function testTheDrillStartsInTheCallersDirectoryAndTakesTheRootFromTheCommand(): void
     {
         $previous = (string) getcwd();
         chdir($this->directory);
@@ -95,7 +105,18 @@ final class ShellDrillTest extends TestCase
         } finally {
             chdir($previous);
         }
-        self::assertSame([$this->root, $this->root, 'adaptive'], array_slice($this->record(), 0, 3));
+        self::assertSame([$this->directory, $this->root, 'adaptive'], array_slice($this->record(), 0, 3));
+    }
+
+    public function testAMissingScriptExitsSeventy(): void
+    {
+        self::assertSame(Command::FAILURE, $this->command(['run', 'fixture-missing']));
+        self::assertStringStartsWith(
+            "Cannot start fixture-missing: packages/baander-dev-ci/tests/Suites/Fixtures/missing.sh does not exist.
+"
+            . 'scripts/test.php run fixture-missing: failed (exit 70)',
+            $this->errors(),
+        );
     }
 
     public function testAPresetsScenarioReachesTheDrillOnlyForItsRun(): void
@@ -107,12 +128,19 @@ final class ShellDrillTest extends TestCase
         self::assertSame('adaptive', $this->record()[2]);
     }
 
-    public function testATerminatedRunLetsTheDrillsTrapFinishAndKeepsItsStatus(): void
+    /**
+     * Starts the command on the fixture drill in a process of its own, sends the signal once the
+     * drill is ready and returns the command's result.
+     *
+     * @param array<string,string> $environment
+     */
+    private function interrupt(string $mode, int $signal, array $environment = []): ProcessResult
     {
         $executor = new EngineExecutor(ExecutionContext::bounded(120, getenv()));
         try {
             $process = $executor->start(new ProcessSpec(
-                [PHP_BINARY, __DIR__ . '/Fixtures/command.php', $this->catalog, 'run', 'fixture-drill', 'wait'],
+                [PHP_BINARY, __DIR__ . '/Fixtures/command.php', $this->catalog, 'run', 'fixture-drill', $mode],
+                environment: $environment,
                 processGroup: true,
                 terminationGrace: 30,
             ));
@@ -121,13 +149,41 @@ final class ShellDrillTest extends TestCase
                 usleep(20_000);
             }
             self::assertFileExists($this->directory . '/record.ready');
-            $result = $executor->stop($process, 15);
+            return $executor->stop($process, $signal);
         } finally {
             $executor->close();
         }
+    }
+
+    public function testATerminatedRunLetsTheDrillsTrapFinishAndKeepsItsStatus(): void
+    {
+        $result = $this->interrupt('wait', 15);
         self::assertSame(143, $result->exitCode, $result->stderr);
         self::assertSame('trapped cleaned', file_get_contents($this->directory . '/record.trap'));
         self::assertMatchesRegularExpression('/(?:^|\n)scripts\/test\.php run fixture-drill: failed \(exit 143\) in [0-9.]+ s\n$/D', $result->stderr);
+    }
+
+    /** @return iterable<string,array{int,int}> */
+    public static function signals(): iterable
+    {
+        yield 'SIGINT' => [2, 130];
+        yield 'SIGTERM' => [15, 143];
+    }
+
+    #[DataProvider('signals')]
+    public function testASignalDuringALongBoundedStepRunsTheCleanupWithinTheGrace(int $signal, int $status): void
+    {
+        $result = $this->interrupt('step', $signal, ['BAANDER_CLEANUP_TIMEOUT' => '5']);
+        self::assertSame($status, $result->exitCode, $result->stderr);
+        self::assertSame('trapped cleaned', @file_get_contents($this->directory . '/record.trap'), 'The cleanup ran before the group was killed.');
+        self::assertMatchesRegularExpression('/(?:^|\n)scripts\/test\.php run fixture-drill: failed \(exit ' . $status . '\) in [0-9.]+ s\n$/D', $result->stderr);
+    }
+
+    public function testADrillWhoseTrapExitsZeroAfterASignalStillFails(): void
+    {
+        $result = $this->interrupt('zero', 2);
+        self::assertSame(130, $result->exitCode, $result->stderr);
+        self::assertMatchesRegularExpression('/(?:^|\n)scripts\/test\.php run fixture-drill: failed \(exit 130\) in [0-9.]+ s\n$/D', $result->stderr);
     }
 
     public function testEveryCatalogShellDrillIsABashScriptThatTakesItsRootFromTheCommand(): void

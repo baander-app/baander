@@ -7,6 +7,7 @@ namespace Baander\DevQualification\Fixtures\Startup;
 use Baander\Filesystem\AtomicFile;
 use Baander\Filesystem\PrivateDirectory;
 use Baander\Configuration\ApplicationLayout;
+use Baander\Configuration\Suites\SuiteFile;
 use Baander\DevQualification\Fixtures\Runtime;
 
 final class Probe
@@ -60,7 +61,7 @@ final class Probe
         Runtime::require(is_file($startup), 'The product web entrypoint is missing.');
         $directory = rtrim(getenv('TMPDIR') ?: sys_get_temp_dir(), '/') . '/baander-startup-' . bin2hex(random_bytes(8));
         PrivateDirectory::prepare($directory . '/bin');
-        $runtime = new Runtime($root, 40);
+        $runtime = new Runtime($root, SuiteFile::load()->seconds('container-startup'));
         try {
             foreach (['rm' => self::RM, 'php' => self::PHP] as $name => $code) {
                 AtomicFile::write($directory . '/bin/' . $name, '#!' . PHP_BINARY . "\n" . $code . "\n", 0700);

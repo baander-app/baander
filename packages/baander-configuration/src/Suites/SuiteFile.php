@@ -65,6 +65,17 @@ final readonly class SuiteFile
         return $this->entryPoints[$id] ?? throw new \InvalidArgumentException('Unknown test suite entry: ' . $id);
     }
 
+    /** The seconds an entry fixes as its own budget; a named budget, none or a non-positive value is refused. */
+    public function seconds(string $id): int
+    {
+        $this->entryPoint($id);
+        $budget = $this->entries[$id]['budget'] ?? null;
+        if (!is_int($budget) || $budget < 1) {
+            throw new \InvalidArgumentException('Test suite ' . $id . ' fixes no budget in seconds.');
+        }
+        return $budget;
+    }
+
     /** The hook package code starts by this id; any other entry kind is refused. */
     public function hook(string $id): EntryPoint
     {

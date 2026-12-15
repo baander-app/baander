@@ -123,6 +123,7 @@ $drivers = [
     'docker-context' => $drill(DockerContext::main(...)),
     'dev-environment' => static function (array $arguments, Command $command) use ($root): int {
         $executor = null;
+        $signals = new SignalScope();
         try {
             Requirements::check();
             $environment = getenv();
@@ -135,12 +136,17 @@ $drivers = [
                 $executor,
                 database: static fn(array $variables): int => $command->call('dev-database', [], $variables),
                 workerSource: static fn(array $variables): int => $command->call('dev-worker-source', [], $variables),
+                interrupted: static function () use ($signals): ?int {
+                    $signals->dispatch();
+                    return $signals->receivedSignal();
+                },
             )->run($arguments);
         } catch (Throwable $error) {
             fwrite(STDERR, $error->getMessage() . "\n");
             return $error->getCode() > 0 && $error->getCode() < 256 ? $error->getCode() : 1;
         } finally {
             $executor?->close();
+            $signals->close();
         }
     },
     'dev-database' => $acceptance(DatabaseDrill::run(...)),

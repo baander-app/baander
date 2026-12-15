@@ -10,8 +10,21 @@ fixture="baander-publication-fixture-$(date +%s)-$$"
 browser="${fixture}-browser"
 fixture_created=0
 browser_created=0
+step=
+# Runs one bounded step in the background and waits for it: bash runs an INT or TERM trap only
+# between commands, and `wait` returns as soon as one arrives.
+bounded() {
+    local status=0
+    timeout "$@" &
+    step=$!
+    wait "$step" || status=$?
+    step=
+    return "$status"
+}
 cleanup() {
     local status=$? cleanup_status=0
+    trap - EXIT INT TERM
+    if [ -n "$step" ]; then kill "$step" 2>/dev/null || true; fi
     if [ "$browser_created" = 1 ]; then
         timeout 10s docker logs "$browser" > "$artifacts/browser.log" 2>&1 || true
         if mkdir -p "$artifacts/browser"; then
@@ -40,6 +53,8 @@ cleanup() {
     exit "$status"
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 browser_image="$(php -r '
 require "scripts/bootstrap.php";
 $image = \Baander\Configuration\ToolingConfiguration::forRepository(getcwd(), getenv())->images->role("browser");
@@ -62,34 +77,34 @@ cp "$workspace/assets/versions.json" "$workspace/browser/versions.json"
 cp ui/web/tests/e2e/transcode-publication/browser.mjs "$workspace/browser/"
 cp tests/browser/https-proxy.mjs "$workspace/browser/"
 cp -R ui/web/node_modules/playwright-core "$workspace/browser/node_modules/"
-timeout 30s docker create --name "$fixture" --network none --memory=1g --pids-limit=128 --user root \
+bounded 30s docker create --name "$fixture" --network none --memory=1g --pids-limit=128 --user root \
     -e BAANDER_PROGRESSIVE_DIRECTORY=/tmp/baander-publication \
     --entrypoint php "$BAANDER_TEST_IMAGE" /var/www/html/tests/Fixtures/Transcode/PublicationBrowserBootstrap.php >/dev/null
 fixture_created=1
 # Copy the current implementation into a disposable CI container. No running
 # application, database or host media directory is mounted or modified.
-timeout 30s docker cp src/. "$fixture:/var/www/html/src/"
-timeout 30s docker cp tests/Fixtures/Transcode "$fixture:/var/www/html/tests/Fixtures/"
-timeout 30s docker cp "$workspace/assets" "$fixture:/tmp/baander-publication-assets"
+bounded 30s docker cp src/. "$fixture:/var/www/html/src/"
+bounded 30s docker cp tests/Fixtures/Transcode "$fixture:/var/www/html/tests/Fixtures/"
+bounded 30s docker cp "$workspace/assets" "$fixture:/tmp/baander-publication-assets"
 docker start "$fixture" >/dev/null
 ready=0
 for attempt in $(seq 1 100); do
-    if timeout 2s docker exec "$fixture" test -s /tmp/baander-publication/ready.json; then ready=1; break; fi
+    if bounded 2s docker exec "$fixture" test -s /tmp/baander-publication/ready.json; then ready=1; break; fi
     if [ "$(docker inspect --format '{{.State.Running}}' "$fixture")" != true ]; then break; fi
     sleep 0.2
 done
 if [ "$ready" != 1 ]; then
     echo 'The real publication fixture did not become ready. Its last output:' >&2
-    timeout 10s docker logs --tail 20 "$fixture" >&2 2>&1 || true
+    bounded 10s docker logs --tail 20 "$fixture" >&2 2>&1 || true
     exit 1
 fi
 docker cp "$fixture:/tmp/baander-publication/ready.json" "$workspace/browser/ready.json"
-timeout 30s docker create --name "$browser" --network "container:$fixture" --memory=1g --pids-limit=256 \
+bounded 30s docker create --name "$browser" --network "container:$fixture" --memory=1g --pids-limit=256 \
     --entrypoint node "$browser_image" /work/browser.mjs >/dev/null
 browser_created=1
 docker cp "$workspace/browser" "$browser:/work"
 echo "Publication browser evidence: $artifacts"
-timeout 100s docker start -a "$browser"
+bounded 100s docker start -a "$browser"
 test "$(docker inspect --format '{{.State.ExitCode}}' "$browser")" = 0
 docker cp "$browser:/work/evidence/result.json" "$artifacts/result.json"
 node - "$artifacts/result.json" <<'JS'

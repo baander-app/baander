@@ -185,6 +185,9 @@ if ($arguments[0] === 'info') {
         echo json_encode(['action' => $action, 'success' => true, 'result' => []], JSON_THROW_ON_ERROR);
     } elseif (in_array('tests/Fixtures/TwoCommand/processes.php', $arguments, true)) {
         echo '{"encoders":[]}';
+    } elseif (in_array('--input-type=module', $arguments, true)) {
+        // The browser checkpoint posts its phase to the browser container on standard input.
+        $state['browserInputs'][] = stream_get_contents(STDIN);
     }
 } elseif ($arguments[0] !== 'logs' && $arguments[0] !== 'inspect') {
     $code = 126;

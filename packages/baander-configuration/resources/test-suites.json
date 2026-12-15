@@ -176,11 +176,7 @@
             "id": "worker-operator-child",
             "kind": "child",
             "summary": "The worker operator drill as a child of a capacity, lifecycle or production drill, which passes the scenario in its environment",
-            "driver": "worker-operator",
-            "images": ["application", "postgres", "fixtureRedis", "operatorHelper"],
-            "budget": "workerOperator",
-            "requirements": ["docker"],
-            "artifacts": "the parent drill's BAANDER_TEST_ARTIFACTS"
+            "driver": "worker-operator"
         },
         {
             "id": "dev-worker-source",
@@ -266,11 +262,7 @@
             "id": "two-command-browser",
             "kind": "hook",
             "summary": "The browser checkpoint of the two-command drills, given PHASE ARTIFACTS BASE_URL [NETWORK [UPSTREAM]]; the cleanup phase removes a recorded browser container, and the movie-recovery phase runs on the worker capacity budget, at most 735 s",
-            "driver": "two-command-browser",
-            "images": ["browser"],
-            "budget": "browser",
-            "requirements": ["docker"],
-            "artifacts": "the drill's directory given as ARTIFACTS"
+            "driver": "two-command-browser"
         },
         {
             "id": "worker-containment",
@@ -316,11 +308,7 @@
             "id": "worker-control-capacity-checkpoint",
             "kind": "hook",
             "summary": "The control capacity measurement the operator drill runs at its capacity checkpoint, given ARTIFACTS CONTROL WORKER WEB POSTGRES DATABASE",
-            "driver": "worker-control-capacity",
-            "images": ["postgres"],
-            "budget": 240,
-            "requirements": ["docker"],
-            "artifacts": "the operator drill's directory given as ARTIFACTS"
+            "driver": "worker-control-capacity"
         },
         {
             "id": "worker-media-control",
@@ -336,11 +324,7 @@
             "id": "worker-media-control-checkpoint",
             "kind": "hook",
             "summary": "The media control, cost or load measurement the operator drill runs at its capacity checkpoint, given ARTIFACTS CONTROL WORKER WEB POSTGRES DATABASE; it bounds itself at 300, 600 or 2000 s by mode",
-            "driver": "worker-media-control",
-            "images": ["postgres"],
-            "budget": null,
-            "requirements": ["docker"],
-            "artifacts": "the operator drill's directory given as ARTIFACTS"
+            "driver": "worker-media-control"
         },
         {
             "id": "worker-autoscaling",
@@ -358,11 +342,7 @@
             "kind": "hook",
             "summary": "The autoscaling measurement the operator drill runs at its capacity checkpoint, given ARTIFACTS CONTROL WORKER WEB POSTGRES DATABASE",
             "driver": "worker-autoscaling",
-            "images": ["postgres"],
-            "budget": 570,
-            "php": {"memory_limit": "512M"},
-            "requirements": ["docker"],
-            "artifacts": "the operator drill's directory given as ARTIFACTS"
+            "php": {"memory_limit": "512M"}
         },
         {
             "id": "messaging",
@@ -444,10 +424,7 @@
             "id": "live-capacity-fixture",
             "kind": "hook",
             "summary": "The live-update capacity fixture executor the Playwright suite drives, given MANIFEST; it reads JSON commands on standard input and answers with JSON lines on standard output",
-            "driver": "live-capacity-fixture",
-            "budget": "liveCapacity",
-            "requirements": ["docker"],
-            "artifacts": "the run directory MANIFEST names"
+            "driver": "live-capacity-fixture"
         },
         {
             "id": "transcode-publication-browser",
@@ -515,9 +492,7 @@
             "id": "websocket-proxy",
             "kind": "hook",
             "summary": "The proxy drill's parts, given --inside WORKSPACE inside the proxy container or --echo READY [PORT] for the echo upstream",
-            "driver": "websocket-proxy-logs",
-            "budget": "http",
-            "artifacts": "the WORKSPACE or READY path it is given"
+            "driver": "websocket-proxy-logs"
         },
         {
             "id": "registry",
