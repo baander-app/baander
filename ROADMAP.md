@@ -12,8 +12,8 @@ roadmap batch of that day).
 Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 49520506280 on
 `f78b05e76` green):
 
-1. The [test runner consolidation](#test-runner-consolidation): U10 and U1 landed;
-   U2 to U5, then U9.
+1. The [test runner consolidation](#test-runner-consolidation): U10, U1 and U2
+   landed; U3 to U5, then U9.
 2. The second batch ([plan](docs/plans/2026-12-15-1214-fix-roadmap-batch-two-plan.md):
    guest expiry and party server items, passkey sign-in on the login page, the log
    agent spill, the development gateway subnet fix, and disc findings S4, S7, S11 and
@@ -500,7 +500,15 @@ Landed: U10, the daily 03:17 UTC and manual full run that publishes no image
 `scripts/test-*` files, which nothing calls it in place of yet. U1's catalog adds a
 fixed or absent budget for suites whose time limit is their own, and lists for CI
 jobs and budget overrides; `scripts/test.php` is gated by the tooling PHPStan
-configuration, which covers `scripts/`, not by `make phpstan`.
+configuration, which covers `scripts/`, not by `make phpstan`. U2 adds presets (a
+base suite with arguments, default arguments and environment) for unit, functional,
+dev-worker-source, two-command-deployment, movie-endpoint-browser and
+movie-recovery-browser, and `dev-environment` as a chain suite; the old wrappers
+stay until CI moves (U6). It found `scripts/test-movie-recovery-browser.php` broken
+since `ce95a24cb` (2026-12-06): the profile it writes lacks `phpHeapMiB` and
+`workerLayout`, so `DrillProfile` refuses it with exit 2, and CI never runs it. The
+preset reads a committed profile instead; U5 edits the old wrapper and U8 removes
+it.
 
 ## Log agent in-memory tier bound, 2026-12-13
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Baander\DevCi\Suites;
 
 use Baander\Configuration\Sources\JsonDocument;
+use Baander\Configuration\Suites\EntryKind;
 use Baander\Configuration\Suites\EntryPoint;
 use Baander\Configuration\Suites\SuiteFile;
 use Baander\Configuration\ToolingConfiguration;
@@ -26,7 +27,15 @@ final readonly class SuiteCatalog
         'browsers',
         'artifacts',
         'ci',
+        'base',
+        'arguments',
+        'defaultArguments',
+        'environment',
     ];
+    /** Fields only a preset names. */
+    private const array PRESET_KEYS = ['base', 'arguments', 'defaultArguments', 'environment'];
+    /** Fields a preset takes from its base suite unless it names them itself. */
+    private const array INHERITED_KEYS = ['images', 'budget', 'budgetOverrides', 'requirements', 'browsers', 'artifacts'];
     private const array BROWSERS = ['chromium', 'firefox'];
     private const array NOUNS = [
         'images' => 'image role',
@@ -38,6 +47,7 @@ final readonly class SuiteCatalog
     private const string NAME = '/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/D';
     private const string REQUIREMENT = '/^[a-z][a-z0-9_]*(?:-[a-z0-9_]+)*$/D';
     private const string OVERRIDE = '/^(?:[A-Z][A-Z0-9_]*|--[a-z][a-z0-9-]*)$/D';
+    private const string VARIABLE = '/^[A-Z][A-Z0-9_]*$/D';
 
     /**
      * @param array<string,Suite> $suites every entry by id, in catalog order
@@ -63,9 +73,15 @@ final readonly class SuiteCatalog
             'requirements' => array_keys($requirements),
             'drivers' => $drivers,
         ];
+        $bases = [];
+        foreach ($file->entries as $id => $entry) {
+            if ($file->entryPoint($id)->kind !== EntryKind::Preset) {
+                $bases[$id] = self::suite($file->entryPoint($id), $entry, $known);
+            }
+        }
         $suites = [];
         foreach ($file->entries as $id => $entry) {
-            $suites[$id] = self::suite($file->entryPoint($id), $entry, $known);
+            $suites[$id] = $bases[$id] ?? self::preset($file->entryPoint($id), $entry, $known, $bases);
         }
         $unused = array_diff($drivers, array_column($suites, 'driver'));
         if ($unused !== []) {
@@ -115,14 +131,10 @@ final readonly class SuiteCatalog
     private static function suite(EntryPoint $entryPoint, array $entry, array $known): Suite
     {
         $id = $entryPoint->id;
-        $unknown = array_diff(array_keys($entry), self::ENTRY_KEYS);
-        if ($unknown !== []) {
-            throw new InvalidArgumentException('Test suite ' . $id . ': unknown field ' . implode(', ', $unknown) . '.');
-        }
-        foreach (['summary', 'driver', 'budget', 'artifacts'] as $required) {
-            if (!array_key_exists($required, $entry)) {
-                throw new InvalidArgumentException('Test suite ' . $id . ': missing field ' . $required . '.');
-            }
+        self::fields($id, $entry, ['summary', 'driver', 'budget', 'artifacts']);
+        $misplaced = array_intersect(array_keys($entry), self::PRESET_KEYS);
+        if ($misplaced !== []) {
+            throw new InvalidArgumentException('Test suite ' . $id . ': only a preset names ' . implode(', ', $misplaced) . '.');
         }
         $driver = self::text($entry['driver'], 'Test suite ' . $id . ': driver must name a composed entry.');
         if (!in_array($driver, $known['drivers'], true)) {
@@ -142,9 +154,101 @@ final readonly class SuiteCatalog
             ini: $entryPoint->ini,
             requirements: self::names($id, $entry, 'requirements', $known['requirements']),
             browsers: self::names($id, $entry, 'browsers', self::BROWSERS),
-            artifacts: $entry['artifacts'] === null ? null : self::text($entry['artifacts'], 'Test suite ' . $id . ': artifacts must describe a location or be null.'),
+            artifacts: self::artifacts($id, $entry['artifacts']),
             ci: $ci,
         );
+    }
+
+    /**
+     * @param array<mixed> $entry
+     * @param array{images:list<string>,budgets:list<string>,requirements:list<string>,drivers:list<string>} $known
+     * @param array<string,Suite> $bases the entries that are not presets
+     */
+    private static function preset(EntryPoint $entryPoint, array $entry, array $known, array $bases): Suite
+    {
+        $id = $entryPoint->id;
+        self::fields($id, $entry, ['summary', 'base']);
+        if (array_key_exists('driver', $entry)) {
+            throw new InvalidArgumentException('Test suite ' . $id . ': a preset runs its base suite\'s driver and names none.');
+        }
+        $name = self::text($entry['base'], 'Test suite ' . $id . ': base must name a suite.');
+        $base = $bases[$name] ?? null;
+        if ($base?->kind !== EntryKind::Suite) {
+            throw new InvalidArgumentException('Test suite ' . $id . ': base ' . $name . ' is not a suite in the catalog.');
+        }
+        if (array_key_exists('budgetOverrides', $entry) && !array_key_exists('budget', $entry)) {
+            throw new InvalidArgumentException('Test suite ' . $id . ': budgetOverrides needs the budget it overrides.');
+        }
+        $own = array_intersect_key($entry, array_flip(self::INHERITED_KEYS));
+        return new Suite(
+            id: $id,
+            kind: EntryKind::Preset,
+            summary: self::text($entry['summary'], 'Test suite ' . $id . ': summary must be a sentence.'),
+            driver: $base->driver,
+            images: array_key_exists('images', $own) ? self::names($id, $own, 'images', $known['images']) : $base->images,
+            budget: array_key_exists('budget', $own) ? self::budget($id, $own, $known['budgets']) : $base->budget,
+            ini: [...$base->ini, ...$entryPoint->ini],
+            requirements: array_key_exists('requirements', $own) ? self::names($id, $own, 'requirements', $known['requirements']) : $base->requirements,
+            browsers: array_key_exists('browsers', $own) ? self::names($id, $own, 'browsers', self::BROWSERS) : $base->browsers,
+            artifacts: array_key_exists('artifacts', $own) ? self::artifacts($id, $own['artifacts']) : $base->artifacts,
+            ci: self::names($id, $entry, 'ci', null, self::NAME),
+            base: $base->id,
+            arguments: self::arguments($id, $entry, 'arguments'),
+            defaultArguments: self::arguments($id, $entry, 'defaultArguments'),
+            environment: self::environment($id, $entry['environment'] ?? []),
+        );
+    }
+
+    /**
+     * @param array<mixed> $entry
+     * @param list<string> $required
+     */
+    private static function fields(string $id, array $entry, array $required): void
+    {
+        $unknown = array_diff(array_keys($entry), self::ENTRY_KEYS);
+        if ($unknown !== []) {
+            throw new InvalidArgumentException('Test suite ' . $id . ': unknown field ' . implode(', ', $unknown) . '.');
+        }
+        foreach ($required as $field) {
+            if (!array_key_exists($field, $entry)) {
+                throw new InvalidArgumentException('Test suite ' . $id . ': missing field ' . $field . '.');
+            }
+        }
+    }
+
+    private static function artifacts(string $id, mixed $value): ?string
+    {
+        return $value === null ? null : self::text($value, 'Test suite ' . $id . ': artifacts must describe a location or be null.');
+    }
+
+    /**
+     * @param array<mixed> $entry
+     * @return list<string>
+     */
+    private static function arguments(string $id, array $entry, string $field): array
+    {
+        $values = $entry[$field] ?? [];
+        if (!is_array($values) || !array_is_list($values)) {
+            throw new InvalidArgumentException('Test suite ' . $id . ': ' . $field . ' must be a list.');
+        }
+        return array_map(static fn(mixed $value): string => self::text($value, 'Test suite ' . $id . ': ' . $field . ' must hold non-empty strings.'), $values);
+    }
+
+    /** @return array<string,string> */
+    private static function environment(string $id, mixed $variables): array
+    {
+        if (!is_array($variables) || ($variables !== [] && array_is_list($variables))) {
+            throw new InvalidArgumentException('Test suite ' . $id . ': environment must map variable names to values.');
+        }
+        $environment = [];
+        foreach ($variables as $name => $value) {
+            $name = (string) $name;
+            if (preg_match(self::VARIABLE, $name) !== 1 || !is_string($value) || preg_match('/[\x00-\x1f\x7f]/', $value) === 1) {
+                throw new InvalidArgumentException('Test suite ' . $id . ': invalid environment variable ' . $name . '.');
+            }
+            $environment[$name] = $value;
+        }
+        return $environment;
     }
 
     /**

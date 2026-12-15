@@ -8,6 +8,7 @@ use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Application\DTO\WorkerAutoscalingProfile;
 use App\Shared\Infrastructure\Worker\WorkerReadinessObservation;
 use Baander\Containers\Docker\Client;
+use Baander\Configuration\Suites\SuiteFile;
 use Baander\Containers\Docker\Target;
 use Baander\DevQualification\Fixtures\Failure;
 use Baander\DevQualification\Fixtures\Runtime;
@@ -205,6 +206,35 @@ final class WorkerDrillTest extends TestCase
         $compact = DrillProfile::resolve(dirname(__DIR__, 3), [DrillProfile::ENVIRONMENT => DrillProfile::COMPACT_PATH])->value;
         self::assertSame(['phpHeapMiB' => 128, 'workerLayout' => 'compact'], array_diff_assoc($compact, $split));
         self::assertSame(['split', 256], [$split['workerLayout'], $split['phpHeapMiB']]);
+    }
+
+    public function testTheMovieRecoveryPresetDiffersFromTheDefaultProfileOnlyInItsSingleVideoSlot(): void
+    {
+        $preset = SuiteFile::load()->entries['movie-recovery-browser'];
+        $path = $preset['environment'][DrillProfile::ENVIRONMENT] ?? null;
+        self::assertIsString($path);
+        $recovery = DrillProfile::resolve(dirname(__DIR__, 3), [DrillProfile::ENVIRONMENT => $path]);
+        $default = DrillProfile::resolve(dirname(__DIR__, 3), [])->value;
+        self::assertSame(['videoEncoderSlots' => 1], array_diff_assoc($recovery->value, $default));
+        self::assertSame([1, 1], [$recovery->videoSlots, $recovery->audioSlots]);
+    }
+
+    public function testTheTwoCommandDrillAdmitsOnlyItsBuiltImageAndASupportedEngine(): void
+    {
+        $image = ['BAANDER_TEST_IMAGE' => 'baander.app/worker:fixture'];
+        foreach ([[], ['BAANDER_TEST_BROWSER_ENGINE' => ''], ['BAANDER_TEST_BROWSER_ENGINE' => 'chromium'], ['BAANDER_TEST_BROWSER_ENGINE' => 'firefox']] as $engine) {
+            Production::admitTwoCommand([...$image, ...$engine]);
+        }
+        try {
+            Production::admitTwoCommand([...$image, 'BAANDER_TEST_BROWSER_ENGINE' => 'webkit']);
+            self::fail('The two-command drill admitted webkit.');
+        } catch (Failure $error) {
+            self::assertSame([Production::UNSUPPORTED_ENGINE, 'BAANDER_TEST_BROWSER_ENGINE must be chromium or firefox.'], [$error->status, $error->getMessage()]);
+            self::assertSame(64, Runtime::status($error));
+        }
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('BAANDER_TEST_IMAGE: Set the production worker target built from this checkout.');
+        Production::admitTwoCommand(['BAANDER_TEST_BROWSER_ENGINE' => 'webkit']);
     }
 
     public function testFixedAdmissionRequiresAnAcquireTheBrakeExplains(): void

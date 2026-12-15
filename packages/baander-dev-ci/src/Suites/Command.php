@@ -12,7 +12,9 @@ use Throwable;
 /**
  * `scripts/test.php`: lists the catalog and calls composed entries in this process. A suite's
  * driver keeps its own budget, signal handling and exit codes; `run` adds one summary line on
- * standard error after the entry returns, and `hook` and `child` add nothing.
+ * standard error after the entry returns, and `hook` and `child` add nothing. A preset's
+ * variables are set with putenv for the length of its call and restored afterwards, so the
+ * driver and the processes it starts see them and the caller's environment keeps its values.
  */
 final class Command
 {
@@ -46,9 +48,11 @@ final class Command
     private $output;
     /** @var resource */
     private $errors;
+    private ?SuiteCatalog $suites = null;
 
     /**
-     * @param array<string,Closure(list<string>):int> $drivers composed entries by driver key
+     * @param array<string,Closure(list<string>,self):int> $drivers composed entries by driver key;
+     *        a driver that runs other catalog entries, such as a chain, calls back through call()
      * @param array<string,string> $environment
      * @param resource|null $output
      * @param resource|null $errors
@@ -85,7 +89,7 @@ final class Command
             return 0;
         }
         try {
-            $catalog = SuiteCatalog::load(array_keys($this->drivers), $this->catalog);
+            $catalog = $this->suites();
         } catch (Throwable $error) {
             $this->error('Cannot read the suite catalog: ' . $error->getMessage());
             return self::FAILURE;
@@ -98,32 +102,66 @@ final class Command
             $this->error($this->refusal($invocation, $suite));
             return self::USAGE;
         }
+        if ($invocation->subcommand !== Subcommand::Run) {
+            return $this->invoke($suite, $invocation->arguments, []);
+        }
+        $started = hrtime(true);
+        $status = $this->invoke($suite, $invocation->arguments, []);
+        $this->error(self::summary($suite->id, $status, (hrtime(true) - $started) / 1e9));
+        return $status;
+    }
+
+    /**
+     * Runs a suite or preset for a driver that composes other entries, such as a chain's part.
+     * Prints no summary line.
+     *
+     * @param list<string> $arguments
+     * @param array<string,string> $environment variables to set while the entry runs; a preset's own win
+     */
+    public function call(string $id, array $arguments = [], array $environment = []): int
+    {
+        $suite = $this->suites()->find($id);
+        if ($suite === null || !$suite->kind->runnable()) {
+            throw new InvalidArgumentException('Unknown suite: ' . $id . '.');
+        }
+        return $this->invoke($suite, $arguments, $environment);
+    }
+
+    private function suites(): SuiteCatalog
+    {
+        return $this->suites ??= SuiteCatalog::load(array_keys($this->drivers), $this->catalog);
+    }
+
+    /**
+     * @param list<string> $arguments
+     * @param array<string,string> $environment
+     */
+    private function invoke(Suite $suite, array $arguments, array $environment): int
+    {
         foreach ($suite->ini as $directive => $value) {
             if (ini_set($directive, $value) === false) {
                 $this->error('Cannot start ' . $suite->id . ': PHP refused ' . $directive . '=' . $value . '.');
                 return self::FAILURE;
             }
         }
-        if ($invocation->subcommand !== Subcommand::Run) {
-            return $this->call($suite, $invocation->arguments);
+        $driver = $this->drivers[$suite->driver];
+        $previous = [];
+        foreach ([...$environment, ...$suite->environment] as $name => $value) {
+            $previous[$name] = getenv($name);
+            putenv($name . '=' . $value);
         }
-        $started = hrtime(true);
-        $status = $this->call($suite, $invocation->arguments);
-        $this->error(self::summary($suite->id, $status, (hrtime(true) - $started) / 1e9));
-        return $status;
-    }
-
-    /** @param list<string> $arguments */
-    private function call(Suite $suite, array $arguments): int
-    {
         try {
-            return ($this->drivers[$suite->driver])($arguments);
+            return $driver($suite->arguments($arguments), $this);
         } catch (InvalidArgumentException $error) {
             $this->error($error->getMessage());
             return self::USAGE;
         } catch (Throwable $error) {
             $this->error($error->getMessage());
             return 1;
+        } finally {
+            foreach ($previous as $name => $value) {
+                putenv($value === false ? $name : $name . '=' . $value);
+            }
         }
     }
 
@@ -154,11 +192,13 @@ final class Command
             $lines = [
                 $suite->id,
                 '    ' . $suite->summary,
+                ...($suite->base === null ? [] : ['    Preset of: ' . self::preset($suite)]),
+                ...($suite->environment === [] ? [] : ['    Environment: ' . self::pairs($suite->environment)]),
                 '    Needs: ' . self::names($suite->requirements),
                 '    Images: ' . self::names($suite->images),
                 ...($suite->browsers === [] ? [] : ['    Browsers: ' . implode(', ', $suite->browsers)]),
                 '    Budget: ' . $suite->budget->describe($configuration),
-                ...($suite->ini === [] ? [] : ['    PHP: ' . self::settings($suite->ini)]),
+                ...($suite->ini === [] ? [] : ['    PHP: ' . self::pairs($suite->ini)]),
                 '    Artifacts: ' . ($suite->artifacts ?? 'none'),
                 ...($suite->ci === [] ? [] : ['    CI jobs: ' . implode(', ', $suite->ci)]),
             ];
@@ -182,13 +222,20 @@ final class Command
     }
 
     /** @param array<string,string> $settings */
-    private static function settings(array $settings): string
+    private static function pairs(array $settings): string
     {
         $pairs = [];
-        foreach ($settings as $directive => $value) {
-            $pairs[] = $directive . '=' . $value;
+        foreach ($settings as $name => $value) {
+            $pairs[] = $name . '=' . $value;
         }
         return implode(', ', $pairs);
+    }
+
+    /** The base suite and the arguments a preset adds, as `list` shows them. */
+    private static function preset(Suite $suite): string
+    {
+        return implode(' ', [(string) $suite->base, ...$suite->arguments])
+            . ($suite->defaultArguments === [] ? '' : '; without arguments: ' . implode(' ', $suite->defaultArguments));
     }
 
     private function error(string $message): void

@@ -112,11 +112,79 @@ final class SuiteCatalogTest extends TestCase
     {
         $hook = [...self::entry(), 'id' => 'fixture-hook', 'kind' => 'hook', 'ci' => []];
         $child = [...self::entry(), 'id' => 'fixture-child', 'kind' => 'child', 'ci' => []];
-        $preset = [...self::entry(), 'id' => 'fixture-preset', 'kind' => 'preset'];
-        $catalog = self::catalog([$hook, self::entry(), $child, $preset]);
-        self::assertSame(['fixture-suite', 'fixture-preset'], array_column($catalog->listed(), 'id'));
+        $preset = ['id' => 'fixture-preset', 'kind' => 'preset', 'summary' => 'A fixture preset', 'base' => 'fixture-suite'];
+        $catalog = self::catalog([$hook, $preset, self::entry(), $child]);
+        self::assertSame(['fixture-preset', 'fixture-suite'], array_column($catalog->listed(), 'id'));
         self::assertSame(EntryKind::Hook, $catalog->find('fixture-hook')?->kind);
         self::assertNull($catalog->find('nosuch'));
+    }
+
+    public function testAPresetRunsItsBaseDriverAndTakesTheFieldsItDoesNotName(): void
+    {
+        $catalog = self::catalog([
+            [...self::entry(), 'php' => ['memory_limit' => '512M'], 'browsers' => ['chromium']],
+            [
+                'id' => 'fixture-preset',
+                'kind' => 'preset',
+                'summary' => 'A fixture preset',
+                'base' => 'fixture-suite',
+                'php' => ['precision' => '7'],
+                'arguments' => ['--testsuite', 'Unit'],
+                'defaultArguments' => ['tests/Unit'],
+                'environment' => ['BAANDER_TEST_TWO_COMMAND' => '1'],
+                'budget' => 'workerCapacity',
+            ],
+        ]);
+        $preset = $catalog->find('fixture-preset');
+        self::assertNotNull($preset);
+        self::assertSame(EntryKind::Preset, $preset->kind);
+        self::assertSame(['fixture-suite', 'fixture'], [$preset->base, $preset->driver]);
+        self::assertSame(['application'], $preset->images);
+        self::assertSame(['docker'], $preset->requirements);
+        self::assertSame(['chromium'], $preset->browsers);
+        self::assertSame('var/test-runs/fixture/', $preset->artifacts);
+        self::assertSame('workerCapacity', $preset->budget->name);
+        self::assertSame([], $preset->ci);
+        self::assertSame(['memory_limit' => '512M', 'precision' => '7'], $preset->ini);
+        self::assertSame(['BAANDER_TEST_TWO_COMMAND' => '1'], $preset->environment);
+        self::assertSame(['--testsuite', 'Unit', 'tests/Unit'], $preset->arguments([]));
+        self::assertSame(['--testsuite', 'Unit', '--filter', 'X'], $preset->arguments(['--filter', 'X']));
+    }
+
+    /** @return iterable<string,array{array<string,mixed>,string}> */
+    public static function invalidPresets(): iterable
+    {
+        yield 'unknown base' => [['base' => 'nosuch'], 'Test suite fixture-preset: base nosuch is not a suite in the catalog.'];
+        yield 'hook as base' => [['base' => 'fixture-hook'], 'Test suite fixture-preset: base fixture-hook is not a suite in the catalog.'];
+        yield 'preset as base' => [['base' => 'fixture-preset'], 'Test suite fixture-preset: base fixture-preset is not a suite in the catalog.'];
+        yield 'missing base' => [['base' => null], 'Test suite fixture-preset: missing field base.'];
+        yield 'own driver' => [['driver' => 'fixture'], 'Test suite fixture-preset: a preset runs its base suite\'s driver and names none.'];
+        yield 'overrides without a budget' => [['budgetOverrides' => ['BAANDER_TEST_TIMEOUT']], 'budgetOverrides needs the budget it overrides.'];
+        yield 'lowercase variable' => [['environment' => ['baander_test' => '1']], 'Test suite fixture-preset: invalid environment variable baander_test.'];
+        yield 'numeric variable value' => [['environment' => ['BAANDER_TEST_TWO_COMMAND' => 1]], 'invalid environment variable BAANDER_TEST_TWO_COMMAND.'];
+        yield 'environment as a list' => [['environment' => ['BAANDER_TEST_TWO_COMMAND=1']], 'environment must map variable names to values.'];
+        yield 'arguments as a string' => [['arguments' => '--testsuite Unit'], 'Test suite fixture-preset: arguments must be a list.'];
+        yield 'empty default argument' => [['defaultArguments' => ['']], 'defaultArguments must hold non-empty strings.'];
+    }
+
+    /** @param array<string,mixed> $change */
+    #[DataProvider('invalidPresets')]
+    public function testAnInvalidPresetFailsWithItsId(array $change, string $message): void
+    {
+        $preset = array_filter(
+            array_replace(['id' => 'fixture-preset', 'kind' => 'preset', 'summary' => 'A fixture preset', 'base' => 'fixture-suite'], $change),
+            static fn(mixed $value): bool => $value !== null,
+        );
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage($message);
+        self::catalog([self::entry(), [...self::entry(), 'id' => 'fixture-hook', 'kind' => 'hook', 'ci' => []], $preset]);
+    }
+
+    public function testOnlyAPresetNamesABaseArgumentsOrEnvironment(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Test suite fixture-suite: only a preset names arguments, environment.');
+        self::catalog([[...self::entry(), 'arguments' => ['-x'], 'environment' => ['BAANDER_TEST_TWO_COMMAND' => '1']]]);
     }
 
     public function testBudgetsDescribeTheirResolvedValueAndSource(): void

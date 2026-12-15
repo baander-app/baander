@@ -24,6 +24,20 @@
             "ci": ["backend-runtime", "backend-shard"]
         },
         {
+            "id": "unit",
+            "kind": "preset",
+            "summary": "The backend Unit and StaticAnalysisRules PHPUnit suites; further arguments reach PHPUnit",
+            "base": "backend",
+            "arguments": ["--testsuite", "Unit,StaticAnalysisRules"]
+        },
+        {
+            "id": "functional",
+            "kind": "preset",
+            "summary": "Backend functional tests: tests/Functional, or the paths and PHPUnit arguments given",
+            "base": "backend",
+            "defaultArguments": ["tests/Functional"]
+        },
+        {
             "id": "backend-stack-isolation",
             "kind": "suite",
             "summary": "Two disposable backend stacks run side by side without sharing state",
@@ -44,6 +58,17 @@
             "requirements": ["docker"],
             "artifacts": null,
             "ci": ["build"]
+        },
+        {
+            "id": "dev-environment",
+            "kind": "suite",
+            "summary": "Development environment safety: the database drill, worker source admission and, unless --components-only is given, the integrated acceptance of the real controller on the disposable paths BAANDER_QUALIFICATION_WORKSPACE and BAANDER_QUALIFICATION_STATE_ROOT",
+            "driver": "dev-environment",
+            "images": ["application", "postgres", "fixtureRedis", "operatorHelper"],
+            "budget": "backend",
+            "requirements": ["docker"],
+            "artifacts": "each part's own location; the resolved Docker target in the system temporary directory, baander-development-check-<id>/",
+            "ci": ["development-safety"]
         },
         {
             "id": "container-startup",
@@ -88,6 +113,13 @@
             "ci": ["worker-runtime-drills"]
         },
         {
+            "id": "dev-worker-source",
+            "kind": "preset",
+            "summary": "The worker operator drill with an owned daemon-host source bind; source preparation uses disposable storage and contacts no developer instance",
+            "base": "worker-operator",
+            "environment": {"BAANDER_TEST_DEV_SOURCE_BIND": "1", "BAANDER_TEST_OPERATOR_IN_CONTAINER": "1"}
+        },
+        {
             "id": "worker-operator-cleanup",
             "kind": "suite",
             "summary": "The worker operator's cleanup tests (WorkerCleanupTest) through the tooling PHPUnit runner; arguments reach PHPUnit",
@@ -117,6 +149,48 @@
             "requirements": ["docker"],
             "artifacts": "BAANDER_TEST_ARTIFACTS, else var/test-runs/worker-production-<time>-<pid>/",
             "ci": ["worker-chromium"]
+        },
+        {
+            "id": "two-command-deployment",
+            "kind": "preset",
+            "summary": "Independent web and worker deployment of the production worker target; BAANDER_TEST_TWO_COMMAND_CHECKPOINT adds the browser checkpoint in BAANDER_TEST_BROWSER_ENGINE",
+            "base": "worker-production",
+            "environment": {"BAANDER_TEST_TWO_COMMAND": "1", "BAANDER_WORKER_PRODUCTION_TIMEOUT_ACTIVE": "1", "BAANDER_WORKER_OPERATOR_TIMEOUT_ACTIVE": "1"},
+            "budget": "workerCapacity",
+            "browsers": ["chromium", "firefox"],
+            "ci": ["worker-chromium", "worker-firefox"]
+        },
+        {
+            "id": "movie-endpoint-browser",
+            "kind": "preset",
+            "summary": "A selected video endpoint through movie completion and replay in the browser, on the two-command deployment without its outage drills",
+            "base": "worker-production",
+            "environment": {
+                "BAANDER_TEST_MOVIE_ENDPOINT": "1",
+                "BAANDER_TEST_TWO_COMMAND": "1",
+                "BAANDER_TEST_TWO_COMMAND_CHECKPOINT": "scripts/test-two-command-browser-checkpoint.sh",
+                "BAANDER_WORKER_PRODUCTION_TIMEOUT_ACTIVE": "1",
+                "BAANDER_WORKER_OPERATOR_TIMEOUT_ACTIVE": "1"
+            },
+            "budget": "workerCapacity",
+            "browsers": ["chromium", "firefox"],
+            "ci": ["worker-chromium"]
+        },
+        {
+            "id": "movie-recovery-browser",
+            "kind": "preset",
+            "summary": "Movie playback recovery in the browser on the two-command deployment, with one video and one audio encoder slot",
+            "base": "worker-production",
+            "environment": {
+                "BAANDER_TEST_DEPLOYMENT_PROFILE": "tests/Fixtures/Worker/deployment-profile-movie-recovery.json",
+                "BAANDER_TEST_MOVIE_RECOVERY": "1",
+                "BAANDER_TEST_TWO_COMMAND": "1",
+                "BAANDER_TEST_TWO_COMMAND_CHECKPOINT": "scripts/test-two-command-browser-checkpoint.sh",
+                "BAANDER_WORKER_PRODUCTION_TIMEOUT_ACTIVE": "1",
+                "BAANDER_WORKER_OPERATOR_TIMEOUT_ACTIVE": "1"
+            },
+            "budget": "workerCapacity",
+            "browsers": ["chromium", "firefox"]
         },
         {
             "id": "worker-containment",

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Baander\DevQualification\Fixtures\Worker;
 
+use Baander\DevQualification\Fixtures\Failure;
 use Baander\DevQualification\Fixtures\Runtime;
 use Baander\Filesystem\AtomicFile;
 
@@ -13,6 +14,8 @@ final class Production
     private const int CURL_SSL_CONNECT_ERROR = 35;
     /** Names the file that records the image ID whose production probes last passed. */
     private const string PROBE_RECEIPT = 'BAANDER_TEST_PRODUCTION_PROBE_RECEIPT';
+    /** The exit status for a browser engine the two-command drill cannot drive. */
+    public const int UNSUPPORTED_ENGINE = 64;
 
     /** @param array<string,mixed> $config */
     public static function validateConfiguration(array $config, string $appHome): void
@@ -77,6 +80,9 @@ final class Production
         // The two-command drill adds the browser checkpoint's playback proofs to this qualification,
         // so it runs under the capacity budget its operator scenario already uses.
         $twoCommand = (getenv('BAANDER_TEST_TWO_COMMAND') ?: '0') === '1';
+        if ($twoCommand) {
+            self::admitTwoCommand(getenv());
+        }
         $runtime = new Runtime($root, budget: $twoCommand ? 'workerCapacity' : 'fixture');
         $resources = new Resources($runtime, 'worker-production');
         try {
@@ -110,6 +116,24 @@ final class Production
             return 0;
         } finally {
             $resources->close();
+        }
+    }
+
+    /**
+     * The two-command drill qualifies the worker image this checkout built and drives one browser
+     * engine; both are checked before any container starts.
+     *
+     * @param array<string,string> $environment
+     */
+    public static function admitTwoCommand(array $environment): void
+    {
+        Runtime::require(
+            ($environment['BAANDER_TEST_IMAGE'] ?? '') !== '',
+            'BAANDER_TEST_IMAGE: Set the production worker target built from this checkout.',
+        );
+        $engine = ($environment['BAANDER_TEST_BROWSER_ENGINE'] ?? '') ?: 'chromium';
+        if (!in_array($engine, ['chromium', 'firefox'], true)) {
+            throw new Failure('BAANDER_TEST_BROWSER_ENGINE must be chromium or firefox.', self::UNSUPPORTED_ENGINE);
         }
     }
 

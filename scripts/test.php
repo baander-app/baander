@@ -3,10 +3,12 @@
 
 declare(strict_types=1);
 
+use Baander\Configuration\ToolingConfiguration;
 use Baander\DevCi\Backend\Coordinator;
 use Baander\DevCi\Backend\StackIsolation;
 use Baander\DevCi\Suites\Command;
 use Baander\DevEnvironment\Host\ProcessEnvironment;
+use Baander\DevEnvironment\Qualification\DevelopmentQualification;
 use Baander\DevQualification\Fixtures\DockerContext;
 use Baander\DevQualification\Fixtures\Http\DnsQualification;
 use Baander\DevQualification\Fixtures\Http\ProxyQualification;
@@ -97,11 +99,37 @@ $registry = static fn(Closure $entry): Closure => static function (array $argume
     }
 };
 
-/** @var array<string,Closure(list<string>):int> $drivers */
+/** @var array<string,Closure(list<string>,Command):int> $drivers */
 $drivers = [
     'backend' => $backend(Coordinator::main(...)),
     'backend-stack-isolation' => $backend(StackIsolation::main(...)),
     'docker-context' => $drill(DockerContext::main(...)),
+    // The database part still runs its script until it moves into the qualification package.
+    'dev-environment' => static function (array $arguments, Command $command) use ($root): int {
+        $executor = null;
+        try {
+            Requirements::check();
+            $environment = getenv();
+            $configuration = ToolingConfiguration::forRepository($root, $environment);
+            $executor = new EngineExecutor(ExecutionContext::bounded($configuration->budgets->seconds('backend'), $environment, $root));
+            return new DevelopmentQualification(
+                $root,
+                $environment,
+                $configuration,
+                $executor,
+                database: static fn(array $variables): int => $executor->run(
+                    new ProcessSpec(['bash', 'scripts/test-dev-database-container.sh'], environment: $variables, timeout: null, passthrough: true, processGroup: true),
+                    new CompletionPolicy([0]),
+                )->exitCode,
+                workerSource: static fn(array $variables): int => $command->call('dev-worker-source', [], $variables),
+            )->run($arguments);
+        } catch (Throwable $error) {
+            fwrite(STDERR, $error->getMessage() . "\n");
+            return $error->getCode() > 0 && $error->getCode() < 256 ? $error->getCode() : 1;
+        } finally {
+            $executor?->close();
+        }
+    },
     'container-startup' => $workflow(Probe::main(...)),
     'worker-runtime' => $drill(LegacyRuntime::main(...)),
     'worker-command' => $drill(WorkerCommand::main(...)),

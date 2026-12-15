@@ -36,7 +36,7 @@ final class CommandTest extends TestCase
                 'artifacts' => 'var/test-runs/<run>/',
                 'ci' => ['backend-shard'],
             ]),
-            self::entry('unit', 'preset', 'backend', ['summary' => 'Unit and static analysis rules', 'budget' => 40]),
+            ['id' => 'unit', 'kind' => 'preset', 'summary' => 'Unit and static analysis rules', 'base' => 'backend', 'arguments' => ['--testsuite', 'Unit'], 'budget' => 40],
             self::entry('failing', 'suite', 'failing', ['budget' => null]),
             self::entry('usage', 'suite', 'usage'),
             self::entry('crashing', 'suite', 'crashing'),
