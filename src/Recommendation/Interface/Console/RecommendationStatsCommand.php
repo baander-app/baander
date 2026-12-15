@@ -6,6 +6,7 @@ namespace App\Recommendation\Interface\Console;
 
 use App\Recommendation\Application\Port\RecommendationInsightsPortInterface;
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -70,14 +71,14 @@ final class RecommendationStatsCommand extends Command
                     static fn (int|string $type, mixed $count): array => [(string) $type, $count],
                     $sourceTypes,
                     $sourceQuality['by_source_type'],
-                ),
+                ) |> TerminalText::literalRows(...),
             );
         }
 
         $io->section('Freshness');
         $io->definitionList(
             ['Average age (seconds)' => $freshness['avg_age_seconds']],
-            ['Last generated' => $freshness['last_generated_at'] ?? 'never'],
+            ['Last generated' => TerminalText::literal($freshness['last_generated_at'] ?? 'never')],
         );
 
         return Command::SUCCESS;

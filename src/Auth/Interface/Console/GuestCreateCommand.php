@@ -7,6 +7,7 @@ namespace App\Auth\Interface\Console;
 use App\Auth\Application\Command\User\CreateGuestAccountCommand;
 use App\Auth\Interface\Resource\GuestSetupLinkResource;
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -55,8 +56,8 @@ final class GuestCreateCommand extends Command
             return AdminCommandSupport::json($io, $link);
         }
 
-        $io->success(sprintf('Guest account "%s" created. Its setup link works once, until %s:', $link['user']['name'], $link['setupLinkExpiresAt']));
-        $io->writeln($link['setupUrl'], OutputInterface::OUTPUT_RAW);
+        sprintf('Guest account "%s" created. Its setup link works once, until %s:', $link['user']['name'], $link['setupLinkExpiresAt']) |> TerminalText::clean(...) |> $io->success(...);
+        $io->writeln(TerminalText::clean($link['setupUrl']), OutputInterface::OUTPUT_RAW);
 
         return Command::SUCCESS;
     }

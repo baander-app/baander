@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Catalog\Interface\Console;
 
 use App\Catalog\Application\Service\MovieLibraryIngest;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -59,7 +60,7 @@ final class IngestTestVideoCommand extends Command
         }
 
         sprintf('Ingested %d video(s)', count($result->videoIds)) |> $io->success(...);
-        $io->listing($result->videoIds);
+        $io->listing(array_map(TerminalText::literal(...), $result->videoIds));
 
         return Command::SUCCESS;
     }

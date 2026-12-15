@@ -139,6 +139,24 @@ final class SongLyricsCommandsTest extends TestCase
         self::assertNull($this->lyrics->findBySongId($this->songId));
     }
 
+    public function testFetchAndApplyPrintProviderLyricsLiterallyWithoutTerminalControls(): void
+    {
+        $hostile = new LrclibResult(912345, 'Still Alive', 'GLaDOS', 'Portal', 175.0, false, "<href=https://baander.app>x</>\033]52;c;ZXZpbA==\007", null);
+        $this->lrclib->method('getBySignature')->willReturn($hostile);
+        $this->lrclib->method('getById')->willReturn($hostile);
+
+        $fetch = $this->fetch();
+        self::assertSame(Command::SUCCESS, $fetch->execute(['song' => self::SONG], ['decorated' => true]));
+        $this->lyrics->delete($this->lyrics->findBySongId($this->songId) ?? self::fail('The fetch stored no lyrics.'));
+        $apply = $this->apply();
+        self::assertSame(Command::SUCCESS, $apply->execute(['result-id' => '912345', 'song' => self::SONG], ['decorated' => true]));
+
+        foreach (['fetch' => $fetch->getDisplay(), 'apply' => $apply->getDisplay()] as $command => $display) {
+            self::assertStringContainsString('<href=https://baander.app>x</>', $display, $command);
+            self::assertStringNotContainsString("\033]", $display, $command . ': an OSC sequence reached the terminal.');
+        }
+    }
+
     public function testFetchRejectsAMalformedPublicIdAndFailsForAnUnknownSong(): void
     {
         $tester = $this->fetch();

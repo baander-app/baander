@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Transcode\Interface\Console;
 
+use App\Shared\Interface\Console\TerminalText;
 use App\Transcode\Application\Port\HardwareTranscodeDiagnosticsInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -39,17 +40,19 @@ final class DebugHwTranscodeCommand extends Command
         try {
             $report = $this->diagnostics->inspect();
         } catch (\RuntimeException $exception) {
-            $io->warning($exception->getMessage());
+            $io->warning(TerminalText::clean($exception->getMessage()));
 
             return Command::FAILURE;
         }
-        sprintf('Last worker observation: %s at %s (not a live measurement).', $report->workerIdentity, gmdate('Y-m-d\TH:i:s\Z', $report->observedAt)) |> $io->text(...);
+        sprintf('Last worker observation: %s at %s (not a live measurement).', $report->workerIdentity, gmdate('Y-m-d\TH:i:s\Z', $report->observedAt))
+            |> TerminalText::literal(...)
+            |> $io->text(...);
 
         // --- Profile summary ---
         $io->section('Resolved Encoder Profile');
         $io->table(
             ['Property', 'Value'],
-            [
+            TerminalText::literalRows([
                 ['Accelerator', $report->accelerator],
                 ['Encoder', $report->encoder],
                 ['Decoder', $report->decoder ?: '(per-source)'],
@@ -60,17 +63,17 @@ final class DebugHwTranscodeCommand extends Command
                 ['Bitrate Multiplier', sprintf('%.2f', $report->bitrateMultiplier)],
                 ['Max Encode Frame', $report->maxEncodeFrame],
                 ['Largest Tier', $report->largestTier],
-            ],
+            ]),
         );
 
         // --- FFmpeg flags ---
         $io->section('FFmpeg Input Flags');
         $io->table(
             ['Flag Type', 'Value'],
-            [
+            TerminalText::literalRows([
                 ['HWAccel Flags', $report->hwaccelFlags ?: '(none)'],
                 ['Decoder Flags', $report->decoderFlags ?: '(none — resolved per-source at encode time)'],
-            ],
+            ]),
         );
 
         // --- Per-source decoder resolution ---
@@ -80,26 +83,26 @@ final class DebugHwTranscodeCommand extends Command
             foreach ($report->sourceDecoders as $codec => $decoder) {
                 $decoderRows[] = [$codec, $decoder ?: '(passthrough)'];
             }
-            $io->table(['Source Codec', 'Decoder'], $decoderRows);
+            $io->table(['Source Codec', 'Decoder'], TerminalText::literalRows($decoderRows));
         }
 
         // --- Sample FFmpeg commands ---
         $io->section('Sample FFmpeg Commands');
         foreach ($report->sampleCommands as $tier => $cmd) {
-            $io->text(sprintf('<info>%s</info> (init segment, h264 source):', $tier));
-            $io->text($cmd);
+            $io->text(sprintf('<info>%s</info> (init segment, h264 source):', TerminalText::literal($tier)));
+            $io->text(TerminalText::literal($cmd));
             $io->newLine();
         }
 
         // --- AAC implementations the binary offers ---
         $io->section('AAC Implementations');
-        $io->table(['Setting value', 'FFmpeg codec', 'Encoder', 'Decoder'], $report->aacImplementations);
+        $io->table(['Setting value', 'FFmpeg codec', 'Encoder', 'Decoder'], TerminalText::literalRows($report->aacImplementations));
 
         // --- HardwareAccelerator reference table ---
         $io->section('Hardware Accelerator Reference');
         $io->table(
             ['Accelerator', 'HEVC Encoder', 'H264 Encoder', 'HWAccel Method', 'HW Tonemap', 'Needs Device'],
-            $report->acceleratorReference,
+            TerminalText::literalRows($report->acceleratorReference),
         );
 
         return Command::SUCCESS;

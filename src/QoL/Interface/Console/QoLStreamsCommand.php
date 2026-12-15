@@ -7,6 +7,7 @@ namespace App\QoL\Interface\Console;
 use App\QoL\Application\Port\QoLAdminPortInterface;
 use App\Shared\Interface\Console\AdminCommandSupport;
 use App\Shared\Interface\Console\ServerWorkerReport;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Helper\TableSeparator;
@@ -57,7 +58,7 @@ final class QoLStreamsCommand extends Command
             ], $report['workers']);
             $rows[] = new TableSeparator();
             $rows[] = ['Total', $report['total']['active_streams'], sprintf('predicted cost %.2f', $report['total']['predicted_cost'])];
-            $io->table(['Worker', 'Active streams', 'Streams (job, tier, predicted cost)'], $rows);
+            $io->table(['Worker', 'Active streams', 'Streams (job, tier, predicted cost)'], TerminalText::literalRows($rows));
         }
 
         return ServerWorkerReport::finish($io, $report['missing_workers'], $report['worker_errors']);

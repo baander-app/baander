@@ -33,13 +33,13 @@ final class MatchComparisonOutput
     public static function show(SymfonyStyle $io, MatchComparison $comparison): void
     {
         $data = MatchComparisonResource::from($comparison);
-        $io->text(sprintf(
+        sprintf(
             '%s %s compared with MusicBrainz %s %s.',
             $comparison->type->label(),
             $comparison->publicId,
             $comparison->type->candidateNoun(),
             $comparison->candidateId,
-        ));
+        ) |> TerminalText::literal(...) |> $io->text(...);
         self::rows($io, $data);
         if ($data['tracks'] !== []) {
             $tracks = array_map(self::track(...), $data['tracks']);

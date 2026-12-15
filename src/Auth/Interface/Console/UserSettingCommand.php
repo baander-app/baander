@@ -123,15 +123,16 @@ final class UserSettingCommand extends Command
             return AdminCommandSupport::json($io, AdminUserSettingResource::from($setting));
         }
 
+        $allowed = $setting->options === []
+            ? $setting->type
+            : implode(', ', array_map(static fn (array $option): string => (string) $option['value'], $setting->options));
         $io->definitionList(
-            ['Key' => $setting->key],
-            ['Value' => SettingValueFormatter::format($setting->value)],
-            ['Source' => $setting->source],
-            ['Stored' => self::stored($setting)],
-            ['After reset' => SettingValueFormatter::format($setting->resetValue)],
-            ['Allowed' => $setting->options === []
-                ? $setting->type
-                : implode(', ', array_map(static fn (array $option): string => (string) $option['value'], $setting->options))],
+            ['Key' => TerminalText::literal($setting->key)],
+            ['Value' => SettingValueFormatter::format($setting->value) |> TerminalText::literal(...)],
+            ['Source' => TerminalText::literal($setting->source)],
+            ['Stored' => self::stored($setting) |> TerminalText::literal(...)],
+            ['After reset' => SettingValueFormatter::format($setting->resetValue) |> TerminalText::literal(...)],
+            ['Allowed' => TerminalText::literal($allowed)],
             ['User may change' => $setting->userEditable ? 'yes' : 'no'],
         );
 
@@ -144,13 +145,13 @@ final class UserSettingCommand extends Command
             return AdminCommandSupport::json($io, AdminUserSettingResource::from($setting));
         }
 
-        $io->success(sprintf(
+        sprintf(
             '%s of "%s" is now %s (%s).',
             $setting->key,
             $identifier,
             SettingValueFormatter::format($setting->value),
             $setting->source,
-        ));
+        ) |> TerminalText::clean(...) |> $io->success(...);
 
         return Command::SUCCESS;
     }

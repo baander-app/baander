@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Transcode\Interface\Console;
 
 use App\Scheduler\Domain\Model\SchedulableConsoleCommandInterface;
+use App\Shared\Interface\Console\TerminalText;
 use App\Transcode\Application\CommandHandler\SweepTranscodeCacheHandler;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -88,32 +89,32 @@ final class SweepTranscodeCacheCommand extends Command implements SchedulableCon
 
         $verb = $result->dryRun ? 'Would delete' : 'Deleted';
 
-        $io->section(sprintf(
+        sprintf(
             'Cache sweep (%s, before=%s, after=%s, freed=%s)',
             $result->dryRun ? 'DRY RUN' : 'applied',
             $this->formatBytes($result->totalCacheBytesBefore),
             $this->formatBytes($result->totalCacheBytesAfter),
             $this->formatBytes($result->bytesFreed),
-        ));
+        ) |> TerminalText::literal(...) |> $io->section(...);
 
         if ($result->deletedCount() > 0) {
             $rows = array_map(
                 static fn (string $id) => ['deleted', $id],
                 $result->deletedDirectories,
             );
-            (new Table($output))->setHeaders(['Action', 'Cache directory'])->setRows($rows)->render();
+            (new Table($output))->setHeaders(['Action', 'Cache directory'])->setRows(TerminalText::literalRows($rows))->render();
             $io->text(sprintf('<info>%s %d director%s.</info>', $verb, $result->deletedCount(), $result->deletedCount() === 1 ? 'y' : 'ies'));
         } else {
             $io->text('<info>No directories matched the sweep policy.</info>');
         }
 
         if ($result->deletedDiscMenuSessions > 0) {
-            $io->text($result->describeDeletedDiscMenuSessions());
+            $io->text(TerminalText::literal($result->describeDeletedDiscMenuSessions()));
         }
 
         if (count($result->skippedActive) > 0) {
             sprintf('<comment>Protected %d active director%s.</comment>', count($result->skippedActive), count($result->skippedActive) === 1 ? 'y' : 'ies') |> $io->text(...);
-            $io->listing($result->skippedActive);
+            $io->listing(array_map(TerminalText::literal(...), $result->skippedActive));
         }
 
         if ($result->failedDirectories !== []) {
@@ -123,7 +124,7 @@ final class SweepTranscodeCacheCommand extends Command implements SchedulableCon
                 count($result->failedDirectories),
                 count($result->failedDirectories) === 1 ? 'y' : 'ies',
             ) |> $errors->error(...);
-            $errors->listing($result->failedDirectories);
+            $errors->listing(array_map(TerminalText::literal(...), $result->failedDirectories));
 
             return Command::FAILURE;
         }

@@ -9,6 +9,7 @@ use App\Recommendation\Application\DTO\RecommendationGenerationResult;
 use App\Shared\Application\Actor;
 use App\Shared\Application\Port\JobMonitorAdministrationInterface;
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -48,7 +49,7 @@ final class RecommendationJobRequeueCommand extends Command
 
         $json = AdminCommandSupport::wantsJson($input);
         if (!$json) {
-            $io->text(sprintf('Requeueing recommendation job "%s" and running the new job in this process.', $publicId));
+            $io->text(sprintf('Requeueing recommendation job "%s" and running the new job in this process.', TerminalText::literal($publicId)));
         }
 
         try {

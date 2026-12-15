@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Catalog\Interface\Console;
 
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Throwable;
 
@@ -62,7 +63,7 @@ trait InterruptibleDelete
 
             return $result;
         } catch (CatalogDeleteInterrupted $interrupted) {
-            $io->getErrorStyle()->error($interrupted->getMessage());
+            $io->getErrorStyle()->error(TerminalText::clean($interrupted->getMessage()));
 
             return 128 + $interrupted->signal;
         } catch (Throwable $exception) {

@@ -9,6 +9,7 @@ use App\Catalog\Application\Query\Album\AlbumDeletePreview;
 use App\Catalog\Application\Query\Album\GetAlbumDeletePreviewQuery;
 use App\Catalog\Interface\Resource\AlbumDeletePreviewResource;
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Command\SignalableCommandInterface;
@@ -93,11 +94,11 @@ final class AlbumDeleteCommand extends Command implements SignalableCommandInter
         }
 
         $io->definitionList(
-            ['Album' => sprintf('%s (%s)', $preview->title, $preview->publicId)],
+            ['Album' => sprintf('%s (%s)', $preview->title, $preview->publicId) |> TerminalText::literal(...)],
             ['Songs' => (string) $preview->songCount],
             ['Size' => Helper::formatMemory($preview->totalSize)],
-            ['Cover image' => $preview->coverImageId ?? 'none'],
-            ['Playlists losing songs' => $preview->playlistNames !== [] ? implode(', ', $preview->playlistNames) : 'none'],
+            ['Cover image' => TerminalText::literal($preview->coverImageId ?? 'none')],
+            ['Playlists losing songs' => $preview->playlistNames !== [] ? implode(', ', $preview->playlistNames) |> TerminalText::literal(...) : 'none'],
         );
         if ($preview->fileDeletion !== null) {
             CatalogDeleteOutput::fileChecks($io, $preview->fileDeletion);

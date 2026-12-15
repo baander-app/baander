@@ -25,6 +25,13 @@ final class TerminalTextTest extends TestCase
         self::assertSame('<error>literal</error>', TerminalText::clip('<error>literal</error>', 40));
     }
 
+    public function testInvalidUtf8KeepsTheTextWithSubstituteCharacters(): void
+    {
+        // A file path from a Latin-1 file system: the C1 range must not swallow the whole text.
+        self::assertSame('/music/Bj?rk/a?b.flac', TerminalText::clean("/music/Bj\xf6rk/a\x9d\033]0;owned\007b.flac"));
+        self::assertSame('caf? <b>', TerminalText::clean("caf\xe9 <b>"));
+    }
+
     public function testALiteralFormatsToItsTextWithoutControls(): void
     {
         $formatter = new OutputFormatter(true);

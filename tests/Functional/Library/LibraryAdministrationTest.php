@@ -276,6 +276,27 @@ final class LibraryAdministrationTest extends TestCase
         self::assertSame($api['data'], $data);
     }
 
+    public function testShowPrintsTheStoredNameAndPathLiterallyWithoutTerminalControls(): void
+    {
+        $root = $this->directory . '/' . bin2hex(random_bytes(4)) . '/<fg=red>x</>';
+        (new Filesystem())->dumpFile($root . '/Album/track.flac', 'not really audio');
+        $slug = 'literal-' . bin2hex(random_bytes(3));
+        $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/libraries', $this->createAdminUser(), [
+            'name' => "<href=https://baander.app>x</>\033]0;owned\007",
+            'slug' => $slug,
+            'path' => $root,
+            'type' => 'music',
+        ]), 201, 'data');
+
+        $show = $this->command('app:library:show');
+        self::assertSame(Command::SUCCESS, $show->execute(['library' => $slug], ['decorated' => true]), $show->getDisplay());
+
+        $display = $show->getDisplay();
+        self::assertStringContainsString('<href=https://baander.app>x</>', $display);
+        self::assertStringContainsString('/<fg=red>x</>', $display);
+        self::assertStringNotContainsString("\033]", $display, 'An OSC sequence reached the terminal.');
+    }
+
     public function testDeleteWithoutATerminalAndWithoutForceDeletesNothing(): void
     {
         $library = $this->createThroughApi('kept-' . bin2hex(random_bytes(3)));

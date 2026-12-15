@@ -7,3 +7,5 @@ services:
     tags: [ phpstan.rules.rule ]
   - class: Baander\PHPStan\Rules\AssignmentChainPipeOperatorRule
     tags: [ phpstan.rules.rule ]
+  - class: Baander\PHPStan\Rules\ConsoleOutputEscapingRule
+    tags: [ phpstan.rules.rule ]

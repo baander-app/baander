@@ -78,6 +78,20 @@ final class SystemSettingsCommandsTest extends TestCase
         $this->assertMatchesRegularExpression('/Value\s+"fdk_aac"/', $get->getDisplay());
     }
 
+    public function testGetPrintsAStoredStringLiterallyWithoutTerminalControls(): void
+    {
+        // The JSON form escapes ESC but leaves C1 controls such as U+009D as raw bytes.
+        $this->rows['transcode.aac_implementation'] = "<href=https://baander.app>x</>\u{9d}0;owned\u{9c}";
+
+        $get = new CommandTester(new SettingsGetCommand($this->settings));
+        $this->assertSame(Command::SUCCESS, $get->execute(['key' => 'transcode.aac_implementation'], ['decorated' => true]));
+
+        $display = $get->getDisplay();
+        $this->assertStringContainsString('"<href=https://baander.app>x</>0;owned" (invalid)', $display);
+        $this->assertStringNotContainsString("\033]", $display, 'An OSC sequence reached the terminal.');
+        $this->assertStringNotContainsString("\u{9d}", $display);
+    }
+
     public function testSetRejectsAnUnknownAacImplementation(): void
     {
         $tester = new CommandTester(new SettingsSetCommand($this->bus, $this->settings));

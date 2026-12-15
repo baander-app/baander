@@ -41,7 +41,8 @@ final class CliManifestCommand extends Command
         $manifest['phpunit'] = $this->introspectPhpunit();
         $manifest['paratest'] = $this->introspectParatest();
 
-        $output->write(json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+        // Raw: the formatter would read tags and backslashes in descriptions as markup.
+        $output->write(json_encode($manifest, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES), false, OutputInterface::OUTPUT_RAW);
 
         return Command::SUCCESS;
     }

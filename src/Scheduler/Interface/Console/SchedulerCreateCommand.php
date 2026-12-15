@@ -7,6 +7,7 @@ namespace App\Scheduler\Interface\Console;
 use App\Scheduler\Application\Port\ScheduledJobAdministrationInterface;
 use App\Scheduler\Interface\Resource\ScheduledJobResource;
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -48,7 +49,7 @@ final class SchedulerCreateCommand extends Command
             return AdminCommandSupport::json($io, $job);
         }
 
-        $io->success(sprintf('Created scheduled job "%s".', $job['name']));
+        sprintf('Created scheduled job "%s".', $job['name']) |> TerminalText::clean(...) |> $io->success(...);
         ScheduledJobConsole::show($io, $job);
 
         return Command::SUCCESS;

@@ -187,6 +187,20 @@ final class UserSettingCommandTest extends TestCase
         $this->assertMatchesRegularExpression('/Source\s+server_default/', $display);
     }
 
+    public function testGetPrintsAStoredStringLiterallyWithoutTerminalControls(): void
+    {
+        // The JSON form escapes ESC but leaves C1 controls such as U+009D as raw bytes.
+        $this->stored[$this->aliceId()]['language'] = "<href=https://baander.app>x</>\u{9d}0;owned\u{9c}";
+
+        $exitCode = $this->tester->execute(['action' => 'get', 'identifier' => 'alice@baander.app', 'key' => 'language'], ['decorated' => true]);
+
+        $display = $this->tester->getDisplay();
+        $this->assertSame(Command::SUCCESS, $exitCode, $display);
+        $this->assertStringContainsString('"<href=https://baander.app>x</>0;owned" (invalid)', $display);
+        $this->assertStringNotContainsString("\033]", $display, 'An OSC sequence reached the terminal.');
+        $this->assertStringNotContainsString("\u{9d}", $display);
+    }
+
     public function testGetWithoutAKeyListsEverySetting(): void
     {
         $this->stored[$this->aliceId()]['language'] = 'th';

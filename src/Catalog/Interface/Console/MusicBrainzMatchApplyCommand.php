@@ -13,6 +13,7 @@ use App\Catalog\Interface\Request\ApplyMatchRequest;
 use App\Catalog\Interface\Resource\MatchApplyResultResource;
 use App\Catalog\Interface\Resource\MatchComparisonResource;
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -96,11 +97,11 @@ final class MusicBrainzMatchApplyCommand extends Command
 
         $io->success(sprintf('MusicBrainz %s %s is applied to %s %s.', $type->candidateNoun(), $data['candidateId'], $type->label() |> strtolower(...), $publicId));
         $io->definitionList(
-            ['Fields written' => MusicBrainzMatchOutput::cell($data['fields'])],
+            ['Fields written' => MusicBrainzMatchOutput::cell($data['fields']) |> TerminalText::literal(...)],
             ['Credits changed' => AdminCommandSupport::yesNo($data['creditsChanged'])],
             ['Songs changed' => (string) $data['songsChanged']],
-            ['Artists merged' => MusicBrainzMatchOutput::cell($data['mergedArtists'])],
-            ['Artists removed' => MusicBrainzMatchOutput::cell($data['removedArtists'])],
+            ['Artists merged' => MusicBrainzMatchOutput::cell($data['mergedArtists']) |> TerminalText::literal(...)],
+            ['Artists removed' => MusicBrainzMatchOutput::cell($data['removedArtists']) |> TerminalText::literal(...)],
         );
 
         return Command::SUCCESS;

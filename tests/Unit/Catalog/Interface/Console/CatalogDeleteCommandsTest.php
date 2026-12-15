@@ -12,6 +12,8 @@ use App\Catalog\Application\Command\Song\DeleteSongCommand;
 use App\Catalog\Application\Query\Album\AlbumDeletePreview;
 use App\Catalog\Application\Query\Album\GetAlbumDeletePreviewQuery;
 use App\Catalog\Application\Query\FileDeletionPreview;
+use App\Catalog\Application\Query\Song\GetSongDeletePreviewQuery;
+use App\Catalog\Application\Query\Song\SongDeletePreview;
 use App\Catalog\Interface\Console\AlbumDeleteCommand;
 use App\Catalog\Interface\Console\ArtistDeleteCommand;
 use App\Catalog\Interface\Console\CatalogDeleteInterrupted;
@@ -32,6 +34,8 @@ use Symfony\Component\Messenger\Middleware\HandleMessageMiddleware;
 final class CatalogDeleteCommandsTest extends TestCase
 {
     private const string ALBUM = '01JZ8Y9K2M3N4P5Q6R7S8T9V0W';
+    /** Stored text that would render a hyperlink and retitle the terminal if printed as formatter input. */
+    private const string HOSTILE = "<href=https://baander.app>x</>\033]0;owned\007";
 
     /** @var list<object> the messages the commands dispatched */
     private array $dispatched = [];
@@ -39,6 +43,7 @@ final class CatalogDeleteCommandsTest extends TestCase
     private CatalogDeletionResult $result;
     /** Runs inside the delete's handler, as a signal arriving while the delete runs. */
     private ?\Closure $duringDelete = null;
+    private ?AlbumDeletePreview $albumPreview = null;
     /** @var list<string> what the handler's finally blocks did */
     private array $unwound = [];
 
@@ -124,6 +129,23 @@ final class CatalogDeleteCommandsTest extends TestCase
         self::assertStringContainsString('outside_root', $plain->getDisplay());
         self::assertStringContainsString('would be refused', $plain->getDisplay());
         self::assertStringContainsString('Dry run: nothing was changed.', $plain->getDisplay());
+    }
+
+    public function testADryRunPrintsStoredTextLiterallyWithoutTerminalControls(): void
+    {
+        $this->albumPreview = new AlbumDeletePreview(self::ALBUM, self::HOSTILE, 1, 14, null, [self::HOSTILE], null);
+        $album = new CommandTester(new AlbumDeleteCommand($this->support()));
+        $song = new CommandTester(new SongDeleteCommand($this->support()));
+
+        self::assertSame(Command::SUCCESS, $album->execute(['public-id' => self::ALBUM, '--dry-run' => true], ['decorated' => true]));
+        self::assertSame(Command::SUCCESS, $song->execute(['public-id' => self::ALBUM, '--dry-run' => true], ['decorated' => true]));
+
+        // The album shows its title and a playlist name; the song also shows its file path.
+        foreach (['album' => [$album->getDisplay(), 2], 'song' => [$song->getDisplay(), 3]] as $command => [$display, $count]) {
+            self::assertSame($count, substr_count($display, '<href=https://baander.app>x</>'), $command . ': ' . $display);
+            self::assertStringNotContainsString("\033]", $display, $command . ': an OSC sequence reached the terminal.');
+        }
+        self::assertStringContainsString('/music/<href=https://baander.app>x</>.flac', $song->getDisplay());
     }
 
     public function testOutcomesMapToExitCodes(): void
@@ -237,7 +259,19 @@ final class CatalogDeleteCommandsTest extends TestCase
                 }
             }
 
-            return $message instanceof GetAlbumDeletePreviewQuery ? $this->preview() : $this->result;
+            return match (true) {
+                $message instanceof GetAlbumDeletePreviewQuery => $this->albumPreview ?? $this->preview(),
+                $message instanceof GetSongDeletePreviewQuery => new SongDeletePreview(
+                    self::ALBUM,
+                    self::HOSTILE,
+                    ['id' => self::ALBUM, 'title' => 'Album'],
+                    '/music/' . self::HOSTILE . '.flac',
+                    14,
+                    [self::HOSTILE],
+                    null,
+                ),
+                default => $this->result,
+            };
         };
 
         return new AdminCommandSupport(new MessageBus([new HandleMessageMiddleware(new HandlersLocator([
@@ -246,6 +280,7 @@ final class CatalogDeleteCommandsTest extends TestCase
             DeleteMovieCommand::class => [$handle],
             DeleteArtistCommand::class => [$handle],
             GetAlbumDeletePreviewQuery::class => [$handle],
+            GetSongDeletePreviewQuery::class => [$handle],
         ]))]));
     }
 

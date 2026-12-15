@@ -11,6 +11,7 @@ use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
@@ -48,23 +49,24 @@ final class ScheduledJobConsole
      */
     public static function show(SymfonyStyle $io, array $job): void
     {
+        $parameters = json_encode($job['parameters'] === [] ? new \stdClass() : $job['parameters'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         $io->definitionList(
-            ['ID' => $job['publicId']],
-            ['Name' => $job['name']],
-            ['Description' => $job['description'] ?? '-'],
-            ['Expression' => $job['expression']],
-            ['Type' => $job['jobType']],
-            ['Command' => $job['command']],
-            ['Parameters' => json_encode($job['parameters'] === [] ? new \stdClass() : $job['parameters'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)],
-            ['Status' => $job['status']],
-            ['Last run' => $job['lastRunAt'] ?? '-'],
-            ['Next run' => $job['nextRunAt'] ?? '-'],
-            ['Last result' => $job['lastResult'] ?? '-'],
-            ['Runs' => (string) $job['runCount']],
-            ['Last failure' => $job['lastFailureAt'] ?? '-'],
-            ['Last error' => $job['lastError'] ?? '-'],
-            ['Created' => $job['createdAt']],
-            ['Updated' => $job['updatedAt']],
+            ['ID' => TerminalText::literal($job['publicId'])],
+            ['Name' => TerminalText::literal($job['name'])],
+            ['Description' => TerminalText::literal($job['description'] ?? '-')],
+            ['Expression' => TerminalText::literal($job['expression'])],
+            ['Type' => TerminalText::literal($job['jobType'])],
+            ['Command' => TerminalText::literal($job['command'])],
+            ['Parameters' => TerminalText::literal($parameters)],
+            ['Status' => TerminalText::literal($job['status'])],
+            ['Last run' => TerminalText::literal($job['lastRunAt'] ?? '-')],
+            ['Next run' => TerminalText::literal($job['nextRunAt'] ?? '-')],
+            ['Last result' => TerminalText::literal($job['lastResult'] ?? '-')],
+            ['Runs' => TerminalText::literal((string) $job['runCount'])],
+            ['Last failure' => TerminalText::literal($job['lastFailureAt'] ?? '-')],
+            ['Last error' => TerminalText::literal($job['lastError'] ?? '-')],
+            ['Created' => TerminalText::literal($job['createdAt'])],
+            ['Updated' => TerminalText::literal($job['updatedAt'])],
         );
     }
 
@@ -87,7 +89,7 @@ final class ScheduledJobConsole
             return AdminCommandSupport::json($io, $job);
         }
 
-        $io->success(sprintf('%s scheduled job "%s". Its status is %s.', $done, $job['name'], $job['status']));
+        sprintf('%s scheduled job "%s". Its status is %s.', $done, $job['name'], $job['status']) |> TerminalText::clean(...) |> $io->success(...);
 
         return Command::SUCCESS;
     }

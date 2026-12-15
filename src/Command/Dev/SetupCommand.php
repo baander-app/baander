@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Command\Dev;
 
+use App\Shared\Interface\Console\TerminalText;
 use Baander\Core\EnvironmentVariable;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -84,7 +85,7 @@ final class SetupCommand extends Command
             try {
                 $skipKeys = $this->accessTokenSigning === 'rsa' ? $this->existingKeysMatch() : $this->existingSecret();
             } catch (\RuntimeException $error) {
-                $io->error($error->getMessage());
+                $io->error(TerminalText::clean($error->getMessage()));
 
                 return Command::FAILURE;
             }
@@ -137,12 +138,12 @@ final class SetupCommand extends Command
 
         if (!$process->isSuccessful()) {
             sprintf('Command failed: %s', implode(' ', $args)) |> $io->error(...);
-            $io->text($process->getErrorOutput() ?: $process->getOutput());
+            $io->text(TerminalText::literal($process->getErrorOutput() ?: $process->getOutput()));
 
             return false;
         }
 
-        sprintf('<info>✓</info> %s', implode(' ', $args)) |> $io->text(...);
+        sprintf('<info>✓</info> %s', implode(' ', $args) |> TerminalText::literal(...)) |> $io->text(...);
 
         return true;
     }
@@ -192,6 +193,6 @@ final class SetupCommand extends Command
     {
         $cacheDir = $this->kernel->getCacheDir();
         $this->filesystem->remove($cacheDir);
-        $io->text(sprintf('<info>✓</info> Cache cleared: %s', $cacheDir));
+        $io->text(sprintf('<info>✓</info> Cache cleared: %s', TerminalText::literal($cacheDir)));
     }
 }

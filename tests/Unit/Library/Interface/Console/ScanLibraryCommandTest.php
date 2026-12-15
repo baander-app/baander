@@ -74,6 +74,21 @@ final class ScanLibraryCommandTest extends TestCase
         self::assertStringContainsString('The scan of "music" failed: disk gone', $this->display($tester));
     }
 
+    public function testTheScanPrintsTheStoredNameAndAFailureLiterallyWithoutTerminalControls(): void
+    {
+        $markup = '<href=https://baander.app>x</>';
+        $music = Library::create($markup . "\033]0;owned\007", new LibrarySlug('music'), new LibraryPath('/media/music'), LibraryType::Music, FilesystemType::Local);
+        $tester = $this->tester([$music], fn () => throw new \RuntimeException('Cannot read /media/music/' . $markup . "\033]52;c;ZXZpbA==\007"));
+
+        self::assertSame(Command::FAILURE, $tester->execute(['library' => 'music'], ['decorated' => true]));
+
+        $display = $tester->getDisplay();
+        // Once in the claim line, once in the failure.
+        self::assertSame(2, substr_count($display, $markup), $display);
+        self::assertStringNotContainsString('\\<', $display);
+        self::assertStringNotContainsString("\033]", $display, 'An OSC sequence reached the terminal.');
+    }
+
     public function testAScanCancelledFromTheJobMonitorReleasesItsClaimAndSaysSo(): void
     {
         $music = $this->library('music');

@@ -6,6 +6,7 @@ namespace App\Lyrics\Interface\Console;
 
 use App\Lyrics\Application\Port\LyricsAdminPortInterface;
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -45,12 +46,12 @@ final class LyricsStatusCommand extends Command
             return AdminCommandSupport::json($io, $status);
         }
 
-        $io->table(['Metric', 'Value'], [
+        $io->table(['Metric', 'Value'], TerminalText::literalRows([
             ['Last job', $status['lastSyncAt'] ?? 'never'],
             ['Jobs in the past 7 days', $status['recentJobs']],
             ['Finished jobs', $status['completedJobs']],
             ['Failed jobs', $status['failedJobs']],
-        ]);
+        ]));
 
         $run = $status['latestRun'];
         if ($run === null) {
@@ -59,7 +60,7 @@ final class LyricsStatusCommand extends Command
             return Command::SUCCESS;
         }
 
-        $io->table(['Latest bulk run', 'Value'], [
+        $io->table(['Latest bulk run', 'Value'], TerminalText::literalRows([
             ['Finished queueing', $run['finishedAt']],
             ['Job ID', $run['jobId'] ?? 'none'],
             ['Queued', $run['queued']],
@@ -69,7 +70,7 @@ final class LyricsStatusCommand extends Command
             ['Skipped for a missing length', $run['skippedNoLength']],
             ['Rejected', $run['rejected']],
             ['Unavailable', $run['unavailable']],
-        ]);
+        ]));
 
         return Command::SUCCESS;
     }

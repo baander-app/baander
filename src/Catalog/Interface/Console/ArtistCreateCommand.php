@@ -7,6 +7,7 @@ namespace App\Catalog\Interface\Console;
 use App\Catalog\Application\Command\Artist\CreateArtistCommand;
 use App\Catalog\Interface\Resource\ArtistResource;
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -60,7 +61,7 @@ final class ArtistCreateCommand extends Command
             return AdminCommandSupport::json($io, $artist);
         }
 
-        $io->success(sprintf('Artist "%s" created with public ID %s.', $artist['name'], $artist['publicId']));
+        sprintf('Artist "%s" created with public ID %s.', $artist['name'], $artist['publicId']) |> TerminalText::clean(...) |> $io->success(...);
 
         return Command::SUCCESS;
     }

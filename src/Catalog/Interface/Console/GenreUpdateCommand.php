@@ -7,6 +7,7 @@ namespace App\Catalog\Interface\Console;
 use App\Catalog\Application\Command\Genre\UpdateGenreCommand;
 use App\Catalog\Interface\Resource\GenreResource;
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -62,7 +63,7 @@ final class GenreUpdateCommand extends Command
             return AdminCommandSupport::json($io, $genre);
         }
 
-        $io->success(sprintf('Genre "%s" (%s) updated.', $genre['name'], $genre['slug']));
+        sprintf('Genre "%s" (%s) updated.', $genre['name'], $genre['slug']) |> TerminalText::clean(...) |> $io->success(...);
 
         return Command::SUCCESS;
     }

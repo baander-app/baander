@@ -66,7 +66,7 @@ final class VideoMatchReviewsCommand extends Command
             $io->table(['Paused provider', 'Retry at', 'Failure'], TerminalText::literalRows($rows));
         }
         if ($data['nextCursor'] !== null) {
-            $io->text('Continue with --cursor=' . $data['nextCursor']);
+            $io->text('Continue with --cursor=' . TerminalText::literal($data['nextCursor']));
         }
 
         return Command::SUCCESS;

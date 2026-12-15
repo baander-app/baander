@@ -52,17 +52,17 @@ final class PartyShowCommand extends Command
         }
 
         $io->definitionList(
-            ['Party' => $party['publicId']],
-            ['Kind' => $party['kind']],
+            ['Party' => TerminalText::literal($party['publicId'])],
+            ['Kind' => TerminalText::literal($party['kind'])],
             ['Host' => PartyConsoleText::host($party) |> TerminalText::literal(...)],
             ['Room' => PartyConsoleText::room($party) |> TerminalText::literal(...)],
             ['Playing' => PartyConsoleText::item($party['currentItem']) |> TerminalText::literal(...)],
-            ['Playback' => $party['playbackState']],
-            ['Started' => $party['startedAt']],
-            ['Ended' => PartyConsoleText::ended($party)],
-            ['Running' => PartyConsoleText::duration($party['runningSeconds'])],
-            ['Members' => sprintf('%d of %d', count($party['members']), $party['maxMembers'])],
-            ['Slots in use' => (string) $party['transcodeSlotsInUse']],
+            ['Playback' => TerminalText::literal($party['playbackState'])],
+            ['Started' => TerminalText::literal($party['startedAt'])],
+            ['Ended' => PartyConsoleText::ended($party) |> TerminalText::literal(...)],
+            ['Running' => PartyConsoleText::duration($party['runningSeconds']) |> TerminalText::literal(...)],
+            ['Members' => sprintf('%d of %d', count($party['members']), $party['maxMembers']) |> TerminalText::literal(...)],
+            ['Slots in use' => TerminalText::literal((string) $party['transcodeSlotsInUse'])],
         );
         if ($party['members'] !== []) {
             $rows = array_map(

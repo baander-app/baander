@@ -50,19 +50,19 @@ final class MonitorJobShowCommand extends Command
         }
 
         $io->definitionList(
-            ['Job ID' => $job['jobId']],
-            ['Type' => $job['name'] ?? '-'],
-            ['Queue' => $job['queue'] ?? '-'],
-            ['Status' => $job['status']],
-            ['Progress' => $job['progress'] === null ? '-' : $job['progress'] . '%'],
-            ['Attempt' => (string) $job['attempt']],
+            ['Job ID' => TerminalText::literal($job['jobId'])],
+            ['Type' => TerminalText::literal($job['name'] ?? '-')],
+            ['Queue' => TerminalText::literal($job['queue'] ?? '-')],
+            ['Status' => TerminalText::literal($job['status'])],
+            ['Progress' => $job['progress'] === null ? '-' : TerminalText::literal($job['progress'] . '%')],
+            ['Attempt' => TerminalText::literal((string) $job['attempt'])],
             ['Retried' => AdminCommandSupport::yesNo($job['retried'] === true)],
             ['Cancellable' => AdminCommandSupport::yesNo($job['cancellable'] === true)],
-            ['Created' => $job['createdAt']],
-            ['Started' => $job['startedAt'] ?? '-'],
-            ['Finished' => $job['finishedAt'] ?? '-'],
-            ['Duration' => $job['duration'] === null ? '-' : sprintf('%.3f s', $job['duration'])],
-            ['Error class' => $job['exceptionClass'] ?? '-'],
+            ['Created' => TerminalText::literal($job['createdAt'])],
+            ['Started' => TerminalText::literal($job['startedAt'] ?? '-')],
+            ['Finished' => TerminalText::literal($job['finishedAt'] ?? '-')],
+            ['Duration' => $job['duration'] === null ? '-' : sprintf('%.3f s', $job['duration']) |> TerminalText::literal(...)],
+            ['Error class' => TerminalText::literal($job['exceptionClass'] ?? '-')],
         );
 
         return Command::SUCCESS;

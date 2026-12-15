@@ -7,6 +7,7 @@ namespace App\Library\Interface\Console;
 use App\Library\Application\PathValidator;
 use App\Library\Interface\Resource\PathValidationResource;
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -49,13 +50,13 @@ final class LibraryValidatePathCommand extends Command
         } else {
             $io->horizontalTable(
                 ['Valid', 'Resolved path', 'Exists', 'Readable', 'Error'],
-                [[
+                TerminalText::literalRows([[
                     AdminCommandSupport::yesNo($result['valid']),
                     $result['resolvedPath'] ?? '-',
                     AdminCommandSupport::yesNo($result['exists']),
                     AdminCommandSupport::yesNo($result['readable']),
                     $result['error'] ?? '-',
-                ]],
+                ]]),
             );
         }
 

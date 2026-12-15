@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Notification\Interface\Console;
 
+use App\Shared\Interface\Console\TerminalText;
 use Minishlink\WebPush\VAPID;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -26,8 +27,8 @@ final class GenerateVapidKeysCommand extends Command
         $io->title('VAPID Keys Generated');
         $io->text('Add these to your .env file:');
         $io->newLine();
-        $io->text(sprintf('VAPID_PUBLIC_KEY=%s', $keySet['publicKey']));
-        $io->text(sprintf('VAPID_PRIVATE_KEY=%s', $keySet['privateKey']));
+        $io->text(sprintf('VAPID_PUBLIC_KEY=%s', TerminalText::literal($keySet['publicKey'])));
+        $io->text(sprintf('VAPID_PRIVATE_KEY=%s', TerminalText::literal($keySet['privateKey'])));
         $io->newLine();
         $io->warning('Rotating keys will invalidate all existing push subscriptions.');
 

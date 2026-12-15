@@ -12,6 +12,7 @@ use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Port\JobMonitorAdministrationInterface;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -70,11 +71,11 @@ final class RecommendationGenerateCommand extends Command
 
         $json = AdminCommandSupport::wantsJson($input);
         if (!$json) {
-            $io->text(sprintf(
+            sprintf(
                 'Generating %s recommendations for %s in this process. Follow the job from another shell with app:recommendation:job:list.',
                 $mode,
                 $userId === null ? 'all users' : 'user ' . $userId->toString(),
-            ));
+            ) |> TerminalText::literal(...) |> $io->text(...);
         }
 
         try {
@@ -107,17 +108,18 @@ final class RecommendationGenerateCommand extends Command
         }
 
         $io->definitionList(
-            ['Recommendation job' => $result->publicId],
-            ['Job monitor ID' => $monitorJobId],
-            ['Mode' => $result->mode],
-            ['Status' => $result->status],
+            ['Recommendation job' => TerminalText::literal($result->publicId)],
+            ['Job monitor ID' => TerminalText::literal($monitorJobId)],
+            ['Mode' => TerminalText::literal($result->mode)],
+            ['Status' => TerminalText::literal($result->status)],
         );
 
         if ($result->counts !== []) {
             $strategies = array_keys($result->counts);
             $io->table(
                 ['Strategy', 'Recommendations saved'],
-                array_map(static fn (string $strategy, int $count): array => [$strategy, $count], $strategies, $result->counts),
+                array_map(static fn (string $strategy, int $count): array => [$strategy, $count], $strategies, $result->counts)
+                    |> TerminalText::literalRows(...),
             );
         }
 

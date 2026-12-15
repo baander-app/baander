@@ -7,6 +7,7 @@ namespace App\Catalog\Interface\Console;
 use App\Catalog\Application\Query\MusicBrainzMatch\ListMatchReviewsQuery;
 use App\Catalog\Application\Query\MusicBrainzMatch\MatchReviewPage;
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -75,7 +76,7 @@ final class MusicBrainzMatchReviewsCommand extends Command
         );
 
         if ($data['next_cursor'] !== null) {
-            $io->text(sprintf('More albums follow. Continue with --cursor=%s', $data['next_cursor']));
+            $io->text(sprintf('More albums follow. Continue with --cursor=%s', TerminalText::literal($data['next_cursor'])));
         }
 
         return Command::SUCCESS;

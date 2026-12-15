@@ -7,6 +7,7 @@ namespace App\Auth\Interface\Console;
 use App\Auth\Application\Command\User\RenameUserCommand;
 use App\Auth\Interface\Resource\AdminUserResource;
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -54,7 +55,7 @@ final class UserRenameCommand extends Command
             return AdminCommandSupport::json($io, $user);
         }
 
-        $io->success(sprintf('User %s is now named "%s".', $user['email'] ?? $user['publicId'], $user['name']));
+        sprintf('User %s is now named "%s".', $user['email'] ?? $user['publicId'], $user['name']) |> TerminalText::clean(...) |> $io->success(...);
 
         return Command::SUCCESS;
     }

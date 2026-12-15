@@ -52,7 +52,7 @@ final class MetadataFileExtractCommand extends Command
             return AdminCommandSupport::json($io, $data);
         }
 
-        $io->text(sprintf('Format: %s', $data['format']));
+        $io->text(sprintf('Format: %s', TerminalText::literal($data['format'])));
         $tags = array_keys($data['metadata']);
         $rows = array_map(
             static fn (string $tag, mixed $value): array => [$tag, self::value($value)],

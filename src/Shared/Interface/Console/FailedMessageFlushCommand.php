@@ -44,7 +44,7 @@ final class FailedMessageFlushCommand extends Command
         try {
             $flushed = $this->failedMessages->removeAll();
         } catch (FailureTransportUnavailableException $e) {
-            $io->getErrorStyle()->error(sprintf('Failure transport unavailable: %s', $e->getMessage()));
+            $io->getErrorStyle()->error(sprintf('Failure transport unavailable: %s', TerminalText::clean($e->getMessage())));
 
             return Command::FAILURE;
         }

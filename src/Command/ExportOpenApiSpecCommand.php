@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Command;
 
 use App\Shared\Application\Port\OpenApiExporterInterface;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -49,7 +50,7 @@ final class ExportOpenApiSpecCommand extends Command
         try {
             $content = $this->renderOpenApi->render($format);
         } catch (\Throwable $e) {
-            $io->error('Failed to generate OpenAPI specification: ' . $e->getMessage());
+            $io->error('Failed to generate OpenAPI specification: ' . TerminalText::clean($e->getMessage()));
 
             return Command::FAILURE;
         }
@@ -73,7 +74,7 @@ final class ExportOpenApiSpecCommand extends Command
         try {
             (new Filesystem())->dumpFile($outputPath, $content);
         } catch (\Throwable $e) {
-            $io->error('Failed to write OpenAPI specification: ' . $e->getMessage());
+            $io->error('Failed to write OpenAPI specification: ' . TerminalText::clean($e->getMessage()));
 
             return Command::FAILURE;
         }

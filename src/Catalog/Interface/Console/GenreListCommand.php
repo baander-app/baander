@@ -8,6 +8,7 @@ use App\Catalog\Application\Port\GenrePortInterface;
 use App\Catalog\Interface\Resource\GenreResource;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -55,7 +56,7 @@ final class GenreListCommand extends Command
                 $io->text('No genres exist.');
             }
             foreach (self::tree($genres) as $line) {
-                $io->writeln($line, OutputInterface::OUTPUT_PLAIN);
+                $io->writeln(TerminalText::literal($line));
             }
 
             return Command::SUCCESS;

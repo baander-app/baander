@@ -38,19 +38,20 @@ final class SettingsGetCommand extends Command
         try {
             $entry = $this->settings->entry((string) $input->getArgument('key'));
         } catch (UnknownSettingException $e) {
-            $io->error($e->getMessage());
+            $io->error(TerminalText::clean($e->getMessage()));
 
             return Command::FAILURE;
         }
 
+        $allowed = $entry->definition->allowedValues === []
+            ? $entry->definition->type->value
+            : implode(', ', $entry->definition->allowedValues);
         $io->definitionList(
-            ['Key' => $entry->definition->key],
-            ['Value' => SettingValueFormatter::format($entry->value)],
-            ['Default' => SettingValueFormatter::format($entry->definition->default)],
-            ['Stored' => SettingValueFormatter::stored($entry)],
-            ['Allowed' => $entry->definition->allowedValues === []
-                ? $entry->definition->type->value
-                : implode(', ', $entry->definition->allowedValues)],
+            ['Key' => TerminalText::literal($entry->definition->key)],
+            ['Value' => SettingValueFormatter::format($entry->value) |> TerminalText::literal(...)],
+            ['Default' => SettingValueFormatter::format($entry->definition->default) |> TerminalText::literal(...)],
+            ['Stored' => SettingValueFormatter::stored($entry) |> TerminalText::literal(...)],
+            ['Allowed' => TerminalText::literal($allowed)],
             ['Enforced' => $entry->definition->enforced ? 'yes' : 'not yet'],
         );
 

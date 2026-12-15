@@ -40,7 +40,7 @@ final class MonitorTransportCommand extends Command
         try {
             $status = $this->transportStatus->status();
         } catch (FailureTransportUnavailableException $e) {
-            $io->getErrorStyle()->error(sprintf('Failure transport unavailable: %s', $e->getMessage()));
+            $io->getErrorStyle()->error(sprintf('Failure transport unavailable: %s', TerminalText::clean($e->getMessage())));
 
             return Command::FAILURE;
         } catch (Throwable $e) {
@@ -54,7 +54,7 @@ final class MonitorTransportCommand extends Command
         $io->definitionList(
             ['Async queue' => $status->asyncQueueDepth],
             ['Failed queue' => $status->failedQueueDepth],
-            ['Consumer' => $status->consumerName],
+            ['Consumer' => TerminalText::literal($status->consumerName)],
             ['Consumer running' => AdminCommandSupport::yesNo($status->consumerRunning)],
         );
 

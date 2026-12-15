@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Command\OAuth;
 
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -137,7 +138,7 @@ final class GenerateKeysCommand extends Command
             }
             $complete = true;
         } catch (\Throwable $exception) {
-            $io->error($exception->getMessage());
+            $io->error(TerminalText::clean($exception->getMessage()));
 
             return Command::FAILURE;
         } finally {

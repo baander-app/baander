@@ -7,6 +7,7 @@ namespace App\Catalog\Interface\Console;
 use App\Catalog\Application\Command\Movie\UpdateMovieCommand;
 use App\Catalog\Interface\Resource\MovieResource;
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -60,7 +61,7 @@ final class MovieUpdateCommand extends Command
             return AdminCommandSupport::json($io, $movie);
         }
 
-        $io->success(sprintf('Movie "%s" (%s) updated.', $movie['title'], $movie['publicId']));
+        sprintf('Movie "%s" (%s) updated.', $movie['title'], $movie['publicId']) |> TerminalText::clean(...) |> $io->success(...);
 
         return Command::SUCCESS;
     }

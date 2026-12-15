@@ -7,6 +7,7 @@ namespace App\Auth\Interface\Console;
 use App\Auth\Application\Command\User\IssueGuestSetupLinkCommand;
 use App\Auth\Interface\Resource\GuestSetupLinkResource;
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -59,7 +60,7 @@ final class GuestLinkCommand extends Command
         }
 
         $io->success(sprintf('New setup link for "%s". It works once, until %s:', $identifier, $link['setupLinkExpiresAt']));
-        $io->writeln($link['setupUrl'], OutputInterface::OUTPUT_RAW);
+        $io->writeln(TerminalText::clean($link['setupUrl']), OutputInterface::OUTPUT_RAW);
 
         return Command::SUCCESS;
     }

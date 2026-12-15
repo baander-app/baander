@@ -6,6 +6,7 @@ namespace App\Media\Interface\Console;
 
 use App\Media\Application\Port\MediaAdminPortInterface;
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Helper\Helper;
@@ -54,7 +55,7 @@ final class ImageStatsCommand extends Command
         );
         $rows[] = ['Total', $stats['totalImages'], self::size($stats['totalSize'])];
 
-        $io->table(['Type', 'Images', 'Size'], $rows);
+        $io->table(['Type', 'Images', 'Size'], TerminalText::literalRows($rows));
 
         return Command::SUCCESS;
     }

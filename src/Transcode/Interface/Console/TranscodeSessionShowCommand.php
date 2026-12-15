@@ -8,6 +8,7 @@ use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use App\Transcode\Application\Port\TranscodeSessionPortInterface;
 use App\Transcode\Application\Port\TranscodePublicViewInterface;
 use App\Transcode\Interface\Resource\TranscodeSessionResource;
@@ -67,18 +68,18 @@ final class TranscodeSessionShowCommand extends Command
         }
 
         $io->definitionList(
-            ['Public ID' => $data['publicId']],
-            ['User' => $data['userId']],
-            ['Job' => $data['jobId']],
-            ['Video' => $data['videoId']],
-            ['State' => $data['state']],
-            ['Preparation stage' => $data['playback']['preparationStage'] ?? '-'],
-            ['Priority' => $data['priority']],
-            ['Audio profile' => $data['audioProfile']['name'] ?? '-'],
-            ['Current segment' => (string) $data['currentSegmentIndex']],
-            ['Wall clock offset' => (string) $data['wallClockOffset']],
-            ['Created' => $data['createdAt']],
-            ['Updated' => $data['updatedAt']],
+            ['Public ID' => TerminalText::literal($data['publicId'])],
+            ['User' => TerminalText::literal($data['userId'])],
+            ['Job' => TerminalText::literal($data['jobId'])],
+            ['Video' => TerminalText::literal($data['videoId'])],
+            ['State' => TerminalText::literal($data['state'])],
+            ['Preparation stage' => TerminalText::literal($data['playback']['preparationStage'] ?? '-')],
+            ['Priority' => TerminalText::literal($data['priority'])],
+            ['Audio profile' => TerminalText::literal($data['audioProfile']['name'] ?? '-')],
+            ['Current segment' => TerminalText::literal((string) $data['currentSegmentIndex'])],
+            ['Wall clock offset' => TerminalText::literal((string) $data['wallClockOffset'])],
+            ['Created' => TerminalText::literal($data['createdAt'])],
+            ['Updated' => TerminalText::literal($data['updatedAt'])],
         );
 
         return Command::SUCCESS;

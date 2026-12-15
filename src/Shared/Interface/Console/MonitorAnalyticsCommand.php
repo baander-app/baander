@@ -116,14 +116,19 @@ final class MonitorAnalyticsCommand extends Command
     {
         $io->definitionList(
             ['Success rate' => sprintf('%.2f%%', $summary['successRate'] * 100)],
-            ['Completed per hour' => (string) $summary['throughputPerHour']],
+            ['Completed per hour' => TerminalText::literal((string) $summary['throughputPerHour'])],
         );
         $statuses = array_keys($summary['statusCounts']);
         $io->table(
             ['Status', 'Jobs'],
-            array_map(static fn (string $status, int $count): array => [$status, $count], $statuses, $summary['statusCounts']),
+            array_map(static fn (string $status, int $count): array => [$status, $count], $statuses, $summary['statusCounts'])
+                |> TerminalText::literalRows(...),
         );
-        $io->table(['Type', 'Jobs'], array_map(static fn (array $type): array => [$type['name'], $type['count']], $summary['jobTypeBreakdown']));
+        $io->table(
+            ['Type', 'Jobs'],
+            array_map(static fn (array $type): array => [$type['name'], $type['count']], $summary['jobTypeBreakdown'])
+                |> TerminalText::literalRows(...),
+        );
     }
 
     /** @param array<string, mixed> $timing */
@@ -132,21 +137,34 @@ final class MonitorAnalyticsCommand extends Command
         $io->section('Execution time of finished jobs (seconds)');
         $io->table(
             ['Type', 'Average', 'Median', 'P95'],
-            array_map(static fn (array $row): array => [$row['name'], $row['avg'], $row['median'], $row['p95']], $timing['executionTimes']),
+            array_map(static fn (array $row): array => [$row['name'], $row['avg'], $row['median'], $row['p95']], $timing['executionTimes'])
+                |> TerminalText::literalRows(...),
         );
         $io->section('Queue latency (seconds)');
-        $io->table(['Type', 'Average'], array_map(static fn (array $row): array => [$row['name'], $row['avg']], $timing['queueLatency']));
+        $io->table(
+            ['Type', 'Average'],
+            array_map(static fn (array $row): array => [$row['name'], $row['avg']], $timing['queueLatency'])
+                |> TerminalText::literalRows(...),
+        );
     }
 
     /** @param array<string, mixed> $failures */
     private function renderFailures(SymfonyStyle $io, array $failures): void
     {
         $retries = $failures['retryFrequency'];
-        $io->text(sprintf('%d of %d failed jobs were retried.', $retries['retried'], $retries['total']));
+        sprintf('%d of %d failed jobs were retried.', $retries['retried'], $retries['total']) |> TerminalText::literal(...) |> $io->text(...);
         $io->section('Most failing job types');
-        $io->table(['Type', 'Failures'], array_map(static fn (array $row): array => [$row['name'], $row['count']], $failures['topFailingTypes']));
+        $io->table(
+            ['Type', 'Failures'],
+            array_map(static fn (array $row): array => [$row['name'], $row['count']], $failures['topFailingTypes'])
+                |> TerminalText::literalRows(...),
+        );
         $io->section('Most frequent errors');
-        $io->table(['Error class', 'Failures'], array_map(static fn (array $row): array => [$row['class'], $row['count']], $failures['topExceptionClasses']));
+        $io->table(
+            ['Error class', 'Failures'],
+            array_map(static fn (array $row): array => [$row['class'], $row['count']], $failures['topExceptionClasses'])
+                |> TerminalText::literalRows(...),
+        );
         $io->section('Recent failures');
         $recent = array_map(
             static fn (array $row): array => [$row['jobId'], $row['name'] ?? '-', $row['exceptionClass'] ?? '-', $row['exceptionMessage'] ?? '-', $row['failedAt'] ?? '-'],

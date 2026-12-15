@@ -6,6 +6,7 @@ namespace App\Auth\Interface\Console;
 
 use App\Auth\Application\Command\User\CreateUserCommand;
 use App\Shared\Domain\Model\Email;
+use App\Shared\Interface\Console\TerminalText;
 use Baander\Core\EnvironmentVariable;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -81,7 +82,7 @@ final class CreateUsersCommand extends Command
                 if (str_contains($e->getMessage(), 'already exists')) {
                     $io->text(sprintf('<comment>•</comment> User exists: %s', $user['email']));
                 } else {
-                    $io->error(sprintf('Failed to create user %s: %s', $user['email'], $e->getMessage()));
+                    $io->error(sprintf('Failed to create user %s: %s', $user['email'], TerminalText::clean($e->getMessage())));
 
                     return Command::FAILURE;
                 }

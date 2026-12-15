@@ -80,6 +80,22 @@ final class CatalogMetadataCommandsTest extends TestCase
         self::assertSame([], $album->getLockedFields());
     }
 
+    /** The success block escapes markup itself, so the title is cleaned of controls but not escaped twice. */
+    public function testAlbumUpdatePrintsAStoredTitleOnceWithoutTerminalControls(): void
+    {
+        $album = Album::create(new Uuid(), "<href=https://baander.app>x</>\033]0;owned\007", 'album');
+        $albums = $this->createStub(AlbumPortInterface::class);
+        $albums->method('findByPublicId')->willReturn($album);
+
+        $tester = new CommandTester(new AlbumUpdateCommand($this->support(albums: $albums)));
+
+        self::assertSame(Command::SUCCESS, $tester->execute(['public-id' => $album->getPublicId()->toString(), '--year' => '1969'], ['decorated' => true]));
+        $display = $tester->getDisplay();
+        self::assertSame(1, substr_count($display, '<href=https://baander.app>x</>'), $display);
+        self::assertStringNotContainsString('\\<', $display);
+        self::assertStringNotContainsString("\033]", $display, 'An OSC sequence reached the terminal.');
+    }
+
     public function testAnUnknownLockedFieldOrALockedEditIsInvalidAndSavesNothing(): void
     {
         $album = Album::create(new Uuid(), 'Abbey Road', 'album');

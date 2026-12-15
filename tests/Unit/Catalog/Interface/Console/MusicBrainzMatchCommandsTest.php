@@ -136,10 +136,11 @@ final class MusicBrainzMatchCommandsTest extends TestCase
         $this->musicBrainz->artistSearch = [new MusicBrainzArtist(self::HEADHUNTERZ_ID, 'Headhunterz', 0, 'Headhunterz', 'Person', 'NL', 'Dutch hardstyle DJ', '1985-09-12', null, false)];
         $search = $this->search();
 
-        self::assertSame(Command::SUCCESS, $search->execute(['type' => 'artist', 'public-id' => $artist->getPublicId()->toString()]));
+        self::assertSame(Command::SUCCESS, $search->execute(['type' => 'artist', 'public-id' => $artist->getPublicId()->toString()], ['decorated' => true]));
         $display = $search->getDisplay();
         self::assertStringContainsString('for "<href=https://baander.app>Head</>"', $display);
-        self::assertStringNotContainsString("\033", $display);
+        self::assertStringNotContainsString('\\<', $display, 'The heading was escaped twice.');
+        self::assertStringNotContainsString("\033]", $display);
     }
 
     public function testCompareJsonIsTheDataTheComparisonRouteReturns(): void

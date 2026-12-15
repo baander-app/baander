@@ -83,6 +83,22 @@ final class AdminCommandSupportTest extends TestCase
         $this->assertStringContainsString('expression: Too long.', $errors);
     }
 
+    public function testAFailurePrintsItsMessageWithoutTerminalControlsAndItsFieldMessagesLiterally(): void
+    {
+        $tester = new CommandTester($this->actionCommand(new InvalidInputException(
+            "Playlist <href=https://baander.app>x</>\033]0;owned\007 is invalid.",
+            ['name' => ['<href=https://baander.app>y</> is too long.']],
+        )));
+
+        $this->assertSame(Command::INVALID, $tester->execute([], ['decorated' => true, 'capture_stderr_separately' => true]));
+
+        $errors = $tester->getErrorOutput();
+        $this->assertStringContainsString('Playlist <href=https://baander.app>x</> is invalid.', $errors);
+        $this->assertStringContainsString('name: <href=https://baander.app>y</> is too long.', $errors);
+        $this->assertStringNotContainsString('\\<', $errors);
+        $this->assertStringNotContainsString("\033]", $errors, 'An OSC sequence reached the terminal.');
+    }
+
     public function testIntegerOptionIsNullWhenAbsentAndRejectsANonInteger(): void
     {
         $definition = new InputDefinition([new InputOption('limit', null, InputOption::VALUE_REQUIRED)]);
@@ -140,6 +156,24 @@ final class AdminCommandSupportTest extends TestCase
             AdminOAuthClientResource::collection($clients),
             json_decode($tester->getDisplay(), true, flags: JSON_THROW_ON_ERROR),
         );
+    }
+
+    public function testJsonEscapesC1ControlsAndDecodesToTheStoredText(): void
+    {
+        $name = "Living room\u{9d}0;owned\u{9c}";
+        $tester = new CommandTester($this->listCommand([Client::registerDevice($name)]));
+
+        $this->assertSame(Command::SUCCESS, $tester->execute(['--json' => true], ['capture_stderr_separately' => true]));
+
+        $display = $tester->getDisplay();
+        $this->assertStringContainsString('\\u009d', $display);
+        $this->assertSame(0, preg_match('/[\x{80}-\x{9f}]/u', $display), 'A raw C1 control reached the terminal.');
+        $this->assertSame($name, json_decode($display, true, flags: JSON_THROW_ON_ERROR)[0]['name']);
+    }
+
+    public function testPrettyJsonKeepsOtherUnicodeAndSlashesUnescaped(): void
+    {
+        $this->assertSame('"Bånder/Æ\\u0085"', AdminCommandSupport::prettyJson("Bånder/Æ\u{85}"));
     }
 
     public function testJsonOfAnEmptyListIsAnEmptyArray(): void

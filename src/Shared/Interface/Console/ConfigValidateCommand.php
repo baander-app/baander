@@ -54,7 +54,6 @@ final class ConfigValidateCommand extends Command
 
         $results = $this->runChecks($category);
 
-        $rows = [];
         $hasErrors = false;
         $warningCount = 0;
 
@@ -68,16 +67,14 @@ final class ConfigValidateCommand extends Command
             } elseif ($isWarning) {
                 $warningCount++;
             }
-
-            $rows[] = [
-                $result->component,
-                $this->formatStatus($result),
-                $this->formatSeverity($result),
-                $this->formatDetails($result),
-            ];
         }
 
-        $io->table(['Component', 'Status', 'Severity', 'Details'], $rows);
+        $io->table(['Component', 'Status', 'Severity', 'Details'], array_map(fn (HealthCheckResult $result): array => [
+            TerminalText::literal($result->component),
+            $this->formatStatus($result),
+            $this->formatSeverity($result),
+            $this->formatDetails($result) |> TerminalText::literal(...),
+        ], $results));
 
         $errorCount = count(array_filter($results, fn (HealthCheckResult $r) => ($r->details['severity'] ?? null) === 'error' || $r->status === HealthStatus::Unhealthy));
         $passCount = count($results) - $errorCount - $warningCount;
@@ -120,6 +117,7 @@ final class ConfigValidateCommand extends Command
         };
     }
 
+    /** @return '<info>OK</info>'|'<comment>WARN</comment>'|'<fg=gray>N/A</>'|'<error>FAIL</error>' */
     private function formatStatus(HealthCheckResult $result): string
     {
         $severity = $result->details['severity'] ?? null;
@@ -132,6 +130,7 @@ final class ConfigValidateCommand extends Command
         };
     }
 
+    /** @return '<error>error</error>'|'<comment>warning</comment>'|'<info>ok</info>'|'-' */
     private function formatSeverity(HealthCheckResult $result): string
     {
         $severity = $result->details['severity'] ?? null;

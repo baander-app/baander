@@ -6,6 +6,7 @@ namespace App\Lyrics\Interface\Console;
 
 use App\Lyrics\Application\Port\LyricsAdminPortInterface;
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -62,7 +63,7 @@ final class LyricsCoverageCommand extends Command
         foreach ($coverage['bySource'] as $source => $count) {
             $rows[] = [$source, $count];
         }
-        $io->table(['Source', 'Tracks'], $rows);
+        $io->table(['Source', 'Tracks'], TerminalText::literalRows($rows));
 
         return Command::SUCCESS;
     }

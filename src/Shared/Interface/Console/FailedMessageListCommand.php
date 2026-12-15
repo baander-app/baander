@@ -55,7 +55,7 @@ final class FailedMessageListCommand extends Command
         try {
             $result = $this->failedMessages->newest($pagination->limit, $pagination->offset);
         } catch (FailureTransportUnavailableException $e) {
-            $io->getErrorStyle()->error(sprintf('Failure transport unavailable: %s', $e->getMessage()));
+            $io->getErrorStyle()->error(sprintf('Failure transport unavailable: %s', TerminalText::clean($e->getMessage())));
 
             return Command::FAILURE;
         }

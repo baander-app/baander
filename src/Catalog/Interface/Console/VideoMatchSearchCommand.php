@@ -59,12 +59,16 @@ final class VideoMatchSearchCommand extends Command
         }
 
         if (($data['view'] ?? null) === 'choices') {
-            $io->definitionList(['Provider' => $data['provider'] ?? 'Unmatched'], ['Current ordering' => TerminalText::literal($data['currentOrdering'] ?? '-')], ['Ordering problem' => $data['orderingProblem'] ?? '-']);
+            $io->definitionList(
+                ['Provider' => TerminalText::literal($data['provider'] ?? 'Unmatched')],
+                ['Current ordering' => TerminalText::literal($data['currentOrdering'] ?? '-')],
+                ['Ordering problem' => TerminalText::literal($data['orderingProblem'] ?? '-')],
+            );
             $rows = array_map(static fn (array $ordering): array => [$ordering['id'], $ordering['label'], $ordering['kind']], $data['orderings']);
             $io->table(['Ordering ID', 'Label', 'Kind'], TerminalText::literalRows($rows));
             foreach (['episodes', 'files'] as $collection) {
                 if ($data[$collection] !== null) {
-                    $io->section(ucfirst($collection) . ' (page ' . $data[$collection]['page'] . ', total ' . $data[$collection]['total'] . ')');
+                    $io->section(TerminalText::literal(ucfirst($collection) . ' (page ' . $data[$collection]['page'] . ', total ' . $data[$collection]['total'] . ')'));
                     $rows = array_map(static fn (array $item): array => [$item['publicId'], $item['title'] ?? $item['path']], $data[$collection]['items']);
                     $io->table(['Public ID', 'Title or path'], TerminalText::literalRows($rows));
                 }

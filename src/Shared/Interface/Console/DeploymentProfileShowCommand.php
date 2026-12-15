@@ -68,17 +68,17 @@ final class DeploymentProfileShowCommand extends Command
             ]);
         }
 
-        $io->writeln("BAANDER_DEPLOYMENT_PROFILE='" . $profile->toJson() . "'", OutputInterface::OUTPUT_RAW);
+        $io->writeln("BAANDER_DEPLOYMENT_PROFILE='" . TerminalText::clean($profile->toJson()) . "'", OutputInterface::OUTPUT_RAW);
         $io->newLine();
         $io->definitionList(
-            ['Fingerprint' => $profile->fingerprint()],
-            ['Capability' => $profile->capability],
+            ['Fingerprint' => TerminalText::literal($profile->fingerprint())],
+            ['Capability' => TerminalText::literal($profile->capability)],
             ['Web workers' => sprintf('%d, each with %d database connection slots', $profile->webWorkers, $profile->doctrinePoolSlots)],
             ['Ordinary consumers' => (string) $profile->ordinaryConsumerLimit],
-            ['Worker layout' => $profile->workerLayout],
-            ['Hardware encoder' => $profile->hardware === null ? 'none (software)' : $profile->hardware->accelerator . ($profile->hardware->device === null ? '' : ' on ' . $profile->hardware->device)],
-            ['Video slots' => self::slots($limits['videoSlots'], $limits['maximumVideoSlots'])],
-            ['Audio slots' => self::slots($limits['audioSlots'], $limits['maximumAudioSlots'])],
+            ['Worker layout' => TerminalText::literal($profile->workerLayout)],
+            ['Hardware encoder' => self::hardware($profile) |> TerminalText::literal(...)],
+            ['Video slots' => self::slots($limits['videoSlots'], $limits['maximumVideoSlots']) |> TerminalText::literal(...)],
+            ['Audio slots' => self::slots($limits['audioSlots'], $limits['maximumAudioSlots']) |> TerminalText::literal(...)],
             ['Copy slots' => (string) $limits['sharedCopySlots']],
             ['Native commands' => (string) $limits['nativeCommandLimit']],
             ['Native results' => (string) $limits['nativeResultLimit']],
@@ -162,6 +162,15 @@ final class DeploymentProfileShowCommand extends Command
                 'execution' => WorkerRuntimeConfiguration::childProcessCeilingFor('execution', $profile, $autoscaling, true),
             ],
         ];
+    }
+
+    private static function hardware(DeploymentProfile $profile): string
+    {
+        if ($profile->hardware === null) {
+            return 'none (software)';
+        }
+
+        return $profile->hardware->accelerator . ($profile->hardware->device === null ? '' : ' on ' . $profile->hardware->device);
     }
 
     private static function slots(int $slots, ?int $maximum): string

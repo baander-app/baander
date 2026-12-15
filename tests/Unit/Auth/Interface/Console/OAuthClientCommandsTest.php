@@ -165,6 +165,29 @@ final class OAuthClientCommandsTest extends TestCase
         self::assertSame(AdminOAuthClientResource::from($this->client), $this->json($revoke));
     }
 
+    public function testTheClientDetailsAndTheRevokeResultPrintStoredTextLiterallyWithoutTerminalControls(): void
+    {
+        $markup = '<href=https://baander.app>x</>';
+        $this->client = Client::registerConfidential($markup . "\033]0;owned\007", ['https://console.baander.app/callback'], ClientSecret::fromString('secret'));
+        $this->client->updateRedirectUris(['https://console.baander.app/' . $markup . "\u{9d}0;owned\u{9c}"]);
+        $this->registered = new RegisteredClientDTO($this->client, 'plain-secret');
+        $clientId = $this->client->getPublicId()->toString();
+
+        $rotate = new CommandTester(new OAuthClientRotateSecretCommand($this->dispatcher()));
+        self::assertSame(Command::SUCCESS, $rotate->execute(['client-id' => $clientId], ['decorated' => true]));
+        $revoke = new CommandTester(new OAuthClientRevokeCommand($this->dispatcher()));
+        self::assertSame(Command::SUCCESS, $revoke->execute(['client-id' => $clientId], ['decorated' => true]));
+
+        // The details show the name and the redirect URI; the revoke result names the client.
+        foreach (['rotate' => [$rotate->getDisplay(), 2], 'revoke' => [$revoke->getDisplay(), 1]] as $command => [$display, $count]) {
+            self::assertSame($count, substr_count($display, $markup), $command . ': ' . $display);
+            self::assertStringNotContainsString('\\<', $display, $command);
+            self::assertStringNotContainsString("\033]", $display, $command . ': an OSC sequence reached the terminal.');
+            self::assertStringNotContainsString("\u{9d}", $display, $command);
+        }
+        self::assertStringContainsString('https://console.baander.app/' . $markup . '0;owned', $rotate->getDisplay());
+    }
+
     public function testARegistrationTheApiRejectsWith422IsInvalid(): void
     {
         $this->failure = new InvalidInputException('A device client has no redirect URIs.', ['reason' => 'invalid_registration']);

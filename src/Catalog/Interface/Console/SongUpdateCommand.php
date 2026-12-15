@@ -9,6 +9,7 @@ use App\Catalog\Application\Command\Song\UpdateSongCommand;
 use App\Catalog\Application\Port\SongPortInterface;
 use App\Catalog\Interface\Resource\SongResource;
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -86,9 +87,9 @@ final class SongUpdateCommand extends Command
             return AdminCommandSupport::json($io, $resource);
         }
 
-        $io->success(sprintf('Song "%s" (%s) updated.', $resource['title'], $resource['publicId']));
+        sprintf('Song "%s" (%s) updated.', $resource['title'], $resource['publicId']) |> TerminalText::clean(...) |> $io->success(...);
         if ($resource['lockedFields'] !== []) {
-            $io->text('Locked fields: ' . implode(', ', $resource['lockedFields']));
+            $io->text('Locked fields: ' . TerminalText::literal(implode(', ', $resource['lockedFields'])));
         }
 
         return Command::SUCCESS;

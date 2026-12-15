@@ -6,6 +6,7 @@ namespace App\Filesystem\Command;
 
 use App\Filesystem\Watcher\FileWatcher;
 use App\Filesystem\Watcher\FileWatchEvent;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -65,7 +66,7 @@ final class WatchFilesCommand extends Command
 
             $type = implode('|', $typeParts);
             $dir = $event->isDirectory ? ' [DIR]' : '';
-            $output->writeln(sprintf('<info>[%s]</info> %s%s', $type, $event->path, $dir));
+            $output->writeln(sprintf('<info>[%s]</info> %s%s', $type, TerminalText::literal($event->path), $dir));
         });
 
         $this->fileWatcher->run($timeout);

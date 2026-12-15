@@ -3,3 +3,4 @@ parameters:
         - data/map-request-payload-invalid.php
         - data/map-request-payload-valid.php
         - data/map-request-payload-unrelated.php
+        - data/console-output-support.php

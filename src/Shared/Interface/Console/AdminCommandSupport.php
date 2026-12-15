@@ -79,10 +79,17 @@ final readonly class AdminCommandSupport
         return Command::SUCCESS;
     }
 
-    /** The data as indented JSON, with slashes and Unicode unescaped. */
+    /**
+     * The data as indented JSON, with slashes and Unicode unescaped except the C1 controls
+     * U+0080 to U+009F, which stay `\u00XX` escapes: a terminal reads raw C1 bytes as control
+     * sequences, and they occur only inside JSON strings, so the decoded data is unchanged.
+     */
     public static function prettyJson(mixed $data): string
     {
-        return json_encode($data, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $json = json_encode($data, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
+        return preg_replace_callback('/[\x{80}-\x{9f}]/u', self::unicodeEscape(...), $json)
+            ?? throw new \LogicException('json_encode() returned invalid UTF-8.');
     }
 
     public static function yesNo(bool $value): string
@@ -161,8 +168,9 @@ final readonly class AdminCommandSupport
 
     /**
      * Prints a list as a table with one row per item, or with `--json` as the API's `data` array.
-     * String cells go through TerminalText::literalRows(), so stored text prints as written,
-     * without terminal controls or formatter styles.
+     * String cells go through TerminalText::literalRows() and the empty message through
+     * TerminalText::literal(), so stored text prints as written, without terminal controls or
+     * formatter styles.
      *
      * @param list<array<string, mixed>>                     $items   the resource collection the controller returns
      * @param list<string>                                   $headers
@@ -175,7 +183,7 @@ final readonly class AdminCommandSupport
         }
 
         if ($items === []) {
-            $io->text($emptyMessage);
+            $io->text(TerminalText::literal($emptyMessage));
 
             return Command::SUCCESS;
         }
@@ -188,6 +196,7 @@ final readonly class AdminCommandSupport
 
     /**
      * Asks before a destructive change: on a terminal the operator confirms, otherwise `--force` is required.
+     * The question prints as written, so it may name stored text and carries no formatter markup.
      *
      * @return int|null null when the command may go ahead, otherwise the exit code to return:
      *                  INVALID without a terminal and without `--force`, FAILURE when the operator declines
@@ -205,7 +214,7 @@ final readonly class AdminCommandSupport
         }
 
         // On stderr, so `out=$(… --json)` on a terminal captures only the data.
-        if ($io->getErrorStyle()->confirm($question, false)) {
+        if ($io->getErrorStyle()->confirm(TerminalText::literal($question), false)) {
             return null;
         }
 
@@ -216,12 +225,13 @@ final readonly class AdminCommandSupport
 
     /**
      * Prints the failure's message on stderr, followed by the messages per field of rejected
-     * input as the API's 422 response details them, and returns its exit code.
+     * input as the API's 422 response details them, and returns its exit code. Both print as
+     * written, without terminal controls.
      */
     public static function fail(SymfonyStyle $io, Throwable $failure): int
     {
         $errors = $io->getErrorStyle();
-        $errors->error($failure->getMessage());
+        $errors->error(TerminalText::clean($failure->getMessage()));
 
         if ($failure instanceof InvalidInputException && $failure->details !== []) {
             $lines = [];
@@ -230,7 +240,7 @@ final readonly class AdminCommandSupport
                     $lines[] = sprintf('%s: %s', $field, $message);
                 }
             }
-            $errors->listing($lines);
+            $errors->listing(array_map(TerminalText::literal(...), $lines));
         }
 
         return self::exitCode($failure);
@@ -240,6 +250,12 @@ final readonly class AdminCommandSupport
     public static function exitCode(Throwable $failure): int
     {
         return $failure instanceof InvalidInputException ? Command::INVALID : Command::FAILURE;
+    }
+
+    /** @param array{0: string} $match one character */
+    private static function unicodeEscape(array $match): string
+    {
+        return sprintf('\\u%04x', mb_ord($match[0], 'UTF-8'));
     }
 
     /**

@@ -7,6 +7,7 @@ namespace App\Auth\Interface\Console;
 use App\Auth\Application\Command\OAuth\RevokeRegisteredClientCommand;
 use App\Auth\Interface\Resource\AdminOAuthClientResource;
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -51,7 +52,7 @@ final class OAuthClientRevokeCommand extends Command
             return AdminCommandSupport::json($io, $revoked);
         }
 
-        $io->success(sprintf('Client "%s" and its tokens are revoked.', (string) $revoked['name']));
+        sprintf('Client "%s" and its tokens are revoked.', (string) $revoked['name']) |> TerminalText::clean(...) |> $io->success(...);
 
         return Command::SUCCESS;
     }

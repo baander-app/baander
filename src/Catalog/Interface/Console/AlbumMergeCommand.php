@@ -9,6 +9,7 @@ use App\Catalog\Application\Port\AlbumPortInterface;
 use App\Catalog\Interface\Resource\AlbumResource;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use InvalidArgumentException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -50,7 +51,7 @@ final class AlbumMergeCommand extends Command
             $targetPublicId = PublicId::fromString((string) $input->getArgument('target'));
             $sourcePublicId = PublicId::fromString((string) $input->getArgument('source'));
         } catch (InvalidArgumentException $exception) {
-            $io->getErrorStyle()->error($exception->getMessage());
+            $io->getErrorStyle()->error(TerminalText::clean($exception->getMessage()));
 
             return Command::INVALID;
         }
@@ -89,7 +90,7 @@ final class AlbumMergeCommand extends Command
             $merged = $this->merge->mergeAlbums($target->getId(), $source->getId());
         } catch (InvalidArgumentException $exception) {
             // The merge rules reject the pair, as the API answers 400.
-            $io->getErrorStyle()->error($exception->getMessage());
+            $io->getErrorStyle()->error(TerminalText::clean($exception->getMessage()));
 
             return Command::INVALID;
         } catch (Throwable $exception) {
@@ -102,8 +103,8 @@ final class AlbumMergeCommand extends Command
 
         $io->success(sprintf(
             'Merged "%s" into "%s" (%s).',
-            $source->getTitle(),
-            $merged->getTitle(),
+            TerminalText::clean($source->getTitle()),
+            TerminalText::clean($merged->getTitle()),
             $merged->getPublicId()->toString(),
         ));
 

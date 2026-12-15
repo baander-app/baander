@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Notification\Interface\Console;
 
 use App\Notification\Application\DTO\IssuedWebhookSecret;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
@@ -30,7 +31,7 @@ final class WebhookConsole
     public static function printSecret(SymfonyStyle $io, IssuedWebhookSecret $issued): void
     {
         $io->writeln('Signing secret, shown only once:');
-        $io->writeln($issued->secret, OutputInterface::OUTPUT_RAW);
+        $io->writeln(TerminalText::clean($issued->secret), OutputInterface::OUTPUT_RAW);
         $io->newLine();
         $io->text(sprintf(
             'Deliveries use signing version %d. Store the secret now; it cannot be shown again.',

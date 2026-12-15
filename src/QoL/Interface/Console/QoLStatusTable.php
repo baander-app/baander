@@ -6,6 +6,7 @@ namespace App\QoL\Interface\Console;
 
 use App\QoL\Application\Port\QoLAdminPortInterface;
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Helper\TableSeparator;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
@@ -31,6 +32,6 @@ final class QoLStatusTable
         $rows[] = new TableSeparator();
         $rows[] = ['Total', '', '', $report['total']['active_streams'], '', '', ''];
 
-        $io->table(['Worker', 'State', 'Profile', 'Active streams', 'Samples', 'Model ready', 'Budget cap'], $rows);
+        $io->table(['Worker', 'State', 'Profile', 'Active streams', 'Samples', 'Model ready', 'Budget cap'], TerminalText::literalRows($rows));
     }
 }

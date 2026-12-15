@@ -7,6 +7,7 @@ namespace App\Catalog\Interface\Console;
 use App\Catalog\Application\Command\Album\UpdateAlbumCommand;
 use App\Catalog\Interface\Resource\AlbumResource;
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -77,7 +78,7 @@ final class AlbumUpdateCommand extends Command
             return AdminCommandSupport::json($io, $album);
         }
 
-        $io->success(sprintf('Album "%s" (%s) updated.', $album['title'], $album['publicId']));
+        sprintf('Album "%s" (%s) updated.', $album['title'], $album['publicId']) |> TerminalText::clean(...) |> $io->success(...);
 
         return Command::SUCCESS;
     }

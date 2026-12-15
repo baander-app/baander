@@ -83,7 +83,7 @@ final class MonitorJobsCommand extends Command
         );
 
         if ($page['next_cursor'] !== null) {
-            $io->text(sprintf('More jobs follow. Continue with --cursor=%s', $page['next_cursor']));
+            $io->text(sprintf('More jobs follow. Continue with --cursor=%s', TerminalText::literal($page['next_cursor'])));
         }
 
         return Command::SUCCESS;

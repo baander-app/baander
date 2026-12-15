@@ -7,6 +7,7 @@ namespace App\Auth\Interface\Console;
 use App\Auth\Domain\Model\OAuth\Client;
 use App\Auth\Domain\Repository\OAuth\ClientRepositoryInterface;
 use App\Shared\Domain\Model\PublicId;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -67,9 +68,9 @@ final class SetupClientsCommand extends Command
         $io->success('The OAuth client is ready.');
         $io->table(
             ['App', 'Public ID', 'Name'],
-            [
+            TerminalText::literalRows([
                 ['SPA', $spa->getPublicId()->toString(), $spa->getName()],
-            ],
+            ]),
         );
 
         $io->section('This ID is already set in .env for the dev environment:');
@@ -87,7 +88,7 @@ final class SetupClientsCommand extends Command
         $existing = $this->clientRepository->findClientByPublicId($publicId);
 
         if ($existing !== null) {
-            $io->text(sprintf('<comment>•</comment> Client exists: %s (%s)', $name, $publicId->toString()));
+            $io->text(sprintf('<comment>•</comment> Client exists: %s (%s)', TerminalText::literal($name), $publicId->toString()));
 
             return $existing;
         }
@@ -101,7 +102,7 @@ final class SetupClientsCommand extends Command
         );
         $this->clientRepository->saveClient($client);
 
-        $io->text(sprintf('<info>✓</info> Created client: %s (%s)', $name, $publicId->toString()));
+        $io->text(sprintf('<info>✓</info> Created client: %s (%s)', TerminalText::literal($name), $publicId->toString()));
 
         return $client;
     }

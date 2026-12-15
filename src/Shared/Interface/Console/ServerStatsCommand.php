@@ -60,20 +60,20 @@ final class ServerStatsCommand extends Command
                 self::value($worker, 'memory', 'real_peak'),
                 self::value($worker, 'coroutines', 'coroutine_num'),
                 self::value($worker, 'coroutines', 'coroutine_peak_num'),
-            ], $stats['workers']),
+            ], $stats['workers']) |> TerminalText::literalRows(...),
         );
 
         $io->section('Redis');
         $redis = $stats['redis'];
         if (($redis['connected'] ?? false) !== true) {
-            $io->text(sprintf('Disconnected: %s', ServerWorkerReport::scalar($redis['error'] ?? 'unknown error')));
+            $io->text(sprintf('Disconnected: %s', ServerWorkerReport::scalar($redis['error'] ?? 'unknown error') |> TerminalText::literal(...)));
         } else {
             $io->definitionList(
                 ['Ping' => ($redis['ping'] ?? false) === true ? 'PONG' : 'failed'],
-                ['DB size' => ServerWorkerReport::scalar($redis['db_size'] ?? null)],
-                ['Connected clients' => ServerWorkerReport::scalar($redis['connected_clients'] ?? null)],
-                ['Used memory (MB)' => ServerWorkerReport::scalar($redis['used_memory'] ?? null)],
-                ['Max memory (MB)' => ServerWorkerReport::scalar($redis['maxmemory'] ?? null)],
+                ['DB size' => ServerWorkerReport::scalar($redis['db_size'] ?? null) |> TerminalText::literal(...)],
+                ['Connected clients' => ServerWorkerReport::scalar($redis['connected_clients'] ?? null) |> TerminalText::literal(...)],
+                ['Used memory (MB)' => ServerWorkerReport::scalar($redis['used_memory'] ?? null) |> TerminalText::literal(...)],
+                ['Max memory (MB)' => ServerWorkerReport::scalar($redis['maxmemory'] ?? null) |> TerminalText::literal(...)],
             );
         }
 

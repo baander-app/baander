@@ -76,15 +76,17 @@ final class MusicBrainzMatchSearchCommand extends Command
 
         $noun = $candidates->type->candidateNoun();
         if ($candidates->candidates === []) {
-            $io->text(sprintf('MusicBrainz has no %s that fits.', $noun));
+            sprintf('MusicBrainz has no %s that fits.', $noun) |> TerminalText::literal(...) |> $io->text(...);
 
             return Command::SUCCESS;
         }
 
-        $io->text(self::heading($candidates, $noun));
+        self::heading($candidates, $noun) |> TerminalText::literal(...) |> $io->text(...);
         [$headers, $rows] = self::table($candidates);
         $io->table($headers, TerminalText::literalRows($rows));
-        $io->text(sprintf('Compare one with: app:metadata:match:compare %s %s <ID>', $candidates->type->value, $candidates->publicId));
+        sprintf('Compare one with: app:metadata:match:compare %s %s <ID>', $candidates->type->value, $candidates->publicId)
+            |> TerminalText::literal(...)
+            |> $io->text(...);
 
         return Command::SUCCESS;
     }
@@ -105,11 +107,12 @@ final class MusicBrainzMatchSearchCommand extends Command
         return $artist === null ? '' : throw new InvalidInputException('Give --artist or --no-artist, not both.');
     }
 
+    /** The heading as plain text, which the caller escapes for the formatter. */
     private static function heading(MatchCandidates $candidates, string $noun): string
     {
-        $by = $candidates->artist === null ? '' : sprintf(' by "%s"', TerminalText::literal($candidates->artist));
+        $by = $candidates->artist === null ? '' : sprintf(' by "%s"', $candidates->artist);
 
-        return sprintf('MusicBrainz %ss for "%s"%s, best first:', $noun, TerminalText::literal($candidates->title), $by);
+        return sprintf('MusicBrainz %ss for "%s"%s, best first:', $noun, $candidates->title, $by);
     }
 
     /** @return array{list<string>, list<list<string|int>>} the headers and rows */

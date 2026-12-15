@@ -44,8 +44,13 @@ admin route, an admin page call, or a console command. Read it with the
     and throw `InvalidInputException`; do not cast options with `(int)`;
   - `list()`, `json()`, `yesNo()` and `prettyJson()` render output. `list()` passes
     every cell through `TerminalText::literalRows()`, which strips terminal control
-    sequences and escapes formatter tags; pass the rows of any other `$io->table()`
-    call that prints stored or external text through it too.
+    sequences and escapes formatter tags. Escape stored or external text in all other
+    output once, at the sink: `literal()` or `literalRows()` for formatter output
+    (text, tables, definition lists, questions), `clean()` for block messages such as
+    `success()`, whose markup `SymfonyStyle` escapes itself, and `clean()`, `clip()` or
+    `prettyJson()` for `OUTPUT_RAW`. PHPStan's `ConsoleOutputEscapingRule` enforces this;
+    [Console Output](../../docs-book/part-2-developer-guide/development/coding-conventions.md#console-output)
+    has the details.
 - Outcomes come from the shared exceptions in `src/Shared/Application/Exception`.
   Throw them from handlers instead of `RuntimeException`, and do not catch them per
   controller:

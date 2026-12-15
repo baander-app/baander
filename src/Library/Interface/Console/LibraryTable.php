@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Library\Interface\Console;
 
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /** How the `app:library:*` commands print a library, from the API's LibraryResource. */
@@ -34,7 +35,7 @@ final class LibraryTable
     {
         $io->horizontalTable(
             ['Public ID', 'Name', 'Slug', 'Path', 'Type', 'Filesystem', 'Sort order', 'Scan status', 'Last scan', 'Created', 'Updated'],
-            [[
+            TerminalText::literalRows([[
                 $library['publicId'],
                 $library['name'],
                 $library['slug'],
@@ -46,7 +47,7 @@ final class LibraryTable
                 $library['lastScan'] ?? 'never',
                 $library['createdAt'],
                 $library['updatedAt'],
-            ]],
+            ]]),
         );
     }
 }

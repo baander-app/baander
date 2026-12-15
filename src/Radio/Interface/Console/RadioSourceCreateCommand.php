@@ -8,6 +8,7 @@ use App\Radio\Application\Port\RadioSourcePortInterface;
 use App\Radio\Interface\Request\CreateRadioSourceRequest;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -70,7 +71,7 @@ final class RadioSourceCreateCommand extends Command
             return AdminCommandSupport::json($io, $source);
         }
 
-        $io->success(sprintf('Created radio source "%s" (%s).', $source['name'], $source['publicId']));
+        sprintf('Created radio source "%s" (%s).', $source['name'], $source['publicId']) |> TerminalText::clean(...) |> $io->success(...);
 
         return Command::SUCCESS;
     }

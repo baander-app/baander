@@ -9,6 +9,7 @@ use App\Radio\Application\Port\RadioSourcePortInterface;
 use App\Radio\Application\Port\RadioStationPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -103,15 +104,15 @@ final class SyncSubscribedCountriesCommand extends Command
 
         foreach ($countries as $countryCode) {
             if ($dryRun) {
-                $io->text(sprintf('Would sync: %s (source: %s)', $countryCode, $activeSource['name']));
+                sprintf('Would sync: %s (source: %s)', $countryCode, $activeSource['name']) |> TerminalText::literal(...) |> $io->text(...);
                 continue;
             }
 
-            $io->text(sprintf('Syncing stations for %s...', $countryCode));
+            sprintf('Syncing stations for %s...', $countryCode) |> TerminalText::literal(...) |> $io->text(...);
 
             $count = $this->stationPort->syncCountryStations($sourceId, $countryCode);
 
-            $io->text(sprintf('  Synced %d stations for %s', $count, $countryCode));
+            sprintf('  Synced %d stations for %s', $count, $countryCode) |> TerminalText::literal(...) |> $io->text(...);
             $totalSynced += $count;
         }
 

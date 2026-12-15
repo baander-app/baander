@@ -60,7 +60,7 @@ final class ServerCoroutinesCommand extends Command
                     is_array($worker['active_cids'] ?? null) ? count($worker['active_cids']) : '-',
                     is_array($worker['channels'] ?? null) ? count($worker['channels']) : '-',
                 ];
-            }, $coroutines['workers']),
+            }, $coroutines['workers']) |> TerminalText::literalRows(...),
         );
 
         $channels = [];
@@ -80,7 +80,7 @@ final class ServerCoroutinesCommand extends Command
             }
         }
         if ($channels !== []) {
-            $io->table(['Worker', 'Channel', 'Queued', 'Capacity', 'Consumers', 'Producers', 'Closed'], $channels);
+            $io->table(['Worker', 'Channel', 'Queued', 'Capacity', 'Consumers', 'Producers', 'Closed'], TerminalText::literalRows($channels));
         }
 
         return ServerWorkerReport::finish($io, $coroutines['missing_workers'], $coroutines['worker_errors']);

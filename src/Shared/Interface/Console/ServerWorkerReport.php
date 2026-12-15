@@ -39,7 +39,7 @@ final class ServerWorkerReport
             $lines[] = sprintf('No answer from worker(s) %s.', implode(', ', $missingWorkers));
         }
         foreach ($workerErrors as $error) {
-            $lines[] = sprintf('Worker %d failed: %s', $error['worker_id'], $error['error']);
+            $lines[] = sprintf('Worker %d failed: %s', $error['worker_id'], TerminalText::clean($error['error']));
         }
         $io->getErrorStyle()->warning($lines);
 

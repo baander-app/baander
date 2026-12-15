@@ -11,9 +11,15 @@ use Symfony\Component\String\UnicodeString;
 /** Stored or untrusted text prepared for an operator's terminal. */
 final class TerminalText
 {
-    /** The text without CSI and OSC sequences, complete or unterminated, and without C0 and C1 controls other than tab and newline. */
+    /**
+     * The text without CSI and OSC sequences, complete or unterminated, and without C0 and C1
+     * controls other than tab and newline. Invalid UTF-8 becomes mbstring's substitute character
+     * first: the C1 pattern runs in UTF-8 mode and fails on invalid input, which would leave an
+     * empty string.
+     */
     public static function clean(string $text): string
     {
+        $text = mb_scrub($text, 'UTF-8');
         // Remove complete and unterminated terminal escapes, including OSC clipboard writes.
         $text = preg_replace('/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\\\|$)|\x1b\[[0-?]*[ -\/]*[@-~]?|\x1b./s', '', $text) ?? '';
         $text = preg_replace('/[\x00-\x08\x0b-\x1f\x7f\x{0080}-\x{009f}]/u', '', $text) ?? '';

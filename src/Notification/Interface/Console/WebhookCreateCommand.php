@@ -7,6 +7,7 @@ namespace App\Notification\Interface\Console;
 use App\Notification\Application\DTO\CreateWebhookCommand;
 use App\Notification\Interface\Resource\WebhookResource;
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -53,7 +54,7 @@ final class WebhookCreateCommand extends Command
             return AdminCommandSupport::json($io, $created);
         }
 
-        $io->success(sprintf('Webhook %s created for %s.', $created['publicId'], $created['url']));
+        sprintf('Webhook %s created for %s.', $created['publicId'], $created['url']) |> TerminalText::clean(...) |> $io->success(...);
         WebhookConsole::printSecret($io, $issued);
 
         return Command::SUCCESS;

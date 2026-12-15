@@ -79,6 +79,23 @@ final class GenreCommandsTest extends TestCase
         self::assertSame("A (a)\n  B (b)\n", $tester->getDisplay(true));
     }
 
+    public function testTreePrintsStoredNamesLiterallyWithoutTerminalControls(): void
+    {
+        $genres = $this->createStub(GenrePortInterface::class);
+        $genres->method('findAllVisible')->willReturn([
+            new GenreReadView(new Uuid(), '<3 Rock', 'heart-rock', null, null, new PublicId(), null),
+            new GenreReadView(new Uuid(), "<href=https://baander.app>x</>\033]0;owned\007", 'linked', null, null, new PublicId(), null),
+        ]);
+
+        $tester = new CommandTester(new GenreListCommand($genres));
+
+        self::assertSame(Command::SUCCESS, $tester->execute(['--tree' => true], ['decorated' => true]));
+        $display = $tester->getDisplay(true);
+        self::assertStringContainsString("<3 Rock (heart-rock)\n", $display);
+        self::assertStringContainsString("<href=https://baander.app>x</> (linked)\n", $display);
+        self::assertStringNotContainsString("\033]", $display, 'An OSC sequence reached the terminal.');
+    }
+
     public function testListTableNamesTheParentBySlug(): void
     {
         $rock = new GenreReadView(new Uuid(), 'Rock', 'rock', null, null, new PublicId(), null);

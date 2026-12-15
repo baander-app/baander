@@ -54,7 +54,8 @@ final class MonitorStatusCommand extends Command
             $statuses = array_keys($status['counts']);
             $io->table(
                 ['Status', 'Jobs'],
-                array_map(static fn (string $name, int $count): array => [$name, $count], $statuses, $status['counts']),
+                array_map(static fn (string $name, int $count): array => [$name, $count], $statuses, $status['counts'])
+                    |> TerminalText::literalRows(...),
             );
         }
 

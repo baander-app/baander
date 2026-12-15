@@ -147,4 +147,23 @@ final class SyncSubscribedCountriesCommandTest extends TestCase
         self::assertSame(Command::SUCCESS, $tester->execute([]));
         self::assertStringContainsString('No user subscribes to a country', $tester->getDisplay());
     }
+
+    public function testADryRunPrintsTheStoredSourceNameLiterallyWithoutTerminalControls(): void
+    {
+        $source = RadioSource::create('IPRD', 'iprd', new SyncConfig('https://radio.baander.app', null, []));
+        $sourcePort = $this->createStub(RadioSourcePortInterface::class);
+        $sourcePort->method('findByPublicId')->willReturn($source);
+        $sourcePort->method('listSources')->willReturn([
+            ['publicId' => $source->getPublicId()->toString(), 'name' => "<href=https://baander.app>x</>\033]0;owned\007", 'isActive' => true],
+        ]);
+        $stationPort = $this->createMock(RadioStationPortInterface::class);
+        $stationPort->expects(self::never())->method('syncCountryStations');
+
+        $tester = new CommandTester(new SyncSubscribedCountriesCommand($sourcePort, $this->createStub(CountrySubscriptionPortInterface::class), $stationPort));
+
+        self::assertSame(Command::SUCCESS, $tester->execute(['--dry-run' => true, '--country' => 'DK'], ['decorated' => true]));
+        $display = $tester->getDisplay();
+        self::assertStringContainsString('Would sync: DK (source: <href=https://baander.app>x</>)', $display);
+        self::assertStringNotContainsString("\033]", $display, 'An OSC sequence reached the terminal.');
+    }
 }

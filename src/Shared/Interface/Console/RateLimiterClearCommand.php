@@ -62,7 +62,7 @@ final class RateLimiterClearCommand extends Command
 
             $this->clearer->clear(Actor::CLI, (string) $name);
         } catch (UnknownRateLimiterException|RateLimiterClearFailedException $e) {
-            $io->getErrorStyle()->error($e->getMessage());
+            $io->getErrorStyle()->error(TerminalText::clean($e->getMessage()));
 
             return Command::FAILURE;
         }

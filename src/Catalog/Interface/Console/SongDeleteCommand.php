@@ -9,6 +9,7 @@ use App\Catalog\Application\Query\Song\GetSongDeletePreviewQuery;
 use App\Catalog\Application\Query\Song\SongDeletePreview;
 use App\Catalog\Interface\Resource\SongDeletePreviewResource;
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Command\SignalableCommandInterface;
@@ -85,10 +86,10 @@ final class SongDeleteCommand extends Command implements SignalableCommandInterf
         }
 
         $io->definitionList(
-            ['Song' => sprintf('%s (%s)', $preview->title, $preview->publicId)],
-            ['Album' => $preview->album !== null ? sprintf('%s (%s)', $preview->album['title'], $preview->album['id']) : 'none'],
-            ['File' => sprintf('%s (%s)', $preview->path, Helper::formatMemory($preview->size))],
-            ['Playlists losing it' => $preview->playlistNames !== [] ? implode(', ', $preview->playlistNames) : 'none'],
+            ['Song' => sprintf('%s (%s)', $preview->title, $preview->publicId) |> TerminalText::literal(...)],
+            ['Album' => $preview->album !== null ? sprintf('%s (%s)', $preview->album['title'], $preview->album['id']) |> TerminalText::literal(...) : 'none'],
+            ['File' => sprintf('%s (%s)', TerminalText::literal($preview->path), Helper::formatMemory($preview->size))],
+            ['Playlists losing it' => $preview->playlistNames !== [] ? implode(', ', $preview->playlistNames) |> TerminalText::literal(...) : 'none'],
         );
         if ($preview->fileDeletion !== null) {
             CatalogDeleteOutput::fileChecks($io, $preview->fileDeletion);

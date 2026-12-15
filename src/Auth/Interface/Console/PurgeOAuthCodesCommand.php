@@ -6,6 +6,7 @@ namespace App\Auth\Interface\Console;
 
 use App\Auth\Application\Command\OAuth\PurgeExpiredOAuthCodesCommand;
 use App\Auth\Application\DTO\PurgedOAuthCodesDTO;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -43,7 +44,7 @@ final class PurgeOAuthCodesCommand extends Command
             $result = $this->commandBus->dispatch(new PurgeExpiredOAuthCodesCommand())
                 ->last(HandledStamp::class)?->getResult();
         } catch (\Throwable $exception) {
-            $io->error(sprintf('The purge failed: %s', $exception->getMessage()));
+            $io->error(sprintf('The purge failed: %s', TerminalText::clean($exception->getMessage())));
 
             return Command::FAILURE;
         }

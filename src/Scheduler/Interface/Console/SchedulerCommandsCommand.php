@@ -6,6 +6,7 @@ namespace App\Scheduler\Interface\Console;
 
 use App\Scheduler\Application\Port\ScheduledJobAdministrationInterface;
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -54,7 +55,7 @@ final class SchedulerCommandsCommand extends Command
 
             return Command::SUCCESS;
         }
-        $io->table(['Type', 'Command', 'Description', 'Parameters'], $rows);
+        $io->table(['Type', 'Command', 'Description', 'Parameters'], TerminalText::literalRows($rows));
 
         return Command::SUCCESS;
     }

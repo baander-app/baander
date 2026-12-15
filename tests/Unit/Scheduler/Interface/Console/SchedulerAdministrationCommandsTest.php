@@ -344,6 +344,30 @@ final class SchedulerAdministrationCommandsTest extends TestCase
         self::assertSame([], $this->rows);
     }
 
+    public function testShowAndDeletePrintStoredTextLiterallyWithoutTerminalControls(): void
+    {
+        $markup = '<href=https://baander.app>x</>';
+        $job = $this->stored();
+        $state = $this->rows[$job->getId()->toString()]->getState();
+        $state->name = $markup . "\033]0;owned\007";
+        $state->description = $markup . "\033]52;c;ZXZpbA==\007";
+        $state->lastError = $markup . "\033]0;owned\007";
+        $id = $job->getPublicId()->toString();
+
+        $show = $this->tester(new SchedulerShowCommand($this->jobs));
+        self::assertSame(Command::SUCCESS, $show->execute(['id' => $id], ['decorated' => true]));
+        $delete = $this->tester(new SchedulerDeleteCommand($this->jobs));
+        $delete->setInputs(['yes']);
+        self::assertSame(Command::SUCCESS, $delete->execute(['id' => $id], ['decorated' => true]));
+
+        // The details show the name, description and last error; the delete names the job in its question and result.
+        foreach (['show' => [$show->getDisplay(), 3], 'delete' => [$delete->getDisplay(), 2]] as $command => [$display, $count]) {
+            self::assertSame($count, substr_count($display, $markup), $command . ': ' . $display);
+            self::assertStringNotContainsString('\\<', $display, $command);
+            self::assertStringNotContainsString("\033]", $display, $command . ': an OSC sequence reached the terminal.');
+        }
+    }
+
     public function testCommandsListsTheCatalogTheCreateDialogOffers(): void
     {
         $tester = $this->tester(new SchedulerCommandsCommand($this->jobs));

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Shared\Interface\Console;
 
+use App\Shared\Infrastructure\Health\HealthCheckResult;
 use App\Shared\Infrastructure\Health\HealthCheckService;
 use App\Shared\Infrastructure\Health\HealthStatus;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -34,32 +35,24 @@ final class HealthCheckCommand extends Command
         $io = new SymfonyStyle($input, $output);
         $results = $this->healthCheckService->check();
 
-        $rows = [];
         /** @var list<string> $unhealthyElsewhere */
         $unhealthyElsewhere = [];
         foreach ($results as $result) {
             if ($result->status === HealthStatus::Unhealthy && !HealthCheckService::affectsContainerHealth($result)) {
                 $unhealthyElsewhere[] = $result->component;
             }
-
-            $detailStrs = [];
-            foreach ($result->details as $key => $value) {
-                $detailStrs[] = sprintf('%s=%s', $key, is_scalar($value) ? (string) $value : json_encode($value));
-            }
-
-            $rows[] = [
-                $result->component,
-                match ($result->status->value) {
-                    'healthy' => '<info>OK</info>',
-                    'not_available' => '<comment>N/A</comment>',
-                    default => '<error>FAIL</error>',
-                },
-                sprintf('%.2f ms', $result->responseTimeMs),
-                implode(', ', $detailStrs),
-            ];
         }
 
-        $io->table(['Component', 'Status', 'Latency', 'Details'], $rows);
+        $io->table(['Component', 'Status', 'Latency', 'Details'], array_map(static fn (HealthCheckResult $result): array => [
+            TerminalText::literal($result->component),
+            match ($result->status->value) {
+                'healthy' => '<info>OK</info>',
+                'not_available' => '<comment>N/A</comment>',
+                default => '<error>FAIL</error>',
+            },
+            sprintf('%.2f ms', $result->responseTimeMs),
+            self::details($result) |> TerminalText::literal(...),
+        ], $results));
 
         if ($unhealthyElsewhere !== []) {
             sprintf(
@@ -77,5 +70,15 @@ final class HealthCheckCommand extends Command
         $io->error('One or more components are unhealthy.');
 
         return Command::FAILURE;
+    }
+
+    private static function details(HealthCheckResult $result): string
+    {
+        $details = [];
+        foreach ($result->details as $key => $value) {
+            $details[] = sprintf('%s=%s', $key, is_scalar($value) ? (string) $value : json_encode($value));
+        }
+
+        return implode(', ', $details);
     }
 }

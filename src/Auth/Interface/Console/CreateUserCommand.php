@@ -11,6 +11,7 @@ use App\Auth\Interface\Resource\AdminUserResource;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -99,12 +100,12 @@ final class CreateUserCommand extends Command
         $io->success('User created successfully.');
         $io->table(
             ['Property', 'Value'],
-            [
+            TerminalText::literalRows([
                 ['Public ID', $created['publicId']],
                 ['Name', $created['name']],
                 ['Email', $created['email']],
                 ['Role', implode(', ', $created['roles'])],
-            ],
+            ]),
         );
 
         return Command::SUCCESS;

@@ -35,7 +35,7 @@ Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 495205062
    console show escaping and a PHPStan rule that keeps console output escaped,
    development `down()`, the personal-state seed failure and the live-query clock,
    the Python boundary over every package, and two items closed from their evidence.
-   Landed: U8, U9, U1, U5, U6, U4.
+   Landed: U8, U9, U1, U5, U6, U4, U2, U3.
 4. Move the Forgejo FFmpeg tag; see [Master CI](#master-ci).
 5. `registry-backup-quality` has a BuildKit cache and `production-image`'s time is
    explained (a cold build by design, kept); the first `master` run with the cache
@@ -244,9 +244,13 @@ Open:
   committed between the two statements under the merged key could fail the merge
   with a unique violation (23505). The merge rolls back visibly and can be rerun; a
   reproduction would make it a fix.
-- Console show output using `horizontalTable()`, `definitionList()` and `text()`
-  still needs escaping, including metadata match apply, song/album delete and user
-  setting show. `TerminalText::literal()` covers it.
+- The `console` log handler writes warnings through the console formatter with
+  Monolog's line formatter (dev) and JSON formatter (prod) instead of Symfony's
+  `ConsoleFormatter`. A stored path in a warning, such as `DirectoryScanner`'s
+  disc-folder warning during an inline `app:library:scan`, reaches the formatter
+  unescaped: `<href=…>` becomes a link and U+0080–U+009F pass raw. The same JSON
+  lines are the container log stream, so the fix needs its own decision on the log
+  format.
 - Registry load smoke failed twice in three full runner-image release runs with
   `lookup failed for load-057: HTTP 503`, but passed four isolated runs on both
   trees. The cause remains unknown.
@@ -306,6 +310,23 @@ Fixed in batch three:
   passes in the CI image (415 tests, 6 skipped), and a real preview went up, down,
   up and down again, reporting `ready`, `stopped`, `ready` with web and workers
   ready.
+- U2: console output escapes stored text. `TerminalText::clean()` scrubs invalid
+  UTF-8 first; `AdminCommandSupport` writes C1 controls as `\u00XX` in JSON and
+  escapes its empty-list message, confirmation question and failure lines; every
+  formatter sink the plan named goes through `literal()` or `literalRows()`, and
+  stored names in success blocks and exception messages go through `clean()`. The
+  worker's new tests failed first (15 failures and 1 error in 199 unit tests, and a
+  library show test that rendered a stored name as an OSC 8 link).
+- U3: `ConsoleOutputEscapingRule` fails PHPStan when console code passes formatter
+  output an unescaped value, puts `literal()` in a block message, writes anything
+  but constants, `clean()`, `clip()` or Unicode-escaping JSON raw, writes a
+  non-constant value plain, or escapes twice. Its first run over `src` reported 134
+  findings, all fixed at their sinks with no baseline, among them
+  `app:metadata:match:apply`'s result list. The rule's fixtures and the HEAD copies
+  of five commands U2 fixed reported every defect before the fixes. With both units,
+  the rule package passes (36 tests), `php scripts/test.php run unit` passes (12064
+  ordinary and 1067 native tests), the library administration functional tests pass
+  (17 tests), and PHPStan, the import check and deptrac are clean.
 
 ## Pipe-operator inspection check, 2026-11-26
 

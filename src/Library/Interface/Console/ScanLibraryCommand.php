@@ -21,6 +21,7 @@ use App\Shared\Application\JobCancelledException;
 use App\Shared\Application\Port\JobMonitorAdministrationInterface;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Command\SignalableCommandInterface;
@@ -160,7 +161,9 @@ final class ScanLibraryCommand extends Command implements SignalableCommandInter
     private function scanClaimed(SymfonyStyle $io, LibraryScanClaimResult $claims, bool $rescan, bool $all): array
     {
         if ($claims->skipped !== []) {
-            $io->text(sprintf('Skipped, already scanning: %s', self::names(LibraryResource::collection($claims->skipped))));
+            sprintf('Skipped, already scanning: %s', self::names(LibraryResource::collection($claims->skipped)))
+                |> TerminalText::literal(...)
+                |> $io->text(...);
         }
         if ($claims->claimed === []) {
             $io->text('No library to scan.');
@@ -185,7 +188,7 @@ final class ScanLibraryCommand extends Command implements SignalableCommandInter
                 static fn (LibraryScanClaim $claim): array => LibraryResource::from($claim->library),
                 $startedClaims,
             ) |> self::names(...);
-            $io->text(sprintf('Started: %s', $startedNames));
+            $io->text(sprintf('Started: %s', TerminalText::literal($startedNames)));
         }
         if ($this->interruptedBy !== null) {
             $io->getErrorStyle()->error('Interrupted. The claims of unfinished scans are released.');
@@ -197,7 +200,9 @@ final class ScanLibraryCommand extends Command implements SignalableCommandInter
     private function scan(SymfonyStyle $io, LibraryScanClaim $claim, bool $rescan): bool
     {
         $library = LibraryResource::from($claim->library);
-        $io->text(sprintf('Claimed "%s" (%s); scanning%s...', $library['name'], $library['slug'], $rescan ? ' all files again' : ''));
+        sprintf('Claimed "%s" (%s); scanning%s...', $library['name'], $library['slug'], $rescan ? ' all files again' : '')
+            |> TerminalText::literal(...)
+            |> $io->text(...);
         $this->scanning = $claim->library->getId()->toString();
 
         try {
@@ -212,7 +217,7 @@ final class ScanLibraryCommand extends Command implements SignalableCommandInter
             $io->getErrorStyle()->error(sprintf(
                 $exception instanceof JobCancelledException ? 'The scan of "%s" was cancelled: %s' : 'The scan of "%s" failed: %s',
                 $library['slug'],
-                $exception->getMessage(),
+                TerminalText::clean($exception->getMessage()),
             ));
 
             return false;
@@ -243,7 +248,7 @@ final class ScanLibraryCommand extends Command implements SignalableCommandInter
             $io->getErrorStyle()->error(sprintf(
                 'The scan claim of "%s" could not be released: %s. It lapses with its lease, or run app:library:scan %s --release --force.',
                 $slug,
-                $exception->getMessage(),
+                TerminalText::clean($exception->getMessage()),
                 $slug,
             ));
         }
@@ -259,7 +264,7 @@ final class ScanLibraryCommand extends Command implements SignalableCommandInter
             static fn (LibraryScanClaim $claim): array => LibraryResource::from($claim->library),
             $claims,
         ) |> self::names(...);
-        $io->text(sprintf('Not started: %s', $notStartedNames));
+        $io->text(sprintf('Not started: %s', TerminalText::literal($notStartedNames)));
     }
 
     private function release(SymfonyStyle $io, string $library, bool $force): int
@@ -267,7 +272,7 @@ final class ScanLibraryCommand extends Command implements SignalableCommandInter
         try {
             $released = $this->support->dispatch(new ReleaseLibraryScanClaimCommand($library, $force));
         } catch (LibraryScanClaimLiveException $exception) {
-            $io->getErrorStyle()->error($exception->getMessage() . ' Release it anyway with --force once you know that process is gone.');
+            $io->getErrorStyle()->error(TerminalText::clean($exception->getMessage()) . ' Release it anyway with --force once you know that process is gone.');
 
             return Command::FAILURE;
         } catch (Throwable $exception) {

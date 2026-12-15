@@ -1855,6 +1855,7 @@ deptrac:
       - Core
       - 'Filesystem Application'
       - 'Shared Domain'
+      - 'Shared Interface'
     'Filesystem Mime':
       - Core
       - 'Shared Domain'
@@ -2500,9 +2501,11 @@ deptrac:
     'Command Utility':
       - Core
       - 'Shared Domain'
+      - 'Shared Interface'
     'OpenAPI Export Command':
       - Core
       - 'Shared Application'
+      - 'Shared Interface'
 
     'Radio Domain':
       - Core

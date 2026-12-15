@@ -7,6 +7,7 @@ namespace App\Library\Interface\Console;
 use App\Library\Application\Query\GetLibraryStatsQuery;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -54,14 +55,14 @@ final class LibraryStatsCommand extends Command
 
         $io->horizontalTable(
             ['Songs', 'Albums', 'Artists', 'Genres', 'Total size (bytes)', 'Total duration (seconds)'],
-            [[
+            TerminalText::literalRows([[
                 (string) $stats['songs'],
                 (string) $stats['albums'],
                 (string) $stats['artists'],
                 (string) $stats['genres'],
                 (string) $stats['totalSize'],
                 (string) $stats['totalDuration'],
-            ]],
+            ]]),
         );
 
         return Command::SUCCESS;

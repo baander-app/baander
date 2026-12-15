@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Lyrics\Interface\Console;
 
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
@@ -23,13 +24,13 @@ final class LyricsOutput
         $plain = $lyrics['plainLyrics'] ?? null;
 
         $io->definitionList(
-            ['Source' => is_string($source) ? $source : '-'],
+            ['Source' => is_string($source) ? TerminalText::literal($source) : '-'],
             ['Synced lyrics' => AdminCommandSupport::yesNo(is_string($synced) && $synced !== '')],
             ['Instrumental' => AdminCommandSupport::yesNo(($lyrics['isInstrumental'] ?? false) === true)],
         );
 
         if (is_string($plain) && $plain !== '') {
-            $io->writeln($plain);
+            $io->writeln(TerminalText::literal($plain));
         }
     }
 }

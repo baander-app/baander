@@ -125,6 +125,28 @@ final class AlbumDuplicateCommandsTest extends TestCase
         );
     }
 
+    public function testMergePromptAndResultPrintStoredTitlesLiterallyWithoutTerminalControls(): void
+    {
+        $library = Uuid::fromString(self::LIBRARY);
+        $target = Album::create($library, 'Blue Train', 'album');
+        $source = Album::create($library, "<href=https://baander.app>x</>\033]0;owned\007", 'album');
+        $merge = $this->createStub(AlbumMergePortInterface::class);
+        $merge->method('mergeAlbums')->willReturn($target);
+
+        $tester = new CommandTester(new AlbumMergeCommand($this->albums($target, $source), $merge));
+        $tester->setInputs(['yes']);
+
+        self::assertSame(Command::SUCCESS, $tester->execute([
+            'target' => $target->getPublicId()->toString(),
+            'source' => $source->getPublicId()->toString(),
+        ], ['decorated' => true]));
+        $display = $tester->getDisplay(true);
+        // Once in the question, once in the result.
+        self::assertSame(2, substr_count($display, '<href=https://baander.app>x</>'), $display);
+        self::assertStringNotContainsString('\\<', $display);
+        self::assertStringNotContainsString("\033]", $display, 'An OSC sequence reached the terminal.');
+    }
+
     public function testMergeJsonPrintsTheMergedAlbumAsTheApiReturnsIt(): void
     {
         $library = Uuid::fromString(self::LIBRARY);

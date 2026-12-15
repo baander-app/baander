@@ -48,7 +48,7 @@ final class SettingsResetCommand extends Command
             if (!$e->getPrevious() instanceof UnknownSettingException) {
                 throw $e;
             }
-            $io->getErrorStyle()->error($e->getPrevious()->getMessage());
+            $io->getErrorStyle()->error(TerminalText::clean($e->getPrevious()->getMessage()));
 
             return Command::FAILURE;
         }

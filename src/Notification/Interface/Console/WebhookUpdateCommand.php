@@ -8,6 +8,7 @@ use App\Notification\Application\DTO\UpdateWebhookCommand;
 use App\Notification\Interface\Resource\WebhookResource;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -68,12 +69,12 @@ final class WebhookUpdateCommand extends Command
             return AdminCommandSupport::json($io, $updated);
         }
 
-        $io->success(sprintf(
+        sprintf(
             'Webhook %s now delivers %s to %s.',
             $updated['publicId'],
             $updated['category_filter'] === null ? 'every category' : implode(', ', $updated['category_filter']),
             $updated['url'],
-        ));
+        ) |> TerminalText::clean(...) |> $io->success(...);
 
         return Command::SUCCESS;
     }

@@ -8,6 +8,7 @@ use App\Auth\Application\Exception\OAuthSecretBundleVersionUnsupported;
 use App\Auth\Application\Exception\OAuthTokenCacheInvalidationFailed;
 use App\Auth\Application\Port\OAuthSecretBundleInterface;
 use App\Auth\Application\Port\OAuthTokenInvalidatorInterface;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -86,7 +87,7 @@ final class RotateSecretsCommand extends Command
             // Validate before any database operation, including after preparation.
             $this->bundles->validate($directory);
         } catch (OAuthSecretBundleVersionUnsupported $unsupported) {
-            $io->error($unsupported->getMessage() . ' No token invalidation was attempted.');
+            $io->error(TerminalText::clean($unsupported->getMessage()) . ' No token invalidation was attempted.');
             return Command::FAILURE;
         } catch (Throwable) {
             $io->error('Bundle preparation or validation failed. No token invalidation was attempted. Preserve any incomplete bundle for inspection; prepare into a new directory.');
@@ -95,7 +96,7 @@ final class RotateSecretsCommand extends Command
 
         if ($action !== 'invalidate') {
             $io->success($action === 'prepare' ? 'OAuth bundle prepared and validated.' : 'OAuth bundle validated.');
-            $io->text('Private configuration file: ' . $directory . '/oauth.env');
+            $io->text('Private configuration file: ' . TerminalText::literal($directory) . '/oauth.env');
             $io->text('Keep the old configuration. To replace the key, install every value from oauth.env on every instance and restart them together: access tokens in use then end, and sessions continue by refreshing.');
             $io->text('After a suspected compromise, stop and drain every instance and run invalidate --offline before the restart; it also ends every session.');
             return Command::SUCCESS;

@@ -60,7 +60,7 @@ final class ServerWorkersCommand extends Command
                 static fn (string|int $name, mixed $value): array => [str_replace('_', ' ', (string) $name), ServerWorkerReport::scalar($value)],
                 array_keys($values),
                 array_values($values),
-            ));
+            ) |> TerminalText::literalRows(...));
         }
 
         return Command::SUCCESS;

@@ -7,6 +7,7 @@ namespace App\Auth\Interface\Console;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use InvalidArgumentException;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -94,7 +95,7 @@ final readonly class OAuthClientMessageDispatcher
         if (is_string($secret)) {
             $rows[] = ['Client secret', $secret];
         }
-        $io->horizontalTable(array_column($rows, 0), [array_column($rows, 1)]);
+        $io->horizontalTable(array_column($rows, 0), TerminalText::literalRows([array_column($rows, 1)]));
 
         if (is_string($secret)) {
             $io->warning('Store the client secret now. Baander keeps only its digest and cannot show it again.');

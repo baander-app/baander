@@ -39,7 +39,7 @@ final class RateLimiterListCommand extends Command
 
         (new SymfonyStyle($input, $output))->table(
             ['Name', 'Policy', 'Limit', 'Interval', 'Storage namespace', 'Description'],
-            $rows,
+            TerminalText::literalRows($rows),
         );
 
         return Command::SUCCESS;

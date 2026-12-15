@@ -266,6 +266,25 @@ Production runs with `zend.assertions=-1`, which removes an `assert()` call and 
 
 After a PhpStorm or PHPStan upgrade, check that the two still agree. Run `inspect.sh` from the PhpStorm installation with a profile that enables only `PhpPipeOperatorCanBeUsedInspection`, and compare its findings with PHPStan's JSON output filtered by the two identifiers. Give each headless run a fresh system directory, because a reused one serves file contents cached by an earlier run. Keep `node` and `npm` off `PATH` for the run, because PhpStorm's Node.js project configurator otherwise runs `npm install` in every `package.json` of the project, `ui/rn` included.
 
+## Console Output
+
+Symfony Console's formatter reads `<tag>` markup in what a command prints, and the terminal acts on control sequences. Stored or external text, such as a title, a file path, a provider's answer or an exception message, could therefore plant a hyperlink (`<href=…>` becomes OSC 8), restyle the output or carry control sequences to the terminal. `App\Shared\Interface\Console\TerminalText` prepares such text, and the kind of output decides which of its methods applies:
+
+- **Formatter output**: `text()`, `writeln()`, `write()`, `title()`, `section()`, `comment()`, `listing()`, table rows, definition-list values, questions, choices and tree nodes take `TerminalText::literal()`, which drops terminal controls and escapes tags, or `literalRows()` for table rows. Escape the values, not a format that carries intended markup: `sprintf('<info>✓</info> %s', TerminalText::literal($name))`.
+- **Block messages**: `success()`, `error()`, `warning()`, `note()`, `info()`, `caution()` and their `outline` variants take `TerminalText::clean()`, which drops terminal controls only. `SymfonyStyle` escapes their markup itself, so `literal()` would print the backslashes.
+- **Raw output** (`OutputInterface::OUTPUT_RAW`) bypasses the formatter. It takes `clean()`, `clip()`, constants, which may hold intended control sequences, and JSON without raw C1 controls: `AdminCommandSupport::prettyJson()`, or `json_encode()` without `JSON_UNESCAPED_UNICODE`. Write machine output, such as a JSON manifest, raw.
+- **Plain output** (`OUTPUT_PLAIN`) runs `strip_tags()` over the formatted text and cuts stored text at its first `<`. Print stored text in normal output with `literal()`.
+
+Escape once, at the sink. A helper that calls the sink escapes inside it, as `AdminCommandSupport::confirm()`, `fail()` and the empty message of `list()` do; a helper that returns a string for someone else's sink returns plain text. Integers, dates and IDs typed `string` take `literal()` as well, which leaves them unchanged.
+
+`ConsoleOutputEscapingRule` makes PHPStan check this in `App` code outside `App\Tests`:
+
+- `baander.consoleOutput.unescaped` reports formatter output of a value that is not safe. A safe value is a constant scalar, which may carry intended markup; an integer, float, boolean, null or numeric string; a `literal()` or `literalRows()` result, called or piped; `AdminCommandSupport::yesNo()`, `Helper::formatMemory()`, `Helper::formatTime()`, `DateTimeInterface::format()`, a public ID's or UID's `toString()` and argument-less enum methods; or a composite of safe parts: `sprintf()` with a constant format, concatenation, interpolation, ternaries, `match`, `??`, `(string)`, `implode()` with a constant separator, array literals and `array_map()` with a safe callback. Table headers and definition-list titles are exempt.
+- `baander.consoleOutput.escapedBlock` reports `literal()` in a block message, and `baander.consoleOutput.doubleEscape` reports `literal()` or `literalRows()` of an escaped value.
+- `baander.consoleOutput.raw` reports raw output of anything but the values the raw output item above lists, and `baander.consoleOutput.plain` reports plain output of a value that is not constant.
+
+The rule judges the expression handed to the sink, not where a variable came from: a variable that holds a `literal()` result is a plain string to it. Build rows plain and escape them in the call, `$io->table($headers, TerminalText::literalRows($rows))`. When a row also holds intended markup, build it in the call with `array_map()` and an arrow function that escapes the stored cells, or give the helper that returns the markup a constant `@return` type.
+
 ## See Also
 
 - [Glossary](../architecture/glossary.md) — definitions of DDD terms used on this page

@@ -8,6 +8,7 @@ use App\Radio\Application\DTO\RadioStationPage;
 use App\Radio\Application\Port\RadioStationPortInterface;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -76,7 +77,7 @@ final class RadioStationListCommand extends Command
             'No radio stations match.',
         );
         if ($summary !== null && !AdminCommandSupport::wantsJson($input)) {
-            $io->text($summary);
+            $io->text(TerminalText::literal($summary));
         }
 
         return $exitCode;

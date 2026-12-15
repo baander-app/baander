@@ -6,6 +6,7 @@ namespace App\Metadata\Interface\Console;
 
 use App\Metadata\Application\Port\MetadataAdminPortInterface;
 use App\Shared\Interface\Console\AdminCommandSupport;
+use App\Shared\Interface\Console\TerminalText;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -45,13 +46,13 @@ final class MetadataStatusCommand extends Command
             return AdminCommandSupport::json($io, $status);
         }
 
-        $io->table(['Metric', 'Value'], [
+        $io->table(['Metric', 'Value'], TerminalText::literalRows([
             ['Total tracks', $status['totalTracks']],
             ['Tracks with genres', $status['syncedTracks']],
             ['Pending tracks', $status['pendingTracks']],
             ['Failed sync jobs', $status['failedTracks']],
             ['Last sync', $status['lastSyncAt'] ?? 'never'],
-        ]);
+        ]));
 
         if ($status['sources'] === []) {
             $io->text('No metadata sync jobs are recorded.');
@@ -61,7 +62,8 @@ final class MetadataStatusCommand extends Command
 
         $io->table(
             ['Job', 'Finished', 'Failed'],
-            array_map(static fn (array $source): array => [$source['name'], $source['synced'], $source['failed']], $status['sources']),
+            array_map(static fn (array $source): array => [$source['name'], $source['synced'], $source['failed']], $status['sources'])
+                |> TerminalText::literalRows(...),
         );
 
         return Command::SUCCESS;
