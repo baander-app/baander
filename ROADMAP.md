@@ -19,7 +19,7 @@ Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 495205062
    agent spill, the development gateway subnet fix, and disc findings S4, S7, S11 and
    S12 on the PHP side), taken up under the owner's instruction of 2026-12-15 to work
    through this roadmap and take the recommended options, its groups in parallel
-   worktrees. Landed: U1, U2, U4, U5, U6, U7, U12, U13, U14, U15, U16, U18, U19, U20, U21, U22. Passkey sign-in is proven in
+   worktrees. Landed: U1, U2, U4, U5, U6, U7, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22. Passkey sign-in is proven in
    Chromium on a preview (`tests/e2e/auth/passkey-login.spec.ts`, 2 passed, as the
    Web worker ran it): a passkey guest signs out and back in to its return path, and
    a prompt without a passkey leaves the form usable.
@@ -533,6 +533,14 @@ restarted tier seeds its source rows from disk, so a restart reads again every
 record that had not spilled, up to the tier budget. This answers the one-off report
 of disk checkpoints dated after the last spilled record. Not verified: a running
 agent across a restart.
+
+A container stream that ends cleanly now reconnects inside the same agent process
+without replaying its boundary window, when the session's final checkpoint sits at
+its last timestamp (U17); a session that throws, and any restart, keep the uncertain
+replay path, and every settled drain now verifies the boundary, so rotation is still
+reported. This changes a guarantee the 2026-12-05 idle-cost plan (`7cc9db781`) had
+listed as one to ask about; batch two's R17 asked for it, and it was taken under the
+owner's 2026-12-15 instruction, for the owner's review.
 
 ## Watch parties and jams
 

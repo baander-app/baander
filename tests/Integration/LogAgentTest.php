@@ -767,6 +767,71 @@ final class LogAgentTest extends TestCase
         }
     }
 
+    public function testAStreamThatEndsReconnectsInTheSameProcessWithoutReplayingItsBoundary(): void
+    {
+        $socket = $this->directory.'/docker.sock';
+        $listener = stream_socket_server('unix://'.$socket, $errno, $error);
+        self::assertIsResource($listener);
+        $id = str_repeat('b', 64);
+        $frame = static fn (string $line): string => "\x01\0\0\0".pack('N', strlen($line)).$line;
+        // One timestamp for every line: the fixture daemon ignores since, so dockerd's inclusive
+        // cursor re-delivers exactly these lines on a reconnect.
+        $timestamp = gmdate('Y-m-d\TH:i:s').'.000000001Z';
+        $logsFile = $this->directory.'/daemon-logs';
+        file_put_contents($logsFile, $frame($timestamp." first line\n").$frame($timestamp." second line\n"));
+        file_put_contents($this->directory.'/daemon-events', '');
+        $stopFile = $this->directory.'/daemon-stop';
+        $pid = LogAgentStreamingDaemon::spawn($listener, [
+            '/v1.45/info' => static fn (): string => json_encode(['ID' => 'expected-daemon']),
+            '/v1.45/containers/json' => static fn (): string => json_encode([['Id' => $id]]),
+            '/v1.45/containers/'.$id.'/json' => static fn (): string => json_encode(['Id' => $id, 'Config' => ['Labels' => ['com.docker.compose.project' => 'preview', 'com.docker.compose.service' => 'web'], 'Tty' => false], 'State' => ['StartedAt' => 'boot'], 'HostConfig' => ['LogConfig' => ['Type' => 'json-file']]]),
+        ], $logsFile, $this->directory.'/daemon-events', $this->directory.'/daemon-requests', $stopFile);
+        $containerSource = LogIndex::sourceId('local:container:'.$id);
+        $lines = static fn (LogIndex $index): array => array_map(static fn (array $item): string => trim($item['raw']), $index->query(new LogQuery(limit: 500, order: 'asc'))['items']);
+        $replays = static fn (LogIndex $index): int => count(array_filter($index->query(new LogQuery(limit: 500))['items'], static fn (array $item): bool => isset($item['extra']['collectionReplay'])));
+        $issues = static fn (LogIndex $index): array => array_column($index->sources()['items'], null, 'id')[$containerSource]['issues'];
+        try {
+            $config = new AgentConfiguration(array_replace($this->config()->values, ['dockerSocket' => $socket, 'expectedDaemonId' => 'expected-daemon', 'containerGroups' => [['labels' => ['com.docker.compose.project' => 'preview'], 'services' => ['web']]]]));
+            $index = new LogIndex($this->directory.'/logs.sqlite');
+            $collector = new Collector($config, $index);
+            $collector->tick();
+            // The daemon closes the followed stream, and the next cycle reconnects from the
+            // checkpoint the drained session left.
+            touch($stopFile);
+            usleep(250000);
+            $collector->tick();
+            unlink($stopFile);
+            file_put_contents($logsFile, $frame($timestamp." third line\n"), FILE_APPEND);
+            $collector->tick();
+            self::assertSame(['first line', 'second line', 'third line'], $lines($index), 'A reconnect inside one process skips the boundary it already collected.');
+            self::assertSame(self::distinctLines($index), $lines($index));
+            self::assertSame(0, $replays($index));
+            self::assertNotContains('Docker reconnect retention cannot prove uninterrupted history.', $issues($index));
+
+            // A new process never connected this source, so its first session replays the boundary.
+            $restarted = new Collector($config, $index);
+            $restarted->tick();
+            self::assertSame(3, $replays($index));
+            self::assertContains('Docker reconnect retention cannot prove uninterrupted history.', $issues($index));
+
+            // Rotation while the stream was closed takes the boundary away: a reconnect inside the
+            // process reports it, as a restarted one does.
+            touch($stopFile);
+            usleep(250000);
+            $restarted->tick();
+            unlink($stopFile);
+            $later = gmdate('Y-m-d\TH:i:s', time() + 1).'.000000001Z';
+            file_put_contents($logsFile, $frame($later." written after the rotation\n"));
+            $restarted->tick();
+            self::assertContains('written after the rotation', $lines($index));
+            self::assertContains('Docker replay boundary is missing; retained history may have rotated.', $issues($index));
+        } finally {
+            \Swoole\Process::kill($pid, SIGTERM);
+            pcntl_waitpid($pid, $status);
+            unlink($socket);
+        }
+    }
+
     public function testARestartReadsAgainTheFileRecordsThatNeverSpilled(): void
     {
         $now = time();

@@ -496,21 +496,27 @@ final class Collector
             if (null !== $safeTimestamp) {
                 $this->index->saveCheckpoint($sourceId, $this->dockerCheckpoint($progress, $safeTimestamp));
             }
-            // An uncertain session re-delivers the checkpoint's boundary window, so a drain that
+            // A session opened at a checkpoint re-delivers its boundary window, so a drain that
             // settles has seen everything it can: a boundary record still missing means rotation.
             $settled = $this->dockerSessions[$sourceId]->settled();
-            if ($complete || ($settled && $progress['uncertain'])) {
+            if ($complete || $settled) {
                 foreach ($progress['checkpoint']['boundary'] ?? [] as $fingerprint => $count) {
                     if (($progress['observedBoundary'][$fingerprint] ?? 0) < $count) {
                         $progress['issues'][] = 'Docker replay boundary is missing; retained history may have rotated.';
                         break;
                     }
                 }
-                // A followed stream ends only when the daemon closed it: the container stopped or
-                // the connection broke, so the next cycle reconnects through the uncertain path.
-                if ($complete) {
-                    unset($this->dockerSessions[$sourceId]);
+            }
+            // A followed stream ends only when the daemon closed it: the container stopped or the
+            // connection broke. A checkpoint at the session's last timestamp counts every record
+            // there in its boundary, so this process reconnects from it without a replay.
+            if ($complete) {
+                if ($safeTimestamp === $progress['lastTimestamp']) {
+                    $this->connectedSources[$sourceId] = true;
+                } else {
+                    unset($this->connectedSources[$sourceId]);
                 }
+                unset($this->dockerSessions[$sourceId]);
             }
             $issues = array_values(array_unique($progress['issues']));
             // A followed stream never reaches an EOF while the container runs, so a drain that ended
