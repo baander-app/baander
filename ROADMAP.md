@@ -9,9 +9,9 @@ history: the commits, the plans, and the roadmap as it stood before the prunings
 (`git show af78d8652:ROADMAP.md`, and `git show 1c0f1a7e6:ROADMAP.md` for the
 roadmap batch of that day).
 
-Next, in this order (2026-12-14: master `6cca2cb66`, CI green, nothing running):
+Next, in this order (2026-12-15: master `f78b05e76` pushed, its CI run not yet read):
 
-1. Split `registry-container-quality` into two parallel jobs; see
+1. Read the first CI run with `registry-backup-quality`; see
    [Test-suite running time](#test-suite-running-time-2026-12-12).
 2. Plan the [test runner consolidation](#test-runner-consolidation) with `ce-plan`.
 3. Move the FFmpeg catalog digest; see [Master CI](#master-ci).
@@ -651,7 +651,6 @@ Open:
 
 - U7's ParaTest run of the tooling suite has not landed: `composer test:tooling` still
   runs PHPUnit serially, and `tooling-regressions` took 20.8 min in that run.
-  `registry-container-quality` (27.4 min) is now the longest job.
 - Forgejo: no run of the split graph has been read (this session has no Forgejo API
   token), and no single-job re-run on either forge, which would show whether a re-run
   can download an earlier attempt's artifacts. On Forgejo the pull-only check jobs log
@@ -660,18 +659,15 @@ Open:
 - Every GitHub check job builds the movie player again, about 28 s each.
 - CI run 49337546368's jobs started 23 min after its push, queued behind the previous
   master run (`3f2d1d3ba` now cancels a superseded run); the jobs took 27.3 min from
-  the first start. The critical path is `registry-container-quality`: 8.4 min for the
-  container contract, then 18 min for the encrypted backup qualification, which builds
-  its own images, so the two can run as parallel jobs. `PublicationWorkflowTest` pins
-  the job's name, steps and upload (lines 78, 206-209 and 1093), and the final job's
-  `needs` names it. Next on the path: `production-image` (20 min), then the jobs that
-  ended 22 min after the first start.
-  `ContainerQualification::run()` in `packages/baander-dev-registry` builds each
-  mode's images under its own run id. On a separate runner the backup job builds its
-  three images without the other job's layer cache, so it may take longer than
-  18 min. Give its upload its own artifact name, and verify with
-  `tests/Unit/Shared/Infrastructure/Ci` in the CI image and the next run's job
-  timings.
+  the first start. Its critical path was `registry-container-quality`: 8.4 min for the
+  container contract, then 18 min for the encrypted backup qualification.
+  `f78b05e76` moves the backup into `registry-backup-quality`, which runs beside the
+  container job and uploads `registry-backup-inventory`; the workflow tests passed in
+  the CI image. Not verified on either forge: the next run's timings show whether the
+  backup job, which on its own runner builds its three images without the container
+  job's layer cache, finishes sooner than the 27.4 min job it replaces. Next on the
+  path: `production-image` (20 min), then the jobs that ended 22 min after the first
+  start.
 - `frontend-quality` saves its coverage baseline and Yarn cache without the
   head-of-`master` check. While `master` moves during a run, `latest` and the coverage
   baseline wait for a run that finishes at the head.
