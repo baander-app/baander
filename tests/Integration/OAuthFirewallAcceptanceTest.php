@@ -568,18 +568,24 @@ class OAuthFirewallAcceptanceTest extends TestCase
         self::assertNull($store->consume($ticket, 'https://baander.app', '/api/ws'));
     }
 
-    /** @return iterable<string, array{'revoked'|'disabled'|'expired'|'unbound'}> */
+    /**
+     * A guest without an expiry never expires, so its NULL expiry must keep the ticket.
+     *
+     * @return iterable<string, array{'revoked'|'disabled'|'expired'|'unbound'|'guest-expired'|'guest-unlimited', bool}> the committed change, and whether the ticket still redeems
+     */
     public static function ticketAuthorizationChanges(): iterable
     {
-        yield 'token revoked' => ['revoked'];
-        yield 'user disabled' => ['disabled'];
-        yield 'token expired' => ['expired'];
-        yield 'proof binding removed' => ['unbound'];
+        yield 'token revoked' => ['revoked', false];
+        yield 'user disabled' => ['disabled', false];
+        yield 'token expired' => ['expired', false];
+        yield 'proof binding removed' => ['unbound', false];
+        yield 'guest expired' => ['guest-expired', false];
+        yield 'guest without expiry' => ['guest-unlimited', true];
     }
 
-    /** @param 'revoked'|'disabled'|'expired'|'unbound' $change */
+    /** @param 'revoked'|'disabled'|'expired'|'unbound'|'guest-expired'|'guest-unlimited' $change */
     #[DataProvider('ticketAuthorizationChanges')]
-    public function testTicketRedemptionReadsCommittedAuthorizationDespiteStaleManagedEntities(string $change): void
+    public function testTicketRedemptionReadsCommittedAuthorizationDespiteStaleManagedEntities(string $change, bool $redeems): void
     {
         $ticket = $this->issueTicket();
         $user = $this->manager->find(UserEntity::class, $this->user->getId());
@@ -593,10 +599,14 @@ class OAuthFirewallAcceptanceTest extends TestCase
                 'disabled' => $external->executeStatement('UPDATE users SET disabled=true WHERE id=?', [$this->user->getId()->toString()]),
                 'expired' => $external->executeStatement("UPDATE oauth_access_tokens SET expires_at=clock_timestamp() - INTERVAL '1 second' WHERE token_id=?", [$this->token->getTokenId()]),
                 'unbound' => $external->executeStatement('UPDATE oauth_access_tokens SET dpop_jkt=NULL WHERE token_id=?', [$this->token->getTokenId()]),
+                'guest-expired' => $external->executeStatement("UPDATE users SET guest=true, guest_expires_at=clock_timestamp() - INTERVAL '1 second' WHERE id=?", [$this->user->getId()->toString()]),
+                'guest-unlimited' => $external->executeStatement('UPDATE users SET guest=true, guest_expires_at=NULL WHERE id=?', [$this->user->getId()->toString()]),
             };
             self::assertFalse($this->token->isRevoked(), 'The identity map must retain its stale token for this regression.');
             self::assertFalse($user->isDisabled(), 'The identity map must retain its stale account for this regression.');
-            self::assertNull($this->redeemer()->redeem($ticket, 'https://baander.app', '/api/ws'));
+            self::assertFalse($user->isGuest(), 'The identity map must retain its stale account for this regression.');
+            $identity = $this->redeemer()->redeem($ticket, 'https://baander.app', '/api/ws');
+            self::assertSame($redeems ? $this->token->getTokenId() : null, $identity?->accessTokenId);
         } finally {
             $external->close();
         }

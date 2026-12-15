@@ -539,12 +539,10 @@ recording for the current song of the caller's party.
 Open on the server:
 
 - An expired guest's open sockets, signed media URLs and disc menu sessions end
-  only at the minute sweep; the sign-in, token, password reset and email
-  verification gates refuse the guest from its expiry. WebSocket ticket redemption
-  reads only
-  `users.disabled`, so a ticket issued in the 30 s before the expiry can still open a
-  socket, and `TokenPairIssuer` rechecks only the credential epoch, so a guest that
-  expires between its gate and the insert still gets tokens; the sweep ends both.
+  only at the minute sweep; the sign-in, token, password reset, email verification
+  and WebSocket ticket gates refuse the guest from its expiry. `TokenPairIssuer`
+  rechecks only the credential epoch, so a guest that expires between its gate and
+  the insert still gets tokens; the sweep ends them.
 - A deletion's `SET NULL` cascade on `party_items.added_by` can deadlock with a party
   turn that updates that item and inserts a row naming the deleted user; PostgreSQL
   aborts one of them.
