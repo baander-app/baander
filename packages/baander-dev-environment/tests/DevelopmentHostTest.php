@@ -790,9 +790,14 @@ final class DevelopmentHostTest extends TestCase
             ->render(['feature.baander.test' => ['upstream' => 'preview-frontend', 'maintenance' => false]]);
         // Without "?" OpenSSL rejects a group it does not know, so nginx refuses the configuration
         // on a library that lacks the hybrid group instead of offering classical groups alone.
-        self::assertSame(1, preg_match_all('/^ssl_ecdh_curve (\S+);$/m', (string) strstr($configuration, 'server {', true), $groupLists));
+        $httpLevel = (string) strstr($configuration, 'server {', true);
+        self::assertSame(1, preg_match_all('/^ssl_ecdh_curve (\S+);$/m', $httpLevel, $groupLists));
         self::assertStringStartsWith('*X25519MLKEM768/', $groupLists[1][0]);
-        self::assertSame(1, substr_count($configuration, 'ssl_ecdh_curve'), 'No server block overrides the http-level group list.');
+        self::assertSame(
+            1,
+            substr_count($configuration, 'ssl_ecdh_curve'),
+            'No server block overrides the http-level group list.',
+        );
     }
 
     public function testGatewayRejectsForeignNetworkAndInvalidRoute(): void

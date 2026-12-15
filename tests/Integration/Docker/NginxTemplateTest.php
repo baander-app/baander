@@ -277,7 +277,7 @@ final class NginxTemplateTest extends TestCase
             'listen 443 ssl;' => 'listen 127.0.0.1:' . $https . ' ssl;',
         ];
 
-        $this->inNginxPrefix($this->substitute('tls.baander.app'), $local, function (string $nginx, string $directory) use ($https): void {
+        $handshakes = function (string $nginx, string $directory) use ($https): void {
             exec($nginx . ' 2>&1', $output, $exitCode);
             $this->assertSame(0, $exitCode, "nginx did not start:\n" . implode("\n", $output));
             try {
@@ -298,7 +298,8 @@ final class NginxTemplateTest extends TestCase
             } finally {
                 $this->stopNginx($nginx, $directory);
             }
-        });
+        };
+        $this->inNginxPrefix($this->substitute('tls.baander.app'), $local, $handshakes);
     }
 
     public function testProdNginxSyntaxValidation(): void
@@ -348,7 +349,11 @@ final class NginxTemplateTest extends TestCase
      */
     private function handshake(int $port, string ...$options): string
     {
-        $client = new Process(['openssl', 's_client', '-connect', '127.0.0.1:' . $port, '-brief', ...$options], input: '', timeout: 10);
+        $client = new Process(
+            ['openssl', 's_client', '-connect', '127.0.0.1:' . $port, '-brief', ...$options],
+            input: '',
+            timeout: 10,
+        );
         $client->run();
         $report = $client->getOutput() . $client->getErrorOutput();
 
