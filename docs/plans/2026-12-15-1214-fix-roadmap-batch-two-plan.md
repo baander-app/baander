@@ -68,7 +68,12 @@ The 2026-12-14 batch refused an expired guest at sign-in, refresh and every toke
 **Log agent**
 
 - R13. While disk reclamation keeps failing, every sweep still runs each maintenance step, the in-memory tier admits records again once the disk has room, and memory and disk stay within their budgets.
-- R14. A sweep spills only while the tier's live pages exceed its budget.
+- R14. A sweep spills once the tier's live pages pass seven eighths of its budget,
+  down to three quarters; the tier refuses records only past its full budget. A
+  retiring container's final collection may write up to a fixed 64 MiB headroom past
+  the budget; beyond that it is refused and reported as a collection gap. (Amended
+  2026-12-15 after the Log group's code review: spilling only past the budget made
+  every fill refuse records until the next sweep.)
 - R15. After any agent stop, every record of a source up to its on-disk checkpoint is on disk.
 - R16. A retiring container's final collection is reported by its own outcome, not by the storage maintenance that follows it in the same tick.
 - R17. A Docker source that reconnects inside one agent process resumes from its checkpoint without replaying its boundary window, if a test confirms that it replays today.

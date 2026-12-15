@@ -558,6 +558,23 @@ reported. This changes a guarantee the 2026-12-05 idle-cost plan (`7cc9db781`) h
 listed as one to ask about; batch two's R17 asked for it, and it was taken under the
 owner's 2026-12-15 instruction, for the owner's review.
 
+The group's code review found that U16's restart claim above did not hold for
+Docker: a record's checkpoint was its batch watermark, which fell back to 1970 when a
+chunk ended mid-frame, so a restart after a partial spill re-read the container's
+whole retained log as duplicates, or after a rotation lost the unspilled records
+without reporting the missing boundary; a first catch-up larger than the tier's free
+room restarted from the same point every tick. Since the review fixes a Docker
+checkpoint is the earliest timestamp still unstored, taken from the incomplete
+frame's own prefix, with per-timestamp boundary counts, so a restart resumes at the
+last container record on disk and a first catch-up advances across refusals. A file
+checkpoint keeps its prefix-hash length. R14 is amended: a sweep spills past seven
+eighths of the budget down to three quarters, the tier refuses only past its full
+budget, and a final collection may overshoot by at most 64 MiB before it reports a
+collection gap. Gateway and missing-boundary issues are noted once per session, the
+boundary check waits for dockerd's first record, and storage maintenance names each
+distinct failure. Not verified: real dockerd timing, whether 64 MiB covers real
+final collections, and the production image's SQLite.
+
 ## Watch parties and jams
 
 The [watch parties and jams plan](docs/plans/2026-12-12-1322-feat-party-experience-plan.md)

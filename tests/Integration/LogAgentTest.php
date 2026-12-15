@@ -24,6 +24,8 @@ use Symfony\Component\Process\Process;
 
 final class LogAgentTest extends TestCase
 {
+    private const string FILE_GENERATION_CHANGED = 'File generation changed; history before the observed boundary may be unavailable.';
+
     private string $directory;
 
     protected function setUp(): void
@@ -94,7 +96,7 @@ final class LogAgentTest extends TestCase
     {
         $index->upsertSource(['id' => 'filler', 'status' => 'following']);
         $refused = false;
-        for ($sequence = 1; $sequence <= 10000 && !$refused; ++$sequence) {
+        for ($sequence = 1; $sequence <= 50000 && !$refused; ++$sequence) {
             $text = sprintf('GET /api/library/tracks/%s 200 request_id=%s', hash('xxh128', 'track'.$sequence), hash('xxh128', 'request'.$sequence));
             try {
                 $index->append('filler', 'boot', $sequence, (new LogNormalizer())->normalize($text, ['timestamp' => gmdate('c')]));
@@ -835,8 +837,9 @@ final class LogAgentTest extends TestCase
     public function testARestartReadsAgainTheFileRecordsThatNeverSpilled(): void
     {
         $now = time();
+        $path = $this->directory.'/logs/app.log';
         $lines = array_map(static fn (int $number): string => sprintf('[%s] app.INFO: line %d GET /api/library/tracks/%s request_id=%s session=%s', gmdate('c', $now), $number, hash('xxh128', 'track'.$number), hash('xxh128', 'request'.$number), hash('xxh128', 'session'.$number)), range(1, 300));
-        file_put_contents($this->directory.'/logs/app.log', implode("\n", $lines)."\n");
+        file_put_contents($path, implode("\n", $lines)."\n");
         $index = new LogIndex($this->directory.'/logs.sqlite', memoryRetentionBytes: 262144);
         // The tier refuses the file part-way, and the cycle's sweep spills a quarter of it.
         new Collector($this->config(), $index)->tick();
@@ -848,10 +851,477 @@ final class LogAgentTest extends TestCase
         $index = null;
         $restarted = new LogIndex($this->directory.'/logs.sqlite', memoryRetentionBytes: 262144);
         new Collector($this->config(), $restarted)->tick('abcdef123456');
-        $collected = self::distinctLines($restarted);
+        $source = LogIndex::sourceId('local:file:'.$path);
+        $collected = self::rawLines($restarted, $source);
         sort($collected);
         sort($lines);
-        self::assertSame($lines, $collected, 'The records the tier held when the agent stopped are read again.');
+        self::assertSame($lines, $collected, 'The records the tier held when the agent stopped are read again, and only those.');
+        self::assertNotContains(self::FILE_GENERATION_CHANGED, self::sourceState($restarted, $source)['issues']);
+    }
+
+    public function testARestartAfterASpillInsideAFilesFirst256BytesKeepsItsGeneration(): void
+    {
+        $path = $this->directory.'/logs/app.log';
+        // Every record starts inside the 256 bytes whose hash detects a replaced file.
+        $lines = array_map(static fn (int $number): string => sprintf('2026-12-15T10:00:%02dZ a', $number), range(1, 10));
+        file_put_contents($path, implode("\n", $lines)."\n");
+        $source = LogIndex::sourceId('local:file:'.$path);
+        $index = new LogIndex($this->directory.'/logs.sqlite', memoryRetentionBytes: 262144);
+        new Collector($this->config(), $index)->tick();
+        $generation = $index->checkpoint($source)['generation'];
+        // A few records of another source fill the tier, so the spill's average record is large and
+        // it takes only the file's first records.
+        $index->upsertSource(['id' => 'filler', 'status' => 'following']);
+        $refused = false;
+        for ($sequence = 1; $sequence <= 50 && !$refused; ++$sequence) {
+            $text = str_repeat(hash('xxh128', 'filler'.$sequence), 2500);
+            try {
+                $index->append('filler', 'boot', $sequence, new LogNormalizer()->normalize($text, ['timestamp' => gmdate('c')]));
+            } catch (LogStorageLimitException) {
+                $refused = true;
+            }
+        }
+        self::assertTrue($refused, 'The filler reached the tier\'s budget.');
+        $index->compact();
+        $index = null;
+        $spilled = self::diskRows($this->directory.'/logs.sqlite', $source);
+        self::assertGreaterThan(0, $spilled);
+        self::assertLessThan(9, $spilled, 'The spill leaves some of the file\'s records in memory.');
+        $restarted = new LogIndex($this->directory.'/logs.sqlite', memoryRetentionBytes: 262144);
+        new Collector($this->config(), $restarted)->tick('abcdef123456');
+        $collected = self::rawLines($restarted, $source);
+        sort($collected);
+        self::assertSame($lines, $collected, 'The restart reads on from the last record on disk.');
+        $state = self::sourceState($restarted, $source);
+        self::assertSame('following', $state['status']);
+        self::assertNotContains(self::FILE_GENERATION_CHANGED, $state['issues']);
+        self::assertSame($generation, $restarted->checkpoint($source)['generation']);
+    }
+
+    public function testAFinalCollectionPastTheInMemoryHeadroomReportsACollectionGap(): void
+    {
+        $index = new LogIndex($this->directory.'/logs.sqlite', memoryRetentionBytes: 262144, finalCollectionHeadroomBytes: 65536);
+        $collector = new Collector($this->config(), $index);
+        self::fillTheInMemoryTier($index);
+        // A retiring worker's tail several times the headroom.
+        $lines = array_map(static fn (int $number): string => sprintf('[%s] app.INFO: retiring line %d %s', gmdate('c'), $number, hash('xxh128', 'retiring'.$number)), range(1, 2000));
+        file_put_contents($this->directory.'/logs/app.log', implode("\n", $lines)."\n");
+        $exchange = new CheckpointExchange($this->directory.'/logs.sqlite');
+        $request = $exchange->request('abcdef123456', 5.0);
+        $exchange->process($collector);
+        self::assertSame(['complete' => false, 'containerId' => 'abcdef123456', 'error' => 'Final collection failed; a collection gap remains.'], $exchange->result($request));
+        $gap = array_find($index->sources()['items'], static fn (array $source): bool => 'local:checkpoint:abcdef123456' === $source['name']);
+        self::assertSame('gap', $gap['status'] ?? null);
+    }
+
+    public function testAStorageSweepNamesEachDistinctFailure(): void
+    {
+        $path = $this->directory.'/logs.sqlite';
+        $collector = new Collector($this->config(), new LogIndex($path), sweepSeconds: 0.0);
+        // Another connection's write transaction outlasts the prune's busy timeout and keeps the
+        // compaction from truncating the WAL: two steps fail, each its own way.
+        $writer = new \SQLite3($path);
+        $writer->exec('BEGIN IMMEDIATE');
+        try {
+            $collector->tick();
+            self::fail('A sweep behind another writer fails.');
+        } catch (\Throwable $error) {
+            self::assertStringContainsString('database is locked', $error->getMessage());
+            self::assertStringContainsString('an active reader prevents WAL reclamation', $error->getMessage());
+        } finally {
+            $writer->exec('ROLLBACK');
+            $writer->close();
+        }
+    }
+
+    public function testARestartAfterAPartialSpillResumesAtTheLastContainerRecordOnDisk(): void
+    {
+        $id = str_repeat('1', 64);
+        $total = 1500;
+        $daemon = $this->stoppedContainer($id, self::dockerLines(1, $total));
+        try {
+            [$spilled, $lastSpilled] = $this->collectThenSpillPart($daemon['config'], $daemon['source'], $total);
+            $restarted = new LogIndex($this->directory.'/logs.sqlite', memoryRetentionBytes: 4194304);
+            new Collector($daemon['config'], $restarted)->tick();
+            $since = self::logCursors($daemon['requests']);
+            self::assertSame(DockerClient::timestampCursor($lastSpilled), end($since), 'The restart resumes at the last record on disk.');
+            $collected = self::rawLines($restarted, $daemon['source']);
+            self::assertCount($total, array_unique($collected));
+            self::assertCount($total + 1, $collected, 'The restart collects that record once more, and none of the '.($spilled - 1).' before it.');
+            $replays = [];
+            foreach (self::records($restarted, $daemon['source']) as $record) {
+                if (isset($record['extra']['collectionReplay'])) {
+                    $replays[] = trim($record['raw']);
+                }
+            }
+            self::assertSame([self::dockerLine($spilled)], $replays, 'Only that record is marked as a replay.');
+        } finally {
+            self::stopDaemon($daemon['pid']);
+        }
+    }
+
+    public function testRotationWhileTheAgentWasStoppedAfterAPartialSpillReportsTheMissingBoundary(): void
+    {
+        $id = str_repeat('2', 64);
+        $total = 1500;
+        $daemon = $this->stoppedContainer($id, self::dockerLines(1, $total));
+        try {
+            [$spilled] = $this->collectThenSpillPart($daemon['config'], $daemon['source'], $total);
+            // While the agent is stopped, rotation takes the last record on disk and the 200 after it.
+            file_put_contents($daemon['logs'], self::dockerLines($spilled + 201, $total));
+            $restarted = new LogIndex($this->directory.'/logs.sqlite', memoryRetentionBytes: 4194304);
+            new Collector($daemon['config'], $restarted)->tick();
+            self::assertContains('Docker replay boundary is missing; retained history may have rotated.', self::sourceState($restarted, $daemon['source'])['issues']);
+        } finally {
+            self::stopDaemon($daemon['pid']);
+        }
+    }
+
+    public function testAFirstCatchUpLargerThanTheTierAdvancesAcrossItsRefusals(): void
+    {
+        $id = str_repeat('3', 64);
+        // Several times what the tier holds; each cycle readmits about a quarter of the tier.
+        $total = 4000;
+        $daemon = $this->stoppedContainer($id, self::dockerLines(1, $total));
+        $last = strtok(self::dockerLines($total, $total), ' ');
+        try {
+            $index = new LogIndex($this->directory.'/logs.sqlite', memoryRetentionBytes: 1048576);
+            // Each cycle sweeps, so each refusal is followed by a spill that makes room.
+            $collector = new Collector($daemon['config'], $index, sweepSeconds: 0.0);
+            for ($tick = 0; $tick < 40 && ($index->checkpoint($daemon['source'])['timestamp'] ?? '') < $last; ++$tick) {
+                $collector->tick();
+            }
+            self::assertSame($last, $index->checkpoint($daemon['source'])['timestamp'] ?? null, 'The catch-up reaches the last line.');
+            $since = self::logCursors($daemon['requests']);
+            self::assertGreaterThan(1, count($since), 'The tier refused the catch-up at least once.');
+            // Every cursor after the first has ten digits of seconds and nine of nanoseconds, so
+            // their strings order as their values.
+            for ($request = 1; $request < count($since); ++$request) {
+                self::assertGreaterThan(0, strcmp($since[$request], $since[$request - 1]), 'Each reconnect resumes past the previous one: '.implode(', ', $since));
+            }
+            $collected = self::rawLines($index, $daemon['source']);
+            self::assertCount($total, array_unique($collected));
+            self::assertLessThanOrEqual($total + count($since) - 1, count($collected), 'Each reconnect collects again only the record its checkpoint names.');
+        } finally {
+            self::stopDaemon($daemon['pid']);
+        }
+    }
+
+    public function testExcludedGatewayRecordsNoteEachConditionOnce(): void
+    {
+        $id = str_repeat('4', 64);
+        $lines = '';
+        for ($number = 1; $number <= 300; ++$number) {
+            $lines .= self::dockerTimestamp($number).' '.json_encode(['host' => 'other.baander.app', 'message' => 'other '.$number])."\n";
+            $lines .= self::dockerTimestamp($number).' '.json_encode(['message' => 'unattributed '.$number])."\n";
+        }
+        $daemon = $this->stoppedContainer($id, $lines, requestHost: 'preview.baander.app');
+        try {
+            $collector = new Collector($daemon['config'], new LogIndex($this->directory.'/logs.sqlite'));
+            $collector->tick();
+            $progress = new \ReflectionProperty(Collector::class, 'dockerProgress')->getValue($collector)[$daemon['source']];
+            self::assertSame(['Gateway collection is restricted to the configured request host.'], array_values($progress['limitations']));
+            self::assertSame(['Gateway records without an attributable request host are excluded.'], array_values($progress['issues']));
+        } finally {
+            self::stopDaemon($daemon['pid']);
+        }
+    }
+
+    public function testAMissingBoundaryIsNotedOncePerSession(): void
+    {
+        $socket = $this->directory.'/docker.sock';
+        $listener = stream_socket_server('unix://'.$socket, $errno, $error);
+        self::assertIsResource($listener);
+        $id = str_repeat('5', 64);
+        $frame = static fn (string $line): string => "\x01\0\0\0".pack('N', strlen($line)).$line;
+        $logsFile = $this->directory.'/daemon-logs';
+        file_put_contents($logsFile, $frame(gmdate('Y-m-d\TH:i:s').".000000001Z first line\n"));
+        file_put_contents($this->directory.'/daemon-events', '');
+        $stopFile = $this->directory.'/daemon-stop';
+        $pid = LogAgentStreamingDaemon::spawn($listener, [
+            '/v1.45/info' => static fn (): string => json_encode(['ID' => 'expected-daemon']),
+            '/v1.45/containers/json' => static fn (): string => json_encode([['Id' => $id]]),
+            '/v1.45/containers/'.$id.'/json' => static fn (): string => json_encode(['Id' => $id, 'Config' => ['Labels' => ['com.docker.compose.project' => 'preview', 'com.docker.compose.service' => 'web'], 'Tty' => false], 'State' => ['StartedAt' => 'boot'], 'HostConfig' => ['LogConfig' => ['Type' => 'json-file']]]),
+        ], $logsFile, $this->directory.'/daemon-events', $this->directory.'/daemon-requests', $stopFile);
+        $source = LogIndex::sourceId('local:container:'.$id);
+        try {
+            $collector = new Collector(self::containerConfig($this->config(), $socket), new LogIndex($this->directory.'/logs.sqlite'));
+            $collector->tick();
+            touch($stopFile);
+            usleep(250000);
+            $collector->tick();
+            unlink($stopFile);
+            // Rotation took the boundary record; the reconnect then settles drain after drain.
+            file_put_contents($logsFile, $frame(gmdate('Y-m-d\TH:i:s', time() + 1).".000000001Z after rotation\n"));
+            $progress = new \ReflectionProperty(Collector::class, 'dockerProgress');
+            for ($tick = 0; $tick < 4; ++$tick) {
+                $collector->tick();
+                self::assertSame(['Docker replay boundary is missing; retained history may have rotated.'], array_values($progress->getValue($collector)[$source]['issues']));
+            }
+        } finally {
+            \Swoole\Process::kill($pid, SIGTERM);
+            pcntl_waitpid($pid, $status);
+            unlink($socket);
+        }
+    }
+
+    public function testAReconnectWhoseFirstReadWaitsOnDockerdFindsItsBoundary(): void
+    {
+        $id = str_repeat('6', 64);
+        // dockerd seeks to the cursor before it sends a record, and the seek outlasts a read window.
+        $daemon = $this->stoppedContainer($id, self::dockerLines(1, 3), bodyDelay: 0.3);
+        try {
+            $index = new LogIndex($this->directory.'/logs.sqlite');
+            $collector = new Collector($daemon['config'], $index);
+            $collector->tick();
+            usleep(400000);
+            $collector->tick();
+            self::assertSame(3, $index->checkpoint($daemon['source'])['sequence'] ?? null, 'The first session drained the stopped container.');
+            // The reconnect's first drain ends on an empty window before the boundary arrives.
+            $collector->tick();
+            self::assertSame('following', self::sourceState($index, $daemon['source'])['status']);
+            usleep(400000);
+            $collector->tick();
+            $state = self::sourceState($index, $daemon['source']);
+            self::assertSame('following', $state['status']);
+            self::assertSame([], $state['issues']);
+            self::assertSame(3, count(self::rawLines($index, $daemon['source'])));
+        } finally {
+            self::stopDaemon($daemon['pid']);
+        }
+    }
+
+    public function testAStreamThatEndedWithoutRecordsReconnectsUncertain(): void
+    {
+        $id = str_repeat('7', 64);
+        $daemon = $this->stoppedContainer($id, self::dockerLines(1, 3));
+        try {
+            $index = new LogIndex($this->directory.'/logs.sqlite');
+            $collector = new Collector($daemon['config'], $index);
+            $collector->tick();
+            // Rotation empties the log, so the reconnect ends cleanly with nothing delivered.
+            file_put_contents($daemon['logs'], '');
+            $collector->tick();
+            self::assertContains('Docker replay boundary is missing; retained history may have rotated.', self::sourceState($index, $daemon['source'])['issues']);
+            file_put_contents($daemon['logs'], self::dockerLines(4, 4));
+            $collector->tick();
+            self::assertContains('Docker reconnect retention cannot prove uninterrupted history.', self::sourceState($index, $daemon['source'])['issues']);
+            self::assertContains(self::dockerLine(4), self::rawLines($index, $daemon['source']));
+        } finally {
+            self::stopDaemon($daemon['pid']);
+        }
+    }
+
+    /** Ten minutes before the first use, well inside retention, and a microsecond apart, which Docker's nanosecond cursor tells apart. */
+    private static function dockerTimestamp(int $number): string
+    {
+        static $base = null;
+        $base ??= time() - 600;
+
+        return gmdate('Y-m-d\TH:i:s', $base).sprintf('.%09dZ', $number * 1000);
+    }
+
+    private static function dockerLine(int $number): string
+    {
+        return 'docker line '.$number.' '.hash('xxh128', 'a'.$number).' '.hash('xxh128', 'b'.$number);
+    }
+
+    /** @return string the lines from $from to $to as a Docker log with timestamps writes them */
+    private static function dockerLines(int $from, int $to): string
+    {
+        $lines = '';
+        for ($number = $from; $number <= $to; ++$number) {
+            $lines .= self::dockerTimestamp($number).' '.self::dockerLine($number)."\n";
+        }
+
+        return $lines;
+    }
+
+    private static function containerConfig(AgentConfiguration $base, string $socket, ?string $requestHost = null): AgentConfiguration
+    {
+        $group = ['labels' => ['com.docker.compose.project' => 'preview'], 'services' => ['web']];
+        if (null !== $requestHost) {
+            $group['requestHost'] = $requestHost;
+        }
+
+        return new AgentConfiguration(array_replace($base->values, ['dockerSocket' => $socket, 'expectedDaemonId' => 'expected-daemon', 'containerGroups' => [$group], 'fileRoots' => []]));
+    }
+
+    /**
+     * A forked dockerd for one stopped container: /logs answers the frames of the log lines at or
+     * after its since cursor and closes, after the headers and an optional delay; the inspect, the
+     * list and /info answer for the container. Each connection gets a process of its own, so a
+     * body the collector has not read yet holds no other request.
+     * @return array{pid:int,config:AgentConfiguration,source:string,logs:string,requests:string}
+     */
+    private function stoppedContainer(string $id, string $lines, float $bodyDelay = 0.0, ?string $requestHost = null): array
+    {
+        $socket = $this->directory.'/docker-'.substr($id, 0, 8).'.sock';
+        $logsFile = $this->directory.'/stopped-logs';
+        $requestsFile = $this->directory.'/stopped-requests';
+        file_put_contents($logsFile, $lines);
+        file_put_contents($requestsFile, '');
+        $listener = stream_socket_server('unix://'.$socket, $errno, $error);
+        self::assertIsResource($listener);
+        $inspect = json_encode(['Id' => $id, 'Config' => ['Labels' => ['com.docker.compose.project' => 'preview', 'com.docker.compose.service' => 'web'], 'Tty' => false], 'State' => ['StartedAt' => 'boot'], 'HostConfig' => ['LogConfig' => ['Type' => 'json-file']]]);
+        $pid = pcntl_fork();
+        if (0 === $pid) {
+            // A daemon its test left behind ends after a minute without a request.
+            for ($idleSince = microtime(true); microtime(true) - $idleSince < 60;) {
+                while (pcntl_waitpid(-1, $status, WNOHANG) > 0) {
+                }
+                $connection = @stream_socket_accept($listener, 1);
+                if (!is_resource($connection)) {
+                    continue;
+                }
+                $idleSince = microtime(true);
+                if (0 !== pcntl_fork()) {
+                    fclose($connection);
+                    continue;
+                }
+                $request = '';
+                while (!str_contains($request, "\r\n\r\n") && !feof($connection)) {
+                    $request .= (string) fread($connection, 8192);
+                }
+                $uri = explode(' ', trim((string) strtok($request, "\r\n")))[1] ?? '';
+                $path = (string) parse_url($uri, PHP_URL_PATH);
+                parse_str((string) parse_url($uri, PHP_URL_QUERY), $parameters);
+                file_put_contents($requestsFile, $uri."\n", FILE_APPEND);
+                $logs = str_ends_with($path, '/logs');
+                $body = match (true) {
+                    $logs => self::framesSince((string) file_get_contents($logsFile), (string) ($parameters['since'] ?? '0')),
+                    '/v1.45/info' === $path => json_encode(['ID' => 'expected-daemon']),
+                    '/v1.45/containers/json' === $path => json_encode([['Id' => $id]]),
+                    '/v1.45/containers/'.$id.'/json' === $path => $inspect,
+                    default => '',
+                };
+                stream_set_blocking($connection, true);
+                fwrite($connection, "HTTP/1.0 200 OK\r\nContent-Length: ".strlen($body)."\r\n\r\n");
+                if ($logs && $bodyDelay > 0) {
+                    usleep((int) ($bodyDelay * 1000000));
+                }
+                for ($offset = 0; $offset < strlen($body);) {
+                    $written = fwrite($connection, substr($body, $offset, 65536));
+                    if (false === $written || 0 === $written) {
+                        break;
+                    }
+                    $offset += $written;
+                }
+                fclose($connection);
+                // A forked copy of the test process ends without running its shutdown.
+                posix_kill(posix_getpid(), SIGKILL);
+            }
+            posix_kill(posix_getpid(), SIGKILL);
+        }
+        fclose($listener);
+
+        return ['pid' => $pid, 'config' => self::containerConfig($this->config(), $socket, $requestHost), 'source' => LogIndex::sourceId('local:container:'.$id), 'logs' => $logsFile, 'requests' => $requestsFile];
+    }
+
+    /** dockerd's since cursor is inclusive and compares seconds and nanoseconds. */
+    private static function framesSince(string $lines, string $since): string
+    {
+        $frames = '';
+        [$seconds, $nanoseconds] = explode('.', $since) + [1 => ''];
+        $cursor = [(int) $seconds, str_pad($nanoseconds, 9, '0')];
+        foreach (explode("\n", $lines) as $line) {
+            if ('' === $line) {
+                continue;
+            }
+            [$lineSeconds, $lineNanoseconds] = explode('.', DockerClient::timestampCursor((string) strtok($line, ' ')));
+            if ([(int) $lineSeconds, $lineNanoseconds] >= $cursor) {
+                $frames .= "\x01\0\0\0".pack('N', strlen($line) + 1).$line."\n";
+            }
+        }
+
+        return $frames;
+    }
+
+    private static function stopDaemon(int $pid): void
+    {
+        posix_kill($pid, SIGKILL);
+        pcntl_waitpid($pid, $status);
+    }
+
+    /** @return list<string> the since cursor of every log request, in order */
+    private static function logCursors(string $requestsFile): array
+    {
+        $cursors = [];
+        foreach (file($requestsFile, FILE_IGNORE_NEW_LINES) ?: [] as $uri) {
+            if (str_contains((string) parse_url($uri, PHP_URL_PATH), '/logs')) {
+                parse_str((string) parse_url($uri, PHP_URL_QUERY), $parameters);
+                $cursors[] = (string) ($parameters['since'] ?? '');
+            }
+        }
+
+        return $cursors;
+    }
+
+    /**
+     * Collects the container's lines into the tier, lets another source fill it, spills part of it
+     * and closes the index, as an agent stop does.
+     * @return array{0:int,1:string} how many of the container's records reached disk, and the timestamp of the last
+     */
+    private function collectThenSpillPart(AgentConfiguration $config, string $source, int $total): array
+    {
+        $index = new LogIndex($this->directory.'/logs.sqlite', memoryRetentionBytes: 4194304);
+        new Collector($config, $index)->tick();
+        self::assertSame($total, $index->checkpoint($source)['sequence'] ?? null, 'The container session collected every line.');
+        self::fillTheInMemoryTier($index);
+        $index->compact();
+        $index = null;
+        $spilled = self::diskRows($this->directory.'/logs.sqlite', $source);
+        self::assertGreaterThan(0, $spilled);
+        self::assertLessThan($total, $spilled, 'The spill leaves some of the container\'s records in memory.');
+        $reader = new \SQLite3($this->directory.'/logs.sqlite', SQLITE3_OPEN_READONLY);
+        try {
+            $statement = $reader->prepare('SELECT MAX(timestamp) FROM logs WHERE source_id=:source');
+            $statement->bindValue(':source', $source);
+            $last = (string) $statement->execute()->fetchArray(SQLITE3_NUM)[0];
+        } finally {
+            $reader->close();
+        }
+
+        return [$spilled, $last];
+    }
+
+    private static function diskRows(string $path, string $source): int
+    {
+        $reader = new \SQLite3($path, SQLITE3_OPEN_READONLY);
+        try {
+            $statement = $reader->prepare('SELECT COUNT(*) FROM logs WHERE source_id=:source');
+            $statement->bindValue(':source', $source);
+
+            return (int) $statement->execute()->fetchArray(SQLITE3_NUM)[0];
+        } finally {
+            $reader->close();
+        }
+    }
+
+    /** @return list<array<string, mixed>> every record of the source across both tiers, oldest first, duplicates included */
+    private static function records(LogIndex $index, string $source): array
+    {
+        $records = [];
+        $cursor = null;
+        do {
+            $page = $index->query(new LogQuery(sources: [$source], limit: 500, cursor: $cursor, order: 'asc'));
+            array_push($records, ...$page['items']);
+            $cursor = $page['nextCursor'];
+        } while (null !== $cursor);
+
+        return $records;
+    }
+
+    /** @return list<string> */
+    private static function rawLines(LogIndex $index, string $source): array
+    {
+        return array_map(static fn (array $record): string => trim($record['raw']), self::records($index, $source));
+    }
+
+    /** @return array<string, mixed> */
+    private static function sourceState(LogIndex $index, string $source): array
+    {
+        return array_column($index->sources()['items'], null, 'id')[$source];
     }
 
     public function testARestartedTierSavesTheCheckpointsOfAKnownContainer(): void

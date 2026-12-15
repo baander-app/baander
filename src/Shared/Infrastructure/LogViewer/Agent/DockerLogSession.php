@@ -15,7 +15,7 @@ final class DockerLogSession
     private bool $settled = false;
     private ?string $latestTimestamp = null;
 
-    public function __construct(DockerClient $client, string $path, private readonly bool $tty, private readonly ?string $resumeTimestamp = null, float $readTimeout = 0.0)
+    public function __construct(DockerClient $client, string $path, private readonly bool $tty, float $readTimeout = 0.0)
     {
         $this->chunks = $client->chunks($path, $readTimeout);
         $this->frames = new DockerFrameDecoder();
@@ -72,31 +72,42 @@ final class DockerLogSession
     public function checkpointTimestamp(): ?string
     {
         $timestamp = $this->records->earliestPendingTimestamp() ?? $this->latestTimestamp;
-        if (!$this->tty && $this->frames->hasIncompleteFrame()) {
-            return min($timestamp ?? $this->resumeTimestamp ?? '1970-01-01T00:00:00Z', $this->resumeTimestamp ?? '1970-01-01T00:00:00Z');
-        }
-        return $timestamp;
+        $unread = $this->unreadTimestamp();
+
+        return null === $timestamp || null === $unread ? $timestamp : min($timestamp, $unread);
     }
 
-    /** @param list<array{stream:string,timestamp:string,raw:string}> $records
+    /**
+     * The earliest timestamp still to reach the consumer: a held line, a partial line, or a frame
+     * whose timestamp prefix has arrived. A frame whose prefix has not arrived counts as one not
+     * yet received.
+     */
+    private function unreadTimestamp(): ?string
+    {
+        $timestamps = array_filter([$this->records->earliestPendingTimestamp(), $this->tty ? null : $this->frames->incompleteFrameTimestamp()]);
+
+        return [] === $timestamps ? null : min($timestamps);
+    }
+
+    /**
+     * Each record carries the earliest timestamp among itself and every record still to be
+     * stored after it, so a resume from its checkpoint re-delivers whatever followed it. Docker
+     * interleaves stdout and stderr, so a later record can carry an earlier timestamp.
+     * @param list<array{stream:string,timestamp:string,raw:string}> $records
      * @param callable(array{stream:string,timestamp:string,raw:string,checkpointTimestamp:string}):void $consume
      */
     private function emit(array $records, callable $consume): void
     {
-        if ([] === $records) {
-            return;
+        $watermarks = [];
+        $watermark = $this->unreadTimestamp();
+        for ($position = count($records) - 1; $position >= 0; --$position) {
+            $timestamp = $records[$position]['timestamp'];
+            $watermark = null === $watermark ? $timestamp : min($watermark, $timestamp);
+            $watermarks[$position] = $watermark;
         }
-        $watermark = min(array_column($records, 'timestamp'));
-        $pending = $this->records->earliestPendingTimestamp();
-        if (null !== $pending) {
-            $watermark = min($watermark, $pending);
-        }
-        if (!$this->tty && $this->frames->hasIncompleteFrame()) {
-            $watermark = min($watermark, $this->resumeTimestamp ?? '1970-01-01T00:00:00Z');
-        }
-        foreach ($records as $record) {
+        foreach ($records as $position => $record) {
             $this->latestTimestamp = null === $this->latestTimestamp ? $record['timestamp'] : max($this->latestTimestamp, $record['timestamp']);
-            $record['checkpointTimestamp'] = $watermark;
+            $record['checkpointTimestamp'] = $watermarks[$position];
             $consume($record);
         }
     }

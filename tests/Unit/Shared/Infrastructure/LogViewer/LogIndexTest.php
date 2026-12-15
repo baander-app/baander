@@ -818,6 +818,111 @@ final class LogIndexTest extends TestCase
             }
         }
     }
+    public function testATierPastSevenEighthsOfItsBudgetSpillsBeforeItRefuses(): void
+    {
+        $measured = tempnam(sys_get_temp_dir(), 'baander-log-tier-measure-');
+        $path = tempnam(sys_get_temp_dir(), 'baander-log-tier-early-');
+        $probe = null;
+        $index = null;
+        try {
+            // The same records fill two tiers alike, so one of them measures what the budget holds.
+            $probe = new LogIndex($measured, false, 1073741824, 262144);
+            $probe->upsertSource(['id' => 'a', 'status' => 'following']);
+            $sequence = 0;
+            $capacity = self::fillTier($probe, $sequence, '2026-12-13');
+            $probe = null;
+            $index = new LogIndex($path, false, 1073741824, 262144);
+            $index->upsertSource(['id' => 'a', 'status' => 'following']);
+            // One record short of the refusal, the tier is still within its budget.
+            for ($sequence = 1; $sequence < $capacity; ++$sequence) {
+                $index->append('a', 'boot', $sequence, self::requestLine($sequence, '2026-12-13T12:00:00Z'), ['offset' => $sequence]);
+            }
+            $index->compact();
+            self::assertGreaterThan(0, self::diskRows($path), 'A sweep spills a tier past seven eighths of its budget before the tier refuses a record.');
+            $sequence = $capacity - 1;
+            self::assertGreaterThan(intdiv($capacity, 8), self::fillTier($index, $sequence, '2026-12-13'), 'The spill leaves room for more than an eighth of the budget.');
+        } finally {
+            unset($probe, $index);
+            foreach ([$measured, $path] as $database) {
+                foreach ([$database, $database.'-wal', $database.'-shm'] as $file) {
+                    if (is_file($file)) {
+                        unlink($file);
+                    }
+                }
+            }
+        }
+    }
+    public function testAFinalCollectionWritesPastTheInMemoryBudgetOnlyUpToItsHeadroom(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'baander-log-tier-headroom-');
+        $index = null;
+        try {
+            $index = new LogIndex($path, false, 1073741824, 262144, 65536);
+            $index->upsertSource(['id' => 'a', 'status' => 'following']);
+            $sequence = 0;
+            $filled = self::fillTier($index, $sequence, '2026-12-13');
+            $accepted = 0;
+            try {
+                $index->pastMemoryBudget(static function () use ($index, &$sequence, &$accepted): void {
+                    while ($accepted < 10000) {
+                        $next = $sequence + 1;
+                        $index->append('a', 'boot', $next, self::requestLine($next, '2026-12-13T12:00:00Z'), ['offset' => $next]);
+                        $sequence = $next;
+                        ++$accepted;
+                    }
+                });
+                self::fail('A final collection is refused past its headroom.');
+            } catch (LogStorageLimitException $refusal) {
+                self::assertStringContainsString('final collection exceeded the in-memory headroom', $refusal->getMessage());
+            }
+            self::assertGreaterThan(0, $accepted, 'A full tier admits a final collection.');
+            self::assertLessThan(intdiv($filled, 2), $accepted, 'A quarter of the budget as headroom admits about a quarter as many records as the budget.');
+            self::assertSame(['offset' => $sequence], $index->checkpoint('a'), 'The refused record leaves the checkpoint on the last accepted one.');
+        } finally {
+            unset($index);
+            foreach ([$path, $path.'-wal', $path.'-shm'] as $file) {
+                if (is_file($file)) {
+                    unlink($file);
+                }
+            }
+        }
+    }
+    public function testASpillThatTakesNoneOfASourcesRecordsKeepsItsDiskCheckpoint(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'baander-log-tier-untouched-');
+        $index = null;
+        $restarted = null;
+        try {
+            $index = new LogIndex($path, false, 1073741824, 262144);
+            $index->upsertSource(['id' => 'a', 'status' => 'following']);
+            $index->upsertSource(['id' => 'b', 'status' => 'following']);
+            // b's first record arrives before a fills the tier, so the first spill takes it.
+            $index->append('b', 'boot', 1, self::requestLine(1, '2026-12-13T11:00:00Z'), ['offset' => 1]);
+            $sequence = 0;
+            self::fillTier($index, $sequence, '2026-12-13');
+            $index->compact();
+            // b's next record arrives after the records the tier still holds, so the second spill,
+            // which takes about a quarter of the tier, leaves it in memory.
+            $index->append('b', 'boot', 2, self::requestLine(2, '2026-12-13T11:00:00Z'), ['offset' => 2]);
+            self::fillTier($index, $sequence, '2026-12-13');
+            $index->compact();
+            $tier = (new \ReflectionProperty(LogIndex::class, 'hot'))->getValue($index);
+            self::assertInstanceOf(\SQLite3::class, $tier);
+            self::assertSame(1, (int) $tier->querySingle("SELECT COUNT(*) FROM logs WHERE source_id='b'"), 'The second spill left b\'s record in memory.');
+            self::assertSame((int) $tier->querySingle('SELECT COUNT(*) FROM logs'), (int) $tier->querySingle('SELECT COUNT(*) FROM record_checkpoints'), 'A spill leaves a record checkpoint for each record still in memory.');
+            self::assertSame(0, (int) $tier->querySingle('SELECT COUNT(*) FROM record_checkpoints WHERE seq NOT IN (SELECT seq FROM logs)'));
+            $index = null;
+            $restarted = new LogIndex($path, false, 1073741824, 262144);
+            self::assertSame(['offset' => 1], $restarted->checkpoint('b'));
+        } finally {
+            unset($index, $restarted);
+            foreach ([$path, $path.'-wal', $path.'-shm'] as $file) {
+                if (is_file($file)) {
+                    unlink($file);
+                }
+            }
+        }
+    }
     /**
      * Appends a record padded to pages of its own, past the tier's budget: with a one-byte budget,
      * the next compact spills it with every other record the tier holds.

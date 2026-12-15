@@ -394,8 +394,10 @@ same day's code the agent idled at about 1.2 percent of a core. Smaller hosts
 leave the memory tier off, and their records write to the index as they
 arrive, at the pace of ingestion. The reservation counts the pages the records
 use; one full-text merge can carry the tier's footprint past it by at most 2048
-pages (8 MiB). Records still in memory when the agent stops are read again from
-their sources when it starts, up to the 500 MB.
+pages (8 MiB). A retiring container's final collection may write up to 64 MiB
+past the reservation, which a later sweep spills; a retirement that needs more
+is reported as a collection gap. Records still in memory when the agent stops
+are read again from their sources when it starts, up to the 500 MB.
 
 An authenticated API request carries about 2.6 ms of security work in its 4.3
 ms median — the access token check, DPoP, the revocation lookup and the rate

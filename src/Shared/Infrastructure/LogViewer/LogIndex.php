@@ -18,7 +18,8 @@ final class LogIndex
     private int $retentionRetryAfter = 0;
     private int $deletionsSinceCompact = 0;
 
-    public function __construct(private readonly string $path, bool $readOnly = false, private readonly int $maxStorageBytes = 1073741824, private readonly int $memoryRetentionBytes = 0)
+    /** @param int $finalCollectionHeadroomBytes how far past the in-memory budget a retiring container's final collection may write */
+    public function __construct(private readonly string $path, bool $readOnly = false, private readonly int $maxStorageBytes = 1073741824, private readonly int $memoryRetentionBytes = 0, private readonly int $finalCollectionHeadroomBytes = 67108864)
     {
         $this->db = new \SQLite3($path, $readOnly ? SQLITE3_OPEN_READONLY : SQLITE3_OPEN_READWRITE | SQLITE3_OPEN_CREATE);
         $this->db->enableExceptions(true);
@@ -161,9 +162,10 @@ final class LogIndex
     }
 
     /**
-     * A retiring container's final collection is the last read of a tail that vanishes with it. Its
-     * deadline and the file reader's read size bound it, so it writes past the in-memory budget and
-     * the next retention sweep spills the overshoot.
+     * A retiring container's final collection is the last read of a tail that vanishes with it, so
+     * it writes past the in-memory budget by up to a fixed headroom, and the next retention sweep
+     * spills the overshoot. The headroom is also what bounds the overshoot of retirements that
+     * follow one another while the disk store is over its budget and no sweep can spill.
      */
     public function pastMemoryBudget(\Closure $writes): void
     {
@@ -219,8 +221,8 @@ final class LogIndex
     {
         // The retention sweep's spill is the tier's only drain, and a sweep that fails before it
         // drains nothing.
-        if (!$this->hotBudgetLifted && $this->hotLiveBytes() > $this->memoryRetentionBytes) {
-            throw new LogStorageLimitException('Log storage limit reached; ingestion is suspended until the in-memory tier spills.');
+        if ($this->hotLiveBytes() > $this->memoryRetentionBytes + ($this->hotBudgetLifted ? $this->finalCollectionHeadroomBytes : 0)) {
+            throw new LogStorageLimitException($this->hotBudgetLifted ? 'Log storage limit reached; the final collection exceeded the in-memory headroom.' : 'Log storage limit reached; ingestion is suspended until the in-memory tier spills.');
         }
         $id = hash('xxh128', json_encode([$sourceId, $generation, $sequence], JSON_THROW_ON_ERROR));
         $record['id'] = $id;
@@ -742,10 +744,12 @@ final class LogIndex
         // The spill measures what the insert-time refusal measures. page_count is a high-water
         // mark: once past the budget, it would spill on every sweep.
         $bytes = $this->hotLiveBytes();
-        if ($bytes <= $this->memoryRetentionBytes) {
+        // A spill that waited for the full budget would follow the refusals it should prevent. Past
+        // seven eighths a sweep spills to three quarters, so no sweep leaves more than seven
+        // eighths, and up to an eighth of the budget can arrive before the next without a refusal.
+        if ($bytes <= intdiv($this->memoryRetentionBytes, 8) * 7) {
             return;
         }
-        // Spill to three quarters of the budget so the next sweep carries one quarter of ingestion.
         $target = intdiv($this->memoryRetentionBytes, 4) * 3;
         $count = (int) $this->hot->querySingle('SELECT COUNT(*) FROM logs');
         $average = (int) ceil($bytes / max(1, $count));

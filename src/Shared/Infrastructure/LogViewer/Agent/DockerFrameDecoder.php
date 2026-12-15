@@ -56,6 +56,21 @@ final class DockerFrameDecoder
         return '' !== $this->buffer || $this->streamingRemaining > 0;
     }
 
+    /**
+     * The timestamp a partly received frame starts with, once its prefix has arrived: with
+     * timestamps requested, Docker writes it first in every frame. A streamed oversized frame has
+     * handed its data on already, so the line buffer holds its timestamp.
+     */
+    public function incompleteFrameTimestamp(): ?string
+    {
+        if ($this->streamingRemaining > 0 || strlen($this->buffer) <= 8) {
+            return null;
+        }
+        $timestamp = strstr(substr($this->buffer, 8, 64), ' ', true);
+
+        return false !== $timestamp && false !== strtotime($timestamp) ? $timestamp : null;
+    }
+
     public function finish(): void
     {
         if ($this->hasIncompleteFrame()) {

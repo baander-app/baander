@@ -99,7 +99,8 @@ final class Collector
     /**
      * Each step runs whether or not an earlier one threw: a disk the prune cannot bring under its
      * budget is still merged and vacuumed, and the tier's spill still runs once the disk has room.
-     * The first failure is rethrown, so the cycle still reports it.
+     * A single failure, or several alike, is rethrown as it is; distinct failures are named
+     * together, so the cycle reports each of them.
      */
     private function maintainStorage(): void
     {
@@ -111,17 +112,27 @@ final class Collector
             $steps[] = $this->index->compact(...);
         }
         $steps[] = fn (): int => $this->index->pruneToSize($this->index->maxStorageBytes());
-        $failure = null;
+        $failures = [];
         foreach ($steps as $step) {
             try {
                 $step();
             } catch (\Throwable $error) {
-                $failure ??= $error;
+                $failures[] = $error;
             }
         }
-        if (null !== $failure) {
-            throw $failure;
+        if ([] === $failures) {
+            return;
         }
+        $distinct = array_map(static fn (\Throwable $failure): string => $failure::class.': '.$failure->getMessage(), $failures)
+            |> array_unique(...);
+        if (1 === count($distinct)) {
+            throw $failures[0];
+        }
+        $message = 'Storage maintenance failed: '.implode('; ', $distinct);
+        // A storage limit stays one, so callers keep treating it as backpressure.
+        throw array_all($failures, static fn (\Throwable $failure): bool => $failure instanceof LogStorageLimitException)
+            ? new LogStorageLimitException($message, 0, $failures[0])
+            : new \RuntimeException($message, 0, $failures[0]);
     }
 
     private function collect(?string $finalContainer): void
@@ -435,40 +446,46 @@ final class Collector
         if (!$continuedSession) {
             $checkpoint = $this->index->checkpoint($sourceId) ?? [];
             $uncertain = isset($checkpoint['timestamp']) && !isset($this->connectedSources[$sourceId]);
-            $issues = $uncertain ? ['Docker reconnect retention cannot prove uninterrupted history.'] : [];
+            $issues = [];
+            if ($uncertain) {
+                self::note($issues, 'Docker reconnect retention cannot prove uninterrupted history.');
+            }
             $driver = $container['HostConfig']['LogConfig']['Type'] ?? '';
             if (!in_array($driver, ['json-file', 'local', 'journald'], true)) {
-                $issues[] = 'Logging driver has no verified replay coverage: '.$driver;
+                self::note($issues, 'Logging driver has no verified replay coverage: '.$driver);
             }
-            $this->dockerProgress[$sourceId] = ['finalSnapshot' => $this->final, 'generation' => $generation, 'checkpoint' => $checkpoint, 'sequence' => $checkpoint['sequence'] ?? 0, 'uncertain' => $uncertain, 'issues' => $issues, 'limitations' => [], 'seen' => [], 'observedBoundary' => [], 'lastTimestamp' => $checkpoint['timestamp'] ?? null, 'boundary' => $uncertain ? [] : ($checkpoint['boundary'] ?? []), 'retainedFrom' => $this->sourceStates[$sourceId]['retainedFrom'] ?? null];
+            // counts holds, for each timestamp from the latest record watermark on, how often each
+            // record was seen there; observedBoundary the same for the checkpoint's own timestamp.
+            $this->dockerProgress[$sourceId] = ['finalSnapshot' => $this->final, 'generation' => $generation, 'checkpoint' => $checkpoint, 'sequence' => $checkpoint['sequence'] ?? 0, 'uncertain' => $uncertain, 'issues' => $issues, 'limitations' => [], 'counts' => [], 'watermark' => null, 'observedBoundary' => [], 'boundaryChecked' => [] === ($checkpoint['boundary'] ?? []), 'delivered' => false, 'pastBoundary' => false, 'lastTimestamp' => $checkpoint['timestamp'] ?? null, 'retainedFrom' => $this->sourceStates[$sourceId]['retainedFrom'] ?? null];
             $path = '/containers/'.$id.'/logs?'.http_build_query(['stdout' => 1, 'stderr' => 1, 'timestamps' => 1, 'follow' => 1, 'since' => isset($checkpoint['timestamp']) ? DockerClient::timestampCursor($checkpoint['timestamp']) : 0]);
-            $this->dockerSessions[$sourceId] = new DockerLogSession($this->docker, $path, $container['Config']['Tty'] ?? false, $checkpoint['timestamp'] ?? null, 0.05);
+            $this->dockerSessions[$sourceId] = new DockerLogSession($this->docker, $path, $container['Config']['Tty'] ?? false, 0.05);
         }
         $progress = &$this->dockerProgress[$sourceId];
         // A first sighting or a continuing backlog announces itself before collection so a checkpoint can
         // be saved mid-stream; a live-followed stream skips the announcement, or its row would flip
         // between catching_up and following every cycle.
         if (!isset($this->sourceStates[$sourceId]) || ($continuedSession && !$this->dockerSessions[$sourceId]->settled())) {
-            $this->source($identity, ['service' => $service, 'kind' => 'container', 'container' => $id, 'generation' => $generation, 'status' => 'catching_up', 'issues' => $progress['issues']]);
+            $this->source($identity, ['service' => $service, 'kind' => 'container', 'container' => $id, 'generation' => $generation, 'status' => 'catching_up', 'issues' => array_values($progress['issues'])]);
         }
         try {
             $complete = $this->dockerSessions[$sourceId]->collect(function (array $item) use (&$progress, $group, $sourceId, $generation, $service): void {
                 $timestamp = $item['timestamp'];
-                if (null === $progress['lastTimestamp'] || $timestamp > $progress['lastTimestamp']) {
-                    $progress['boundary'] = [];
-                    $progress['seen'] = [];
-                    $progress['lastTimestamp'] = $timestamp;
+                $boundaryTimestamp = $progress['checkpoint']['timestamp'] ?? null;
+                $progress['lastTimestamp'] = max($progress['lastTimestamp'] ?? $timestamp, $timestamp);
+                $progress['delivered'] = true;
+                $progress['pastBoundary'] = $progress['pastBoundary'] || $timestamp > $boundaryTimestamp;
+                $watermark = $item['checkpointTimestamp'];
+                if ($watermark !== $progress['watermark']) {
+                    $progress['watermark'] = $watermark;
+                    $progress['counts'] = array_filter($progress['counts'], static fn (int|string $at): bool => (string) $at >= $watermark, ARRAY_FILTER_USE_KEY);
                 }
                 $fingerprint = hash('xxh128', $item['stream']."\0".$timestamp."\0".$item['raw']);
-                if ($timestamp === ($progress['checkpoint']['timestamp'] ?? null)) {
+                if ($timestamp === $boundaryTimestamp) {
                     $occurrence = $progress['observedBoundary'][$fingerprint] = ($progress['observedBoundary'][$fingerprint] ?? 0) + 1;
                 } else {
-                    $occurrence = $progress['seen'][$fingerprint] = ($progress['seen'][$fingerprint] ?? 0) + 1;
+                    $occurrence = $progress['counts'][$timestamp][$fingerprint] = ($progress['counts'][$timestamp][$fingerprint] ?? 0) + 1;
                 }
-                if ($timestamp === $progress['lastTimestamp']) {
-                    $progress['boundary'][$fingerprint] = max($progress['boundary'][$fingerprint] ?? 0, $occurrence);
-                }
-                if (!$progress['uncertain'] && $timestamp === ($progress['checkpoint']['timestamp'] ?? null) && $occurrence <= ($progress['checkpoint']['boundary'][$fingerprint] ?? 0)) {
+                if (!$progress['uncertain'] && $timestamp === $boundaryTimestamp && $occurrence <= ($progress['checkpoint']['boundary'][$fingerprint] ?? 0)) {
                     return;
                 }
                 if (isset($group['requestHost'])) {
@@ -476,11 +493,11 @@ final class Collector
                     $host = $json['host'] ?? $json['request']['host'] ?? null;
                     if ($host !== $group['requestHost']) {
                         if (!is_string($host) || '' === $host) {
-                            $progress['issues'][] = 'Gateway records without an attributable request host are excluded.';
+                            self::note($progress['issues'], 'Gateway records without an attributable request host are excluded.');
                         } else {
-                            $progress['limitations'][] = 'Gateway collection is restricted to the configured request host.';
+                            self::note($progress['limitations'], 'Gateway collection is restricted to the configured request host.');
                         }
-                        $this->index->saveCheckpoint($sourceId, $this->dockerCheckpoint($progress, $item['checkpointTimestamp']));
+                        $this->index->saveCheckpoint($sourceId, $this->dockerCheckpoint($progress, $watermark));
                         return;
                     }
                 }
@@ -490,19 +507,23 @@ final class Collector
                     $record['extra']['collectionReplay'] = ['uncertain' => true, 'reason' => 'Docker timestamp boundary has no durable byte position.'];
                 }
                 ++$progress['sequence'];
-                $this->index->append($sourceId, $generation, $progress['sequence'], $record, $this->dockerCheckpoint($progress, $item['checkpointTimestamp']));
+                $this->index->append($sourceId, $generation, $progress['sequence'], $record, $this->dockerCheckpoint($progress, $watermark));
             }, seconds: $this->final ? max(0.01, min(1, $this->finalDeadline - microtime(true))) : 1);
             $safeTimestamp = $this->dockerSessions[$sourceId]->checkpointTimestamp();
             if (null !== $safeTimestamp) {
                 $this->index->saveCheckpoint($sourceId, $this->dockerCheckpoint($progress, $safeTimestamp));
             }
-            // A session opened at a checkpoint re-delivers its boundary window, so a drain that
-            // settles has seen everything it can: a boundary record still missing means rotation.
+            // A session opened at a checkpoint is re-delivered the records at its timestamp before
+            // any later one. Once a later record arrived, the stream ended, or a drain settled after
+            // dockerd began sending, a boundary record still missing means rotation. A drain that
+            // settles before the first record proves nothing: dockerd may still be seeking to the
+            // cursor.
             $settled = $this->dockerSessions[$sourceId]->settled();
-            if ($complete || $settled) {
-                foreach ($progress['checkpoint']['boundary'] ?? [] as $fingerprint => $count) {
+            if (!$progress['boundaryChecked'] && ($complete || $progress['pastBoundary'] || ($settled && $progress['delivered']))) {
+                $progress['boundaryChecked'] = true;
+                foreach ($progress['checkpoint']['boundary'] as $fingerprint => $count) {
                     if (($progress['observedBoundary'][$fingerprint] ?? 0) < $count) {
-                        $progress['issues'][] = 'Docker replay boundary is missing; retained history may have rotated.';
+                        self::note($progress['issues'], 'Docker replay boundary is missing; retained history may have rotated.');
                         break;
                     }
                 }
@@ -518,11 +539,11 @@ final class Collector
                 }
                 unset($this->dockerSessions[$sourceId]);
             }
-            $issues = array_values(array_unique($progress['issues']));
+            $issues = array_values($progress['issues']);
             // A followed stream never reaches an EOF while the container runs, so a drain that ended
             // on an expired window is the live-followed state, not a backlog in progress.
             $following = $complete || $settled;
-            $this->source($identity, ['service' => $service, 'kind' => 'container', 'container' => $id, 'generation' => $generation, 'retainedFrom' => $progress['retainedFrom'], 'finalCheckpoint' => $this->final && $complete && $progress['finalSnapshot'], 'status' => [] !== $issues ? 'gap' : ($following ? 'following' : 'catching_up'), 'issues' => $issues, 'limitations' => array_values(array_unique($progress['limitations']))]);
+            $this->source($identity, ['service' => $service, 'kind' => 'container', 'container' => $id, 'generation' => $generation, 'retainedFrom' => $progress['retainedFrom'], 'finalCheckpoint' => $this->final && $complete && $progress['finalSnapshot'], 'status' => [] !== $issues ? 'gap' : ($following ? 'following' : 'catching_up'), 'issues' => $issues, 'limitations' => array_values($progress['limitations'])]);
             if ($this->final && microtime(true) < $this->finalDeadline && (!$complete || !$progress['finalSnapshot'])) {
                 $this->container($container);
                 return;
@@ -540,10 +561,38 @@ final class Collector
     /** @param array<string,mixed> $progress
      * @return array<string,mixed>
      */
-    private function dockerCheckpoint(array $progress, string $safeTimestamp): array
+    private function dockerCheckpoint(array $progress, string $timestamp): array
     {
-        $boundary = $safeTimestamp === $progress['lastTimestamp'] ? $progress['boundary'] : ($safeTimestamp === ($progress['checkpoint']['timestamp'] ?? null) ? $progress['observedBoundary'] : []);
-        return ['timestamp' => $safeTimestamp, 'boundary' => $boundary, 'sequence' => $progress['sequence'], 'resumeThrough' => $progress['lastTimestamp']];
+        return ['timestamp' => $timestamp, 'boundary' => self::storedAt($progress, $timestamp), 'sequence' => $progress['sequence'], 'resumeThrough' => $progress['lastTimestamp']];
+    }
+
+    /**
+     * How often each record at the timestamp has been stored, by fingerprint: a session resumed
+     * there in this process skips that many, and any resume expects to see them again. At the
+     * session's own checkpoint timestamp, a certain session also counts what its checkpoint
+     * stored before, since a boundary record may not have been re-delivered yet.
+     * @param array<string,mixed> $progress
+     * @return array<string,int>
+     */
+    private static function storedAt(array $progress, string $timestamp): array
+    {
+        if ($timestamp !== ($progress['checkpoint']['timestamp'] ?? null)) {
+            return $progress['counts'][$timestamp] ?? [];
+        }
+        $stored = $progress['uncertain'] ? [] : ($progress['checkpoint']['boundary'] ?? []);
+        foreach ($progress['observedBoundary'] as $fingerprint => $count) {
+            $stored[$fingerprint] = max($stored[$fingerprint] ?? 0, $count);
+        }
+
+        return $stored;
+    }
+
+    /** Keyed by the message, so a condition met by every record of a backlog is held once.
+     * @param array<string,string> $messages
+     */
+    private static function note(array &$messages, string $message): void
+    {
+        $messages[$message] = $message;
     }
 
     /** @param array<string, mixed> $root */
