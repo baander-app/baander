@@ -87,11 +87,11 @@ chapter boundaries. It also checks that automatic selection preserves the length
 filter and that an explicit missing playlist fails.
 
 ```sh
-php scripts/test-bluray-title-input.php /absolute/path/to/ffmpeg \
+php scripts/test.php run bluray-title-input /absolute/path/to/ffmpeg \
   /absolute/scratch/new-disc-fixtures/hdmv /absolute/scratch/new-disc-fixtures/hdmv.iso
 ```
 
-[Selected-title check](../../../../scripts/test-bluray-title-input.php)
+[Selected-title check](../../../../packages/baander-dev-qualification/src/Fixtures/Media/BlurayTitleInput.php)
 
 The copy check runs the worker's copy of the feature from the folder and from the image:
 the confined probe, keyframe listing and copy, with the AC-3 converted to AAC. It decodes

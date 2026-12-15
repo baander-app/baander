@@ -9,9 +9,14 @@ use Baander\DevCi\Backend\StackIsolation;
 use Baander\DevCi\Suites\Command;
 use Baander\DevEnvironment\Host\ProcessEnvironment;
 use Baander\DevEnvironment\Qualification\DevelopmentQualification;
+use Baander\DevQualification\Acceptance\BrowserCheckpoint;
+use Baander\DevQualification\Acceptance\DatabaseDrill;
+use Baander\DevQualification\Acceptance\HostCheck;
+use Baander\DevQualification\Acceptance\XdebugDrill;
 use Baander\DevQualification\Fixtures\DockerContext;
 use Baander\DevQualification\Fixtures\Http\DnsQualification;
 use Baander\DevQualification\Fixtures\Http\ProxyQualification;
+use Baander\DevQualification\Fixtures\Media\BlurayTitleInput;
 use Baander\DevQualification\Fixtures\Messaging\Qualification;
 use Baander\DevQualification\Fixtures\Runtime;
 use Baander\DevQualification\Fixtures\Startup\Probe;
@@ -99,12 +104,23 @@ $registry = static fn(Closure $entry): Closure => static function (array $argume
     }
 };
 
+// Development acceptance drills take the root and the environment and exit with a failure's code in 1..255, else 1.
+$acceptance = static fn(Closure $entry): Closure => static function () use ($entry, $root): int {
+    try {
+        Requirements::check();
+        $entry($root, getenv());
+        return 0;
+    } catch (Throwable $error) {
+        fwrite(STDERR, $error->getMessage() . "\n");
+        return $error->getCode() > 0 && $error->getCode() <= 255 ? $error->getCode() : 1;
+    }
+};
+
 /** @var array<string,Closure(list<string>,Command):int> $drivers */
 $drivers = [
     'backend' => $backend(Coordinator::main(...)),
     'backend-stack-isolation' => $backend(StackIsolation::main(...)),
     'docker-context' => $drill(DockerContext::main(...)),
-    // The database part still runs its script until it moves into the qualification package.
     'dev-environment' => static function (array $arguments, Command $command) use ($root): int {
         $executor = null;
         try {
@@ -117,10 +133,7 @@ $drivers = [
                 $environment,
                 $configuration,
                 $executor,
-                database: static fn(array $variables): int => $executor->run(
-                    new ProcessSpec(['bash', 'scripts/test-dev-database-container.sh'], environment: $variables, timeout: null, passthrough: true, processGroup: true),
-                    new CompletionPolicy([0]),
-                )->exitCode,
+                database: static fn(array $variables): int => $command->call('dev-database', [], $variables),
                 workerSource: static fn(array $variables): int => $command->call('dev-worker-source', [], $variables),
             )->run($arguments);
         } catch (Throwable $error) {
@@ -130,6 +143,11 @@ $drivers = [
             $executor?->close();
         }
     },
+    'dev-database' => $acceptance(DatabaseDrill::run(...)),
+    'dev-xdebug' => $acceptance(XdebugDrill::run(...)),
+    'dev-environment-host' => static fn(): int => HostCheck::main(static fn() => Requirements::check(extensions: ['sockets'])),
+    'bluray-title-input' => static fn(array $arguments): int => BlurayTitleInput::main($arguments, getenv(), Requirements::check(...)),
+    'two-command-browser' => static fn(array $arguments): int => BrowserCheckpoint::main($arguments, $root, getenv(), Requirements::check(...)),
     'container-startup' => $workflow(Probe::main(...)),
     'worker-runtime' => $drill(LegacyRuntime::main(...)),
     'worker-command' => $drill(WorkerCommand::main(...)),

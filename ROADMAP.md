@@ -12,8 +12,8 @@ roadmap batch of that day).
 Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 49520506280 on
 `f78b05e76` green):
 
-1. The [test runner consolidation](#test-runner-consolidation): U10, U1 and U2
-   landed; U3 to U5, then U9.
+1. The [test runner consolidation](#test-runner-consolidation): U10, U1, U2 and U3
+   landed; U4 and U5, then U9.
 2. The second batch ([plan](docs/plans/2026-12-15-1214-fix-roadmap-batch-two-plan.md):
    guest expiry and party server items, passkey sign-in on the login page, the log
    agent spill, the development gateway subnet fix, and disc findings S4, S7, S11 and
@@ -508,7 +508,15 @@ stay until CI moves (U6). It found `scripts/test-movie-recovery-browser.php` bro
 since `ce95a24cb` (2026-12-06): the profile it writes lacks `phpHeapMiB` and
 `workerLayout`, so `DrillProfile` refuses it with exit 2, and CI never runs it. The
 preset reads a committed profile instead; U5 edits the old wrapper and U8 removes
-it.
+it. U3 moves the logic of five test scripts into `baander-dev-qualification`
+(`DatabaseDrill`, `XdebugDrill`, `HostCheck`, `BlurayTitleInput`, and
+`BrowserCheckpoint::main`), deletes the five `.php` files, and turns their `.sh`
+callers into one-line handovers to `scripts/test.php`; the chain's database part
+now runs in process. The worker compared each moved caller with the old script
+(exit codes and output) and ran the database drill and the chain against real
+Docker; not covered: a real browser phase of the checkpoint hook, which the
+GitHub worker browser jobs run, and the Blu-ray check against the disc-capable
+FFmpeg.
 
 ## Log agent in-memory tier bound, 2026-12-13
 

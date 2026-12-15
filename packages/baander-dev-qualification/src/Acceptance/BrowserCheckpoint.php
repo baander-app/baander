@@ -7,12 +7,16 @@ namespace Baander\DevQualification\Acceptance;
 use Baander\Configuration\ToolingConfiguration;
 use Baander\Containers\Docker\Client;
 use Baander\Containers\Docker\Target;
+use Baander\Containers\Docker\TargetResolver;
 use Baander\Filesystem\AtomicFile;
+use Baander\Process\Execution\CommandFailure;
 use Baander\Process\Execution\EngineExecutor;
 use Baander\Process\Execution\ExecutionContext;
 use Baander\Process\Execution\ProcessSpec;
 use Baander\Containers\Resources\ResourceKind;
 use Baander\Containers\Resources\ResourceLedger;
+use Closure;
+use Throwable;
 
 final class BrowserCheckpoint
 {
@@ -23,6 +27,51 @@ final class BrowserCheckpoint
         private readonly array $environment,
         private readonly string $repository,
     ) {}
+
+    /**
+     * The checkpoint a two-command drill starts at each browser phase: PHASE ARTIFACTS BASE_URL
+     * [NETWORK [UPSTREAM]]. A recovery cleanup reads only the artifacts; another phase reuses the
+     * browser container's recorded target, else resolves one. A failed command exits with its
+     * code, any other failure 1.
+     *
+     * @param list<string> $arguments
+     * @param array<string,string> $environment
+     * @param Closure():void $requirements checks the host PHP before anything else runs
+     */
+    public static function main(array $arguments, string $repository, array $environment, Closure $requirements): int
+    {
+        $executor = null;
+        try {
+            $requirements();
+            if (!chdir($repository)) {
+                throw new \RuntimeException('Cannot enter repository root.');
+            }
+            if (count($arguments) < 3 || count($arguments) > 5) {
+                throw new \RuntimeException('Usage: php scripts/test.php hook two-command-browser PHASE ARTIFACTS BASE_URL [NETWORK [UPSTREAM]]');
+            }
+            [$phase, $artifacts, $baseUrl] = $arguments;
+            $network = self::network($arguments[3] ?? 'host');
+            $upstream = self::upstream($arguments[4] ?? '');
+            if ($phase === 'cleanup') {
+                return self::cleanup($artifacts, $environment);
+            }
+            $configuration = ToolingConfiguration::forRepository($repository, $environment);
+            $budget = $phase === 'movie-recovery'
+                ? min(735, $configuration->budgets->seconds('workerCapacity'))
+                : $configuration->budgets->seconds('browser');
+            $executor = new EngineExecutor(ExecutionContext::bounded($budget, $environment, $repository));
+            $target = is_file($artifacts . '/browser-container')
+                ? Target::fromArray(AtomicFile::readJson($artifacts . '/browser-container')['target'])
+                : new TargetResolver($executor, $environment)->resolve($configuration->docker, $artifacts . '/browser-transport');
+            return new self(new Client($executor, $target, $environment), $configuration, $environment, $repository)
+                ->run($phase, $artifacts, $baseUrl, $network, $upstream);
+        } catch (Throwable $error) {
+            fwrite(STDERR, $error->getMessage() . "\n");
+            return $error instanceof CommandFailure ? $error->getCode() : 1;
+        } finally {
+            $executor?->close();
+        }
+    }
 
     /** Recovery deliberately does not resolve the current image or Docker configuration.
      * @param array<string,string> $environment
@@ -65,7 +114,7 @@ final class BrowserCheckpoint
                 fwrite(STDERR, $report->message() . "\n");
                 $status = 1;
             }
-        } catch (\Throwable $error) {
+        } catch (Throwable $error) {
             fwrite(STDERR, $error->getMessage() . "\n");
             $status = 1;
         } finally {

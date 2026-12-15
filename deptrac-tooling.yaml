@@ -416,10 +416,12 @@ deptrac:
     Acceptance:
       - Core
       - Configuration
+      - Deployment
       - Development
       - Docker
       - Filesystem
       - Fixtures
+      - Inventory
       - Process
       - Resources
     Backend:

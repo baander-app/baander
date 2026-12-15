@@ -2,7 +2,7 @@
 title: pg_isready on the Unix socket passes against the PostgreSQL entrypoint's initialisation server
 date: 2026-12-12
 category: developer-experience
-module: Development environment drills (scripts/test-dev-database-container.php) and other PostgreSQL readiness waits
+module: Development environment drills (packages/baander-dev-qualification/src/Acceptance/DatabaseDrill.php, formerly scripts/test-dev-database-container.php) and other PostgreSQL readiness waits
 problem_type: test_failure
 component: testing_framework
 symptoms:

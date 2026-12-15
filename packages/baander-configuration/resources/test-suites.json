@@ -6,6 +6,7 @@
         "relay-vendor": "the relay's Composer dependencies (composer --working-dir=relay install)",
         "corepack": "Corepack with the ui/web dependencies installed, for the Playwright runner",
         "pdo_pgsql": "the pdo_pgsql extension in the host's PHP",
+        "sockets": "the sockets extension in the host's PHP",
         "registry-toolchain": "Linux x86_64 with CMake, Ninja, a C++ compiler, make, perl, curl, OpenSSL, sha256sum, pkg-config and Python 3; clang for the thread and fuzz modes",
         "registry-storage": "REGISTRY_FULL_DISK_ROOT naming an empty tmpfs of at most 128 MiB, for the release and sanitize modes",
         "clang-tidy": "clang 19 with clang-tidy 19, CMake, Ninja, make, perl, curl, tar and pkg-config, unless --pins-notices-only is given"
@@ -50,6 +51,14 @@
             "ci": ["backend-runtime"]
         },
         {
+            "id": "bluray-title-input",
+            "kind": "suite",
+            "summary": "FFmpeg's explicit playlist selection on the synthetic HDMV release fixture, given FFMPEG HDMV_FOLDER HDMV_ISO: folder and ISO decode the same frames, implicit selection keeps the length filter and a missing playlist fails",
+            "driver": "bluray-title-input",
+            "budget": null,
+            "artifacts": null
+        },
+        {
             "id": "docker-context",
             "kind": "suite",
             "summary": "The Docker build context leaves out private checkout files and keeps the files the images need",
@@ -69,6 +78,36 @@
             "requirements": ["docker"],
             "artifacts": "each part's own location; the resolved Docker target in the system temporary directory, baander-development-check-<id>/",
             "ci": ["development-safety"]
+        },
+        {
+            "id": "dev-database",
+            "kind": "suite",
+            "summary": "The development database drill: a real checkpoint of a disposable PostgreSQL and Redis pair, the isolated rehearsal of the pending migration, archive integrity and the restore of every state archive; the application image is BAANDER_DATABASE_APP_IMAGE, else BAANDER_TEST_IMAGE, else baander-development-app:qualification",
+            "driver": "dev-database",
+            "images": ["postgres", "fixtureRedis"],
+            "budget": "backend",
+            "requirements": ["docker"],
+            "artifacts": "the system temporary directory: baander-dev-database-<id>/, kept only while it holds unresolved resource receipts, and baander-dev-database-failure-<id>/ with a failed command's redacted log"
+        },
+        {
+            "id": "dev-xdebug",
+            "kind": "suite",
+            "summary": "Xdebug in the application image: the pinned version, off by default, line coverage under XDEBUG_MODE=coverage, and the www-data shell's debug-on and debug-off aliases",
+            "driver": "dev-xdebug",
+            "images": ["application"],
+            "budget": "backend",
+            "requirements": ["docker"],
+            "artifacts": "the Docker target and resource receipts in the system temporary directory, baander-xdebug-check-<id>/, removed after a pass",
+            "ci": ["static-checks"]
+        },
+        {
+            "id": "dev-environment-host",
+            "kind": "suite",
+            "summary": "Read-only host prerequisites of the development workflow: NetworkManager owns DNS, port 443 is free, mkcert and the user systemd manager answer, and baander.test resolves only to 127.0.0.1; a missing prerequisite exits 78",
+            "driver": "dev-environment-host",
+            "budget": 120,
+            "requirements": ["sockets"],
+            "artifacts": null
         },
         {
             "id": "container-startup",
@@ -191,6 +230,16 @@
             },
             "budget": "workerCapacity",
             "browsers": ["chromium", "firefox"]
+        },
+        {
+            "id": "two-command-browser",
+            "kind": "hook",
+            "summary": "The browser checkpoint of the two-command drills, given PHASE ARTIFACTS BASE_URL [NETWORK [UPSTREAM]]; the cleanup phase removes a recorded browser container, and the movie-recovery phase runs on the worker capacity budget, at most 735 s",
+            "driver": "two-command-browser",
+            "images": ["browser"],
+            "budget": "browser",
+            "requirements": ["docker"],
+            "artifacts": "the drill's directory given as ARTIFACTS"
         },
         {
             "id": "worker-containment",
