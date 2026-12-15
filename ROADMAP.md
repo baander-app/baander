@@ -925,7 +925,8 @@ qualifies through 4K and 8192x360 through 1440p, and the latter is refused with 
 stays on 4K. The declared codec level comes from the smallest tier whose own frame
 holds the pixels, because the margin admits frames above the reference tier's HEVC
 level (1360x768 on 720p, 2048x1152 on 1080p). A PAL frame (720x576) now takes the
-480p tier's bitrates, about 1.4 Mbps instead of 2.2. No encode ran at the new frames.
+480p tier's bitrates scaled by pixel count, 1.416 Mbps where the 720p tier's gave
+1.26 Mbps. No encode ran at the new frames.
 
 **Left open, not the plan's gates:** FFmpeg's own confinement, which the review kept outside scope; libudfread
 1.1.2, which the rebuild still links and whose loops the record reads; the
