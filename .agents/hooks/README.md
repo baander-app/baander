@@ -8,6 +8,13 @@ PHPStan, Deptrac, a typecheck, a capability gate or an image build, when no Bash
 command in the committing session ran that check and showed it passing. The
 rules it enforces are in `.agents/skills/verified-commit-claims/SKILL.md`.
 
+For a run of `php scripts/test.php run <suite>`, the hook reads the line the command
+prints on standard error once the suite returns, such as
+`scripts/test.php run backend: passed (exit 0) in 1830.4 s`. A passed line with exit 0
+backs a claim, and any other summary line refutes it. A run through the command that
+printed no summary line counts as not run. For a browser-check claim, the line counts
+only when the suite's catalog entry, or its base suite's entry, lists browser engines.
+
 It needs Python 3 and the standard library only. It exits 0 for every command
 that is not a commit and for messages whose claims are backed. It exits 2 with
 the reasons on stderr when a claim is unbacked or the message cannot be read

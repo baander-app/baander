@@ -105,7 +105,7 @@ render node on the host:
 ```bash
 php scripts/build-application.php --target worker --tag baander-worker:hw-cost
 BAANDER_TEST_MEDIA_COST=hardware BAANDER_TEST_IMAGE=baander-worker:hw-cost \
-  bash scripts/test-worker-media-control-container.sh
+  php scripts/test.php run worker-media-control
 ```
 
 `BAANDER_TEST_MEDIA_COST_DEVICE` selects the device (default

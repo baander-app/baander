@@ -9,7 +9,7 @@ image:
 
 ```bash
 BAANDER_TEST_IMAGE=baander-worker:test BAANDER_TEST_DOCKER_SOCKET_PATH=/var/run/docker.sock \
-  bash scripts/test-two-command-deployment-container.sh
+  php scripts/test.php run two-command-deployment
 ```
 
 It has a 900-second outer deadline. For an attached browser checkpoint, install web
@@ -19,7 +19,7 @@ optional hook by its catalog id:
 ```bash
 BAANDER_TEST_IMAGE=baander-worker:test BAANDER_TEST_DOCKER_SOCKET_PATH=/var/run/docker.sock \
 BAANDER_TEST_TWO_COMMAND_CHECKPOINT=two-command-browser \
-  bash scripts/test-two-command-deployment-container.sh
+  php scripts/test.php run two-command-deployment
 ```
 
 The hook uses the configured `browser` image role and the checkout's
@@ -164,7 +164,7 @@ BAANDER_TEST_IMAGE=baander-worker:test BAANDER_TEST_DOCKER_SOCKET_PATH=/var/run/
 BAANDER_TEST_BROWSER_ENGINE=chromium BAANDER_TEST_BROWSER_CLIENT_CONTROLS=1 \
 BAANDER_TEST_ARTIFACTS="$PWD/var/test-runs/two-command-chromium" \
 BAANDER_TEST_TWO_COMMAND_CHECKPOINT=two-command-browser \
-  bash scripts/test-two-command-deployment-container.sh
+  php scripts/test.php run two-command-deployment
 ```
 
 `BAANDER_TEST_POSTGRES_IMAGE` overrides the database image, which defaults to
@@ -210,7 +210,7 @@ combined deployment runner:
 BAANDER_TEST_IMAGE=baander-worker:test BAANDER_TEST_DOCKER_SOCKET_PATH=/var/run/docker.sock \
 BAANDER_TEST_BROWSER_CLIENT_CONTROLS=1 \
 BAANDER_TEST_TWO_COMMAND_CHECKPOINT=two-command-browser \
-  bash scripts/test-two-command-deployment-container.sh
+  php scripts/test.php run two-command-deployment
 ```
 
 `BAANDER_TEST_BROWSER_CLIENT_CONTROLS` accepts `0` or `1` and defaults to `0`.

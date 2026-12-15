@@ -58,7 +58,7 @@ return [
             ],
             'figure' => [
                 'manual' => 'part-2-developer-guide/testing/README.md',
-                'contains' => 'bash scripts/test-backend-container.sh --testsuite Unit,StaticAnalysisRules',
+                'contains' => 'php scripts/test.php run unit',
             ],
             'layout' => 'wide',
         ],

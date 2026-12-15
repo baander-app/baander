@@ -12,7 +12,7 @@ php scripts/build-application.php --buildx --target worker --tag baander-worker:
 BAANDER_TEST_IMAGE=baander-worker:test BAANDER_TEST_OPERATOR_IN_CONTAINER=1 \
   BAANDER_TEST_DOCKER_SOCKET_PATH=/var/run/docker.sock \
   BAANDER_TEST_CHECKOUT_IN_IMAGE=1 BAANDER_TEST_USE_IMAGE=0 \
-  bash scripts/test-worker-media-control-container.sh
+  php scripts/test.php run worker-media-control
 ```
 
 The runner selects ordinary maximum two, the combined web/worker fixture and
@@ -85,7 +85,7 @@ BAANDER_TEST_IMAGE=baander-worker:test BAANDER_TEST_POSTGRES_IMAGE=baander-datab
   BAANDER_TEST_OPERATOR_IN_CONTAINER=1 BAANDER_TEST_DOCKER_SOCKET_PATH=/var/run/docker.sock \
   BAANDER_TEST_CHECKOUT_IN_IMAGE=0 BAANDER_TEST_USE_IMAGE=0 \
   BAANDER_TEST_MEDIA_LOAD=software BAANDER_TEST_MEDIA_LOAD_SOURCE=/path/to/1080p.mp4 \
-  bash scripts/test-worker-media-control-container.sh
+  php scripts/test.php run worker-media-control
 ```
 
 `BAANDER_TEST_DEPLOYMENT_PROFILE` selects another profile file; every worker drill
@@ -131,7 +131,7 @@ fails the receipt when any of these holds:
 - a stream lacks its margin or encoded on the other path.
 
 Real time under load is recorded, not judged. Check a retained receipt again with
-`php scripts/test-worker-media-control-container.php verify-load media-load.json`.
+`php scripts/test.php run worker-media-control verify-load media-load.json`.
 
 The recorded passes on 2026-11-04 ran on the Ryzen 7 5800X3D and RX 9070 XT
 [described in the encoder measurements](media-encoder-cost.md), with the Debian 13 worker image, FFmpeg 7.1, `libx265` at six pool threads

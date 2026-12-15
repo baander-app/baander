@@ -361,7 +361,7 @@ scratch on every run. The job keeps a cache of its own under the key
 `buildkit-cache-registry-<hash>`, where the hash covers the tracked `relay/` tree
 instead of naming a commit. It restores the exact key, or the newest entry under the
 prefix, into `/tmp/registry-buildkit-cache`, which holds one local cache per image
-(`api`, `database`, `backup`, `contract`), and `scripts/test-registry-backup.sh`
+(`api`, `database`, `backup`, `contract`), and the `registry-backup` suite
 reads them through `REGISTRY_BUILD_CACHE_FROM`. A run on `master` without an exact
 hit also exports each image's cache through `REGISTRY_BUILD_CACHE_TO` into
 `/tmp/registry-buildkit-cache-new`, swaps it in as the `build` job does, and saves it

@@ -132,7 +132,7 @@ fallback for a hardware encoder profile. The suite checks visible differences
 during a cue and clearance afterward. Run it in the CI image:
 
 ```bash
-bash scripts/test-backend-container.sh --testsuite Unit --filter SubtitleBurnInTest
+php scripts/test.php run backend --testsuite Unit --filter SubtitleBurnInTest
 ```
 
 Keep the actual suite count with the tested revision. A passing encode/decode

@@ -5,7 +5,7 @@ declare(strict_types=1);
 // Disposable PID 1 acceptance fixture, never an application entrypoint.
 //
 // A bare Swoole server with the process-mode settings of app:serve (config/packages/swoole.yaml).
-// It prints one timestamped line per shutdown step so scripts/test-web-shutdown-container.sh
+// It prints one timestamped line per shutdown step so the web-shutdown suite
 // can check the order the web server's drain relies on: on the first SIGTERM the master holds
 // its event loop open with a timer for HOLD_MS, and each event worker answers its held request
 // and closes its WebSockets while that timer runs.

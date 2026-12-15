@@ -6,7 +6,7 @@ This page covers the integration and functional suites for token rotation and re
 
 Five suites cover the session and token-refresh lifecycle and run through the
 functional runner in the CI image (`BAANDER_TEST_IMAGE=baander-ci-prewarm:local
-bash scripts/test-functional-container.sh <file>`); the integration ones need the
+php scripts/test.php run functional <file>`); the integration ones need the
 runner's disposable PostgreSQL and Redis and do not run on the host:
 
 - `tests/Integration/RefreshTokenGraceTest.php`: the lost-response grace of
@@ -269,7 +269,7 @@ development Redis. The integration selection also observes resets through fresh
 processes; its paused-Redis fault affects only that lane's disposable service.
 
 ```bash
-bash scripts/test-backend-container.sh \
+php scripts/test.php run backend \
   tests/Integration/RateLimiterConcurrencyTest.php \
   tests/Integration/RateLimiterHttpAvailabilityTest.php \
   tests/Functional/Console/RateLimiterCommandsTest.php \
@@ -291,7 +291,7 @@ contact metadata, radio-catalog or push providers. Run the focused selection in 
 CI image through the existing unit coordinator:
 
 ```bash
-bash scripts/test-unit-container.sh \
+php scripts/test.php run unit \
   packages/baander-http-client/tests \
   tests/Unit/Shared/Infrastructure/Http/PublicHttpTransportTest.php \
   tests/Unit/Metadata/Infrastructure/Api \
@@ -361,10 +361,10 @@ Run helper lifecycle tests through the native lane and real system-resolver chec
 through their dedicated disposable container:
 
 ```bash
-bash scripts/test-unit-container.sh \
+php scripts/test.php run unit \
   tests/Unit/Shared/Infrastructure/Http/NativeDnsResolverTest.php \
   tests/Unit/Shared/Infrastructure/Http/NativeDnsResolverRuntimeTest.php
-BAANDER_TEST_IMAGE=baander-ci-prewarm:local bash scripts/test-dns-runtime-container.sh
+BAANDER_TEST_IMAGE=baander-ci-prewarm:local php scripts/test.php run dns-runtime
 ```
 
 Both PHPUnit files belong to `scripts/backend-native-tests.json` because they

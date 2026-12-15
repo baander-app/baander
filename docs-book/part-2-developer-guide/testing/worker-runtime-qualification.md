@@ -25,11 +25,11 @@ and removal of the native socket within the fixture deadline.
 To run these checks with the real transport response-loss cases:
 
 ```bash
-bash scripts/test-backend-container.sh \
+php scripts/test.php run backend \
   tests/Integration/WorkerLeaseAgentTest.php \
   tests/Integration/NativeExecutionDaemonTest.php \
   tests/Integration/MessengerAdmissionLifecycleTest.php
-BAANDER_TEST_DISABLE_SWOOLE=1 bash scripts/test-backend-container.sh \
+BAANDER_TEST_DISABLE_SWOOLE=1 php scripts/test.php run backend \
   tests/Integration/WorkerLeaseAgentTest.php \
   tests/Integration/MessengerAdmissionLifecycleTest.php
 ```

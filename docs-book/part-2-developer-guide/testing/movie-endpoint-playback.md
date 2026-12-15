@@ -9,7 +9,7 @@ built from the current checkout:
 
 ```bash
 BAANDER_TEST_IMAGE=baander-worker:test BAANDER_TEST_DOCKER_SOCKET_PATH=/var/run/docker.sock \
-  bash scripts/test-movie-endpoint-browser.sh
+  php scripts/test.php run movie-endpoint-browser
 ```
 
 The wrapper selects `BAANDER_TEST_MOVIE_ENDPOINT=1` in the disposable two-command

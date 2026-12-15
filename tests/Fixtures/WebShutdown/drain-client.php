@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /*
- * Clients for the drain scenarios of scripts/test-web-shutdown-container.sh. Runs in the web
+ * Clients for the drain scenarios of the web-shutdown suite. Runs in the web
  * container, next to app:serve on 127.0.0.1:9501, and prints one timestamped line per outcome.
  *
  *   ws <user>                       a WebSocket that sends a ping frame every 200 ms and records

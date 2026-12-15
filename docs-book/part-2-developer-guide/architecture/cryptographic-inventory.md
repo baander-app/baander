@@ -339,7 +339,7 @@ worker image built from commit `d97f1e6bb`, the check passed as built. Under an
 OpenSSL configuration whose default groups were `X25519:secp256r1`, the default request
 failed its handshake, while `openssl list -tls1_3 -tls-groups` still named
 `X25519MLKEM768`. CI's `worker-chromium` job runs the check through
-`scripts/test-worker-production-container.sh` on the worker image CI builds for every
+`php scripts/test.php run worker-production` on the worker image CI builds for every
 push to `master` and every pull request
 ([`ci.yaml`](../../../.github/workflows/ci.yaml)). The check has three limits. It
 proves that curl offers the group, not that it offers it first. It does not exercise

@@ -29,14 +29,17 @@ revision, suite counts and static gate results in `ROADMAP.md`.
 Generate the standalone tooling autoloaders (`composer tooling:autoload`), select the application CI test image with `BAANDER_TEST_IMAGE`, and run the disposable backend coordinator from the repository root:
 
 ```bash
+# List every suite with its host requirements, images, time budget and artifacts
+php scripts/test.php list
+
 # Run all four backend PHPUnit suites in disposable containers
-bash scripts/test-backend-container.sh
+php scripts/test.php run backend
 
 # Run only unit and custom PHPStan rule suites
-bash scripts/test-backend-container.sh --testsuite Unit,StaticAnalysisRules
+php scripts/test.php run unit
 
 # Run a single functional or integration test file
-bash scripts/test-functional-container.sh tests/Functional/Controller/FavoritesControllerTest.php
+php scripts/test.php run functional tests/Functional/Controller/FavoritesControllerTest.php
 
 # Run Composer validation, a normalization dry run, PHPStan, Deptrac, the import check and
 # the tooling architecture, format and PHPStan checks in one container, then all backend
@@ -69,12 +72,60 @@ These environment and fixture rules apply to every suite:
 - **Disposable databases:** Functional and integration lanes provision isolated `compose.test.yaml` stacks (`app` → PostgreSQL 18 + PGroonga + Redis). Test worker PHP processes get a 512 MiB memory limit and reporting processes 2 GiB.
 - **No production state:** Fixtures under `tests/Fixtures/` prepare and observe only disposable databases. Never point them at an installed or persistent development database.
 
+## Listing and Running Suites
+
+Every suite in this guide runs through one command, `php scripts/test.php`, which reads
+its suites from `packages/baander-configuration/resources/test-suites.json`. The command
+needs the workflow tooling, so run `composer --working-dir=scripts install` once first.
+`php scripts/test.php list` shows each suite with its host requirements, image roles,
+time budget and artifact location. The budget is the value resolved for the current
+environment, and `list` names the variable or flag that overrides it.
+
+```bash
+# Run one integration test file through the functional preset
+php scripts/test.php run functional tests/Integration/CoverlessAlbumKeysetTest.php
+
+# The same through Make
+make test-list
+make test SUITE=functional ARGS="tests/Integration/CoverlessAlbumKeysetTest.php"
+
+# Name the CI check jobs that the changes since origin/master can affect, and why
+php scripts/test.php select --base origin/master
+```
+
+The arguments after the suite id reach the suite unchanged. A preset is a base suite
+with fixed arguments or environment: `unit` runs
+`backend --testsuite Unit,StaticAnalysisRules`, and `dev-worker-source` runs
+`worker-operator` with `BAANDER_TEST_DEV_SOURCE_BIND=1` and
+`BAANDER_TEST_OPERATOR_IN_CONTAINER=1`. `make phpunit` runs the `backend` suite with
+coverage reports and a default budget of 5400 s, and `make paratest` runs it with
+`PARATEST_OPTIONS`.
+
+When the suite returns, the command exits with the suite's own status and prints one
+line on standard error, such as `scripts/test.php run unit: passed (exit 0) in 412.3 s`.
+The commit-claims hook takes that line as the record of a test run. Failures of the
+command itself use two codes: 2 for a usage error, and 70 when it cannot read the
+catalog or start the suite. When SIGINT or SIGTERM reaches the command and the suite
+still returns 0, the command exits with 128 plus the signal number.
+
+`hook` and `child` start the entry points that package code starts by id, such as the
+browser checkpoint of the worker drills. `list` leaves them out, and they print no summary
+line.
+
+`select` answers a different question: which CI check jobs can the changes since a base
+commit affect? It compares the changed files with the paths each job claims. A changed
+shared input, such as a workflow, the `Makefile` or a Dockerfile, selects every check,
+and so does a changed file that no check claims. Files such as `ROADMAP.md` and those
+under `docs/` select none, and `build` and `production-image` always run. Without
+`--head`, the comparison includes the working tree and untracked files. `ci.yaml` does
+not use the selection yet: each of its runs still runs every check.
+
 ## Backend & Conventions
 
 | Guide | Coverage |
 |-------|----------|
 | [Testing Pyramid and E2E Layers](testing-pyramid.md) | Five-layer testing pyramid, boundaries between `Unit`, `Functional`, and `Integration` suites, and the four end-to-end browser verification layers |
-| [Backend Runners and Coverage](backend-runners.md) | Host prerequisites, tooling checks, `test-backend-container.sh` lane scheduling (`Unit`, native, functional/integration stacks), coverage validation, `phpstan` / `deptrac`, and CI publication gates |
+| [Backend Runners and Coverage](backend-runners.md) | Host prerequisites, tooling checks, the `backend` suite's lane scheduling (`Unit`, native, functional/integration stacks), coverage validation, `phpstan` / `deptrac`, and CI publication gates |
 | [Unit and Functional Conventions](conventions.md) | Manual domain construction, `App\Tests\Functional\TestCase` helpers, `X-Baander-Test-User-Id` authentication, `successResponse()` vs `created()` shapes, `jsonb` float round-trips, DAMA transaction isolation, and controller coverage |
 | [Security, Firewall, and Network Suites](security-and-firewall.md) | Refresh-token reuse grace and concurrency (`RefreshTokenGraceTest`, `RefreshTokenConcurrencyTest`), DPoP Redis outage behavior (`DpopStoreOutageTest`), signed video delivery and catalog/playlist mutation firewall matrices, atomic rate-limit storage, and outbound destination / native DNS bounds |
 
@@ -84,7 +135,7 @@ These environment and fixture rules apply to every suite:
 |-------|----------|
 | [Messaging and Worker Qualification](workers-and-messaging.md) | Messenger workloads and a chooser for worker setup, lifecycle, capacity, runtime and scheduler checks |
 | [Media and Playback Qualification](media-and-playback.md) | Choose native encoding, playback lifecycle, adaptive playback, capacity or deployment checks |
-| [Production Runtime Drills](runtime-drills.md) | Container startup probes, worker/outbox/producer runtime drills, Swoole `app:serve` runtime and drain verification (`test-web-shutdown-container.sh`), WebSocket ticket and proxy log security drills, and manual Safari verification on macOS and iOS |
+| [Production Runtime Drills](runtime-drills.md) | Container startup probes, worker/outbox/producer runtime drills, Swoole `app:serve` runtime and drain verification (`web-shutdown`), WebSocket ticket and proxy log security drills, and manual Safari verification on macOS and iOS |
 
 ### Worker runners
 

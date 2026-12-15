@@ -145,8 +145,7 @@ reason as a conflict with Swoole coroutines. Two shell aliases in `www-data`'s
 `~/.bashrc` switch it for the running container: `debug-on` restores the
 `zend_extension` line and sets `xdebug.mode = debug,develop`, and `debug-off`
 undoes both. Either change reaches only PHP processes started after it. CI's
-Xdebug runtime contract step runs
-[`scripts/test-dev-xdebug-container.sh`](../../../scripts/test-dev-xdebug-container.sh),
+Xdebug runtime contract step runs `php scripts/test.php run dev-xdebug`,
 which checks the pinned version, that a new container has Xdebug unloaded, that
 `XDEBUG_MODE=coverage` collects coverage, and that the aliases load and unload it.
 

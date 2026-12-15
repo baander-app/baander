@@ -187,7 +187,7 @@ final class DrainCoordinatorTest extends TestCase
         }
         // As in app:serve, every coroutine hook is on while the server runs. The stalled stream
         // runs without them: only then does this small server keep the stalled output in its
-        // reactor thread, as app:serve does in scripts/test-web-shutdown-container.sh.
+        // reactor thread, as app:serve does in the web-shutdown suite.
         if ($mode !== 'held') {
             Swoole\Runtime::enableCoroutine(SWOOLE_HOOK_ALL);
         }

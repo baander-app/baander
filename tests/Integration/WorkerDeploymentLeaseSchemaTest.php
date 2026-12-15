@@ -8,7 +8,7 @@ use App\Kernel;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 
-/** Run against a disposable fully migrated database via test-functional-container.sh. */
+/** Run against a disposable fully migrated database through php scripts/test.php run functional. */
 final class WorkerDeploymentLeaseSchemaTest extends TestCase
 {
     public function testProductionDoctrineIntrospectionPreservesMigrationOwnedLeaseTable(): void

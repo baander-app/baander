@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 /*
- * Steps of scripts/test-web-runtime-container.sh. Runs in the app container, next to
- * app:serve, against the real Swoole server on 127.0.0.1:9501.
+ * Steps of the web-runtime suite (php scripts/test.php run web-runtime). Runs in the app
+ * container, next to app:serve, against the real Swoole server on 127.0.0.1:9501.
  *
  *   prepare <listener-email>  a generated source track and library access for that listener
  *   mail     password-reset email for a user whose saved language is Danish

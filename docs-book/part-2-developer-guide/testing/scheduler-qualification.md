@@ -5,7 +5,7 @@
 To check scheduler occurrence persistence, run:
 
 ```bash
-bash scripts/test-functional-container.sh tests/Integration/SchedulerOccurrenceStoreTest.php tests/Integration/SchedulerOccurrenceExecutionStoreTest.php tests/Integration/SchedulerOccurrenceGuardTest.php tests/Integration/SchedulerOccurrenceDispatchStoreTest.php tests/Integration/SchedulerOccurrenceRelayTest.php tests/Integration/WorkerDeploymentLeaseSchemaTest.php
+php scripts/test.php run functional tests/Integration/SchedulerOccurrenceStoreTest.php tests/Integration/SchedulerOccurrenceExecutionStoreTest.php tests/Integration/SchedulerOccurrenceGuardTest.php tests/Integration/SchedulerOccurrenceDispatchStoreTest.php tests/Integration/SchedulerOccurrenceRelayTest.php tests/Integration/WorkerDeploymentLeaseSchemaTest.php
 ```
 
 Persistence checks cover immutable snapshots, independent-connection visibility,
@@ -39,7 +39,7 @@ enabled yet.
 To check scheduled-job source parameters against the real ORM and PostgreSQL, run:
 
 ```bash
-bash scripts/test-functional-container.sh tests/Integration/ScheduledJobParameterPersistenceTest.php
+php scripts/test.php run functional tests/Integration/ScheduledJobParameterPersistenceTest.php
 ```
 
 These checks verify the physical JSON column, fresh ORM reads, parameter order and
@@ -52,7 +52,7 @@ schedule writes or Doctrine's signed-zero-only dirty-checking limitation.
 To check the occurrence console adapter and the worker-stop policy, run:
 
 ```bash
-bash scripts/test-functional-container.sh tests/Integration/ScheduledConsoleExecutorTest.php tests/Integration/ScheduledConsoleWorkerStopTest.php tests/Integration/SchedulerOccurrenceGuardTest.php
+php scripts/test.php run functional tests/Integration/ScheduledConsoleExecutorTest.php tests/Integration/ScheduledConsoleWorkerStopTest.php tests/Integration/SchedulerOccurrenceGuardTest.php
 ```
 
 Real CLI children verify literal argument handling, PHP heap settings, concurrent

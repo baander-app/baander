@@ -613,6 +613,15 @@ catalog entry lists browsers; a suite run with no summary line counts as not run
 and old `test-backend` runs still count until U8. The GitHub run of the landing is
 the first real run of several switched jobs; Forgejo is not verified.
 
+U7 moves the documentation to the command: the testing guide gains "Listing and
+Running Suites" (`list`, `run` with presets, `make test`, the summary line, the exit
+codes, `hook` and `child`, and `select`), and 25 other developer-guide pages, the
+relay, patches and two package READMEs, comments in seven test and fixture files,
+the hooks README (the summary-line rule) and the developers page's figure name
+suites instead of `scripts/test-*` files. `docs/verification/worker-runtime-history.md`
+keeps the old names as a historical record, which U8's check exempts. The
+transcode investigation of 2026-10-22 has its reproduction recipe updated.
+
 ## Log agent in-memory tier bound, 2026-12-13
 
 The log agent's in-memory record tier refuses records once it holds its budget

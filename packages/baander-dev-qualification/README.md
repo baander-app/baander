@@ -2,7 +2,7 @@
 
 Disposable fixtures and acceptance workloads for development and runtime qualification. Development only.
 
-`src/Acceptance/` exercises the local environment; `src/Fixtures/` groups HTTP, messaging, startup, web, worker and other qualification workloads. Entrypoints include `scripts/qualify-deployment.php` and the `scripts/test-*-container.php` workflows.
+`src/Acceptance/` exercises the local environment; `src/Fixtures/` groups HTTP, messaging, startup, web, worker and other qualification workloads. Entrypoints include `scripts/qualify-deployment.php` and the suites that `php scripts/test.php` runs from the catalog.
 
 Direct Baander package dependencies: `baander/configuration`, `baander/containers`, `baander/deployment`, `baander/dev-environment`, `baander/images`, `baander/filesystem`, `baander/process`. See [composer.json](composer.json) for all requirements.
 

@@ -98,7 +98,7 @@ docker run --rm --init --platform linux/amd64 --user 0 \
   --tmpfs /run/baander-registry-full-disk:rw,noexec,nosuid,nodev,size=128m,mode=0700 \
   --env REGISTRY_FULL_DISK_ROOT=/run/baander-registry-full-disk \
   "${RUNNER_IMAGE:?Set RUNNER_IMAGE to the native CI runner image}" \
-  bash -c 'apt-get update && apt-get install -y --no-install-recommends ninja-build openssl && bash scripts/test-registry.sh "$1"' bash release
+  bash -c 'apt-get update && apt-get install -y --no-install-recommends ninja-build openssl && php scripts/test.php run registry "$1"' bash release
 ```
 
 Repeat with the final `release` argument changed to `sanitize`. Each container gets
@@ -111,10 +111,10 @@ the filesystem with real writes and owns only its disposable child directory.
 Inside an equivalently provisioned runner, the entrypoints are:
 
 ```sh
-REGISTRY_FULL_DISK_ROOT=/run/baander-registry-full-disk bash scripts/test-registry.sh release
-REGISTRY_FULL_DISK_ROOT=/run/baander-registry-full-disk bash scripts/test-registry.sh sanitize
-bash scripts/test-registry.sh thread
-bash scripts/test-registry.sh fuzz
+REGISTRY_FULL_DISK_ROOT=/run/baander-registry-full-disk php scripts/test.php run registry release
+REGISTRY_FULL_DISK_ROOT=/run/baander-registry-full-disk php scripts/test.php run registry sanitize
+php scripts/test.php run registry thread
+php scripts/test.php run registry fuzz
 ```
 
 The `thread` and `fuzz` recipes do not require the bounded mount or run the full-disk
@@ -322,8 +322,8 @@ runs a second worker, adds a classical recipient after its first backup and requ
 the attempt at its next 300-second tick to refuse it.
 
 ```sh
-bash scripts/test-registry-backup.sh
-bash scripts/test-registry-static.sh --pins-notices-only
+php scripts/test.php run registry-backup
+php scripts/test.php run registry-static --pins-notices-only
 ```
 
 The contract container has no external network and uses temporary storage. Its
@@ -355,7 +355,7 @@ CC=clang-19 CXX=clang++-19 \
 REGISTRY_CLUSTER_NODES=5 \
 REGISTRY_FUZZ_RUNS=10000 REGISTRY_FUZZ_SECONDS=120 \
 REGISTRY_QUALIFICATION_OUTPUT=var/test-runs/registry-nightly/manual-001 \
-bash scripts/test-registry.sh fuzz
+php scripts/test.php run registry fuzz
 ```
 
 `REGISTRY_CLUSTER_NODES` accepts only `3` or `5` and defaults to `3`; it selects
@@ -703,7 +703,7 @@ The mandatory container gate builds unique image tags and runs the disposable
 qualification, then removes its image tags:
 
 ```sh
-bash scripts/test-registry-container.sh
+php scripts/test.php run registry-container
 ```
 
 The image build context allowlists native sources, qualification and inventory

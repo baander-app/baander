@@ -545,7 +545,7 @@ runtime fallback. The thread pool is bounded in two places:
 [swoole.yaml](../../../config/packages/swoole.yaml) gives web
 `aio_core_worker_num: 1` and `aio_worker_num: 4`, and `bin/worker-media-job.php`
 sets both to `1` with `swoole_async_set()` before its coroutine runtime starts.
-[test-worker-production-container.sh](../../../scripts/test-worker-production-container.sh)
+The `worker-production` suite (`php scripts/test.php run worker-production`)
 writes a file and reads it back through coroutine file I/O in the built worker
 image, in a container with no network, all capabilities dropped and
 `no-new-privileges`.

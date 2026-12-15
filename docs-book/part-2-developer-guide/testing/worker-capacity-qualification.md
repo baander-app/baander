@@ -8,7 +8,7 @@ The reserved-control pressure drill runs separately from the full backend suite:
 php scripts/build-application.php --buildx --target worker --tag baander-worker:test
 BAANDER_TEST_IMAGE=baander-worker:test BAANDER_TEST_OPERATOR_IN_CONTAINER=1 \
   BAANDER_TEST_DOCKER_SOCKET_PATH=/var/run/docker.sock \
-  bash scripts/test-worker-control-capacity-container.sh
+  php scripts/test.php run worker-control-capacity
 ```
 
 It uses disposable services and a version 9 paired deployment whose units carry
@@ -49,7 +49,7 @@ classes without installing development dependencies or PHPUnit:
 BAANDER_TEST_IMAGE=baander-worker:test BAANDER_TEST_OPERATOR_IN_CONTAINER=1 \
   BAANDER_TEST_DOCKER_SOCKET_PATH=/var/run/docker.sock \
   BAANDER_TEST_CHECKOUT_IN_IMAGE=1 BAANDER_TEST_USE_IMAGE=0 \
-  bash scripts/test-worker-autoscaling-container.sh
+  php scripts/test.php run worker-autoscaling
 ```
 
 The runner bounds each stage separately:

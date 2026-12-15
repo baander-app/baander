@@ -47,7 +47,7 @@ image and `BAANDER_TEST_POSTGRES_IMAGE` to the project's PostgreSQL image before
 running:
 
 ```bash
-BAANDER_TEST_DISABLE_SWOOLE=1 bash scripts/test-backend-container.sh \
+BAANDER_TEST_DISABLE_SWOOLE=1 php scripts/test.php run backend \
   tests/Fixtures/MessengerWithoutSwooleTest.php \
   tests/Unit/Shared/Infrastructure/Messenger/SwooleFallbackHandlerRegistrationTest.php \
   tests/Integration/MessengerJsonDeliveryTest.php \
@@ -75,7 +75,7 @@ Run the backend runner regressions before changing orchestration or cleanup:
 
 ```bash
 composer run-script --timeout=7200 test:tooling
-bash scripts/test-worker-operator-cleanup.sh
+php scripts/test.php run worker-operator-cleanup
 ```
 
 CI runs the PHP tooling suite, which includes the operator cleanup test that the

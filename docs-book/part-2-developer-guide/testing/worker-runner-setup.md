@@ -3,20 +3,20 @@
 For strict unit and messaging checks, run from the checkout:
 
 ```bash
-bash scripts/test-unit-container.sh
-bash scripts/test-messaging-container.sh
-bash scripts/test-worker-retirement-container.sh
-bash scripts/test-worker-recovery-container.sh
-bash scripts/test-worker-command-container.sh
-bash scripts/test-worker-operator-container.sh
+php scripts/test.php run unit
+php scripts/test.php run messaging
+php scripts/test.php run worker-retirement
+php scripts/test.php run worker-recovery
+php scripts/test.php run worker-command
+php scripts/test.php run worker-operator
 BAANDER_TEST_DOCKER_SOCKET_PATH=/var/run/docker.sock \
-  bash scripts/test-worker-lifecycle-container.sh
-bash scripts/test-docker-context.sh
-bash scripts/test-worker-containment-container.sh
-bash scripts/test-functional-container.sh tests/Functional/Controller/FavoritesControllerTest.php
-bash scripts/test-functional-container.sh tests/Integration/CoverExtractionPersistenceTest.php
-bash scripts/test-functional-container.sh tests/Integration/CoverlessAlbumKeysetTest.php
-bash scripts/test-functional-container.sh tests/Integration/WorkerDeploymentLeaseSchemaTest.php
+  php scripts/test.php run worker-lifecycle
+php scripts/test.php run docker-context
+php scripts/test.php run worker-containment
+php scripts/test.php run functional tests/Functional/Controller/FavoritesControllerTest.php
+php scripts/test.php run functional tests/Integration/CoverExtractionPersistenceTest.php
+php scripts/test.php run functional tests/Integration/CoverlessAlbumKeysetTest.php
+php scripts/test.php run functional tests/Integration/WorkerDeploymentLeaseSchemaTest.php
 ```
 
 Both wrappers invoke the shared backend coordinator and require the

@@ -208,7 +208,7 @@ Run focused backend tests in the disposable CI runner:
 
 ```bash
 BAANDER_TEST_IMAGE=baander-ci:test \
-  bash scripts/test-backend-container.sh \
+  php scripts/test.php run backend \
   tests/Unit/Transcode tests/Integration/Transcode \
   tests/Integration/Transcode*Test.php tests/Functional/Transcode
 ```
@@ -220,8 +220,8 @@ and actual browser playback together:
 (cd ui/web && corepack yarn install --immutable && corepack yarn build)
 docker buildx build --target worker --load -t baander-worker:test .
 BAANDER_TEST_IMAGE=baander-worker:test \
-BAANDER_TEST_TWO_COMMAND_CHECKPOINT="$PWD/scripts/test-two-command-browser-checkpoint.sh" \
-  bash scripts/test-two-command-deployment-container.sh
+BAANDER_TEST_TWO_COMMAND_CHECKPOINT=two-command-browser \
+  php scripts/test.php run two-command-deployment
 ```
 
 The strict DASH qualification is separate and currently fails. It must pass
@@ -229,7 +229,7 @@ before DASH playback can be accepted:
 
 ```bash
 BAANDER_TEST_IMAGE=baander-worker:test BAANDER_TEST_DASH_QUALIFICATION=1 \
-  bash scripts/test-two-command-deployment-container.sh
+  php scripts/test.php run two-command-deployment
 ```
 
 For the additional instrumented control cases:
@@ -237,8 +237,8 @@ For the additional instrumented control cases:
 ```bash
 BAANDER_TEST_IMAGE=baander-worker:test BAANDER_TEST_OPERATOR_IN_CONTAINER=1 \
 BAANDER_TEST_TWO_COMMAND=1 BAANDER_TEST_MEDIA_CONTROL_OBSERVATION=1 \
-BAANDER_TEST_TWO_COMMAND_CHECKPOINT="$PWD/scripts/test-two-command-browser-checkpoint.sh" \
-  bash scripts/test-worker-operator-container.sh
+BAANDER_TEST_TWO_COMMAND_CHECKPOINT=two-command-browser \
+  php scripts/test.php run worker-operator
 ```
 
 Keep the runner's JSON receipts, browser timeline, screenshots and cleanup evidence

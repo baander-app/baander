@@ -8,7 +8,7 @@ Run the separate Chromium gate against the CI image after installing the pinned
 web dependencies and Playwright image:
 
 ```bash
-BAANDER_TEST_IMAGE=baander-ci:local bash scripts/test-transcode-adaptive-browser.sh
+BAANDER_TEST_IMAGE=baander-ci:local php scripts/test.php run transcode-adaptive-browser
 ```
 
 The default `BAANDER_TEST_AUDIO_PROFILE=streaming_stereo` uses AAC. Select the
@@ -16,7 +16,7 @@ accepted Opus profile explicitly:
 
 ```bash
 BAANDER_TEST_IMAGE=baander-ci:local BAANDER_TEST_AUDIO_PROFILE=opus_stereo \
-  bash scripts/test-transcode-adaptive-browser.sh
+  php scripts/test.php run transcode-adaptive-browser
 ```
 
 Other profile names fail before container creation. CI runs AAC and Opus
@@ -69,7 +69,7 @@ Use the same runner and dependencies with an explicit sparse scenario and AAC:
 
 ```bash
 BAANDER_TEST_IMAGE=baander-ci:local BAANDER_TEST_VIDEO_SCENARIO=sparse-fresh \
-BAANDER_TEST_AUDIO_PROFILE=streaming_stereo bash scripts/test-transcode-adaptive-browser.sh
+BAANDER_TEST_AUDIO_PROFILE=streaming_stereo php scripts/test.php run transcode-adaptive-browser
 ```
 
 Set `BAANDER_TEST_VIDEO_SCENARIO=sparse-seek` to restart at source second six.
@@ -161,7 +161,7 @@ Select the verified Matroska-origin scenario with AAC:
 
 ```bash
 BAANDER_TEST_IMAGE=baander-ci:local BAANDER_TEST_VIDEO_SCENARIO=matroska-delayed-fresh \
-BAANDER_TEST_AUDIO_PROFILE=streaming_stereo bash scripts/test-transcode-adaptive-browser.sh
+BAANDER_TEST_AUDIO_PROFILE=streaming_stereo php scripts/test.php run transcode-adaptive-browser
 ```
 
 Set `BAANDER_TEST_VIDEO_SCENARIO=matroska-delayed-seek` for the six-second restart.
@@ -194,7 +194,7 @@ Use the same isolated runner with the ordinary delayed source and AAC:
 
 ```bash
 BAANDER_TEST_IMAGE=baander-ci:local BAANDER_TEST_VIDEO_SCENARIO=ordinary-delayed-fresh \
-BAANDER_TEST_AUDIO_PROFILE=streaming_stereo bash scripts/test-transcode-adaptive-browser.sh
+BAANDER_TEST_AUDIO_PROFILE=streaming_stereo php scripts/test.php run transcode-adaptive-browser
 ```
 
 Set `BAANDER_TEST_VIDEO_SCENARIO=ordinary-delayed-seek` for the six-second restart.
@@ -219,7 +219,7 @@ Use the isolated runner with the marked-default source and AAC:
 
 ```bash
 BAANDER_TEST_IMAGE=baander-ci:local BAANDER_TEST_VIDEO_SCENARIO=default-audio-fresh \
-BAANDER_TEST_AUDIO_PROFILE=streaming_stereo bash scripts/test-transcode-adaptive-browser.sh
+BAANDER_TEST_AUDIO_PROFILE=streaming_stereo php scripts/test.php run transcode-adaptive-browser
 ```
 
 Set `BAANDER_TEST_VIDEO_SCENARIO=default-audio-seek` for the six-second restart.
@@ -246,7 +246,7 @@ Use the isolated runner with AAC and the short-audio source:
 
 ```bash
 BAANDER_TEST_IMAGE=baander-ci:local BAANDER_TEST_VIDEO_SCENARIO=short-audio-fresh \
-BAANDER_TEST_AUDIO_PROFILE=streaming_stereo bash scripts/test-transcode-adaptive-browser.sh
+BAANDER_TEST_AUDIO_PROFILE=streaming_stereo php scripts/test.php run transcode-adaptive-browser
 ```
 
 Set `BAANDER_TEST_VIDEO_SCENARIO=short-audio-seek` for the six-second restart,
@@ -282,6 +282,6 @@ Run the single-slot case with the production worker image built from the same ch
 
 ```bash
 php scripts/build-application.php --buildx --target worker --tag baander-worker:movie-recovery
-BAANDER_TEST_IMAGE=baander-worker:movie-recovery php scripts/test-movie-recovery-browser.php
+BAANDER_TEST_IMAGE=baander-worker:movie-recovery php scripts/test.php run movie-recovery-browser
 ```
 

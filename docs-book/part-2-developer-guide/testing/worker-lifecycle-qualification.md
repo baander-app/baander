@@ -6,7 +6,7 @@ operator projects, with no HTTP container and an ordinary maximum of two:
 ```bash
 BAANDER_TEST_IMAGE=baander-ci:test BAANDER_TEST_OPERATOR_IN_CONTAINER=1 \
   BAANDER_TEST_DOCKER_SOCKET_PATH=/var/run/docker.sock \
-  bash scripts/test-worker-lifecycle-container.sh
+  php scripts/test.php run worker-lifecycle
 ```
 
 Use the application CI image built for the current checkout. The runner takes no
@@ -62,7 +62,7 @@ local image reference to the production runner:
 ```bash
 php scripts/build-application.php --buildx --target worker --tag baander-worker:test
 BAANDER_TEST_IMAGE=baander-worker:test BAANDER_TEST_DOCKER_SOCKET_PATH=/var/run/docker.sock \
-  bash scripts/test-worker-production-container.sh
+  php scripts/test.php run worker-production
 ```
 
 The runner has a 600-second outer deadline; image build time is outside that bound.

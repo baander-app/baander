@@ -28,7 +28,7 @@ services:
             # The access token signing mode the suites run in: the default `hmac` uses the
             # committed test secret, and BAANDER_TEST_ACCESS_TOKEN_SIGNING=rsa on the host signs
             # with the key pair above, for example
-            # BAANDER_TEST_ACCESS_TOKEN_SIGNING=rsa bash scripts/test-functional-container.sh tests/Functional/Auth
+            # BAANDER_TEST_ACCESS_TOKEN_SIGNING=rsa php scripts/test.php run functional tests/Functional/Auth
             OAUTH_ACCESS_TOKEN_SIGNING: ${BAANDER_TEST_ACCESS_TOKEN_SIGNING:-hmac}
         depends_on:
             postgres:

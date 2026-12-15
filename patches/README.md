@@ -59,7 +59,7 @@ admission/backpressure remain separate work. The patch does not prove Redis writ
 survive a host crash.
 
 After dependency upgrades, verify applicability against a clean Composer install
-and run `bash scripts/test-messaging-container.sh`. The delayed-promotion tests
+and run `php scripts/test.php run messaging`. The delayed-promotion tests
 exercise rejected stream writes, interrupted delayed-member removal, future due
 times and payload preservation against disposable Redis. Never skip a failed patch
 or relax these regressions to complete an upgrade. Remove the patch only after an

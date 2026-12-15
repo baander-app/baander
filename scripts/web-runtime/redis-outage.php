@@ -3,9 +3,9 @@
 declare(strict_types=1);
 
 /*
- * Redis outage steps of scripts/test-web-runtime-container.sh. Runs in the app container,
- * next to app:serve, against the real Swoole server on 127.0.0.1:9501, over HTTP only; the
- * session (its DPoP key, token pair and next nonce) is kept in a state file between steps.
+ * Redis outage steps of the web-runtime suite (php scripts/test.php run web-runtime). Runs in the
+ * app container, next to app:serve, against the real Swoole server on 127.0.0.1:9501, over HTTP
+ * only; the session (its DPoP key, token pair and next nonce) is kept in a state file between steps.
  *
  *   login      sign in twice, each with a fresh DPoP key, as the web app does: a nonce challenge, then
  *              the login; the first pair is the session, the second pair is the one logged out

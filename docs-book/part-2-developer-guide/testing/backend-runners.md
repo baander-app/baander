@@ -89,10 +89,10 @@ when `docker images` no longer lists the tag.
 The shared backend coordinator runs all four suites when no selection is given:
 
 ```bash
-bash scripts/test-backend-container.sh
-bash scripts/test-backend-container.sh --testsuite Unit,StaticAnalysisRules
-bash scripts/test-backend-container.sh tests/Integration/RefreshTokenGraceTest.php --filter test
-bash scripts/test-backend-container.sh --coverage-text=coverage/report.txt --coverage-clover=coverage/clover.xml
+php scripts/test.php run backend
+php scripts/test.php run unit
+php scripts/test.php run backend tests/Integration/RefreshTokenGraceTest.php --filter test
+php scripts/test.php run backend --coverage-text=coverage/report.txt --coverage-clover=coverage/clover.xml
 ```
 
 It requires the host tooling baseline above, Docker and the Docker Compose plugin.
@@ -278,7 +278,7 @@ report.
 
 Runner regressions use `composer run-script --timeout=7200 test:tooling` and the
 `BackendTestRunnerTest` PHPUnit file. The destructive isolation probe,
-`php scripts/test-backend-stack-isolation.php`, creates two disposable stacks
+`php scripts/test.php run backend-stack-isolation`, creates two disposable stacks
 to check database outages, Redis pause/flush, cache/socket separation and
 inherited DSNs. Runtime security drills remain separate serial commands.
 
@@ -334,10 +334,10 @@ make exec cmd="./vendor/bin/phpunit -c phpunit.xml.dist --filter testCreateWithR
 make exec-bash cmd="XDEBUG_MODE=off ./vendor/bin/phpunit -c phpunit.xml.dist"
 ```
 
-The functional runner, `scripts/test-functional-container.sh`, passes its arguments
+The `functional` preset (`php scripts/test.php run functional`) passes its arguments
 to the backend coordinator. Functional and integration files in the selection
 therefore run on isolated PostgreSQL/Redis stacks with a fresh copy of the checkout,
-and Doctrine migrations run twice on each stack before PHPUnit starts. With no arguments the runner selects `tests/Functional`.
+and Doctrine migrations run twice on each stack before PHPUnit starts. With no arguments the preset selects `tests/Functional`.
 A fresh database executes `Version20261017000000` and all forward migrations in
 `migrations/` (currently through `Version20261117130000`); the second run checks that
 recorded migrations leave no pending work. The paired-deployment migration must also
@@ -352,7 +352,7 @@ database.
 To check playlist persistence conflicts, run:
 
 ```bash
-bash scripts/test-functional-container.sh tests/Integration/PlaylistConcurrencyTest.php tests/Integration/PlaylistMutationFirewallTest.php tests/Integration/InitialSchemaMigrationTest.php
+php scripts/test.php run functional tests/Integration/PlaylistConcurrencyTest.php tests/Integration/PlaylistMutationFirewallTest.php tests/Integration/InitialSchemaMigrationTest.php
 ```
 
 The concurrency test opens independent PostgreSQL sessions to check competing

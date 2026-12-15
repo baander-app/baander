@@ -5,13 +5,13 @@ This page covers the drills that run the production runtime against disposable s
 ## Production Runtime Drills
 
 ```bash
-bash scripts/test-container-startup.sh
-timeout 300 bash scripts/test-worker-runtime-container.sh
-bash scripts/test-worker-command-container.sh
-bash scripts/test-outbox-runtime-container.sh
-bash scripts/test-producer-runtime-container.sh
-bash scripts/test-web-runtime-container.sh
-bash scripts/test-web-shutdown-container.sh
+php scripts/test.php run container-startup
+timeout 300 php scripts/test.php run worker-runtime
+php scripts/test.php run worker-command
+php scripts/test.php run outbox-runtime
+php scripts/test.php run producer-runtime
+php scripts/test.php run web-runtime
+php scripts/test.php run web-shutdown
 ```
 
 These run the production kernel and actual repositories against disposable
@@ -75,7 +75,7 @@ outage; the second pair is logged out during it. The drill fails unless:
 - the admin and the super-admin each hold exactly one Redis alert, and no second
   alert arrives in the next three checks.
 
-The web shutdown drill, `scripts/test-web-shutdown-container.sh`, stops the web
+The web shutdown drill (`php scripts/test.php run web-shutdown`) stops the web
 server the way a container runtime does and takes about five to six minutes. It
 has two parts:
 
@@ -127,7 +127,7 @@ The security runtime runner starts production `app:serve` with disposable
 PostgreSQL, Redis and an access token secret on an internal network:
 
 ```bash
-BAANDER_TEST_IMAGE=baander-ci-prewarm:local bash scripts/test-security-runtime-container.sh
+BAANDER_TEST_IMAGE=baander-ci-prewarm:local php scripts/test.php run security-runtime
 ```
 
 Its 360-second deadline covers malformed HTTP probes, the
@@ -156,7 +156,7 @@ checks query/referrer redaction without disabling ordinary-route diagnostics:
 
 ```bash
 docker build -f docker/nginx/Dockerfile.test -t baander-websocket-proxy-test:local docker/nginx
-bash scripts/test-websocket-proxy-logs.sh
+php scripts/test.php run websocket-proxy-logs
 ```
 
 CI runs both security drills as blocking steps.

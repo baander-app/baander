@@ -9,7 +9,7 @@ Start with the frontend contracts and the disposable backend selection:
 
 ```bash
 yarn --cwd ui/web test tests/live-updates
-bash scripts/test-backend-container.sh tests/Unit/Shared/LiveUpdates
+php scripts/test.php run backend tests/Unit/Shared/LiveUpdates
 ```
 
 The frontend suite covers protocol parsing, the AST consumer census, generation
@@ -78,7 +78,7 @@ qualification and resolve its immutable ID before starting the disposable runner
 ```bash
 CI_IMAGE_ID="$(docker image inspect --format '{{.Id}}' baander-ci:local)"
 BAANDER_TEST_IMAGE="$CI_IMAGE_ID" BAANDER_TEST_CHECKOUT_IN_IMAGE=1 \
-  php scripts/test-live-capacity-container.php
+  php scripts/test.php run live-capacity
 ```
 
 The runner executes capacity and both populated-view cases in one serial browser

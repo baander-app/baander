@@ -419,7 +419,7 @@ BAANDER_TEST_IMAGE=baander-ci-qualified:local \
 BAANDER_TEST_POSTGRES_IMAGE=baander-database:latest \
 BAANDER_QUALIFICATION_WORKSPACE=/absolute/private/qualification/workspace \
 BAANDER_QUALIFICATION_STATE_ROOT=/absolute/private/qualification/state \
-bash scripts/test-dev-environment-container.sh
+php scripts/test.php run dev-environment
 ```
 
 Select locally built CI and extension-capable PostgreSQL images for the first two
@@ -438,7 +438,7 @@ its owned runtime resources and retains evidence in the workspace. A failed run
 disables its timer, preserves resources and writes `failure-context.json` for
 inspection. Source media hashes and unrelated Docker inventories are checked.
 
-CI runs `bash scripts/test-dev-environment-container.sh --components-only`, which runs
+CI runs `php scripts/test.php run dev-environment --components-only`, which runs
 the development database drill and the worker source-admission drill; the development
 tooling tests run with the rest of the PHP tooling suite. Those checks do not qualify
 the host or replace the integrated run. Current delivery evidence is recorded in

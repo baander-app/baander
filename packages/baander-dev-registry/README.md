@@ -2,7 +2,7 @@
 
 Development qualification and inventory helpers for the registry. Development only.
 
-`src/StaticAnalysis/` holds registry static checks. The `scripts/test-registry*.php` entrypoints exercise the registry; its service remains a separate project.
+`src/StaticAnalysis/` holds registry static checks. The `registry`, `registry-static`, `registry-container` and `registry-backup` suites of `php scripts/test.php` exercise the registry; its service remains a separate project.
 
 Direct Baander package dependencies: `baander/configuration`, `baander/containers`, `baander/images`, `baander/filesystem`, `baander/process`. See [composer.json](composer.json) for all requirements.
 

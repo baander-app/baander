@@ -390,7 +390,7 @@ pending changes have been published.
 Run the frontend coverage and protocol suites with
 `yarn --cwd ui/web test tests/live-updates`. Run the backend contract suites through
 the [disposable test runner](../testing/backend-runners.md) with
-`bash scripts/test-backend-container.sh tests/Unit/Shared/LiveUpdates`.
+`php scripts/test.php run backend tests/Unit/Shared/LiveUpdates`.
 The shared fixtures must pass on both sides before a protocol change is integrated.
 
 The AST census in `coverage.test.ts` checks actual query and direct-reader calls,
