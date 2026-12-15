@@ -92,7 +92,7 @@ final class ToolingConfigurationTest extends TestCase
     public static function invalidCheckpoints(): iterable
     {
         yield 'unknown id' => [['BAANDER_TEST_AUTOSCALING_CHECKPOINT' => 'nosuch'], 'Checkpoint autoscaling must name a hook in the suite catalog: Unknown test suite entry: nosuch'];
-        yield 'script path' => [['BAANDER_TEST_CONTROL_CAPACITY_CHECKPOINT' => '/srv/baander/scripts/test-worker-control-capacity-container.sh'], 'Checkpoint controlCapacity must name a hook in the suite catalog'];
+        yield 'script path' => [['BAANDER_TEST_CONTROL_CAPACITY_CHECKPOINT' => '/srv/baander/bin/control-capacity-checkpoint.sh'], 'Checkpoint controlCapacity must name a hook in the suite catalog'];
         yield 'suite id' => [['BAANDER_TEST_AUTOSCALING_CHECKPOINT' => 'worker-autoscaling'], 'Test suite entry worker-autoscaling is a suite, not a hook.'];
         yield 'two checkpoints' => [['BAANDER_TEST_CONTROL_CAPACITY_CHECKPOINT' => 'worker-control-capacity-checkpoint', 'BAANDER_TEST_AUTOSCALING_CHECKPOINT' => 'worker-autoscaling-checkpoint'], 'Only one exclusive checkpoint may be selected.'];
     }
@@ -110,9 +110,9 @@ final class ToolingConfigurationTest extends TestCase
     {
         $snapshot = ToolingConfiguration::resolve()->toArray();
         self::assertNull(ToolingConfiguration::fromArray($snapshot)->checkpoint);
-        $snapshot['checkpoint'] = ['name' => 'controlCapacity', 'path' => '/srv/baander/scripts/test-worker-control-capacity-container.sh'];
+        $snapshot['checkpoint'] = ['name' => 'controlCapacity', 'path' => '/srv/baander/bin/control-capacity-checkpoint.sh'];
         $saved = ToolingConfiguration::fromArray($snapshot)->checkpoint;
-        self::assertSame(['controlCapacity', '/srv/baander/scripts/test-worker-control-capacity-container.sh'], [$saved?->name, $saved?->path]);
+        self::assertSame(['controlCapacity', '/srv/baander/bin/control-capacity-checkpoint.sh'], [$saved?->name, $saved?->path]);
     }
 
     public function testInvalidOverridesAreRejected(): void

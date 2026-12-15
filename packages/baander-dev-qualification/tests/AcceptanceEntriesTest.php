@@ -85,9 +85,9 @@ final class AcceptanceEntriesTest extends TestCase
         self::assertStringStartsWith('No such file or directory: ' . $this->directory . "/missing-ffmpeg\n", $result->stderr);
     }
 
-    public function testTheDelegatingXdebugScriptStartsTheDrill(): void
+    public function testTheXdebugDrillReportsADockerFailureInItsSummary(): void
     {
-        $result = $this->start(['bash', dirname(__DIR__, 3) . '/scripts/test-dev-xdebug-container.sh'], ['DOCKER_HOST' => 'unix:///baander.app/docker.sock']);
+        $result = $this->test(['run', 'dev-xdebug'], ['DOCKER_HOST' => 'unix:///baander.app/docker.sock']);
 
         self::assertSame(1, $result->exitCode, $result->stderr);
         self::assertFileExists($this->directory . '/docker.log');

@@ -9,7 +9,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Yaml\Yaml;
 
 /**
- * Ties the workflows to the suite catalog. A workflow starts a suite only as
+ * Ties the workflows to the suite catalog. A workflow starts a suite as
  * `php scripts/test.php run <id>`, and every such id names a suite, preset or shell drill of the
  * catalog. In ci.yaml the tie goes both ways: a job runs a suite only when the suite's catalog
  * entry names that job, and runs every suite whose entry names it. The other workflows have jobs
@@ -66,10 +66,6 @@ final class SuiteWorkflowTest extends TestCase
             },
             'ci.yaml web-runtime-drills never runs messaging, which its catalog entry names',
         ];
-        yield 'suite started by its old path' => [
-            $step(self::CI, 'build', 'bash scripts/test-docker-context.sh'),
-            'ci.yaml build, Injected: starts a suite by a scripts/test-* path instead of php scripts/test.php run',
-        ];
     }
 
     /**
@@ -87,9 +83,6 @@ final class SuiteWorkflowTest extends TestCase
                 foreach ($definition['steps'] ?? [] as $step) {
                     $run = (string) ($step['run'] ?? '');
                     $where = $file . ' ' . $job . ', ' . ($step['name'] ?? 'unnamed step') . ': ';
-                    if (str_contains($run, 'scripts/test-')) {
-                        $violations[] = $where . 'starts a suite by a scripts/test-* path instead of php scripts/test.php run';
-                    }
                     preg_match_all(self::RUN, $run, $matches);
                     foreach ($matches[1] as $id) {
                         $entry = $entries[$id] ?? null;

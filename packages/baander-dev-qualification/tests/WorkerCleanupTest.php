@@ -428,7 +428,9 @@ final class WorkerCleanupTest extends TestCase
         $environment = array_replace($this->environment, [$flag => '2']);
         $result = new EngineExecutor(ExecutionContext::bounded(120, getenv(), dirname(__DIR__, 3)))->run(new ProcessSpec([
             PHP_BINARY,
-            dirname(__DIR__, 3) . '/scripts/test-worker-operator-container.php',
+            dirname(__DIR__, 3) . '/scripts/test.php',
+            'run',
+            'worker-operator',
         ], environment: $environment), new CompletionPolicy(null));
         self::assertSame(1, $result->exitCode);
         self::assertStringContainsString($flag . ' must be 0 or 1', $result->stderr);

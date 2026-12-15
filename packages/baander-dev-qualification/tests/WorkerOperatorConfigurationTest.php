@@ -144,7 +144,7 @@ final class WorkerOperatorConfigurationTest extends TestCase
     public static function invalidBrowserCheckpoints(): iterable
     {
         yield 'unknown id' => ['nosuch', 'BAANDER_TEST_TWO_COMMAND_CHECKPOINT must name a hook in the suite catalog: Unknown test suite entry: nosuch'];
-        yield 'script path' => ['scripts/test-two-command-browser-checkpoint.sh', 'BAANDER_TEST_TWO_COMMAND_CHECKPOINT must name a hook in the suite catalog'];
+        yield 'script path' => ['bin/two-command-browser-checkpoint.sh', 'BAANDER_TEST_TWO_COMMAND_CHECKPOINT must name a hook in the suite catalog'];
         yield 'suite id' => ['movie-endpoint-browser', 'Test suite entry movie-endpoint-browser is a preset, not a hook.'];
     }
 

@@ -12,9 +12,8 @@ roadmap batch of that day).
 Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 49520506280 on
 `f78b05e76` green):
 
-1. The [test runner consolidation](#test-runner-consolidation): U10, U1 to U7, U9 and
-   U12 landed, with the phase review's fixes; U8 waits for a green GitHub run of
-   the switched jobs. U11 holds: the selection replay put the
+1. The [test runner consolidation](#test-runner-consolidation): U1 to U10 and U12
+   landed, with the phase review's fixes. U11 holds: the selection replay put the
    saving at 5.1%, under the plan's tenth.
 2. The second batch ([plan](docs/plans/2026-12-15-1214-fix-roadmap-batch-two-plan.md):
    guest expiry and party server items, passkey sign-in on the login page, the log
@@ -709,6 +708,27 @@ drivers need `BAANDER_TEST_IMAGE`. The worker ran the gates over
 `87cc029cc..1c3e5ea1d` (exit 0: `docker-context` and `container-startup` ran, 19
 suites and 5 jobs were left to CI). The requirement probes in `gates.sh` are a
 hand-kept copy of the catalog's requirement names and `ci.yaml`'s built roles.
+
+U8 removes the 73 `scripts/test-*` files, so every suite starts through
+`php scripts/test.php`. The commit-claims hook no longer takes a `test-backend`
+command for a test run. Two package tests that started old files now start
+`run worker-operator` and `run dev-xdebug`, and three tests that used old paths as
+sample values use other paths. `SuiteWorkflowTest` drops its old-path check, and the
+catalog drops two claims on deleted paths. Three solution notes now give the suite
+command where they gave an old one; their past-tense accounts keep the old names.
+`EntryPointsTest` guards the result: `scripts/` holds no `test-*` file, and no file
+names a `scripts/test-` path except `ROADMAP.md`, `docs/plans/`, `docs/solutions/`,
+`docs/model-behavior/` and `docs/verification/worker-runtime-history.md`. It reads
+the tracked files where git can list them and walks the tree otherwise; the CI
+image carries no `docs/`, so CI checks only the files the image holds. The worker
+ran, in the CI image `baander-ci-roadmap:local`: the tooling suites of
+`baander-dev-ci`, `baander-configuration` and `baander-dev-qualification` (OK, 1096
+tests, 13776 assertions), `tests/Unit/Shared/Infrastructure/Ci` through
+`run backend` (OK, 191 tests, 6331 assertions), the 27 hook tests (OK),
+`check:tooling-architecture`, `check:tooling-source-policy`, `check:tooling-format`,
+`check:imports`, tooling PHPStan and `make phpstan` on `SuiteWorkflowTest.php`, all
+clean. The other packages' tooling suites and the full backend suites were not run
+locally.
 
 ## Log agent in-memory tier bound, 2026-12-13
 

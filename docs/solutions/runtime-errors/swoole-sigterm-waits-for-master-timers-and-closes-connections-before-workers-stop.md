@@ -53,7 +53,7 @@ those processes belong to the independent worker deployment.
 5. **Connections still open when the window ends are reset, not closed.** From the master the coordinator sets `SO_LINGER 0` and shuts down a duplicate of the socket descriptor before `Server::close($fd, true)` (`DrainCoordinator.php:199-238`). From a worker, `Server::close($fd, true)` drops the queued output (`packages/swoole-bundle/src/Bridge/Symfony/HttpFoundation/InFlightStreams.php:39`).
 6. **The backstop never asks PID 1 to kill itself.** A watchdog started through `proc_open` kills the manager at the deadline, and the master then exits through `pcntl_exec` (`DrainCoordinator.php:79,109`). A `docker exec` helper that waits for PID 1 to exit is killed together with it, so `swoole:server:stop` returns as soon as the stop is requested when the master is PID 1 (`packages/swoole-bundle/src/Bridge/Symfony/Bundle/Command/ServerStopCommand.php:58`).
 
-The shutdown order, as `scripts/test-web-shutdown-container.sh` records it on a bare probe server running as PID 1. The drill asserts the order; the times are from one run, in seconds after the first SIGTERM:
+The shutdown order, as the `web-shutdown` suite records it on a bare probe server running as PID 1. The drill asserts the order; the times are from one run, in seconds after the first SIGTERM:
 
 | t (s) | Event |
 |---|---|
@@ -79,7 +79,7 @@ After SIGTERM, Swoole's master ends its event loop only when the loop has nothin
 - Do not treat `worker_concurrency === 0` as "nothing in flight". Sendfile responses are invisible to it and to `send_queued_bytes`.
 - Keep `heartbeat_check_interval` short; its value is added to every stop.
 - Do not self-signal or wait on PID 1 from inside its namespace. Use `pcntl_exec` to exit and a separate process for any kill backstop.
-- `scripts/test-web-shutdown-container.sh` (run in CI) records the shutdown order on a bare probe server and fails if a Swoole upgrade changes it, then runs `app:serve` as PID 1 through every stop route.
+- The `web-shutdown` suite (`php scripts/test.php run web-shutdown`, run in CI) records the shutdown order on a bare probe server and fails if a Swoole upgrade changes it, then runs `app:serve` as PID 1 through every stop route.
 
 ## Related Issues
 

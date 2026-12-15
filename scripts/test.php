@@ -53,8 +53,6 @@ require __DIR__ . '/bootstrap.php';
 
 $root = dirname(__DIR__);
 
-// Each family wrapper keeps the exit-code map of the scripts/test-*.php files it replaces.
-
 // Worker drills: a usage error exits 2, any other failure with its fixture status.
 $drill = static fn(Closure $entry): Closure => static function (array $arguments) use ($entry, $root): int {
     try {

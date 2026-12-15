@@ -496,7 +496,7 @@ CHECKS: tuple[Check, ...] = (
     ),
     Check(
         "tests", rx(r"\b(?:phpunit|tests?|suites?|vitest|pytest)\b"),
-        rx(r"\b(?:phpunit|paratest|pest|vitest|jest|pytest|unittest|test-backend|test:unit)\b|\b(?:yarn|npm|pnpm|bun)\s+(?:run\s+)?test\b|\bmake\s+(?:\S+\s+)*(?:test|tests|unit)\b"),
+        rx(r"\b(?:phpunit|paratest|pest|vitest|jest|pytest|unittest|test:unit)\b|\b(?:yarn|npm|pnpm|bun)\s+(?:run\s+)?test\b|\bmake\s+(?:\S+\s+)*(?:test|tests|unit)\b"),
         rx(r"^OK \(\d+ tests?|^Tests:\s*\d+|^\s*Tests\s+\d+\s+(?:passed|failed)|^Ran \d+ tests?"),
         rx(r"^OK \(\d+ tests?|^Tests:\s*\d+|^\s*Tests\s+\d+\s+passed|^OK$"),
         rx(r"^FAILURES!|^ERRORS!|^\s*Tests\s+[1-9]\d* failed|\bFailures:\s*[1-9]|\bErrors:\s*[1-9]|^FAILED\b"),

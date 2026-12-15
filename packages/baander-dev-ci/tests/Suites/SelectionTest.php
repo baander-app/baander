@@ -211,7 +211,7 @@ final class SelectionTest extends TestCase
     {
         yield 'a double star matches nested and root paths' => ['**/composer.json', ['composer.json', 'packages/a/composer.json'], ['composer.json.bak', 'scripts/composer.jsonx']];
         yield 'a folder glob matches every depth below' => ['docs/**', ['docs/a.md', 'docs/plans/b/c.md'], ['docs', 'docs-book/a.md']];
-        yield 'a single star stays inside one segment' => ['scripts/test-registry*', ['scripts/test-registry.php', 'scripts/test-registry-backup.sh'], ['scripts/test-registry/x.php']];
+        yield 'a single star stays inside one segment' => ['scripts/build-*', ['scripts/build-website.php', 'scripts/build-wasm.ts'], ['scripts/build-website/x.php']];
         yield 'a literal path matches only itself' => ['openapi.json', ['openapi.json'], ['ui/openapi.json', 'openapi.jsonx']];
         yield 'regular expression characters stay literal' => ['a.b(c)$', ['a.b(c)$'], ['axb(c)$', 'a.bc', 'a.b(c)']];
     }

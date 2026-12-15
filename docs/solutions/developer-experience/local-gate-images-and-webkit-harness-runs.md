@@ -27,7 +27,7 @@ During the typography work three local gates were unavailable on the development
 php scripts/build-application.php --target ci --revision "$(git rev-parse HEAD)" --tag baander-ci-prewarm:local
 ```
 
-Then run the gates with the read-only mount recipe and suite scripts (`BAANDER_TEST_IMAGE=baander-ci-prewarm:local bash scripts/test-functional-container.sh <paths>`). The functional script needs this image; without it, database-backed tests cannot run on the host.
+Then run the gates with the read-only mount recipe and the suite command (`BAANDER_TEST_IMAGE=baander-ci-prewarm:local php scripts/test.php run functional <paths>`). The functional suite needs this image; without it, database-backed tests cannot run on the host.
 
 **WebKit harness runs.** Host WebKit can fail to launch for missing system libraries (libicu74, libxml2.so.2, libflite, libjxl here). Run the harness in the Playwright image that matches the repo's `@playwright/test` version, with the repo mounted at the same path. The image's global Yarn is 1.x and the repo pins Yarn 4 through `packageManager`, so the harness's `yarn vite` web-server command fails; a shim that runs Vite directly avoids Corepack:
 

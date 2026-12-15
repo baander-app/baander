@@ -282,10 +282,10 @@ class SuiteSummaries(GuardTestCase):
         backend = bash_rows([("php scripts/test.php run backend", BACKEND_PASSED)])
         self.assertBlocked(self.run_hook(BROWSER_CLAIM, backend), "browser check")
 
-    def test_old_backend_script_runs_still_count(self) -> None:
-        rows = bash_rows([("bash scripts/test-backend-container.sh tests/Unit/Foo",
-                           "OK (12 tests, 30 assertions)\nBackend exit 0; elapsed 41.2s; artifacts var/test-runs/x\n")])
-        self.assertAllowed(self.run_hook(SUITE_CLAIM, rows))
+    def test_an_old_backend_script_name_is_no_test_command(self) -> None:
+        rows = bash_rows([("bash test-backend-container.sh tests/Unit/Foo",
+                           "bash: test-backend-container.sh: No such file or directory\n", True)])
+        self.assertBlocked(self.run_hook(SUITE_CLAIM, rows), "no Bash command in this session ran tests")
 
 
 class CommandHandling(GuardTestCase):

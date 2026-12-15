@@ -2,7 +2,7 @@
 title: Coverage runs push the stack lanes past the backend budget
 date: 2026-11-20
 category: developer-experience
-module: Backend test coordinator (make ci, make phpunit, test-functional-container.sh, merge-backend-shards.php)
+module: Backend test coordinator (make ci, make phpunit, php scripts/test.php run functional, merge-backend-shards.php)
 problem_type: developer_experience
 component: testing_framework
 related_components: [development_workflow]
@@ -36,7 +36,7 @@ The budget is `BAANDER_TEST_TIMEOUT`, 3,600 seconds by default for the whole run
    for lane in sys.argv[2:]:
        for f in json.load(open(f'{sys.argv[1]}/run/{lane}.json'))['files']:
            print(f.replace('/var/www/html/', ''))" var/test-runs/<run> stack-1 stack-2 > /tmp/stack-files.txt
-   BAANDER_TEST_IMAGE=baander-ci:local bash scripts/test-functional-container.sh $(cat /tmp/stack-files.txt)
+   BAANDER_TEST_IMAGE=baander-ci:local php scripts/test.php run functional $(cat /tmp/stack-files.txt)
    ```
 
    Report the gate as the passing lanes plus this rerun, and say that coverage was not measured for those files.

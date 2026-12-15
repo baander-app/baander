@@ -635,8 +635,7 @@
                     "packages/dsp/**",
                     "public/dsp/**",
                     "public/audio-worklets/**",
-                    "ui/electron/public/dsp/**",
-                    "scripts/test-dsp-analysis.sh"
+                    "ui/electron/public/dsp/**"
                 ]
             },
             {
@@ -645,7 +644,6 @@
                 "claims": [
                     "relay/**",
                     "packages/baander-dev-registry/**",
-                    "scripts/test-registry*",
                     "scripts/verify-registry-image.php"
                 ]
             }
