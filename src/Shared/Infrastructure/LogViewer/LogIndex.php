@@ -189,7 +189,7 @@ final class LogIndex
     {
         // The retention sweep's spill is the tier's only drain, and a sweep that fails before it
         // drains nothing.
-        if (!$this->hotBudgetLifted && $this->hotUsedBytes() - $this->hotSchemaBytes > $this->memoryRetentionBytes) {
+        if (!$this->hotBudgetLifted && $this->hotLiveBytes() > $this->memoryRetentionBytes) {
             throw new LogStorageLimitException('Log storage limit reached; ingestion is suspended until the in-memory tier spills.');
         }
         $id = hash('xxh128', json_encode([$sourceId, $generation, $sequence], JSON_THROW_ON_ERROR));
@@ -704,7 +704,9 @@ final class LogIndex
 
     private function spillHot(): void
     {
-        $bytes = $this->hotStorageBytes();
+        // The spill measures what the insert-time refusal measures. page_count is a high-water
+        // mark: once past the budget, it would spill on every sweep.
+        $bytes = $this->hotLiveBytes();
         if ($bytes <= $this->memoryRetentionBytes) {
             return;
         }
@@ -775,7 +777,7 @@ final class LogIndex
         }
     }
 
-    /** The in-memory tier's real footprint: its database pages hold the rows, indexes and full-text segments. */
+    /** The in-memory tier's memory footprint: the high-water mark of the pages that hold its rows, indexes and full-text segments. */
     public function hotStorageBytes(): int
     {
         if ($this->hot === null) {
@@ -783,6 +785,12 @@ final class LogIndex
         }
 
         return (int) $this->hot->querySingle('PRAGMA page_count') * (int) $this->hot->querySingle('PRAGMA page_size');
+    }
+
+    /** The tier's records, indexes and full-text segments, without the empty schema's pages. */
+    private function hotLiveBytes(): int
+    {
+        return $this->hotUsedBytes() - $this->hotSchemaBytes;
     }
 
     /** An in-memory database keeps the pages a delete frees on its freelist for reuse, so page_count never falls. */

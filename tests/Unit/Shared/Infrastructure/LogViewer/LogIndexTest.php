@@ -293,11 +293,10 @@ final class LogIndexTest extends TestCase
         $index = null;
         $restarted = null;
         try {
-            // A budget below the schema's own pages forces the sweep's spill on every compact.
-            $index = new LogIndex($path, false, 1073741824, 8192);
+            $index = new LogIndex($path, false, 1073741824, 1);
             $index->upsertSource(['id' => 'a', 'status' => 'following']);
             foreach ([1 => 'one', 2 => 'two', 3 => 'three'] as $sequence => $word) {
-                $index->append('a', 'boot', $sequence, (new LogNormalizer())->normalize('spill record '.$word, ['timestamp' => '2026-12-05T10:00:0'.$sequence.'Z']), ['offset' => $sequence * 10]);
+                self::appendSpillable($index, $sequence, 'spill record '.$word, '2026-12-05T10:00:0'.$sequence.'Z', ['offset' => $sequence * 10]);
             }
             $index->compact();
             $reader = new \SQLite3($path, SQLITE3_OPEN_READONLY);
@@ -374,7 +373,9 @@ final class LogIndexTest extends TestCase
                 $index->compact();
             }
             $afterFirstSpill = array_slice($acceptedPerSweep, 1);
-            self::assertGreaterThan(intdiv($acceptedPerSweep[0], 4), min($afterFirstSpill), 'Records accepted per sweep: '.implode(', ', $acceptedPerSweep));
+            // A spill leaves three quarters of the budget, so a steady share is about a quarter of
+            // the first fill, less the pages the deleted rows leave partly filled.
+            self::assertGreaterThan(intdiv($acceptedPerSweep[0], 5), min($afterFirstSpill), 'Records accepted per sweep: '.implode(', ', $acceptedPerSweep));
         } finally {
             unset($index);
             foreach ([$path, $path.'-wal', $path.'-shm'] as $file) {
@@ -508,21 +509,76 @@ final class LogIndexTest extends TestCase
             }
         }
     }
+    public function testACompactWithoutNewRecordsSpillsNothing(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'baander-log-tier-idle-');
+        $index = null;
+        try {
+            $index = new LogIndex($path, false, 1073741824, 262144);
+            $index->upsertSource(['id' => 'a', 'status' => 'following']);
+            $sequence = 0;
+            $filled = self::fillTier($index, $sequence, '2026-12-13');
+            $index->compact();
+            $spilled = self::diskRows($path);
+            self::assertGreaterThan(0, $spilled, 'A full tier spills.');
+            self::assertLessThan($filled, $spilled, 'A spill keeps three quarters of the tier in memory.');
+            // The spill freed pages the tier's page count still includes; only live pages count.
+            $index->compact();
+            self::assertSame($spilled, self::diskRows($path), 'A tier within its budget keeps its records in memory.');
+            self::assertCount($filled, $index->query(new LogQuery(limit: 500))['items']);
+        } finally {
+            unset($index);
+            foreach ([$path, $path.'-wal', $path.'-shm'] as $file) {
+                if (is_file($file)) {
+                    unlink($file);
+                }
+            }
+        }
+    }
+    public function testTheTiersFootprintLevelsOffOverFillAndCompactCycles(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'baander-log-tier-footprint-');
+        $index = null;
+        try {
+            $budget = 1048576;
+            $index = new LogIndex($path, false, 1073741824, $budget);
+            $index->upsertSource(['id' => 'a', 'status' => 'following']);
+            $sequence = 0;
+            $footprints = [];
+            for ($cycle = 0; $cycle < 10; ++$cycle) {
+                self::fillTier($index, $sequence, '2026-12-13');
+                $index->compact();
+                $footprints[] = $index->hotStorageBytes();
+            }
+            // The full-text merge after a spill rewrites the segments it merges before it frees
+            // them, so the high-water mark sits above the budget by at most one 2048-page pass.
+            self::assertLessThanOrEqual($budget + 65536 + 2048 * 4096, max($footprints), 'Footprints: '.implode(', ', $footprints));
+            self::assertLessThanOrEqual($footprints[4] + 8 * 4096, end($footprints), 'Once settled, later cycles reuse the freed pages: '.implode(', ', $footprints));
+        } finally {
+            unset($index);
+            foreach ([$path, $path.'-wal', $path.'-shm'] as $file) {
+                if (is_file($file)) {
+                    unlink($file);
+                }
+            }
+        }
+    }
     public function testAMergedWalkKeepsUndeliveredRecordsVisibleAcrossASpill(): void
     {
         $path = tempnam(sys_get_temp_dir(), 'baander-log-walk-');
         $index = null;
         try {
-            $index = new LogIndex($path, false, 1073741824, 8192);
+            $index = new LogIndex($path, false, 1073741824, 1);
             $index->upsertSource(['id' => 'a', 'status' => 'following']);
             $ids = [];
             foreach ([1, 2, 3, 4] as $sequence) {
-                $ids[$sequence] = $index->append('a', 'boot', $sequence, (new LogNormalizer())->normalize('pinned record '.$sequence, ['timestamp' => '2026-12-05T10:00:0'.$sequence.'Z']), ['offset' => $sequence * 10]);
+                $ids[$sequence] = self::appendSpillable($index, $sequence, 'pinned record '.$sequence, '2026-12-05T10:00:0'.$sequence.'Z', ['offset' => $sequence * 10]);
             }
             $page = $index->query(new LogQuery(limit: 2));
             self::assertSame([$ids[4], $ids[3]], array_column($page['items'], 'id'));
-            $late = $index->append('a', 'boot', 5, (new LogNormalizer())->normalize('post snapshot arrival', ['timestamp' => '2026-12-05T10:05:00Z']));
+            $late = self::appendSpillable($index, 5, 'post snapshot arrival', '2026-12-05T10:05:00Z');
             $index->compact();
+            self::assertSame(5, self::diskRows($path), 'The compact spilled every record mid-walk.');
             $next = $index->query(new LogQuery(limit: 2, cursor: $page['nextCursor']));
             self::assertSame([$ids[2], $ids[1]], array_column($next['items'], 'id'), 'Records spilled mid-walk stay visible through the merged position.');
             self::assertNull($next['nextCursor']);
@@ -543,12 +599,12 @@ final class LogIndexTest extends TestCase
         $path = tempnam(sys_get_temp_dir(), 'baander-log-replay-');
         $index = null;
         try {
-            $index = new LogIndex($path, false, 1073741824, 8192);
+            $index = new LogIndex($path, false, 1073741824, 1);
             $index->upsertSource(['id' => 'a', 'status' => 'following']);
-            $record = (new LogNormalizer())->normalize('replayed record', ['timestamp' => '2026-12-05T10:00:01Z']);
-            $id = $index->append('a', 'boot', 1, $record, ['offset' => 10]);
+            $id = self::appendSpillable($index, 1, 'replayed record', '2026-12-05T10:00:01Z', ['offset' => 10]);
             $index->compact();
-            self::assertSame($id, $index->append('a', 'boot', 1, $record, ['offset' => 10]), 'A replay keeps its identity.');
+            self::assertSame(1, self::diskRows($path), 'The compact spilled the record.');
+            self::assertSame($id, self::appendSpillable($index, 1, 'replayed record', '2026-12-05T10:00:01Z', ['offset' => 10]), 'A replay keeps its identity.');
             self::assertCount(1, $index->query(new LogQuery())['items'], 'The tier holds no second copy of a retained record.');
         } finally {
             unset($index);
@@ -636,6 +692,33 @@ final class LogIndexTest extends TestCase
             }
         }
     }
+    /**
+     * Appends a record padded to pages of its own, past the tier's budget: with a one-byte budget,
+     * the next compact spills it with every other record the tier holds.
+     * @param array<string, mixed>|null $checkpoint
+     */
+    private static function appendSpillable(LogIndex $index, int $sequence, string $message, string $timestamp, ?array $checkpoint = null): string
+    {
+        $record = (new LogNormalizer())->normalize($message, ['timestamp' => $timestamp]);
+        $record['extra'] = ['padding' => str_repeat('p', 4096)];
+        $id = '';
+        $index->pastMemoryBudget(static function () use ($index, $sequence, $record, $checkpoint, &$id): void {
+            $id = $index->append('a', 'boot', $sequence, $record, $checkpoint);
+        });
+
+        return $id;
+    }
+
+    private static function diskRows(string $path): int
+    {
+        $reader = new \SQLite3($path, SQLITE3_OPEN_READONLY);
+        try {
+            return (int) $reader->querySingle('SELECT COUNT(*) FROM logs');
+        } finally {
+            $reader->close();
+        }
+    }
+
     /** One retention sweep as the collector runs it: each step runs whether or not an earlier one refused. */
     private static function sweep(LogIndex $index): void
     {
