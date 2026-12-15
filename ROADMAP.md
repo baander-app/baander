@@ -34,7 +34,7 @@ Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 495205062
    console show escaping and a PHPStan rule that keeps console output escaped,
    development `down()`, the personal-state seed failure and the live-query clock,
    the Python boundary over every package, and two items closed from their evidence.
-   Landed: U8, U9, U1, U5, U6, U4, U2, U3.
+   Landed: U8, U9, U1, U5, U6, U4, U2, U3, U7.
 4. Move the Forgejo FFmpeg tag; see [Master CI](#master-ci).
 5. `registry-backup-quality` has a BuildKit cache and `production-image`'s time is
    explained (a cold build by design, kept); the first `master` run with the cache
@@ -326,6 +326,17 @@ Fixed in batch three:
   the rule package passes (36 tests), `php scripts/test.php run unit` passes (12064
   ordinary and 1067 native tests), the library administration functional tests pass
   (17 tests), and PHPStan, the import check and deptrac are clean.
+- U7: `PythonBoundaryTest` scans every directory under `packages/`, each package's
+  `Makefile` included, instead of a hand-written list. Its hand-run exceptions are
+  the disc runtime's Blu-ray fixture check, called only by that `Makefile`'s
+  `bluray-fixture-check` rule, audio-core's `bench/`, and
+  `tools/cldfb_design.py`, narrower than the plan's whole `tools/`, which also holds
+  the shipped CLI and fuzz sources. The plan expected `tsduck-php-ffi` to mention
+  Python only in comments; `Symbols.php` names TSDuck's Python binding sources
+  inside its C declarations, a string the test reads, so it is listed with the
+  upstream Python references, where inline Python still fails. Reverting the
+  package prefix, the `Makefile` acceptance or the fixture check's caller each
+  failed two of the test's 21 cases. In the CI image the boundary test passes (21 tests), the `baander-dev-ci` tooling suite passes (369 tests), and tooling PHPStan, the tooling format and architecture checks and the import check are clean.
 
 ## Pipe-operator inspection check, 2026-11-26
 

@@ -380,7 +380,9 @@ navigation runs on one thread, because the narrowing layer covers only the threa
 that applies it; the probe drive checks that the JVM reports the 256 MiB heap
 under libbluray's security manager. That
 check needs Python 3 and the Java runtime at `/opt/baander/java`, which only the
-worker image holds. Outside that image, set `BLURAY_JAVA_HOME` to a runtime
+worker image holds. It stays in Python as a named exception of the repository's
+Python boundary test, which accepts this Makefile's `bluray-fixture-check` rule as
+its only caller. Outside that image, set `BLURAY_JAVA_HOME` to a runtime
 linked the way the image's `builder-java-runtime` stage links it; a Debian JRE
 keeps its configuration under `/etc`, which confinement no longer grants. The
 HDMV menu clip is larger than 1 MiB, and the check requires it to arrive in
