@@ -241,15 +241,11 @@ final class OperatorQualification
 
     public function checkpoint(string $phase): void
     {
-        $hook = $this->configuration->environment['BAANDER_TEST_TWO_COMMAND_CHECKPOINT'] ?? '';
-        if ($hook !== '') {
-            // The browser joins the drill network and reaches the web through its own
-            // loopback at the application origin, so its Origin header matches the websocket
-            // and CORS policies the same way the drill's in-container clients do, and the
-            // web's network alias keeps that path valid when the web container is replaced.
+        $hook = $this->configuration->browserCheckpoint;
+        if ($hook !== null) {
             try {
                 $this->commands->run(
-                    [$hook, $phase, $this->state->artifacts, OperatorProvisioning::WEB_ORIGIN, $this->state->runId, 'web:9501'],
+                    new BrowserHook($hook, $this->root)->phase($phase, $this->state->artifacts, $this->state->runId),
                     terminationGrace: 40,
                 );
             } catch (Throwable $error) {

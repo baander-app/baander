@@ -11,6 +11,7 @@ use Baander\Configuration\Images\ImageCatalog;
 use Baander\Configuration\Images\ImageSelection;
 use Baander\Configuration\Sources\JsonDocument;
 use Baander\Configuration\Sources\RepositorySettings;
+use Baander\Configuration\Suites\SuiteFile;
 use Baander\Process\Execution\EngineExecutor;
 use Baander\Process\Execution\ExecutionContext;
 
@@ -181,8 +182,14 @@ final readonly class ToolingConfiguration
             throw new \InvalidArgumentException('Only one exclusive checkpoint may be selected.');
         }
         $checkpoint = null;
-        foreach ($checkpoints as $name => $path) {
-            $checkpoint = new CheckpointSelection($name, self::string($checkpoints, $name));
+        foreach ($checkpoints as $name => $_) {
+            $hook = self::string($checkpoints, $name);
+            try {
+                SuiteFile::load()->hook($hook);
+            } catch (\InvalidArgumentException $error) {
+                throw new \InvalidArgumentException('Checkpoint ' . $name . ' must name a hook in the suite catalog: ' . $error->getMessage(), previous: $error);
+            }
+            $checkpoint = new CheckpointSelection($name, $hook);
         }
         return new self(
             new ImageCatalog($images),

@@ -49,6 +49,33 @@ final class SuiteFileTest extends TestCase
         self::assertSame(['backend', 'unit', 'dsp-analysis', 'operator-child'], array_keys($file->entries));
     }
 
+    public function testHooksAndChildrenAreLookedUpByTheirKind(): void
+    {
+        $file = SuiteFile::fromArray(self::document([
+            ['id' => 'backend', 'kind' => 'suite'],
+            ['id' => 'two-command-browser', 'kind' => 'hook'],
+            ['id' => 'worker-operator-child', 'kind' => 'child'],
+        ]));
+        self::assertSame('two-command-browser', $file->hook('two-command-browser')->id);
+        self::assertSame('worker-operator-child', $file->child('worker-operator-child')->id);
+        foreach ([[$file->hook(...), 'backend', 'Test suite entry backend is a suite, not a hook.'], [$file->child(...), 'two-command-browser', 'Test suite entry two-command-browser is a hook, not a child.'], [$file->hook(...), 'nosuch', 'Unknown test suite entry: nosuch']] as [$lookup, $id, $message]) {
+            try {
+                $lookup($id);
+                self::fail('Accepted ' . $id);
+            } catch (InvalidArgumentException $error) {
+                self::assertSame($message, $error->getMessage());
+            }
+        }
+    }
+
+    public function testTheCatalogsAutoscalingHookStartsWithItsMemoryLimit(): void
+    {
+        self::assertSame(
+            [PHP_BINARY, '-d', 'memory_limit=512M', '/srv/baander/scripts/test.php', 'hook', 'worker-autoscaling-checkpoint'],
+            SuiteFile::load()->hook('worker-autoscaling-checkpoint')->argv('/srv/baander'),
+        );
+    }
+
     public function testAnUnknownIdFails(): void
     {
         $file = SuiteFile::fromArray(self::document([['id' => 'backend', 'kind' => 'suite']]));

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Baander\DevQualification\Tests;
 
+use Baander\Configuration\Suites\SuiteFile;
 use Baander\Configuration\ToolingConfiguration;
 use Baander\Containers\Docker\Client;
 use Baander\Containers\Docker\Target;
@@ -55,8 +56,7 @@ final class DevelopmentBrowserCleanupTest extends TestCase
             ], JSON_THROW_ON_ERROR));
             symlink(dirname(__DIR__, 3) . '/packages/baander-dev-qualification/tests/Fixtures/browser-cleanup-docker.php', $root . '/docker');
             $result = $this->executor->run(new ProcessSpec([
-                'bash',
-                dirname(__DIR__, 3) . '/scripts/test-two-command-browser-checkpoint.sh',
+                ...SuiteFile::load()->hook('two-command-browser')->argv(dirname(__DIR__, 3)),
                 'cleanup',
                 $root . '/artifacts',
                 '',

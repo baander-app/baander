@@ -173,6 +173,16 @@
             "ci": ["worker-runtime-drills"]
         },
         {
+            "id": "worker-operator-child",
+            "kind": "child",
+            "summary": "The worker operator drill as a child of a capacity, lifecycle or production drill, which passes the scenario in its environment",
+            "driver": "worker-operator",
+            "images": ["application", "postgres", "fixtureRedis", "operatorHelper"],
+            "budget": "workerOperator",
+            "requirements": ["docker"],
+            "artifacts": "the parent drill's BAANDER_TEST_ARTIFACTS"
+        },
+        {
             "id": "dev-worker-source",
             "kind": "preset",
             "summary": "The worker operator drill with an owned daemon-host source bind; source preparation uses disposable storage and contacts no developer instance",
@@ -228,7 +238,7 @@
             "environment": {
                 "BAANDER_TEST_MOVIE_ENDPOINT": "1",
                 "BAANDER_TEST_TWO_COMMAND": "1",
-                "BAANDER_TEST_TWO_COMMAND_CHECKPOINT": "scripts/test-two-command-browser-checkpoint.sh",
+                "BAANDER_TEST_TWO_COMMAND_CHECKPOINT": "two-command-browser",
                 "BAANDER_WORKER_PRODUCTION_TIMEOUT_ACTIVE": "1",
                 "BAANDER_WORKER_OPERATOR_TIMEOUT_ACTIVE": "1"
             },
@@ -245,7 +255,7 @@
                 "BAANDER_TEST_DEPLOYMENT_PROFILE": "tests/Fixtures/Worker/deployment-profile-movie-recovery.json",
                 "BAANDER_TEST_MOVIE_RECOVERY": "1",
                 "BAANDER_TEST_TWO_COMMAND": "1",
-                "BAANDER_TEST_TWO_COMMAND_CHECKPOINT": "scripts/test-two-command-browser-checkpoint.sh",
+                "BAANDER_TEST_TWO_COMMAND_CHECKPOINT": "two-command-browser",
                 "BAANDER_WORKER_PRODUCTION_TIMEOUT_ACTIVE": "1",
                 "BAANDER_WORKER_OPERATOR_TIMEOUT_ACTIVE": "1"
             },
@@ -303,6 +313,16 @@
             "artifacts": "BAANDER_TEST_ARTIFACTS, else var/test-runs/control-capacity-<time>-<pid>/"
         },
         {
+            "id": "worker-control-capacity-checkpoint",
+            "kind": "hook",
+            "summary": "The control capacity measurement the operator drill runs at its capacity checkpoint, given ARTIFACTS CONTROL WORKER WEB POSTGRES DATABASE",
+            "driver": "worker-control-capacity",
+            "images": ["postgres"],
+            "budget": 240,
+            "requirements": ["docker"],
+            "artifacts": "the operator drill's directory given as ARTIFACTS"
+        },
+        {
             "id": "worker-media-control",
             "kind": "suite",
             "summary": "Media control capacity; BAANDER_TEST_MEDIA_LOAD selects the media load drill and its workerMediaLoad budget",
@@ -311,6 +331,16 @@
             "budget": "workerCapacity",
             "requirements": ["docker"],
             "artifacts": "BAANDER_TEST_ARTIFACTS, else var/test-runs/media-control-<time>-<pid>/"
+        },
+        {
+            "id": "worker-media-control-checkpoint",
+            "kind": "hook",
+            "summary": "The media control, cost or load measurement the operator drill runs at its capacity checkpoint, given ARTIFACTS CONTROL WORKER WEB POSTGRES DATABASE; it bounds itself at 300, 600 or 2000 s by mode",
+            "driver": "worker-media-control",
+            "images": ["postgres"],
+            "budget": null,
+            "requirements": ["docker"],
+            "artifacts": "the operator drill's directory given as ARTIFACTS"
         },
         {
             "id": "worker-autoscaling",
@@ -322,6 +352,17 @@
             "php": {"memory_limit": "512M"},
             "requirements": ["docker"],
             "artifacts": "BAANDER_TEST_ARTIFACTS, else var/test-runs/autoscaling-<time>-<pid>/"
+        },
+        {
+            "id": "worker-autoscaling-checkpoint",
+            "kind": "hook",
+            "summary": "The autoscaling measurement the operator drill runs at its capacity checkpoint, given ARTIFACTS CONTROL WORKER WEB POSTGRES DATABASE",
+            "driver": "worker-autoscaling",
+            "images": ["postgres"],
+            "budget": 570,
+            "php": {"memory_limit": "512M"},
+            "requirements": ["docker"],
+            "artifacts": "the operator drill's directory given as ARTIFACTS"
         },
         {
             "id": "messaging",
@@ -400,6 +441,15 @@
             "artifacts": "BAANDER_TEST_ARTIFACTS, else var/test-runs/baander-web-<run>/"
         },
         {
+            "id": "live-capacity-fixture",
+            "kind": "hook",
+            "summary": "The live-update capacity fixture executor the Playwright suite drives, given MANIFEST; it reads JSON commands on standard input and answers with JSON lines on standard output",
+            "driver": "live-capacity-fixture",
+            "budget": "liveCapacity",
+            "requirements": ["docker"],
+            "artifacts": "the run directory MANIFEST names"
+        },
+        {
             "id": "transcode-publication-browser",
             "kind": "shell",
             "summary": "Progressive DASH publication played to completion in the browser, against a disposable fixture container of the CI image that BAANDER_TEST_IMAGE names",
@@ -460,6 +510,14 @@
             "requirements": ["docker"],
             "artifacts": "BAANDER_TEST_ARTIFACTS, else var/test-runs/baander-ws-proxy-<id>-<time>-<pid>/",
             "ci": ["web-runtime-drills"]
+        },
+        {
+            "id": "websocket-proxy",
+            "kind": "hook",
+            "summary": "The proxy drill's parts, given --inside WORKSPACE inside the proxy container or --echo READY [PORT] for the echo upstream",
+            "driver": "websocket-proxy-logs",
+            "budget": "http",
+            "artifacts": "the WORKSPACE or READY path it is given"
         },
         {
             "id": "registry",

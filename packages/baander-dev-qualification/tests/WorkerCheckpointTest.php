@@ -80,7 +80,7 @@ HOOK);
             $scenario = new OperatorScenario($qualification);
             $failure = null;
             try {
-                new \ReflectionMethod($scenario, 'runCapacityCheckpoint')->invoke($scenario, $directory . '/hook');
+                new \ReflectionMethod($scenario, 'runCapacityCheckpoint')->invoke($scenario, [$directory . '/hook']);
             } catch (\Throwable $error) {
                 $failure = $error;
             }

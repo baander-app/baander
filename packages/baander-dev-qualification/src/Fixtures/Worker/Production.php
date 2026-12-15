@@ -99,7 +99,7 @@ final class Production
                 fwrite(STDERR, 'Production image probes skipped: their receipt names image ' . $identity . ".\n");
             }
             $runtime->run(
-                [PHP_BINARY, 'scripts/test-worker-operator-container.php'],
+                Checkpoint::operatorCommand($root),
                 env: array_replace(
                     Checkpoint::operatorEnvironment($runtime, $resources->artifacts),
                     [

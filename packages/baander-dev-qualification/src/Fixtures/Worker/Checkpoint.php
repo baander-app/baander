@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Baander\DevQualification\Fixtures\Worker;
 
+use Baander\Configuration\Suites\SuiteFile;
 use Baander\Containers\Docker\Client;
 use Baander\DevQualification\Fixtures\Runtime;
 use Baander\Filesystem\AtomicFile;
@@ -122,6 +123,16 @@ final readonly class Checkpoint
         $this->docker->run(['cp', $source, $this->artifacts . '/' . $name]);
     }
 
+    /**
+     * The operator drill as a child process; its exit status reaches the parent drill.
+     *
+     * @return non-empty-list<string>
+     */
+    public static function operatorCommand(string $root): array
+    {
+        return SuiteFile::load()->child('worker-operator-child')->argv($root);
+    }
+
     /** @param array<string,string> $environment */
     public static function operator(
         Runtime $runtime,
@@ -133,7 +144,7 @@ final readonly class Checkpoint
             mkdir(dirname($artifacts), 0700, true);
         }
         $runtime->run(
-            [PHP_BINARY, 'scripts/test-worker-operator-container.php'],
+            self::operatorCommand($runtime->root),
             env: array_replace(self::operatorEnvironment($runtime, $artifacts), $environment, [
                 'BAANDER_TEST_ARTIFACTS' => $artifacts,
             ]),

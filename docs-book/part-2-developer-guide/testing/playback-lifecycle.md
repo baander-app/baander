@@ -13,12 +13,12 @@ BAANDER_TEST_IMAGE=baander-worker:test BAANDER_TEST_DOCKER_SOCKET_PATH=/var/run/
 ```
 
 It has a 900-second outer deadline. For an attached browser checkpoint, install web
-dependencies and provide the pinned Playwright Docker image, then enable the
-optional hook:
+dependencies and provide the pinned Playwright Docker image, then name the
+optional hook by its catalog id:
 
 ```bash
 BAANDER_TEST_IMAGE=baander-worker:test BAANDER_TEST_DOCKER_SOCKET_PATH=/var/run/docker.sock \
-BAANDER_TEST_TWO_COMMAND_CHECKPOINT="$PWD/scripts/test-two-command-browser-checkpoint.sh" \
+BAANDER_TEST_TWO_COMMAND_CHECKPOINT=two-command-browser \
   bash scripts/test-two-command-deployment-container.sh
 ```
 
@@ -163,7 +163,7 @@ to the probe or to that orchestration needs only another run:
 BAANDER_TEST_IMAGE=baander-worker:test BAANDER_TEST_DOCKER_SOCKET_PATH=/var/run/docker.sock \
 BAANDER_TEST_BROWSER_ENGINE=chromium BAANDER_TEST_BROWSER_CLIENT_CONTROLS=1 \
 BAANDER_TEST_ARTIFACTS="$PWD/var/test-runs/two-command-chromium" \
-BAANDER_TEST_TWO_COMMAND_CHECKPOINT="$PWD/scripts/test-two-command-browser-checkpoint.sh" \
+BAANDER_TEST_TWO_COMMAND_CHECKPOINT=two-command-browser \
   bash scripts/test-two-command-deployment-container.sh
 ```
 
@@ -209,7 +209,7 @@ combined deployment runner:
 ```bash
 BAANDER_TEST_IMAGE=baander-worker:test BAANDER_TEST_DOCKER_SOCKET_PATH=/var/run/docker.sock \
 BAANDER_TEST_BROWSER_CLIENT_CONTROLS=1 \
-BAANDER_TEST_TWO_COMMAND_CHECKPOINT="$PWD/scripts/test-two-command-browser-checkpoint.sh" \
+BAANDER_TEST_TWO_COMMAND_CHECKPOINT=two-command-browser \
   bash scripts/test-two-command-deployment-container.sh
 ```
 

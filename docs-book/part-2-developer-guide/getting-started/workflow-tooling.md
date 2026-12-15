@@ -108,8 +108,10 @@ lifetimes. Interruption records failure and enters owned cleanup; exhausted clea
 retains unresolved ownership receipts.
 
 Exclusive checkpoint settings use `tooling.checkpoints.controlCapacity` or
-`tooling.checkpoints.autoscaling`, with one path selected at a time. Their
-environment settings are `BAANDER_TEST_CONTROL_CAPACITY_CHECKPOINT` and
+`tooling.checkpoints.autoscaling`, with one hook selected at a time. Each names
+a `hook` entry of the suite catalog, such as `worker-autoscaling-checkpoint`;
+another id fails when the configuration is built. Their environment settings
+are `BAANDER_TEST_CONTROL_CAPACITY_CHECKPOINT` and
 `BAANDER_TEST_AUTOSCALING_CHECKPOINT`. They select the corresponding worker
 qualification checkpoint; they do not enable a generic callback mechanism.
 

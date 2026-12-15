@@ -60,7 +60,7 @@ final class ControlCapacity
                         [
                             'BAANDER_TEST_CAPACITY_PHASE' => $phase,
                             'BAANDER_TEST_TWO_COMMAND' => '1',
-                            'BAANDER_TEST_CONTROL_CAPACITY_CHECKPOINT' => $root . '/scripts/test-worker-control-capacity-container.sh',
+                            'BAANDER_TEST_CONTROL_CAPACITY_CHECKPOINT' => 'worker-control-capacity-checkpoint',
                         ],
                     );
                 }

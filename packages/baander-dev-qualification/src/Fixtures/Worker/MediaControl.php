@@ -27,7 +27,7 @@ final class MediaControl
             });
             try {
                 $runtime->run(
-                    [PHP_BINARY, 'scripts/test-worker-operator-container.php'],
+                    Checkpoint::operatorCommand($root),
                     env: array_replace(
                         Checkpoint::operatorEnvironment($runtime, $artifacts),
                         $load === '' ? [] : [DrillProfile::ENVIRONMENT => getenv(DrillProfile::ENVIRONMENT) ?: MediaLoad::profilePath($load)],
@@ -36,7 +36,7 @@ final class MediaControl
                             'BAANDER_TEST_TWO_COMMAND' => '1',
                             'BAANDER_TEST_AUTOSCALING_MAXIMUM' => '2',
                             'BAANDER_TEST_MEDIA_CONTROL_OBSERVATION' => '1',
-                            'BAANDER_TEST_CONTROL_CAPACITY_CHECKPOINT' => $root . '/scripts/test-worker-media-control-container.sh',
+                            'BAANDER_TEST_CONTROL_CAPACITY_CHECKPOINT' => 'worker-media-control-checkpoint',
                         ],
                     ),
                     timeout: null,

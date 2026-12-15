@@ -17,7 +17,7 @@ final class Lifecycle
         try {
             foreach (['redis', 'postgres'] as $phase) {
                 $runtime->run(
-                    [PHP_BINARY, 'scripts/test-worker-operator-container.php'],
+                    Checkpoint::operatorCommand($root),
                     env: array_replace(
                         Checkpoint::operatorEnvironment($runtime, $artifacts),
                         [

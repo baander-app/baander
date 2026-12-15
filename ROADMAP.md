@@ -12,8 +12,8 @@ roadmap batch of that day).
 Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 49520506280 on
 `f78b05e76` green):
 
-1. The [test runner consolidation](#test-runner-consolidation): U10 and U1 to U4
-   landed; U5, then U9.
+1. The [test runner consolidation](#test-runner-consolidation): U10 and U1 to U5
+   landed; U9 next.
 2. The second batch ([plan](docs/plans/2026-12-15-1214-fix-roadmap-batch-two-plan.md):
    guest expiry and party server items, passkey sign-in on the login page, the log
    agent spill, the development gateway subnet fix, and disc findings S4, S7, S11 and
@@ -524,7 +524,16 @@ runtime check out of `scripts/`; their old files delegate, except
 jobs install no `scripts/vendor` until U6 moves them. The worker compared each
 moved drill with the old file (exit codes, output, cleanup after SIGINT and SIGTERM)
 and ran the DSP gate and both browser drills for real; not run: the disc menu
-runtime check, which needs libbluray's development files.
+runtime check, which needs libbluray's development files. U5 turns the scripts that
+drills start as checkpoints or children into catalog hooks and a child
+(`worker-control-capacity-checkpoint`, `worker-media-control-checkpoint`,
+`worker-autoscaling-checkpoint`, `live-capacity-fixture`, `websocket-proxy`,
+`worker-operator-child`), looked up by id so an unknown id fails when the
+configuration is built; the movie presets name `two-command-browser`. The worker
+compared each hook and the child with the old script (exit codes and output) and ran
+the WebSocket proxy suite both ways; only CI exercises the live-capacity suite, the
+capacity checkpoints and the worker browser checkpoints, which need the application
+image.
 
 ## Log agent in-memory tier bound, 2026-12-13
 

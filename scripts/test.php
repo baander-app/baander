@@ -210,6 +210,18 @@ $drivers = [
             ?? throw new RuntimeException('Corepack is required to run the existing frontend browser runner.');
         return CapacityWorkflow::main($root, $frontend);
     }),
+    'live-capacity-fixture' => static function (array $arguments) use ($root): int {
+        try {
+            Requirements::check();
+            if (count($arguments) !== 1) {
+                throw new InvalidArgumentException('Usage: php scripts/test.php hook live-capacity-fixture MANIFEST');
+            }
+            return CapacityWorkflow::executeFixture($root, $arguments[0]);
+        } catch (Throwable $error) {
+            fwrite(STDERR, Runtime::failure($error) . "\n");
+            return Runtime::status($error);
+        }
+    },
     'dns-runtime' => static function () use ($root): int {
         try {
             Requirements::check();

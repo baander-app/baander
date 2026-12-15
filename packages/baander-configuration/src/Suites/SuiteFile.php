@@ -65,6 +65,27 @@ final readonly class SuiteFile
         return $this->entryPoints[$id] ?? throw new \InvalidArgumentException('Unknown test suite entry: ' . $id);
     }
 
+    /** The hook package code starts by this id; any other entry kind is refused. */
+    public function hook(string $id): EntryPoint
+    {
+        return $this->ofKind($id, EntryKind::Hook);
+    }
+
+    /** The child process package code starts by this id; any other entry kind is refused. */
+    public function child(string $id): EntryPoint
+    {
+        return $this->ofKind($id, EntryKind::Child);
+    }
+
+    private function ofKind(string $id, EntryKind $kind): EntryPoint
+    {
+        $entryPoint = $this->entryPoint($id);
+        if ($entryPoint->kind !== $kind) {
+            throw new \InvalidArgumentException('Test suite entry ' . $id . ' is a ' . $entryPoint->kind->value . ', not a ' . $kind->value . '.');
+        }
+        return $entryPoint;
+    }
+
     /** @return array<string,string> */
     private static function ini(string $id, mixed $settings): array
     {

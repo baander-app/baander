@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Baander\DevQualification\Fixtures\Http;
 
+use Baander\Configuration\Suites\SuiteFile;
 use Baander\DevQualification\Fixtures\Runtime;
 use Baander\Process\Execution\ProcessSpec;
 use RuntimeException;
@@ -12,6 +13,8 @@ use Throwable;
 final class ProxyQualification
 {
     private const string HOST = 'proxy.baander.app';
+    /** Where the drill unpacks the repository parts it copies into the proxy container. */
+    private const string REPOSITORY = '/tmp/ws-proxy/repository';
 
     public static function host(string $root): int
     {
@@ -42,7 +45,7 @@ final class ProxyQualification
                         'docker/dev/nginx.conf.template',
                         'scripts/bootstrap.php',
                         'scripts/vendor',
-                        'scripts/test-websocket-proxy-logs.php',
+                        'scripts/test.php',
                         'packages',
                     ]);
                     $drill->docker()->run(['cp', $archive, $container . ':/tmp/proxy.tar'], timeout: 10);
@@ -52,19 +55,13 @@ final class ProxyQualification
                             $container,
                             'sh',
                             '-ec',
-                            'mkdir -m 0700 -p /tmp/ws-proxy /tmp/ws-proxy/repository; tar -xf /tmp/proxy.tar -C /tmp/ws-proxy/repository; rm /tmp/proxy.tar',
+                            'mkdir -m 0700 -p /tmp/ws-proxy ' . self::REPOSITORY . '; tar -xf /tmp/proxy.tar -C ' . self::REPOSITORY . '; rm /tmp/proxy.tar',
                         ],
                         timeout: 10,
                     );
                     unlink($archive);
                     $result = $drill->docker()->run(
-                        [
-                            'exec',
-                            $container,
-                            'php',
-                            '/tmp/ws-proxy/repository/scripts/test-websocket-proxy-logs.php',
-                            '--inside', '/tmp/ws-proxy',
-                        ],
+                        ['exec', $container, ...self::inContainer(), '--inside', '/tmp/ws-proxy'],
                         timeout: 120,
                     );
                     fwrite(STDOUT, $result->stdout);
@@ -77,6 +74,16 @@ final class ProxyQualification
         } finally {
             $runtime->close();
         }
+    }
+
+    /**
+     * The proxy hook as the container's own PHP starts it from the copied repository.
+     *
+     * @return non-empty-list<string>
+     */
+    private static function inContainer(): array
+    {
+        return ['php', ...array_slice(SuiteFile::load()->hook('websocket-proxy')->argv(self::REPOSITORY), 1)];
     }
 
     /** @param list<string> $secrets */
@@ -290,7 +297,7 @@ final class ProxyQualification
                 self::variant($name, $workspace, $drill);
             }
             $echo = $drill->start(
-                arguments: [PHP_BINARY, $root . '/scripts/test-websocket-proxy-logs.php', '--echo', $workspace . '/echo-ready'],
+                arguments: [...SuiteFile::load()->hook('websocket-proxy')->argv($root), '--echo', $workspace . '/echo-ready'],
                 timeout: 60,
                 logPath: $workspace . '/echo.log',
             );

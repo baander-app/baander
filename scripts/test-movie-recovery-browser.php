@@ -29,7 +29,7 @@ try {
     $environment['BAANDER_TEST_DEPLOYMENT_PROFILE'] = $profile;
     $environment['BAANDER_TEST_MOVIE_RECOVERY'] = '1';
     $environment['BAANDER_TEST_TWO_COMMAND'] = '1';
-    $environment['BAANDER_TEST_TWO_COMMAND_CHECKPOINT'] = __DIR__ . '/test-two-command-browser-checkpoint.sh';
+    $environment['BAANDER_TEST_TWO_COMMAND_CHECKPOINT'] = 'two-command-browser';
     $environment['BAANDER_WORKER_PRODUCTION_TIMEOUT_ACTIVE'] = '1';
     $environment['BAANDER_WORKER_OPERATOR_TIMEOUT_ACTIVE'] = '1';
     $configuration = ToolingConfiguration::forRepository(dirname(__DIR__), $environment);

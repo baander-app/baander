@@ -49,7 +49,7 @@ final readonly class OperatorScenario
             $this->qualification->expect(!file_exists($this->qualification->artifact('browser.json')), 'Browser credentials already exist');
             OperatorConfiguration::write($this->qualification->artifact('browser.json'), $login);
             $this->qualification->checkpoint('authenticated');
-            if (!$this->qualification->configuration->movieEndpoint && !$this->qualification->configuration->movieRecovery && !$this->capacityCheckpoint()) {
+            if (!$this->qualification->configuration->movieEndpoint && !$this->qualification->configuration->movieRecovery && $this->qualification->configuration->checkpoint === null) {
                 $this->qualification->combinedPhase('absent');
                 $this->qualification->snapshot('web', $s->webName, 'web-without-worker');
             }
@@ -195,17 +195,13 @@ final readonly class OperatorScenario
         }
     }
 
-    private function capacityCheckpoint(): string
-    {
-        return $this->qualification->configuration->checkpoint === null ? '' : $this->qualification->configuration->checkpoint->path;
-    }
-
-    private function runCapacityCheckpoint(string $checkpoint): void
+    /** @param non-empty-list<string> $hook the checkpoint hook's command, before the drill's identities */
+    private function runCapacityCheckpoint(array $hook): void
     {
         $s = $this->qualification->state;
         $this->qualification->commands->run(
             [
-                $checkpoint,
+                ...$hook,
                 $s->artifacts,
                 $s->controlName,
                 $s->workerName,
@@ -422,9 +418,9 @@ final readonly class OperatorScenario
             echo "PASS: movie endpoint playback completed and both worker units retired.\n";
             return;
         }
-        $checkpoint = $this->capacityCheckpoint();
-        if ($checkpoint !== '') {
-            $this->runCapacityCheckpoint($checkpoint);
+        $checkpoint = $this->qualification->configuration->checkpoint;
+        if ($checkpoint !== null) {
+            $this->runCapacityCheckpoint($checkpoint->argv($this->qualification->root));
             $this->qualification->operator('recover', 0);
             $this->qualification->operator('recover', 0);
             $this->qualification->operator('status', 0);

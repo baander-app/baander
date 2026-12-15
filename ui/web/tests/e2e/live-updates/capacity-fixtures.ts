@@ -103,7 +103,7 @@ export class FixtureClient {
   static start(script = 'tests/Fixtures/LiveUpdates/capacity-fixture.php') {
     const manifest = process.env.BAANDER_LIVE_CAPACITY_MANIFEST
     const args = manifest
-      ? ['scripts/test-live-capacity-exec.php', manifest]
+      ? ['scripts/test.php', 'hook', 'live-capacity-fixture', manifest]
       : ['scripts/dev-environment.php', 'exec', '--', 'php', script]
     return new FixtureClient(spawn('php', args, {
       cwd: resolve(import.meta.dirname, '../../../../..'), stdio: 'pipe',

@@ -432,6 +432,7 @@ deptrac:
       - Process
       - Resources
     FixturesHttp:
+      - Configuration
       - Core
       - Filesystem
       - Fixtures

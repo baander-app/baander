@@ -9,8 +9,10 @@ use App\Shared\Infrastructure\Worker\RegisteredDeploymentStart;
 use Baander\Containers\Docker\Target;
 use Baander\Configuration\ToolingConfiguration;
 use Baander\DevQualification\Fixtures\Runtime;
+use Baander\DevQualification\Fixtures\Worker\BrowserHook;
 use Baander\DevQualification\Fixtures\Worker\OperatorCommands;
 use Baander\DevQualification\Fixtures\Worker\OperatorConfiguration;
+use Baander\DevQualification\Fixtures\Worker\OperatorProvisioning;
 use Baander\DevQualification\Fixtures\Worker\OperatorTopology;
 use Baander\Process\Execution\ProcessSpec;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -25,8 +27,8 @@ final class WorkerOperatorConfigurationTest extends TestCase
         yield 'paired deployment' => [['BAANDER_TEST_TWO_COMMAND' => '1'], 900.0];
         yield 'Redis lifecycle' => [['BAANDER_TEST_WORKER_LIFECYCLE_PHASE' => 'redis'], 1300.0];
         yield 'PostgreSQL lifecycle' => [['BAANDER_TEST_WORKER_LIFECYCLE_PHASE' => 'postgres'], 1300.0];
-        yield 'capacity checkpoint' => [['BAANDER_TEST_CONTROL_CAPACITY_CHECKPOINT' => '/fixture/capacity'], 900.0];
-        yield 'autoscaling checkpoint' => [['BAANDER_TEST_AUTOSCALING_CHECKPOINT' => '/fixture/autoscaling'], 900.0];
+        yield 'capacity checkpoint' => [['BAANDER_TEST_CONTROL_CAPACITY_CHECKPOINT' => 'worker-control-capacity-checkpoint'], 900.0];
+        yield 'autoscaling checkpoint' => [['BAANDER_TEST_AUTOSCALING_CHECKPOINT' => 'worker-autoscaling-checkpoint'], 900.0];
         yield 'media observation' => [['BAANDER_TEST_MEDIA_CONTROL_OBSERVATION' => '1'], 900.0];
     }
 
@@ -110,7 +112,7 @@ final class WorkerOperatorConfigurationTest extends TestCase
             'BAANDER_TEST_USE_IMAGE' => '1',
             'BAANDER_TEST_OPERATOR_IN_CONTAINER' => '1',
             'BAANDER_TEST_CHECKOUT_IN_IMAGE' => '1',
-            'BAANDER_TEST_AUTOSCALING_CHECKPOINT' => '/fixture/autoscaling',
+            'BAANDER_TEST_AUTOSCALING_CHECKPOINT' => 'worker-autoscaling-checkpoint',
         ]);
     }
 
@@ -118,18 +120,48 @@ final class WorkerOperatorConfigurationTest extends TestCase
     {
         $configuration = new OperatorConfiguration([
             'BAANDER_TEST_CONTROL_CAPACITY_CHECKPOINT' => '',
-            'BAANDER_TEST_AUTOSCALING_CHECKPOINT' => '/fixture/autoscaling',
+            'BAANDER_TEST_AUTOSCALING_CHECKPOINT' => 'worker-autoscaling-checkpoint',
         ]);
         self::assertSame('autoscaling', $configuration->checkpoint->name);
-        self::assertSame('/fixture/autoscaling', $configuration->checkpoint->path);
+        self::assertSame('worker-autoscaling-checkpoint', $configuration->checkpoint->path);
+    }
+
+    public function testTheBrowserCheckpointHookTakesEachPhasesArgumentsAfterItsCommand(): void
+    {
+        $configuration = new OperatorConfiguration(['BAANDER_TEST_TWO_COMMAND' => '1', 'BAANDER_TEST_TWO_COMMAND_CHECKPOINT' => 'two-command-browser']);
+        self::assertNotNull($configuration->browserCheckpoint);
+        $hook = new BrowserHook($configuration->browserCheckpoint, '/srv/baander');
+        $command = [PHP_BINARY, '/srv/baander/scripts/test.php', 'hook', 'two-command-browser'];
+        self::assertSame(
+            [...$command, 'attached', '/srv/artifacts', OperatorProvisioning::WEB_ORIGIN, 'baander-worker-operator-1', 'web:9501'],
+            $hook->phase('attached', '/srv/artifacts', 'baander-worker-operator-1'),
+        );
+        self::assertSame([...$command, 'cleanup', '/srv/artifacts', 'http://127.0.0.1:19501'], $hook->cleanup('/srv/artifacts', 'http://127.0.0.1:19501'));
+        self::assertNull(new OperatorConfiguration([])->browserCheckpoint);
+    }
+
+    /** @return iterable<string,array{string,string}> */
+    public static function invalidBrowserCheckpoints(): iterable
+    {
+        yield 'unknown id' => ['nosuch', 'BAANDER_TEST_TWO_COMMAND_CHECKPOINT must name a hook in the suite catalog: Unknown test suite entry: nosuch'];
+        yield 'script path' => ['scripts/test-two-command-browser-checkpoint.sh', 'BAANDER_TEST_TWO_COMMAND_CHECKPOINT must name a hook in the suite catalog'];
+        yield 'suite id' => ['movie-endpoint-browser', 'Test suite entry movie-endpoint-browser is a preset, not a hook.'];
+    }
+
+    #[DataProvider('invalidBrowserCheckpoints')]
+    public function testAnInvalidBrowserCheckpointFailsBeforeAnyContainerStarts(string $id, string $message): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage($message);
+        new OperatorConfiguration(['BAANDER_TEST_TWO_COMMAND' => '1', 'BAANDER_TEST_TWO_COMMAND_CHECKPOINT' => $id]);
     }
 
     public function testConflictingCheckpointsAreRejected(): void
     {
         $this->expectException(\InvalidArgumentException::class);
         new OperatorConfiguration([
-            'BAANDER_TEST_CONTROL_CAPACITY_CHECKPOINT' => '/fixture/capacity',
-            'BAANDER_TEST_AUTOSCALING_CHECKPOINT' => '/fixture/autoscaling',
+            'BAANDER_TEST_CONTROL_CAPACITY_CHECKPOINT' => 'worker-control-capacity-checkpoint',
+            'BAANDER_TEST_AUTOSCALING_CHECKPOINT' => 'worker-autoscaling-checkpoint',
         ]);
     }
 

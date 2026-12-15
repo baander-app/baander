@@ -2065,7 +2065,7 @@ jobs:
                     BAANDER_TEST_BROWSER_ENGINE=chromium \
                     BAANDER_TEST_ARTIFACTS="$PWD/var/test-runs/two-command-chromium" \
                     BAANDER_TEST_BROWSER_CLIENT_CONTROLS=1 \
-                    BAANDER_TEST_TWO_COMMAND_CHECKPOINT="$PWD/scripts/test-two-command-browser-checkpoint.sh" \
+                    BAANDER_TEST_TWO_COMMAND_CHECKPOINT=two-command-browser \
                       bash scripts/test-two-command-deployment-container.sh
 
             -   name: Selected video endpoint through movie completion and replay
@@ -2244,7 +2244,7 @@ jobs:
                     BAANDER_TEST_BROWSER_ENGINE=firefox \
                     BAANDER_TEST_ARTIFACTS="$PWD/var/test-runs/two-command-firefox" \
                     BAANDER_TEST_BROWSER_CLIENT_CONTROLS=1 \
-                    BAANDER_TEST_TWO_COMMAND_CHECKPOINT="$PWD/scripts/test-two-command-browser-checkpoint.sh" \
+                    BAANDER_TEST_TWO_COMMAND_CHECKPOINT=two-command-browser \
                       bash scripts/test-two-command-deployment-container.sh
 
             -   name: Preserve worker-firefox evidence on GitHub

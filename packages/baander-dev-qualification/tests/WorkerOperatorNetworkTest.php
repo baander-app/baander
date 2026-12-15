@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Baander\DevQualification\Tests;
 
+use Baander\Configuration\Suites\SuiteFile;
 use Baander\Process\Execution\EngineExecutor;
 use Baander\Process\Execution\ExecutionContext;
 use Baander\Process\Execution\ProcessSpec;
@@ -36,7 +37,7 @@ final class WorkerOperatorNetworkTest extends TestCase
         $runner = new EngineExecutor(ExecutionContext::bounded(240, $environment, dirname(__DIR__, 3)));
         try {
             $result = $runner->run(new ProcessSpec(
-                [PHP_BINARY, dirname(__DIR__, 3) . '/scripts/test-worker-operator-container.php'],
+                SuiteFile::load()->child('worker-operator-child')->argv(dirname(__DIR__, 3)),
                 environment: array_replace($environment, [
                     'PATH' => $directory . '/bin:' . getenv('PATH'),
                     'BAANDER_TOOLING_TARGET_FILE' => $directory . '/target.json',

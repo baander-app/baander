@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Baander\DevQualification\Tests;
 
+use Baander\Configuration\Suites\SuiteFile;
 use Baander\DevQualification\Fixtures\Http\ProxyQualification;
 use Baander\Process\Execution\ProcessRunner;
 use Baander\Process\Execution\ProcessSpec;
@@ -184,7 +185,7 @@ final class HttpFixtureTest extends TestCase
     {
         $ready = $this->directory . '/echo-ready';
         $this->processes[] = $this->runner->start(new ProcessSpec(
-            argv: [PHP_BINARY, dirname(__DIR__, 3) . '/scripts/test-websocket-proxy-logs.php', '--echo', $ready, '0'],
+            argv: [...SuiteFile::load()->hook('websocket-proxy')->argv(dirname(__DIR__, 3)), '--echo', $ready, '0'],
             environment: getenv(),
             timeout: 15,
             logPath: $this->directory . '/echo.log',

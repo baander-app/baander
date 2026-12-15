@@ -80,10 +80,12 @@ final class OperatorCleanup
                 false,
             );
         }
-        $hook = $this->commands->environment['BAANDER_TEST_TWO_COMMAND_CHECKPOINT'] ?? '';
-        if ($s->twoCommand && $hook !== '') {
+        if ($s->twoCommand) {
             try {
-                $this->commands->run([$hook, 'cleanup', $artifacts, $s->webBase], timeout: 30, cleanup: true);
+                $hook = OperatorConfiguration::browserCheckpoint($this->commands->environment);
+                if ($hook !== null) {
+                    $this->commands->run(new BrowserHook($hook, $this->commands->root)->cleanup($artifacts, $s->webBase), timeout: 30, cleanup: true);
+                }
             } catch (Throwable $error) {
                 $this->errors[] = $error->getMessage();
             }

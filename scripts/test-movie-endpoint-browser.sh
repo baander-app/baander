@@ -8,6 +8,6 @@ case "${BAANDER_TEST_BROWSER_ENGINE:-chromium}" in
 esac
 # The dedicated phase uses the real application without unrelated outage drills.
 exec timeout 300s env BAANDER_TEST_MOVIE_ENDPOINT=1 BAANDER_TEST_TWO_COMMAND=1 \
-    BAANDER_TEST_TWO_COMMAND_CHECKPOINT="$PWD/scripts/test-two-command-browser-checkpoint.sh" \
+    BAANDER_TEST_TWO_COMMAND_CHECKPOINT=two-command-browser \
     BAANDER_WORKER_PRODUCTION_TIMEOUT_ACTIVE=1 BAANDER_WORKER_OPERATOR_TIMEOUT_ACTIVE=1 \
     bash scripts/test-worker-production-container.sh

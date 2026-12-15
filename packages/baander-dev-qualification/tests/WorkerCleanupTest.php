@@ -207,19 +207,22 @@ final class WorkerCleanupTest extends TestCase
     {
         $state = $this->state($mode, $blocked);
         if ($mode === 'checkpoint') {
-            $hook = $this->directory . '/checkpoint';
-            file_put_contents($hook, "#!/bin/sh\nexit 9\n");
-            chmod($hook, 0700);
-            $this->environment['BAANDER_TEST_TWO_COMMAND_CHECKPOINT'] = $hook;
+            // The real browser hook through scripts/test.php: an unreadable browser receipt fails its cleanup.
+            file_put_contents($state->artifacts . '/browser-container', 'not a receipt');
+            $this->environment['BAANDER_TEST_TWO_COMMAND_CHECKPOINT'] = 'two-command-browser';
         } else {
             unset($this->environment['BAANDER_TEST_TWO_COMMAND_CHECKPOINT']);
         }
         $commands = new OperatorCommands(dirname(__DIR__, 3), $this->environment, 60);
         $resources = $this->recordedResources($commands, $state, $mode);
+        $cleanup = new OperatorCleanup($commands, $state, $resources);
         try {
-            self::assertSame($expected, new OperatorCleanup($commands, $state, $resources)->run($original));
+            self::assertSame($expected, $cleanup->run($original));
         } finally {
             $commands->close();
+        }
+        if ($mode === 'checkpoint') {
+            self::assertTrue(array_any($cleanup->errors(), static fn(string $error): bool => str_contains($error, 'Browser evidence capture or container cleanup could not be verified.')));
         }
         $receipt = OperatorConfiguration::json($this->directory . '/artifacts/cleanup.json');
         self::assertSame($expected, $receipt['exitStatus']);
@@ -333,18 +336,7 @@ final class WorkerCleanupTest extends TestCase
                 'stopped' => $stopped,
             ],
         );
-        $hook = $this->directory . '/checkpoint';
-        file_put_contents(
-            $hook,
-            <<<'PHP_HOOK'
-            #!/usr/bin/env php
-            <?php
-            file_put_contents(getenv('WORKER_OPERATOR_CHECKPOINT_LOG'), $argv[1] . "\n", FILE_APPEND);
-            PHP_HOOK,
-        );
-        chmod($hook, 0700);
-        $this->environment['BAANDER_TEST_TWO_COMMAND_CHECKPOINT'] = $hook;
-        $this->environment['WORKER_OPERATOR_CHECKPOINT_LOG'] = $this->directory . '/checkpoints';
+        unset($this->environment['BAANDER_TEST_TWO_COMMAND_CHECKPOINT']);
         $q = new OperatorQualification(dirname(__DIR__, 3), $this->environment);
         $q->state->imageId = 'fixture-image';
         $q->state->appHome = '/fixture/application';
@@ -357,7 +349,6 @@ final class WorkerCleanupTest extends TestCase
             $q->commands->close();
         }
         self::assertTrue(OperatorConfiguration::json($q->artifact('final-containment.json'))['contained']);
-        self::assertSame("complete\n", file_get_contents($this->directory . '/checkpoints'));
         $calls = OperatorConfiguration::json($this->statePath)['calls'];
         $top = array_find_key($calls, static fn(array $call): bool => $call[0] === 'top');
         $cancel = array_find_key(
@@ -406,7 +397,7 @@ final class WorkerCleanupTest extends TestCase
             'BAANDER_TEST_USE_IMAGE' => '0',
             'BAANDER_TEST_TWO_COMMAND' => '1',
             'BAANDER_TEST_MOVIE_RECOVERY' => '1',
-            'BAANDER_TEST_TWO_COMMAND_CHECKPOINT' => PHP_BINARY,
+            'BAANDER_TEST_TWO_COMMAND_CHECKPOINT' => 'two-command-browser',
         ];
         self::assertTrue(new OperatorConfiguration($environment)->movieRecovery);
         $this->expectException(\InvalidArgumentException::class);

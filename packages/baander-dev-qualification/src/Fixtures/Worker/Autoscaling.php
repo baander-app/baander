@@ -29,7 +29,7 @@ final class Autoscaling
                         [
                             'BAANDER_TEST_AUTOSCALING_MAXIMUM' => (string) $maximum,
                             'BAANDER_TEST_TWO_COMMAND' => '1',
-                            'BAANDER_TEST_AUTOSCALING_CHECKPOINT' => $root . '/scripts/test-worker-autoscaling-container.sh',
+                            'BAANDER_TEST_AUTOSCALING_CHECKPOINT' => 'worker-autoscaling-checkpoint',
                         ],
                         $runtime->configuration->budgets->seconds('workerCapacity'),
                     );

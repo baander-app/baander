@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Baander\Configuration\Tests;
 
 use Baander\Configuration\ToolingConfiguration;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class ToolingConfigurationTest extends TestCase
@@ -67,16 +68,51 @@ final class ToolingConfigurationTest extends TestCase
 
     public function testEmptyCheckpointDoesNotCompeteWithSelectedCheckpoint(): void
     {
-        $configuration = ToolingConfiguration::resolve(environment: ['BAANDER_TEST_CONTROL_CAPACITY_CHECKPOINT' => '', 'BAANDER_TEST_AUTOSCALING_CHECKPOINT' => '/tmp/baander.app-checkpoint']);
+        $configuration = ToolingConfiguration::resolve(environment: ['BAANDER_TEST_CONTROL_CAPACITY_CHECKPOINT' => '', 'BAANDER_TEST_AUTOSCALING_CHECKPOINT' => 'worker-autoscaling-checkpoint']);
         self::assertNotNull($configuration->checkpoint);
         self::assertSame('autoscaling', $configuration->checkpoint->name);
-        self::assertSame('/tmp/baander.app-checkpoint', $configuration->checkpoint->path);
+        self::assertSame('worker-autoscaling-checkpoint', $configuration->checkpoint->path);
     }
 
-    public function testCompetingCheckpointsAreRejected(): void
+    public function testACheckpointStartsItsHookThroughTheSuiteCommand(): void
+    {
+        $control = ToolingConfiguration::resolve(environment: ['BAANDER_TEST_CONTROL_CAPACITY_CHECKPOINT' => 'worker-control-capacity-checkpoint'])->checkpoint;
+        $autoscaling = ToolingConfiguration::resolve(local: ['checkpoints' => ['autoscaling' => 'worker-autoscaling-checkpoint']])->checkpoint;
+        self::assertSame(
+            [PHP_BINARY, '/srv/baander/scripts/test.php', 'hook', 'worker-control-capacity-checkpoint'],
+            $control?->argv('/srv/baander'),
+        );
+        self::assertSame(
+            [PHP_BINARY, '-d', 'memory_limit=512M', '/srv/baander/scripts/test.php', 'hook', 'worker-autoscaling-checkpoint'],
+            $autoscaling?->argv('/srv/baander'),
+        );
+    }
+
+    /** @return iterable<string,array{array<string,string>,string}> */
+    public static function invalidCheckpoints(): iterable
+    {
+        yield 'unknown id' => [['BAANDER_TEST_AUTOSCALING_CHECKPOINT' => 'nosuch'], 'Checkpoint autoscaling must name a hook in the suite catalog: Unknown test suite entry: nosuch'];
+        yield 'script path' => [['BAANDER_TEST_CONTROL_CAPACITY_CHECKPOINT' => '/srv/baander/scripts/test-worker-control-capacity-container.sh'], 'Checkpoint controlCapacity must name a hook in the suite catalog'];
+        yield 'suite id' => [['BAANDER_TEST_AUTOSCALING_CHECKPOINT' => 'worker-autoscaling'], 'Test suite entry worker-autoscaling is a suite, not a hook.'];
+        yield 'two checkpoints' => [['BAANDER_TEST_CONTROL_CAPACITY_CHECKPOINT' => 'worker-control-capacity-checkpoint', 'BAANDER_TEST_AUTOSCALING_CHECKPOINT' => 'worker-autoscaling-checkpoint'], 'Only one exclusive checkpoint may be selected.'];
+    }
+
+    /** @param array<string,string> $environment */
+    #[DataProvider('invalidCheckpoints')]
+    public function testAnInvalidCheckpointFailsWhenTheConfigurationIsBuilt(array $environment, string $message): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        ToolingConfiguration::resolve(environment: ['BAANDER_TEST_CONTROL_CAPACITY_CHECKPOINT' => '/tmp/one', 'BAANDER_TEST_AUTOSCALING_CHECKPOINT' => '/tmp/two']);
+        $this->expectExceptionMessage($message);
+        ToolingConfiguration::resolve(environment: $environment);
+    }
+
+    public function testSavedCheckpointsLoadWithoutAHookLookup(): void
+    {
+        $snapshot = ToolingConfiguration::resolve()->toArray();
+        self::assertNull(ToolingConfiguration::fromArray($snapshot)->checkpoint);
+        $snapshot['checkpoint'] = ['name' => 'controlCapacity', 'path' => '/srv/baander/scripts/test-worker-control-capacity-container.sh'];
+        $saved = ToolingConfiguration::fromArray($snapshot)->checkpoint;
+        self::assertSame(['controlCapacity', '/srv/baander/scripts/test-worker-control-capacity-container.sh'], [$saved?->name, $saved?->path]);
     }
 
     public function testInvalidOverridesAreRejected(): void
@@ -108,7 +144,7 @@ final class ToolingConfigurationTest extends TestCase
         $snapshot = ToolingConfiguration::resolve([
             'images' => ['application' => ['reference' => 'registry.baander.app/application:saved']],
             'budgets' => ['backend' => 37],
-            'checkpoints' => ['controlCapacity' => '/tmp/baander.app-checkpoint'],
+            'checkpoints' => ['controlCapacity' => 'worker-control-capacity-checkpoint'],
         ])->toArray();
         unset($snapshot['images']['mailpit'], $snapshot['budgets']['webRuntime']);
         $saved = json_decode(json_encode($snapshot, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR) |> ToolingConfiguration::fromArray(...);

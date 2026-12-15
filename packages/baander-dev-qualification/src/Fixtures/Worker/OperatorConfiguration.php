@@ -6,6 +6,8 @@ namespace Baander\DevQualification\Fixtures\Worker;
 
 use InvalidArgumentException;
 use Baander\Configuration\Execution\CheckpointSelection;
+use Baander\Configuration\Suites\EntryPoint;
+use Baander\Configuration\Suites\SuiteFile;
 use Baander\Configuration\ToolingConfiguration;
 use RuntimeException;
 
@@ -27,6 +29,8 @@ final readonly class OperatorConfiguration
     public bool $useImage;
     public string $lifecyclePhase;
     public ?CheckpointSelection $checkpoint;
+    /** The browser checkpoint hook BAANDER_TEST_TWO_COMMAND_CHECKPOINT names, or null. */
+    public ?EntryPoint $browserCheckpoint;
 
     /** @param array<string,string> $environment */
     public function __construct(public array $environment, ?ToolingConfiguration $tooling = null)
@@ -82,17 +86,36 @@ final readonly class OperatorConfiguration
         if ($this->lifecyclePhase !== '' && ($this->twoCommand || $capacity)) {
             throw new InvalidArgumentException('Worker lifecycle qualification requires standalone operator mode');
         }
-        $checkpoint = $environment['BAANDER_TEST_TWO_COMMAND_CHECKPOINT'] ?? '';
-        if (($this->movieEndpoint || $this->movieRecovery || $this->browserControls) && (!$this->twoCommand || !is_executable($checkpoint))) {
-            throw new InvalidArgumentException('Browser qualification requires two-command mode and an executable browser checkpoint');
+        $this->browserCheckpoint = self::browserCheckpoint($environment);
+        if (($this->movieEndpoint || $this->movieRecovery || $this->browserControls) && (!$this->twoCommand || $this->browserCheckpoint === null)) {
+            throw new InvalidArgumentException('Browser qualification requires two-command mode and a browser checkpoint hook');
         }
         if ($this->movieEndpoint && ($this->browserControls || $this->mediaObservation || $capacity || $this->lifecyclePhase !== '')) {
-            throw new InvalidArgumentException('Movie endpoint qualification requires only two-command mode and an executable browser checkpoint');
+            throw new InvalidArgumentException('Movie endpoint qualification requires only two-command mode and a browser checkpoint hook');
         }
         if ($this->movieRecovery && ($this->movieEndpoint || $this->browserControls || $this->mediaObservation || $capacity || $this->lifecyclePhase !== '')) {
-            throw new InvalidArgumentException('Movie recovery qualification requires only two-command mode and an executable browser checkpoint');
+            throw new InvalidArgumentException('Movie recovery qualification requires only two-command mode and a browser checkpoint hook');
         }
 
+    }
+
+    /**
+     * The hook BAANDER_TEST_TWO_COMMAND_CHECKPOINT names in the suite catalog, or null when it is
+     * unset; an id that is not a hook fails before any container starts.
+     *
+     * @param array<string,string> $environment
+     */
+    public static function browserCheckpoint(array $environment): ?EntryPoint
+    {
+        $id = $environment['BAANDER_TEST_TWO_COMMAND_CHECKPOINT'] ?? '';
+        if ($id === '') {
+            return null;
+        }
+        try {
+            return SuiteFile::load()->hook($id);
+        } catch (InvalidArgumentException $error) {
+            throw new InvalidArgumentException('BAANDER_TEST_TWO_COMMAND_CHECKPOINT must name a hook in the suite catalog: ' . $error->getMessage(), 2, $error);
+        }
     }
 
     /**
