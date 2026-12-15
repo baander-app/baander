@@ -6,7 +6,9 @@ namespace Baander\DevEnvironment\Tests\Support;
 
 /**
  * A Docker daemon kept in files under the state root: containers in `fixture-containers`, networks in
- * `fixture-networks.json`, and every command it receives in `fixture-docker-calls.jsonl`.
+ * `fixture-networks.json`, and every command it receives in `fixture-docker-calls.jsonl`. Flag files under the
+ * root make commands fail: `fail-network-create` every creation with a subnet, `fail-compose-up` every `up` of the
+ * gateway project, and `fail-network-connect` every connect of the container it names.
  */
 final class GatewayDockerState
 {
@@ -168,7 +170,6 @@ final class GatewayDockerState
                 exit(1);
             }
             if ($option('--subnet') !== null && is_file($root . '/fail-network-create')) {
-                unlink($root . '/fail-network-create');
                 fwrite(STDERR, 'Error response from daemon: invalid pool request: Pool overlaps with other one on this address space');
                 exit(1);
             }
@@ -186,6 +187,11 @@ final class GatewayDockerState
             $container = array_find(self::containers($root), static fn(array $container): bool => ltrim($container['Name'], '/') === $identity || $container['Id'] === $identity);
             if ($container === null) {
                 fwrite(STDERR, 'Error response from daemon: No such container: ' . $identity);
+                exit(1);
+            }
+            $refused = $root . '/fail-network-connect';
+            if ($command === 'connect' && is_file($refused) && trim((string) file_get_contents($refused)) === ltrim($container['Name'], '/')) {
+                fwrite(STDERR, 'Error response from daemon: failed to add interface to sandbox: address already in use');
                 exit(1);
             }
             if ($command === 'connect') {
@@ -223,6 +229,11 @@ final class GatewayDockerState
         }
         if ($command !== 'up' || !str_starts_with($project, 'baander-development-gateway-')) {
             return;
+        }
+        if (is_file($root . '/fail-compose-up')) {
+            fwrite(STDERR, 'Error response from daemon: driver failed programming external connectivity on endpoint '
+                . $project . '-gateway-1: Bind for 127.0.0.1:443 failed: port is already allocated');
+            exit(1);
         }
         $compose = json_decode((string) file_get_contents($file), true, flags: JSON_THROW_ON_ERROR);
         foreach ($compose['services'] as $service => $definition) {

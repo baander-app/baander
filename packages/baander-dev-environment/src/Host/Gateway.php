@@ -15,6 +15,8 @@ use Baander\Filesystem\PrivateDirectory;
 use Baander\Process\Execution\CommandExecutor;
 use Baander\Process\Execution\CommandFailure;
 use Baander\Process\Execution\CompletionPolicy;
+use Baander\Process\Execution\EngineExecutor;
+use Baander\Process\Execution\ExecutionContext;
 use Baander\Process\Execution\ProcessSpec;
 
 final class Gateway
@@ -142,33 +144,65 @@ final class Gateway
         return $attached;
     }
 
+    /** @return list<string> the `network create` options that give the gateway network its subnet and reserved range */
+    private static function reservation(EdgeSubnet $edge): array
+    {
+        return ['--subnet', $edge->subnet, '--gateway', $edge->bridgeAddress, '--ip-range', $edge->dynamicRange];
+    }
+
+    /** Whether `docker container inspect` lists the container on the network. */
+    private static function joined(Client $docker, string $network, string $name): bool
+    {
+        try {
+            $container = json_decode($docker->run(['container', 'inspect', $name])->stdout, true, flags: JSON_THROW_ON_ERROR)[0] ?? null;
+        } catch (\JsonException $error) {
+            throw new WorkflowError('Cannot verify the containers on the gateway network.', previous: $error);
+        }
+        return is_array($container) && isset($container['NetworkSettings']['Networks'][$network]);
+    }
+
     /**
      * Recreates the gateway network with its subnet and the reserved range, since Docker cannot change an
      * existing network's address pool and refuses to remove one with running endpoints. The gateway project goes
      * down, which leaves its bind mounts and every volume alone, and each frontend is disconnected. A failing step
-     * ends the forward steps and the restoring ones still run: the gateway restarts first, so it holds its address
-     * before a frontend rejoins a network that may still lack the range, and each frontend rejoins with its aliases.
+     * ends the forward steps and the restoring ones still run. When `network rm` ran and the network is gone, it is
+     * created again with the reserved range. The gateway restarts next, so it holds its address before a frontend
+     * rejoins a network that may still lack the range, and each frontend rejoins with its aliases. A frontend whose
+     * disconnect did not return rejoins only when the daemon lists it off the network: a cancelled disconnect may
+     * have taken effect, and one that never ran left the frontend attached.
+     *
+     * The restoring steps run on an executor of their own, bounded by the cleanup budget and ignoring
+     * cancellation: the workflow's executor refuses every command once a signal has arrived or its deadline has
+     * passed, which is what ends the forward steps after an interrupt or a lapsed budget.
      *
      * @param list<array{name:string,gateway:bool,running:bool,aliases:list<string>}> $attached
      */
-    private function reserve(Client $docker, string $network, string $owner, EdgeSubnet $edge, array $attached, string $project): void
-    {
+    private function reserve(
+        Client $docker,
+        string $network,
+        string $owner,
+        EdgeSubnet $edge,
+        array $attached,
+        string $project,
+        float $cleanupSeconds,
+    ): void {
         $file = $this->directory . '/compose.json';
         $gateway = array_find($attached, static fn(array $container): bool => $container['gateway']);
+        $frontends = array_filter($attached, static fn(array $container): bool => !$container['gateway']);
         $detached = [];
+        $removing = false;
         $failure = null;
         try {
             if ($gateway !== null) {
                 $docker->compose($project, $file, ['down']);
             }
-            foreach ($attached as $container) {
-                if (!$container['gateway']) {
-                    $docker->run(['network', 'disconnect', $network, $container['name']]);
-                    $detached[] = $container;
-                }
+            foreach ($frontends as $container) {
+                $docker->run(['network', 'disconnect', $network, $container['name']]);
+                $detached[] = $container['name'];
             }
+            $removing = true;
             $docker->run(['network', 'rm', $network]);
-            $docker->run(self::creation($network, $owner, '--subnet', $edge->subnet, '--gateway', $edge->bridgeAddress, '--ip-range', $edge->dynamicRange));
+            $docker->run(self::creation($network, $owner, ...self::reservation($edge)));
             $recreated = self::owned($docker->run(['network', 'inspect', $network])->stdout, $owner) |> self::ipv4Pool(...);
             if (!self::reserves($recreated, $edge)) {
                 throw new WorkflowError('Docker did not reserve the gateway address on the recreated network.');
@@ -177,23 +211,48 @@ final class Gateway
             $failure = $error;
         }
         $consequences = [];
-        if ($gateway['running'] ?? false) {
-            try {
-                $docker->compose($project, $file, ['up', '-d', '--wait']);
-            } catch (WorkflowError|CommandFailure $error) {
-                $failure ??= $error;
-                $consequences[] = 'The gateway container ' . $gateway['name'] . ' did not restart.';
-            }
-        }
         $stranded = [];
-        foreach ($detached as $container) {
-            $aliases = array_merge(...array_map(static fn(string $alias): array => ['--alias', $alias], $container['aliases']));
-            try {
-                $docker->run(['network', 'connect', ...$aliases, $network, $container['name']]);
-            } catch (WorkflowError|CommandFailure $error) {
-                $failure ??= $error;
-                $stranded[] = $container['name'];
+        $cleanup = new EngineExecutor(ExecutionContext::bounded($cleanupSeconds, $this->connections->environment(), ignoreCancellation: true));
+        try {
+            $restoring = new Client($cleanup, $docker->target, $this->connections->environment());
+            $missing = false;
+            if ($removing) {
+                try {
+                    $missing = $restoring->run(['network', 'inspect', $network], check: false)->exitCode !== 0;
+                } catch (WorkflowError|CommandFailure $error) {
+                    $failure ??= $error;
+                }
             }
+            if ($missing) {
+                try {
+                    $restoring->run(self::creation($network, $owner, ...self::reservation($edge)));
+                } catch (WorkflowError|CommandFailure $error) {
+                    $failure ??= $error;
+                    $consequences[] = 'The network no longer exists.';
+                }
+            }
+            if ($gateway['running'] ?? false) {
+                try {
+                    $restoring->compose($project, $file, ['up', '-d', '--wait']);
+                } catch (WorkflowError|CommandFailure $error) {
+                    $failure ??= $error;
+                    $consequences[] = 'The gateway container ' . $gateway['name'] . ' did not restart.';
+                }
+            }
+            foreach ($frontends as $container) {
+                $aliases = array_merge(...array_map(static fn(string $alias): array => ['--alias', $alias], $container['aliases']));
+                try {
+                    if (!in_array($container['name'], $detached, true) && self::joined($restoring, $network, $container['name'])) {
+                        continue;
+                    }
+                    $restoring->run(['network', 'connect', ...$aliases, $network, $container['name']]);
+                } catch (WorkflowError|CommandFailure $error) {
+                    $failure ??= $error;
+                    $stranded[] = $container['name'];
+                }
+            }
+        } finally {
+            $cleanup->close();
         }
         if ($failure === null) {
             return;
@@ -272,7 +331,7 @@ final class Gateway
             ];
             AtomicFile::writeJson($saved, $record);
             if ($attached !== null) {
-                $this->reserve($docker, $network, $owner, $edge, $attached, $project);
+                $this->reserve($docker, $network, $owner, $edge, $attached, $project, $record['cleanup_budget']);
             }
             return $gateway;
         } finally {

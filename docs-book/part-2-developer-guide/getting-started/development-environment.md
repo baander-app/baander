@@ -151,9 +151,18 @@ network aliases. It removes no volume and touches no database or media. While it
 no instance is reachable through the gateway, and an instance start at the same moment
 can fail because the network is briefly absent; run that start again. When another
 container is on the network, the tooling names it and changes nothing; disconnect that
-container and run the command again. When a step fails, the tooling still restarts the
-gateway and reconnects each nginx it disconnected, and the error names any container
-that it could not reconnect.
+container and run the command again.
+
+When a step fails, when you press Ctrl-C, or when the command's time budget runs out,
+the tooling stops recreating the network and runs its restoring steps. If it had
+already removed the network, it creates the network again with the same subnet and
+the range. It restarts the gateway if it was running and reconnects each nginx that
+left the network, including one whose disconnect was cut short; an nginx that is
+still attached stays as it is. These restoring steps run within the cleanup budget
+(see the [tooling package reference](workflow-tooling.md#configuration-and-image-roles)),
+and a second Ctrl-C does not stop them. The error then names what stayed broken: a
+network that could not be created again, a gateway that did not restart, and each
+nginx that the tooling could not reconnect.
 
 ## Previews and browser verification
 

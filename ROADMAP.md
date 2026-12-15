@@ -22,7 +22,12 @@ Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 495205062
    worktrees. Landed: U1, U2, U4, U5, U6, U7, U8, U9, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U25, U26, U27. Passkey sign-in is proven in
    Chromium on a preview (`tests/e2e/auth/passkey-login.spec.ts`, 2 passed, as the
    Web worker ran it): a passkey guest signs out and back in to its return path, and
-   a prompt without a passkey leaves the form usable.
+   a prompt without a passkey leaves the form usable. The six group reviews'
+   findings are applied: Auth `f952805be`, Log `2b73c1237`, Web `5faa0cca3`, Party
+   `4c635f7fe`, Disc `739d2c5df`, and the Gateway restore fix. Open from them: a
+   possible deadlock between an account deletion's cascade and a worker's
+   `withOwnership()` (runtime row, then job or session row), read from the code and
+   being reproduced.
 3. Move the Forgejo FFmpeg tag; see [Master CI](#master-ci).
 4. `registry-backup-quality` has a BuildKit cache and `production-image`'s time is
    explained (a cold build by design, kept); the first `master` run with the cache
@@ -776,6 +781,15 @@ Open:
   attached and the new preview's nginx at `172.19.128.0`. The 82 volumes from before
   were all still present; the 16 added were the new preview's. The preview answered
   200. The persistent instance's nginx was stopped throughout and stays attached.
+  After the Gateway group's review the restore runs on its own executor, bounded by
+  the cleanup budget and ignoring cancellation: before, a Ctrl-C or a lapsed budget
+  during the recreate left the gateway down and every frontend detached. If `network
+  rm` ran and the network is gone, the restore creates it again with the reserved
+  subnet and range first; a frontend whose disconnect did not return rejoins only if
+  `container inspect` shows it off the network. `DevelopmentHostTest` covers a real
+  SIGINT during the recreate and the restart, right after `network rm` and during
+  the first disconnect, a lapsed budget, a failed gateway `up` and a failed
+  reconnect, against the fake daemon only; no run against a real daemon.
 - `7bad4499a` fixed a player start race behind the "Independent web and worker media
   ownership in Chromium" failures. Why the signed subtitle asset request in those
   runs reached the router only after the first delivery answered is not established.

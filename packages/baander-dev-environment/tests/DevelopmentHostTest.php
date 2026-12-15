@@ -15,7 +15,11 @@ use Baander\DevEnvironment\WorkflowError;
 use Baander\Process\Execution\ProcessResult;
 use Baander\Process\Execution\EngineExecutor;
 use Baander\Process\Execution\ExecutionContext;
+use Baander\Process\Execution\CommandExecutor;
 use Baander\Process\Execution\CommandFailure;
+use Baander\Process\Execution\CompletionPolicy;
+use Baander\Process\Execution\ProcessSpec;
+use Baander\Process\Execution\RunningProcess;
 use Baander\DevEnvironment\Host\ProcessEnvironment;
 use Baander\DevEnvironment\Tests\Support\GatewayDockerState;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -228,9 +232,9 @@ final class DevelopmentHostTest extends TestCase
     }
 
     /** @return array{Gateway, array<string,mixed>} */
-    private function fakeGateway(): array
+    private function fakeGateway(?CommandExecutor $runner = null): array
     {
-        $runner = new EngineExecutor(ExecutionContext::bounded(120, ProcessEnvironment::clean()));
+        $runner ??= new EngineExecutor(ExecutionContext::bounded(120, ProcessEnvironment::clean()));
         return [new Gateway($this->store, $runner), [
             'id' => 'persistent',
             'hostname' => 'baander.test',
@@ -450,6 +454,7 @@ final class DevelopmentHostTest extends TestCase
                 self::assertStringContainsString($name, $error->getMessage());
             }
             self::assertStringContainsString('Pool overlaps', $error->getMessage());
+            self::assertStringContainsString('The network no longer exists.', $error->getMessage());
         }
         $restoring = $this->callsAfter('network', 'create', '--label');
         self::assertTrue(array_any($restoring, static fn(array $call): bool => $call[0] === 'compose' && in_array('up', $call, true)));
@@ -457,6 +462,223 @@ final class DevelopmentHostTest extends TestCase
             self::assertContains(['network', 'connect', '--alias', $name, '--alias', 'nginx', '--alias', str_replace('-nginx-1', '-frontend', $name), $network, $name], $restoring);
         }
         self::assertNull(GatewayDockerState::network($this->store->root, $network));
+    }
+
+    /** @param array<string,array{list<string>,bool}> $frontends */
+    private function assertRejoined(string $network, array $frontends): void
+    {
+        foreach ($frontends as $name => [$aliases]) {
+            self::assertSame(
+                $aliases,
+                GatewayDockerState::container($this->store->root, $name)['NetworkSettings']['Networks'][$network]['Aliases'] ?? null,
+                $name . ' did not rejoin the gateway network.',
+            );
+        }
+    }
+
+    private function assertGatewayRestarted(string $network): void
+    {
+        $gateway = GatewayDockerState::container($this->store->root, $network . '-gateway-1') ?? [];
+        self::assertTrue($gateway['State']['Running'] ?? null, 'The gateway did not restart.');
+        self::assertSame('172.29.20.2', $gateway['NetworkSettings']['Networks'][$network]['IPAddress'] ?? null);
+    }
+
+    private function assertReserved(string $network): void
+    {
+        self::assertSame(
+            [['Subnet' => '172.29.20.0/24', 'Gateway' => '172.29.20.1', 'IPRange' => '172.29.20.128/25']],
+            GatewayDockerState::network($this->store->root, $network)['IPAM']['Config'] ?? null,
+        );
+    }
+
+    /**
+     * Configures the gateway in a workflow process of its own, which the fake daemon sends SIGINT during each of
+     * the commands, after the command has taken effect.
+     *
+     * @return array{code:int,message:?string}
+     */
+    private function configureInterrupted(string ...$commands): array
+    {
+        file_put_contents($this->store->root . '/interrupt-commands', implode("\n", $commands) . "\n");
+        $runner = new EngineExecutor(ExecutionContext::bounded(60, ProcessEnvironment::clean()));
+        try {
+            return $runner->run(new ProcessSpec([
+                PHP_BINARY,
+                dirname(__DIR__, 3) . '/packages/baander-dev-environment/tests/Fixtures/gateway-configure.php',
+                $this->store->root,
+                $this->gatewayDocker(),
+                $this->store->root . '/interrupt-workflow',
+            ]))->stdout
+                |> (static fn(string $json): array => json_decode($json, true, flags: JSON_THROW_ON_ERROR));
+        } finally {
+            $runner->close();
+        }
+    }
+
+    /** @param array{code:int,message:?string} $outcome */
+    private static function assertInterruptedWithoutLoss(string $network, array $outcome): void
+    {
+        self::assertSame(130, $outcome['code'], (string) $outcome['message']);
+        self::assertStringContainsString('Recreating gateway network ' . $network . ' failed', (string) $outcome['message']);
+        foreach (['no longer exists', 'did not restart', 'Left detached'] as $loss) {
+            self::assertStringNotContainsString($loss, (string) $outcome['message']);
+        }
+    }
+
+    public function testGatewayRestoresWhatItDetachedWhenAnInterruptEndsTheRecreate(): void
+    {
+        $network = $this->seedGatewayNetwork([['Subnet' => '172.29.20.0/24', 'Gateway' => '172.29.20.1']]);
+        $frontends = $this->seedAttachedContainers($network, gatewayRunning: true);
+
+        // A second SIGINT arrives while the restore restarts the gateway.
+        self::assertInterruptedWithoutLoss($network, $this->configureInterrupted('network create', 'compose up'));
+
+        $this->assertReserved($network);
+        $this->assertGatewayRestarted($network);
+        $this->assertRejoined($network, $frontends);
+    }
+
+    public function testGatewayRecreatesTheNetworkWhenAnInterruptFollowsItsRemoval(): void
+    {
+        $network = $this->seedGatewayNetwork([['Subnet' => '172.29.20.0/24', 'Gateway' => '172.29.20.1']]);
+        $frontends = $this->seedAttachedContainers($network, gatewayRunning: true);
+
+        self::assertInterruptedWithoutLoss($network, $this->configureInterrupted('network rm'));
+
+        self::assertSame(
+            [['network', 'create', '--label', 'app.baander.development.owner=gateway-' . $this->store->scope(), '--subnet', '172.29.20.0/24', '--gateway', '172.29.20.1', '--ip-range', '172.29.20.128/25', $network]],
+            array_values(array_filter($this->callsAfter('network', 'rm'), static fn(array $call): bool => array_slice($call, 0, 2) === ['network', 'create'])),
+        );
+        $this->assertReserved($network);
+        $this->assertGatewayRestarted($network);
+        $this->assertRejoined($network, $frontends);
+    }
+
+    public function testGatewayRejoinsAFrontendWhoseCancelledDisconnectTookEffectAndLeavesTheOthersAlone(): void
+    {
+        $network = $this->seedGatewayNetwork([['Subnet' => '172.29.20.0/24', 'Gateway' => '172.29.20.1']]);
+        $frontends = $this->seedAttachedContainers($network, gatewayRunning: true);
+
+        self::assertInterruptedWithoutLoss($network, $this->configureInterrupted('network disconnect'));
+
+        $calls = GatewayDockerState::calls($this->store->root);
+        $disconnected = array_values(array_filter($calls, static fn(array $call): bool => array_slice($call, 0, 2) === ['network', 'disconnect']));
+        $connected = array_values(array_filter($calls, static fn(array $call): bool => array_slice($call, 0, 2) === ['network', 'connect']));
+        // The interrupt ends the forward steps at the first disconnect, so the network keeps its pool, and only the
+        // frontend that left it rejoins; the other one, still attached, gets no connect for the daemon to refuse.
+        self::assertCount(1, $disconnected);
+        self::assertCount(1, $connected);
+        self::assertSame(array_last($disconnected[0]), array_last($connected[0]));
+        self::assertFalse(array_any($calls, static fn(array $call): bool => array_slice($call, 0, 2) === ['network', 'rm']));
+        self::assertSame(
+            [['Subnet' => '172.29.20.0/24', 'Gateway' => '172.29.20.1']],
+            GatewayDockerState::network($this->store->root, $network)['IPAM']['Config'] ?? null,
+        );
+        $this->assertGatewayRestarted($network);
+        $this->assertRejoined($network, $frontends);
+    }
+
+    /**
+     * The workflow's executor until `network rm` returns, then one whose deadline has passed, so every later
+     * command meets the expired budget that the workflow's own executor reports once its deadline lapses.
+     */
+    private static function lapsingAfterNetworkRemoval(CommandExecutor $workflow, CommandExecutor $lapsed): CommandExecutor
+    {
+        return new class ($workflow, $lapsed) implements CommandExecutor {
+            private bool $removed = false;
+
+            public function __construct(private readonly CommandExecutor $workflow, private readonly CommandExecutor $lapsed) {}
+
+            public function run(ProcessSpec $command, CompletionPolicy $policy = new CompletionPolicy()): ProcessResult
+            {
+                $result = $this->current()->run($command, $policy);
+                $this->removed = $this->removed || array_slice($command->argv, -3, 2) === ['network', 'rm'];
+                return $result;
+            }
+
+            public function start(ProcessSpec $command): RunningProcess
+            {
+                return $this->current()->start($command);
+            }
+
+            public function wait(RunningProcess $process, CompletionPolicy $policy = new CompletionPolicy()): ProcessResult
+            {
+                return $this->current()->wait($process, $policy);
+            }
+
+            public function stop(RunningProcess $process, int $signal = 15): ProcessResult
+            {
+                return $this->current()->stop($process, $signal);
+            }
+
+            private function current(): CommandExecutor
+            {
+                return $this->removed ? $this->lapsed : $this->workflow;
+            }
+        };
+    }
+
+    public function testGatewayStillRestoresEverythingAfterTheWorkflowBudgetLapses(): void
+    {
+        $workflow = new EngineExecutor(ExecutionContext::bounded(120, ProcessEnvironment::clean()));
+        $lapsed = new EngineExecutor(new ExecutionContext(ProcessEnvironment::clean(), deadline: hrtime(true) / 1_000_000_000 - 1));
+        [$gateway, $instance] = $this->fakeGateway(self::lapsingAfterNetworkRemoval($workflow, $lapsed));
+        $network = $this->seedGatewayNetwork([['Subnet' => '172.29.20.0/24', 'Gateway' => '172.29.20.1']]);
+        $frontends = $this->seedAttachedContainers($network, gatewayRunning: true);
+        try {
+            $gateway->configure($instance, ['images' => ['nginx_image' => ['resolvedId' => 'nginx@sha256:original']]]);
+            self::fail('A lapsed budget was ignored');
+        } catch (WorkflowError $error) {
+            self::assertSame(124, $error->getCode());
+            self::assertStringContainsString('Execution budget expired', $error->getMessage());
+            foreach (['no longer exists', 'did not restart', 'Left detached'] as $loss) {
+                self::assertStringNotContainsString($loss, $error->getMessage());
+            }
+        } finally {
+            $workflow->close();
+            $lapsed->close();
+        }
+        $this->assertReserved($network);
+        $this->assertGatewayRestarted($network);
+        $this->assertRejoined($network, $frontends);
+    }
+
+    public function testGatewayThatCannotRestartStillReconnectsEveryFrontend(): void
+    {
+        [$gateway, $instance] = $this->fakeGateway();
+        $network = $this->seedGatewayNetwork([['Subnet' => '172.29.20.0/24', 'Gateway' => '172.29.20.1']]);
+        $frontends = $this->seedAttachedContainers($network, gatewayRunning: true);
+        touch($this->store->root . '/fail-compose-up');
+        try {
+            $gateway->configure($instance, ['images' => ['nginx_image' => ['resolvedId' => 'nginx@sha256:original']]]);
+            self::fail('A gateway that did not restart was ignored');
+        } catch (WorkflowError $error) {
+            self::assertStringContainsString('port is already allocated', $error->getMessage());
+            self::assertStringEndsWith('The gateway container ' . $network . '-gateway-1 did not restart.', $error->getMessage());
+        }
+        self::assertNull(GatewayDockerState::container($this->store->root, $network . '-gateway-1'));
+        $this->assertRejoined($network, $frontends);
+    }
+
+    public function testGatewayNamesOnlyTheFrontendThatCouldNotRejoin(): void
+    {
+        [$gateway, $instance] = $this->fakeGateway();
+        $network = $this->seedGatewayNetwork([['Subnet' => '172.29.20.0/24', 'Gateway' => '172.29.20.1']]);
+        $frontends = $this->seedAttachedContainers($network, gatewayRunning: true);
+        $refused = $this->store->project('persistent') . '-nginx-1';
+        file_put_contents($this->store->root . '/fail-network-connect', $refused);
+        try {
+            $gateway->configure($instance, ['images' => ['nginx_image' => ['resolvedId' => 'nginx@sha256:original']]]);
+            self::fail('A frontend left off the gateway network was ignored');
+        } catch (WorkflowError $error) {
+            self::assertStringContainsString('address already in use', $error->getMessage());
+            self::assertStringEndsWith('Left detached from it: ' . $refused . '.', $error->getMessage());
+            self::assertStringNotContainsString('did not restart', $error->getMessage());
+        }
+        self::assertArrayNotHasKey($network, GatewayDockerState::container($this->store->root, $refused)['NetworkSettings']['Networks'] ?? []);
+        unset($frontends[$refused]);
+        $this->assertGatewayRestarted($network);
+        $this->assertRejoined($network, $frontends);
     }
 
     public function testGatewayOwnsNetworkAndRestoresConfigurationWhenReloadFails(): void
