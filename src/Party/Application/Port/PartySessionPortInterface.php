@@ -21,6 +21,9 @@ interface PartySessionPortInterface
 
     public function findByUuid(Uuid $uuid): ?SyncedPartySession;
 
+    /** The session as it is stored now, read without a lock, or null when it does not exist. */
+    public function findFreshByUuid(Uuid $uuid): ?SyncedPartySession;
+
     /**
      * Locks the party's row inside the caller's transaction and returns the session as it is
      * stored then, or null when it does not exist.

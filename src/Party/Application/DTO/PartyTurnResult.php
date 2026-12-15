@@ -9,7 +9,8 @@ use App\Party\Domain\Model\SyncedPartySession;
 use DateTimeImmutable;
 
 /**
- * The party as one turn left it, at the database instant the turn read.
+ * The party as one turn left it, or as an observation settled it without saving, at the database
+ * instant the turn or the observation read.
  *
  * @template-covariant T
  */

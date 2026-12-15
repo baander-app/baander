@@ -264,6 +264,27 @@ final class PartySessionAccessTest extends TestCase
         }
     }
 
+    public function testThePreviewShowsAPartyWhoseEndFellDueAsEndedAndLeavesStoringTheEndToATurn(): void
+    {
+        // No player has reported for eleven minutes, so the party was abandoned a minute ago.
+        $this->entityManager->getConnection()->executeStatement(
+            "UPDATE party_participants SET lease_expires_at = clock_timestamp() - interval '11 minutes'"
+            . ' WHERE session_id = (SELECT id FROM party_sessions WHERE public_id = ?)',
+            [$this->party],
+        );
+        $stored = $this->partyRow();
+
+        $preview = $this->preview($this->member);
+        self::assertSame(['ended', true], [$preview['status'], $preview['recap']]);
+        self::assertSame('ended', $this->preview($this->outsider)['status']);
+        self::assertSame($stored, $this->partyRow(), 'The preview stores nothing: no end, no revision and no participation\'s end.');
+
+        $this->assertJsonResponse($this->authenticatedRequest('GET', self::URI . $this->party, $this->host), 200);
+        $settled = $this->partyRow();
+        self::assertNotNull($settled['ended_at'], 'The host\'s read takes a turn, which stores the end.');
+        self::assertGreaterThan($stored['revision'], $settled['revision']);
+    }
+
     public function testThePreviewOfAPartyThatDoesNotExistIsNotFound(): void
     {
         $missing = $this->authenticatedRequest('GET', self::URI . new PublicId()->toString() . '/preview', $this->outsider);
@@ -598,6 +619,21 @@ final class PartySessionAccessTest extends TestCase
     private function preview(User $user): array
     {
         return $this->assertJsonResponse($this->authenticatedRequest('GET', self::URI . $this->party . '/preview', $user), 200, 'data')['data'];
+    }
+
+    /** @return array{ended_at: mixed, revision: int, updated_at: string, left_at: list<mixed>} the test's party's row and when each participation in it ended */
+    private function partyRow(): array
+    {
+        $connection = $this->entityManager->getConnection();
+        $party = $connection->fetchAssociative('SELECT id, ended_at, revision, updated_at FROM party_sessions WHERE public_id = ?', [$this->party]);
+        self::assertIsArray($party);
+
+        return [
+            'ended_at' => $party['ended_at'],
+            'revision' => (int) $party['revision'],
+            'updated_at' => (string) $party['updated_at'],
+            'left_at' => $connection->fetchFirstColumn('SELECT left_at FROM party_participants WHERE session_id = ? ORDER BY user_id', [$party['id']]),
+        ];
     }
 
     private function followDevice(string $party, User $user): ?string

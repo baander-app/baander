@@ -19,6 +19,12 @@ interface SyncedPartySessionRepositoryInterface
     public function findByUuid(Uuid $uuid): ?SyncedPartySession;
 
     /**
+     * The session as it is stored now, read without a lock, or null when it does not exist. A
+     * session loaded earlier through the same unit of work is overwritten with the row.
+     */
+    public function findFreshByUuid(Uuid $uuid): ?SyncedPartySession;
+
+    /**
      * Locks the session's row until the caller's transaction ends and returns the session as it
      * is stored then, or null when it does not exist. A session loaded earlier through the same
      * unit of work is overwritten with the locked row. Refused outside a transaction, where the

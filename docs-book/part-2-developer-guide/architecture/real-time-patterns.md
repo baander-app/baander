@@ -154,7 +154,7 @@ Every change to a timeline is a turn, which `PartyTimelines::take()` runs in one
 
 A refused change rolls the whole turn back. Turns on one party wait for each other on its row lock, so each applies to what the one before it committed, and the last accepted command wins. After every change a turn applies, the standing rules hold: the host role passes from a host who left or is away, an item starts once every following member has loaded it, a hold ends once nobody holds it, and a party without live members ends.
 
-Once a party's `deadline_at` has passed, the [party room reconciler](#party-room-reconciler) takes a turn on it at its next tick; a turn that comes first applies what fell due itself. Reading the party is a turn, because `GET /api/party/sessions/{publicId}` and the `party.state` sent after a `party.join` dispatch `SettlePartyCommand`, a turn without a change.
+Once a party's `deadline_at` has passed, the [party room reconciler](#party-room-reconciler) takes a turn on it at its next tick; a turn that comes first applies what fell due itself. Reading the party is a turn, because `GET /api/party/sessions/{publicId}` and the `party.state` sent after a `party.join` dispatch `SettlePartyCommand`, a turn without a change. The party's and the room's link previews read it without a turn: `PartyTimelines::observe()` settles it in memory and stores nothing.
 
 ### Commands
 

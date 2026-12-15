@@ -39,7 +39,8 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 /**
- * The commands, reports and reads of a party timeline, each one turn under the party's lock.
+ * The commands, reports and reads of a party timeline, each one turn under the party's lock, and
+ * the observation a link preview reads without one.
  * The party and its participations are kept in memory, and a read hands out a copy, so only what
  * a turn saves is stored. Anna hosts a watch party that plays a 100 s video from its start at
  * the first instant; Ben joined a second later. Both players reported at that instant.
@@ -53,11 +54,15 @@ final class PartyTimelineHandlersTest extends TestCase
     private Uuid $ben;
     private bool $inTransaction = false;
     private int $sessionSaves = 0;
+    private int $sessionLocks = 0;
+    private int $transactions = 0;
+    private Uuid $itemId;
     /** @var list<object> */
     private array $dispatched = [];
     private SteerPartyHandler $steer;
     private ReportPartyPlaybackHandler $report;
     private SettlePartyHandler $settle;
+    private PartyTimelines $timelines;
 
     protected function setUp(): void
     {
@@ -68,6 +73,7 @@ final class PartyTimelineHandlersTest extends TestCase
         $session = SyncedPartySession::create($this->anna, PartyKind::WatchParty);
         $video = Uuid::v4();
         $item = PartyItem::queue($session, MediaKind::Video, $video, $this->anna, 0);
+        $this->itemId = $item->getId();
         $session->cue($item, $start);
         $session->play($start, 0.0);
         $this->session = $session;
@@ -79,9 +85,15 @@ final class PartyTimelineHandlersTest extends TestCase
         $this->participants->put(PartyParticipant::join($this->ben, $session->getId(), $start->modify('+1 second')));
 
         $sessions = $this->createStub(PartySessionPortInterface::class);
-        $sessions->method('lockByUuid')->willReturnCallback(fn (Uuid $id): ?SyncedPartySession => $this->session?->getId()->equals($id) === true
+        $read = fn (Uuid $id): ?SyncedPartySession => $this->session?->getId()->equals($id) === true
             ? SyncedPartySession::reconstitute(clone $this->session->getState())
-            : null);
+            : null;
+        $sessions->method('findFreshByUuid')->willReturnCallback($read);
+        $sessions->method('lockByUuid')->willReturnCallback(function (Uuid $id) use ($read): ?SyncedPartySession {
+            ++$this->sessionLocks;
+
+            return $read($id);
+        });
         $sessions->method('save')->willReturnCallback(function (SyncedPartySession $saved): void {
             ++$this->sessionSaves;
             $this->session = SyncedPartySession::reconstitute(clone $saved->getState());
@@ -93,6 +105,7 @@ final class PartyTimelineHandlersTest extends TestCase
             $session = $this->session === null ? null : clone $this->session->getState();
             $participations = $this->participants->inSession($this->sessionId());
             $receipts = $this->turns->receipts;
+            ++$this->transactions;
             $this->inTransaction = true;
             try {
                 return $operation();
@@ -120,10 +133,10 @@ final class PartyTimelineHandlersTest extends TestCase
             return $event;
         });
 
-        $timelines = $this->turns->timelines($sessions, new PartyMemberService($this->participants), $transaction, $events, new PartySettings()->hosting());
-        $this->steer = new SteerPartyHandler($timelines);
-        $this->report = new ReportPartyPlaybackHandler($timelines);
-        $this->settle = new SettlePartyHandler($timelines);
+        $this->timelines = $this->turns->timelines($sessions, new PartyMemberService($this->participants), $transaction, $events, new PartySettings()->hosting());
+        $this->steer = new SteerPartyHandler($this->timelines);
+        $this->report = new ReportPartyPlaybackHandler($this->timelines);
+        $this->settle = new SettlePartyHandler($this->timelines);
     }
 
     public function testAnAcceptedCommandAdvancesTheRevisionOnceAndAnswersWithIt(): void
@@ -292,6 +305,33 @@ final class PartyTimelineHandlersTest extends TestCase
         self::assertFalse($this->session?->isActive());
         self::assertSame(LeaveReason::PartyEnded, $this->participants->stored($this->anna, $this->sessionId())?->getLeaveReason());
         self::assertContains(PartySessionEnded::class, array_map(get_class(...), $this->dispatched));
+    }
+
+    public function testObservingAPartySettlesItInMemoryWithoutALockAndStoresAndSendsNothing(): void
+    {
+        // The 100 s item played to its end, and ten minutes after Ben's lease ran out the party was abandoned.
+        $this->turns->advance(1.0 + 60.0 + 600.0);
+        $stored = clone ($this->session ?? self::fail('No party.'))->getState();
+        $item = $this->turns->storedItem($this->itemId)?->getState();
+
+        $observed = $this->timelines->observe($this->sessionId());
+
+        self::assertFalse($observed->session->isActive(), 'The observation shows the end that fell due.');
+        self::assertEquals($this->turns->now, $observed->observedAt);
+        self::assertSame($stored->revision, $observed->session->getRevision(), 'Nothing advances the revision.');
+        self::assertSame([LeaveReason::PartyEnded, LeaveReason::PartyEnded], array_map(static fn (PartyParticipant $member): ?LeaveReason => $member->getLeaveReason(), $observed->members));
+        self::assertSame([0, 0, 0], [$this->sessionLocks, $this->transactions, $this->sessionSaves]);
+        self::assertEquals($stored, $this->session->getState());
+        self::assertEquals($item, $this->turns->storedItem($this->itemId)?->getState());
+        self::assertNull($this->participants->stored($this->anna, $this->sessionId())?->getLeaveReason());
+        self::assertSame([], $this->dispatched, 'Not even the item\'s completion goes to the outbox.');
+    }
+
+    public function testObservingAPartyThatDoesNotExistAnswersAsForAPartyThatDoesNotExist(): void
+    {
+        $this->expectException(PartyNotFoundException::class);
+
+        $this->timelines->observe(Uuid::v4());
     }
 
     private function command(Uuid $userId, PartyAction $action): SteerPartyCommand

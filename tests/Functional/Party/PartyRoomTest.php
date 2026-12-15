@@ -78,6 +78,31 @@ final class PartyRoomTest extends TestCase
         self::assertSame(404, $unknown->getStatusCode());
     }
 
+    public function testTheRoomLinkShowsTheRoomWaitingOnceItsPartysEndFellDueAndLeavesStoringTheEndToATurn(): void
+    {
+        $library = $this->library();
+        $video = $this->video($library);
+        $anna = $this->person('Anna', $library);
+        $cleo = $this->person('Cleo', $library);
+        $room = $this->createRoom($anna, 'Friday films');
+        $party = $this->startInRoom($anna, $room, $video);
+        // Anna's player has not reported for eleven minutes, so the party was abandoned a minute ago.
+        $connection = $this->entityManager->getConnection();
+        $connection->executeStatement(
+            "UPDATE party_participants SET lease_expires_at = clock_timestamp() - interval '11 minutes'"
+            . ' WHERE session_id = (SELECT id FROM party_sessions WHERE public_id = ?)',
+            [$party],
+        );
+        $stored = $connection->fetchAssociative('SELECT ended_at, revision, updated_at FROM party_sessions WHERE public_id = ?', [$party]);
+
+        self::assertSame('waiting', $this->roomPreview($cleo, $room)['status']);
+        self::assertSame($stored, $connection->fetchAssociative('SELECT ended_at, revision, updated_at FROM party_sessions WHERE public_id = ?', [$party]), 'The preview stores nothing.');
+        self::assertSame(1, $this->partiesIn($room));
+
+        $this->session($anna, $party);
+        self::assertSame(0, $this->partiesIn($room), 'The host\'s read takes a turn, which stores the end.');
+    }
+
     public function testOnlyTheOwnerStartsAPartyInTheRoomAndOnlyOneAtATime(): void
     {
         $library = $this->library();

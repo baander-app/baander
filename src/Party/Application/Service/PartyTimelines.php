@@ -119,6 +119,26 @@ final readonly class PartyTimelines
         return $result;
     }
 
+    /**
+     * The party as a turn now would leave it, for a read that must not wait for a turn: the party,
+     * its members and its queue are read as committed, without the row lock, and settled in memory
+     * at the database clock's now. Nothing is saved, the revision stays and no event is
+     * dispatched, so a turn stores what fell due later.
+     *
+     * @return PartyTurnResult<null>
+     *
+     * @throws PartyNotFoundException when the party does not exist
+     */
+    public function observe(Uuid $sessionId): PartyTurnResult
+    {
+        $session = $this->sessions->findFreshByUuid($sessionId) ?? throw new PartyNotFoundException();
+        $timeline = $this->timeline($session, $this->members->findMembersBySession($sessionId), $this->items->findBySession($sessionId));
+        $now = $this->clock->now();
+        $timeline->settle($now);
+
+        return new PartyTurnResult($session, $timeline->members(), $now);
+    }
+
     /** The database clock's instant now, on which every party timeline runs. */
     public function now(): DateTimeImmutable
     {

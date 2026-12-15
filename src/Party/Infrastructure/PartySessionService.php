@@ -31,6 +31,11 @@ final readonly class PartySessionService implements PartySessionPortInterface
         return $this->sessionRepository->findByUuid($uuid);
     }
 
+    public function findFreshByUuid(Uuid $uuid): ?SyncedPartySession
+    {
+        return $this->sessionRepository->findFreshByUuid($uuid);
+    }
+
     public function lockByUuid(Uuid $uuid): ?SyncedPartySession
     {
         return $this->sessionRepository->lockByUuid($uuid);

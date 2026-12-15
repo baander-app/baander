@@ -19,6 +19,7 @@ use App\Party\Application\Port\PartyMembershipReadPortInterface;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
 use App\Party\Application\Service\PartyLinkPreviews;
+use App\Party\Application\Service\PartyTimelines;
 use App\Party\Interface\Request\CreatePartySessionRequest;
 use App\Party\Interface\Request\JoinPartySessionRequest;
 use App\Party\Interface\Request\PartyMediaReferenceInput;
@@ -55,6 +56,7 @@ final class PartySessionController
         private readonly PartyClockPortInterface $clock,
         private readonly PartyLinkPreviews $previews,
         private readonly PartyMembershipReadPortInterface $reads,
+        private readonly PartyTimelines $timelines,
     ) {
     }
 
@@ -278,8 +280,8 @@ final class PartySessionController
             return $this->notFound();
         }
 
-        /** @var PartyTurnResult<mixed> $party */
-        $party = $this->unwrapResult($this->commandBus->dispatch(new SettlePartyCommand($session->getId())));
+        // Observed without a turn, so a preview never waits for the party's row lock.
+        $party = $this->timelines->observe($session->getId());
 
         return $this->previews->preview($party->session, Uuid::fromString($user->getId()), $party->observedAt)
             |> PartyLinkPreviewResource::from(...)

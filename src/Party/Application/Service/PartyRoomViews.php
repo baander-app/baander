@@ -61,7 +61,8 @@ final readonly class PartyRoomViews
 
     /**
      * The room, its owner and the party running in it as its own link shows it to the viewer. The
-     * party is settled first, so a party whose end fell due leaves the room waiting.
+     * party is observed without its row lock, settled at the database clock's now, so a party
+     * whose end fell due leaves the room waiting before a turn stores the end.
      *
      * @throws NotFoundException when no party room has the public ID
      */
@@ -106,7 +107,7 @@ final readonly class PartyRoomViews
             return null;
         }
 
-        $party = $this->timelines->take($running->getId(), static fn (): null => null);
+        $party = $this->timelines->observe($running->getId());
         $preview = $this->previews->preview($party->session, $viewer, $party->observedAt);
 
         return $preview->status === PartyViewerStatus::Ended ? null : $preview;

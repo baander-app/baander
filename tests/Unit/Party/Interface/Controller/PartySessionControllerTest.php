@@ -31,8 +31,11 @@ use App\Party\Domain\ValueObject\MemberRole;
 use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Interface\Controller\PartySessionController;
 use App\Party\Interface\Request\CreatePartySessionRequest;
+use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Unit\Party\Application\PartySettings;
+use App\Tests\Unit\Party\Application\PartyTurns;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -120,6 +123,13 @@ final class PartySessionControllerTest extends TestCase
                 $this->identities,
             ),
             $this->createStub(PartyMembershipReadPortInterface::class),
+            new PartyTurns($this->now)->timelines(
+                $this->sessionPort,
+                $this->memberPort,
+                $this->createStub(TransactionPortInterface::class),
+                $this->createStub(EventDispatcherInterface::class),
+                new PartySettings()->hosting(),
+            ),
         );
         $this->controller->setTranslator(new Translator('en'));
     }

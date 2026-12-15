@@ -55,9 +55,10 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 /**
  * The production account deletion, party turns and ended-party purge over one disposable schema,
  * shared by PartyDeletionLockOrderTest and the child process it runs (party-deletion.php) as a
- * second PostgreSQL session. The schema copies the users table and every party table with their
- * indexes, and adds back the foreign keys among them in the order the migrated schema created
- * them, so a deletion's and a purge's cascades fire in the migrated order.
+ * second PostgreSQL session, and by PartyPreviewLockTest. The schema copies the users table and
+ * every party table with their indexes, and adds back the foreign keys among them in the order
+ * the migrated schema created them, so a deletion's and a purge's cascades fire in the migrated
+ * order.
  */
 final class PartyDeletionRace
 {
@@ -249,7 +250,7 @@ final class PartyDeletionRace
         return ['process' => $process, 'output' => $output, 'application' => $application];
     }
 
-    private static function timelines(EntityManager $manager, TransactionPortInterface $transaction): PartyTimelines
+    public static function timelines(EntityManager $manager, TransactionPortInterface $transaction): PartyTimelines
     {
         return new PartyTimelines(
             new PartySessionService(new SyncedPartySessionRepository($manager)),
@@ -264,7 +265,7 @@ final class PartyDeletionRace
         );
     }
 
-    private static function guestList(EntityManager $manager): PartyGuestList
+    public static function guestList(EntityManager $manager): PartyGuestList
     {
         $connection = $manager->getConnection();
 
@@ -279,7 +280,7 @@ final class PartyDeletionRace
         );
     }
 
-    private static function itemLengths(): PartyMediaDurationPortInterface
+    public static function itemLengths(): PartyMediaDurationPortInterface
     {
         return new class implements PartyMediaDurationPortInterface {
             public function duration(MediaKind $kind, Uuid $mediaId): float

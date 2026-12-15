@@ -61,6 +61,18 @@ final class SyncedPartySessionRepository implements SyncedPartySessionRepository
         return $entity !== null ? $this->toDomain($entity) : null;
     }
 
+    public function findFreshByUuid(Uuid $uuid): ?SyncedPartySession
+    {
+        // find() answers a managed entity as it was loaded; the refresh hint overwrites it with the row.
+        $entity = $this->entityManager
+            ->createQuery('SELECT session FROM ' . SyncedPartySessionEntity::class . ' session WHERE session.id = :id')
+            ->setParameter('id', $uuid, 'uuid')
+            ->setHint(Query::HINT_REFRESH, true)
+            ->getOneOrNullResult();
+
+        return $entity instanceof SyncedPartySessionEntity ? $this->toDomain($entity) : null;
+    }
+
     public function lockByUuid(Uuid $uuid): ?SyncedPartySession
     {
         // One statement locks the row and reads it, so a second change of the same party waits
