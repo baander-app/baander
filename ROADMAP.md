@@ -486,7 +486,17 @@ Phase A (U1 to U8) replaces the entry points. Phase B (U9 to U12) adds `select`,
 daily full run and selection in `ci.yaml`. Run duration stays bounded below by
 `production-image` (30.9 min in run 49520506280). U9 starts with a replay over recent
 `master` runs that measures the job-minutes selection would save, and the plan stops
-before workflow selection if that is under a tenth. Not started.
+before workflow selection if that is under a tenth.
+
+Landed: U10, the daily 03:17 UTC and manual full run that publishes no image
+(`8f76e4043`; its first scheduled run on GitHub, and Forgejo's handling of the
+`ci-full-<run id>` group, are not yet seen); U1, `scripts/test.php` (`list`, `run`,
+`hook`, `child`) over the suite catalog in
+`packages/baander-configuration/resources/test-suites.json`, beside the old
+`scripts/test-*` files, which nothing calls it in place of yet. U1's catalog adds a
+fixed or absent budget for suites whose time limit is their own, and lists for CI
+jobs and budget overrides; `scripts/test.php` is gated by the tooling PHPStan
+configuration, which covers `scripts/`, not by `make phpstan`.
 
 ## Log agent in-memory tier bound, 2026-12-13
 

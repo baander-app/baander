@@ -136,7 +136,9 @@ worktree, and through messages, which reach the others while they work.
   generated client in `ui/web/src/shared/api-client/gen/`, `deptrac.yaml`, PHPStan
   configuration and baselines, Composer and npm manifests and lock files,
   `migrations/` (version timestamps stay in order), `phpunit.xml.dist`, `Makefile`,
-  `.github/workflows/`, `config/services.yaml` and shared `tests/Fixtures/` helpers.
+  `.github/workflows/`, the suite catalog
+  `packages/baander-configuration/resources/test-suites.json`, `config/services.yaml`
+  and shared `tests/Fixtures/` helpers.
   Before you edit one that another entry lists, message that session.
 - Message every live peer with `SendMessage` before you land on `master` (the files
   you touched) and after you push (the commit range); when you change a contract

@@ -279,6 +279,15 @@ deptrac:
           type: directory
           value: /packages/baander-dev-dependencies/src/JavaScript/
     -
+      name: Suites
+      collectors:
+        -
+          type: classLike
+          value: ^Baander\\DevCi\\Suites\\
+        -
+          type: directory
+          value: /packages/baander-dev-ci/src/Suites/
+    -
       name: Ci
       collectors:
         -
@@ -495,6 +504,11 @@ deptrac:
       - Core
       - Filesystem
       - Process
+    Suites:
+      - Core
+      - Configuration
+      - Filesystem
+      - Process
     ComposerSemver: {  }
     CLI:
       - Website
@@ -525,6 +539,7 @@ deptrac:
       - Resources
       - Runtime
       - Architecture
+      - Suites
     ToolingTests:
       - Ci
       - Website
@@ -555,6 +570,7 @@ deptrac:
       - Runtime
       - Architecture
       - FixturesStartup
+      - Suites
     RegistryTests:
       - Core
       - RelayHelpers

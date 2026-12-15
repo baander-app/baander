@@ -1,0 +1,103 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Baander\Configuration\Tests;
+
+use Baander\Configuration\Suites\EntryKind;
+use Baander\Configuration\Suites\SuiteFile;
+use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+final class SuiteFileTest extends TestCase
+{
+    /**
+     * @param list<array<string,mixed>> $suites
+     * @return array<string,mixed>
+     */
+    private static function document(array $suites): array
+    {
+        return ['version' => 1, 'suites' => $suites];
+    }
+
+    public function testAHookResolvesToTheCommandPrefixWithItsIniSettings(): void
+    {
+        $file = SuiteFile::fromArray(self::document([
+            ['id' => 'autoscaling-checkpoint', 'kind' => 'hook', 'php' => ['memory_limit' => '512M']],
+        ]));
+        $entryPoint = $file->entryPoint('autoscaling-checkpoint');
+        self::assertSame(EntryKind::Hook, $entryPoint->kind);
+        self::assertSame(
+            [PHP_BINARY, '-d', 'memory_limit=512M', '/srv/baander/scripts/test.php', 'hook', 'autoscaling-checkpoint'],
+            $entryPoint->argv('/srv/baander'),
+        );
+    }
+
+    public function testEachKindStartsThroughItsSubcommand(): void
+    {
+        $file = SuiteFile::fromArray(self::document([
+            ['id' => 'backend', 'kind' => 'suite'],
+            ['id' => 'unit', 'kind' => 'preset'],
+            ['id' => 'operator-child', 'kind' => 'child'],
+        ]));
+        self::assertSame([PHP_BINARY, '/srv/baander/scripts/test.php', 'run', 'backend'], $file->entryPoint('backend')->argv('/srv/baander'));
+        self::assertSame('run', $file->entryPoint('unit')->kind->subcommand());
+        self::assertSame([PHP_BINARY, '/srv/baander/scripts/test.php', 'child', 'operator-child'], $file->entryPoint('operator-child')->argv('/srv/baander'));
+        self::assertSame(['backend', 'unit', 'operator-child'], array_keys($file->entries));
+    }
+
+    public function testAnUnknownIdFails(): void
+    {
+        $file = SuiteFile::fromArray(self::document([['id' => 'backend', 'kind' => 'suite']]));
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Unknown test suite entry: two-command-browser');
+        $file->entryPoint('two-command-browser');
+    }
+
+    /** @return iterable<string,array{array<string,mixed>,string}> */
+    public static function invalidDocuments(): iterable
+    {
+        yield 'duplicate id' => [
+            self::document([['id' => 'backend', 'kind' => 'suite'], ['id' => 'backend', 'kind' => 'hook']]),
+            'Duplicate test suite id: backend',
+        ];
+        yield 'unknown kind' => [self::document([['id' => 'backend', 'kind' => 'alias']]), 'Test suite backend: kind'];
+        yield 'missing id' => [self::document([['kind' => 'suite']]), 'Test suite entry 1 needs'];
+        yield 'uppercase id' => [self::document([['id' => 'Backend', 'kind' => 'suite']]), 'Test suite entry 1 needs'];
+        yield 'ini list' => [self::document([['id' => 'backend', 'kind' => 'suite', 'php' => ['512M']]]), 'Test suite backend: php'];
+        yield 'ini value with a space' => [
+            self::document([['id' => 'backend', 'kind' => 'suite', 'php' => ['memory_limit' => '512 M']]]),
+            'Test suite backend: invalid PHP ini setting memory_limit',
+        ];
+        yield 'ini directive with an equals sign' => [
+            self::document([['id' => 'backend', 'kind' => 'suite', 'php' => ['memory_limit=1' => '512M']]]),
+            'Test suite backend: invalid PHP ini setting',
+        ];
+        yield 'other version' => [['version' => 2, 'suites' => []], 'Unsupported test suite catalog version.'];
+        yield 'suites as an object' => [['version' => 1, 'suites' => ['backend' => ['kind' => 'suite']]], 'must list its suites'];
+    }
+
+    /** @param array<string,mixed> $document */
+    #[DataProvider('invalidDocuments')]
+    public function testAnInvalidCatalogFailsNamingTheEntry(array $document, string $message): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage($message);
+        SuiteFile::fromArray($document);
+    }
+
+    public function testAnUnreadableCatalogFails(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Cannot read configuration');
+        SuiteFile::load(sys_get_temp_dir() . '/baander-missing-' . bin2hex(random_bytes(8)) . '.json');
+    }
+
+    public function testTheRepositoryCatalogResolvesTheAutoscalingMemoryLimit(): void
+    {
+        $file = SuiteFile::load();
+        self::assertSame(['memory_limit' => '512M'], $file->entryPoint('worker-autoscaling')->ini);
+        self::assertSame(EntryKind::Suite, $file->entryPoint('backend')->kind);
+    }
+}

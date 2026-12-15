@@ -1,0 +1,320 @@
+{
+    "version": 1,
+    "requirements": {
+        "docker": "a Docker daemon that the tooling's Docker settings select",
+        "composer": "the root Composer dependencies (composer install)",
+        "relay-vendor": "the relay's Composer dependencies (composer --working-dir=relay install)",
+        "corepack": "Corepack with the ui/web dependencies installed, for the Playwright runner",
+        "pdo_pgsql": "the pdo_pgsql extension in the host's PHP",
+        "registry-toolchain": "Linux x86_64 with CMake, Ninja, a C++ compiler, make, perl, curl, OpenSSL, sha256sum, pkg-config and Python 3; clang for the thread and fuzz modes",
+        "registry-storage": "REGISTRY_FULL_DISK_ROOT naming an empty tmpfs of at most 128 MiB, for the release and sanitize modes",
+        "clang-tidy": "clang 19 with clang-tidy 19, CMake, Ninja, make, perl, curl, tar and pkg-config, unless --pins-notices-only is given"
+    },
+    "suites": [
+        {
+            "id": "backend",
+            "kind": "suite",
+            "summary": "Backend PHPUnit suites in disposable containers of the CI image, split into lanes; arguments reach PHPUnit",
+            "driver": "backend",
+            "images": ["application", "postgres", "fixtureRedis"],
+            "budget": "backend",
+            "budgetOverrides": ["BAANDER_TEST_TIMEOUT"],
+            "requirements": ["docker"],
+            "artifacts": "var/test-runs/<date>-<id>/; BAANDER_TEST_ARTIFACTS selects the parent directory",
+            "ci": ["backend-runtime", "backend-shard"]
+        },
+        {
+            "id": "backend-stack-isolation",
+            "kind": "suite",
+            "summary": "Two disposable backend stacks run side by side without sharing state",
+            "driver": "backend-stack-isolation",
+            "images": ["application", "postgres", "fixtureRedis"],
+            "budget": "backend",
+            "budgetOverrides": ["BAANDER_TEST_TIMEOUT", "--timeout"],
+            "requirements": ["docker"],
+            "artifacts": "--artifacts DIRECTORY, else a new directory under the system temporary directory",
+            "ci": ["backend-runtime"]
+        },
+        {
+            "id": "docker-context",
+            "kind": "suite",
+            "summary": "The Docker build context leaves out private checkout files and keeps the files the images need",
+            "driver": "docker-context",
+            "budget": "fixture",
+            "requirements": ["docker"],
+            "artifacts": null,
+            "ci": ["build"]
+        },
+        {
+            "id": "container-startup",
+            "kind": "suite",
+            "summary": "The web entrypoint keeps arguments, exec PID, signals and exit status, and clears only the dev cache",
+            "driver": "container-startup",
+            "budget": 40,
+            "artifacts": null,
+            "ci": ["worker-runtime-drills"]
+        },
+        {
+            "id": "worker-runtime",
+            "kind": "suite",
+            "summary": "Transport redelivery under the historical Supervisor fixture of the legacy worker runtime",
+            "driver": "worker-runtime",
+            "images": ["application", "postgres", "fixtureRedis"],
+            "budget": "fixture",
+            "requirements": ["docker"],
+            "artifacts": "BAANDER_TEST_ARTIFACTS, else var/test-runs/worker-<time>-<pid>/",
+            "ci": ["worker-runtime-drills"]
+        },
+        {
+            "id": "worker-command",
+            "kind": "suite",
+            "summary": "The PID-1 worker supervisor and the committed lease lifecycle",
+            "driver": "worker-command",
+            "images": ["application", "postgres", "fixtureRedis"],
+            "budget": "fixture",
+            "requirements": ["docker"],
+            "artifacts": "BAANDER_TEST_ARTIFACTS, else var/test-runs/worker-command-<time>-<pid>/",
+            "ci": ["worker-runtime-drills"]
+        },
+        {
+            "id": "worker-operator",
+            "kind": "suite",
+            "summary": "The worker operator provisions, scales, reloads and removes workers against disposable services",
+            "driver": "worker-operator",
+            "images": ["application", "postgres", "fixtureRedis", "operatorHelper"],
+            "budget": "workerOperator",
+            "requirements": ["docker"],
+            "artifacts": "BAANDER_TEST_ARTIFACTS, else var/test-runs/baander-worker-operator-<time>-<id>/",
+            "ci": ["worker-runtime-drills"]
+        },
+        {
+            "id": "worker-operator-cleanup",
+            "kind": "suite",
+            "summary": "The worker operator's cleanup tests (WorkerCleanupTest) through the tooling PHPUnit runner; arguments reach PHPUnit",
+            "driver": "worker-operator-cleanup",
+            "budget": null,
+            "requirements": ["composer"],
+            "artifacts": null
+        },
+        {
+            "id": "worker-lifecycle",
+            "kind": "suite",
+            "summary": "Worker lifecycle phases: dependency outages, recovery and the immutable worker image",
+            "driver": "worker-lifecycle",
+            "images": ["application", "postgres", "fixtureRedis", "operatorHelper"],
+            "budget": "workerLifecycle",
+            "requirements": ["docker"],
+            "artifacts": "BAANDER_TEST_ARTIFACTS, else var/test-runs/worker-lifecycle-<time>-<pid>/",
+            "ci": ["worker-runtime-drills"]
+        },
+        {
+            "id": "worker-production",
+            "kind": "suite",
+            "summary": "The production worker target under the operator, with the two-command deployment when BAANDER_TEST_TWO_COMMAND=1",
+            "driver": "worker-production",
+            "images": ["application", "postgres", "fixtureRedis", "operatorHelper"],
+            "budget": "fixture",
+            "requirements": ["docker"],
+            "artifacts": "BAANDER_TEST_ARTIFACTS, else var/test-runs/worker-production-<time>-<pid>/",
+            "ci": ["worker-chromium"]
+        },
+        {
+            "id": "worker-containment",
+            "kind": "suite",
+            "summary": "The supervisor as PID 1 in a restricted container stops with its descendants on TERM and on SIGKILL",
+            "driver": "worker-containment",
+            "images": ["application"],
+            "budget": "fixture",
+            "requirements": ["docker"],
+            "artifacts": "BAANDER_TEST_ARTIFACTS, else var/test-runs/containment-<time>-<pid>/"
+        },
+        {
+            "id": "worker-retirement",
+            "kind": "suite",
+            "summary": "The external retirement adapter force-removes a restart-always worker and fails closed on an absent one",
+            "driver": "worker-retirement",
+            "images": ["application"],
+            "budget": "fixture",
+            "requirements": ["docker"],
+            "artifacts": "BAANDER_TEST_ARTIFACTS, else var/test-runs/retirement-<time>-<pid>/"
+        },
+        {
+            "id": "worker-recovery",
+            "kind": "suite",
+            "summary": "External worker controller recovery with the Docker adapter and PostgreSQL lease coordination",
+            "driver": "worker-recovery",
+            "images": ["application", "postgres"],
+            "budget": "fixture",
+            "requirements": ["docker", "composer", "pdo_pgsql"],
+            "artifacts": "BAANDER_TEST_ARTIFACTS, else var/test-runs/recovery-<time>-<pid>/"
+        },
+        {
+            "id": "worker-control-capacity",
+            "kind": "suite",
+            "summary": "Control-plane capacity under worker pressure, measured through the operator checkpoint",
+            "driver": "worker-control-capacity",
+            "images": ["application", "postgres", "fixtureRedis", "operatorHelper"],
+            "budget": "workerCapacity",
+            "requirements": ["docker"],
+            "artifacts": "BAANDER_TEST_ARTIFACTS, else var/test-runs/control-capacity-<time>-<pid>/"
+        },
+        {
+            "id": "worker-media-control",
+            "kind": "suite",
+            "summary": "Media control capacity; BAANDER_TEST_MEDIA_LOAD selects the media load drill and its workerMediaLoad budget",
+            "driver": "worker-media-control",
+            "images": ["application", "postgres", "fixtureRedis", "operatorHelper"],
+            "budget": "workerCapacity",
+            "requirements": ["docker"],
+            "artifacts": "BAANDER_TEST_ARTIFACTS, else var/test-runs/media-control-<time>-<pid>/"
+        },
+        {
+            "id": "worker-autoscaling",
+            "kind": "suite",
+            "summary": "Worker autoscaling at maximum concurrency 1, 2 and 4, compared against the recorded thresholds",
+            "driver": "worker-autoscaling",
+            "images": ["application", "postgres", "fixtureRedis", "operatorHelper"],
+            "budget": "workerAutoscaling",
+            "php": {"memory_limit": "512M"},
+            "requirements": ["docker"],
+            "artifacts": "BAANDER_TEST_ARTIFACTS, else var/test-runs/autoscaling-<time>-<pid>/"
+        },
+        {
+            "id": "messaging",
+            "kind": "suite",
+            "summary": "Symfony Messenger workload routing and Redis fallback without Swoole",
+            "driver": "messaging",
+            "images": ["application", "postgres", "fixtureRedis"],
+            "budget": "messaging",
+            "requirements": ["docker"],
+            "artifacts": "BAANDER_TEST_ARTIFACTS, else var/test-runs/messaging-<time>-<pid>/"
+        },
+        {
+            "id": "outbox-runtime",
+            "kind": "suite",
+            "summary": "Outbox notification projections, receipts, channel handoffs and replay after a lost acknowledgement",
+            "driver": "outbox-runtime",
+            "images": ["application", "postgres", "fixtureRedis"],
+            "budget": "http",
+            "requirements": ["docker"],
+            "artifacts": "BAANDER_TEST_ARTIFACTS, else var/test-runs/outbox-<time>-<pid>/",
+            "ci": ["web-runtime-drills"]
+        },
+        {
+            "id": "producer-runtime",
+            "kind": "suite",
+            "summary": "Outbox producers roll back rejected writes and retry through the same bus",
+            "driver": "producer-runtime",
+            "images": ["application", "postgres", "fixtureRedis"],
+            "budget": "http",
+            "requirements": ["docker"],
+            "artifacts": "BAANDER_TEST_ARTIFACTS, else var/test-runs/producer-<time>-<pid>/",
+            "ci": ["web-runtime-drills"]
+        },
+        {
+            "id": "web-runtime",
+            "kind": "suite",
+            "summary": "The production Swoole web server with Mailpit: localized mail, growing renditions and byte ranges",
+            "driver": "web-runtime",
+            "images": ["application", "postgres", "fixtureRedis", "mailpit"],
+            "budget": "webRuntime",
+            "requirements": ["docker"],
+            "artifacts": "BAANDER_TEST_ARTIFACTS, else var/test-runs/baander-web-<run>/",
+            "ci": ["web-runtime-drills"]
+        },
+        {
+            "id": "security-runtime",
+            "kind": "suite",
+            "summary": "Request identity, single-use WebSocket tickets and the security runtime of the production web server",
+            "driver": "security-runtime",
+            "images": ["application", "postgres", "fixtureRedis", "mailpit"],
+            "budget": "webSecurity",
+            "requirements": ["docker"],
+            "artifacts": "BAANDER_TEST_ARTIFACTS, else var/test-runs/baander-security-<run>/",
+            "ci": ["web-runtime-drills"]
+        },
+        {
+            "id": "web-shutdown",
+            "kind": "suite",
+            "summary": "The web server drains on SIGTERM and docker stop: WebSocket 1012 close frames and 503 readiness",
+            "driver": "web-shutdown",
+            "images": ["application", "postgres", "fixtureRedis"],
+            "budget": "webShutdown",
+            "requirements": ["docker"],
+            "artifacts": "BAANDER_TEST_ARTIFACTS, else var/test-runs/baander-web-shutdown-<run>/",
+            "ci": ["web-runtime-drills"]
+        },
+        {
+            "id": "live-capacity",
+            "kind": "suite",
+            "summary": "Live-update latency and concurrency of the immutable production CI image, driven by Playwright",
+            "driver": "live-capacity",
+            "images": ["application", "postgres", "fixtureRedis", "mailpit"],
+            "budget": "liveCapacity",
+            "requirements": ["docker", "corepack"],
+            "browsers": ["chromium", "firefox"],
+            "artifacts": "BAANDER_TEST_ARTIFACTS, else var/test-runs/baander-web-<run>/"
+        },
+        {
+            "id": "dns-runtime",
+            "kind": "suite",
+            "summary": "The native DNS resolver against the system resolver in a disposable container",
+            "driver": "dns-runtime",
+            "images": ["application"],
+            "budget": "http",
+            "requirements": ["docker"],
+            "artifacts": "BAANDER_TEST_ARTIFACTS, else var/test-runs/baander-dns-<id>-<time>-<pid>/"
+        },
+        {
+            "id": "websocket-proxy-logs",
+            "kind": "suite",
+            "summary": "The bundled nginx WebSocket proxy configurations keep credential queries out of their logs",
+            "driver": "websocket-proxy-logs",
+            "images": ["proxy"],
+            "budget": "http",
+            "requirements": ["docker"],
+            "artifacts": "BAANDER_TEST_ARTIFACTS, else var/test-runs/baander-ws-proxy-<id>-<time>-<pid>/",
+            "ci": ["web-runtime-drills"]
+        },
+        {
+            "id": "registry",
+            "kind": "suite",
+            "summary": "Registry qualification against a built rqlite cluster; the argument selects release, sanitize, thread or fuzz",
+            "driver": "registry",
+            "budget": "registryQualification",
+            "requirements": ["relay-vendor", "registry-toolchain", "registry-storage"],
+            "artifacts": "REGISTRY_QUALIFICATION_OUTPUT, an empty directory, when set",
+            "ci": ["registry-quality", "registry-thread-quality", "registry-fuzz-quality"]
+        },
+        {
+            "id": "registry-static",
+            "kind": "suite",
+            "summary": "Registry dependency pins, inventory resolution and clang-tidy analysis; --pins-notices-only skips the analysis",
+            "driver": "registry-static",
+            "budget": "registryStatic",
+            "requirements": ["relay-vendor", "clang-tidy"],
+            "artifacts": null,
+            "ci": ["registry-static-quality"]
+        },
+        {
+            "id": "registry-container",
+            "kind": "suite",
+            "summary": "The packaged registry image in disposable containers, with its inventory",
+            "driver": "registry-container",
+            "budget": "registryQualification",
+            "requirements": ["docker"],
+            "artifacts": "REGISTRY_INVENTORY_OUTPUT, else var/test-runs/registry-inventory/<run id>/",
+            "ci": ["registry-container-quality"]
+        },
+        {
+            "id": "registry-backup",
+            "kind": "suite",
+            "summary": "The packaged registry backup entry point against disposable TLS S3 storage, and restore",
+            "driver": "registry-backup",
+            "budget": "registryQualification",
+            "requirements": ["docker"],
+            "artifacts": "REGISTRY_INVENTORY_OUTPUT, else var/test-runs/registry-inventory/<run id>/",
+            "ci": ["registry-backup-quality"]
+        }
+    ]
+}
