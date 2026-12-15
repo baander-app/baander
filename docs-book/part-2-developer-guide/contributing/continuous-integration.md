@@ -355,6 +355,26 @@ builder on the job's own daemon so it can export that cache; the default `docker
 driver may refuse `--cache-to type=local`. The builder's BuildKit image is pinned by
 version and digest.
 
+Every GitHub job gets a fresh runner and Docker daemon, so without a cache
+`registry-backup-quality` would build the API, voter, backup and contract images from
+scratch on every run. The job keeps a cache of its own under the key
+`buildkit-cache-registry-<hash>`, where the hash covers the tracked `relay/` tree
+instead of naming a commit. It restores the exact key, or the newest entry under the
+prefix, into `/tmp/registry-buildkit-cache`, which holds one local cache per image
+(`api`, `database`, `backup`, `contract`), and `scripts/test-registry-backup.sh`
+reads them through `REGISTRY_BUILD_CACHE_FROM`. A run on `master` without an exact
+hit also exports each image's cache through `REGISTRY_BUILD_CACHE_TO` into
+`/tmp/registry-buildkit-cache-new`, swaps it in as the `build` job does, and saves it
+once the qualification passes. Every saved key therefore holds a complete export, and
+`master` saves again only after the relay changes.
+
+These builds run on the default `docker` driver, not on a `docker-container` builder:
+the contract image starts `FROM` the images the same run loaded into the daemon, and
+a `docker-container` builder cannot read them. GitHub's hosted Docker keeps its images
+in the containerd image store, with which the `docker` driver imports and exports a
+local cache. Forgejo restores no registry cache, because its runners keep their Docker
+daemons between runs.
+
 The CI and worker image builds write their BuildKit logs to `var/test-runs/image-builds/`
 through `build-application.php --log`, and the `build` job uploads that directory
 whether the build passes or fails. When a build fails, `build-application.php`

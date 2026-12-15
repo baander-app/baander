@@ -127,6 +127,7 @@ final class ContainerQualification
                         '--platform',
                         'linux/amd64',
                         '--load',
+                        ...$this->buildCache('contract'),
                         '--label',
                         'org.baander.tooling.run=' . $this->imageLedger->token,
                         '-f',
@@ -258,6 +259,7 @@ final class ContainerQualification
                 '--platform',
                 'linux/amd64',
                 '--load',
+                ...$this->buildCache($suffix),
                 '--label',
                 'org.baander.tooling.run=' . $this->imageLedger->token,
                 '-f',
@@ -271,6 +273,22 @@ final class ContainerQualification
         );
         $this->imageLedger->observe($image);
         return $image;
+    }
+
+    /**
+     * REGISTRY_BUILD_CACHE_FROM and REGISTRY_BUILD_CACHE_TO name directories that hold one local BuildKit cache per
+     * image; an unset or empty variable leaves that direction out. BuildKit builds without a cache it cannot read.
+     *
+     * @return list<string>
+     */
+    private function buildCache(string $image): array
+    {
+        $from = $this->environment['REGISTRY_BUILD_CACHE_FROM'] ?? '';
+        $to = $this->environment['REGISTRY_BUILD_CACHE_TO'] ?? '';
+        return [
+            ...($from === '' ? [] : ['--cache-from', 'type=local,src=' . $from . '/' . $image]),
+            ...($to === '' ? [] : ['--cache-to', 'type=local,mode=max,dest=' . $to . '/' . $image]),
+        ];
     }
 
     /** @param list<string> $arguments */

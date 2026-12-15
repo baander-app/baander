@@ -124,6 +124,33 @@ PHP;
         self::assertNotEmpty(array_filter($calls, static fn(string $call): bool => str_starts_with($call, 'docker image rm sha256:')), (string) file_get_contents($this->root . '/captured-output'));
     }
 
+    /** @return iterable<string,array{string,string,list<string>}> */
+    public static function buildCacheCases(): iterable
+    {
+        yield 'no cache' => ['', '', []];
+        yield 'import only' => ['/cache/restored', '', ['--cache-from type=local,src=/cache/restored/%s']];
+        yield 'import and export' => [
+            '/cache/restored',
+            '/cache/exported',
+            ['--cache-from type=local,src=/cache/restored/%s', '--cache-to type=local,mode=max,dest=/cache/exported/%s'],
+        ];
+    }
+
+    /** @param list<string> $expected */
+    #[DataProvider('buildCacheCases')]
+    public function testEachImageBuildUsesItsOwnLocalCacheOnlyWhenConfigured(string $from, string $to, array $expected): void
+    {
+        [$status, $calls] = $this->runWorkflow(settings: ['REGISTRY_BUILD_CACHE_FROM' => $from, 'REGISTRY_BUILD_CACHE_TO' => $to]);
+        self::assertSame(0, $status, (string) file_get_contents($this->root . '/captured-output'));
+        $builds = array_values(array_filter($calls, static fn(string $call): bool => str_starts_with($call, 'docker buildx build ')));
+        self::assertCount(4, $builds);
+        foreach (['api', 'database', 'backup', 'contract'] as $index => $image) {
+            self::assertStringEndsWith(':' . $image . ' ' . $this->root . '/relay', preg_replace('~ --build-arg \S+~', '', $builds[$index]));
+            $cache = preg_match_all('~--cache-(?:from|to) \S+~', $builds[$index], $flags) > 0 ? $flags[0] : [];
+            self::assertSame(array_map(static fn(string $flag): string => sprintf($flag, $image), $expected), $cache, $builds[$index]);
+        }
+    }
+
     public function testExecutorCloseFailureKeepsPrimaryStatusAndOutcomeReceipt(): void
     {
         [$status] = $this->runWorkflow('encrypted', settings: ['REGISTRY_TEST_CLOSE_FAILURE' => '1']);

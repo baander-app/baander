@@ -162,7 +162,7 @@ jobs:
 
             -   name: Prepare BuildKit container builder
                 # The Docker driver exports a local build cache only with the
-                # containerd image store, which GitHub's hosted Docker lacks.
+                # containerd image store, which not every runner's Docker uses.
                 # This builder runs its BuildKit container on the job's own
                 # daemon; the build loads its images back into that daemon.
                 # The name is unique to the run and removed when the job ends.
@@ -3243,6 +3243,18 @@ jobs:
                     git -c http.extraHeader="Authorization: $auth" fetch -q origin "${{ github.event.pull_request.head.sha || github.sha }}"
                     git checkout -q --detach "${{ github.event.pull_request.head.sha || github.sha }}"
                     test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha || github.sha }}"
+            # GitHub discards each runner with its Docker daemon, so without this cache every
+            # run builds the registry images cold; Forgejo's runners keep their daemons. The
+            # key hashes the tracked relay tree before Composer adds relay/vendor, so master
+            # saves a new cache only when the relay changes.
+            -   name: Restore registry BuildKit cache on GitHub
+                id: registry-cache
+                if: github.server_url == 'https://github.com'
+                uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+                with:
+                    path: /tmp/registry-buildkit-cache
+                    key: buildkit-cache-registry-${{ hashFiles('relay/**') }}
+                    restore-keys: buildkit-cache-registry-
             -   name: Prepare standalone PHP tooling
                 run: |
                     composer --working-dir=scripts install --no-interaction --no-scripts --no-plugins
@@ -3252,7 +3264,25 @@ jobs:
                     apt-get update
                     apt-get install -y --no-install-recommends openssl
             -   name: Qualify encrypted registry backup and recovery
+                # GitHub's hosted Docker keeps images in the containerd image store, so its
+                # default docker driver reads and writes a local cache; a docker-container
+                # builder could not see the per-run images the contract image starts FROM.
+                # A master run without an exact cache hit exports a cache for every image.
+                env:
+                    REGISTRY_BUILD_CACHE_FROM: ${{ github.server_url == 'https://github.com' && '/tmp/registry-buildkit-cache' || '' }}
+                    REGISTRY_BUILD_CACHE_TO: ${{ github.server_url == 'https://github.com' && github.ref == 'refs/heads/master' && steps.registry-cache.outputs.cache-hit != 'true' && '/tmp/registry-buildkit-cache-new' || '' }}
                 run: bash scripts/test-registry-backup.sh
+            # The local cache exporter keeps the blobs it finds in its destination; see the
+            # build job's replace step.
+            -   name: Replace registry BuildKit cache with this run's export
+                if: github.server_url == 'https://github.com' && github.ref == 'refs/heads/master' && steps.registry-cache.outputs.cache-hit != 'true'
+                run: rm -rf /tmp/registry-buildkit-cache && mv /tmp/registry-buildkit-cache-new /tmp/registry-buildkit-cache
+            -   name: Save registry BuildKit cache (master only) on GitHub
+                if: github.server_url == 'https://github.com' && github.ref == 'refs/heads/master' && steps.registry-cache.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+                uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+                with:
+                    path: /tmp/registry-buildkit-cache
+                    key: ${{ steps.registry-cache.outputs.cache-primary-key }}
             -   name: Preserve backup Registry inventories on GitHub
                 if: always() && github.server_url == 'https://github.com'
                 uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

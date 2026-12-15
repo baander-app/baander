@@ -253,6 +253,51 @@ final class PublicationWorkflowTest extends TestCase
         self::assertNotContains('bash scripts/test-registry-backup.sh', array_column($jobs['registry-container-quality']['steps'], 'run'));
     }
 
+    /**
+     * The cache key hashes the relay tree, so an exact hit holds the export of a passing master run for the same
+     * tree; only a trusted master run without one exports and saves.
+     */
+    public function testRegistryBackupImagesBuildFromARelayKeyedCacheOnGitHubOnly(): void
+    {
+        $jobs = $this->workflow('ci.yaml')['jobs'];
+        $job = $jobs['registry-backup-quality'];
+        $names = array_column($job['steps'], 'name');
+        $restore = $this->step($job, 'Restore registry BuildKit cache on GitHub');
+        $qualify = $this->step($job, 'Qualify encrypted registry backup and recovery');
+        $replace = $this->step($job, "Replace registry BuildKit cache with this run's export");
+        $save = $this->step($job, 'Save registry BuildKit cache (master only) on GitHub');
+
+        $backend = $this->step($jobs['build'], 'Restore BuildKit cache on GitHub');
+        self::assertSame($backend['uses'], $restore['uses']);
+        self::assertSame(str_replace('/restore@', '/save@', $restore['uses']), $save['uses']);
+        self::assertSame('registry-cache', $restore['id']);
+        self::assertSame("buildkit-cache-registry-\${{ hashFiles('relay/**') }}", $restore['with']['key']);
+        self::assertSame('buildkit-cache-registry-', $restore['with']['restore-keys']);
+        self::assertSame($restore['with']['path'], $save['with']['path']);
+        self::assertSame('${{ steps.registry-cache.outputs.cache-primary-key }}', $save['with']['key']);
+        self::assertSame('rm -rf /tmp/registry-buildkit-cache && mv /tmp/registry-buildkit-cache-new /tmp/registry-buildkit-cache', $replace['run']);
+        self::assertLessThan(array_search('Prepare standalone PHP tooling', $names, true), array_search($restore['name'], $names, true), 'The key must not hash relay/vendor');
+        self::assertSame([$qualify['name'], $replace['name'], $save['name']], array_slice($names, (int) array_search($qualify['name'], $names, true), 3));
+
+        $hit = static fn(array $context, string $hit): array => $context + ['steps' => ['registry-cache' => ['outputs' => ['cache-hit' => $hit]]]];
+        $cases = [
+            'GitHub master with an older tree\'s cache' => [$hit(self::context(self::GITHUB), 'false'), true, true],
+            'GitHub full run of master without a cache' => [$hit(self::context(self::GITHUB, 'schedule'), ''), true, true],
+            'GitHub master with an exact hit' => [$hit(self::context(self::GITHUB), 'true'), true, false],
+            'GitHub pull request' => [$hit(self::context(self::GITHUB, 'pull_request'), 'false'), true, false],
+            'GitHub fork pull request' => [$hit(self::context(self::GITHUB, 'pull_request', self::FORK), 'false'), true, false],
+            'Forgejo master' => [self::context(self::FORGEJO), false, false],
+            'Forgejo pull request' => [self::context(self::FORGEJO, 'pull_request'), false, false],
+        ];
+        foreach ($cases as $label => [$context, $imports, $exports]) {
+            self::assertSame($imports, self::runs($restore, $context, $job), $label);
+            self::assertSame($imports ? $restore['with']['path'] : '', self::interpolate($qualify['env']['REGISTRY_BUILD_CACHE_FROM'], $context), $label);
+            self::assertSame($exports ? $restore['with']['path'] . '-new' : '', self::interpolate($qualify['env']['REGISTRY_BUILD_CACHE_TO'], $context), $label);
+            self::assertSame($exports, self::runs($replace, $context, $job), $label);
+            self::assertSame($exports, self::runs($save, $context, $job), $label);
+        }
+    }
+
     public function testNightlyRegistryRunsFiveVoterFuzzAndRetainsDiagnostics(): void
     {
         $workflow = $this->workflow('registry-nightly.yaml');

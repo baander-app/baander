@@ -24,7 +24,9 @@ Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 495205062
    Web worker ran it): a passkey guest signs out and back in to its return path, and
    a prompt without a passkey leaves the form usable.
 3. Move the Forgejo FFmpeg tag; see [Master CI](#master-ci).
-4. Speed up `registry-backup-quality` and look into `production-image`'s time; see
+4. `registry-backup-quality` has a BuildKit cache and `production-image`'s time is
+   explained (a cold build by design, kept); the first `master` run with the cache
+   shows its saving. See
    [Test-suite running time](#test-suite-running-time-2026-12-12).
 
 [Master CI](#master-ci) lists the checks failing on `master`. The
@@ -803,11 +805,27 @@ Open:
   In run 49520506280 `registry-container-quality` took 8.1 min and
   `registry-backup-quality` 25.3 min, against 27.4 min for the combined job in run
   49337546368: on its own runner the backup job builds its three images without the
-  container job's layer cache (18 min as a step there). The run took 32.6 min from the
-  first job's start to the end of `build-and-push`, because `production-image` took
-  30.9 min (20 min in run 49337546368, not investigated). The critical path is now
-  `production-image`, then `registry-backup-quality`. A BuildKit cache for the backup
-  job's image builds is the next candidate.
+  container job's layer cache (18 min as a step there). The backup job built its four
+  images in 13.1 min (API 4.9, voter 1.9, backup 1.9, contract 4.3) and ran the
+  encrypted and cadence gates in 11.2 min; run 49526697964 built them in 8.9 min. The
+  job now has a GitHub-only BuildKit cache, `buildkit-cache-registry-<relay tree
+  hash>`, one local cache per image, which only a passing `master` run without an
+  exact hit exports and saves; Forgejo skips it. No CI run has used it yet: its size,
+  restore time and saving are unmeasured. `registry-container-quality` builds the
+  same API and voter images and could restore the same entry.
+- `production-image` did not get slower at `f78b05e76`. In the 24 passing runs from
+  49066286906 to 49526697964, all on runner image 20261129.15.1, its build step took
+  926 to 1687 s and followed the runner's speed: the six builds over 1580 s ran where
+  the web frontend step took 42 to 45 s, the two fastest where it took 28 s. The step
+  builds the production target cold by design (`PublicationWorkflowTest` refuses a
+  cache a check job can write); the `build` job's worker build, which holds every
+  production layer, takes 23 to 45 s from the warm cache. Kept cold, the recommended
+  option, taken under the owner's autonomy instruction: it lengthens a run by at most
+  about 4 to 5 min, on slow runners. The job keeps no build log when the build passes,
+  so its stage times are unknown; a `--log` and an artifact upload would show them.
+  The `build` job's comment that GitHub's hosted Docker lacks the containerd image
+  store is out of date: the registry backup job's log shows that store on
+  ubuntu-26.04.
 - `frontend-quality` saves its coverage baseline and Yarn cache without the
   head-of-`master` check. While `master` moves during a run, `latest` and the coverage
   baseline wait for a run that finishes at the head.
