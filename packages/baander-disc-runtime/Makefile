@@ -20,6 +20,16 @@ ifdef BLURAY_JAVA_HOME
 MENU_CPPFLAGS += -DBAANDER_BLURAY_JAVA_HOME='"$(BLURAY_JAVA_HOME)"'
 endif
 
+# Debian's hardening set, on every compile and link line, so a caller's CFLAGS and
+# CXXFLAGS replace only the optimisation level. FORTIFY is undefined first because
+# -Werror turns a compiler's predefined level into a redefinition error. GCC
+# rejects -fcf-protection outside x86, so AArch64 gets its branch protection.
+MACHINE := $(shell $(CC) -dumpmachine)
+HARDENING_CFLAGS = -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection \
+	$(if $(filter x86_64-%,$(MACHINE)),-fcf-protection,$(if $(filter aarch64-%,$(MACHINE)),-mbranch-protection=standard))
+HARDENING_CXXFLAGS = $(HARDENING_CFLAGS) -D_GLIBCXX_ASSERTIONS
+HARDENING_LDFLAGS = -Wl,-z,relro,-z,now
+
 ifndef OUTPUT
 $(error Set OUTPUT to a binary path in caller-owned scratch)
 endif
@@ -30,30 +40,37 @@ all: $(OUTPUT) $(MENU_OUTPUT)
 
 $(OUTPUT): src/probe.c src/confinement.h
 	mkdir -p "$(dir $(OUTPUT))"
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Werror $< -o "$@" $(LDFLAGS) $(LDLIBS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(HARDENING_CFLAGS) -std=c11 -Wall -Wextra -Werror $< -o "$@" \
+		$(LDFLAGS) $(HARDENING_LDFLAGS) $(LDLIBS)
 
 $(MENU_OUTPUT): $(MENU_SOURCES) $(MENU_HEADERS)
 	mkdir -p "$(dir $(MENU_OUTPUT))"
-	$(CXX) $(MENU_CPPFLAGS) -DBAANDER_BLURAY_TITLE_SECONDS=$(BLURAY_TITLE_SECONDS) $(CXXFLAGS) -std=c++20 \
-		-Wall -Wextra -Werror $(MENU_SOURCES) -o "$@" $(LDFLAGS) $(MENU_LDLIBS)
+	$(CXX) $(MENU_CPPFLAGS) -DBAANDER_BLURAY_TITLE_SECONDS=$(BLURAY_TITLE_SECONDS) $(CXXFLAGS) $(HARDENING_CXXFLAGS) \
+		-std=c++20 -Wall -Wextra -Werror $(MENU_SOURCES) -o "$@" $(LDFLAGS) $(HARDENING_LDFLAGS) $(MENU_LDLIBS)
 
 # BLURAY_FIXTURES names a directory with the generated hdmv, popup, bdj and
 # bdj-probe fixtures; without it the check runs only the self-contained checks.
 check: all $(if $(BLURAY_FIXTURES),bluray-fixture-check)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Werror tests/probe_test.c -o "$(OUTPUT)-test" $(LDFLAGS) $(LDLIBS)
+	bash tests/hardening_check.sh "$(OUTPUT)" "$(MENU_OUTPUT)"
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(HARDENING_CFLAGS) -std=c11 -Wall -Wextra -Werror tests/probe_test.c \
+		-o "$(OUTPUT)-test" $(LDFLAGS) $(HARDENING_LDFLAGS) $(LDLIBS)
 	"$(OUTPUT)-test"
-	$(CC) $(CFLAGS) -std=c11 -Wall -Wextra -Werror -pthread tests/confinement_test.c -o "$(OUTPUT)-confinement-test" $(LDFLAGS)
+	$(CC) $(CFLAGS) $(HARDENING_CFLAGS) -std=c11 -Wall -Wextra -Werror -pthread tests/confinement_test.c \
+		-o "$(OUTPUT)-confinement-test" $(LDFLAGS) $(HARDENING_LDFLAGS)
 	"$(OUTPUT)-confinement-test"
-	$(CC) $(CFLAGS) -std=c11 -Wall -Wextra -Werror tests/command_confinement_test.c -o "$(MENU_OUTPUT)-command-test" $(LDFLAGS)
+	$(CC) $(CFLAGS) $(HARDENING_CFLAGS) -std=c11 -Wall -Wextra -Werror tests/command_confinement_test.c \
+		-o "$(MENU_OUTPUT)-command-test" $(LDFLAGS) $(HARDENING_LDFLAGS)
 	"$(MENU_OUTPUT)-command-test" "$(MENU_OUTPUT)"
-	$(CXX) $(MENU_CPPFLAGS) $(CXXFLAGS) -std=c++20 -Wall -Wextra -Werror tests/menu_test.cpp -o "$(MENU_OUTPUT)-test" $(LDFLAGS) $(MENU_LDLIBS)
+	$(CXX) $(MENU_CPPFLAGS) $(CXXFLAGS) $(HARDENING_CXXFLAGS) -std=c++20 -Wall -Wextra -Werror tests/menu_test.cpp \
+		-o "$(MENU_OUTPUT)-test" $(LDFLAGS) $(HARDENING_LDFLAGS) $(MENU_LDLIBS)
 	"$(MENU_OUTPUT)-test"
-	$(CXX) $(MENU_CPPFLAGS) $(CXXFLAGS) -std=c++20 -Wall -Wextra -Werror tests/bluray_menu_test.cpp \
-		-o "$(MENU_OUTPUT)-bluray-test" $(LDFLAGS) $(MENU_LDLIBS)
+	$(CXX) $(MENU_CPPFLAGS) $(CXXFLAGS) $(HARDENING_CXXFLAGS) -std=c++20 -Wall -Wextra -Werror tests/bluray_menu_test.cpp \
+		-o "$(MENU_OUTPUT)-bluray-test" $(LDFLAGS) $(HARDENING_LDFLAGS) $(MENU_LDLIBS)
 	"$(MENU_OUTPUT)-bluray-test"
 
 bluray-fixture-check:
 	mkdir -p "$(dir $(MENU_OUTPUT))"
-	$(CXX) $(MENU_CPPFLAGS) -DBAANDER_BLURAY_TITLE_SECONDS=$(FIXTURE_TITLE_SECONDS) $(CXXFLAGS) -std=c++20 \
-		-Wall -Wextra -Werror $(MENU_SOURCES) -o "$(MENU_OUTPUT)-fixture" $(LDFLAGS) $(MENU_LDLIBS)
+	$(CXX) $(MENU_CPPFLAGS) -DBAANDER_BLURAY_TITLE_SECONDS=$(FIXTURE_TITLE_SECONDS) $(CXXFLAGS) $(HARDENING_CXXFLAGS) \
+		-std=c++20 -Wall -Wextra -Werror $(MENU_SOURCES) -o "$(MENU_OUTPUT)-fixture" $(LDFLAGS) $(HARDENING_LDFLAGS) \
+		$(MENU_LDLIBS)
 	python3 tests/bluray_fixture_check.py "$(MENU_OUTPUT)-fixture" "$(BLURAY_FIXTURES)"

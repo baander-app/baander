@@ -8,6 +8,18 @@ headers and libbluray development headers. Debian packages are `build-essential`
 confinement requires Linux with Landlock ABI 3 or newer, `openat2`, `close_range`
 and seccomp filtering. The syscall filter builds on x86-64 and AArch64.
 
+Every compile and link line carries Debian's hardening set: `-fstack-protector-strong`,
+`_FORTIFY_SOURCE=3`, `-fstack-clash-protection`, `-fcf-protection` on x86-64 or
+`-mbranch-protection=standard` on AArch64, `_GLIBCXX_ASSERTIONS` for C++, and
+`-z relro -z now`. The set has variables of its own, so a caller's `CFLAGS` and
+`CXXFLAGS` replace only the optimisation level. `make check` first reads both
+programs with `readelf` and fails, naming each gap, when either lacks `GNU_RELRO`,
+immediate binding, an import of `__stack_chk_fail` or an import of a fortified
+`__*_chk` function. Stack-clash protection and `_GLIBCXX_ASSERTIONS` leave no marker
+the check can rely on, and the linker drops the IBT and shadow-stack note because
+Debian trixie's C start files do not carry it.
+[Hardening check](tests/hardening_check.sh)
+
 ```sh
 scratch=$(mktemp -d)
 make -C packages/baander-disc-runtime OUTPUT="$scratch/baander-disc-probe" check

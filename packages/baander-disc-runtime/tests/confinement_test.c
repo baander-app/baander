@@ -208,8 +208,9 @@ static void check_parent_death(const char *root)
      * before it exits: the scheduler orders nothing between forked siblings,
      * and a middle that exits first, as a loaded build can arrange, leaves
      * the signal aimed at the reaper, which never exits, so the child
-     * survives the check that expects it dead. A child that fails closes the
-     * ready pipe instead, and the data pipe's byte still names the failure. */
+     * survives the check that expects it dead. A child that fails writes the
+     * failure's letter to the data pipe and exits without the ready byte, so
+     * the middle exits non-zero. */
     int ready_fds[2];
     assert(pipe(ready_fds) == 0);
     pid_t middle = fork();
@@ -219,14 +220,12 @@ static void check_parent_death(const char *root)
         if (confined == 0) {
             const pid_t parent = getppid();
             if (prctl(PR_SET_PDEATHSIG, SIGKILL) != 0 || getppid() != parent) {
-                (void)write(pipe_fds[1], "R", 1);
-                _exit(1);
+                _exit(write(pipe_fds[1], "R", 1) == 1 ? 1 : 2);
             }
             if (!confine_source(source_fd, &source)) {
-                (void)write(pipe_fds[1], "C", 1);
-                _exit(1);
+                _exit(write(pipe_fds[1], "C", 1) == 1 ? 1 : 2);
             }
-            (void)write(ready_fds[1], "S", 1);
+            if (write(ready_fds[1], "S", 1) != 1) _exit(1);
             pause();
             _exit(0);
         }
@@ -234,8 +233,7 @@ static void check_parent_death(const char *root)
         assert(close(pipe_fds[1]) == 0);
         assert(close(ready_fds[1]) == 0);
         char ready;
-        (void)read(ready_fds[0], &ready, 1);
-        _exit(0);
+        _exit(read(ready_fds[0], &ready, 1) == 1 ? 0 : 1);
     }
     assert(close(pipe_fds[1]) == 0);
     assert(close(ready_fds[1]) == 0);
