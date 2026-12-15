@@ -21,6 +21,13 @@ use Baander\Process\Execution\ProcessSpec;
 
 final class Gateway
 {
+    /**
+     * OpenSSL 3.5's default group list with X25519MLKEM768 required ("?" dropped) and alone in the
+     * first tuple: nginx refuses the configuration on a library without the hybrid group, and picks
+     * it whenever a client offers it, also behind X25519. A client without it gets a classical group.
+     */
+    private const string KEY_EXCHANGE_GROUPS = '*X25519MLKEM768/?*X25519:?secp256r1/?X448:?secp384r1:?secp521r1/?ffdhe2048:?ffdhe3072';
+
     public readonly string $directory;
     public readonly string $configuration;
 
@@ -415,6 +422,8 @@ final class Gateway
         }
         return 'log_format baander_json escape=json \'{"host":"$host","method":"$request_method","uri":"$uri","status":$status,"bytes":$body_bytes_sent,"tls":"$ssl_protocol","group":"$ssl_curve"}\';' . "\n"
             . "access_log /dev/stdout baander_json;\nerror_log /dev/stderr warn;\n"
+            // At http level, so the default server and every routed server share one group list.
+            . 'ssl_ecdh_curve ' . self::KEY_EXCHANGE_GROUPS . ";\n"
             . "map \$http_upgrade \$connection_upgrade { default upgrade; '' close; }\n"
             . "resolver 127.0.0.11 valid=5s;\n"
             . 'server { listen 443 ssl default_server; server_name _; ssl_certificate /etc/nginx/certificates/cert.pem; '
