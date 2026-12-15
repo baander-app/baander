@@ -1316,6 +1316,27 @@ lives in this repository. Only a trusted run logs in to a registry, saves caches
 coverage baselines, comments or publishes. On Forgejo, a pull request from a fork
 runs no job at all, because the runner that serves the jobs holds the Docker socket.
 
+### Suite catalog
+
+The repository file that lists every test suite the test command can run, with its
+purpose, host requirements, image roles, time budget, artifact location and CI job,
+and the paths each CI check job claims. **Targeted runs** select jobs from its claims.
+Hooks and child entry points that suites start are catalog entries too, reached by id
+rather than by path.
+
+### Targeted run
+
+A CI run for a push or pull request that runs only the check jobs whose catalog claims
+match a file changed since its **green base**, and skips the rest. It runs every check
+when a shared input changed, when a changed file is claimed by no job, when no green
+base is found, or when selection fails. Scheduled and manual runs are full runs.
+
+### Green base
+
+The newest successful CI run on `master` whose commit is an ancestor of the commit
+under test. A **targeted run** diffs against its commit, so changes since then are
+covered even when the runs between them were cancelled or failed.
+
 ### Capability gate
 
 The build-time check that an FFmpeg binary lists every accelerator, encoder,

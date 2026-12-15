@@ -469,18 +469,24 @@ browser, environment, timeout and artifact directory; Make targets and workflows
 calling that command; and the `test-*` files removed, not kept as aliases. `scripts/`
 keeps only the tools people run by hand.
 
-Next: plan it with `ce-plan`, starting from a map of each `test-*` script to its
-callers (Make, the three workflow files that name `scripts/test-`, other scripts and
-the developer guide) and the variables it sets.
+Targeted runs (owner question, 2026-12-14): select CI jobs from the diff against the
+last green `master`, running everything when shared inputs change and in a scheduled
+full run. Until then, `ci.yaml` skips only pushes that change nothing but the roadmap,
+plans, solutions or model-behavior notes.
 
-Targeted runs (owner question, 2026-12-14): every push to `master` runs the whole CI
-workflow, because `.github/workflows/ci.yaml` has no path filter or change detection
-and its concurrency group cancels in-progress runs only for pull requests. The plan
-should let each registry entry name the paths it depends on and select suites from
-the diff against the last green `master`, running everything when shared inputs
-change (`config/`, Composer and npm locks, Dockerfiles, migrations, the workflows)
-and in a scheduled full run. Until then, a push that changes only `ROADMAP.md` or a
-plan carries `[skip ci]`.
+Plan: [test runner consolidation and targeted CI runs](docs/plans/2026-12-15-1157-refactor-test-runner-consolidation-plan.md)
+(2026-12-15), reviewed by `ce-doc-review` (coherence, feasibility, scope, adversarial).
+It differs from the proposal above in two places:
+- `scripts/test.php` with hand-parsed arguments replaces the Console command: Symfony
+  Console is not in `scripts/vendor` and has never run on the runner image's PHP,
+  which lacks iconv, intl, pcntl and posix.
+- Paths are claimed per CI job, not per suite.
+
+Phase A (U1 to U8) replaces the entry points. Phase B (U9 to U12) adds `select`, a
+daily full run and selection in `ci.yaml`. Run duration stays bounded below by
+`production-image` (30.9 min in run 49520506280). U9 starts with a replay over recent
+`master` runs that measures the job-minutes selection would save, and the plan stops
+before workflow selection if that is under a tenth. Not started.
 
 ## Log agent in-memory tier bound, 2026-12-13
 
