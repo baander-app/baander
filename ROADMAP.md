@@ -19,7 +19,7 @@ Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 495205062
    agent spill, the development gateway subnet fix, and disc findings S4, S7, S11 and
    S12 on the PHP side), taken up under the owner's instruction of 2026-12-15 to work
    through this roadmap and take the recommended options, its groups in parallel
-   worktrees. Landed: U1, U2, U4, U5, U6, U7, U8, U9, U10, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U25, U26, U27. Passkey sign-in is proven in
+   worktrees. Landed: U1, U2, U4, U5, U6, U7, U8, U9, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U25, U26, U27. Passkey sign-in is proven in
    Chromium on a preview (`tests/e2e/auth/passkey-login.spec.ts`, 2 passed, as the
    Web worker ran it): a passkey guest signs out and back in to its return path, and
    a prompt without a passkey leaves the form usable.
@@ -623,9 +623,13 @@ Open on the server:
   Every web join and start claims a device at once, so only other clients reach this.
 - Not built: a way for an invitee to decline an invitation, and a cap on invitations
   per party.
-- `WebSocketController::handlePartyJoin` tests for the base `NotFoundException`,
-  because Deptrac keeps `PartyNotFoundException` out of the Shared controller; no test
-  pins that the join path throws no other not-found exception.
+- `WebSocketController::handlePartyJoin` still tests for the base `NotFoundException`,
+  because Deptrac keeps `PartyNotFoundException` out of the Shared controller.
+  `PartyJoinNotFoundTest` (batch two's U11) pins that a join's only not-found causes,
+  an unknown party and a party deleted between its lookup and its lock, are exactly
+  `PartyNotFoundException`, and that no refusal is a `NotFoundException`. A returning
+  member whose participation row is gone joins again as a new joiner on the
+  invitation they still hold; it was never a not-found cause.
 
 Open in the web app:
 
