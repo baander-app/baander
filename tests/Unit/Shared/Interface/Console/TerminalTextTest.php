@@ -32,6 +32,13 @@ final class TerminalTextTest extends TestCase
         self::assertSame('caf? <b>', TerminalText::clean("caf\xe9 <b>"));
     }
 
+    public function testAnEscapeBeforeAMultibyteCharacterKeepsTheRestOfTheText(): void
+    {
+        self::assertSame('Album  title', TerminalText::clean("Album \033\u{e9} title"));
+        self::assertSame('Album 31m title', TerminalText::clean("Album \033\u{9b}31m title"));
+        self::assertSame('Album  title', TerminalText::clip("Album \033\u{e9} title", 40));
+    }
+
     public function testALiteralFormatsToItsTextWithoutControls(): void
     {
         $formatter = new OutputFormatter(true);

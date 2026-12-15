@@ -35,7 +35,7 @@ COMMIT_VALUE_OPTIONS = {
     "--author", "--date", "--cleanup", "--trailer", "--pathspec-from-file", "--template",
 }
 MESSAGE_DISPLAY = re.compile(
-    r"\bgit\b[^\n;&|]*(?<![-\w])(commit|log|show|filter-branch|filter-repo|rebase|notes|cat-file|format-patch|rev-list|shortlog)(?![-\w])"
+    r"\bgit\b[^\n;&|]*(?<![-\w])(commit|log|show|show-branch|filter-branch|filter-repo|rebase|notes|cat-file|format-patch|rev-list|shortlog)(?![-\w])"
 )
 
 UNRESOLVED_HELP = (

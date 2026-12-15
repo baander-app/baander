@@ -232,6 +232,11 @@ class Evidence(GuardTestCase):
         rows = bash_rows([("git log -1 --format=%B", "Focused runs passed 42 tests.\nOK (42 tests, 1 assertion)\n")])
         self.assertBlocked(self.run_hook("git commit -m 'fix: x' -m 'Focused runs passed 42 tests.'", rows), "42 tests")
 
+    def test_count_found_only_in_branch_tip_subjects_is_blocked(self) -> None:
+        rows = bash_rows([("git show-branch master origin/master",
+                           "* [master] Focused runs passed 42 tests.\n ! [origin/master] OK (42 tests, 1 assertion)\n")])
+        self.assertBlocked(self.run_hook("git commit -m 'fix: x' -m 'Focused runs passed 42 tests.'", rows), "42 tests")
+
     def test_claim_backed_only_by_a_failed_run_is_blocked(self) -> None:
         rows = bash_rows([
             ("vendor/bin/phpunit tests/Unit/Foo", "FAILURES!\nTests: 42, Assertions: 99, Failures: 1.\n", True),

@@ -14,14 +14,15 @@ final class TerminalText
     /**
      * The text without CSI and OSC sequences, complete or unterminated, and without C0 and C1
      * controls other than tab and newline. Invalid UTF-8 becomes mbstring's substitute character
-     * first: the C1 pattern runs in UTF-8 mode and fails on invalid input, which would leave an
-     * empty string.
+     * first: both patterns run in UTF-8 mode and fail on invalid input, which would leave an empty
+     * string. In that mode a two-character escape removes a whole code point after the ESC, never
+     * a lead byte that would leave the rest of the text invalid.
      */
     public static function clean(string $text): string
     {
         $text = mb_scrub($text, 'UTF-8');
         // Remove complete and unterminated terminal escapes, including OSC clipboard writes.
-        $text = preg_replace('/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\\\|$)|\x1b\[[0-?]*[ -\/]*[@-~]?|\x1b./s', '', $text) ?? '';
+        $text = preg_replace('/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\\\|$)|\x1b\[[0-?]*[ -\/]*[@-~]?|\x1b./su', '', $text) ?? '';
         $text = preg_replace('/[\x00-\x08\x0b-\x1f\x7f\x{0080}-\x{009f}]/u', '', $text) ?? '';
 
         return $text;
