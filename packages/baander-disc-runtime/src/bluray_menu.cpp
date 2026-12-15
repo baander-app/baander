@@ -810,15 +810,14 @@ private:
         return timeout;
     }
 
-    /* A finite still ends on its own. BD-J graphics settle after a quiet period,
-     * and the title's Java code can start a playlist at any time. */
+    /* A finite still ends on its own and starts a new navigation. BD-J graphics
+     * settle after a quiet period, and the title's Java code can start a playlist
+     * at any time. */
     void wait()
     {
         if (stillUntil_ && Clock::now() >= *stillUntil_) {
-            stillUntil_.reset();
+            navigate("still");
             bd_read_skip_still(disc_);
-            phase_ = Phase::Running;
-            reads_.reset();
             return;
         }
         if (!javaTitles_) return;

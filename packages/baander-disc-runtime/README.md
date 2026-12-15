@@ -327,8 +327,9 @@ following 1.1 seconds.
 
 A play item that repeats within a presentation makes the rest of it loop. HDMV
 closes its menu graphics at the loop point, so the runtime reads on, without
-capturing, until the next pass draws the page. Infinite stills wait for input;
-the runtime times finite stills and then continues. While a BD-J title waits for
+capturing, until the next pass draws the page. Infinite stills wait for input.
+The runtime times a finite still, then sends a `navigate` with reason `still` and
+continues, as the DVD runtime does. While a BD-J title waits for
 input, the runtime polls libbluray every 20 ms and sends the plane 60 ms after
 its last flush. Without a playlist, a BD-J overlay belongs to presentation 0.
 

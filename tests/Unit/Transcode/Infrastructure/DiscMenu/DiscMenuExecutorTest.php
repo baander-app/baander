@@ -33,6 +33,8 @@ final class DiscMenuExecutorTest extends TestCase
 {
     private const array READY = ['send' => ['type' => 'ready', 'protocol' => 1, 'format' => 'dvd', 'libdvdnav' => '6.1.1']];
     private const string JAVA_ERROR = "java.lang.NoClassDefFoundError: java/rmi/Remote\n";
+    /** What either runtime sends when a timed still's time runs out. */
+    private const array STILL_ENDED = ['send' => ['type' => 'navigate', 'reason' => 'still']];
 
     private string $directory;
     private InMemoryDiscMenuSessionStore $sessions;
@@ -697,12 +699,16 @@ final class DiscMenuExecutorTest extends TestCase
         self::assertSame(DiscMenuStatus::Closed, $this->sessions->finished['status'] ?? null, $this->sessions->finished['state']->error ?? '');
     }
 
-    public function testABluRayChainOfTimedStillsCountsEachStillsEndAsANavigation(): void
+    public function testABluRayChainOfTimedStillsStartsTheCountAgainAtEachStillsEnd(): void
     {
-        // The Blu-ray runtime ends a timed still without a navigate message, so the stills share one list.
+        $chain = [];
+        foreach (range(1, 80) as $sequence) {
+            array_push($chain, ...self::stills($sequence, $sequence, 1.0));
+            $chain[] = self::STILL_ENDED;
+        }
         $scenario = $this->scenario([
             self::bluRayReady(bdj: false),
-            ...self::stills(1, 80, 1.0),
+            ...$chain,
             ['send' => ['type' => 'stopped']],
         ]);
         $deadline = hrtime(true) + 10_000_000_000;
@@ -711,6 +717,48 @@ final class DiscMenuExecutorTest extends TestCase
             ->run($this->claim, static fn (): bool => hrtime(true) >= $deadline);
 
         self::assertSame(DiscMenuStatus::Closed, $this->sessions->finished['status'] ?? null, $this->sessions->finished['state']->error ?? '');
+    }
+
+    public function testTheEndOfABluRayTimedStillStartsANewListAndRetiresTheListBeforeThePrevious(): void
+    {
+        $onDisk = null;
+        // The player's key only holds the runtime until the still is encoded; the still's time ends it.
+        $this->sessions->queue(1, 'key enter', static fn (InMemoryDiscMenuSessionStore $store): bool => $store->readySequences() === [1]);
+        $this->sessions->queue(2, 'key enter', static fn (InMemoryDiscMenuSessionStore $store): bool => $store->readySequences() === [2]);
+        $this->sessions->queue(3, 'key enter', function (InMemoryDiscMenuSessionStore $store) use (&$onDisk): bool {
+            if ($store->readySequences() !== [3]) {
+                return false;
+            }
+            $onDisk ??= $this->sessionFiles('presentation-*.mp4');
+
+            return true;
+        });
+        $still = static fn (int $sequence): array => [...self::stills($sequence, $sequence, 1.0), ['await' => 1]];
+        $scenario = $this->scenario([
+            self::bluRayReady(bdj: false),
+            ...$still(1),
+            self::STILL_ENDED,
+            ...$still(2),
+            self::STILL_ENDED,
+            ...$still(3),
+            ['send' => ['type' => 'stopped']],
+        ]);
+        $deadline = hrtime(true) + 10_000_000_000;
+
+        $this->executor($scenario, [$this->bluRayTitle()], replacedFileWindowNanoseconds: 0)
+            ->run($this->claim, static fn (): bool => hrtime(true) >= $deadline);
+
+        self::assertSame(DiscMenuStatus::Closed, $this->sessions->finished['status'] ?? null, $this->sessions->finished['state']->error ?? '');
+        $lists = array_map(
+            static fn (array $published): array => array_map(
+                static fn (DiscMenuPresentation $presentation): int => $presentation->sequence,
+                $published['state']->presentations,
+            ),
+            $this->sessions->published,
+        );
+        $distinctLists = array_unique($lists, SORT_REGULAR);
+        self::assertSame([[1], [2], [3]], array_values($distinctLists), 'Each still is a list of its own.');
+        self::assertSame(['presentation-2.mp4', 'presentation-3.mp4'], $onDisk);
     }
 
     public function testAChainOfStillsWithoutATimeIsOneNavigation(): void

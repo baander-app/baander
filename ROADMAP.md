@@ -47,7 +47,8 @@ Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 495205062
    build with Debian's hardening set, and `make check` reads them with `readelf`), U2
    and U3 (N9 and N10: a `popup` before any playlist is ignored, and every libbluray
    call counts toward the navigation and pop-up read budgets), U5 (N12's scoped form:
-   the menu runtime opens the backup beneath the canonical library root).
+   the menu runtime opens the backup beneath the canonical library root), U4 (the
+   Blu-ray runtime sends `navigate` `still` when a timed still ends).
 5. Move the Forgejo FFmpeg tag; see [Master CI](#master-ci).
 6. `registry-backup-quality` has a BuildKit cache and `production-image`'s time is
    explained (a cold build by design, kept); the first `master` run with the cache
@@ -1303,11 +1304,13 @@ navigation that returns only events fails after 1 GiB of them (174,763) with the
 existing read-budget error. N12's scoped form is closed: the worker starts the menu
 runtime with the canonical library root and the canonical backup path relative to
 it (`.` for the root), both from `LibraryDiscBackups::resolve()`, so `RESOLVE_BENEATH`
-holds the open inside the library rather than inside the backup's parent directory. Two limits remain from the fixed findings. The cache sweep deletes only final
+holds the open inside the library rather than inside the backup's parent directory. Two limits remained from the fixed findings. The cache sweep deletes only final
 sessions, so an open session whose worker died and whose player never returns keeps
-its row. The Blu-ray runtime ends a timed still without the `navigate` message the
-DVD runtime sends, so a chain of timed stills shares one presentation list and its
-files go only at the next navigation. The open findings follow as the reviewers
+its row. The Blu-ray runtime ended a timed still without the `navigate` message the
+DVD runtime sends, so a chain of timed stills shared one presentation list and its
+files went only at the next navigation; it now sends `navigate` with reason `still`,
+each still starts a list of its own, and the parent's `timedStillShown` workaround is
+gone. The open findings follow as the reviewers
 recorded them.
 
 "Input and effect" gives the reviewer's account of the defect, and "Established" says
