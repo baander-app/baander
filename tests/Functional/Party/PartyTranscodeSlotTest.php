@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Party;
 
+use App\Auth\Application\Command\User\DisableUserCommand;
 use App\Auth\Domain\Model\User;
 use App\Catalog\Infrastructure\Doctrine\Entity\VideoEntity;
 use App\Party\Application\Exception\PartyRefusal;
@@ -14,6 +15,7 @@ use App\Tests\Functional\TestCase;
 use App\Transcode\Domain\Model\TranscodeSession;
 use App\Transcode\Domain\ValueObject\QualityTier;
 use Doctrine\DBAL\Connection;
+use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
  * A party's members encode under a server-wide number of slots per party. One member playback holds
@@ -91,6 +93,21 @@ final class PartyTranscodeSlotTest extends TestCase
 
         self::assertSame(['cancelled', 'cancelled'], array_map($this->sessionState(...), $finished), 'The move ends the finished episode\'s playbacks.');
         self::assertCount(2, $next);
+    }
+
+    public function testDisablingAMemberWhoHoldsTheOnlySlotEndsTheirEncodeAndAdmitsAnotherMembersStart(): void
+    {
+        $this->setServerSettings(['party.max_transcode_slots' => 1]);
+        [$video, $party, [$disabled, $waiting]] = $this->watchParty(2);
+        $held = $this->startUnderParty($disabled, $video, $party);
+        $refusedWhileHeld = $this->refusalOf(fn (): TranscodeSession => $this->startUnderParty($waiting, $video, $party));
+
+        self::getContainer()->get(MessageBusInterface::class)->dispatch(new DisableUserCommand($disabled->getPublicId()->toString()));
+        $admitted = $this->startUnderParty($waiting, $video, $party);
+
+        self::assertSame(PartyRefusal::NoStreamFree, $refusedWhileHeld);
+        self::assertSame('cancelled', $this->sessionState($held), 'The disable ends the disabled member\'s encode.');
+        self::assertNotSame('cancelled', $this->sessionState($admitted));
     }
 
     public function testAJamWithFiveMembersUsesNoSlots(): void

@@ -312,7 +312,7 @@ The once-a-second check, in one web server worker, that brings every party's liv
 
 ### Account departure
 
-What deleting or disabling an account, a **Guest account**'s expiry included, does in the other contexts before it commits. A party member leaves their party with the reason "account deleted" or "access ended", and a host's role passes on as when a host leaves.
+What deleting or disabling an account, a **Guest account**'s expiry included, does in the other contexts before it commits. A party member leaves their party with the reason "account deleted" or "access ended", and a host's role passes on as when a host leaves. After a disable commits, the member's party encodes are cancelled; a deletion removes them with the account.
 
 ## Rate limiting
 

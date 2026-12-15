@@ -97,6 +97,7 @@ final class SuperAdminRemovalRace
             self::noLiveConnections(),
             new NullLogger(),
             [],
+            [],
         );
     }
 

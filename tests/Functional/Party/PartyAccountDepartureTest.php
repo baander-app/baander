@@ -29,6 +29,7 @@ use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Functional\Auth\SetsUpGuests;
 use App\Tests\Functional\TestCase;
+use App\Transcode\Domain\Model\TranscodeSession;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Command\Command;
@@ -52,10 +53,17 @@ use Symfony\Component\Messenger\MessageBusInterface;
 final class PartyAccountDepartureTest extends TestCase
 {
     use PartyFixtures;
+    use PartyPlayableMedia;
     use SetsUpGuests;
 
     /** @var list<class-string> the party events dispatched since listenForPartyEvents() */
     private array $partyEvents = [];
+
+    protected function tearDown(): void
+    {
+        $this->removePlayableMedia();
+        parent::tearDown();
+    }
 
     public function testAGuestWhoseExpiryPassesLeavesTheirPartyWithAccessEndedAndTheOthersSeeThemGo(): void
     {
@@ -174,6 +182,24 @@ final class PartyAccountDepartureTest extends TestCase
         self::assertNull($after['host_user_id']);
         self::assertNotNull($after['ended_at']);
         self::assertSame('left', $this->leaveReason($former, $party));
+    }
+
+    public function testDeletingAMemberWhoEncodesForThePartyRemovesTheirTranscodeSessionJobAndRuntimeState(): void
+    {
+        $movies = $this->mediaLibrary('movie');
+        $video = $this->playableVideo($movies);
+        $host = $this->viewer($movies);
+        $party = $this->createParty($host, $video);
+        $member = $this->createTestUser();
+        $this->invite($host, $member, $party);
+        $this->join($member, $party);
+        $session = $this->startUnderParty($member, $video, $party);
+        $before = $this->transcodeRows($session);
+
+        $this->bus()->dispatch(new DeleteUserCommand($member->getPublicId()->toString()));
+
+        self::assertSame(['sessions' => 1, 'jobs' => 1, 'runtime' => 1], $before);
+        self::assertSame(['sessions' => 0, 'jobs' => 0, 'runtime' => 0], $this->transcodeRows($session), 'The deletion cascades to the member\'s encode and its runtime state.');
     }
 
     public function testDisablingAUserWhoIsInNoPartyChangesNothingInParty(): void
@@ -381,6 +407,7 @@ final class PartyAccountDepartureTest extends TestCase
             $liveConnections,
             new NullLogger(),
             [$this->partyDeparture()],
+            [],
         );
     }
 
@@ -447,6 +474,20 @@ final class PartyAccountDepartureTest extends TestCase
         self::assertIsArray($row);
 
         return ['live' => (int) $row['live'], 'ended' => (int) $row['ended']];
+    }
+
+    /** @return array{sessions: int, jobs: int, runtime: int} the stored rows of the session, its job and its runtime state */
+    private function transcodeRows(TranscodeSession $session): array
+    {
+        $row = $this->entityManager->getConnection()->fetchAssociative(
+            'SELECT (SELECT count(*) FROM transcode_sessions WHERE id = :session) AS sessions,'
+            . ' (SELECT count(*) FROM transcode_jobs WHERE id = :job) AS jobs,'
+            . ' (SELECT count(*) FROM transcode_runtime_state WHERE job_id = :job OR session_id = :session) AS runtime',
+            ['session' => $session->getId()->toString(), 'job' => $session->getJobId()->toString()],
+        );
+        self::assertIsArray($row);
+
+        return ['sessions' => (int) $row['sessions'], 'jobs' => (int) $row['jobs'], 'runtime' => (int) $row['runtime']];
     }
 
     private function barCount(User $user): int

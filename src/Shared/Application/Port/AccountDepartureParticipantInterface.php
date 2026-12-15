@@ -16,7 +16,8 @@ use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
  * the user's row lock and before the commit, so a participant that fails rolls the whole change
  * back. A participant takes its own locks after that row lock. It only writes rows: it pushes
  * nothing to live connections and dispatches no event whose listeners do, because the transaction
- * can still roll back. Members learn of the departure from the committed rows.
+ * can still roll back. Members learn of the departure from the committed rows, and what must end
+ * after the commit belongs to an AccountDepartureFollowUpInterface.
  */
 #[AutoconfigureTag]
 interface AccountDepartureParticipantInterface

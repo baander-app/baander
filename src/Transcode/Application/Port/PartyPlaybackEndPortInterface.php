@@ -15,4 +15,11 @@ interface PartyPlaybackEndPortInterface
      * and every session once the party has ended. Call it after the change has committed.
      */
     public function endUngranted(Uuid $partyId): void;
+
+    /**
+     * Does what endUngranted() does for each party the user has a live transcode session of. Call it
+     * after a change that took the user out of a party without a party event, such as their account's
+     * disable, has committed.
+     */
+    public function endUngrantedOf(Uuid $userId): void;
 }

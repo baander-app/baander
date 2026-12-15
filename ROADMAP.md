@@ -530,10 +530,6 @@ Open on the server:
   `users.disabled`, so a ticket issued in the 30 s before the expiry can still open a
   socket, and `TokenPairIssuer` rechecks only the credential epoch, so a guest that
   expires between its gate and the insert still gets tokens; the sweep ends both.
-- An account departure stops counting the member's encode at once, but the member's
-  transcode sessions run on until they idle out (the grant re-check refuses their
-  fetches meanwhile), so a party can briefly run more encodes than
-  `party.max_transcode_slots`.
 - A deletion's `SET NULL` cascade on `party_items.added_by` can deadlock with a party
   turn that updates that item and inserts a row naming the deleted user; PostgreSQL
   aborts one of them.

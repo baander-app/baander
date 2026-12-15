@@ -111,6 +111,13 @@ final readonly class PartyTranscodeSlots implements PartyPlaybackEndPortInterfac
         }
     }
 
+    public function endUngrantedOf(Uuid $userId): void
+    {
+        foreach ($this->store->partiesOf($userId) as $partyId) {
+            $this->endUngranted($partyId);
+        }
+    }
+
     /**
      * The member playbacks that hold one of the party's slots: those with a live session for an
      * item the coverage still grants its member.

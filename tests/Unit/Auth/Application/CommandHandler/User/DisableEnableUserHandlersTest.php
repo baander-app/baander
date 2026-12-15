@@ -19,6 +19,7 @@ use App\Auth\Domain\Repository\OAuth\AccessTokenRepositoryInterface;
 use App\Auth\Domain\Repository\OAuth\RefreshTokenRepositoryInterface;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Shared\Application\Exception\NotFoundException;
+use App\Shared\Application\Port\AccountDepartureFollowUpInterface;
 use App\Shared\Application\Port\AccountDepartureParticipantInterface;
 use App\Shared\Application\Port\AccountDepartureReason;
 use App\Shared\Application\Port\LiveConnectionsPortInterface;
@@ -34,8 +35,8 @@ use Psr\Log\NullLogger;
 
 /**
  * Disabling advances the credential epoch, takes the user out of what the account departure
- * participants hold them in and ends every session in one transaction, then closes the user's
- * live connections; disable and enable are idempotent.
+ * participants hold them in and ends every session in one transaction, then runs the account
+ * departure follow-ups and closes the user's live connections; disable and enable are idempotent.
  */
 final class DisableEnableUserHandlersTest extends TestCase
 {
@@ -50,6 +51,7 @@ final class DisableEnableUserHandlersTest extends TestCase
     private bool $inTransaction = false;
     private ?\Throwable $refreshRevocationFailure = null;
     private ?\Throwable $liveConnectionsFailure = null;
+    private ?\Throwable $followUpFailure = null;
     /** @var list<string> */
     private array $warnings = [];
 
@@ -68,9 +70,9 @@ final class DisableEnableUserHandlersTest extends TestCase
 
         self::assertTrue($returned->isDisabled());
         self::assertSame(
-            ['begin', '+lock and read user', '+lock credential epoch', '+save', '+depart access ended', '+advance credential epoch', '+revoke refresh tokens', '+revoke access tokens', 'commit', 'close live connections'],
+            ['begin', '+lock and read user', '+lock credential epoch', '+save', '+depart access ended', '+advance credential epoch', '+revoke refresh tokens', '+revoke access tokens', 'commit', 'follow up departure', 'close live connections'],
             $this->log,
-            'Live connections close after the commit, so a reconnect cannot pass on a token the commit has not yet revoked.',
+            'The follow-ups and the close run after the commit, so a reconnect cannot pass on a token the commit has not yet revoked.',
         );
     }
 
@@ -105,7 +107,7 @@ final class DisableEnableUserHandlersTest extends TestCase
 
         self::assertSame($this->user, $returned, 'The admin API renders the returned user.');
         self::assertTrue($this->user->isDisabled());
-        self::assertSame(['close live connections'], $this->log, 'Repeating the disable retries closing live connections.');
+        self::assertSame(['follow up departure', 'close live connections'], $this->log, 'Repeating the disable retries the follow-ups and closing live connections.');
     }
 
     public function testWithoutAWebServerInThisContainerTheDisableSucceedsAndSaysConnectionsWereNotClosed(): void
@@ -115,7 +117,7 @@ final class DisableEnableUserHandlersTest extends TestCase
         $returned = $this->disableHandler()(new DisableUserCommand('member@baander.app'));
 
         self::assertTrue($returned->isDisabled());
-        self::assertSame(['begin', '+lock and read user', '+lock credential epoch', '+save', '+depart access ended', '+advance credential epoch', '+revoke refresh tokens', '+revoke access tokens', 'commit'], $this->log);
+        self::assertSame(['begin', '+lock and read user', '+lock credential epoch', '+save', '+depart access ended', '+advance credential epoch', '+revoke refresh tokens', '+revoke access tokens', 'commit', 'follow up departure'], $this->log);
         self::assertCount(1, $this->warnings);
         self::assertStringContainsString('web container', $this->warnings[0]);
     }
@@ -136,7 +138,7 @@ final class DisableEnableUserHandlersTest extends TestCase
         }
 
         self::assertTrue($this->locked?->isDisabled());
-        self::assertSame(['begin', '+lock and read user', '+lock credential epoch', '+save', '+depart access ended', '+advance credential epoch', '+revoke refresh tokens', '+revoke access tokens', 'commit'], $this->log);
+        self::assertSame(['begin', '+lock and read user', '+lock credential epoch', '+save', '+depart access ended', '+advance credential epoch', '+revoke refresh tokens', '+revoke access tokens', 'commit', 'follow up departure'], $this->log);
     }
 
     public function testAFailureWhileRevokingAbortsTheTransactionThatSavesTheDisable(): void
@@ -152,7 +154,32 @@ final class DisableEnableUserHandlersTest extends TestCase
 
         self::assertSame($this->refreshRevocationFailure, $failure, 'A failed revocation must fail the disable.');
         // The save, the departure and the epoch ran inside the transaction that the failure rolled back.
-        self::assertSame(['begin', '+lock and read user', '+lock credential epoch', '+save', '+depart access ended', '+advance credential epoch', 'rollback'], $this->log);
+        self::assertSame(['begin', '+lock and read user', '+lock credential epoch', '+save', '+depart access ended', '+advance credential epoch', 'rollback'], $this->log, 'A rolled back disable runs no follow-up.');
+    }
+
+    public function testAFailingFollowUpIsLoggedAndTheDisableStillStandsAndClosesTheConnections(): void
+    {
+        $this->followUpFailure = new \RuntimeException('transcode store unavailable');
+
+        $returned = $this->disableHandler()(new DisableUserCommand('member@baander.app'));
+
+        self::assertTrue($returned->isDisabled());
+        self::assertSame(['begin', '+lock and read user', '+lock credential epoch', '+save', '+depart access ended', '+advance credential epoch', '+revoke refresh tokens', '+revoke access tokens', 'commit', 'close live connections'], $this->log);
+        self::assertCount(1, $this->warnings);
+        self::assertStringContainsString('follow-up failed', $this->warnings[0]);
+    }
+
+    /**
+     * The guard refuses an account that is not a guest past the instant, as it refuses a guest
+     * extended since the expiry query found it; nothing runs after the transaction.
+     */
+    public function testTheGuestExpiryGuardThatRefusesRunsNoFollowUpAndClosesNothing(): void
+    {
+        $returned = $this->disableHandler()(new DisableUserCommand('member@baander.app', onlyIfGuestExpiredAt: new \DateTimeImmutable()));
+
+        self::assertSame($this->user, $returned);
+        self::assertFalse($returned->isDisabled());
+        self::assertSame(['begin', '+lock and read user', 'commit'], $this->log);
     }
 
     public function testEnablingADisabledUserSavesIt(): void
@@ -240,7 +267,22 @@ final class DisableEnableUserHandlersTest extends TestCase
             $liveConnections,
             $logger,
             [$this->departureParticipant()],
+            [$this->departureFollowUp()],
         );
+    }
+
+    private function departureFollowUp(): AccountDepartureFollowUpInterface
+    {
+        $followUp = $this->createStub(AccountDepartureFollowUpInterface::class);
+        $followUp->method('departed')->willReturnCallback(function (Uuid $userId): void {
+            self::assertTrue($this->user->getId()->equals($userId));
+            if ($this->followUpFailure !== null) {
+                throw $this->followUpFailure;
+            }
+            $this->record('follow up departure');
+        });
+
+        return $followUp;
     }
 
     private function departureParticipant(): AccountDepartureParticipantInterface

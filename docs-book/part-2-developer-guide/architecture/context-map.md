@@ -504,7 +504,7 @@ graph TD
 
 ### Party -> Transcode (Infrastructure layer)
 
-- **What:** `PartyPlaybackEndListener` ends the transcode playbacks the party's grant no longer covers through `Transcode\Application\Port\PartyPlaybackEndPortInterface`, and `PartyOverviewReads` reads the transcode slots each party's playbacks hold through `PartyTranscodeSlotUsagePortInterface`. Deptrac allows this through the `Transcode Party Playback Contract` layer, which contains only those two ports; Transcode's `PartyTranscodeSlots` implements both.
+- **What:** `PartyPlaybackEndListener` and, after a disable, `PartyDepartureFollowUp` end the transcode playbacks the party's grant no longer covers through `Transcode\Application\Port\PartyPlaybackEndPortInterface`, and `PartyOverviewReads` reads the transcode slots each party's playbacks hold through `PartyTranscodeSlotUsagePortInterface`. Deptrac allows this through the `Transcode Party Playback Contract` layer, which contains only those two ports; Transcode's `PartyTranscodeSlots` implements both.
 - **Why:** Transcode owns the sessions a party's members start; Party decides whom its grant covers and shows super admins the slots each party uses.
 
 ### Media, Transcode, Catalog -> Party (Application, Infrastructure and Interface layers)

@@ -71,6 +71,19 @@ final readonly class PartyTranscodeSessionStore implements PartyTranscodeSession
         );
     }
 
+    public function partiesOf(Uuid $userId): array
+    {
+        return array_map(
+            static fn (mixed $party): Uuid => Uuid::fromString((string) $party),
+            $this->connection->fetchFirstColumn(
+                'SELECT DISTINCT s.party_id FROM transcode_sessions s'
+                . ' WHERE s.user_id = :user AND s.party_id IS NOT NULL AND ' . TranscodeSessionShareStore::HOLDING
+                . ' ORDER BY s.party_id',
+                ['user' => $userId->toString()],
+            ),
+        );
+    }
+
     public function jobParty(Uuid $jobId): ?array
     {
         $row = $this->connection->fetchAssociative(

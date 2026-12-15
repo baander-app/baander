@@ -15,8 +15,9 @@ use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 /**
  * Ends the members' transcode playbacks a party change took out of its playback grant: a leave or a
  * removal, the party's end, and the timeline leaving an item. The events arrive after the change
- * committed. A change that dispatches none of them, such as an account's departure, leaves the
- * playback to the grant check on its every segment request and to idle-session expiry.
+ * committed. An account's departure dispatches none of them: PartyDepartureFollowUp ends a disabled
+ * member's playbacks after the disable commits, and a deletion's cascade removes the member's
+ * transcode sessions.
  */
 final readonly class PartyPlaybackEndListener
 {

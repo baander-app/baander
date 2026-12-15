@@ -13,6 +13,7 @@ use App\Auth\Application\Service\SuperAdminContinuity;
 use App\Auth\Application\Service\UserLookup;
 use App\Auth\Domain\Model\User;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
+use App\Shared\Application\Port\AccountDepartureFollowUpInterface;
 use App\Shared\Application\Port\AccountDepartureParticipantInterface;
 use App\Shared\Application\Port\AccountDepartureReason;
 use App\Shared\Application\Port\LiveConnectionsPortInterface;
@@ -37,17 +38,24 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * the row, an unredeemed authorization code, an approved device code. Enabling the account later
  * restores none of it; the user signs in again.
  *
- * After the commit the web server closes the user's open WebSocket connections; closing them
- * earlier would let a reconnect pass on a token the commit has not yet revoked. Disabling a
- * disabled account leaves it unchanged and closes any connection still open, which is how an
- * operator retries a close that failed. The install's only enabled super admin is not disabled.
+ * After the commit each account departure follow-up ends what its participant could not end
+ * inside the transaction, such as the user's party encodes; a follow-up's failure is logged and
+ * the disable stands. Then the web server closes the user's open WebSocket connections; closing
+ * them earlier would let a reconnect pass on a token the commit has not yet revoked. Disabling a
+ * disabled account leaves it unchanged, runs the follow-ups and closes any connection still open,
+ * which is how an operator retries a close that failed. The install's only enabled super admin is
+ * not disabled.
  *
  * The guest expiry disables through here with a guard, checked on the user as read under the
- * lock: a guest extended since the expiry query found it stays enabled, and nothing is closed.
+ * lock: a guest extended since the expiry query found it stays enabled, and nothing is followed up
+ * or closed.
  */
 final readonly class DisableUserHandler
 {
-    /** @param iterable<AccountDepartureParticipantInterface> $departureParticipants */
+    /**
+     * @param iterable<AccountDepartureParticipantInterface> $departureParticipants
+     * @param iterable<AccountDepartureFollowUpInterface>    $departureFollowUps
+     */
     public function __construct(
         private UserLookup $userLookup,
         private UserRepositoryInterface $userRepository,
@@ -58,6 +66,8 @@ final readonly class DisableUserHandler
         private LoggerInterface $logger,
         #[AutowireIterator(AccountDepartureParticipantInterface::class)]
         private iterable $departureParticipants,
+        #[AutowireIterator(AccountDepartureFollowUpInterface::class)]
+        private iterable $departureFollowUps,
     ) {
     }
 
@@ -80,6 +90,7 @@ final readonly class DisableUserHandler
             $user = $disabled;
         }
 
+        $this->followUpDeparture($user, $command->getIdentifier());
         $this->closeLiveConnections($user, $command->getIdentifier());
 
         return $user;
@@ -110,6 +121,20 @@ final readonly class DisableUserHandler
         });
 
         return $user;
+    }
+
+    private function followUpDeparture(User $user, string $identifier): void
+    {
+        foreach ($this->departureFollowUps as $followUp) {
+            try {
+                $followUp->departed($user->getId());
+            } catch (\Throwable $failure) {
+                $this->logger->warning(
+                    'An account departure follow-up failed after user "{user}" was disabled; the disable stands.',
+                    ['user' => $identifier, 'exception' => $failure],
+                );
+            }
+        }
     }
 
     private function closeLiveConnections(User $user, string $identifier): void

@@ -30,9 +30,11 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * whatever each account departure participant locks, then deletes the row. The participants take
  * the user out before the row goes, so a party passes its host role on as after a leave instead
  * of losing a member to a foreign key's cascade; a participant that fails rolls the deletion back.
- * The deletion takes the user's tokens with it. After the commit the web server closes the user's
- * open connections; closing them earlier would let a reconnect pass on a token the commit has not
- * yet removed. The install's only enabled super admin is not deleted.
+ * The deletion takes the user's tokens with it, and its cascade the user's transcode sessions,
+ * jobs and their runtime state, so it runs no account departure follow-up. After the commit the
+ * web server closes the user's open connections; closing them earlier would let a reconnect pass
+ * on a token the commit has not yet removed. The install's only enabled super admin is not
+ * deleted.
  */
 final readonly class DeleteUserHandler
 {

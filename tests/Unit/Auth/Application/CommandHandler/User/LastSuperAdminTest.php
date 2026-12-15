@@ -230,6 +230,7 @@ final class LastSuperAdminTest extends TestCase
             $this->createStub(LiveConnectionsPortInterface::class),
             $this->createStub(LoggerInterface::class),
             [],
+            [],
         );
     }
 

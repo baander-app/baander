@@ -28,6 +28,13 @@ interface PartyTranscodeSessionPort
     public function playbacks(Uuid $partyId): array;
 
     /**
+     * The parties the user's live transcode sessions were started for, each once, in party id order.
+     *
+     * @return list<Uuid>
+     */
+    public function partiesOf(Uuid $userId): array;
+
+    /**
      * The party and item the job's last party start recorded; null for a job started outside a party
      * or whose party or item was deleted.
      *

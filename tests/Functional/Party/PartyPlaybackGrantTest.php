@@ -4,11 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Party;
 
+use App\Auth\Application\Command\User\DisableUserCommand;
 use App\Auth\Domain\Model\GuestAccountExpiry;
 use App\Auth\Domain\Model\User;
 use App\Catalog\Infrastructure\Doctrine\Entity\VideoEntity;
-use App\Party\Application\Service\PartyAccountDeparture;
-use App\Shared\Application\Port\AccountDepartureReason;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Functional\Auth\SetsUpGuests;
@@ -18,7 +17,11 @@ use App\Transcode\Application\DTO\MediaWorkerIdentity;
 use App\Transcode\Application\Port\TranscodeExecutionOwnershipPort;
 use App\Transcode\Domain\ValueObject\AudioProfile;
 use Doctrine\DBAL\Connection;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
  * A party lets its members play what it plays from libraries they cannot see, only through the
@@ -155,17 +158,40 @@ final class PartyPlaybackGrantTest extends TestCase
         self::assertSame('cancelled', $this->sessionState($session), 'The leave ends the member\'s playback.');
     }
 
-    public function testAMemberWhoseAccountLeavesThePartyIsRefusedOnTheNextSegmentThoughNoEventEndedThePlayback(): void
+    public function testDisablingAMembersAccountEndsTheirPartyPlaybackAndTheNextSegmentIsRefused(): void
     {
-        [$guest, $video, $party] = $this->memberWithoutLibraryAccess();
-        $session = $this->startUnderParty($guest, $video, $party);
-        $segment = $this->fetches($guest, $video, $party, $this->jobPublicId($session))['segment'];
+        [$member, $video, $party] = $this->memberWithoutLibraryAccess();
+        $session = $this->startUnderParty($member, $video, $party);
+        $segment = $this->fetches($member, $video, $party, $this->jobPublicId($session))['segment'];
         self::assertSame(404, $this->fetchStatus($segment));
 
-        $this->connection->transactional(static fn (): mixed => self::getContainer()->get(PartyAccountDeparture::class)->depart($guest->getId(), AccountDepartureReason::AccessEnded));
+        self::getContainer()->get(MessageBusInterface::class)->dispatch(new DisableUserCommand($member->getPublicId()->toString()));
 
         self::assertSame(409, $this->fetchStatus($segment));
-        self::assertNotSame('cancelled', $this->sessionState($session), 'An account departure dispatches no event; the grant check refuses the fetch.');
+        self::assertSame('cancelled', $this->sessionState($session), 'The disable ends the member\'s playback once it commits.');
+    }
+
+    public function testTheGuestExpiryEndsTheExpiredGuestsPartyPlayback(): void
+    {
+        // Created first: creating a guest clears the entity manager, which would detach the library.
+        $guest = $this->createGuest(GuestAccountExpiry::Day)->user;
+        $movies = $this->mediaLibrary('movie');
+        $video = $this->playableVideo($movies);
+        $host = $this->viewer($movies);
+        $party = $this->createParty($host, $video);
+        $this->invite($host, $guest, $party);
+        $this->join($guest, $party);
+        $session = $this->startUnderParty($guest, $video, $party);
+        $this->connection->executeStatement(
+            "UPDATE users SET guest_expires_at = now() - interval '1 minute' WHERE id = :user",
+            ['user' => $guest->getId()->toString()],
+        );
+
+        $expiry = new CommandTester(new Application($this->client->getKernel())->find('app:user:guest:expire'));
+
+        self::assertSame(Command::SUCCESS, $expiry->execute([]), $expiry->getDisplay());
+        self::assertStringContainsString('Disabled 1 expired guest account', $expiry->getDisplay());
+        self::assertSame('cancelled', $this->sessionState($session), 'The expiry ends the guest\'s playback as a disable does.');
     }
 
     public function testARemovedOrBarredMembersTrackStreamThroughThePartyFails(): void
