@@ -44,7 +44,7 @@ final class RuntimeRecordingRunner extends DevelopmentCommandExecutor
             $output = json_encode(
                 [[
                     'Labels' => ['app.baander.development.owner' => $owner],
-                    'IPAM' => ['Config' => [['Subnet' => '172.20.0.0/16']]],
+                    'IPAM' => ['Config' => [['Subnet' => '172.20.0.0/16', 'Gateway' => '172.20.0.1', 'IPRange' => '172.20.128.0/17']]],
                 ]],
                 JSON_THROW_ON_ERROR,
             );

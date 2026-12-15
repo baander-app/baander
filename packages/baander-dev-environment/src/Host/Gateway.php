@@ -6,6 +6,7 @@ namespace Baander\DevEnvironment\Host;
 
 use Baander\Containers\Docker\Client;
 use Baander\Containers\Resources\DisposableContainer;
+use Baander\Deployment\Presets\EdgeSubnet;
 use Baander\DevEnvironment\State\InstanceStateStore;
 use Baander\DevEnvironment\WorkflowError;
 use Baander\Filesystem\AtomicFile;
@@ -39,28 +40,172 @@ final class Gateway
     /** @return array<string,mixed> */
     public static function ownedNetwork(Client $docker, string $name, string $owner, bool $internal = false): array
     {
+        return ['name' => $name, 'subnet' => self::ipv4Pool(self::inspectOwned($docker, $name, $owner, $internal))['Subnet']];
+    }
+
+    /** @return array<string,mixed> the network, created first when it does not exist */
+    private static function inspectOwned(Client $docker, string $name, string $owner, bool $internal = false): array
+    {
         $result = $docker->run(['network', 'inspect', $name], check: false);
         if ($result->exitCode !== 0) {
-            $arguments = ['network', 'create', '--label', 'app.baander.development.owner=' . $owner];
-            if ($internal) {
-                $arguments[] = '--internal';
-            }
-            $docker->run([...$arguments, $name]);
+            $docker->run(self::creation($name, $owner, ...($internal ? ['--internal'] : [])));
             $result = $docker->run(['network', 'inspect', $name]);
         }
+        return self::owned($result->stdout, $owner);
+    }
+
+    /** @return list<string> */
+    private static function creation(string $name, string $owner, string ...$options): array
+    {
+        return ['network', 'create', '--label', 'app.baander.development.owner=' . $owner, ...$options, $name];
+    }
+
+    /** @return array<string,mixed> the network `docker network inspect` printed, when its owner label names the owner */
+    private static function owned(string $inspection, string $owner): array
+    {
         try {
-            $network = json_decode($result->stdout, true, flags: JSON_THROW_ON_ERROR)[0] ?? null;
+            $network = json_decode($inspection, true, flags: JSON_THROW_ON_ERROR)[0] ?? null;
         } catch (\JsonException $error) {
             throw new WorkflowError('Cannot verify owned Docker network inventory.', previous: $error);
         }
-        if (($network['Labels']['app.baander.development.owner'] ?? null) !== $owner) {
+        if (!is_array($network) || ($network['Labels']['app.baander.development.owner'] ?? null) !== $owner) {
             throw new WorkflowError('Network is not owned by this workflow; select a different network name.');
         }
-        $subnet = $network['IPAM']['Config'][0]['Subnet'] ?? null;
-        if (!is_string($subnet)) {
-            throw new WorkflowError('Cannot verify owned Docker network inventory.');
+        return $network;
+    }
+
+    /**
+     * @param array<string,mixed> $network
+     * @return array{Subnet:string,Gateway?:string,IPRange?:string} the IPv4 pool, which a dual-stack network may list after its IPv6 pool
+     */
+    private static function ipv4Pool(array $network): array
+    {
+        $pools = $network['IPAM']['Config'] ?? null;
+        $pool = is_array($pools) ? array_find($pools, static fn(mixed $entry): bool => is_array($entry) && is_string($entry['Subnet'] ?? null)
+            && filter_var(explode('/', $entry['Subnet'])[0], FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false) : null;
+        return $pool ?? throw new WorkflowError('Cannot verify owned Docker network inventory.');
+    }
+
+    /**
+     * Whether the pool keeps the gateway's address out of Docker's dynamic range: the bridge holds the subnet's
+     * first host address, the gateway its second, and Docker assigns every other container an address from the
+     * upper half, so a container that starts before the gateway cannot take the gateway's address.
+     *
+     * @param array{Subnet:string,Gateway?:string,IPRange?:string} $pool
+     */
+    private static function reserves(array $pool, EdgeSubnet $edge): bool
+    {
+        return ($pool['Gateway'] ?? null) === $edge->bridgeAddress && ($pool['IPRange'] ?? null) === $edge->dynamicRange;
+    }
+
+    /**
+     * Every container on the gateway network, running or stopped. Recreating the network detaches them, so each
+     * must be this state root's gateway or one of its instances' frontends, which the recreate reattaches.
+     *
+     * @return list<array{name:string,gateway:bool,running:bool,aliases:list<string>}>
+     */
+    private function attachedTo(Client $docker, string $network, string $project): array
+    {
+        $ids = $docker->run(['ps', '--all', '--no-trunc', '--filter', 'network=' . $network, '--format', '{{.ID}}'])->stdout
+            |> (static fn(string $listing): array => preg_split('/\s+/', $listing, flags: PREG_SPLIT_NO_EMPTY) ?: []);
+        if ($ids === []) {
+            return [];
         }
-        return ['name' => $name, 'subnet' => $subnet];
+        try {
+            $containers = json_decode($docker->run(['container', 'inspect', ...$ids])->stdout, true, flags: JSON_THROW_ON_ERROR);
+        } catch (\JsonException $error) {
+            throw new WorkflowError('Cannot verify the containers on the gateway network.', previous: $error);
+        }
+        $frontend = '/\Abaander-(?:persistent|preview-[0-9a-f]{16})-' . preg_quote($this->store->scope(), '/') . '\z/';
+        $attached = [];
+        foreach (is_array($containers) ? $containers : [] as $container) {
+            $name = ltrim((string) ($container['Name'] ?? ''), '/');
+            $labels = $container['Config']['Labels'] ?? [];
+            $composeProject = (string) ($labels['com.docker.compose.project'] ?? '');
+            $service = $labels['com.docker.compose.service'] ?? null;
+            $gateway = $composeProject === $project && $service === 'gateway';
+            if (!$gateway && ($service !== 'nginx' || preg_match($frontend, $composeProject) !== 1)) {
+                throw new WorkflowError(sprintf(
+                    'Gateway network %s must be recreated to reserve the gateway address, but container %s on it is neither this gateway nor an instance frontend; disconnect it and run again.',
+                    $network,
+                    $name,
+                ));
+            }
+            $aliases = $container['NetworkSettings']['Networks'][$network]['Aliases'] ?? [];
+            $attached[] = [
+                'name' => $name,
+                'gateway' => $gateway,
+                'running' => ($container['State']['Running'] ?? false) === true,
+                'aliases' => array_values(array_filter(is_array($aliases) ? $aliases : [], is_string(...))),
+            ];
+        }
+        return $attached;
+    }
+
+    /**
+     * Recreates the gateway network with its subnet and the reserved range, since Docker cannot change an
+     * existing network's address pool and refuses to remove one with running endpoints. The gateway project goes
+     * down, which leaves its bind mounts and every volume alone, and each frontend is disconnected. A failing step
+     * ends the forward steps and the restoring ones still run: the gateway restarts first, so it holds its address
+     * before a frontend rejoins a network that may still lack the range, and each frontend rejoins with its aliases.
+     *
+     * @param list<array{name:string,gateway:bool,running:bool,aliases:list<string>}> $attached
+     */
+    private function reserve(Client $docker, string $network, string $owner, EdgeSubnet $edge, array $attached, string $project): void
+    {
+        $file = $this->directory . '/compose.json';
+        $gateway = array_find($attached, static fn(array $container): bool => $container['gateway']);
+        $detached = [];
+        $failure = null;
+        try {
+            if ($gateway !== null) {
+                $docker->compose($project, $file, ['down']);
+            }
+            foreach ($attached as $container) {
+                if (!$container['gateway']) {
+                    $docker->run(['network', 'disconnect', $network, $container['name']]);
+                    $detached[] = $container;
+                }
+            }
+            $docker->run(['network', 'rm', $network]);
+            $docker->run(self::creation($network, $owner, '--subnet', $edge->subnet, '--gateway', $edge->bridgeAddress, '--ip-range', $edge->dynamicRange));
+            $recreated = self::owned($docker->run(['network', 'inspect', $network])->stdout, $owner) |> self::ipv4Pool(...);
+            if (!self::reserves($recreated, $edge)) {
+                throw new WorkflowError('Docker did not reserve the gateway address on the recreated network.');
+            }
+        } catch (WorkflowError|CommandFailure $error) {
+            $failure = $error;
+        }
+        $consequences = [];
+        if ($gateway['running'] ?? false) {
+            try {
+                $docker->compose($project, $file, ['up', '-d', '--wait']);
+            } catch (WorkflowError|CommandFailure $error) {
+                $failure ??= $error;
+                $consequences[] = 'The gateway container ' . $gateway['name'] . ' did not restart.';
+            }
+        }
+        $stranded = [];
+        foreach ($detached as $container) {
+            $aliases = array_merge(...array_map(static fn(string $alias): array => ['--alias', $alias], $container['aliases']));
+            try {
+                $docker->run(['network', 'connect', ...$aliases, $network, $container['name']]);
+            } catch (WorkflowError|CommandFailure $error) {
+                $failure ??= $error;
+                $stranded[] = $container['name'];
+            }
+        }
+        if ($failure === null) {
+            return;
+        }
+        if ($stranded !== []) {
+            $consequences[] = 'Left detached from it: ' . implode(', ', $stranded) . '.';
+        }
+        $stderr = $failure instanceof CommandFailure ? trim($failure->result->stderr ?? '') : '';
+        throw new WorkflowError(
+            'Recreating gateway network ' . $network . ' failed: ' . rtrim($stderr === '' ? $failure->getMessage() : $stderr, '. ') . '. ' . implode(' ', $consequences),
+            previous: $failure,
+        );
     }
 
     /** @param array<string,mixed> $instance
@@ -87,23 +232,22 @@ final class Gateway
                     $image = $recorded;
                 }
             }
-            $network = self::ownedNetwork($docker, 'baander-development-gateway-' . $this->store->scope(), 'gateway-' . $this->store->scope());
-            $base = explode('/', $network['subnet'])[0];
-            $numeric = ip2long($base);
-            if ($numeric === false || !str_contains($network['subnet'], '/')) {
-                throw new WorkflowError('Cannot verify owned Docker network inventory.');
-            }
-            $prefix = (int) explode('/', $network['subnet'])[1];
-            if ($prefix < 0 || $prefix > 30) {
-                throw new WorkflowError('Cannot verify owned Docker network inventory.');
-            }
-            $address = long2ip(($numeric & (-1 << (32 - $prefix))) + 2);
-            $gateway = [...$network, 'ipv4_address' => $address];
+            $network = 'baander-development-gateway-' . $this->store->scope();
+            $owner = 'gateway-' . $this->store->scope();
+            $project = 'baander-development-gateway-' . $this->store->scope();
+            $pool = self::ipv4Pool(self::inspectOwned($docker, $network, $owner));
+            $edge = EdgeSubnet::of($pool['Subnet'], bits: 32) ?? throw new WorkflowError(sprintf(
+                'Gateway network subnet %s cannot keep the gateway address out of Docker\'s dynamic range; the gateway needs an IPv4 subnet of eight addresses or more.',
+                $pool['Subnet'],
+            ));
+            // Docker's pool chooses the subnet of a new network; the recreate keeps it and adds the range.
+            $attached = self::reserves($pool, $edge) ? null : $this->attachedTo($docker, $network, $project);
+            $address = $edge->gatewayAddress;
+            $gateway = ['name' => $network, 'subnet' => $edge->subnet, 'ipv4_address' => $address];
             PrivateDirectory::prepare(dirname($this->configuration));
             if (!file_exists($this->configuration)) {
                 AtomicFile::write($this->configuration, $this->render([]));
             }
-            $project = 'baander-development-gateway-' . $this->store->scope();
             $compose = [
                 'name' => $project,
                 'services' => ['gateway' => [
@@ -115,7 +259,7 @@ final class Gateway
                     ],
                     'networks' => ['gateway' => ['ipv4_address' => $address]],
                 ]],
-                'networks' => ['gateway' => ['external' => true, 'name' => $network['name']]],
+                'networks' => ['gateway' => ['external' => true, 'name' => $network]],
             ];
             AtomicFile::writeJson($this->directory . '/compose.json', $compose);
             $record = [
@@ -127,6 +271,9 @@ final class Gateway
                 'cleanup_budget' => $release['effective']['budgets']['cleanup'] ?? 120.0,
             ];
             AtomicFile::writeJson($saved, $record);
+            if ($attached !== null) {
+                $this->reserve($docker, $network, $owner, $edge, $attached, $project);
+            }
             return $gateway;
         } finally {
             $lock->release();

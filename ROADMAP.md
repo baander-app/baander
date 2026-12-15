@@ -19,7 +19,7 @@ Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 495205062
    agent spill, the development gateway subnet fix, and disc findings S4, S7, S11 and
    S12 on the PHP side), taken up under the owner's instruction of 2026-12-15 to work
    through this roadmap and take the recommended options, its groups in parallel
-   worktrees. Landed: U1, U2, U4, U5, U6, U7, U12, U13, U14, U15, U16, U20, U21. Passkey sign-in is proven in
+   worktrees. Landed: U1, U2, U4, U5, U6, U7, U12, U13, U14, U15, U16, U18, U19, U20, U21. Passkey sign-in is proven in
    Chromium on a preview (`tests/e2e/auth/passkey-login.spec.ts`, 2 passed, as the
    Web worker ran it): a passkey guest signs out and back in to its return path, and
    a prompt without a passkey leaves the form usable.
@@ -653,17 +653,20 @@ Open:
   `vendor/composer/installed.json` differs from `composer.lock`, next to the
   "Install Composer dependencies first." check in `StaticCheck`, and the web test
   setup compares key installed packages with `ui/web/yarn.lock`.
-- After a Docker restart, the development gateway can fail to start with "failed to
-  set up container networking: Address already in use". `Gateway::configure()` pins
-  the gateway to its network's base+2 address, but `Gateway::ownedNetwork()` creates
-  that network without `--subnet` or `--ip-range`, so Docker hands the same address
-  to the first other container that joins it, and the gateway's restart policy `no`
-  keeps it down after Docker restarts. The gateway cannot move to another address,
-  because `docker/dev/frontend.conf.template` admits only `${GATEWAY_ADDRESS}`.
-  Proposed fix, not built: create the network with an explicit `--subnet` and an
-  `--ip-range` that leaves the pinned address outside Docker's dynamic pool, as the
-  deployment presets do through `EdgeSubnet::dynamicRange`, and recreate existing
-  gateway networks.
+- The development gateway's network now keeps the gateway's base+2 address out of
+  Docker's pool (batch two's U18 and U19): `Gateway::configure()` recreates a network
+  without the gateway on host 1 and the IP range on the upper half, under the gateway
+  lock, after checking that only this state root's gateway and instance nginx
+  containers are attached, then restarts the gateway if it was running and
+  reconnects each nginx with its aliases. The first real migration ran on
+  2026-12-15 at 13:41 CET through `make preview-up` on this checkout: before,
+  `baander-development-gateway-40208d80a03b` had subnet `172.19.0.0/16`, gateway
+  `172.19.0.1` and no IP range, with the running gateway at `.2` and three stopped
+  nginx containers attached; after, the same subnet and gateway with IP range
+  `172.19.128.0/17`, the gateway running at `.2`, the three stopped nginx still
+  attached and the new preview's nginx at `172.19.128.0`. The 82 volumes from before
+  were all still present; the 16 added were the new preview's. The preview answered
+  200. The persistent instance's nginx was stopped throughout and stays attached.
 - `7bad4499a` fixed a player start race behind the "Independent web and worker media
   ownership in Chromium" failures. Why the signed subtitle asset request in those
   runs reached the router only after the first delivery answered is not established.

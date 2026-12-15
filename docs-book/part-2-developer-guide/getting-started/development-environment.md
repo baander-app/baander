@@ -132,6 +132,29 @@ attempts, requires inspection; repeated timer ticks do not authorize a reset or
 database rollback. The operator log named in the failure gives the class and source
 line where the last attempt stopped.
 
+### Gateway network
+
+After a Docker restart, an instance's nginx can start before the gateway. Both join
+one gateway network, `baander-development-gateway-<state-root-hash>`, where the
+gateway is pinned to the subnet's second address. Docker assigns every other container
+an address from the upper half of the subnet only, the network's IP range, so an nginx
+that starts first cannot take the gateway's address. Docker chooses the subnet when the
+tooling first creates the network; the tooling then recreates the network once with
+that subnet, the first address as its bridge address and the upper half as its range.
+
+The next command that writes an instance's configuration (`make dev-up`,
+`make preview-up` or an automatic update) recreates a gateway network that lacks the
+range, such as one that older tooling created. It stops the gateway, disconnects each
+instance's nginx, running or stopped, and recreates the network with the same subnet.
+It then restarts the gateway if it was running and reconnects each nginx with its
+network aliases. It removes no volume and touches no database or media. While it runs,
+no instance is reachable through the gateway, and an instance start at the same moment
+can fail because the network is briefly absent; run that start again. When another
+container is on the network, the tooling names it and changes nothing; disconnect that
+container and run the command again. When a step fails, the tooling still restarts the
+gateway and reconnects each nginx it disconnected, and the error names any container
+that it could not reconnect.
+
 ## Previews and browser verification
 
 A preview has a stable worktree-specific hostname below `baander.test`. PHP and

@@ -17,6 +17,8 @@ use Baander\Process\Execution\EngineExecutor;
 use Baander\Process\Execution\ExecutionContext;
 use Baander\Process\Execution\CommandFailure;
 use Baander\DevEnvironment\Host\ProcessEnvironment;
+use Baander\DevEnvironment\Tests\Support\GatewayDockerState;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class DevelopmentHostTest extends TestCase
@@ -214,14 +216,253 @@ final class DevelopmentHostTest extends TestCase
         );
     }
 
-    public function testGatewayOwnsNetworkAndRestoresConfigurationWhenReloadFails(): void
+    /** The stateful fake daemon, which keeps its containers, networks and received commands under the state root. */
+    private function gatewayDocker(): string
     {
-        $failureFlag = $this->store->root . '/reload-fails';
         $executable = $this->root . '/host-gateway-docker';
         file_put_contents($executable, '#!' . PHP_BINARY . "\n<?php\n\$_SERVER['argv'] = [\$_SERVER['argv'][0], "
             . var_export($this->store->root, true) . ", ...array_slice(\$_SERVER['argv'], 1)];\nrequire "
             . var_export(dirname(__DIR__, 3) . '/packages/baander-dev-environment/tests/Fixtures/host-gateway-docker.php', true) . ";\n");
         chmod($executable, 0700);
+        return $executable;
+    }
+
+    /** @return array{Gateway, array<string,mixed>} */
+    private function fakeGateway(): array
+    {
+        $runner = new EngineExecutor(ExecutionContext::bounded(120, ProcessEnvironment::clean()));
+        return [new Gateway($this->store, $runner), [
+            'id' => 'persistent',
+            'hostname' => 'baander.test',
+            'project' => 'owned',
+            'docker' => new Target($this->gatewayDocker(), 'unix:///tmp/host-fixture-docker.sock', 'daemon', 'selected', null)->toArray(),
+        ]];
+    }
+
+    /** @return list<list<string>> the network commands that changed the fake daemon */
+    private function networkChanges(): array
+    {
+        return GatewayDockerState::calls($this->store->root)
+            |> (static fn(array $calls): array => array_filter($calls, static fn(array $call): bool => $call[0] === 'network' && $call[1] !== 'inspect'))
+            |> array_values(...);
+    }
+
+    /** @param list<array<string,string>> $pools */
+    private function seedGatewayNetwork(array $pools, ?string $owner = null): string
+    {
+        $name = 'baander-development-gateway-' . $this->store->scope();
+        GatewayDockerState::seedNetwork($this->store->root, ['Name' => $name, 'Id' => hash('sha256', $name),
+            'Labels' => ['app.baander.development.owner' => $owner ?? 'gateway-' . $this->store->scope()], 'IPAM' => ['Config' => $pools]]);
+        return $name;
+    }
+
+    public function testGatewayRecreatesANewNetworkOnceSoDockerNeverAssignsTheGatewayAddress(): void
+    {
+        [$gateway, $instance] = $this->fakeGateway();
+        $release = ['images' => ['nginx_image' => ['resolvedId' => 'nginx@sha256:original']]];
+        $name = 'baander-development-gateway-' . $this->store->scope();
+        $label = 'app.baander.development.owner=gateway-' . $this->store->scope();
+
+        $network = $gateway->configure($instance, $release);
+
+        self::assertSame(['name' => $name, 'subnet' => GatewayDockerState::POOL, 'ipv4_address' => '172.29.20.2'], $network);
+        // Docker's pool picks the subnet; the second creation keeps it and holds the lower half out of the dynamic range.
+        self::assertSame([
+            ['network', 'create', '--label', $label, $name],
+            ['network', 'rm', $name],
+            ['network', 'create', '--label', $label, '--subnet', '172.29.20.0/24', '--gateway', '172.29.20.1', '--ip-range', '172.29.20.128/25', $name],
+        ], $this->networkChanges());
+        self::assertSame(
+            [['Subnet' => '172.29.20.0/24', 'Gateway' => '172.29.20.1', 'IPRange' => '172.29.20.128/25']],
+            GatewayDockerState::network($this->store->root, $name)['IPAM']['Config'] ?? null,
+        );
+        $compose = json_decode((string) file_get_contents($gateway->directory . '/compose.json'), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame(['gateway' => ['ipv4_address' => '172.29.20.2']], $compose['services']['gateway']['networks']);
+
+        $gateway->configure($instance, $release);
+        self::assertCount(3, $this->networkChanges());
+    }
+
+    public function testGatewayReadsTheIpv4PoolOfADualStackNetworkWhereverIpamListsIt(): void
+    {
+        [$gateway, $instance] = $this->fakeGateway();
+        $this->seedGatewayNetwork([
+            ['Subnet' => 'fd00:baa:20::/64', 'Gateway' => 'fd00:baa:20::1'],
+            ['Subnet' => '10.231.4.0/24', 'Gateway' => '10.231.4.1', 'IPRange' => '10.231.4.128/25'],
+        ]);
+
+        $network = $gateway->configure($instance, ['images' => ['nginx_image' => ['resolvedId' => 'nginx@sha256:original']]]);
+
+        self::assertSame('10.231.4.0/24', $network['subnet']);
+        self::assertSame('10.231.4.2', $network['ipv4_address']);
+        self::assertSame([], $this->networkChanges());
+    }
+
+    public function testGatewayRefusesASubnetTooSmallToReserveItsAddressBeforeAnyChange(): void
+    {
+        [$gateway, $instance] = $this->fakeGateway();
+        $name = $this->seedGatewayNetwork([['Subnet' => '172.29.20.0/30', 'Gateway' => '172.29.20.1']]);
+        $before = GatewayDockerState::network($this->store->root, $name);
+        try {
+            $gateway->configure($instance, ['images' => ['nginx_image' => ['resolvedId' => 'nginx@sha256:original']]]);
+            self::fail('A /30 gateway network was accepted');
+        } catch (WorkflowError $error) {
+            self::assertStringContainsString('172.29.20.0/30', $error->getMessage());
+            self::assertStringContainsString('eight addresses', $error->getMessage());
+        }
+        self::assertSame([], $this->networkChanges());
+        self::assertSame($before, GatewayDockerState::network($this->store->root, $name));
+        self::assertFileDoesNotExist($gateway->directory . '/state.json');
+    }
+
+    public function testGatewayRefusesANetworkOwnedByAnotherWorkflowBeforeAnyChange(): void
+    {
+        [$gateway, $instance] = $this->fakeGateway();
+        $name = $this->seedGatewayNetwork([['Subnet' => '172.29.20.0/24', 'Gateway' => '172.29.20.1']], owner: 'foreign');
+        try {
+            $gateway->configure($instance, ['images' => ['nginx_image' => ['resolvedId' => 'nginx@sha256:original']]]);
+            self::fail('A foreign gateway network was accepted');
+        } catch (WorkflowError $error) {
+            self::assertStringContainsString('not owned', $error->getMessage());
+        }
+        self::assertSame([], $this->networkChanges());
+        self::assertSame('foreign', GatewayDockerState::network($this->store->root, $name)['Labels']['app.baander.development.owner'] ?? null);
+    }
+
+    /** @param array<string,array<string,mixed>> $networks */
+    private function seedContainer(string $name, string $project, string $service, bool $running, array $networks): void
+    {
+        GatewayDockerState::seedContainer($this->store->root, ['Id' => hash('sha256', $name), 'Name' => '/' . $name,
+            'Config' => ['Labels' => ['com.docker.compose.project' => $project, 'com.docker.compose.service' => $service]],
+            'State' => ['ExitCode' => 0, 'Running' => $running], 'NetworkSettings' => ['Networks' => $networks]]);
+    }
+
+    /**
+     * The persistent instance's running frontend and a preview's stopped one on the gateway network, each also on
+     * its instance's private network, and the gateway.
+     *
+     * @return array<string,array{list<string>,bool}> each frontend's aliases on the gateway network and whether it runs
+     */
+    private function seedAttachedContainers(string $network, bool $gatewayRunning): array
+    {
+        $frontends = [];
+        foreach (['persistent' => true, 'preview-0123456789abcdef' => false] as $id => $running) {
+            $project = $this->store->project($id);
+            $name = $project . '-nginx-1';
+            $frontends[$name] = [[$name, 'nginx', $project . '-frontend'], $running];
+            $this->seedContainer($name, $project, 'nginx', $running, [
+                $network => ['Aliases' => $frontends[$name][0], 'IPAddress' => $running ? '172.29.20.2' : ''],
+                $project => ['Aliases' => [$name, 'nginx']],
+            ]);
+        }
+        $this->seedContainer($network . '-gateway-1', $network, 'gateway', $gatewayRunning, [$network => ['Aliases' => [$network . '-gateway-1', 'gateway']]]);
+        return $frontends;
+    }
+
+    /** @return list<list<string>> */
+    private function callsAfter(string ...$command): array
+    {
+        $calls = GatewayDockerState::calls($this->store->root);
+        $at = array_find_key($calls, static fn(array $call): bool => array_slice($call, 0, count($command)) === $command);
+        return $at === null ? [] : array_slice($calls, $at + 1);
+    }
+
+    public function testGatewayRecreatesAnUnreservedNetworkInPlaceAndReattachesEveryContainer(): void
+    {
+        [$gateway, $instance] = $this->fakeGateway();
+        $network = $this->seedGatewayNetwork([['Subnet' => '172.29.20.0/24', 'Gateway' => '172.29.20.1']]);
+        $frontends = $this->seedAttachedContainers($network, gatewayRunning: true);
+
+        $gateway->configure($instance, ['images' => ['nginx_image' => ['resolvedId' => 'nginx@sha256:original']]]);
+
+        self::assertSame(
+            [['Subnet' => '172.29.20.0/24', 'Gateway' => '172.29.20.1', 'IPRange' => '172.29.20.128/25']],
+            GatewayDockerState::network($this->store->root, $network)['IPAM']['Config'] ?? null,
+        );
+        foreach ($frontends as $name => [$aliases, $running]) {
+            $container = GatewayDockerState::container($this->store->root, $name) ?? [];
+            self::assertSame(['Aliases' => $aliases], $container['NetworkSettings']['Networks'][$network] ?? null);
+            self::assertCount(2, $container['NetworkSettings']['Networks']);
+            self::assertSame($running, $container['State']['Running']);
+        }
+        $restarted = GatewayDockerState::container($this->store->root, $network . '-gateway-1') ?? [];
+        self::assertTrue($restarted['State']['Running'] ?? null);
+        self::assertSame('172.29.20.2', $restarted['NetworkSettings']['Networks'][$network]['IPAddress'] ?? null);
+        self::assertFalse(array_any(
+            GatewayDockerState::calls($this->store->root),
+            static fn(array $call): bool => $call[0] === 'volume' || array_intersect(['--volumes', '-v'], $call) !== [],
+        ));
+    }
+
+    public function testGatewayStaysDownAfterTheRecreateWhenItWasStopped(): void
+    {
+        [$gateway, $instance] = $this->fakeGateway();
+        $network = $this->seedGatewayNetwork([['Subnet' => '172.29.20.0/24', 'Gateway' => '172.29.20.1']]);
+        $frontends = $this->seedAttachedContainers($network, gatewayRunning: false);
+
+        $gateway->configure($instance, ['images' => ['nginx_image' => ['resolvedId' => 'nginx@sha256:original']]]);
+
+        self::assertFalse(array_any(GatewayDockerState::calls($this->store->root), static fn(array $call): bool => $call[0] === 'compose' && in_array('up', $call, true)));
+        self::assertNull(GatewayDockerState::container($this->store->root, $network . '-gateway-1'));
+        foreach ($frontends as $name => [$aliases]) {
+            self::assertSame($aliases, GatewayDockerState::container($this->store->root, $name)['NetworkSettings']['Networks'][$network]['Aliases'] ?? null);
+        }
+    }
+
+    /** @return iterable<string,array{string,string}> */
+    public static function foreignContainers(): iterable
+    {
+        yield 'a container no instance owns' => ['neighbour', 'neighbour'];
+        yield 'a frontend of another state root' => ['baander-persistent-000000000000-nginx-1', 'baander-persistent-000000000000'];
+    }
+
+    #[DataProvider('foreignContainers')]
+    public function testGatewayRefusesToRecreateANetworkWithAForeignContainerBeforeAnyChange(string $name, string $project): void
+    {
+        [$gateway, $instance] = $this->fakeGateway();
+        $network = $this->seedGatewayNetwork([['Subnet' => '172.29.20.0/24', 'Gateway' => '172.29.20.1']]);
+        $this->seedAttachedContainers($network, gatewayRunning: true);
+        $this->seedContainer($name, $project, 'nginx', true, [$network => ['Aliases' => [$name]]]);
+        $before = GatewayDockerState::network($this->store->root, $network);
+        try {
+            $gateway->configure($instance, ['images' => ['nginx_image' => ['resolvedId' => 'nginx@sha256:original']]]);
+            self::fail('A foreign container on the gateway network was detached');
+        } catch (WorkflowError $error) {
+            self::assertStringContainsString($name, $error->getMessage());
+        }
+        self::assertSame([], $this->networkChanges());
+        self::assertFalse(array_any(GatewayDockerState::calls($this->store->root), static fn(array $call): bool => $call[0] === 'compose'));
+        self::assertSame($before, GatewayDockerState::network($this->store->root, $network));
+        self::assertFileDoesNotExist($gateway->directory . '/state.json');
+    }
+
+    public function testGatewayRecreateFailureStillRestoresAndNamesWhatStaysDetached(): void
+    {
+        [$gateway, $instance] = $this->fakeGateway();
+        $network = $this->seedGatewayNetwork([['Subnet' => '172.29.20.0/24', 'Gateway' => '172.29.20.1']]);
+        $frontends = $this->seedAttachedContainers($network, gatewayRunning: true);
+        touch($this->store->root . '/fail-network-create');
+        try {
+            $gateway->configure($instance, ['images' => ['nginx_image' => ['resolvedId' => 'nginx@sha256:original']]]);
+            self::fail('A failed network creation was ignored');
+        } catch (WorkflowError $error) {
+            foreach ([...array_keys($frontends), $network . '-gateway-1'] as $name) {
+                self::assertStringContainsString($name, $error->getMessage());
+            }
+            self::assertStringContainsString('Pool overlaps', $error->getMessage());
+        }
+        $restoring = $this->callsAfter('network', 'create', '--label');
+        self::assertTrue(array_any($restoring, static fn(array $call): bool => $call[0] === 'compose' && in_array('up', $call, true)));
+        foreach (array_keys($frontends) as $name) {
+            self::assertContains(['network', 'connect', '--alias', $name, '--alias', 'nginx', '--alias', str_replace('-nginx-1', '-frontend', $name), $network, $name], $restoring);
+        }
+        self::assertNull(GatewayDockerState::network($this->store->root, $network));
+    }
+
+    public function testGatewayOwnsNetworkAndRestoresConfigurationWhenReloadFails(): void
+    {
+        $failureFlag = $this->store->root . '/reload-fails';
+        $executable = $this->gatewayDocker();
         $runner = new EngineExecutor(ExecutionContext::bounded(120, ProcessEnvironment::clean()));
         $gateway = new Gateway($this->store, $runner);
         $instance = [
@@ -253,11 +494,7 @@ final class DevelopmentHostTest extends TestCase
 
     public function testGatewayReachesDockerThroughTheCallersSnapshotAfterTheConfiguringInstanceIsRemoved(): void
     {
-        $executable = $this->root . '/host-gateway-docker';
-        file_put_contents($executable, '#!' . PHP_BINARY . "\n<?php\n\$_SERVER['argv'] = [\$_SERVER['argv'][0], "
-            . var_export($this->store->root, true) . ", ...array_slice(\$_SERVER['argv'], 1)];\nrequire "
-            . var_export(dirname(__DIR__, 3) . '/packages/baander-dev-environment/tests/Fixtures/host-gateway-docker.php', true) . ";\n");
-        chmod($executable, 0700);
+        $executable = $this->gatewayDocker();
         $runner = new EngineExecutor(ExecutionContext::bounded(120, ProcessEnvironment::clean()));
         $gateway = new Gateway($this->store, $runner);
         $instance = function (string $id) use ($executable): array {
@@ -290,11 +527,7 @@ final class DevelopmentHostTest extends TestCase
 
     public function testGatewayRepinsItsImageWhenTheRecordedIdentityIsGone(): void
     {
-        $executable = $this->root . '/host-gateway-docker';
-        file_put_contents($executable, '#!' . PHP_BINARY . "\n<?php\n\$_SERVER['argv'] = [\$_SERVER['argv'][0], "
-            . var_export($this->store->root, true) . ", ...array_slice(\$_SERVER['argv'], 1)];\nrequire "
-            . var_export(dirname(__DIR__, 3) . '/packages/baander-dev-environment/tests/Fixtures/host-gateway-docker.php', true) . ";\n");
-        chmod($executable, 0700);
+        $executable = $this->gatewayDocker();
         $runner = new EngineExecutor(ExecutionContext::bounded(120, ProcessEnvironment::clean()));
         $gateway = new Gateway($this->store, $runner);
         $instance = [
