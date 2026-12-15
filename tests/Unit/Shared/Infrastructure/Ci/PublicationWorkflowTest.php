@@ -76,6 +76,7 @@ final class PublicationWorkflowTest extends TestCase
             'dsp-quality',
             'registry-quality',
             'registry-container-quality',
+            'registry-backup-quality',
             'registry-thread-quality',
             'registry-fuzz-quality',
             'registry-static-quality',
@@ -169,6 +170,27 @@ final class PublicationWorkflowTest extends TestCase
             '--tmpfs /run/baander-registry-full-disk:rw,noexec,nosuid,nodev,size=128m,mode=0700',
             $job['container']['options'] ?? null,
         );
+    }
+
+    public function testRegistryContainerAndBackupJobsKeepTheirInventoriesApart(): void
+    {
+        $jobs = $this->workflow('ci.yaml')['jobs'];
+        $artifacts = [
+            'registry-container-quality' => ['packaged', 'registry-packaged-inventory'],
+            'registry-backup-quality' => ['backup', 'registry-backup-inventory'],
+        ];
+        foreach ($artifacts as $jobName => [$label, $artifact]) {
+            $job = $jobs[$jobName];
+            $output = $job['env']['REGISTRY_INVENTORY_OUTPUT'];
+            self::assertSame('var/test-runs/registry-inventory', $output);
+            // testForgejoUploadCompositeWrapsTheOnlyPinnedFullUrlAction holds the Forgejo twin to this step.
+            $upload = $this->step($job, 'Preserve ' . $label . ' Registry inventories on GitHub');
+            self::assertStringStartsWith('always() && ', $upload['if']);
+            self::assertSame($artifact, $upload['with']['name']);
+            self::assertSame($output . '/', $upload['with']['path']);
+            self::assertSame('error', $upload['with']['if-no-files-found']);
+        }
+        self::assertNotContains('bash scripts/test-registry-backup.sh', array_column($jobs['registry-container-quality']['steps'], 'run'));
     }
 
     public function testNightlyRegistryRunsFiveVoterFuzzAndRetainsDiagnostics(): void
@@ -643,7 +665,7 @@ SH;
                 }
             }
         }
-        self::assertSame(20, $pairs);
+        self::assertSame(21, $pairs);
         self::assertContains('.github/actions/**', $this->workflow('website.yaml')['on']['pull_request']['paths']);
     }
 
@@ -1091,6 +1113,7 @@ SH;
             'registry' => ['registry-quality', 'Build and qualify registry', 'bash scripts/test-registry.sh'],
             'registry thread' => ['registry-thread-quality', 'Build and qualify registry threads', 'bash scripts/test-registry.sh thread'],
             'registry container' => ['registry-container-quality', 'Build and qualify registry containers', 'bash scripts/test-registry-container.sh'],
+            'registry backup' => ['registry-backup-quality', 'Qualify encrypted registry backup and recovery', 'bash scripts/test-registry-backup.sh'],
             'registry fuzz' => ['registry-fuzz-quality', 'Fuzz registry parser and registration validation', 'bash scripts/test-registry.sh fuzz'],
             'registry static' => ['registry-static-quality', 'Analyze registry and verify direct dependency licenses', 'bash scripts/test-registry-static.sh'],
         ];

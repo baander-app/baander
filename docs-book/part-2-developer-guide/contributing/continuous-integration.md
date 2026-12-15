@@ -457,7 +457,8 @@ Both forges keep the same artifacts. Evidence stays for 14 days:
 | `backend-shard-input-<shard>` | `ci.yaml` | One day; a passing shard's `timing.json` and `run/` files for the merge |
 | `backend-verification` | `ci.yaml` | Always; the shard merge's artifact directory without coverage data, and `coverage/` |
 | `<job>-<run-id>-<attempt>` | `ci.yaml` | Always; each other check job's `var/test-runs/` and `var/test-isolation/` |
-| `registry-packaged-inventory` | `ci.yaml` | Always; fails when the inventory is missing |
+| `registry-packaged-inventory` | `ci.yaml` | Always; the container contract job's image inventories; fails when they are missing |
+| `registry-backup-inventory` | `ci.yaml` | Always; the encrypted backup job's image inventories; fails when they are missing |
 | `production-image.tar.zst` (GitHub), `production-image` (Forgejo) | `ci.yaml` | One day; the production image for `build-and-push` |
 | `backend-coverage-metrics` | `ci.yaml` | One day, on `master`; the backend coverage metrics for the baseline store |
 | `application-packaged-inventory-production` | `ci.yaml` | Always |
