@@ -23,8 +23,8 @@ final class CreateRecommendationHandler
 
     /**
      * @throws RecommendationConflictException when the user already keeps the most member rows
-     *                                         allowed, or a row with the same source, target and
-     *                                         name
+     *                                         allowed, or a row with the same source, target,
+     *                                         name and user is stored, whoever wrote it
      */
     #[AsMessageHandler]
     public function __invoke(CreateRecommendationCommand $command): Recommendation
@@ -41,19 +41,18 @@ final class CreateRecommendationHandler
             origin: RecommendationOrigin::Member,
         );
 
-        // The user's lock makes the user's API writes take turns: each counts what the previous
-        // one committed, so none passes the cap, and none inserts between another's existence
-        // check and insert.
+        // The user's lock makes the user's API writes take turns, so each counts what the previous
+        // one committed and none passes the cap. Generation runs write without the lock; the
+        // insert stores nothing when a run's row holds the key, including one that commits while
+        // the insert waits for it on the unique index.
         $this->transaction->run(function () use ($recommendation, $command): void {
             $this->recommendations->lockMemberRecommendations($command->userId);
             if ($this->recommendations->countWrittenByMember($command->userId) >= RecommendationLimits::MEMBER_ROWS_PER_USER) {
                 throw RecommendationConflictException::limitReached();
             }
-            if ($this->recommendations->hasDuplicateOf($recommendation)) {
+            if (!$this->recommendations->insertUnlessStored($recommendation)) {
                 throw RecommendationConflictException::alreadyStored();
             }
-
-            $this->recommendations->save($recommendation);
         });
 
         return $recommendation;

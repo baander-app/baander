@@ -35,7 +35,7 @@ Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 495205062
    console show escaping and a PHPStan rule that keeps console output escaped,
    development `down()`, the personal-state seed failure and the live-query clock,
    the Python boundary over every package, and two items closed from their evidence.
-   Landed: U8, U9.
+   Landed: U8, U9, U1.
 4. Move the Forgejo FFmpeg tag; see [Master CI](#master-ci).
 5. `registry-backup-quality` has a BuildKit cache and `production-image`'s time is
    explained (a cold build by design, kept); the first `master` run with the cache
@@ -239,8 +239,11 @@ Open:
 - Rotate the Docker Hub token (`DOCKERHUB_TOKEN`) exposed in chat.
 - Run the 8-video/12-audio worker load proof on a live deployment and the preset
   qualification in the libvirt guest when those environments are available.
-- A member recommendation `POST` racing generation for the same user and key can
-  still hit the unique index during ORM flush and answer `500`.
+- Artist merge race, not reproduced: `ArtistRecommendationMerge::merge()` runs
+  `DELETE … EXISTS` and then `UPDATE` without the member lock, so a member row
+  committed between the two statements under the merged key could fail the merge
+  with a unique violation (23505). The merge rolls back visibly and can be rerun; a
+  reproduction would make it a fix.
 - Console show output using `horizontalTable()`, `definitionList()` and `text()`
   still needs escaping, including metadata match apply, song/album delete and user
   setting show. `TerminalText::literal()` covers it.
@@ -280,6 +283,19 @@ Batch three ([plan](docs/plans/2026-12-15-1811-fix-roadmap-batch-three-plan.md),
   was not run on this host. Item 7 of the
   [post-quantum checkpoint](#post-quantum-secret-safety-checkpoint-2026-12-03) stays
   open.
+
+Fixed in batch three:
+
+- U1: a member's recommendation `POST` that meets a generated row under its key
+  answers `409` `recommendation_exists` instead of `500`. `CreateRecommendationHandler`
+  keeps the member lock and the cap count, then writes through
+  `insertUnlessStored()`, the `ON CONFLICT DO NOTHING` insert generation runs use,
+  so `uniq_recommendations_source_target_name_user_id` decides between the two
+  writers. The functional race test stores a generator row inside the member's
+  transaction just before the insert, and answered `500` before the change. It runs
+  on one connection: a row another session committed, or one still in flight, rests
+  on PostgreSQL's documented `ON CONFLICT DO NOTHING` behaviour under READ
+  COMMITTED, which no committed test runs.
 
 ## Pipe-operator inspection check, 2026-11-26
 
@@ -352,8 +368,7 @@ The full numerical and deployment decisions are in the immutable record above.
 - **Removal decision:** the deprecated `App\Media\Infrastructure\Converter\ImageConverter`
   has no callers. Read its history and obtain the owner's consent before removing it.
 - **Other qualifications:** the 64 MiB IPRD catalogue cap has not been checked against
-  the live catalogue. Recommendation creation racing generation can still return
-  `500`; the [open-items entry](#roadmap-open-items-2026-11-26) retains that race.
+  the live catalogue.
 
 ### Residual risks
 

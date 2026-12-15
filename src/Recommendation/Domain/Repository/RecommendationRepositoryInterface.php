@@ -19,7 +19,8 @@ interface RecommendationRepositoryInterface
 
     /**
      * Stores the recommendation unless a stored row has its source, target, name and user,
-     * whoever wrote that row; the stored row stays as it is.
+     * whoever wrote that row; the stored row stays as it is. A row under the same key that
+     * another transaction is still writing counts as stored once that transaction commits.
      *
      * @return bool whether the recommendation was stored
      */
@@ -33,9 +34,6 @@ interface RecommendationRepositoryInterface
 
     /** The number of rows the user wrote as a member, as committed when the statement runs. */
     public function countWrittenByMember(Uuid $userId): int;
-
-    /** Whether a stored row has this recommendation's source, target, name and user. */
-    public function hasDuplicateOf(Recommendation $recommendation): bool;
 
     public function findByUuid(Uuid $uuid): ?Recommendation;
 

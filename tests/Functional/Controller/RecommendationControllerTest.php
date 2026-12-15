@@ -7,18 +7,17 @@ namespace App\Tests\Functional\Controller;
 use App\Auth\Domain\Model\User;
 use App\Recommendation\Application\Command\GenerateRecommendationsCommand;
 use App\Recommendation\Application\Command\SaveRecommendationCommand;
+use App\Recommendation\Application\CommandHandler\CreateRecommendationHandler;
 use App\Recommendation\Application\DTO\RecommendationGenerationResult;
 use App\Recommendation\Domain\Model\Recommendation;
 use App\Recommendation\Domain\Repository\RecommendationRepositoryInterface;
 use App\Recommendation\Domain\ValueObject\RecommendationOrigin;
 use App\Recommendation\Domain\ValueObject\RecommendationType;
-use App\Recommendation\Infrastructure\Doctrine\Entity\RecommendationEntity;
 use App\Shared\Application\Http\BaanderHeader;
+use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Functional\TestCase;
-use Doctrine\ORM\Event\PostPersistEventArgs;
-use Doctrine\ORM\Events;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -102,12 +101,11 @@ final class RecommendationControllerTest extends TestCase
             ],
             array_diff_key($data, ['created_at' => true, 'updated_at' => true]),
         );
-        foreach (['created_at', 'updated_at'] as $instant) {
-            self::assertInstanceOf(
-                \DateTimeImmutable::class,
-                \DateTimeImmutable::createFromFormat(\DateTimeInterface::ATOM, $data[$instant]),
-                $instant,
-            );
+        self::assertSame(RecommendationOrigin::Member, $stored[0]->getOrigin());
+        foreach (['created_at' => $stored[0]->getCreatedAt(), 'updated_at' => $stored[0]->getUpdatedAt()] as $field => $instant) {
+            $answered = \DateTimeImmutable::createFromFormat(\DateTimeInterface::ATOM, $data[$field]);
+            self::assertInstanceOf(\DateTimeImmutable::class, $answered, $field);
+            self::assertSame($instant->getTimestamp(), $answered->getTimestamp(), $field);
         }
     }
 
@@ -117,31 +115,15 @@ final class RecommendationControllerTest extends TestCase
         [, $sourcePublic] = $this->song($user);
         [$target, $targetPublic] = $this->song($user);
         // Access to the target's library ends once the row is stored, before the answer is built.
-        $revoke = new class (fn () => $this->revokeLibraryOf($target, $user)) {
-            public function __construct(private readonly \Closure $revoke)
-            {
-            }
+        $this->interleaveMemberWrite(after: fn () => $this->revokeLibraryOf($target, $user));
 
-            public function postPersist(PostPersistEventArgs $event): void
-            {
-                if ($event->getObject() instanceof RecommendationEntity) {
-                    ($this->revoke)();
-                }
-            }
-        };
-        $events = $this->entityManager->getEventManager();
-        $events->addEventListener([Events::postPersist], $revoke);
-        try {
-            $response = $this->authenticatedRequest('POST', '/api/recommendations/', $user, [
-                'source_type' => 'song',
-                'source_id' => $sourcePublic,
-                'target_type' => 'song',
-                'target_id' => $targetPublic,
-                'score' => 0.5,
-            ]);
-        } finally {
-            $events->removeEventListener([Events::postPersist], $revoke);
-        }
+        $response = $this->authenticatedRequest('POST', '/api/recommendations/', $user, [
+            'source_type' => 'song',
+            'source_id' => $sourcePublic,
+            'target_type' => 'song',
+            'target_id' => $targetPublic,
+            'score' => 0.5,
+        ]);
 
         $data = $this->assertJsonResponse($response, 201, 'data')['data'];
         self::assertSame(
@@ -226,6 +208,38 @@ final class RecommendationControllerTest extends TestCase
         self::assertCount(1, $this->recommendations->findBySource('song', $source, null));
     }
 
+    public function testAMemberRowThatMeetsAGeneratedRowUnderItsKeyIsAConflict(): void
+    {
+        $user = $this->createTestUser();
+        [$source, $sourcePublic] = $this->song($user);
+        [$target, $targetPublic] = $this->song($user);
+        $this->storeMemberRows($user, $source, 2);
+        // A run for the user stores the same key just before the member's insert.
+        $generator = static::getContainer()->get(MessageBusInterface::class);
+        $this->interleaveMemberWrite(before: static fn () => $generator->dispatch(new SaveRecommendationCommand(
+            sourceType: RecommendationType::song(),
+            sourceId: $source,
+            targetType: RecommendationType::song(),
+            targetId: $target,
+            score: 0.25,
+            userId: $user->getId(),
+            name: 'collaborative',
+        )));
+
+        $response = $this->authenticatedRequest('POST', '/api/recommendations/', $user, [
+            'source_type' => 'song',
+            'source_id' => $sourcePublic,
+            'target_type' => 'song',
+            'target_id' => $targetPublic,
+            'score' => 0.5,
+            'name' => 'collaborative',
+        ]);
+
+        $error = $this->assertJsonResponse($response, 409, 'error')['error'];
+        self::assertSame('recommendation_exists', $error['details']['reason'] ?? null);
+        self::assertSame([2, 0], [$this->memberRows($user), $this->memberRows($user, $target)]);
+    }
+
     public function testTheThousandAndFirstApiRowIsRefusedAndTheGeneratorStillWritesTheUsersRows(): void
     {
         $user = $this->createTestUser();
@@ -236,9 +250,11 @@ final class RecommendationControllerTest extends TestCase
 
         $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/recommendations/', $user, $payload), 201);
         $overTheCap = array_replace($payload, ['name' => 'over the cap']);
-        $error = $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/recommendations/', $user, $overTheCap), 409, 'error')['error'];
+        foreach (['new key' => $overTheCap, 'stored key' => $payload] as $case => $refused) {
+            $error = $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/recommendations/', $user, $refused), 409, 'error')['error'];
+            self::assertSame(['reason' => 'recommendation_limit', 'limit' => 1000], $error['details'] ?? null, $case);
+        }
 
-        self::assertSame(['reason' => 'recommendation_limit', 'limit' => 1000], $error['details'] ?? null);
         self::assertSame(1000, $this->storedRows($user));
 
         static::getContainer()->get(MessageBusInterface::class)->dispatch(new SaveRecommendationCommand(
@@ -459,6 +475,109 @@ final class RecommendationControllerTest extends TestCase
     private function storedRows(User $user): int
     {
         return (int) $this->entityManager->getConnection()->fetchOne('SELECT count(*) FROM recommendations WHERE user_id = ?', [$user->getId()->toString()]);
+    }
+
+    /** The user's member rows, or those of them that recommend the target. */
+    private function memberRows(User $user, ?string $target = null): int
+    {
+        $sql = "SELECT count(*) FROM recommendations WHERE user_id = :user AND origin = 'member'";
+        $parameters = ['user' => $user->getId()->toString()];
+        if ($target !== null) {
+            $sql .= ' AND target_id = :target';
+            $parameters['target'] = $target;
+        }
+
+        return (int) $this->entityManager->getConnection()->fetchOne($sql, $parameters);
+    }
+
+    /**
+     * Runs the steps just before and just after the member write of the next request's
+     * CreateRecommendationHandler, inside its transaction. Call it before the test's first request.
+     */
+    private function interleaveMemberWrite(?\Closure $before = null, ?\Closure $after = null): void
+    {
+        $container = static::getContainer();
+        $interleaved = new class ($container->get(RecommendationRepositoryInterface::class), $before, $after) implements RecommendationRepositoryInterface {
+            public function __construct(
+                private readonly RecommendationRepositoryInterface $inner,
+                private readonly ?\Closure $before,
+                private readonly ?\Closure $after,
+            ) {
+            }
+
+            public function insertUnlessStored(Recommendation $recommendation): bool
+            {
+                $this->before?->__invoke();
+                $stored = $this->inner->insertUnlessStored($recommendation);
+                $this->after?->__invoke();
+
+                return $stored;
+            }
+
+            public function save(Recommendation $recommendation): void
+            {
+                $this->inner->save($recommendation);
+            }
+
+            public function saveMany(array $recommendations): void
+            {
+                $this->inner->saveMany($recommendations);
+            }
+
+            public function lockMemberRecommendations(Uuid $userId): void
+            {
+                $this->inner->lockMemberRecommendations($userId);
+            }
+
+            public function countWrittenByMember(Uuid $userId): int
+            {
+                return $this->inner->countWrittenByMember($userId);
+            }
+
+            public function findByUuid(Uuid $uuid): ?Recommendation
+            {
+                return $this->inner->findByUuid($uuid);
+            }
+
+            public function findByPublicId(PublicId $publicId): ?Recommendation
+            {
+                return $this->inner->findByPublicId($publicId);
+            }
+
+            public function findBySource(string $sourceType, string $sourceId, ?Uuid $viewerId, string $name = 'default', int $limit = 100): array
+            {
+                return $this->inner->findBySource($sourceType, $sourceId, $viewerId, $name, $limit);
+            }
+
+            public function findTargeting(string $targetType, string $targetId, ?Uuid $viewerId, int $limit = 100): array
+            {
+                return $this->inner->findTargeting($targetType, $targetId, $viewerId, $limit);
+            }
+
+            public function findForUser(Uuid $userId, int $limit = 50): array
+            {
+                return $this->inner->findForUser($userId, $limit);
+            }
+
+            public function deleteBySource(string $sourceType, string $sourceId, ?Uuid $actorId = null): void
+            {
+                $this->inner->deleteBySource($sourceType, $sourceId, $actorId);
+            }
+
+            public function deleteGeneratedBySource(string $sourceType, string $sourceId, ?Uuid $userId, array $sharedNames): void
+            {
+                $this->inner->deleteGeneratedBySource($sourceType, $sourceId, $userId, $sharedNames);
+            }
+
+            public function delete(Recommendation $recommendation): void
+            {
+                $this->inner->delete($recommendation);
+            }
+        };
+        $container->set(CreateRecommendationHandler::class, new CreateRecommendationHandler(
+            $interleaved,
+            $container->get(TransactionPortInterface::class),
+        ));
     }
 
     private function generate(GenerateRecommendationsCommand $command): RecommendationGenerationResult

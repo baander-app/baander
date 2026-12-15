@@ -52,8 +52,11 @@ final class RecommendationRepository implements RecommendationRepositoryInterfac
     public function insertUnlessStored(Recommendation $recommendation): bool
     {
         // SQL because DQL has no INSERT, and a flush that meets the unique key fails and closes
-        // the entity manager. The conflict target is uniq_recommendations_source_target_name_user_id,
-        // whose NULLS NOT DISTINCT makes rows of no user conflict as well.
+        // the entity manager. Generation runs and a member's API write both insert here without
+        // a common lock, so the conflict target, uniq_recommendations_source_target_name_user_id,
+        // decides between them: under READ COMMITTED an insert that meets an uncommitted row
+        // waits for its transaction and stores nothing if that commits. The index's
+        // NULLS NOT DISTINCT makes rows of no user conflict as well.
         $inserted = $this->entityManager->getConnection()->executeStatement(
             <<<'SQL'
                 INSERT INTO recommendations (id, public_id, user_id, name, source_type, source_id, target_type, target_id, score, "position", origin, created_at, updated_at)
@@ -131,32 +134,6 @@ final class RecommendationRepository implements RecommendationRepositoryInterfac
             ->setParameter('user', $userId, 'uuid')
             ->getQuery()
             ->getSingleScalarResult();
-    }
-
-    public function hasDuplicateOf(Recommendation $recommendation): bool
-    {
-        $query = $this->entityManager->createQueryBuilder()
-            ->select('COUNT(r.id)')
-            ->from(RecommendationEntity::class, 'r')
-            ->where('r.sourceType = :sourceType')
-            ->andWhere('r.sourceId = :sourceId')
-            ->andWhere('r.targetType = :targetType')
-            ->andWhere('r.targetId = :targetId')
-            ->andWhere('r.name = :name')
-            ->setParameter('sourceType', (string) $recommendation->getSourceType())
-            ->setParameter('sourceId', $recommendation->getSourceId())
-            ->setParameter('targetType', (string) $recommendation->getTargetType())
-            ->setParameter('targetId', $recommendation->getTargetId())
-            ->setParameter('name', $recommendation->getName());
-        $userId = $recommendation->getUserId();
-        if ($userId === null) {
-            $query->andWhere('r.user IS NULL');
-        } else {
-            $query->andWhere('IDENTITY(r.user) = :user')->setParameter('user', $userId, 'uuid');
-        }
-
-        // uniq_recommendations_source_target_name_user_id holds at most one such row.
-        return (int) $query->getQuery()->getSingleScalarResult() > 0;
     }
 
     public function findBySource(string $sourceType, string $sourceId, ?Uuid $viewerId, string $name = 'default', int $limit = 100): array
