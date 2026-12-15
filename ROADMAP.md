@@ -625,11 +625,19 @@ Open on the server:
   or event) before it writes, and clears `added_by` and `host_user_id` itself; the
   purge selects its batch with SKIP LOCKED. Not reproduced by a test: the cycle
   between the purge and the deletion's cascade over two purged parties, which the
-  wider lock set is there to prevent.
+  wider lock set is there to prevent. `PartyDeletionLockCoverageTest` compares every
+  foreign key from a party table to `users` in the catalogue with the paths the
+  deletion locks and proves each path; `PartyDeletionLockOrderTest` proves the ID
+  order through `pg_locks`. A failure ending one of a disabled user's parties is
+  logged and the user's other parties still end. Each guard failed with its fix or
+  branch removed (the worker's runs).
 - Party link and room link previews read the party without its row lock and write
   nothing (`PartyTimelines::observe()`, batch two's U9); `PartyPreviewLockTest` shows
   both answer while another transaction holds the row FOR UPDATE under a 500 ms
-  `lock_timeout`. No route-specific rate limiter guards them; they count against the
+  `lock_timeout`. The observation reads members, then the queue, then the party, so
+  an administrator's end that commits between its reads shows as the administrator's;
+  a lease renewal that commits between them can still be missed, which matters only
+  when abandonment falls due inside that window. No route-specific rate limiter guards them; they count against the
   generic per-user API budget.
 - Party socket errors carry a `reason` only for party refusals and never echo the
   request ID, so a refusal cannot be matched to its command. The web app sends party

@@ -160,6 +160,67 @@ final class PartyQueueTest extends TestCase
         self::assertSame(1, $this->itemCount());
     }
 
+    public function testAnAddSentAgainByAMemberTheHostRemovedIsNotFoundAndCarriesNoParty(): void
+    {
+        $video = $this->video($this->movies);
+        $requestId = Uuid::v4()->toString();
+        $this->add($this->member, $video, $requestId);
+        $removal = $this->authenticatedRequest('DELETE', $this->uri('/members/' . $this->member->getPublicId()->toString()), $this->host);
+        self::assertSame(204, $removal->getStatusCode(), (string) $removal->getContent());
+
+        $again = $this->authenticatedRequest('POST', $this->uri('/queue'), $this->member, $this->body(self::reference($video), $requestId));
+
+        self::assertArrayNotHasKey('data', $this->assertJsonResponse($again, 404, 'error'));
+        self::assertSame(2, $this->itemCount());
+    }
+
+    public function testAMembersRequestIdSentBySomeoneOutsideThePartyIsNotFoundAndCarriesNoParty(): void
+    {
+        $requestId = Uuid::v4()->toString();
+        $this->add($this->member, $this->video($this->movies), $requestId);
+        $outsider = $this->viewer($this->movies);
+
+        $again = $this->authenticatedRequest('POST', $this->uri('/queue'), $outsider, $this->body(self::reference($this->first), $requestId));
+
+        self::assertArrayNotHasKey('data', $this->assertJsonResponse($again, 404, 'error'));
+        self::assertSame(2, $this->itemCount());
+    }
+
+    /**
+     * A receipt names the party and the request ID, not the member who sent it, so another member
+     * who sends the same request ID is answered as a replay. This pins the behaviour as it stands;
+     * the member learns only a revision of a party they take part in.
+     */
+    public function testAnotherMemberSendingAMembersRequestIdIsAnsweredWithItsRevisionAndAddsNothing(): void
+    {
+        $other = $this->viewer($this->movies);
+        $this->invite($this->host, $other, $this->party);
+        $this->join($other, $this->party);
+        $requestId = Uuid::v4()->toString();
+        $first = $this->add($this->member, $this->video($this->movies), $requestId);
+
+        $again = $this->add($other, $this->video($this->movies), $requestId);
+
+        self::assertSame($first['revision'], $again['revision']);
+        self::assertCount(2, $again['party']['queue']);
+        self::assertSame(2, $this->itemCount());
+    }
+
+    public function testTheSameRequestIdInAnotherPartyIsANewAddThere(): void
+    {
+        $requestId = Uuid::v4()->toString();
+        $this->add($this->member, $this->video($this->movies), $requestId);
+        $otherHost = $this->viewer($this->movies);
+        $otherParty = $this->createParty($otherHost, $this->first);
+
+        $response = $this->authenticatedRequest('POST', self::PARTY_SESSIONS_URI . $otherParty . '/queue', $otherHost, $this->body(self::reference($this->video($this->movies)), $requestId));
+        $there = $this->assertJsonResponse($response, 200, 'data')['data'];
+
+        self::assertSame($otherParty, $there['party']['publicId']);
+        self::assertSame($this->revisionOf($otherParty), $there['revision'], 'The answer is the other party\'s own revision.');
+        self::assertSame([2, 2], [$this->itemCount(), $this->itemCount($otherParty)]);
+    }
+
     public function testAnEndedPartyTakesNoMoreItems(): void
     {
         $this->assertJsonResponse($this->authenticatedRequest('DELETE', $this->uri(''), $this->host), 200);
@@ -342,12 +403,17 @@ final class PartyQueueTest extends TestCase
         );
     }
 
-    private function itemCount(): int
+    private function itemCount(?string $party = null): int
     {
         return (int) $this->entityManager->getConnection()->fetchOne(
             'SELECT count(*) FROM party_items item JOIN party_sessions session ON session.id = item.session_id WHERE session.public_id = :party',
-            ['party' => $this->party],
+            ['party' => $party ?? $this->party],
         );
+    }
+
+    private function revisionOf(string $party): int
+    {
+        return (int) $this->entityManager->getConnection()->fetchOne('SELECT revision FROM party_sessions WHERE public_id = :party', ['party' => $party]);
     }
 
     private function grantLibrary(User $user, LibraryEntity $library): void

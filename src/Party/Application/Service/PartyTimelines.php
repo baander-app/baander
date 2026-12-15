@@ -125,14 +125,22 @@ final readonly class PartyTimelines
      * at the database clock's now. Nothing is saved, the revision stays and no event is
      * dispatched, so a turn stores what fell due later.
      *
+     * Each read is its own READ COMMITTED statement, so a turn can commit between them. The party
+     * is read last: an end that commits after the members were read is then read as stored, with
+     * whether an administrator ended it, and settle() leaves the ended party as it is. Read first,
+     * the party would still be running beside members the end took out, and settle() would end it
+     * again in memory as a party nobody is left in.
+     *
      * @return PartyTurnResult<null>
      *
      * @throws PartyNotFoundException when the party does not exist
      */
     public function observe(Uuid $sessionId): PartyTurnResult
     {
+        $members = $this->members->findMembersBySession($sessionId);
+        $items = $this->items->findBySession($sessionId);
         $session = $this->sessions->findFreshByUuid($sessionId) ?? throw new PartyNotFoundException();
-        $timeline = $this->timeline($session, $this->members->findMembersBySession($sessionId), $this->items->findBySession($sessionId));
+        $timeline = $this->timeline($session, $members, $items);
         $now = $this->clock->now();
         $timeline->settle($now);
 

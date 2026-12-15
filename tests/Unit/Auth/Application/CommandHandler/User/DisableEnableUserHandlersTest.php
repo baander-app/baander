@@ -219,7 +219,21 @@ final class DisableEnableUserHandlersTest extends TestCase
         self::assertSame([], $this->log);
     }
 
-    private function disableHandler(): DisableUserHandler
+    public function testAFollowUpThatFailsLeavesTheNextFollowUpToRun(): void
+    {
+        $failing = $this->createStub(AccountDepartureFollowUpInterface::class);
+        $failing->method('departed')->willThrowException(new \RuntimeException('transcode store unavailable'));
+
+        $this->disableHandler([$failing, $this->departureFollowUp()])(new DisableUserCommand('member@baander.app'));
+
+        self::assertSame(['begin', '+lock and read user', '+lock credential epoch', '+save', '+depart access ended', '+advance credential epoch', '+revoke refresh tokens', '+revoke access tokens', 'commit', 'follow up departure', 'close live connections'], $this->log);
+        self::assertCount(1, $this->warnings);
+    }
+
+    /**
+     * @param ?list<AccountDepartureFollowUpInterface> $followUps
+     */
+    private function disableHandler(?array $followUps = null): DisableUserHandler
     {
         $accessTokens = $this->createStub(AccessTokenRepositoryInterface::class);
         $accessTokens->method('revokeForUser')->willReturnCallback(function (Uuid $userId, ?AccessToken $keep): array {
@@ -267,7 +281,7 @@ final class DisableEnableUserHandlersTest extends TestCase
             $liveConnections,
             $logger,
             [$this->departureParticipant()],
-            [$this->departureFollowUp()],
+            $followUps ?? [$this->departureFollowUp()],
         );
     }
 

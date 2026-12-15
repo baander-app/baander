@@ -21,6 +21,7 @@ use App\Party\Domain\Event\PartyTimelineChanged;
 use App\Party\Domain\Model\PartyItem;
 use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\SyncedPartySession;
+use App\Party\Domain\Service\PartyTimeline;
 use App\Party\Domain\ValueObject\LeaveReason;
 use App\Party\Domain\ValueObject\MediaKind;
 use App\Party\Domain\ValueObject\MemberState;
@@ -63,6 +64,8 @@ final class PartyTimelineHandlersTest extends TestCase
     private ReportPartyPlaybackHandler $report;
     private SettlePartyHandler $settle;
     private PartyTimelines $timelines;
+    /** @var ?\Closure(): void runs before each read of the party or its members that the code under test makes */
+    private ?\Closure $readHook = null;
 
     protected function setUp(): void
     {
@@ -80,7 +83,7 @@ final class PartyTimelineHandlersTest extends TestCase
         $this->turns->putItem($item);
         $this->turns->durations[$video->toString()] = 100.0;
 
-        $this->participants = new InMemoryPartyParticipants();
+        $this->participants = new InMemoryPartyParticipants($this->beforeRead(...));
         $this->participants->put(PartyParticipant::join($this->anna, $session->getId(), $start));
         $this->participants->put(PartyParticipant::join($this->ben, $session->getId(), $start->modify('+1 second')));
 
@@ -88,7 +91,11 @@ final class PartyTimelineHandlersTest extends TestCase
         $read = fn (Uuid $id): ?SyncedPartySession => $this->session?->getId()->equals($id) === true
             ? SyncedPartySession::reconstitute(clone $this->session->getState())
             : null;
-        $sessions->method('findFreshByUuid')->willReturnCallback($read);
+        $sessions->method('findFreshByUuid')->willReturnCallback(function (Uuid $id) use ($read): ?SyncedPartySession {
+            $this->beforeRead();
+
+            return $read($id);
+        });
         $sessions->method('lockByUuid')->willReturnCallback(function (Uuid $id) use ($read): ?SyncedPartySession {
             ++$this->sessionLocks;
 
@@ -327,6 +334,27 @@ final class PartyTimelineHandlersTest extends TestCase
         self::assertSame([], $this->dispatched, 'Not even the item\'s completion goes to the outbox.');
     }
 
+    public function testAnAdministratorsEndThatCommitsBetweenTheObservationsReadsShowsAsTheAdministratorsEnd(): void
+    {
+        // The end commits right after the observation's first read of the party or its members.
+        $reads = 0;
+        $this->readHook = function () use (&$reads): void {
+            if (++$reads < 2) {
+                return;
+            }
+            $this->readHook = null;
+            $this->timelines->take($this->sessionId(), static function (PartyTimeline $timeline, DateTimeImmutable $now): void {
+                $timeline->endByAdministrator($now);
+            });
+        };
+
+        $observed = $this->timelines->observe($this->sessionId());
+
+        self::assertNull($this->readHook, 'The end committed during the observation.');
+        self::assertFalse($observed->session->isActive());
+        self::assertTrue($observed->session->wasEndedByAdministrator(), 'The link preview says an administrator ended the party.');
+    }
+
     public function testObservingAPartyThatDoesNotExistAnswersAsForAPartyThatDoesNotExist(): void
     {
         $this->expectException(PartyNotFoundException::class);
@@ -352,6 +380,13 @@ final class PartyTimelineHandlersTest extends TestCase
             position: $position,
             drift: 0.0,
         );
+    }
+
+    private function beforeRead(): void
+    {
+        if ($this->readHook !== null) {
+            ($this->readHook)();
+        }
     }
 
     private function sessionId(): Uuid

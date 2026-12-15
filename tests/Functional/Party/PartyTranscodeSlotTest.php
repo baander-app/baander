@@ -110,6 +110,20 @@ final class PartyTranscodeSlotTest extends TestCase
         self::assertNotSame('cancelled', $this->sessionState($admitted));
     }
 
+    public function testDisablingOneMemberLeavesAnotherMembersEncodeRunning(): void
+    {
+        $this->setServerSettings(['party.max_transcode_slots' => 2]);
+        [$video, $party, [$disabled, $staying]] = $this->watchParty(2);
+        $ended = $this->startUnderParty($disabled, $video, $party);
+        $running = $this->startUnderParty($staying, $video, $party);
+
+        self::getContainer()->get(MessageBusInterface::class)->dispatch(new DisableUserCommand($disabled->getPublicId()->toString()));
+
+        self::assertSame('cancelled', $this->sessionState($ended));
+        self::assertNotSame('cancelled', $this->sessionState($running), 'The disable ends only the disabled member\'s encode.');
+        self::assertSame(404, $this->segmentStatus($running), 'The grant still admits the staying member\'s segment fetch; no segment exists yet.');
+    }
+
     public function testAJamWithFiveMembersUsesNoSlots(): void
     {
         $this->setServerSettings(['party.max_transcode_slots' => 1]);

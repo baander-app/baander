@@ -232,22 +232,7 @@ final class PartyDeletionRace
      */
     public static function start(string $schema, string $command, string ...$arguments): array
     {
-        $application = 'party_deletion_' . (random_bytes(6) |> bin2hex(...));
-        $output = tmpfile();
-        if ($output === false) {
-            throw new \RuntimeException('Cannot create the child\'s output.');
-        }
-        $process = proc_open(
-            [PHP_BINARY, __DIR__ . '/party-deletion.php', $schema, $application, $command, ...$arguments],
-            [0 => ['file', '/dev/null', 'r'], 1 => $output, 2 => $output],
-            $pipes,
-        );
-        if (!is_resource($process)) {
-            fclose($output);
-            throw new \RuntimeException('Cannot start the child.');
-        }
-
-        return ['process' => $process, 'output' => $output, 'application' => $application];
+        return PartyRaceChild::start('party-deletion.php', 'party_deletion_', $schema, $command, ...$arguments);
     }
 
     public static function timelines(EntityManager $manager, TransactionPortInterface $transaction): PartyTimelines

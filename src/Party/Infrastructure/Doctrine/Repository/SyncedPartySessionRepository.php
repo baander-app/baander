@@ -196,8 +196,11 @@ final class SyncedPartySessionRepository implements SyncedPartySessionRepository
 
         // SQL because DQL has no UNION. FOR UPDATE, the mode lockByUuid takes, so a later turn on
         // one of the parties waits at its own lock; ID order, so two transactions that lock
-        // parties this way cannot wait on each other in a cycle. Every user column here leads an
-        // index.
+        // parties this way cannot wait on each other in a cycle: the sort runs below the row
+        // locking, so the rows are locked in that order. Each subquery's user column leads an
+        // index, but the OR across them leaves party_sessions to a sequential scan with hashed
+        // subplans: about 1 ms over 2000 parties and 5 ms over 20000 for a user named in 300 of
+        // them. The daily ended-party purge bounds the table.
         $connection->executeQuery(
             <<<'SQL'
                 SELECT party.id

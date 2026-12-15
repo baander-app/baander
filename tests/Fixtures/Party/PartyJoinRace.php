@@ -100,22 +100,7 @@ final class PartyJoinRace
      */
     public static function start(string $schema, string $command, string ...$arguments): array
     {
-        $application = 'party_join_' . (random_bytes(6) |> bin2hex(...));
-        $output = tmpfile();
-        if ($output === false) {
-            throw new \RuntimeException('Cannot create the child\'s output.');
-        }
-        $process = proc_open(
-            [PHP_BINARY, __DIR__ . '/party-join.php', $schema, $application, $command, ...$arguments],
-            [0 => ['file', '/dev/null', 'r'], 1 => $output, 2 => $output],
-            $pipes,
-        );
-        if (!is_resource($process)) {
-            fclose($output);
-            throw new \RuntimeException('Cannot start the child.');
-        }
-
-        return ['process' => $process, 'output' => $output, 'application' => $application];
+        return PartyRaceChild::start('party-join.php', 'party_join_', $schema, $command, ...$arguments);
     }
 
     /**

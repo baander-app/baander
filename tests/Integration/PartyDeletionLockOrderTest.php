@@ -24,6 +24,7 @@ use App\Tests\Fixtures\Party\PartyCreationRace;
 use App\Tests\Fixtures\Party\PartyDeletionRace;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\ORM\EntityManager;
 use PHPUnit\Framework\TestCase;
 
@@ -207,6 +208,37 @@ final class PartyDeletionLockOrderTest extends TestCase
         self::assertSame(['exists' => false, 'host_user_id' => null], $this->party($ended));
     }
 
+    public function testADeletionLocksTheUsersPartiesInIdOrderWhateverOrderTheirRowsAreStoredIn(): void
+    {
+        $departing = $this->user('Departing guest');
+        $sessions = [
+            SyncedPartySession::create($this->user('First host')['id'], PartyKind::WatchParty),
+            SyncedPartySession::create($this->user('Second host')['id'], PartyKind::WatchParty),
+        ];
+        usort($sessions, static fn (SyncedPartySession $one, SyncedPartySession $other): int => strcmp($one->getId()->toString(), $other->getId()->toString()));
+        // The later ID is stored first, so a scan that locked rows as it met them would wait on
+        // that party before it reached the other.
+        $later = $this->running($sessions[1], $sessions[1]->getHostUserId() ?? self::fail('The party has a host.'));
+        $earlier = $this->running($sessions[0], $sessions[0]->getHostUserId() ?? self::fail('The party has a host.'));
+        foreach ([$later, $earlier] as $party) {
+            $this->invite($party, $departing['id']);
+        }
+        self::assertSame([$later->toString(), $earlier->toString()], $this->observer->fetchFirstColumn('SELECT id FROM party_sessions ORDER BY ctid'));
+        $this->holdParty($later);
+
+        $deletion = $this->start('delete', $departing['email']);
+        $deletionWait = $this->awaitWait($deletion);
+        $earlierLocked = $this->isLocked($earlier);
+        $this->release();
+
+        self::assertSame(['done' => true], $this->finish($deletion));
+        self::assertSame(
+            ['party_sessions ' . $later->toString(), true],
+            [$deletionWait, $earlierLocked],
+            'The deletion holds the earlier party while it waits for the later one.',
+        );
+    }
+
     /**
      * A committed, enabled account.
      *
@@ -309,6 +341,28 @@ final class PartyDeletionLockOrderTest extends TestCase
         self::assertIsString($held);
 
         return $held;
+    }
+
+    /** Holds the party's row FOR UPDATE until release(), as a turn on the party does. */
+    private function holdParty(Uuid $party): void
+    {
+        $this->gate->beginTransaction();
+        $this->gate->fetchOne('SELECT id FROM party_sessions WHERE id = ? FOR UPDATE', [$party->toString()]);
+    }
+
+    /** Whether another transaction holds the party's row, asked without waiting for it. */
+    private function isLocked(Uuid $party): bool
+    {
+        try {
+            $this->observer->fetchOne('SELECT id FROM party_sessions WHERE id = ? FOR UPDATE NOWAIT', [$party->toString()]);
+        } catch (DriverException $refused) {
+            if ($refused->getSQLState() === '55P03') {
+                return true;
+            }
+            throw $refused;
+        }
+
+        return false;
     }
 
     private function release(): void

@@ -114,7 +114,18 @@ final readonly class PartyTranscodeSlots implements PartyPlaybackEndPortInterfac
     public function endUngrantedOf(Uuid $userId): void
     {
         foreach ($this->store->partiesOf($userId) as $partyId) {
-            $this->endUngranted($partyId);
+            // endUngranted() reads the party's coverage and playbacks outside its per-playback
+            // try; a party whose reads fail must not leave the user's playbacks in the parties
+            // after it running.
+            try {
+                $this->endUngranted($partyId);
+            } catch (\Throwable $failure) {
+                $this->logger->warning('The party playbacks of a departed user did not end in one party.', [
+                    'party' => $partyId->toString(),
+                    'user' => $userId->toString(),
+                    'exception' => $failure,
+                ]);
+            }
         }
     }
 
