@@ -9,9 +9,10 @@ use App\Shared\Domain\Model\Uuid;
 /**
  * Locks the rows of another context that the DELETE of a user's row cascades to, in the order that
  * context's own writers lock them. A cascade locks a parent row before it deletes the parent's
- * children, so a writer that holds a child row and then updates its parent would wait on the
- * deletion while the deletion waits on it. Locked here first, child before parent, such a writer
- * finishes before the deletion holds the parent.
+ * children, so a writer that holds a child row and then locks the parent, by updating it or by
+ * inserting a row that refers to it, would wait on the deletion while the deletion waits on it.
+ * Locked here first, child before parent, such a writer finishes before the deletion holds the
+ * parent.
  *
  * The account deletion's party departure calls it once it holds the user's parties and before it
  * writes: a start locks its party before any of these rows, and the party writes of the deletion

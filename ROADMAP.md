@@ -648,8 +648,15 @@ Open on the server:
   `AccountDeletionCascadeLockInterface` (Transcode's `TranscodeAccountDeletionLock`),
   and waits for the worker at the runtime row. A NOWAIT case pins which rows it
   takes and failed with two branches removed; a catalogue guard lists the cascade
-  paths into the transcode tables. Not covered: a start by the departing user that
-  commits between the lock and the user row's DELETE.
+  paths into the transcode tables. The same test then reproduced a deadlock with the
+  user's own disc menu open, which locks the menu it replaces and inserts a new one
+  under the `users` key (40P01 deleting a `disc_menu_sessions` tuple, both menu
+  shapes); the deletion now locks the user's disc menus too, merged with the runtime
+  rows in session ID order, as the open locks them. The catalogue guard lists every
+  foreign key into the transcode and disc menu tables; `party_sessions.transcode_job_id`
+  was dropped by `Version20261212140000`. Not covered: a start by the departing user
+  that commits between the lock and the user row's DELETE, and `recordReads`'
+  multi-row UPDATE against the cascade's multi-row DELETE.
 - Party link and room link previews read the party without its row lock and write
   nothing (`PartyTimelines::observe()`, batch two's U9); `PartyPreviewLockTest` shows
   both answer while another transaction holds the row FOR UPDATE under a 500 ms

@@ -14,6 +14,7 @@ use App\Transcode\Application\DTO\TranscodeExecutionClaim;
 use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Infrastructure\Doctrine\TranscodeAccountDeletionLock;
 use App\Transcode\Infrastructure\Doctrine\TranscodeRuntimeState;
+use App\Transcode\Infrastructure\Doctrine\TranscodeSessionShareStore;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DriverException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -24,7 +25,10 @@ use PHPUnit\Framework\TestCase;
  * transcodes both commit, one after the other. The worker locks the runtime row FOR UPDATE and
  * then updates the job or the session; the deletion locks the user's runtime rows before any job
  * or session row, so it waits for the worker at the runtime row instead of holding the job and
- * the session its cascade deleted while it waits there.
+ * the session its cascade deleted while it waits there. The same holds for the user's own disc
+ * menu open, which locks the menu it replaces and the sessions that give way in session ID order
+ * and then inserts the new menu, whose foreign key takes FOR KEY SHARE on the user's row: the
+ * deletion locks the user's menus and runtime rows in that order before it deletes the user.
  *
  * The test process runs the worker's ownership transaction through the production
  * TranscodeRuntimeState over a disposable schema, whose tables copy the migrated ones with their
@@ -120,6 +124,50 @@ final class AccountDeletionTranscodeLockTest extends TestCase
         self::assertSame(['jobs' => 0, 'sessions' => 0, 'runtimes' => 0], $this->transcodesOf($departing['id'], $job));
     }
 
+    /** @return iterable<string, array{bool}> whether a session of the user gives way beside the menu */
+    public static function menuOpens(): iterable
+    {
+        yield 'the player\'s open menu, which the new one replaces' => [false];
+        yield 'the player\'s open menu and a session of the user after it in session ID order' => [true];
+    }
+
+    #[DataProvider('menuOpens')]
+    public function testADeletionWaitsForTheUsersMenuOpenAtTheMenuItReplacesAndBothCommit(bool $endsASession): void
+    {
+        $departing = $this->user('Departing viewer');
+        $client = Uuid::v4();
+        [$menuId, $sessionId] = self::ascending(2);
+        $menu = $this->menu($departing['id'], $client, $menuId);
+        $job = $this->job($departing['id']);
+        $session = $this->admitted($job, $this->session($departing['id'], $job, $sessionId));
+        $share = new TranscodeSessionShareStore($this->worker);
+
+        $deletion = null;
+        $deletionWait = null;
+        $open = PartyDeletionRace::outcome(function () use ($share, $menu, $session, $endsASession, $departing, $client, &$deletion, &$deletionWait): void {
+            $this->worker->transactional(function () use ($share, $menu, $session, $endsASession, $departing, $client, &$deletion, &$deletionWait): void {
+                // As makeRoomForDiscMenu locks what gives way in session ID order and ends it.
+                $ending = [$share->lockDiscMenu($menu) ?? self::fail('The player\'s menu is open.')];
+                $deletion = $this->start('delete', $departing['email']);
+                $deletionWait = $this->awaitWait($deletion);
+                if ($endsASession) {
+                    $ending[] = $share->lock($session) ?? self::fail('The session holds its job.');
+                }
+                foreach ($ending as $held) {
+                    $share->end($held);
+                }
+                $this->openMenu($departing['id'], $client);
+            });
+        });
+
+        self::assertIsArray($deletion);
+        self::assertSame(['done' => true], $this->finish($deletion));
+        self::assertSame(['done' => true], $open);
+        self::assertSame('disc_menu_sessions ' . $menu->toString(), $deletionWait, 'The deletion waits for the open at the menu it replaces.');
+        self::assertSame(0, (int) $this->observer->fetchOne('SELECT count(*) FROM disc_menu_sessions WHERE owner_user_id = ?', [$departing['id']->toString()]));
+        self::assertSame(['jobs' => 0, 'sessions' => 0, 'runtimes' => 0], $this->transcodesOf($departing['id'], $job));
+    }
+
     public function testTheLockTakesEveryTranscodeRowTheUsersDeletionCascadesToAndNoOther(): void
     {
         $departing = $this->user('Departing viewer')['id'];
@@ -131,6 +179,8 @@ final class AccountDeletionTranscodeLockTest extends TestCase
         $onTheirJobAdmitted = $this->admitted($theirJob, $this->session($departing, $theirJob));
         $unrelatedJob = $this->job($staying);
         $unrelated = $this->admitted($unrelatedJob, $this->session($staying, $unrelatedJob));
+        $menu = $this->menu($departing, Uuid::v4());
+        $unrelatedMenu = $this->menu($staying, Uuid::v4());
 
         $this->worker->beginTransaction();
         new TranscodeAccountDeletionLock($this->worker)->lockFor($departing);
@@ -143,10 +193,12 @@ final class AccountDeletionTranscodeLockTest extends TestCase
                 'the user\'s session on another job' => true,
                 'another user\'s session on the user\'s job' => true,
                 'the user\'s job' => true,
+                'the user\'s disc menu' => true,
                 'the other job the user\'s session holds' => false,
                 'an unrelated runtime row' => false,
                 'an unrelated session' => false,
                 'an unrelated job' => false,
+                'an unrelated disc menu' => false,
             ],
             [
                 'the runtime row of the user\'s job' => $this->isLocked('transcode_runtime_state', 'job_id', $job),
@@ -155,18 +207,22 @@ final class AccountDeletionTranscodeLockTest extends TestCase
                 'the user\'s session on another job' => $this->isLocked('transcode_sessions', 'id', $onTheirJobAdmitted),
                 'another user\'s session on the user\'s job' => $this->isLocked('transcode_sessions', 'id', $onTheirJob),
                 'the user\'s job' => $this->isLocked('transcode_jobs', 'id', $job),
+                'the user\'s disc menu' => $this->isLocked('disc_menu_sessions', 'id', $menu),
                 'the other job the user\'s session holds' => $this->isLocked('transcode_jobs', 'id', $theirJob),
                 'an unrelated runtime row' => $this->isLocked('transcode_runtime_state', 'job_id', $unrelatedJob),
                 'an unrelated session' => $this->isLocked('transcode_sessions', 'id', $unrelated),
                 'an unrelated job' => $this->isLocked('transcode_jobs', 'id', $unrelatedJob),
+                'an unrelated disc menu' => $this->isLocked('disc_menu_sessions', 'id', $unrelatedMenu),
             ],
         );
     }
 
     public function testTheUsersDeletionCascadesIntoTheTranscodeTablesOnlyAlongThePathsTheLockTakes(): void
     {
-        // The tables a DELETE from users reaches by cascade, and every foreign key from a transcode
-        // table into one of them, whatever its action.
+        // The tables a DELETE from users reaches by cascade, and every foreign key into one of them
+        // from a Transcode table, or from any table into a Transcode table, whatever its action. A
+        // key from another context into a job or session would make the deletion write that
+        // context's rows, which its lock order does not cover.
         $paths = $this->observer->fetchFirstColumn(
             <<<'SQL'
                 WITH RECURSIVE reached (relation) AS (
@@ -187,7 +243,8 @@ final class AccountDeletionTranscodeLockTest extends TestCase
                 JOIN pg_attribute attribute ON attribute.attrelid = constraint_row.conrelid AND attribute.attnum = constraint_row.conkey[1]
                 WHERE constraint_row.contype = 'f'
                   AND owner.relnamespace = 'public'::regnamespace
-                  AND owner.relname LIKE 'transcode\_%'
+                  AND (owner.relname LIKE 'transcode\_%' OR owner.relname LIKE 'disc\_menu\_%'
+                       OR referenced.relname LIKE 'transcode\_%' OR referenced.relname LIKE 'disc\_menu\_%')
                 ORDER BY 1
                 SQL,
         );
@@ -195,6 +252,7 @@ final class AccountDeletionTranscodeLockTest extends TestCase
         // A control receipt is inserted only under its runtime row's lock, which the deletion
         // takes first, so the receipts need no lock of their own.
         self::assertSame([
+            'disc_menu_sessions.owner_user_id c users',
             'transcode_control_receipts.session_id c transcode_sessions',
             'transcode_jobs.owner_user_id c users',
             'transcode_runtime_state.job_id c transcode_jobs',
@@ -234,9 +292,9 @@ final class AccountDeletionTranscodeLockTest extends TestCase
     }
 
     /** The user's committed session on the job. */
-    private function session(Uuid $user, Uuid $job): Uuid
+    private function session(Uuid $user, Uuid $job, ?Uuid $session = null): Uuid
     {
-        $session = Uuid::v4();
+        $session ??= Uuid::v4();
         $this->worker->executeStatement(
             'INSERT INTO transcode_sessions (id, public_id, user_id, job_id, video_id, created_at, updated_at) SELECT ?, ?, ?, id, video_id, now(), now() FROM transcode_jobs WHERE id = ?',
             [$session->toString(), new PublicId()->toString(), $user->toString(), $job->toString()],
@@ -252,7 +310,7 @@ final class AccountDeletionTranscodeLockTest extends TestCase
      */
     private function admitted(Uuid $job, Uuid $session): Uuid
     {
-        $this->worker->transactional(fn (): mixed => $this->runtime->admit($job, $session, 'start-' . $job->toString(), new DesiredTranscodeState(AudioProfile::streamingStereo())));
+        $this->worker->transactional(fn (): mixed => $this->runtime->admit($job, $session, 'start-' . $job->toString(), new DesiredTranscodeState(AudioProfile::streamingStereo()), deadlineSeconds: 60));
 
         return $session;
     }
@@ -264,6 +322,49 @@ final class AccountDeletionTranscodeLockTest extends TestCase
         self::assertTrue($claim->runtime->sessionId->equals($session));
 
         return $claim;
+    }
+
+    /** The player's committed open disc menu; the schema holds no videos, so it names a made-up one. */
+    private function menu(Uuid $owner, Uuid $client, ?Uuid $menu = null): Uuid
+    {
+        $menu ??= Uuid::v4();
+        $this->worker->executeStatement(
+            <<<'SQL'
+                INSERT INTO disc_menu_sessions (
+                    id, owner_user_id, client_id, video_id, video_public_id, status, revision, state, inputs,
+                    last_input_sequence, forwarded_input_sequence, client_read_at, idle_since, created_at, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, 'menu', 1, '{}', '[]', 0, 0, now(), now(), now(), now())
+                SQL,
+            [$menu->toString(), $owner->toString(), $client->toString(), Uuid::v4()->toString(), new PublicId()->toString()],
+        );
+
+        return $menu;
+    }
+
+    /** Inserts the player's new menu as DiscMenuSessionStore::open does, with a made-up video. */
+    private function openMenu(Uuid $owner, Uuid $client): void
+    {
+        $this->worker->executeStatement(
+            <<<'SQL'
+                INSERT INTO disc_menu_sessions (
+                    id, owner_user_id, client_id, video_id, video_public_id, status, revision, state, inputs,
+                    last_input_sequence, forwarded_input_sequence, client_read_at, idle_since, created_at, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, 'preparing', 0, '{}', '[]', 0, 0,
+                    CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                SQL,
+            [Uuid::v4()->toString(), $owner->toString(), $client->toString(), Uuid::v4()->toString(), new PublicId()->toString()],
+        );
+    }
+
+    /** @return list<Uuid> random IDs in the order PostgreSQL sorts uuid, as their strings sort */
+    private static function ascending(int $count): array
+    {
+        $ids = array_map(static fn (): Uuid => Uuid::v4(), range(1, $count));
+        usort($ids, static fn (Uuid $one, Uuid $other): int => strcmp($one->toString(), $other->toString()));
+
+        return $ids;
     }
 
     /** Whether another transaction holds the row FOR UPDATE, the one mode FOR KEY SHARE waits for. */
