@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Auth\Application\Service;
 
+use App\Auth\Application\DTO\PasswordStepUp;
 use App\Auth\Application\Exception\StepUpFailedException;
 use App\Auth\Application\Exception\StepUpRateLimitedException;
 use App\Auth\Application\Exception\TotpSecretUnavailableException;
+use App\Auth\Application\Port\PasskeyVerifierInterface;
 use App\Auth\Application\Port\PasswordHasherInterface;
 use App\Auth\Application\Port\StepUpAttemptThrottleInterface;
 use App\Auth\Application\Port\TotpVerifierInterface;
 use App\Auth\Application\Service\StepUpVerifier;
 use App\Auth\Domain\Model\User;
+use App\Auth\Domain\Repository\Passkey\PasskeyRepositoryInterface;
 use App\Shared\Domain\Model\Email;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -26,14 +29,14 @@ final class StepUpVerifierTest extends TestCase
 
     public function testThePasswordAloneConfirmsAnAccountWithoutTotp(): void
     {
-        $this->verifier()->verify($this->user(totp: false), self::PASSWORD, null);
+        $this->verifier()->verify($this->user(totp: false), new PasswordStepUp(self::PASSWORD));
 
         self::assertSame([], $this->spentCodes);
     }
 
     public function testAnAccountWithTotpNeedsTheCodeAndSpendsIt(): void
     {
-        $this->verifier(acceptedCode: '123456')->verify($this->user(totp: true), self::PASSWORD, '123456');
+        $this->verifier(acceptedCode: '123456')->verify($this->user(totp: true), new PasswordStepUp(self::PASSWORD, '123456'));
 
         self::assertSame(['123456'], $this->spentCodes);
     }
@@ -51,7 +54,7 @@ final class StepUpVerifierTest extends TestCase
     public function testEveryMismatchGetsTheSameRefusal(string $password, ?string $code): void
     {
         try {
-            $this->verifier(acceptedCode: '123456')->verify($this->user(totp: true), $password, $code);
+            $this->verifier(acceptedCode: '123456')->verify($this->user(totp: true), new PasswordStepUp($password, $code));
             self::fail('The step-up passed.');
         } catch (StepUpFailedException $refusal) {
             self::assertSame(['reason' => 'step_up_failed'], $refusal->details);
@@ -62,7 +65,7 @@ final class StepUpVerifierTest extends TestCase
     public function testAWrongPasswordSpendsNoCode(): void
     {
         try {
-            $this->verifier(acceptedCode: '123456')->verify($this->user(totp: true), 'not-the-password', '123456');
+            $this->verifier(acceptedCode: '123456')->verify($this->user(totp: true), new PasswordStepUp('not-the-password', '123456'));
         } catch (StepUpFailedException) {
         }
 
@@ -73,7 +76,7 @@ final class StepUpVerifierTest extends TestCase
     {
         $this->expectException(StepUpFailedException::class);
 
-        $this->verifier(secretUnavailable: true)->verify($this->user(totp: true), self::PASSWORD, '123456');
+        $this->verifier(secretUnavailable: true)->verify($this->user(totp: true), new PasswordStepUp(self::PASSWORD, '123456'));
     }
 
     public function testALimitedAccountIsRefusedBeforeThePasswordIsChecked(): void
@@ -85,8 +88,8 @@ final class StepUpVerifierTest extends TestCase
 
         $this->expectException(StepUpRateLimitedException::class);
 
-        (new StepUpVerifier($throttle, $hasher, $this->createStub(TotpVerifierInterface::class), new NullLogger()))
-            ->verify($this->user(totp: false), self::PASSWORD, null);
+        (new StepUpVerifier($throttle, $hasher, $this->createStub(TotpVerifierInterface::class), $this->createStub(PasskeyRepositoryInterface::class), $this->createStub(PasskeyVerifierInterface::class), new NullLogger()))
+            ->verify($this->user(totp: false), new PasswordStepUp(self::PASSWORD));
     }
 
     private function verifier(?string $acceptedCode = null, bool $secretUnavailable = false): StepUpVerifier
@@ -103,7 +106,7 @@ final class StepUpVerifierTest extends TestCase
             return $code === $acceptedCode;
         });
 
-        return new StepUpVerifier($this->createStub(StepUpAttemptThrottleInterface::class), $hasher, $totp, new NullLogger());
+        return new StepUpVerifier($this->createStub(StepUpAttemptThrottleInterface::class), $hasher, $totp, $this->createStub(PasskeyRepositoryInterface::class), $this->createStub(PasskeyVerifierInterface::class), new NullLogger());
     }
 
     private function user(bool $totp): User

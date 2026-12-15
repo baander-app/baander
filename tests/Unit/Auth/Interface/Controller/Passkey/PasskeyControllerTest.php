@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Auth\Interface\Controller\Passkey;
 
 use App\Auth\Application\Command\Passkey\RegisterPasskeyCommand;
 use App\Auth\Application\Exception\EmailUnverifiedException;
+use App\Auth\Application\Port\PasskeyVerifierInterface;
 use App\Auth\Application\Port\PasswordHasherInterface;
 use App\Auth\Application\Port\StepUpAttemptThrottleInterface;
 use App\Auth\Application\Port\TotpVerifierInterface;
@@ -291,6 +292,8 @@ final class PasskeyControllerTest extends TestCase
             $this->createStub(StepUpAttemptThrottleInterface::class),
             $hasher,
             $this->createStub(TotpVerifierInterface::class),
+            $this->createStub(PasskeyRepositoryInterface::class),
+            $this->createStub(PasskeyVerifierInterface::class),
             new NullLogger(),
         );
     }

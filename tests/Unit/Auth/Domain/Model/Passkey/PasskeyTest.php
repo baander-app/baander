@@ -9,6 +9,7 @@ use App\Auth\Domain\Model\Passkey\PasskeyState;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class PasskeyTest extends TestCase
@@ -96,6 +97,25 @@ final class PasskeyTest extends TestCase
         $passkey->updateCounter(42);
 
         $this->assertSame(42, $passkey->getCounter());
+    }
+
+    /** @return iterable<string, array{int, int, bool}> */
+    public static function counters(): iterable
+    {
+        yield 'an increase' => [5, 6, true];
+        yield 'the same counter' => [5, 5, false];
+        yield 'a decrease' => [5, 4, false];
+        yield 'an authenticator without a counter' => [0, 0, true];
+        yield 'a counter that started counting' => [0, 1, true];
+        yield 'a counter that stopped counting' => [5, 0, false];
+    }
+
+    #[DataProvider('counters')]
+    public function testOnlyAnIncreasingCounterOrTwoZerosFollow(int $stored, int $asserted, bool $follows): void
+    {
+        $passkey = Passkey::create(Uuid::v4(), 'My Key', 'cred-id', [], $stored);
+
+        $this->assertSame($follows, $passkey->counterFollows($asserted));
     }
 
     public function testGettersReturnExpectedTypes(): void

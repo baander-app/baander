@@ -25,12 +25,24 @@ interface PasskeyVerifierInterface
     public function consumeLoginChallenge(string $challengeKey): PublicKeyCredentialRequestOptions;
 
     /**
+     * The step-up challenge issued to this user under this key, spent by this call; null when
+     * none is stored: never issued, expired, spent, or issued to another user.
+     *
+     * @param string $userId User public ID the options were created for
+     *
+     * @throws PasskeyChallengeUnavailableException
+     */
+    public function consumeStepUpChallenge(string $userId, string $challengeKey): ?PublicKeyCredentialRequestOptions;
+
+    /**
      * Verify a WebAuthn authentication (assertion) response.
      *
      * @param array<string, mixed>               $response          The JSON from navigator.credentials.get()
      * @param PublicKeyCredentialRequestOptions  $expectedOptions   The stored request options
      * @param CredentialRecord                    $storedCredential  The stored credential record
      * @param bool $requireUserVerification Refuse an assertion whose authenticator did not verify the user
+     * @param string|null $userHandle The user public ID the ceremony was started for, when it was;
+     *     the credential must belong to that user, and the assertion need not name it
      *
      * @throws \RuntimeException
      * @throws AuthenticatorResponseVerificationException
@@ -40,6 +52,7 @@ interface PasskeyVerifierInterface
         PublicKeyCredentialRequestOptions $expectedOptions,
         CredentialRecord $storedCredential,
         bool $requireUserVerification,
+        ?string $userHandle = null,
     ): CredentialRecord;
 
     /**

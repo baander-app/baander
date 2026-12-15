@@ -47,7 +47,7 @@ final readonly class DeletePasskeyHandler
      * @return list<string> the credential IDs of the passkeys the user keeps
      *
      * @throws NotFoundException           when the user has no passkey with that public ID, before any step-up attempt is spent
-     * @throws StepUpFailedException       when the password or the code does not match
+     * @throws StepUpFailedException       when the step-up proof does not confirm the user
      * @throws StepUpRateLimitedException  when the account has used up its step-up attempts
      * @throws CredentialsChangedException when another change ended the requesting session first
      */
@@ -61,7 +61,7 @@ final readonly class DeletePasskeyHandler
             $passkeys,
             static fn (Passkey $passkey): bool => $passkey->getPublicId()->toString() === $command->passkeyPublicId,
         ) ?? throw new NotFoundException('Passkey not found.');
-        $this->stepUp->verify($user, $command->currentPassword, $command->totpCode);
+        $this->stepUp->verify($user, $command->stepUp);
 
         $sessions = $this->transaction->run(fn (): RevokedSessions => $this->credentialChangeRevoker->revokeSessions(
             $user,

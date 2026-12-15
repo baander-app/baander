@@ -10,10 +10,12 @@ use App\Auth\Application\Command\User\SetUserPasswordCommand;
 use App\Auth\Application\CommandHandler\User\ChangePasswordHandler;
 use App\Auth\Application\CommandHandler\User\ResetPasswordHandler;
 use App\Auth\Application\CommandHandler\User\SetUserPasswordHandler;
+use App\Auth\Application\DTO\PasswordStepUp;
 use App\Auth\Application\Exception\PasswordPolicyException;
 use App\Auth\Application\Exception\PasswordResetException;
 use App\Auth\Application\Exception\StepUpFailedException;
 use App\Auth\Application\Exception\UserNotFoundException;
+use App\Auth\Application\Port\PasskeyVerifierInterface;
 use App\Auth\Application\Port\PasswordHasherInterface;
 use App\Auth\Application\Port\PasswordResetTokenRepositoryInterface;
 use App\Auth\Application\Port\StepUpAttemptThrottleInterface;
@@ -192,7 +194,7 @@ final class PasswordHandlersTest extends TestCase
 
         $this->changeHandler()(new ChangePasswordCommand(
             $this->user->getId()->toString(),
-            'current-password',
+            new PasswordStepUp('current-password'),
             'new-password',
             currentAccessTokenId: $this->storedToken->getTokenId()->toString(),
         ));
@@ -208,7 +210,7 @@ final class PasswordHandlersTest extends TestCase
 
         $this->changeHandler()(new ChangePasswordCommand(
             $this->user->getId()->toString(),
-            'current-password',
+            new PasswordStepUp('current-password'),
             'new-password',
             currentAccessTokenId: $this->storedToken->getTokenId()->toString(),
         ));
@@ -218,7 +220,7 @@ final class PasswordHandlersTest extends TestCase
 
     public function testChangeRequiresTheCurrentPassword(): void
     {
-        $this->assertChangeRefusedByStepUp(new ChangePasswordCommand($this->user->getId()->toString(), 'wrong-password', 'new-password'));
+        $this->assertChangeRefusedByStepUp(new ChangePasswordCommand($this->user->getId()->toString(), new PasswordStepUp('wrong-password'), 'new-password'));
     }
 
     /** With TOTP on, the right password without a code gets the answer of a wrong password. */
@@ -226,17 +228,17 @@ final class PasswordHandlersTest extends TestCase
     {
         $this->user->enableTotp('sealed-secret');
 
-        $this->assertChangeRefusedByStepUp(new ChangePasswordCommand($this->user->getId()->toString(), 'current-password', 'new-password'));
-        $this->assertChangeRefusedByStepUp(new ChangePasswordCommand($this->user->getId()->toString(), 'current-password', 'new-password', '654321'));
+        $this->assertChangeRefusedByStepUp(new ChangePasswordCommand($this->user->getId()->toString(), new PasswordStepUp('current-password'), 'new-password'));
+        $this->assertChangeRefusedByStepUp(new ChangePasswordCommand($this->user->getId()->toString(), new PasswordStepUp('current-password', '654321'), 'new-password'));
 
-        $this->changeHandler()(new ChangePasswordCommand($this->user->getId()->toString(), 'current-password', 'new-password', '123456'));
+        $this->changeHandler()(new ChangePasswordCommand($this->user->getId()->toString(), new PasswordStepUp('current-password', '123456'), 'new-password'));
         self::assertSame('hashed:new-password', $this->user->getPassword());
     }
 
     public function testANewPasswordOutsideThePolicyIsRefusedBeforeAnyStepUpAttempt(): void
     {
         try {
-            $this->changeHandler()(new ChangePasswordCommand($this->user->getId()->toString(), 'current-password', 'short'));
+            $this->changeHandler()(new ChangePasswordCommand($this->user->getId()->toString(), new PasswordStepUp('current-password'), 'short'));
             self::fail('A password outside the policy must be refused.');
         } catch (PasswordPolicyException) {
         }
@@ -272,7 +274,7 @@ final class PasswordHandlersTest extends TestCase
         $totp = $this->createStub(TotpVerifierInterface::class);
         $totp->method('verifyAndSpend')->willReturnCallback(static fn (User $user, string $code): bool => $code === '123456');
 
-        return new StepUpVerifier($throttle, $this->hasher(), $totp, new NullLogger());
+        return new StepUpVerifier($throttle, $this->hasher(), $totp, $this->createStub(PasskeyRepositoryInterface::class), $this->createStub(PasskeyVerifierInterface::class), new NullLogger());
     }
 
     private function resetHandler(?Uuid $redeemsTo): ResetPasswordHandler

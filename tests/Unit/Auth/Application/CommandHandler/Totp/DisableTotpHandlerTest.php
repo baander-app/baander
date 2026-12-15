@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Auth\Application\CommandHandler;
 
 use App\Auth\Application\Command\Totp\DisableTotpCommand;
 use App\Auth\Application\CommandHandler\Totp\DisableTotpHandler;
+use App\Auth\Application\DTO\PasswordStepUp;
 use App\Auth\Application\Exception\StepUpFailedException;
 use App\Auth\Application\Exception\TotpChangeRefusal;
 use App\Auth\Application\Exception\TotpChangeRefusedException;
@@ -38,7 +39,7 @@ final class DisableTotpHandlerTest extends TestCase
         $session = $this->signedInSession($this->user);
         $saved = [];
 
-        $this->handler($saved)(new DisableTotpCommand($this->user->getId()->toString(), 'current-password', '123456', $session));
+        $this->handler($saved)(new DisableTotpCommand($this->user->getId()->toString(), new PasswordStepUp('current-password', '123456'), $session));
 
         self::assertFalse($this->user->hasTotp());
         self::assertSame([true], $saved, 'TOTP is turned off inside the transaction.');
@@ -65,7 +66,7 @@ final class DisableTotpHandlerTest extends TestCase
         $saved = [];
 
         try {
-            $this->handler($saved)(new DisableTotpCommand($this->user->getId()->toString(), $password, $code));
+            $this->handler($saved)(new DisableTotpCommand($this->user->getId()->toString(), new PasswordStepUp($password, $code)));
             self::fail('A mismatch must be refused.');
         } catch (StepUpFailedException) {
         }
@@ -81,7 +82,7 @@ final class DisableTotpHandlerTest extends TestCase
         $saved = [];
 
         try {
-            $this->handler($saved)(new DisableTotpCommand($this->user->getId()->toString(), 'current-password', '123456'));
+            $this->handler($saved)(new DisableTotpCommand($this->user->getId()->toString(), new PasswordStepUp('current-password', '123456')));
             self::fail('The request must be refused.');
         } catch (TotpChangeRefusedException $exception) {
             self::assertSame(TotpChangeRefusal::NotEnabled, $exception->refusal);
@@ -96,7 +97,7 @@ final class DisableTotpHandlerTest extends TestCase
         $this->expectException(UserNotFoundException::class);
 
         $saved = [];
-        $this->handler($saved, known: false)(new DisableTotpCommand(Uuid::v4()->toString(), 'current-password', '123456'));
+        $this->handler($saved, known: false)(new DisableTotpCommand(Uuid::v4()->toString(), new PasswordStepUp('current-password', '123456')));
     }
 
     /** @param list<bool> $saved whether each save of the user ran inside the transaction */

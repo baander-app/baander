@@ -14,6 +14,6 @@ use Throwable;
  */
 interface RetryableFault extends Throwable
 {
-    /** How long a client waits before presenting the same request again. */
+    /** How long a client waits before presenting the same request again; a fault may set its own. */
     public const int RETRY_AFTER_SECONDS = 5;
 }

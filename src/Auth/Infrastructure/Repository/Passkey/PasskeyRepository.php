@@ -123,6 +123,7 @@ final class PasskeyRepository implements PasskeyRepositoryInterface
             ->find($passkey->getId());
 
         if ($entity !== null) {
+            $entity->setCounter($passkey->getCounter());
             $entity->markUsed();
             $this->entityManager->flush();
         }

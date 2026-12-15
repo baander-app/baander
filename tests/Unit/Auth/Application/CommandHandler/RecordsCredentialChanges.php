@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Auth\Application\CommandHandler;
 
+use App\Auth\Application\Port\PasskeyVerifierInterface;
 use App\Auth\Application\Port\PasswordHasherInterface;
 use App\Auth\Application\Port\StepUpAttemptThrottleInterface;
 use App\Auth\Application\Port\TotpVerifierInterface;
@@ -18,6 +19,7 @@ use App\Auth\Domain\Model\OAuth\ValueObject\ChainId;
 use App\Auth\Domain\Model\User;
 use App\Auth\Domain\Repository\OAuth\AccessTokenRepositoryInterface;
 use App\Auth\Domain\Repository\OAuth\RefreshTokenRepositoryInterface;
+use App\Auth\Domain\Repository\Passkey\PasskeyRepositoryInterface;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Shared\Application\Port\LiveConnectionsPortInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
@@ -88,7 +90,7 @@ trait RecordsCredentialChanges
         $totp = $this->createStub(TotpVerifierInterface::class);
         $totp->method('verifyAndSpend')->willReturnCallback(static fn (User $user, string $code): bool => $code === '123456');
 
-        return new StepUpVerifier($throttle, $hasher, $totp, new NullLogger());
+        return new StepUpVerifier($throttle, $hasher, $totp, $this->createStub(PasskeyRepositoryInterface::class), $this->createStub(PasskeyVerifierInterface::class), new NullLogger());
     }
 
     private function credentialChangeRevoker(): CredentialChangeRevoker

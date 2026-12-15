@@ -9,8 +9,9 @@ use Symfony\Contracts\Translation\TranslatableInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
- * The current password, or the TOTP code an account with TOTP needs, did not confirm a
- * sensitive change. One answer for every mismatch, so it never says which part was wrong.
+ * The current password, the TOTP code an account with TOTP needs, or the passkey assertion
+ * did not confirm a sensitive change. One answer for every mismatch, so it never says which
+ * part was wrong.
  */
 final class StepUpFailedException extends InvalidInputException implements TranslatableInterface
 {

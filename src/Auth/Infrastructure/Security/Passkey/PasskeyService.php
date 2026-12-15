@@ -56,14 +56,15 @@ use Webauthn\TrustPath\EmptyTrustPath;
  * verification for passkey (WebAuthn) flows. Uses CeremonyStepManagerFactory
  * from webauthn-lib v5 for proper cryptographic verification.
  *
- * Each challenge is stored for one ceremony: a registration for the user who asked
- * for it, or an anonymous login whose challenge key is its only identity. It can be
+ * Each challenge is stored for one ceremony: a registration or a step-up for the user who
+ * asked for it, or an anonymous login whose challenge key is its only identity. It can be
  * consumed once, from any worker, and only by the ceremony it was issued for.
  *
- * The relying party ID is the host of the public URL (APP_URL). Both ceremonies accept only
+ * The relying party ID is the host of the public URL (APP_URL). Every ceremony accepts only
  * the public origins whose host is that ID or a subdomain of it, each matched exactly, port
  * included; a browser runs a ceremony for this relying party from no other origin. Sign-in is
- * discoverable: its options name no account and list no credential.
+ * discoverable: its options name no account and list no credential. Step-up options list the
+ * signed-in user's credentials and require user verification.
  */
 #[AsAlias(PasskeyRegistrationInterface::class)]
 final class PasskeyService implements PasskeyVerifierInterface, PasskeyRegistrationInterface
@@ -185,6 +186,15 @@ final class PasskeyService implements PasskeyVerifierInterface, PasskeyRegistrat
         );
     }
 
+    public function consumeStepUpChallenge(string $userId, string $challengeKey): ?PublicKeyCredentialRequestOptions
+    {
+        $options = $this->challenges->take(self::stepUpCeremony($userId), $challengeKey);
+
+        return $options === null
+            ? null
+            : $this->serializer->deserialize($options, PublicKeyCredentialRequestOptions::class, 'json');
+    }
+
     /**
      * Stores the options under a fresh challenge key and returns them for the client.
      *
@@ -221,6 +231,11 @@ final class PasskeyService implements PasskeyVerifierInterface, PasskeyRegistrat
         return 'registration:' . PublicId::fromString($userId)->toString();
     }
 
+    private static function stepUpCeremony(string $userId): string
+    {
+        return 'step-up:' . PublicId::fromString($userId)->toString();
+    }
+
     /**
      * Create WebAuthn registration options for navigator.credentials.create().
      *
@@ -238,13 +253,7 @@ final class PasskeyService implements PasskeyVerifierInterface, PasskeyRegistrat
     public function createRegistrationOptions(string $userId, string $username, array $existingCredentialIds = []): array
     {
         PublicId::fromString($userId);
-        $excludeCredentials = array_map(
-            static fn (string $id): PublicKeyCredentialDescriptor => new PublicKeyCredentialDescriptor(
-                PublicKeyCredentialDescriptor::CREDENTIAL_TYPE_PUBLIC_KEY,
-                self::base64UrlDecode($id),
-            ),
-            $existingCredentialIds,
-        );
+        $excludeCredentials = array_map(self::credentialDescriptor(...), $existingCredentialIds);
 
         $pubKeyCredParams = array_map(
             static fn (int $alg): PublicKeyCredentialParameters => PublicKeyCredentialParameters::create('public-key', $alg),
@@ -336,6 +345,34 @@ final class PasskeyService implements PasskeyVerifierInterface, PasskeyRegistrat
     }
 
     /**
+     * Create WebAuthn options for navigator.credentials.get() that confirm one sensitive change
+     * of the signed-in user: they list the user's credentials and require user verification,
+     * and only that user's step-up can spend the challenge.
+     *
+     * @param string   $userId        User public ID
+     * @param string[] $credentialIds Base64url-encoded IDs of the user's credentials
+     *
+     * @return array{challengeKey: string, options: array<string, mixed>}
+     *
+     * @throws RandomException
+     * @throws SerializerExceptionInterface
+     * @throws JsonException
+     * @throws PasskeyChallengeUnavailableException
+     */
+    public function createStepUpOptions(string $userId, array $credentialIds): array
+    {
+        $options = PublicKeyCredentialRequestOptions::create(
+            random_bytes(32),
+            rpId: $this->relyingPartyId,
+            allowCredentials: array_map(self::credentialDescriptor(...), $credentialIds),
+            userVerification: PublicKeyCredentialRequestOptions::USER_VERIFICATION_REQUIREMENT_REQUIRED,
+            timeout: $this->timeout,
+        );
+
+        return $this->issueChallenge(self::stepUpCeremony($userId), $options);
+    }
+
+    /**
      * Verify a WebAuthn authentication (assertion) response.
      *
      * @param array<string, mixed>               $response          The JSON from navigator.credentials.get()
@@ -351,6 +388,7 @@ final class PasskeyService implements PasskeyVerifierInterface, PasskeyRegistrat
         PublicKeyCredentialRequestOptions $expectedOptions,
         CredentialRecord $storedCredential,
         bool $requireUserVerification,
+        ?string $userHandle = null,
     ): CredentialRecord {
         PublicId::fromString($storedCredential->userHandle);
         $publicKeyCredential = $this->serializer->deserialize(
@@ -365,14 +403,16 @@ final class PasskeyService implements PasskeyVerifierInterface, PasskeyRegistrat
             throw new RuntimeException('Expected an authenticator assertion response.');
         }
 
-        $userHandle = $assertionResponse->userHandle;
+        // An authenticator may leave the user handle out when the options list its credential;
+        // a ceremony started for a known user checks the credential against that user instead.
+        $assertedUserHandle = $assertionResponse->userHandle;
 
         $verified = $this->assertionValidator->check(
             $storedCredential,
             $assertionResponse,
             $expectedOptions,
             $this->relyingPartyId,
-            $userHandle !== '' ? $userHandle : null,
+            $userHandle ?? ($assertedUserHandle !== '' ? $assertedUserHandle : null),
         );
 
         // Checked only once the signature holds, so a failed check tells nobody
@@ -433,13 +473,7 @@ final class PasskeyService implements PasskeyVerifierInterface, PasskeyRegistrat
     public function createAllAcceptedCredentialsSignal(string $userId, string $username, array $credentialIds): string
     {
         PublicId::fromString($userId);
-        $credentials = array_map(
-            static fn (string $id): PublicKeyCredentialDescriptor => new PublicKeyCredentialDescriptor(
-                PublicKeyCredentialDescriptor::CREDENTIAL_TYPE_PUBLIC_KEY,
-                self::base64UrlDecode($id),
-            ),
-            $credentialIds,
-        );
+        $credentials = array_map(self::credentialDescriptor(...), $credentialIds);
 
         $signal = new AllAcceptedCredentials(
             PublicKeyCredentialRpEntity::create(name: $this->appName, id: $this->relyingPartyId),
@@ -473,6 +507,14 @@ final class PasskeyService implements PasskeyVerifierInterface, PasskeyRegistrat
             $signal,
             'json',
             [AbstractObjectNormalizer::SKIP_NULL_VALUES => true],
+        );
+    }
+
+    private static function credentialDescriptor(string $credentialId): PublicKeyCredentialDescriptor
+    {
+        return new PublicKeyCredentialDescriptor(
+            PublicKeyCredentialDescriptor::CREDENTIAL_TYPE_PUBLIC_KEY,
+            self::base64UrlDecode($credentialId),
         );
     }
 

@@ -43,6 +43,7 @@ use App\Auth\Interface\Request\User\VerifyEmailRequest;
 use App\Auth\Interface\Resource\TokenResource;
 use App\Auth\Interface\Resource\UserResource;
 use App\Shared\Application\Exception\HandlerFailure;
+use App\Shared\Application\Exception\RetryableFault;
 use App\Shared\Application\Http\AcceptLanguageMatcher;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
@@ -915,7 +916,7 @@ final class AuthController
     #[OA\Operation\Put(
         path: '/api/auth/me/email',
         summary: 'Ask to change the current user email',
-        description: 'Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. The new address is held as `pendingEmail` and sent a verification link; the account keeps its address until that link is used. The answer is the same whether or not another account uses the new address: the link then fails. Asking for the current address drops a pending change.',
+        description: 'Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. Instead of the password and code, `passkey` may carry an assertion that answers `POST /api/auth/passkey/step-up/options`; one that fails gets the same 422. The new address is held as `pendingEmail` and sent a verification link; the account keeps its address until that link is used. The answer is the same whether or not another account uses the new address: the link then fails. Asking for the current address drops a pending change.',
         requestBody: new OA\RequestBody(
             required: true,
             content: new OA\MediaType\Json(
@@ -949,7 +950,7 @@ final class AuthController
             ),
             new OA\Response(
                 response: '422',
-                description: 'Validation error, or the password or code is wrong',
+                description: 'Validation error, or the step-up proof is wrong',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(ref: ValidationError::class),
                 ),
@@ -975,8 +976,7 @@ final class AuthController
             $this->commandBus->dispatch(new ChangeOwnEmailCommand(
                 userId: $user->getId()->toString(),
                 email: $payload->email,
-                currentPassword: $payload->currentPassword,
-                totpCode: $payload->totpCode,
+                stepUp: $payload->stepUp(),
             ));
         } catch (\Throwable $e) {
             return $this->handleCommandException(
@@ -994,7 +994,7 @@ final class AuthController
     #[OA\Operation\Put(
         path: '/api/auth/me/password',
         summary: 'Change the current user password',
-        description: 'Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. A new password outside the length policy is refused before any step-up attempt is spent. Signs the account out of every other session, paired devices and third-party apps included; the session that made the request stays signed in.',
+        description: 'Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. Instead of the password and code, `passkey` may carry an assertion that answers `POST /api/auth/passkey/step-up/options`; one that fails gets the same 422. A new password outside the length policy is refused before any step-up attempt is spent. Signs the account out of every other session, paired devices and third-party apps included; the session that made the request stays signed in.',
         requestBody: new OA\RequestBody(
             required: true,
             content: new OA\MediaType\Json(
@@ -1028,7 +1028,7 @@ final class AuthController
             ),
             new OA\Response(
                 response: '422',
-                description: 'Validation error, or the password or code is wrong',
+                description: 'Validation error, or the step-up proof is wrong',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(ref: ValidationError::class),
                 ),
@@ -1053,9 +1053,8 @@ final class AuthController
         try {
             $this->commandBus->dispatch(new ChangePasswordCommand(
                 userId: $user->getId()->toString(),
-                currentPassword: $payload->currentPassword,
+                stepUp: $payload->stepUp(),
                 newPassword: $payload->newPassword,
-                totpCode: $payload->totpCode,
                 // OAuth2Authenticator copies the presenting token's identifier here; its session stays signed in.
                 currentAccessTokenId: $request->attributes->get(AccessTokenAttributes::TOKEN_ID) |> AccessTokenAttributes::tokenId(...),
             ));
@@ -1133,7 +1132,8 @@ final class AuthController
         if ($previous instanceof StepUpFailedException
             || $previous instanceof StepUpRateLimitedException
             || $previous instanceof CredentialsChangedException
-            || $previous instanceof RateLimiterUnavailableException) {
+            || $previous instanceof RateLimiterUnavailableException
+            || $previous instanceof RetryableFault) {
             throw $previous;
         }
 

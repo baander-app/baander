@@ -5,6 +5,7 @@ errors:
   passkey_registration_failed: "การยืนยันการลงทะเบียนพาสคีย์ล้มเหลว"
   passkey_auth_failed: "การยืนยันตัวตนด้วยพาสคีย์ล้มเหลว"
   passkey_unavailable: "พาสคีย์ใช้งานไม่ได้ชั่วคราว โปรดลองอีกครั้งในอีกสักครู่"
+  no_passkey: "บัญชีนี้ไม่มีพาสคีย์"
   cannot_resolve_user: "ไม่พบผู้ใช้สำหรับ credential ID ที่ระบุ"
   user_not_found: "ไม่พบผู้ใช้"
   client_auth_failed: "การยืนยันตัวตนของไคลเอนต์ล้มเหลว"

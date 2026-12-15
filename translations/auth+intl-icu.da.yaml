@@ -5,6 +5,7 @@ errors:
   passkey_registration_failed: "Registrering af passkey mislykkedes."
   passkey_auth_failed: "Godkendelse med passkey mislykkedes."
   passkey_unavailable: "Passkeys er midlertidigt utilgængelige. Prøv igen om et øjeblik."
+  no_passkey: "Denne konto har ingen passkey."
   cannot_resolve_user: "Kan ikke finde brugeren for det angivne passkey."
   user_not_found: "Bruger ikke fundet."
   client_auth_failed: "Klientgodkendelse mislykkedes."

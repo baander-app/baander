@@ -45,7 +45,7 @@ final class TotpController
     #[OA\Operation\Post(
         path: '/api/auth/totp/setup',
         summary: 'Generate TOTP secret and provisioning URI',
-        description: 'Refused while TOTP is on, and for an unverified email address with 403 and `details.reason` `email_unverified`. Needs the current password; a wrong one gets 422 with `details.reason` `step_up_failed`. Each setup replaces the pending secret of the previous one; it expires after 10 minutes.',
+        description: 'Refused while TOTP is on, and for an unverified email address with 403 and `details.reason` `email_unverified`. Needs the current password; a wrong one gets 422 with `details.reason` `step_up_failed`. Instead of the password, `passkey` may carry an assertion that answers `POST /api/auth/passkey/step-up/options`; one that fails gets the same 422. Each setup replaces the pending secret of the previous one; it expires after 10 minutes.',
         requestBody: new OA\RequestBody(
             required: true,
             content: new OA\MediaType\Json(
@@ -97,7 +97,7 @@ final class TotpController
             ),
             new OA\Response(
                 response: '422',
-                description: 'Validation error, or the password is wrong',
+                description: 'Validation error, or the step-up proof is wrong',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(ref: ValidationError::class),
                 ),
@@ -120,7 +120,7 @@ final class TotpController
         }
 
         try {
-            $setup = $this->commandBus->dispatch(new StartTotpSetupCommand($user->getId(), $payload->currentPassword))
+            $setup = $this->commandBus->dispatch(new StartTotpSetupCommand($user->getId(), $payload->stepUp()))
                 ->last(HandledStamp::class)?->getResult();
         } catch (\Throwable $exception) {
             return $this->refusal($exception);
@@ -221,7 +221,7 @@ final class TotpController
     #[OA\Operation\Post(
         path: '/api/auth/totp/disable',
         summary: 'Disable TOTP',
-        description: 'Refused with 400 while TOTP is off, before any step-up attempt is spent. Needs the current password and a current TOTP code; a missing or wrong password or code gets the same 422 with `details.reason` `step_up_failed`. Signs the account out of every other session, paired devices and third-party apps included; the session that made the request stays signed in.',
+        description: 'Refused with 400 while TOTP is off, before any step-up attempt is spent. Needs the current password and a current TOTP code; a missing or wrong password or code gets the same 422 with `details.reason` `step_up_failed`. Instead of the password and code, `passkey` may carry an assertion that answers `POST /api/auth/passkey/step-up/options`; one that fails gets the same 422. Signs the account out of every other session, paired devices and third-party apps included; the session that made the request stays signed in.',
         requestBody: new OA\RequestBody(
             required: true,
             content: new OA\MediaType\Json(
@@ -262,7 +262,7 @@ final class TotpController
             ),
             new OA\Response(
                 response: '422',
-                description: 'The password or code is wrong',
+                description: 'Validation error, or the step-up proof is wrong',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(ref: ValidationError::class),
                 ),
@@ -286,8 +286,7 @@ final class TotpController
 
         $command = new DisableTotpCommand(
             userId: $user->getId(),
-            currentPassword: $payload->currentPassword,
-            totpCode: $payload->totpCode,
+            stepUp: $payload->stepUp(),
             currentAccessTokenId: $request->attributes->get(AccessTokenAttributes::TOKEN_ID) |> AccessTokenAttributes::tokenId(...),
         );
 

@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Auth\Application\CommandHandler;
 
 use App\Auth\Application\Command\Passkey\DeletePasskeyCommand;
 use App\Auth\Application\CommandHandler\Passkey\DeletePasskeyHandler;
+use App\Auth\Application\DTO\PasswordStepUp;
 use App\Auth\Application\Exception\StepUpFailedException;
 use App\Auth\Domain\Event\Passkey\PasskeyDeleted;
 use App\Auth\Domain\Model\Passkey\Passkey;
@@ -49,8 +50,7 @@ final class DeletePasskeyHandlerTest extends TestCase
         $kept = $this->handler()(new DeletePasskeyCommand(
             $this->user->getId()->toString(),
             $this->laptop->getPublicId()->toString(),
-            'current-password',
-            '123456',
+            new PasswordStepUp('current-password', '123456'),
             $session,
         ));
 
@@ -71,7 +71,7 @@ final class DeletePasskeyHandlerTest extends TestCase
         $this->user->enableTotp('sealed-secret');
 
         try {
-            $this->handler()(new DeletePasskeyCommand($this->user->getId()->toString(), $this->laptop->getPublicId()->toString(), 'current-password'));
+            $this->handler()(new DeletePasskeyCommand($this->user->getId()->toString(), $this->laptop->getPublicId()->toString(), new PasswordStepUp('current-password')));
             self::fail('A missing code must be refused.');
         } catch (StepUpFailedException) {
         }
@@ -83,7 +83,7 @@ final class DeletePasskeyHandlerTest extends TestCase
     public function testAPasskeyTheUserDoesNotHaveIsNotFoundBeforeAnyStepUpAttempt(): void
     {
         try {
-            $this->handler()(new DeletePasskeyCommand($this->user->getId()->toString(), (new PublicId())->toString(), 'current-password'));
+            $this->handler()(new DeletePasskeyCommand($this->user->getId()->toString(), (new PublicId())->toString(), new PasswordStepUp('current-password')));
             self::fail('An unknown passkey must be reported.');
         } catch (NotFoundException) {
         }

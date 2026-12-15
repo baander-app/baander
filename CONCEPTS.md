@@ -139,7 +139,7 @@ An access token without first-party authority: one issued to a third-party app, 
 
 ### Step-up re-authentication
 
-Proof of the current password, plus a current TOTP code when TOTP is enabled, that a signed-in user gives before a sensitive change to their own account: their email address or password, setting up or turning off TOTP, and adding or removing a passkey. Every mismatch gets one answer and counts against a per-account attempt limit.
+Proof that a signed-in user gives before a sensitive change to their own account (their email address or password, setting up or turning off TOTP, and adding or removing a passkey): the current password, plus a current TOTP code when TOTP is enabled, or instead an assertion from one of their passkeys whose authenticator verified the user. Each proof confirms one change. Every mismatch gets one answer and counts against a per-account attempt limit.
 
 ### Sign-in grant
 

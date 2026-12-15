@@ -5,6 +5,7 @@ errors:
   passkey_registration_failed: "Passkey registration verification failed."
   passkey_auth_failed: "Passkey authentication failed."
   passkey_unavailable: "Passkeys are temporarily unavailable. Try again in a moment."
+  no_passkey: "This account has no passkey."
   cannot_resolve_user: "Unable to resolve user for the given credential ID."
   user_not_found: "User not found."
   client_auth_failed: "Client authentication failed."

@@ -150,7 +150,7 @@ final class ExceptionSubscriber
         ]);
         $error = new ApiError('The server is temporarily unavailable; retry after the Retry-After delay.', Response::HTTP_SERVICE_UNAVAILABLE);
         $event->setResponse(new JsonResponse($error->toArray(), Response::HTTP_SERVICE_UNAVAILABLE, [
-            'Retry-After' => (string) RetryableFault::RETRY_AFTER_SECONDS,
+            'Retry-After' => (string) ($exception instanceof RetryableFault ? $exception::RETRY_AFTER_SECONDS : RetryableFault::RETRY_AFTER_SECONDS),
             'Cache-Control' => 'no-store',
         ]));
 

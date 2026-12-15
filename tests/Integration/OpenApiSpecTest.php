@@ -488,6 +488,19 @@ final class OpenApiSpecTest extends KernelTestCase
         }
     }
 
+    public function test_step_up_requests_take_a_passkey_in_place_of_the_password(): void
+    {
+        $spec = $this->getSpec();
+        $schemas = $spec['components']['schemas'];
+
+        foreach (['ChangeEmailRequest', 'ChangePasswordRequest', 'StartTotpSetupRequest', 'DisableTotpRequest', 'PasskeyRegistrationOptionsRequest', 'DeletePasskeyRequest'] as $request) {
+            self::assertNotContains('currentPassword', $schemas[$request]['required'] ?? [], $request);
+            self::assertContains(['$ref' => '#/components/schemas/StepUpPasskeyRequest'], $schemas[$request]['properties']['passkey']['oneOf'] ?? [], $request);
+        }
+        self::assertSame(['challengeKey', 'response'], $schemas['StepUpPasskeyRequest']['required']);
+        self::assertArrayHasKey('409', $spec['paths']['/api/auth/passkey/step-up/options']['post']['responses']);
+    }
+
     /** @param array<string, mixed> $schema */
     private function assertPublicIdentifierSchema(array $schema): void
     {

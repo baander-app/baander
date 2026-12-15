@@ -81,6 +81,17 @@ final class PasskeyEndpointsTest extends RateLimitTestCase
         self::assertSame(5, $this->passkeys()->ofCredentialId($credential->passkey()->getCredentialId())?->getCounter());
     }
 
+    public function testAVerifiedAssertionRecordsItsSignatureCounter(): void
+    {
+        $user = $this->createTestUser();
+        $credential = $this->storePasskey($user);
+
+        $this->assertJsonResponse($this->check($this->assertion($credential)), 200);
+
+        $this->entityManager->clear();
+        self::assertSame(1, $this->passkeys()->ofCredentialId($credential->passkey()->getCredentialId())?->getCounter());
+    }
+
     public function testAnAccountWithTotpOnRefusesAPasskeyThatDidNotVerifyTheUser(): void
     {
         $user = $this->createTestUser();

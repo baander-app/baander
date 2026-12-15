@@ -69,6 +69,16 @@ final class Passkey
     }
 
     /**
+     * Whether an assertion's signature counter may follow the stored one. This is WebAuthn's
+     * cloned authenticator check: a counter that does not increase is suspect, unless both
+     * are 0, which an authenticator without a counter reports on every use.
+     */
+    public function counterFollows(int $counter): bool
+    {
+        return $counter > $this->state->counter || ($counter === 0 && $this->state->counter === 0);
+    }
+
+    /**
      * Update the sign counter after authentication.
      */
     public function updateCounter(int $counter): void

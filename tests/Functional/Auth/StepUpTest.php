@@ -8,13 +8,15 @@ use App\Auth\Domain\Model\Passkey\Passkey;
 use App\Auth\Domain\Model\User;
 use App\Auth\Domain\Repository\Passkey\PasskeyRepositoryInterface;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Auth\WebAuthnTestCredential;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Changing one's own email or password, starting TOTP setup, turning TOTP off, and adding or
- * removing a passkey each need the current password, plus a current TOTP code when TOTP is on.
- * Every mismatch gets one answer, and the attempts are limited per account.
+ * removing a passkey each need the current password, plus a current TOTP code when TOTP is on,
+ * or instead an assertion from one of the account's passkeys that verified the user. Every
+ * mismatch gets one answer, and the attempts are limited per account.
  */
 final class StepUpTest extends RateLimitTestCase
 {
@@ -246,6 +248,165 @@ final class StepUpTest extends RateLimitTestCase
         self::assertTrue($this->storedUser($user)->hasTotp());
     }
 
+    public function testAPasskeyOnlyGuestChangesItsEmailWithAPasskey(): void
+    {
+        $guest = User::createGuest('Passkey guest', null);
+        $this->userRepository->save($guest);
+        $credential = $this->storeCredential($guest);
+        $address = $this->uniqueEmail();
+
+        $options = $this->stepUpOptions($guest);
+        $response = $this->authenticatedRequest('PUT', '/api/auth/me/email', $guest, ['email' => $address, 'passkey' => $this->passkeyProof($options, $credential)]);
+
+        self::assertSame('required', $options['options']['userVerification']);
+        self::assertSame([$credential->passkey()->getCredentialId()], array_column($options['options']['allowCredentials'], 'id'));
+        $this->assertJsonResponse($response, 202, 'data');
+        self::assertSame($address, $this->storedUser($guest)->getPendingEmail());
+    }
+
+    public function testAPasskeyStepUpRecordsTheSignatureCounter(): void
+    {
+        $user = $this->createTestUser();
+        $credential = $this->storeCredential($user);
+
+        $this->assertJsonResponse($this->authenticatedRequest('PUT', '/api/auth/me/email', $user, ['email' => $this->uniqueEmail(), 'passkey' => $this->passkeyProof($this->stepUpOptions($user), $credential)]), 202);
+
+        $this->entityManager->clear();
+        self::assertSame(1, $this->passkeys()->ofCredentialId($credential->passkey()->getCredentialId())?->getCounter());
+    }
+
+    /**
+     * An authenticator may leave the user handle out of an assertion for options that list its
+     * credential; the change was asked for by a signed-in user, so the account is known.
+     */
+    public function testAnAssertionWithoutAUserHandleConfirmsAChange(): void
+    {
+        $user = $this->createTestUser();
+        $credential = $this->storeCredential($user);
+        $proof = $this->passkeyProof($this->stepUpOptions($user), $credential);
+        unset($proof['response']['response']['userHandle']);
+
+        $response = $this->authenticatedRequest('PUT', '/api/auth/me/email', $user, ['email' => $this->uniqueEmail(), 'passkey' => $proof]);
+
+        $this->assertJsonResponse($response, 202, 'data');
+    }
+
+    /** @return iterable<string, array{string, string, array<string, mixed>, int}> */
+    public static function passkeyStepUpRoutes(): iterable
+    {
+        yield 'changing the email' => ['PUT', '/api/auth/me/email', ['email' => 'step-up-passkey@baander.app'], 202];
+        yield 'changing the password' => ['PUT', '/api/auth/me/password', ['newPassword' => 'changed-password-5'], 200];
+        yield 'starting TOTP setup' => ['POST', '/api/auth/totp/setup', [], 200];
+        yield 'turning TOTP off' => ['POST', '/api/auth/totp/disable', [], 200];
+        yield 'adding a passkey' => ['POST', '/api/auth/passkey/options', [], 200];
+        yield 'removing a passkey' => ['DELETE', '/api/auth/passkey/{passkey}', [], 200];
+    }
+
+    /** @param array<string, mixed> $change */
+    #[DataProvider('passkeyStepUpRoutes')]
+    public function testAPasskeyConfirmsEveryStepUpChange(string $method, string $path, array $change, int $status): void
+    {
+        $user = $this->createTestUser();
+        if ($path === '/api/auth/totp/disable') {
+            $this->enrolTotp($user);
+        }
+        $credential = $this->storeCredential($user);
+        $path = str_replace('{passkey}', $this->storePasskey($user)->getPublicId()->toString(), $path);
+
+        $response = $this->authenticatedRequest($method, $path, $user, [...$change, 'passkey' => $this->passkeyProof($this->stepUpOptions($user), $credential)]);
+
+        $this->assertJsonResponse($response, $status, 'data');
+    }
+
+    public function testWithTotpOnAPasskeyThatVerifiedTheUserStandsInForThePasswordAndTheCode(): void
+    {
+        $user = $this->createTestUser();
+        $this->enrolTotp($user);
+        $credential = $this->storeCredential($user);
+
+        $response = $this->authenticatedRequest('PUT', '/api/auth/me/password', $user, ['newPassword' => 'changed-password-6', 'passkey' => $this->passkeyProof($this->stepUpOptions($user), $credential)]);
+
+        $this->assertJsonResponse($response, 200, 'data');
+        self::assertTrue(password_verify('changed-password-6', $this->storedUser($user)->getPassword() ?? ''));
+    }
+
+    public function testAPasskeyThatDidNotVerifyTheUserIsRefused(): void
+    {
+        $user = $this->createTestUser();
+        $credential = $this->storeCredential($user, verifiesUser: false);
+        $address = $user->getEmail();
+
+        $response = $this->authenticatedRequest('PUT', '/api/auth/me/email', $user, ['email' => $this->uniqueEmail(), 'passkey' => $this->passkeyProof($this->stepUpOptions($user), $credential)]);
+
+        $this->assertStepUpFailed($response);
+        self::assertNull($this->storedUser($user)->getPendingEmail());
+        self::assertSame($address, $this->storedUser($user)->getEmail());
+    }
+
+    public function testAnotherUsersPasskeyOrChallengeIsRefused(): void
+    {
+        $user = $this->createTestUser();
+        $own = $this->storeCredential($user);
+        $other = $this->createTestUser();
+        $borrowed = $this->storeCredential($other);
+
+        $borrowedPasskey = $this->authenticatedRequest('PUT', '/api/auth/me/email', $user, ['email' => $this->uniqueEmail(), 'passkey' => $this->passkeyProof($this->stepUpOptions($user), $borrowed)]);
+        $borrowedChallenge = $this->authenticatedRequest('PUT', '/api/auth/me/email', $user, ['email' => $this->uniqueEmail(), 'passkey' => $this->passkeyProof($this->stepUpOptions($other), $own)]);
+
+        $this->assertStepUpFailed($borrowedPasskey);
+        $this->assertStepUpFailed($borrowedChallenge);
+        self::assertNull($this->storedUser($user)->getPendingEmail());
+    }
+
+    public function testAPasskeyAssertionConfirmsOneChangeOnly(): void
+    {
+        $user = $this->createTestUser();
+        $credential = $this->storeCredential($user);
+        $proof = $this->passkeyProof($this->stepUpOptions($user), $credential);
+
+        $this->assertJsonResponse($this->authenticatedRequest('PUT', '/api/auth/me/email', $user, ['email' => $this->uniqueEmail(), 'passkey' => $proof]), 202);
+
+        $this->assertStepUpFailed($this->authenticatedRequest('PUT', '/api/auth/me/email', $user, ['email' => $this->uniqueEmail(), 'passkey' => $proof]));
+    }
+
+    public function testTheLimitCountsPasskeyAttempts(): void
+    {
+        $user = $this->createTestUser();
+        $userId = $user->getId()->toString();
+        $credential = $this->storeCredential($user);
+        $proof = $this->passkeyProof($this->stepUpOptions($user), $credential);
+        $proof['challengeKey'] = 'not-a-challenge';
+        $this->leaveOneStepUpAttempt($userId);
+
+        $failed = $this->requestFrom('198.51.100.153', 'PUT', '/api/auth/me/email', $userId, ['email' => $this->uniqueEmail(), 'passkey' => $proof]);
+        $limited = $this->requestFrom('198.51.100.154', 'PUT', '/api/auth/me/email', $userId, ['email' => $this->uniqueEmail(), 'currentPassword' => self::PASSWORD]);
+
+        $this->assertStepUpFailed($failed);
+        $this->assertTooManyRequests($limited);
+    }
+
+    public function testThePasswordAndAPasskeyTogetherAreInvalid(): void
+    {
+        $user = $this->createTestUser();
+        $credential = $this->storeCredential($user);
+        $proof = $this->passkeyProof($this->stepUpOptions($user), $credential);
+
+        $response = $this->authenticatedRequest('PUT', '/api/auth/me/email', $user, ['email' => $this->uniqueEmail(), 'currentPassword' => self::PASSWORD, 'passkey' => $proof]);
+
+        $error = $this->assertJsonResponse($response, 422, 'error');
+        self::assertArrayHasKey('currentPassword', $error['error']['details'] ?? []);
+        self::assertNull($this->storedUser($user)->getPendingEmail());
+    }
+
+    public function testStepUpOptionsNeedAPasskey(): void
+    {
+        $user = $this->createTestUser();
+
+        $error = $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/auth/passkey/step-up/options', $user), 409, 'error');
+
+        self::assertSame('no_passkey', $error['error']['details']['reason'] ?? null);
+    }
+
     private function leaveOneStepUpAttempt(string $userId): void
     {
         $this->trackLimiter('auth_step_up_user', $userId);
@@ -268,6 +429,40 @@ final class StepUpTest extends RateLimitTestCase
         $this->passkeys()->save($passkey, $user->getId());
 
         return $passkey;
+    }
+
+    private function storeCredential(User $user, bool $verifiesUser = true): WebAuthnTestCredential
+    {
+        $credential = new WebAuthnTestCredential($user->getPublicId()->toString(), $this->relyingPartyId(), verifiesUser: $verifiesUser);
+        $this->passkeys()->save($credential->passkey(), $user->getId());
+
+        return $credential;
+    }
+
+    private function relyingPartyId(): string
+    {
+        $response = $this->requestFrom('198.51.100.155', 'POST', '/api/auth/passkey/authenticate/options', content: []);
+
+        return $this->assertJsonResponse($response, 200, 'data')['data']['options']['rpId'];
+    }
+
+    /** @return array{challengeKey: string, options: array<string, mixed>} */
+    private function stepUpOptions(User $user): array
+    {
+        return $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/auth/passkey/step-up/options', $user), 200, 'data')['data'];
+    }
+
+    /**
+     * @param array{challengeKey: string, options: array<string, mixed>} $options
+     *
+     * @return array{challengeKey: string, response: array<string, mixed>}
+     */
+    private function passkeyProof(array $options, WebAuthnTestCredential $credential): array
+    {
+        return [
+            'challengeKey' => $options['challengeKey'],
+            'response' => $credential->assert($options['options']['challenge'], 'https://' . $options['options']['rpId']),
+        ];
     }
 
     private function passkeys(): PasskeyRepositoryInterface

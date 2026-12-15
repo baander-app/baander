@@ -35,7 +35,7 @@ final readonly class ChangePasswordHandler
 
     /**
      * @throws PasswordPolicyException     when the new password breaks the policy, before any step-up attempt is spent
-     * @throws StepUpFailedException       when the current password or the code does not match
+     * @throws StepUpFailedException       when the step-up proof does not confirm the user
      * @throws StepUpRateLimitedException  when the account has used up its step-up attempts
      * @throws CredentialsChangedException when another change ended the requesting session first
      */
@@ -45,7 +45,7 @@ final readonly class ChangePasswordHandler
         $user = $this->userRepository->findByUuid(Uuid::fromString($command->userId))
             ?? throw UserNotFoundException::forIdentifier($command->userId);
         PasswordPolicy::assertAcceptable($command->newPassword);
-        $this->stepUp->verify($user, $command->currentPassword, $command->totpCode);
+        $this->stepUp->verify($user, $command->stepUp);
 
         $password = $this->passwordChanger->hash($command->newPassword);
         $this->passwordChanger->change($user, $password, $command->currentAccessTokenId)

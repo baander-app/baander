@@ -37,7 +37,7 @@ final readonly class DisableTotpHandler
 
     /**
      * @throws TotpChangeRefusedException  when TOTP is not on, before any step-up attempt is spent
-     * @throws StepUpFailedException       when the password or the code does not match
+     * @throws StepUpFailedException       when the step-up proof does not confirm the user
      * @throws StepUpRateLimitedException  when the account has used up its step-up attempts
      * @throws CredentialsChangedException when another change ended the requesting session first
      */
@@ -49,7 +49,7 @@ final readonly class DisableTotpHandler
         if (!$user->hasTotp()) {
             throw new TotpChangeRefusedException(TotpChangeRefusal::NotEnabled);
         }
-        $this->stepUp->verify($user, $command->getCurrentPassword(), $command->getTotpCode());
+        $this->stepUp->verify($user, $command->getStepUp());
 
         $sessions = $this->transaction->run(fn (): RevokedSessions => $this->credentialChangeRevoker->revokeSessions(
             $user,

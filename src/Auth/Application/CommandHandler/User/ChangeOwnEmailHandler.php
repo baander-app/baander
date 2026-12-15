@@ -37,7 +37,7 @@ final readonly class ChangeOwnEmailHandler
     }
 
     /**
-     * @throws StepUpFailedException      when the password or code does not match
+     * @throws StepUpFailedException      when the step-up proof does not confirm the user
      * @throws StepUpRateLimitedException when the account has used up its step-up attempts
      * @throws \InvalidArgumentException  when the new address is not a valid email address
      */
@@ -47,7 +47,7 @@ final readonly class ChangeOwnEmailHandler
         $user = $this->userRepository->findByUuid(Uuid::fromString($command->userId))
             ?? throw UserNotFoundException::forIdentifier($command->userId);
 
-        $this->stepUp->verify($user, $command->currentPassword, $command->totpCode);
+        $this->stepUp->verify($user, $command->stepUp);
         $address = new Email($command->email);
 
         $issued = $this->transaction->run(function () use ($user, $address) {

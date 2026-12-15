@@ -42,7 +42,7 @@ final readonly class StartTotpSetupHandler
         }
         // Before step-up, so an unverified account spends none of its attempts.
         EmailUnverifiedException::unlessVerified($user);
-        $this->stepUp->verify($user, $command->getCurrentPassword(), null);
+        $this->stepUp->verify($user, $command->getStepUp());
 
         $secret = $this->totpVerifier->generateSecret();
         $this->pendingSecrets->hold($userId, $secret);

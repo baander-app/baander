@@ -100,7 +100,7 @@ final class ScopeRouteMap
         'webhook_index', 'webhook_create', 'webhook_update', 'webhook_delete', 'webhook_rotate_secret',
         'radio_source_create', 'transcode_job_cleanup',
         // Account security, sign-in sessions and live connections.
-        'live_recovery', 'passkey_list', 'passkey_options', 'passkey_register', 'passkey_delete',
+        'live_recovery', 'passkey_list', 'passkey_options', 'passkey_register', 'passkey_delete', 'passkey_step_up_options',
         'totp_setup', 'totp_enable', 'totp_disable', 'auth_logout', 'auth_me_update',
         'auth_me_email_verification', 'auth_me_email', 'auth_me_password', 'auth_websocket_ticket', 'auth_email_verify',
         // Consent, device approval and client management.

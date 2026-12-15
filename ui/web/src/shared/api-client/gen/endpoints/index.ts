@@ -395,13 +395,33 @@ export interface DeviceApproveRequest {
   decision: DeviceApproveRequestDecision;
 }
 
-export interface PasskeyRegistrationOptionsRequest {
-  currentPassword: string;
+/**
+ * WebAuthn assertion from navigator.credentials.get()
+ */
+export type StepUpPasskeyRequestResponse = { [key: string]: unknown };
+
+/**
+ * A passkey assertion that confirms the change in place of `currentPassword` and `totpCode`, which must then be left out
+ */
+export interface StepUpPasskeyRequest {
   /**
-     * A current TOTP code; needed when TOTP is on
+     * Key returned by /api/auth/passkey/step-up/options
+     * @maxLength 255
+     */
+  challengeKey: string;
+  /** WebAuthn assertion from navigator.credentials.get() */
+  response: StepUpPasskeyRequestResponse;
+}
+
+export interface PasskeyRegistrationOptionsRequest {
+  /** The current password; needed unless `passkey` is given */
+  currentPassword?: string;
+  /**
+     * A current TOTP code; needed with `currentPassword` when TOTP is on
      * @nullable
      */
   totpCode?: string | null;
+  passkey?: StepUpPasskeyRequest | null;
 }
 
 /**
@@ -442,16 +462,20 @@ export interface VerifyPasskeyChallengeRequest {
 }
 
 export interface DeletePasskeyRequest {
-  currentPassword: string;
+  /** The current password; needed unless `passkey` is given */
+  currentPassword?: string;
   /**
-     * A current TOTP code; needed when TOTP is on
+     * A current TOTP code; needed with `currentPassword` when TOTP is on
      * @nullable
      */
   totpCode?: string | null;
+  passkey?: StepUpPasskeyRequest | null;
 }
 
 export interface StartTotpSetupRequest {
-  currentPassword: string;
+  /** The current password; needed unless `passkey` is given */
+  currentPassword?: string;
+  passkey?: StepUpPasskeyRequest | null;
 }
 
 export interface EnableTotpRequest {
@@ -463,12 +487,14 @@ export interface EnableTotpRequest {
 }
 
 export interface DisableTotpRequest {
-  currentPassword: string;
+  /** The current password; needed unless `passkey` is given */
+  currentPassword?: string;
   /**
-     * A current TOTP code
+     * A current TOTP code; needed with `currentPassword`
      * @nullable
      */
-  totpCode: string | null;
+  totpCode?: string | null;
+  passkey?: StepUpPasskeyRequest | null;
 }
 
 export interface RegisterRequest {
@@ -521,26 +547,30 @@ export interface VerifyEmailRequest {
 
 export interface ChangeEmailRequest {
   email: string;
-  currentPassword: string;
+  /** The current password; needed unless `passkey` is given */
+  currentPassword?: string;
   /**
-     * A current TOTP code; needed when TOTP is on
+     * A current TOTP code; needed with `currentPassword` when TOTP is on
      * @nullable
      */
   totpCode?: string | null;
+  passkey?: StepUpPasskeyRequest | null;
 }
 
 export interface ChangePasswordRequest {
-  currentPassword: string;
+  /** The current password; needed unless `passkey` is given */
+  currentPassword?: string;
   /**
      * @minLength 8
      * @maxLength 255
      */
   newPassword: string;
   /**
-     * A current TOTP code; needed when TOTP is on
+     * A current TOTP code; needed with `currentPassword` when TOTP is on
      * @nullable
      */
   totpCode?: string | null;
+  passkey?: StepUpPasskeyRequest | null;
 }
 
 export interface UpdateAlbumRequest {
@@ -9269,6 +9299,22 @@ export type PostPasskeyAuthenticate200Data = {
 
 export type PostPasskeyAuthenticate200 = {
   data?: PostPasskeyAuthenticate200Data;
+};
+
+/**
+ * WebAuthn PublicKeyCredentialRequestOptions
+ */
+export type PostPasskeyStepUpOptions200DataOptions = { [key: string]: unknown };
+
+export type PostPasskeyStepUpOptions200Data = {
+  /** Send back as `passkey.challengeKey` */
+  challengeKey: string;
+  /** WebAuthn PublicKeyCredentialRequestOptions */
+  options: PostPasskeyStepUpOptions200DataOptions;
+};
+
+export type PostPasskeyStepUpOptions200 = {
+  data?: PostPasskeyStepUpOptions200Data;
 };
 
 /**
@@ -21712,7 +21758,7 @@ export const getPostPasskeyOptionsUrl = () => {
 }
 
 /**
- * Needs a verified email address, answered otherwise with 403 and `details.reason` `email_unverified`. Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. The challenge is bound to the signed-in user and expires after 5 minutes.
+ * Needs a verified email address, answered otherwise with 403 and `details.reason` `email_unverified`. Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. Instead of the password and code, `passkey` may carry an assertion that answers `POST /api/auth/passkey/step-up/options`; one that fails gets the same 422. The challenge is bound to the signed-in user and expires after 5 minutes.
  * @summary Get WebAuthn registration options
  */
 export const postPasskeyOptions = async (passkeyRegistrationOptionsRequest: PasskeyRegistrationOptionsRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostPasskeyOptions200> => {
@@ -21765,7 +21811,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PostPasskeyOptionsMutationVariables = {data: BodyType<PasskeyRegistrationOptionsRequest>}
 
     /**
- * Needs a verified email address, answered otherwise with 403 and `details.reason` `email_unverified`. Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. The challenge is bound to the signed-in user and expires after 5 minutes.
+ * Needs a verified email address, answered otherwise with 403 and `details.reason` `email_unverified`. Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. Instead of the password and code, `passkey` may carry an assertion that answers `POST /api/auth/passkey/step-up/options`; one that fails gets the same 422. The challenge is bound to the signed-in user and expires after 5 minutes.
  * @summary Get WebAuthn registration options
  */
 export const usePostPasskeyOptions = <TError = ErrorType<ApiError | ValidationError>,
@@ -22007,6 +22053,82 @@ export const usePostPasskeyAuthenticate = <TError = ErrorType<ApiError | Validat
       return useMutation(getPostPasskeyAuthenticateMutationOptions(options), queryClient);
     }
 
+export const getPostPasskeyStepUpOptionsUrl = () => {
+
+
+
+
+  return `/api/auth/passkey/step-up/options`
+}
+
+/**
+ * Options for navigator.credentials.get() that confirm one sensitive change with a passkey in place of the current password and TOTP code: send the assertion as `passkey` in the change request. The options list the signed-in user's passkeys and require user verification. The challenge is bound to the signed-in user, spent by the first change that presents it and expires after 5 minutes. Issuing options spends no step-up attempt; an account without a passkey gets 409 with `details.reason` `no_passkey`.
+ * @summary Get WebAuthn options for a passkey step-up
+ */
+export const postPasskeyStepUpOptions = async ( options?: Parameters<typeof customInstance>[1]): Promise<PostPasskeyStepUpOptions200> => {
+
+  return customInstance<PostPasskeyStepUpOptions200>(getPostPasskeyStepUpOptionsUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getPostPasskeyStepUpOptionsMutationKey = () => ['postPasskeyStepUpOptions'] as const;
+
+export const getPostPasskeyStepUpOptionsMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPasskeyStepUpOptions>>, TError,void, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postPasskeyStepUpOptions>>, TError,void, TContext> => {
+
+const mutationKey = getPostPasskeyStepUpOptionsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postPasskeyStepUpOptions>>, void> = () => {
+
+
+          return  postPasskeyStepUpOptions(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostPasskeyStepUpOptionsMutationResult = NonNullable<Awaited<ReturnType<typeof postPasskeyStepUpOptions>>>
+
+    export type PostPasskeyStepUpOptionsMutationError = ErrorType<ApiError>
+
+
+    /**
+ * Options for navigator.credentials.get() that confirm one sensitive change with a passkey in place of the current password and TOTP code: send the assertion as `passkey` in the change request. The options list the signed-in user's passkeys and require user verification. The challenge is bound to the signed-in user, spent by the first change that presents it and expires after 5 minutes. Issuing options spends no step-up attempt; an account without a passkey gets 409 with `details.reason` `no_passkey`.
+ * @summary Get WebAuthn options for a passkey step-up
+ */
+export const usePostPasskeyStepUpOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPasskeyStepUpOptions>>, TError,void, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postPasskeyStepUpOptions>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getPostPasskeyStepUpOptionsMutationOptions(options), queryClient);
+    }
+
 export const getDeletePasskeyDeleteUrl = (publicId: string,) => {
 
 
@@ -22016,7 +22138,7 @@ export const getDeletePasskeyDeleteUrl = (publicId: string,) => {
 }
 
 /**
- * Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. An unknown passkey answers 404 before any step-up attempt is spent. Signs the account out of every other session, paired devices and third-party apps included; the session that made the request stays signed in.
+ * Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. Instead of the password and code, `passkey` may carry an assertion that answers `POST /api/auth/passkey/step-up/options`; one that fails gets the same 422. An unknown passkey answers 404 before any step-up attempt is spent. Signs the account out of every other session, paired devices and third-party apps included; the session that made the request stays signed in.
  * @summary Delete a passkey
  */
 export const deletePasskeyDelete = async (publicId: string,
@@ -22070,7 +22192,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeletePasskeyDeleteMutationVariables = {publicId: string;data: BodyType<DeletePasskeyRequest>}
 
     /**
- * Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. An unknown passkey answers 404 before any step-up attempt is spent. Signs the account out of every other session, paired devices and third-party apps included; the session that made the request stays signed in.
+ * Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. Instead of the password and code, `passkey` may carry an assertion that answers `POST /api/auth/passkey/step-up/options`; one that fails gets the same 422. An unknown passkey answers 404 before any step-up attempt is spent. Signs the account out of every other session, paired devices and third-party apps included; the session that made the request stays signed in.
  * @summary Delete a passkey
  */
 export const useDeletePasskeyDelete = <TError = ErrorType<ApiError | ValidationError>,
@@ -22169,7 +22291,7 @@ export const getPostTotpSetupUrl = () => {
 }
 
 /**
- * Refused while TOTP is on, and for an unverified email address with 403 and `details.reason` `email_unverified`. Needs the current password; a wrong one gets 422 with `details.reason` `step_up_failed`. Each setup replaces the pending secret of the previous one; it expires after 10 minutes.
+ * Refused while TOTP is on, and for an unverified email address with 403 and `details.reason` `email_unverified`. Needs the current password; a wrong one gets 422 with `details.reason` `step_up_failed`. Instead of the password, `passkey` may carry an assertion that answers `POST /api/auth/passkey/step-up/options`; one that fails gets the same 422. Each setup replaces the pending secret of the previous one; it expires after 10 minutes.
  * @summary Generate TOTP secret and provisioning URI
  */
 export const postTotpSetup = async (startTotpSetupRequest: StartTotpSetupRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostTotpSetup200> => {
@@ -22222,7 +22344,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PostTotpSetupMutationVariables = {data: BodyType<StartTotpSetupRequest>}
 
     /**
- * Refused while TOTP is on, and for an unverified email address with 403 and `details.reason` `email_unverified`. Needs the current password; a wrong one gets 422 with `details.reason` `step_up_failed`. Each setup replaces the pending secret of the previous one; it expires after 10 minutes.
+ * Refused while TOTP is on, and for an unverified email address with 403 and `details.reason` `email_unverified`. Needs the current password; a wrong one gets 422 with `details.reason` `step_up_failed`. Instead of the password, `passkey` may carry an assertion that answers `POST /api/auth/passkey/step-up/options`; one that fails gets the same 422. Each setup replaces the pending secret of the previous one; it expires after 10 minutes.
  * @summary Generate TOTP secret and provisioning URI
  */
 export const usePostTotpSetup = <TError = ErrorType<ApiError | ValidationError>,
@@ -22321,7 +22443,7 @@ export const getPostTotpDisableUrl = () => {
 }
 
 /**
- * Refused with 400 while TOTP is off, before any step-up attempt is spent. Needs the current password and a current TOTP code; a missing or wrong password or code gets the same 422 with `details.reason` `step_up_failed`. Signs the account out of every other session, paired devices and third-party apps included; the session that made the request stays signed in.
+ * Refused with 400 while TOTP is off, before any step-up attempt is spent. Needs the current password and a current TOTP code; a missing or wrong password or code gets the same 422 with `details.reason` `step_up_failed`. Instead of the password and code, `passkey` may carry an assertion that answers `POST /api/auth/passkey/step-up/options`; one that fails gets the same 422. Signs the account out of every other session, paired devices and third-party apps included; the session that made the request stays signed in.
  * @summary Disable TOTP
  */
 export const postTotpDisable = async (disableTotpRequest: DisableTotpRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostTotpDisable200> => {
@@ -22374,7 +22496,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PostTotpDisableMutationVariables = {data: BodyType<DisableTotpRequest>}
 
     /**
- * Refused with 400 while TOTP is off, before any step-up attempt is spent. Needs the current password and a current TOTP code; a missing or wrong password or code gets the same 422 with `details.reason` `step_up_failed`. Signs the account out of every other session, paired devices and third-party apps included; the session that made the request stays signed in.
+ * Refused with 400 while TOTP is off, before any step-up attempt is spent. Needs the current password and a current TOTP code; a missing or wrong password or code gets the same 422 with `details.reason` `step_up_failed`. Instead of the password and code, `passkey` may carry an assertion that answers `POST /api/auth/passkey/step-up/options`; one that fails gets the same 422. Signs the account out of every other session, paired devices and third-party apps included; the session that made the request stays signed in.
  * @summary Disable TOTP
  */
 export const usePostTotpDisable = <TError = ErrorType<ApiError | ValidationError>,
@@ -23200,7 +23322,7 @@ export const getPutAuthMeEmailUrl = () => {
 }
 
 /**
- * Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. The new address is held as `pendingEmail` and sent a verification link; the account keeps its address until that link is used. The answer is the same whether or not another account uses the new address: the link then fails. Asking for the current address drops a pending change.
+ * Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. Instead of the password and code, `passkey` may carry an assertion that answers `POST /api/auth/passkey/step-up/options`; one that fails gets the same 422. The new address is held as `pendingEmail` and sent a verification link; the account keeps its address until that link is used. The answer is the same whether or not another account uses the new address: the link then fails. Asking for the current address drops a pending change.
  * @summary Ask to change the current user email
  */
 export const putAuthMeEmail = async (changeEmailRequest: ChangeEmailRequest, options?: Parameters<typeof customInstance>[1]): Promise<PutAuthMeEmail202> => {
@@ -23253,7 +23375,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PutAuthMeEmailMutationVariables = {data: BodyType<ChangeEmailRequest>}
 
     /**
- * Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. The new address is held as `pendingEmail` and sent a verification link; the account keeps its address until that link is used. The answer is the same whether or not another account uses the new address: the link then fails. Asking for the current address drops a pending change.
+ * Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. Instead of the password and code, `passkey` may carry an assertion that answers `POST /api/auth/passkey/step-up/options`; one that fails gets the same 422. The new address is held as `pendingEmail` and sent a verification link; the account keeps its address until that link is used. The answer is the same whether or not another account uses the new address: the link then fails. Asking for the current address drops a pending change.
  * @summary Ask to change the current user email
  */
 export const usePutAuthMeEmail = <TError = ErrorType<ApiError | ValidationError>,
@@ -23276,7 +23398,7 @@ export const getPutAuthMePasswordUrl = () => {
 }
 
 /**
- * Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. A new password outside the length policy is refused before any step-up attempt is spent. Signs the account out of every other session, paired devices and third-party apps included; the session that made the request stays signed in.
+ * Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. Instead of the password and code, `passkey` may carry an assertion that answers `POST /api/auth/passkey/step-up/options`; one that fails gets the same 422. A new password outside the length policy is refused before any step-up attempt is spent. Signs the account out of every other session, paired devices and third-party apps included; the session that made the request stays signed in.
  * @summary Change the current user password
  */
 export const putAuthMePassword = async (changePasswordRequest: ChangePasswordRequest, options?: Parameters<typeof customInstance>[1]): Promise<PutAuthMePassword200> => {
@@ -23329,7 +23451,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PutAuthMePasswordMutationVariables = {data: BodyType<ChangePasswordRequest>}
 
     /**
- * Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. A new password outside the length policy is refused before any step-up attempt is spent. Signs the account out of every other session, paired devices and third-party apps included; the session that made the request stays signed in.
+ * Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. Instead of the password and code, `passkey` may carry an assertion that answers `POST /api/auth/passkey/step-up/options`; one that fails gets the same 422. A new password outside the length policy is refused before any step-up attempt is spent. Signs the account out of every other session, paired devices and third-party apps included; the session that made the request stays signed in.
  * @summary Change the current user password
  */
 export const usePutAuthMePassword = <TError = ErrorType<ApiError | ValidationError>,

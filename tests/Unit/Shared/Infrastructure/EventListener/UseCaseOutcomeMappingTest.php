@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Shared\Infrastructure\EventListener;
 
+use App\Auth\Application\Exception\PasskeyChallengeUnavailableException;
 use App\Party\Application\Exception\PartyRefusal;
 use App\Party\Application\Exception\PartyRefusedException;
 use App\Shared\Application\Exception\ConflictException;
@@ -223,6 +224,16 @@ final class UseCaseOutcomeMappingTest extends TestCase
             ['error' => ['message' => 'The server is temporarily unavailable; retry after the Retry-After delay.', 'code' => 503]],
             $this->body($response),
         );
+    }
+
+    public function testARetryableFaultWithADelayOfItsOwnAnswersThatDelay(): void
+    {
+        $response = $this->handle($this->dispatching($this->bus(static function (): never {
+            throw new PasskeyChallengeUnavailableException('Passkey challenge storage is unavailable.');
+        })));
+
+        $this->assertSame(Response::HTTP_SERVICE_UNAVAILABLE, $response->getStatusCode());
+        $this->assertSame((string) PasskeyChallengeUnavailableException::RETRY_AFTER_SECONDS, $response->headers->get('Retry-After'));
     }
 
     /**

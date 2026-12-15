@@ -6,23 +6,26 @@ namespace App\Tests\Unit\Auth\Application\CommandHandler;
 
 use App\Auth\Application\Command\Totp\StartTotpSetupCommand;
 use App\Auth\Application\CommandHandler\Totp\StartTotpSetupHandler;
+use App\Auth\Application\DTO\PasswordStepUp;
 use App\Auth\Application\Exception\EmailUnverifiedException;
 use App\Auth\Application\Exception\StepUpFailedException;
 use App\Auth\Application\Exception\TotpChangeRefusal;
 use App\Auth\Application\Exception\TotpChangeRefusedException;
+use App\Auth\Application\Port\PasskeyVerifierInterface;
 use App\Auth\Application\Port\PasswordHasherInterface;
 use App\Auth\Application\Port\StepUpAttemptThrottleInterface;
 use App\Auth\Application\Port\TotpVerifierInterface;
 use App\Auth\Application\Service\PendingTotpSecrets;
 use App\Auth\Application\Service\StepUpVerifier;
 use App\Auth\Domain\Model\User;
+use App\Auth\Domain\Repository\Passkey\PasskeyRepositoryInterface;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Auth\Infrastructure\Security\Totp\SodiumTotpSecretCipher;
 use App\Shared\Domain\Model\Email;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\NullLogger;
 use Psr\Cache\CacheItemInterface;
 use Psr\Cache\CacheItemPoolInterface;
+use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 
 final class StartTotpSetupHandlerTest extends TestCase
@@ -43,7 +46,7 @@ final class StartTotpSetupHandlerTest extends TestCase
         $pending = new PendingTotpSecrets(new ArrayAdapter(), self::cipher());
 
         try {
-            $this->handler($pending, ['FIRSTSECRET'])(new StartTotpSetupCommand($user->getId()->toString(), 'current-password'));
+            $this->handler($pending, ['FIRSTSECRET'])(new StartTotpSetupCommand($user->getId()->toString(), new PasswordStepUp('current-password')));
             self::fail('Setup must be refused for an unverified address.');
         } catch (EmailUnverifiedException $exception) {
             $this->assertSame(['reason' => 'email_unverified'], $exception->details);
@@ -57,8 +60,8 @@ final class StartTotpSetupHandlerTest extends TestCase
         $pending = new PendingTotpSecrets(new ArrayAdapter(), self::cipher());
         $handler = $this->handler($pending, ['FIRSTSECRET', 'SECONDSECRET']);
 
-        $first = $handler(new StartTotpSetupCommand($this->user->getId()->toString(), 'current-password'));
-        $second = $handler(new StartTotpSetupCommand($this->user->getId()->toString(), 'current-password'));
+        $first = $handler(new StartTotpSetupCommand($this->user->getId()->toString(), new PasswordStepUp('current-password')));
+        $second = $handler(new StartTotpSetupCommand($this->user->getId()->toString(), new PasswordStepUp('current-password')));
 
         $this->assertSame(['FIRSTSECRET', 'SECONDSECRET'], [$first->secret, $second->secret]);
         $this->assertSame('SECONDSECRET', $pending->find($this->user->getId()));
@@ -67,7 +70,7 @@ final class StartTotpSetupHandlerTest extends TestCase
     public function testTheAuthenticatorLabelIsTheConfirmedAddress(): void
     {
         $setup = $this->handler(new PendingTotpSecrets(new ArrayAdapter(), self::cipher()), ['FIRSTSECRET'])(
-            new StartTotpSetupCommand($this->user->getId()->toString(), 'current-password'),
+            new StartTotpSetupCommand($this->user->getId()->toString(), new PasswordStepUp('current-password')),
         );
 
         $this->assertSame('test@baander.app', $setup->accountLabel);
@@ -79,7 +82,7 @@ final class StartTotpSetupHandlerTest extends TestCase
         $this->user->requestEmailChange(new Email('party.guest@baander.app'));
 
         $setup = $this->handler(new PendingTotpSecrets(new ArrayAdapter(), self::cipher()), ['FIRSTSECRET'])(
-            new StartTotpSetupCommand($this->user->getId()->toString(), 'current-password'),
+            new StartTotpSetupCommand($this->user->getId()->toString(), new PasswordStepUp('current-password')),
         );
 
         $this->assertSame('Party guest', $setup->accountLabel);
@@ -91,7 +94,7 @@ final class StartTotpSetupHandlerTest extends TestCase
         $this->user = $this->guestWithPassword('Movie night: Bob');
 
         $setup = $this->handler(new PendingTotpSecrets(new ArrayAdapter(), self::cipher()), ['FIRSTSECRET'])(
-            new StartTotpSetupCommand($this->user->getId()->toString(), 'current-password'),
+            new StartTotpSetupCommand($this->user->getId()->toString(), new PasswordStepUp('current-password')),
         );
 
         $this->assertSame('Movie night Bob', $setup->accountLabel);
@@ -106,7 +109,7 @@ final class StartTotpSetupHandlerTest extends TestCase
         $pool->method('getItem')->willReturn($item);
         $pool->expects($this->once())->method('save')->with($item)->willReturn(true);
 
-        $this->handler(new PendingTotpSecrets($pool, self::cipher()), ['FIRSTSECRET'])(new StartTotpSetupCommand($this->user->getId()->toString(), 'current-password'));
+        $this->handler(new PendingTotpSecrets($pool, self::cipher()), ['FIRSTSECRET'])(new StartTotpSetupCommand($this->user->getId()->toString(), new PasswordStepUp('current-password')));
     }
 
     /** TOTP is turned off first, which takes a current code. */
@@ -116,7 +119,7 @@ final class StartTotpSetupHandlerTest extends TestCase
         $pending = new PendingTotpSecrets(new ArrayAdapter(), self::cipher());
 
         try {
-            $this->handler($pending, ['FIRSTSECRET'])(new StartTotpSetupCommand($this->user->getId()->toString(), 'current-password'));
+            $this->handler($pending, ['FIRSTSECRET'])(new StartTotpSetupCommand($this->user->getId()->toString(), new PasswordStepUp('current-password')));
             self::fail('Setup must be refused while TOTP is on.');
         } catch (TotpChangeRefusedException $exception) {
             $this->assertSame(TotpChangeRefusal::AlreadyEnabled, $exception->refusal);
@@ -129,7 +132,7 @@ final class StartTotpSetupHandlerTest extends TestCase
         $pending = new PendingTotpSecrets(new ArrayAdapter(), self::cipher());
 
         try {
-            $this->handler($pending, ['FIRSTSECRET'])(new StartTotpSetupCommand($this->user->getId()->toString(), 'not-the-password'));
+            $this->handler($pending, ['FIRSTSECRET'])(new StartTotpSetupCommand($this->user->getId()->toString(), new PasswordStepUp('not-the-password')));
             self::fail('Setup must be refused without the current password.');
         } catch (StepUpFailedException) {
         }
@@ -163,7 +166,7 @@ final class StartTotpSetupHandlerTest extends TestCase
         $throttle->method('acquire')->willReturnCallback(function (): void {
             ++$this->stepUpAttempts;
         });
-        $stepUp = new StepUpVerifier($throttle, $hasher, $verifier, new NullLogger());
+        $stepUp = new StepUpVerifier($throttle, $hasher, $verifier, $this->createStub(PasskeyRepositoryInterface::class), $this->createStub(PasskeyVerifierInterface::class), new NullLogger());
 
         return new StartTotpSetupHandler($users, $verifier, $pending, $stepUp);
     }

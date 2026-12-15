@@ -4,17 +4,18 @@ declare(strict_types=1);
 
 namespace App\Auth\Application\Command\Totp;
 
+use App\Auth\Application\DTO\StepUpProof;
+
 /**
- * Generates a TOTP secret for a user without TOTP, confirmed by their current password; the
- * handler returns the secret. A user with TOTP on is refused before the password is checked,
- * so setup never needs a code.
+ * Generates a TOTP secret for a user without TOTP, confirmed by a step-up proof; the handler
+ * returns the secret. A user with TOTP on is refused before the proof is checked, so a
+ * password proof never needs a code here.
  */
 final readonly class StartTotpSetupCommand
 {
     public function __construct(
         private string $userId,
-        #[\SensitiveParameter]
-        private string $currentPassword,
+        private StepUpProof $stepUp,
     ) {
     }
 
@@ -23,8 +24,8 @@ final readonly class StartTotpSetupCommand
         return $this->userId;
     }
 
-    public function getCurrentPassword(): string
+    public function getStepUp(): StepUpProof
     {
-        return $this->currentPassword;
+        return $this->stepUp;
     }
 }

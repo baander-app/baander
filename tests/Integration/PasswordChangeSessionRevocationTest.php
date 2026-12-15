@@ -10,6 +10,7 @@ use App\Auth\Application\Command\User\DisableUserCommand;
 use App\Auth\Application\Command\User\EnableUserCommand;
 use App\Auth\Application\Command\User\SetUserPasswordCommand;
 use App\Auth\Application\Command\User\SetUserRolesCommand;
+use App\Auth\Application\DTO\PasswordStepUp;
 use App\Auth\Application\Port\EmailVerificationTokenRepositoryInterface;
 use App\Auth\Application\Port\PasswordResetTokenRepositoryInterface;
 use App\Auth\Application\Port\TotpSecretCipherInterface;
@@ -738,7 +739,7 @@ final class PasswordChangeSessionRevocationTest extends TestCase
     {
         $this->bus()->dispatch(new ChangePasswordCommand(
             userId: $this->user->getId()->toString(),
-            currentPassword: self::PASSWORD,
+            stepUp: new PasswordStepUp(self::PASSWORD),
             newPassword: $password,
             currentAccessTokenId: self::tokenId($accessToken),
         ));
@@ -749,8 +750,7 @@ final class PasswordChangeSessionRevocationTest extends TestCase
     {
         $this->bus()->dispatch(new DisableTotpCommand(
             $this->user->getId()->toString(),
-            self::PASSWORD,
-            self::currentTotpCode(),
+            new PasswordStepUp(self::PASSWORD, self::currentTotpCode()),
             self::tokenId($accessToken),
         ));
     }

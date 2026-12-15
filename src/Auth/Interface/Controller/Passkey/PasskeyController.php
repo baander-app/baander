@@ -49,6 +49,7 @@ final class PasskeyController
     private const string INVALID_CHALLENGE = 'invalid_challenge';
     private const string REGISTRATION_FAILED = 'passkey_registration_failed';
     private const string CHECK_FAILED = 'passkey_auth_failed';
+    private const string NO_PASSKEY = 'no_passkey';
 
     public function __construct(
         private readonly Security $security,
@@ -133,7 +134,7 @@ final class PasskeyController
     #[OA\Operation\Post(
         path: '/api/auth/passkey/options',
         summary: 'Get WebAuthn registration options',
-        description: 'Needs a verified email address, answered otherwise with 403 and `details.reason` `email_unverified`. Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. The challenge is bound to the signed-in user and expires after 5 minutes.',
+        description: 'Needs a verified email address, answered otherwise with 403 and `details.reason` `email_unverified`. Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. Instead of the password and code, `passkey` may carry an assertion that answers `POST /api/auth/passkey/step-up/options`; one that fails gets the same 422. The challenge is bound to the signed-in user and expires after 5 minutes.',
         requestBody: new OA\RequestBody(
             required: true,
             content: new OA\MediaType\Json(
@@ -169,7 +170,7 @@ final class PasskeyController
             ),
             new OA\Response(
                 response: '422',
-                description: 'Validation error, or the password or code is wrong',
+                description: 'Validation error, or the step-up proof is wrong',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(ref: ValidationError::class),
                 ),
@@ -212,7 +213,7 @@ final class PasskeyController
         }
         // Before step-up, so an unverified account spends none of its attempts.
         EmailUnverifiedException::unlessVerified($owner);
-        $this->stepUp->verify($owner, $payload->currentPassword, $payload->totpCode);
+        $this->stepUp->verify($owner, $payload->stepUp());
         $userId = $owner->getPublicId()->toString();
         $existingPasskeys = $this->passkeyRepository->forUser($userUuid);
         $existingCredentialIds = array_map(
@@ -516,10 +517,98 @@ final class PasskeyController
         return $this->successResponse(['userId' => $owner->getPublicId()->toString()]);
     }
 
+    #[OA\Operation\Post(
+        path: '/api/auth/passkey/step-up/options',
+        summary: 'Get WebAuthn options for a passkey step-up',
+        description: 'Options for navigator.credentials.get() that confirm one sensitive change with a passkey in place of the current password and TOTP code: send the assertion as `passkey` in the change request. The options list the signed-in user\'s passkeys and require user verification. The challenge is bound to the signed-in user, spent by the first change that presents it and expires after 5 minutes. Issuing options spends no step-up attempt; an account without a passkey gets 409 with `details.reason` `no_passkey`.',
+        responses: [
+            new OA\Response(
+                response: '200',
+                description: 'Step-up options',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(
+                        type: 'object',
+                        properties: [
+                            'data' => new OA\Schema(
+                                type: 'object',
+                                properties: [
+                                    'challengeKey' => new OA\Schema(description: 'Send back as `passkey.challengeKey`', type: 'string'),
+                                    'options' => new OA\Schema(description: 'WebAuthn PublicKeyCredentialRequestOptions', type: 'object'),
+                                ],
+                                required: ['challengeKey', 'options'],
+                            ),
+                        ],
+                    ),
+                ),
+            ),
+            new OA\Response(
+                response: '401',
+                description: 'Not authenticated',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
+            new OA\Response(
+                response: '409',
+                description: 'The account has no passkey (`details.reason` `no_passkey`)',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
+            new OA\Response(
+                response: '503',
+                description: 'The passkey challenge store is unavailable; retry after the Retry-After delay.',
+                headers: [
+                    new OA\Header(
+                        header: 'Retry-After',
+                        description: 'Seconds to wait before retrying',
+                        schema: new OA\Schema(type: 'integer', example: 1),
+                    ),
+                ],
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
+        ],
+    )]
+    #[Route('/step-up/options', name: 'step_up_options', methods: ['POST'])]
+    public function stepUpOptions(): JsonResponse
+    {
+        $user = $this->getCurrentSecurityUser();
+        if ($user === null) {
+            return $this->unauthorized();
+        }
+
+        $userUuid = Uuid::fromString($user->getId());
+        $owner = $this->users->findByUuid($userUuid);
+        if ($owner === null) {
+            return $this->notFound();
+        }
+        $credentialIds = array_map(
+            static fn (Passkey $passkey): string => $passkey->getCredentialId(),
+            $this->passkeyRepository->forUser($userUuid),
+        );
+        if ($credentialIds === []) {
+            return $this->errorResponse(
+                $this->trans('errors.no_passkey', domain: 'auth'),
+                Response::HTTP_CONFLICT,
+                ['reason' => self::NO_PASSKEY],
+            );
+        }
+
+        try {
+            $result = $this->passkeyService->createStepUpOptions($owner->getPublicId()->toString(), $credentialIds);
+        } catch (PasskeyChallengeUnavailableException) {
+            return $this->challengeStoreUnavailable();
+        }
+
+        return $this->successResponse($result);
+    }
+
     #[OA\Operation\Delete(
         path: '/api/auth/passkey/{publicId}',
         summary: 'Delete a passkey',
-        description: 'Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. An unknown passkey answers 404 before any step-up attempt is spent. Signs the account out of every other session, paired devices and third-party apps included; the session that made the request stays signed in.',
+        description: 'Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. Instead of the password and code, `passkey` may carry an assertion that answers `POST /api/auth/passkey/step-up/options`; one that fails gets the same 422. An unknown passkey answers 404 before any step-up attempt is spent. Signs the account out of every other session, paired devices and third-party apps included; the session that made the request stays signed in.',
         parameters: [
             new OA\Parameter(
                 name: 'publicId',
@@ -574,7 +663,7 @@ final class PasskeyController
             ),
             new OA\Response(
                 response: '422',
-                description: 'Validation error, or the password or code is wrong',
+                description: 'Validation error, or the step-up proof is wrong',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(ref: ValidationError::class),
                 ),
@@ -607,8 +696,7 @@ final class PasskeyController
         $remainingCredentialIds = $this->commandBus->dispatch(new DeletePasskeyCommand(
             userId: $user->getId(),
             passkeyPublicId: $publicId,
-            currentPassword: $payload->currentPassword,
-            totpCode: $payload->totpCode,
+            stepUp: $payload->stepUp(),
             currentAccessTokenId: $request->attributes->get(AccessTokenAttributes::TOKEN_ID) |> AccessTokenAttributes::tokenId(...),
         ))->last(HandledStamp::class)?->getResult();
         if (!is_array($remainingCredentialIds)) {

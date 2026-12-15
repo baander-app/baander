@@ -5776,7 +5776,7 @@
                     "Auth"
                 ],
                 "summary": "Get WebAuthn registration options",
-                "description": "Needs a verified email address, answered otherwise with 403 and `details.reason` `email_unverified`. Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. The challenge is bound to the signed-in user and expires after 5 minutes.",
+                "description": "Needs a verified email address, answered otherwise with 403 and `details.reason` `email_unverified`. Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. Instead of the password and code, `passkey` may carry an assertion that answers `POST /api/auth/passkey/step-up/options`; one that fails gets the same 422. The challenge is bound to the signed-in user and expires after 5 minutes.",
                 "operationId": "post_passkey_options",
                 "requestBody": {
                     "content": {
@@ -5826,7 +5826,7 @@
                         }
                     },
                     "422": {
-                        "description": "Validation error, or the password or code is wrong",
+                        "description": "Validation error, or the step-up proof is wrong",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -6117,13 +6117,93 @@
                 "security": []
             }
         },
+        "/api/auth/passkey/step-up/options": {
+            "post": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Get WebAuthn options for a passkey step-up",
+                "description": "Options for navigator.credentials.get() that confirm one sensitive change with a passkey in place of the current password and TOTP code: send the assertion as `passkey` in the change request. The options list the signed-in user's passkeys and require user verification. The challenge is bound to the signed-in user, spent by the first change that presents it and expires after 5 minutes. Issuing options spends no step-up attempt; an account without a passkey gets 409 with `details.reason` `no_passkey`.",
+                "operationId": "post_passkey_step_up_options",
+                "responses": {
+                    "200": {
+                        "description": "Step-up options",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "challengeKey": {
+                                                    "type": "string",
+                                                    "description": "Send back as `passkey.challengeKey`"
+                                                },
+                                                "options": {
+                                                    "type": "object",
+                                                    "description": "WebAuthn PublicKeyCredentialRequestOptions"
+                                                }
+                                            },
+                                            "required": [
+                                                "challengeKey",
+                                                "options"
+                                            ]
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The account has no passkey (`details.reason` `no_passkey`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The passkey challenge store is unavailable; retry after the Retry-After delay.",
+                        "headers": {
+                            "Retry-After": {
+                                "description": "Seconds to wait before retrying",
+                                "schema": {
+                                    "type": "integer",
+                                    "example": 1
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/auth/passkey/{publicId}": {
             "delete": {
                 "tags": [
                     "Auth"
                 ],
                 "summary": "Delete a passkey",
-                "description": "Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. An unknown passkey answers 404 before any step-up attempt is spent. Signs the account out of every other session, paired devices and third-party apps included; the session that made the request stays signed in.",
+                "description": "Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. Instead of the password and code, `passkey` may carry an assertion that answers `POST /api/auth/passkey/step-up/options`; one that fails gets the same 422. An unknown passkey answers 404 before any step-up attempt is spent. Signs the account out of every other session, paired devices and third-party apps included; the session that made the request stays signed in.",
                 "operationId": "delete_passkey_delete",
                 "parameters": [
                     {
@@ -6194,7 +6274,7 @@
                         }
                     },
                     "422": {
-                        "description": "Validation error, or the password or code is wrong",
+                        "description": "Validation error, or the step-up proof is wrong",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -6308,7 +6388,7 @@
                     "Auth"
                 ],
                 "summary": "Generate TOTP secret and provisioning URI",
-                "description": "Refused while TOTP is on, and for an unverified email address with 403 and `details.reason` `email_unverified`. Needs the current password; a wrong one gets 422 with `details.reason` `step_up_failed`. Each setup replaces the pending secret of the previous one; it expires after 10 minutes.",
+                "description": "Refused while TOTP is on, and for an unverified email address with 403 and `details.reason` `email_unverified`. Needs the current password; a wrong one gets 422 with `details.reason` `step_up_failed`. Instead of the password, `passkey` may carry an assertion that answers `POST /api/auth/passkey/step-up/options`; one that fails gets the same 422. Each setup replaces the pending secret of the previous one; it expires after 10 minutes.",
                 "operationId": "post_totp_setup",
                 "requestBody": {
                     "content": {
@@ -6377,7 +6457,7 @@
                         }
                     },
                     "422": {
-                        "description": "Validation error, or the password is wrong",
+                        "description": "Validation error, or the step-up proof is wrong",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -6488,7 +6568,7 @@
                     "Auth"
                 ],
                 "summary": "Disable TOTP",
-                "description": "Refused with 400 while TOTP is off, before any step-up attempt is spent. Needs the current password and a current TOTP code; a missing or wrong password or code gets the same 422 with `details.reason` `step_up_failed`. Signs the account out of every other session, paired devices and third-party apps included; the session that made the request stays signed in.",
+                "description": "Refused with 400 while TOTP is off, before any step-up attempt is spent. Needs the current password and a current TOTP code; a missing or wrong password or code gets the same 422 with `details.reason` `step_up_failed`. Instead of the password and code, `passkey` may carry an assertion that answers `POST /api/auth/passkey/step-up/options`; one that fails gets the same 422. Signs the account out of every other session, paired devices and third-party apps included; the session that made the request stays signed in.",
                 "operationId": "post_totp_disable",
                 "requestBody": {
                     "content": {
@@ -6543,7 +6623,7 @@
                         }
                     },
                     "422": {
-                        "description": "The password or code is wrong",
+                        "description": "Validation error, or the step-up proof is wrong",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -7343,7 +7423,7 @@
                     "Auth"
                 ],
                 "summary": "Ask to change the current user email",
-                "description": "Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. The new address is held as `pendingEmail` and sent a verification link; the account keeps its address until that link is used. The answer is the same whether or not another account uses the new address: the link then fails. Asking for the current address drops a pending change.",
+                "description": "Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. Instead of the password and code, `passkey` may carry an assertion that answers `POST /api/auth/passkey/step-up/options`; one that fails gets the same 422. The new address is held as `pendingEmail` and sent a verification link; the account keeps its address until that link is used. The answer is the same whether or not another account uses the new address: the link then fails. Asking for the current address drops a pending change.",
                 "operationId": "put_auth_me_email",
                 "requestBody": {
                     "content": {
@@ -7388,7 +7468,7 @@
                         }
                     },
                     "422": {
-                        "description": "Validation error, or the password or code is wrong",
+                        "description": "Validation error, or the step-up proof is wrong",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -7416,7 +7496,7 @@
                     "Auth"
                 ],
                 "summary": "Change the current user password",
-                "description": "Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. A new password outside the length policy is refused before any step-up attempt is spent. Signs the account out of every other session, paired devices and third-party apps included; the session that made the request stays signed in.",
+                "description": "Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. Instead of the password and code, `passkey` may carry an assertion that answers `POST /api/auth/passkey/step-up/options`; one that fails gets the same 422. A new password outside the length policy is refused before any step-up attempt is spent. Signs the account out of every other session, paired devices and third-party apps included; the session that made the request stays signed in.",
                 "operationId": "put_auth_me_password",
                 "requestBody": {
                     "content": {
@@ -7461,7 +7541,7 @@
                         }
                     },
                     "422": {
-                        "description": "Validation error, or the password or code is wrong",
+                        "description": "Validation error, or the step-up proof is wrong",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -34593,20 +34673,32 @@
                 "properties": {
                     "currentPassword": {
                         "type": "string",
+                        "description": "The current password; needed unless `passkey` is given",
                         "default": "",
                         "example": "********"
                     },
                     "totpCode": {
                         "type": "string",
-                        "description": "A current TOTP code; needed when TOTP is on",
+                        "description": "A current TOTP code; needed with `currentPassword` when TOTP is on",
                         "nullable": true,
                         "default": null,
                         "example": "123456"
+                    },
+                    "passkey": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/StepUpPasskeyRequest"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ]
                     }
-                },
-                "required": [
-                    "currentPassword"
-                ]
+                }
             },
             "RegisterPasskeyRequest": {
                 "type": "object",
@@ -34662,33 +34754,57 @@
                 "properties": {
                     "currentPassword": {
                         "type": "string",
+                        "description": "The current password; needed unless `passkey` is given",
                         "default": "",
                         "example": "********"
                     },
                     "totpCode": {
                         "type": "string",
-                        "description": "A current TOTP code; needed when TOTP is on",
+                        "description": "A current TOTP code; needed with `currentPassword` when TOTP is on",
                         "nullable": true,
                         "default": null,
                         "example": "123456"
+                    },
+                    "passkey": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/StepUpPasskeyRequest"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ]
                     }
-                },
-                "required": [
-                    "currentPassword"
-                ]
+                }
             },
             "StartTotpSetupRequest": {
                 "type": "object",
                 "properties": {
                     "currentPassword": {
                         "type": "string",
+                        "description": "The current password; needed unless `passkey` is given",
                         "default": "",
                         "example": "********"
+                    },
+                    "passkey": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/StepUpPasskeyRequest"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ]
                     }
-                },
-                "required": [
-                    "currentPassword"
-                ]
+                }
             },
             "EnableTotpRequest": {
                 "type": "object",
@@ -34710,21 +34826,32 @@
                 "properties": {
                     "currentPassword": {
                         "type": "string",
+                        "description": "The current password; needed unless `passkey` is given",
                         "default": "",
                         "example": "********"
                     },
                     "totpCode": {
                         "type": "string",
-                        "description": "A current TOTP code",
+                        "description": "A current TOTP code; needed with `currentPassword`",
                         "nullable": true,
                         "default": null,
                         "example": "123456"
+                    },
+                    "passkey": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/StepUpPasskeyRequest"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ]
                     }
-                },
-                "required": [
-                    "currentPassword",
-                    "totpCode"
-                ]
+                }
             },
             "RegisterRequest": {
                 "type": "object",
@@ -34845,20 +34972,34 @@
                     },
                     "currentPassword": {
                         "type": "string",
+                        "description": "The current password; needed unless `passkey` is given",
                         "default": "",
                         "example": "********"
                     },
                     "totpCode": {
                         "type": "string",
-                        "description": "A current TOTP code; needed when TOTP is on",
+                        "description": "A current TOTP code; needed with `currentPassword` when TOTP is on",
                         "nullable": true,
                         "default": null,
                         "example": "123456"
+                    },
+                    "passkey": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/StepUpPasskeyRequest"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ]
                     }
                 },
                 "required": [
-                    "email",
-                    "currentPassword"
+                    "email"
                 ]
             },
             "ChangePasswordRequest": {
@@ -34866,6 +35007,7 @@
                 "properties": {
                     "currentPassword": {
                         "type": "string",
+                        "description": "The current password; needed unless `passkey` is given",
                         "default": "",
                         "example": "********"
                     },
@@ -34878,14 +35020,27 @@
                     },
                     "totpCode": {
                         "type": "string",
-                        "description": "A current TOTP code; needed when TOTP is on",
+                        "description": "A current TOTP code; needed with `currentPassword` when TOTP is on",
                         "nullable": true,
                         "default": null,
                         "example": "123456"
+                    },
+                    "passkey": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/StepUpPasskeyRequest"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ]
                     }
                 },
                 "required": [
-                    "currentPassword",
                     "newPassword"
                 ]
             },
@@ -45918,6 +46073,27 @@
                     "source",
                     "editable",
                     "definition"
+                ]
+            },
+            "StepUpPasskeyRequest": {
+                "type": "object",
+                "description": "A passkey assertion that confirms the change in place of `currentPassword` and `totpCode`, which must then be left out",
+                "properties": {
+                    "challengeKey": {
+                        "type": "string",
+                        "description": "Key returned by /api/auth/passkey/step-up/options",
+                        "maxLength": 255,
+                        "default": "",
+                        "example": "challenge-key-abc123"
+                    },
+                    "response": {
+                        "type": "object",
+                        "description": "WebAuthn assertion from navigator.credentials.get()"
+                    }
+                },
+                "required": [
+                    "challengeKey",
+                    "response"
                 ]
             },
             "PartyMediaReference": {

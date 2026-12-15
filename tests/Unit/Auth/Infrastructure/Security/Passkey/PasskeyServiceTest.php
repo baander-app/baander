@@ -70,6 +70,25 @@ final class PasskeyServiceTest extends TestCase
     private const string USER_A = 'aaaaaaaaaaaaaaaaaaaaa';
     private const string USER_B = 'bbbbbbbbbbbbbbbbbbbbb';
 
+    public function testStepUpOptionsListTheUsersCredentialsAndRequireUserVerification(): void
+    {
+        $issued = $this->service->createStepUpOptions(self::USER_A, ['AQIDBA']);
+
+        self::assertSame('required', $issued['options']['userVerification']);
+        self::assertSame(['AQIDBA'], array_column($issued['options']['allowCredentials'], 'id'));
+    }
+
+    public function testAStepUpChallengeIsSpentOnceAndOnlyByTheUserItWasIssuedTo(): void
+    {
+        $stepUp = $this->service->createStepUpOptions(self::USER_A, ['AQID']);
+        $login = $this->service->createAuthenticationOptions();
+
+        self::assertNull($this->service->consumeStepUpChallenge(self::USER_B, $stepUp['challengeKey']));
+        self::assertNull($this->service->consumeStepUpChallenge(self::USER_A, $login['challengeKey']));
+        self::assertInstanceOf(PublicKeyCredentialRequestOptions::class, $this->service->consumeStepUpChallenge(self::USER_A, $stepUp['challengeKey']));
+        self::assertNull($this->service->consumeStepUpChallenge(self::USER_A, $stepUp['challengeKey']));
+    }
+
     public function testARegistrationChallengeIssuedForOneUserIsRefusedForAnother(): void
     {
         $issued = $this->service->createRegistrationOptions(self::USER_A, 'a@baander.app');
