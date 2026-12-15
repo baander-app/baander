@@ -19,7 +19,7 @@ Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 495205062
    agent spill, the development gateway subnet fix, and disc findings S4, S7, S11 and
    S12 on the PHP side), taken up under the owner's instruction of 2026-12-15 to work
    through this roadmap and take the recommended options, its groups in parallel
-   worktrees. Landed: U1, U2, U4, U5, U6, U7, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23. Passkey sign-in is proven in
+   worktrees. Landed: U1, U2, U4, U5, U6, U7, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24. Passkey sign-in is proven in
    Chromium on a preview (`tests/e2e/auth/passkey-login.spec.ts`, 2 passed, as the
    Web worker ran it): a passkey guest signs out and back in to its return path, and
    a prompt without a passkey leaves the form usable.
@@ -845,7 +845,19 @@ holds more than 100000 entries." One lookup lists at most 100,000 entries, at mo
 once a minute per process. No test walks the real 100,000; the tests use a smaller
 limit through the same parameter.
 
-**Left open, not the plan's gates:** the cap on titles bound per backup (S11); source quality admission by pixel count (S12);
+S11 is accepted as a cost, not capped (batch two's U24, under the recommended answer
+to OQ3). Blu-ray playlists are numbered 00000 to 99999 (`DiscTitle::MAX_NUMBER`), and
+the probe refuses a disc that lists more than 100,000 titles (`MAX_TITLES` in
+`probe.c`), so a cap at the format's ceiling would change nothing; a lower cap that
+keeps the longest titles would drop titles a menu can reach on discs that ship
+decoy playlists. A crafted backup therefore still costs one ffprobe run and one
+Video row for each title the probe lists, as many as fit the probe's 1 MiB output
+bound (`NativeExecutionProtocol::OUTPUT_BYTES`), and one movie extra for each
+playable linear title of 30 s or more. Those probes run when a title is first bound
+or the disc's revision changes; a failed probe is retried only after 24 hours or a
+changed revision (`MovieDiscIngest::PROBE_RETRY_SECONDS`, since `6ff74e0d1`).
+
+**Left open, not the plan's gates:** source quality admission by pixel count (S12);
 FFmpeg's own confinement, which the review kept outside scope; libudfread
 1.1.2, which the rebuild still links and whose loops the record reads; the
 `stat` oracle (N6), recorded as a residual in the threat model; and N10, which
