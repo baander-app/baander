@@ -46,6 +46,7 @@ final class GuestSetupRedemptionTest extends TestCase
 
     private static string $sharedDirectory;
     private PasswordChangeOAuthKernel $kernel;
+    private EntityManagerInterface $manager;
     private Connection $connection;
     private UserRepositoryInterface $users;
     /** @var list<string> ids of the accounts a test created */
@@ -77,6 +78,7 @@ final class GuestSetupRedemptionTest extends TestCase
         $container = $this->kernel->getContainer();
         $manager = $container->get('oauth.acceptance.entity_manager');
         self::assertInstanceOf(EntityManagerInterface::class, $manager);
+        $this->manager = $manager;
         $this->connection = $manager->getConnection();
         $users = $container->get('oauth.acceptance.users');
         self::assertInstanceOf(UserRepositoryInterface::class, $users);
@@ -277,13 +279,60 @@ final class GuestSetupRedemptionTest extends TestCase
         self::assertSame(200, $signedIn->getStatusCode(), (string) $signedIn->getContent());
     }
 
-    /** Moves the guest's expiry into the past without running the sweep that disables expired guests. */
+    /**
+     * A guest who set up a passkey and signed out signs in again through the passkey login,
+     * with options that name no account, as the web login page does. From its expiry it gets
+     * the disabled account's answer, before the sweep disables it.
+     */
+    public function testAGuestWhoSetUpAPasskeySignsInAgainWithItUntilTheExpiry(): void
+    {
+        [$guest, $token] = $this->createGuest();
+        $credential = new WebAuthnTestCredential($guest->getPublicId()->toString(), PasswordChangeOAuthKernel::RELYING_PARTY);
+        [$setUp, $setUpKey] = $this->setUpWithPasskey($guest, $token, $credential);
+        $signedOut = $this->send('POST', '/api/auth/logout', $setUp['accessToken'], $setUpKey);
+        self::assertSame(200, $signedOut->getStatusCode(), (string) $signedOut->getContent());
+        self::assertSame(0, $this->liveAccessTokens($guest));
+
+        $key = new SignedDpopProof();
+        $signedIn = $this->passkeySignIn($credential, $key);
+
+        self::assertSame(200, $signedIn->getStatusCode(), (string) $signedIn->getContent());
+        $data = json_decode((string) $signedIn->getContent(), true, flags: JSON_THROW_ON_ERROR)['data'];
+        self::assertSame([$guest->getPublicId()->toString(), true], [$data['user']['publicId'], $data['user']['guest']]);
+        self::assertIsString($data['refreshToken']);
+        self::assertSame(200, $this->me($data['accessToken'], $key)->getStatusCode());
+
+        $this->expire($guest);
+        $expired = $this->passkeySignIn($credential, new SignedDpopProof());
+
+        self::assertSame(401, $expired->getStatusCode(), (string) $expired->getContent());
+        self::assertFalse($this->isDisabled($guest), 'Only the expiry refused the guest; the sweep has not run.');
+
+        $this->bus()->dispatch(new DisableExpiredGuestAccountsCommand());
+        $disabled = $this->passkeySignIn($credential, new SignedDpopProof());
+
+        self::assertTrue($this->isDisabled($guest));
+        self::assertSame($disabled->getStatusCode(), $expired->getStatusCode());
+        self::assertSame(
+            json_decode((string) $disabled->getContent(), true, flags: JSON_THROW_ON_ERROR),
+            json_decode((string) $expired->getContent(), true, flags: JSON_THROW_ON_ERROR),
+        );
+    }
+
+    /**
+     * Moves the guest's expiry into the past without running the sweep that disables expired guests.
+     *
+     * The UPDATE bypasses the entity manager, whose identity map still holds the guest as an
+     * earlier request loaded it. The web server clears the pooled manager when each request's
+     * coroutine ends; this kernel serves every request in one context, so the helper clears it.
+     */
     private function expire(User $guest): void
     {
         $this->connection->executeStatement(
             "UPDATE users SET guest_expires_at = now() - interval '1 minute' WHERE id = ?",
             [$guest->getId()->toString()],
         );
+        $this->manager->clear();
     }
 
     private function isDisabled(User $user): bool
@@ -353,12 +402,12 @@ final class GuestSetupRedemptionTest extends TestCase
      *
      * @return array{token: string, challengeKey: string, response: array<string, mixed>, name: string}
      */
-    private function passkeyRegistration(User $guest, string $token): array
+    private function passkeyRegistration(User $guest, string $token, ?WebAuthnTestCredential $credential = null): array
     {
         $options = $this->send('POST', '/api/auth/guest-setup/passkey/options', json: ['token' => $token]);
         self::assertSame(200, $options->getStatusCode(), (string) $options->getContent());
         $data = json_decode((string) $options->getContent(), true, flags: JSON_THROW_ON_ERROR)['data'];
-        $credential = new WebAuthnTestCredential($guest->getPublicId()->toString(), PasswordChangeOAuthKernel::RELYING_PARTY);
+        $credential ??= new WebAuthnTestCredential($guest->getPublicId()->toString(), PasswordChangeOAuthKernel::RELYING_PARTY);
         $attestation = $credential->attest($data['options']['challenge'], self::ORIGIN);
         $standard = static fn (string $base64Url): string => base64_encode((string) base64_decode(strtr($base64Url, '-_', '+/'), true));
 
@@ -375,9 +424,9 @@ final class GuestSetupRedemptionTest extends TestCase
     }
 
     /** @return array{array{accessToken: string, refreshToken: string}, SignedDpopProof} */
-    private function setUpWithPasskey(User $guest, string $token): array
+    private function setUpWithPasskey(User $guest, string $token, ?WebAuthnTestCredential $credential = null): array
     {
-        return $this->completeSetup('/api/auth/guest-setup/passkey', $this->passkeyRegistration($guest, $token));
+        return $this->completeSetup('/api/auth/guest-setup/passkey', $this->passkeyRegistration($guest, $token, $credential));
     }
 
     /** @return array{array{accessToken: string, refreshToken: string}, SignedDpopProof} */
@@ -549,6 +598,21 @@ final class GuestSetupRedemptionTest extends TestCase
 
         return $this->send('POST', '/api/auth/login', json: ['email' => $email, 'password' => $password], headers: [
             'DPoP' => $key->createWithNonce('POST', self::ORIGIN . '/api/auth/login', $this->nonce()),
+        ]);
+    }
+
+    /** The login page's passkey sign-in: options for no particular account, then the assertion with a nonce-bearing proof. */
+    private function passkeySignIn(WebAuthnTestCredential $credential, SignedDpopProof $key): Response
+    {
+        $options = $this->send('POST', '/api/auth/passkey/authenticate/options', json: []);
+        self::assertSame(200, $options->getStatusCode(), (string) $options->getContent());
+        $data = json_decode((string) $options->getContent(), true, flags: JSON_THROW_ON_ERROR)['data'];
+
+        return $this->send('POST', '/api/auth/login/passkey', json: [
+            'challengeKey' => $data['challengeKey'],
+            'response' => $credential->assert($data['options']['challenge'], self::ORIGIN),
+        ], headers: [
+            'DPoP' => $key->createWithNonce('POST', self::ORIGIN . '/api/auth/login/passkey', $this->nonce()),
         ]);
     }
 
