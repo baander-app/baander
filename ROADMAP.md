@@ -40,8 +40,12 @@ Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 495205062
    for text in which ESC precedes a non-ASCII character, so such a lyric, path, tag or
    log line printed as nothing. The same commit restores `git show-branch` as a message
    display in the commit-claims hook, which the hook fix had dropped.
-4. Move the Forgejo FFmpeg tag; see [Master CI](#master-ci).
-5. `registry-backup-quality` has a BuildKit cache and `production-image`'s time is
+4. The fourth batch ([plan](docs/plans/2026-12-15-2123-fix-roadmap-batch-four-plan.md)):
+   the disc security review's N8, N9, N10 and the scoped form of N12, its two recorded
+   limits (the sweep and the Blu-ray timed still), N6's threat-model residual, and the
+   log-agent test that failed CI run 49631792472. Landed: none yet.
+5. Move the Forgejo FFmpeg tag; see [Master CI](#master-ci).
+6. `registry-backup-quality` has a BuildKit cache and `production-image`'s time is
    explained (a cold build by design, kept); the first `master` run with the cache
    shows its saving. See
    [Test-suite running time](#test-suite-running-time-2026-12-12).
@@ -69,6 +73,14 @@ run 49354602396 each had one job time out (exit 124) that passed on the other:
 49337546368 on `9e0c10f23`; neither was reproduced. The
 `tests/e2e/audio-graph/playback.spec.ts:91` race never reproduced locally; its fix
 has four passing GitHub runs.
+
+GitHub CI run 49631792472 on `4f8ea46d5` failed one test in `backend-shard (3,
+stack-1,stack-2)`, lane `stack-1`:
+`LogAgentTest::testARestartAfterAPartialSpillResumesAtTheLastContainerRecordOnDisk`
+collected 1418 of 1500 lines in its setup, which assumes one collector cycle reads the
+whole stream. A non-final cycle reads a container's stream for at most a second
+(`Collector.php`), the likely cause; read from the code, not reproduced. Run
+49610134271 on `6dafdb7a7`, which holds the same test, passed. Batch four's U7 takes it.
 
 `a9f65cbab` moves the catalog's `ffmpeg` role to the image GitHub's image workflow run
 49277740272 pushed from `c5547b134`
@@ -593,6 +605,10 @@ Greptile runs environment tests on pull requests; `master` lands without them.
   Redis healthy and `/` and `/login` answer 200. Builds `dd88fedb`, `c5dd7077` and
   `cb0860c9` failed on the Docker Hub pull limit, the disc probe's Landlock self-check
   and the Dektec SDK download, in that order.
+- Simulation `b9daf377-4309-4b64-89a0-f7da6a03d57d` (2026-12-15) ran pull request #18,
+  the development nginx's hybrid key-exchange change, in that environment without
+  posting to the pull request: 2 flows tested, 0 bugs found, 0 flows blocked. Greptile
+  listed no open environment blockers afterwards.
 
 ## Test runner consolidation
 
