@@ -32,6 +32,13 @@
     "name": "Name",
     "passwordMismatch": "The passwords do not match. Enter the same password in both fields.",
     "forgotPassword": "Forgot password?",
+    "passkeyLogin": {
+      "signIn": "Sign in with a passkey",
+      "signingIn": "Signing in…",
+      "failed": "You were not signed in with a passkey. Try again, or log in with your password.",
+      "unavailable": "Passkey sign-in is unavailable right now. Try again in a moment, or log in with your password.",
+      "wrongAddress": "Passkeys cannot be used at this address. Open Bånder at its usual address, or log in with your password."
+    },
     "stepUp": {
       "currentPassword": "Current password",
       "failed": "The password or code was not accepted. Check what you entered and try again.",

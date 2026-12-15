@@ -39,6 +39,33 @@ export interface SerializedCredential {
   };
 }
 
+/** The authentication options answer: the key of the stored challenge and the request options. */
+export interface PasskeyRequestOptionsResponse {
+  challengeKey: string;
+  options: PublicKeyCredentialRequestOptionsJSON;
+}
+
+export interface PublicKeyCredentialRequestOptionsJSON {
+  challenge: string;
+  rpId?: string;
+  timeout?: number;
+  allowCredentials?: PublicKeyCredentialDescriptorJSON[];
+  userVerification?: string;
+}
+
+/** An assertion from `navigator.credentials.get()`, as passkey sign-in posts it. */
+export interface SerializedAssertion {
+  id: string;
+  rawId: string;
+  type: string;
+  response: {
+    clientDataJSON: string;
+    authenticatorData: string;
+    signature: string;
+    userHandle?: string;
+  };
+}
+
 /**
  * Decodes base64url, the encoding of every binary field in the server's WebAuthn options, padded or
  * not; standard base64 decodes too.
@@ -63,6 +90,15 @@ export function arrayBufferToBase64Url(buffer: ArrayBuffer): string {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
+function descriptorFromJSON(credential: PublicKeyCredentialDescriptorJSON): PublicKeyCredentialDescriptor {
+  return {
+    ...credential,
+    type: credential.type as PublicKeyCredentialType,
+    id: base64UrlToArrayBuffer(credential.id),
+    transports: credential.transports as AuthenticatorTransport[] | undefined,
+  };
+}
+
 /** Decodes the base64 fields of the server's registration options for the browser. */
 export function creationOptionsFromJSON(options: PublicKeyCredentialCreationOptionsJSON): PublicKeyCredentialCreationOptions {
   return {
@@ -72,12 +108,18 @@ export function creationOptionsFromJSON(options: PublicKeyCredentialCreationOpti
       ...options.user,
       id: base64UrlToArrayBuffer(options.user.id),
     },
-    excludeCredentials: options.excludeCredentials?.map((credential) => ({
-      ...credential,
-      id: base64UrlToArrayBuffer(credential.id),
-      transports: credential.transports as AuthenticatorTransport[] | undefined,
-    })),
+    excludeCredentials: options.excludeCredentials?.map(descriptorFromJSON),
   } as PublicKeyCredentialCreationOptions;
+}
+
+/** Decodes the base64 fields of the server's authentication options for the browser. */
+export function requestOptionsFromJSON(options: PublicKeyCredentialRequestOptionsJSON): PublicKeyCredentialRequestOptions {
+  return {
+    ...options,
+    challenge: base64UrlToArrayBuffer(options.challenge),
+    allowCredentials: options.allowCredentials?.map(descriptorFromJSON),
+    userVerification: options.userVerification as UserVerificationRequirement | undefined,
+  };
 }
 
 export function publicKeyCredentialToJSON(cred: PublicKeyCredential): SerializedCredential {
@@ -89,6 +131,22 @@ export function publicKeyCredentialToJSON(cred: PublicKeyCredential): Serialized
     response: {
       attestationObject: arrayBufferToBase64Url(response.attestationObject),
       clientDataJSON: arrayBufferToBase64Url(response.clientDataJSON),
+    },
+  };
+}
+
+/** Encodes an assertion for passkey sign-in; a missing user handle is left out. */
+export function assertionToJSON(cred: PublicKeyCredential): SerializedAssertion {
+  const response = cred.response as AuthenticatorAssertionResponse;
+  return {
+    id: cred.id,
+    rawId: arrayBufferToBase64Url(cred.rawId),
+    type: cred.type,
+    response: {
+      clientDataJSON: arrayBufferToBase64Url(response.clientDataJSON),
+      authenticatorData: arrayBufferToBase64Url(response.authenticatorData),
+      signature: arrayBufferToBase64Url(response.signature),
+      ...(response.userHandle ? { userHandle: arrayBufferToBase64Url(response.userHandle) } : {}),
     },
   };
 }

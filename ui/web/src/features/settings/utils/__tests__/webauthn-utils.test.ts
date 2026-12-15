@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import {
   arrayBufferToBase64Url,
+  assertionToJSON,
   base64UrlToArrayBuffer,
   creationOptionsFromJSON,
   publicKeyCredentialToJSON,
+  requestOptionsFromJSON,
 } from '../webauthn-utils';
 
 function toBuffer(bytes: number[]): ArrayBuffer {
@@ -115,5 +117,75 @@ describe('publicKeyCredentialToJSON', () => {
     const result = publicKeyCredentialToJSON(credential);
     const json = JSON.stringify(result);
     expect(() => JSON.parse(json)).not.toThrow();
+  });
+});
+
+describe('requestOptionsFromJSON', () => {
+  it('decodes the challenge and each allowed credential ID, keeping the rest', () => {
+    const options = requestOptionsFromJSON({
+      challenge: arrayBufferToBase64Url(toBuffer([1, 2, 3])),
+      rpId: 'baander.app',
+      allowCredentials: [{ id: arrayBufferToBase64Url(toBuffer([4, 5])), type: 'public-key', transports: ['internal'] }],
+      userVerification: 'preferred',
+      timeout: 300000,
+    });
+
+    expect(new Uint8Array(options.challenge as ArrayBuffer)).toEqual(new Uint8Array([1, 2, 3]));
+    expect(options.rpId).toBe('baander.app');
+    expect(new Uint8Array(options.allowCredentials?.[0].id as ArrayBuffer)).toEqual(new Uint8Array([4, 5]));
+    expect(options.allowCredentials?.[0].transports).toEqual(['internal']);
+    expect(options.userVerification).toBe('preferred');
+    expect(options.timeout).toBe(300000);
+  });
+
+  it('round-trips the challenge the server encoded', () => {
+    const challenge = Array.from({ length: 32 }, (_, i) => 255 - i);
+    const options = requestOptionsFromJSON({ challenge: arrayBufferToBase64Url(toBuffer(challenge)) });
+
+    expect(arrayBufferToBase64Url(options.challenge as ArrayBuffer)).toBe(arrayBufferToBase64Url(toBuffer(challenge)));
+    expect(options.allowCredentials).toBeUndefined();
+  });
+
+  it('keeps an empty credential list empty, so the authenticator offers its own passkeys', () => {
+    const options = requestOptionsFromJSON({ challenge: '', allowCredentials: [] });
+
+    expect(options.allowCredentials).toEqual([]);
+  });
+});
+
+describe('assertionToJSON', () => {
+  function assertion(userHandle: ArrayBuffer | null): PublicKeyCredential {
+    return {
+      id: 'AQIDBA',
+      rawId: toBuffer([1, 2, 3, 4]),
+      type: 'public-key',
+      response: {
+        clientDataJSON: toBuffer([5, 6]),
+        authenticatorData: toBuffer([7, 8]),
+        signature: toBuffer([0xfb, 0xff]),
+        userHandle,
+      },
+    } as unknown as PublicKeyCredential;
+  }
+
+  it('encodes every binary field as unpadded base64url, in the shape the server reads', () => {
+    expect(assertionToJSON(assertion(toBuffer([9, 10])))).toEqual({
+      id: 'AQIDBA',
+      rawId: 'AQIDBA',
+      type: 'public-key',
+      response: {
+        clientDataJSON: 'BQY',
+        authenticatorData: 'Bwg',
+        signature: '-_8',
+        userHandle: 'CQo',
+      },
+    });
+  });
+
+  it('leaves the user handle out when the authenticator returned none', () => {
+    const result = assertionToJSON(assertion(null));
+
+    expect(result.response).not.toHaveProperty('userHandle');
+    expect(JSON.parse(JSON.stringify(result))).toEqual(result);
   });
 });

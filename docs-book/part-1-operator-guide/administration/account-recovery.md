@@ -9,7 +9,9 @@ Each user registers their own passkeys in the browser through the standard WebAu
 Browser and authenticator support depend on the client device. Test registration and
 sign-in with the clients your installation supports.
 
-Users can register multiple passkeys on the same account and use any of them to authenticate. If a passkey is lost or the device is unavailable, users fall back to password authentication.
+On the web login page, **Sign in with a passkey** opens the browser's passkey prompt and signs the user in with the passkey they choose. The page does not offer it in the desktop app, in a browser without passkey support, or at a plain `http` address other than `localhost`, where browsers turn passkeys off. A browser runs the prompt only on the host of `APP_URL`, which is the relying party ID, or on a subdomain of it; at any other address it refuses, and the page says passkeys cannot be used there.
+
+Users can register multiple passkeys on the same account and use any of them to sign in. A user who loses a passkey, or the device that holds it, signs in with their password, if the account has one. A guest who set up only a passkey has no password: issue a new setup link with [app:user:guest:link](../commands/app-user-guest-link.md), which replaces the guest's sign-in.
 
 ## TOTP 2FA
 

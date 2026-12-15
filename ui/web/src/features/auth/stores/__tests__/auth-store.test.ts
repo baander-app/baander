@@ -437,6 +437,63 @@ describe('useAuthStore', () => {
     })
   })
 
+  describe('loginWithPasskey', () => {
+    const PASSKEY_LOGIN = {
+      challengeKey: 'challenge-key',
+      response: { id: 'credential-1', rawId: 'credential-1', type: 'public-key', response: { signature: 'c2ln' } },
+    }
+
+    it('signs the assertion in under a new DPoP key and keeps the session it starts', async () => {
+      mockAxios.post.mockResolvedValue(validLoginResponse())
+
+      await useAuthStore.getState().loginWithPasskey(PASSKEY_LOGIN)
+
+      expect(mockGenerateDpopKeyPair).toHaveBeenCalledOnce()
+      expect(mockSetDpopKeyPair).toHaveBeenCalledWith(FAKE_KEY_PAIR)
+      expect(mockSetDpopKeyPair.mock.invocationCallOrder[0]).toBeLessThan(mockAxios.post.mock.invocationCallOrder[0])
+      expect(mockAxios.post).toHaveBeenCalledExactlyOnceWith(
+        '/api/auth/login/passkey',
+        PASSKEY_LOGIN,
+        expect.objectContaining({ _skipAuth: true }),
+      )
+
+      const state = useAuthStore.getState()
+      expect(state.isAuthenticated).toBe(true)
+      expect(state.isLoading).toBe(false)
+      expect(state.accessToken).toBe('access-token-123')
+      expect(state.user).toMatchObject(VALID_USER)
+      expect(storage.record).toMatchObject({ epoch: 1, accessToken: 'access-token-123', jkt: FAKE_KEY_PAIR.jkt })
+      expect(postedEvents()).toEqual([{ type: 'rotated', epoch: 1 }])
+      expect(mockPostTokenToWorker).toHaveBeenCalledWith('access-token-123')
+    })
+
+    it('stays signed out when the server refuses the passkey', async () => {
+      mockAxios.post.mockRejectedValue(new Error('passkey refused'))
+
+      await expect(useAuthStore.getState().loginWithPasskey(PASSKEY_LOGIN)).rejects.toThrow('passkey refused')
+
+      const state = useAuthStore.getState()
+      expect(state.isAuthenticated).toBe(false)
+      expect(state.isLoading).toBe(false)
+      expect(state.accessToken).toBeNull()
+      expect(mockSaveStoredAuth).not.toHaveBeenCalled()
+      expect(mockPostTokenToWorker).not.toHaveBeenCalled()
+    })
+
+    it('refuses to start while another sign-in runs', async () => {
+      let answer!: (value: unknown) => void
+      mockAxios.post.mockReturnValueOnce(new Promise((resolve) => { answer = resolve }))
+      const first = useAuthStore.getState().login('test@baander.app', 'secret')
+      await vi.waitFor(() => expect(mockAxios.post).toHaveBeenCalledOnce())
+
+      await expect(useAuthStore.getState().loginWithPasskey(PASSKEY_LOGIN)).rejects.toThrow('already in progress')
+
+      answer(validLoginResponse())
+      await first
+      expect(mockAxios.post).toHaveBeenCalledOnce()
+    })
+  })
+
   describe('logout', () => {
     it('records the entry with the tombstone, clears the tab, broadcasts the tombstone epoch and starts a drain it does not wait for', async () => {
       await hydrateFrom(liveRecord(3, 'held-access'))

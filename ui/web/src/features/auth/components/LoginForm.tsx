@@ -2,6 +2,7 @@ import { type FormEvent, useState } from 'react';
 import { AxiosError } from 'axios';
 import { Link } from 'react-router-dom';
 import { useAuthStore } from '../stores/auth-store';
+import { usePasskeyLogin } from '../hooks/use-passkey-login';
 import { useTranslation } from '@/shared/i18n';
 import { Input } from '@/shared/components/ui/input';
 import { Button } from '@/shared/components/ui/button';
@@ -69,6 +70,8 @@ export function LoginForm() {
   const [showTotp, setShowTotp] = useState(false);
   const [honeypot, setHoneypot] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const passkey = usePasskeyLogin();
+  const signingIn = isLoading || passkey.pending;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -95,10 +98,16 @@ export function LoginForm() {
     }
   };
 
+  const handlePasskey = async () => {
+    setError(null);
+    const failure = await passkey.signIn();
+    if (failure !== null) setError(failure);
+  };
+
   return (
     <Form onSubmit={handleSubmit}>
       {error && (
-        <ErrorAlert>
+        <ErrorAlert role="alert">
           {error}
         </ErrorAlert>
       )}
@@ -164,9 +173,15 @@ export function LoginForm() {
         />
       </Honeypot>
 
-      <StyledButton type="submit" disabled={isLoading}>
-        {isLoading ? t('common.loading') : t('auth.login')}
+      <StyledButton type="submit" disabled={signingIn}>
+        {isLoading && !passkey.pending ? t('common.loading') : t('auth.login')}
       </StyledButton>
+
+      {passkey.offered && (
+        <StyledButton type="button" variant="outline" onClick={handlePasskey} disabled={signingIn}>
+          {passkey.pending ? t('auth.passkeyLogin.signingIn') : t('auth.passkeyLogin.signIn')}
+        </StyledButton>
+      )}
     </Form>
   );
 }

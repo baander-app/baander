@@ -5,6 +5,7 @@ import {
   type GuestPasskeySetupRequest,
   type GuestPasswordSetupRequest,
   type LoginRequest,
+  type PostAuthPasskeyLoginPasskeyBody,
   postAuthRegister,
 } from '@/shared/api-client/gen/endpoints'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
@@ -59,6 +60,9 @@ const GUEST_SETUP_PATHS = {
   password: '/api/auth/guest-setup/password',
 } as const satisfies Record<GuestSetupCompletion['credential'], string>
 
+/** A passkey assertion for the challenge the authentication options issued. */
+export type PasskeyLoginRequest = PostAuthPasskeyLoginPasskeyBody
+
 interface AuthState {
   principalSessionId: string | null
   accessToken: string | null
@@ -67,6 +71,11 @@ interface AuthState {
   isAuthenticated: boolean
   isLoading: boolean
   login: (email: string, password: string, totpCode?: string, honeypot?: string) => Promise<void>
+  /**
+   * Signs in with a passkey assertion and keeps the session it starts, as a login does. Rejects with
+   * the server's refusal, and the tab stays signed out.
+   */
+  loginWithPasskey: (request: PasskeyLoginRequest) => Promise<void>
   register: (email: string, password: string, name?: string) => Promise<void>
   /**
    * Sets up a guest account through its setup link and keeps the session the setup starts, as a
@@ -262,6 +271,18 @@ export const useAuthStore = create<AuthState>()(withStoreDebug('auth.auth', with
     if (owner === generation) pushToken(tokens.accessToken)
   }
 
+  /** Claims the generation for one sign-in request and starts the session it answers with. */
+  const signInThrough = async (path: string, request: object) => {
+    if (get().isLoading) throw new Error('Authentication already in progress')
+    const owner = ++generation
+    set({ isLoading: true })
+    try {
+      await startSession(owner, path, request)
+    } finally {
+      if (owner === generation) set({ isLoading: false })
+    }
+  }
+
   return {
     ...CLEARED_STATE,
 
@@ -285,16 +306,9 @@ export const useAuthStore = create<AuthState>()(withStoreDebug('auth.auth', with
       }
     },
 
-    completeGuestSetup: async (setup) => {
-      if (get().isLoading) throw new Error('Authentication already in progress')
-      const owner = ++generation
-      set({ isLoading: true })
-      try {
-        await startSession(owner, GUEST_SETUP_PATHS[setup.credential], setup.request)
-      } finally {
-        if (owner === generation) set({ isLoading: false })
-      }
-    },
+    loginWithPasskey: (request) => signInThrough('/api/auth/login/passkey', request),
+
+    completeGuestSetup: (setup) => signInThrough(GUEST_SETUP_PATHS[setup.credential], setup.request),
 
     register: async (email, password, name) => {
       if (get().isLoading) throw new Error('Authentication already in progress')

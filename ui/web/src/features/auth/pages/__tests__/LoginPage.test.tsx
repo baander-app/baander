@@ -12,17 +12,19 @@ import { VerifyEmailPage } from '../VerifyEmailPage'
 
 vi.mock('../../stores/auth-store', async () => {
   const { create } = await import('zustand')
-  return { useAuthStore: create(() => ({ isAuthenticated: false, isLoading: false, login: vi.fn() })) }
+  return { useAuthStore: create(() => ({ isAuthenticated: false, isLoading: false, login: vi.fn(), loginWithPasskey: vi.fn() })) }
 })
 
 vi.mock('@/shared/api-client/axios-instance', () => ({ customInstance: vi.fn() }))
 
 const login = vi.fn<ReturnType<typeof useAuthStore.getState>['login']>()
+const loginWithPasskey = vi.fn<ReturnType<typeof useAuthStore.getState>['loginWithPasskey']>()
 const routers: ReturnType<typeof createMemoryRouter>[] = []
 
 beforeEach(() => {
   login.mockReset()
-  useAuthStore.setState({ isAuthenticated: false, isLoading: false, login })
+  loginWithPasskey.mockReset()
+  useAuthStore.setState({ isAuthenticated: false, isLoading: false, login, loginWithPasskey })
 })
 afterEach(() => {
   cleanup()
@@ -189,5 +191,188 @@ describe('returning to a verification link', () => {
     ])
     expect(router.state.location.pathname).toBe('/verify-email')
     expect(router.state.location.hash).toBe('')
+  })
+})
+
+describe('passkey sign-in', () => {
+  const AUTHENTICATE_OPTIONS = '/api/auth/passkey/authenticate/options'
+  const PASSKEY_BUTTON = 'Sign in with a passkey'
+  const getCredential = vi.fn<(options?: CredentialRequestOptions) => Promise<Credential | null>>()
+
+  function assertion(): PublicKeyCredential {
+    const bytes = (value: number) => new Uint8Array([value]).buffer
+
+    return {
+      id: 'AQ',
+      rawId: bytes(1),
+      type: 'public-key',
+      response: {
+        clientDataJSON: bytes(2),
+        authenticatorData: bytes(3),
+        signature: bytes(4),
+        userHandle: bytes(5),
+      },
+    } as unknown as PublicKeyCredential
+  }
+
+  function promptWaiting() {
+    let finish!: (credential: Credential | null) => void
+    getCredential.mockReturnValue(new Promise((resolve) => {
+      finish = resolve
+    }))
+
+    return finish
+  }
+
+  beforeEach(() => {
+    // jsdom has no WebAuthn; a browser that can run the ceremony defines the constructor.
+    vi.stubGlobal('PublicKeyCredential', class {})
+    vi.mocked(customInstance).mockImplementation(async (url: string) => {
+      if (url !== AUTHENTICATE_OPTIONS) throw new Error(`Unexpected request to ${url}`)
+
+      return {
+        data: {
+          challengeKey: 'challenge-key-1',
+          options: { challenge: 'AQID', rpId: 'baander.app', allowCredentials: [] },
+        },
+      }
+    })
+
+    getCredential.mockReset()
+    getCredential.mockResolvedValue(assertion())
+    Object.defineProperty(window.navigator, 'credentials', {
+      configurable: true,
+      value: { get: getCredential },
+    })
+  })
+
+  afterEach(() => {
+    vi.mocked(customInstance).mockReset()
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+  })
+
+  it('offers the passkey beside the password form, which keeps the only button named Log in', () => {
+    mount()
+
+    expect(screen.getByRole('button', { name: PASSKEY_BUTTON })).toBeEnabled()
+    expect(screen.getByRole('button', { name: PASSKEY_BUTTON })).toHaveAttribute('type', 'button')
+    expect(screen.getAllByRole('button', { name: /log in/i })).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Log in' })).toHaveAttribute('type', 'submit')
+  })
+
+  it.each([
+    ['without WebAuthn in the browser', () => vi.stubGlobal('PublicKeyCredential', undefined)],
+    ['in the desktop app', () => vi.stubGlobal('BaanderElectron', { config: {} })],
+    ['under mock auth', () => vi.stubEnv('VITE_MOCK_AUTH', 'true')],
+  ])('offers no passkey %s', (_name, arrange) => {
+    arrange()
+    mount()
+
+    expect(screen.getByRole('button', { name: 'Log in' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: PASSKEY_BUTTON })).not.toBeInTheDocument()
+  })
+
+  it('signs in with the passkey and lands on the return path', async () => {
+    loginWithPasskey.mockImplementationOnce(async () => {
+      useAuthStore.setState({ isAuthenticated: true })
+    })
+    const router = mount({ from: { pathname: '/device', search: '?user_code=BCDF-GHJK', hash: '' } })
+
+    await userEvent.click(screen.getByRole('button', { name: PASSKEY_BUTTON }))
+
+    await screen.findByText('Device destination')
+    expect(router.state.location.search).toBe('?user_code=BCDF-GHJK')
+    expect(loginWithPasskey).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ challengeKey: 'challenge-key-1' }))
+    expect(login).not.toHaveBeenCalled()
+  })
+
+  it('shows nothing when the prompt is closed and leaves the form usable', async () => {
+    getCredential.mockRejectedValue(new DOMException('The operation was cancelled.', 'NotAllowedError'))
+    mount()
+
+    await userEvent.click(screen.getByRole('button', { name: PASSKEY_BUTTON }))
+
+    await waitFor(() => expect(screen.getByRole('button', { name: PASSKEY_BUTTON })).toBeEnabled())
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Log in' })).toBeEnabled()
+    expect(loginWithPasskey).not.toHaveBeenCalled()
+  })
+
+  it('says passkeys cannot be used at an address the browser refuses', async () => {
+    getCredential.mockRejectedValue(new DOMException('The relying party ID is not a registrable domain suffix.', 'SecurityError'))
+    mount()
+
+    await userEvent.click(screen.getByRole('button', { name: PASSKEY_BUTTON }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Passkeys cannot be used at this address. Open Bånder at its usual address, or log in with your password.',
+    )
+  })
+
+  it('shows a refused passkey as a failed sign-in and stays on the login page', async () => {
+    loginWithPasskey.mockRejectedValueOnce(refusal('AUTH_INVALID_CREDENTIALS', 'Invalid credentials.', 401))
+    const router = mount()
+
+    await userEvent.click(screen.getByRole('button', { name: PASSKEY_BUTTON }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Invalid credentials.')
+    expect(router.state.location.pathname).toBe('/login')
+  })
+
+  it('disables the password sign-in while the passkey prompt is open', async () => {
+    const finishPrompt = promptWaiting()
+    mount()
+
+    await userEvent.click(screen.getByRole('button', { name: PASSKEY_BUTTON }))
+
+    expect(screen.getByRole('button', { name: 'Signing in…' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Log in' })).toBeDisabled()
+    await act(async () => {
+      finishPrompt(null)
+    })
+    expect(screen.getByRole('button', { name: PASSKEY_BUTTON })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Log in' })).toBeEnabled()
+  })
+
+  it('disables the passkey while the password sign-in runs', async () => {
+    login.mockImplementationOnce(() => {
+      useAuthStore.setState({ isLoading: true })
+      return new Promise(() => {})
+    })
+    mount()
+
+    await submit()
+
+    expect(screen.getByRole('button', { name: PASSKEY_BUTTON })).toBeDisabled()
+  })
+
+  it('replaces a password error with a passkey error, and the reverse', async () => {
+    login.mockRejectedValue(refusal('AUTH_INVALID_CREDENTIALS', 'Wrong credentials.'))
+    loginWithPasskey.mockRejectedValue(refusal('AUTH_INVALID_CREDENTIALS', 'Invalid credentials.', 401))
+    mount()
+
+    await submit()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Wrong credentials.')
+
+    await userEvent.click(screen.getByRole('button', { name: PASSKEY_BUTTON }))
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Invalid credentials.'))
+    expect(screen.queryByText('Wrong credentials.')).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Log in' }))
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Wrong credentials.'))
+    expect(screen.queryByText('Invalid credentials.')).not.toBeInTheDocument()
+  })
+
+  it('clears an earlier error when a passkey prompt is then cancelled', async () => {
+    login.mockRejectedValueOnce(refusal('AUTH_INVALID_CREDENTIALS', 'Wrong credentials.'))
+    getCredential.mockRejectedValue(new DOMException('The operation was cancelled.', 'NotAllowedError'))
+    mount()
+
+    await submit()
+    await screen.findByRole('alert')
+    await userEvent.click(screen.getByRole('button', { name: PASSKEY_BUTTON }))
+
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
   })
 })

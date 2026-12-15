@@ -559,8 +559,6 @@ Open on the server:
 
 Open in the web app:
 
-- The login page has no passkey sign-in, so a guest who chose a passkey cannot sign
-  in again on the web after their session ends.
 - A guest outside a video's libraries cannot read their subtitle preference (404) and
   starts party videos with subtitles off; a `party` parameter on that read is not
   built.
@@ -1141,10 +1139,10 @@ separate. The capture contact sheet is not evidence of the committed pictures.
 - Destination rename does not change the registered browser name. Admin gaps:
   clipped AAC select, seven cells in six columns, overprecise job durations and
   library types offered without implemented scanners. TV scanning is now delivered.
-- Documentation mismatches: login has no passkey control; video device transfer
-  lacks maintained documentation despite its browser test; radio sync uses only
-  subscribed countries and the app never calls refresh; ingestion already queues
-  the cover extraction described as a separate post-scan step.
+- Documentation mismatches: video device transfer lacks maintained documentation
+  despite its browser test; radio sync uses only subscribed countries and the app
+  never calls refresh; ingestion already queues the cover extraction described as a
+  separate post-scan step.
 - Capture gaps: intermittent login timeout; playlist-create scene untested in final
   form; hardcoded browser names; unavailable WebKit; `INSTANCE` fixture execution
   is not tied to browser `--base-url`. The font-arrival precondition once failed in
