@@ -114,6 +114,28 @@ describe('usePasskeyRegistration', () => {
     );
   });
 
+  it('confirms the step-up with a passkey assertion in place of the password', async () => {
+    mockPostPasskeyOptions.mockResolvedValue(VALID_OPTIONS_RESPONSE as never);
+    mockPostPasskeyRegister.mockResolvedValue({} as never);
+    vi.mocked(navigator.credentials.create).mockResolvedValue(createMockCredential());
+    const passkeyStepUp = {
+      passkey: {
+        challengeKey: 'step-up-challenge',
+        response: { id: 'AQI', rawId: 'AQI', type: 'public-key', response: { clientDataJSON: 'Aw', authenticatorData: 'BA', signature: 'BQ' } },
+      },
+    };
+    const { result } = renderHook(() => usePasskeyRegistration(), { wrapper: createWrapper() });
+
+    let registered: boolean | undefined;
+    await act(async () => {
+      registered = await result.current.register('Laptop', passkeyStepUp);
+    });
+
+    expect(registered).toBe(true);
+    expect(mockPostPasskeyOptions).toHaveBeenCalledExactlyOnceWith(passkeyStepUp);
+    expect(mockPostPasskeyRegister).toHaveBeenCalledWith(expect.objectContaining({ challengeKey: 'test-challenge-key', name: 'Laptop' }));
+  });
+
   it('resolves false when the user cancels the browser prompt (NotAllowedError)', async () => {
     mockPostPasskeyOptions.mockResolvedValue(VALID_OPTIONS_RESPONSE as never);
     vi.mocked(navigator.credentials.create).mockRejectedValue(

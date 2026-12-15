@@ -1,4 +1,5 @@
 import { useLiveCoordinator } from '@/shared/live/context';
+import { useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance';
 import { deletePasskeyDelete } from '@/shared/api-client/gen/endpoints';
@@ -32,6 +33,13 @@ export function usePasskeyList({ enabled = true }: { enabled?: boolean } = {}) {
     staleTime: 30_000,
     enabled,
   });
+}
+
+/** Marks the passkey list stale and reads it again, for an answer that shows it no longer holds. */
+export function useInvalidatePasskeys(): () => Promise<void> {
+  const queryClient = useQueryClient();
+
+  return useCallback(() => queryClient.invalidateQueries({ queryKey: PASSKEYS_QUERY_KEY }), [queryClient]);
 }
 
 export function useDeletePasskey() {

@@ -1,14 +1,15 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { isAxiosError } from 'axios'
 import type { TFunction } from 'i18next'
 import { postPasskeyAuthenticateOptions } from '@/shared/api-client/gen/endpoints'
 import { useTranslation } from '@/shared/i18n'
 import {
+  canOfferPasskey,
   getPasskeyAssertion,
+  passkeyFailureOf,
   type PasskeyRequestOptionsResponse,
 } from '@/features/settings/utils/webauthn-utils'
 import { parseApiError } from '../lib/parse-api-error'
-import { retryAfterSeconds } from '../lib/retry-after'
 import { useAuthStore } from '../stores/auth-store'
 
 export interface PasskeyLogin {
@@ -23,26 +24,19 @@ export interface PasskeyLogin {
   signIn: () => Promise<string | null>
 }
 
-/**
- * The desktop app loads the web app from a `file://` origin, where no relying party ID can match,
- * and mock auth has no server to check an assertion.
- */
-function canOfferPasskey(): boolean {
-  return typeof window.PublicKeyCredential !== 'undefined'
-    && window.BaanderElectron === undefined
-    && import.meta.env.VITE_MOCK_AUTH !== 'true'
-}
-
 function failureOf(err: unknown, t: TFunction): string {
-  // SecurityError: this origin's host is not the relying party ID or a subdomain of it.
-  if (err instanceof DOMException && err.name === 'SecurityError') return t('auth.passkeyLogin.wrongAddress')
-  if (retryAfterSeconds(err) !== null) return t('auth.loginThrottled')
-  if (retryAfterSeconds(err, { status: 503 }) !== null) return t('auth.passkeyLogin.unavailable')
-  if (isAxiosError(err) && err.response?.status === 401) {
-    return parseApiError(err, t('auth.passkeyLogin.failed')).message
+  switch (passkeyFailureOf(err)) {
+    case 'wrongAddress':
+      return t('auth.passkeyLogin.wrongAddress')
+    case 'limited':
+      return t('auth.loginThrottled')
+    case 'unavailable':
+      return t('auth.passkeyLogin.unavailable')
+    default:
+      return isAxiosError(err) && err.response?.status === 401
+        ? parseApiError(err, t('auth.passkeyLogin.failed')).message
+        : t('auth.passkeyLogin.failed')
   }
-
-  return t('auth.passkeyLogin.failed')
 }
 
 /**
@@ -56,6 +50,16 @@ export function usePasskeyLogin(): PasskeyLogin {
   const [pending, setPending] = useState(false)
   // A second click can arrive before the render that disables the button.
   const running = useRef(false)
+  // A passkey that arrives after the login page went away starts no session: whatever replaced the
+  // page did not ask for one.
+  const mounted = useRef(true)
+
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
   const signIn = async (): Promise<string | null> => {
     if (running.current) return null
@@ -66,7 +70,7 @@ export function usePasskeyLogin(): PasskeyLogin {
       const answer = await postPasskeyAuthenticateOptions()
       // The schema declares the answer as an open object; it holds the challenge key and the options.
       const proof = await getPasskeyAssertion(answer.data as unknown as PasskeyRequestOptionsResponse)
-      if (proof) await loginWithPasskey(proof)
+      if (proof && mounted.current) await loginWithPasskey(proof)
 
       return null
     } catch (err: unknown) {

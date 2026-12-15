@@ -1,3 +1,5 @@
+import { isAxiosError } from 'axios';
+
 export interface PasskeyOptionsResponse {
   challengeKey: string;
   options: PublicKeyCredentialCreationOptionsJSON;
@@ -178,4 +180,31 @@ export async function getPasskeyAssertion(answer: PasskeyRequestOptionsResponse)
     challengeKey: answer.challengeKey,
     response: assertionToJSON(credential as PublicKeyCredential),
   };
+}
+
+/**
+ * Whether this page can run a passkey ceremony. WebAuthn exists only in a secure context, the
+ * desktop app loads the web app from a `file://` origin, where no relying party ID can match, and
+ * mock auth has no server to check an assertion.
+ */
+export function canOfferPasskey(): boolean {
+  return typeof window.PublicKeyCredential !== 'undefined'
+    && typeof navigator.credentials?.get === 'function'
+    && window.BaanderElectron === undefined
+    && import.meta.env.VITE_MOCK_AUTH !== 'true';
+}
+
+/**
+ * A passkey failure that reads the same wherever the ceremony runs: the browser refused this
+ * origin, the server's attempt limit answered, or the challenge store was down.
+ */
+export type PasskeyFailure = 'wrongAddress' | 'limited' | 'unavailable';
+
+export function passkeyFailureOf(err: unknown): PasskeyFailure | null {
+  // SecurityError: this origin's host is not the relying party ID or a subdomain of it.
+  if (err instanceof DOMException && err.name === 'SecurityError') return 'wrongAddress';
+  if (isAxiosError(err) && err.response?.status === 429) return 'limited';
+  if (isAxiosError(err) && err.response?.status === 503) return 'unavailable';
+
+  return null;
 }

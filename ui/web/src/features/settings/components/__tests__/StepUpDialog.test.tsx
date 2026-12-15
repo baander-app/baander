@@ -15,8 +15,11 @@ const passkeyList = vi.hoisted(() => ({
   data: [] as Array<{ publicId: string; name: string; createdAt: string; lastUsedAt: string | null }>,
 }))
 
+const invalidatePasskeys = vi.fn()
+
 vi.mock('../../hooks/use-passkey-list', () => ({
   usePasskeyList: () => ({ isPending: false, data: passkeyList.data }),
+  useInvalidatePasskeys: () => invalidatePasskeys,
 }))
 
 const onConfirm = vi.fn<(credentials: StepUpCredentials) => Promise<boolean>>()
@@ -144,9 +147,33 @@ describe('StepUpDialog with a passkey', () => {
     })
   }
 
+  function pending<T>() {
+    let settle!: (value: T) => void
+    const promise = new Promise<T>((resolve) => {
+      settle = resolve
+    })
+
+    return { promise, settle }
+  }
+
+  function httpError(status: number, message: string, reason?: string) {
+    const config = { headers: new AxiosHeaders() }
+
+    return new AxiosError(`Request failed with status code ${status}`, 'ERR_BAD_REQUEST', config, undefined, {
+      data: { error: { code: status, message, ...(reason ? { details: { reason } } : {}) } },
+      status,
+      statusText: '',
+      headers: status === 503 ? { 'retry-after': '1' } : {},
+      config,
+    })
+  }
+
   beforeEach(() => {
     passkeyList.data = [PASSKEY]
     signedInAs(MEMBER)
+    // jsdom has no WebAuthn; a browser that can run the ceremony defines the constructor.
+    vi.stubGlobal('PublicKeyCredential', class {})
+    invalidatePasskeys.mockReset()
 
     mockRequest.mockReset()
     mockRequest.mockImplementation(async (url: string) => {
@@ -177,6 +204,102 @@ describe('StepUpDialog with a passkey', () => {
     cleanup()
     onConfirm.mockReset()
     useAuthStore.setState({ isAuthenticated: false, user: null })
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+  })
+
+  it.each([
+    ['without WebAuthn in the browser', () => vi.stubGlobal('PublicKeyCredential', undefined)],
+    ['in the desktop app', () => vi.stubGlobal('BaanderElectron', { config: {} })],
+    ['under mock auth', () => vi.stubEnv('VITE_MOCK_AUTH', 'true')],
+  ])('offers no passkey %s', (_name, arrange) => {
+    arrange()
+    render(<Harness expose={() => {}} />)
+
+    expect(screen.getByLabelText('Current password')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Use a passkey instead' })).not.toBeInTheDocument()
+  })
+
+  it('tells a passkey-only account it cannot confirm where the browser cannot run a passkey', () => {
+    vi.stubGlobal('PublicKeyCredential', undefined)
+    signedInAs(PASSKEY_GUEST)
+    render(<Harness expose={() => {}} />)
+
+    expect(screen.getByText(
+      'Passkeys cannot be used here, and this account has no password to confirm with instead. Open Bånder in a browser at its usual address.',
+    )).toBeInTheDocument()
+    expect(screen.queryByText('When you confirm, your device asks for your passkey.')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled()
+  })
+
+  it('makes no change when the dialog goes away during the passkey prompt', async () => {
+    signedInAs(PASSKEY_GUEST)
+    const prompt = pending<Credential | null>()
+    getCredential.mockReturnValue(prompt.promise)
+    const user = userEvent.setup()
+    const { unmount } = render(<Harness expose={() => {}} />)
+
+    await user.click(screen.getByRole('button', { name: 'Confirm' }))
+    await waitFor(() => expect(getCredential).toHaveBeenCalledOnce())
+    unmount()
+    await act(async () => { prompt.settle(assertion()) })
+
+    expect(onConfirm).not.toHaveBeenCalled()
+  })
+
+  it('makes no change when the parent closes the dialog during the passkey prompt', async () => {
+    signedInAs(PASSKEY_GUEST)
+    const prompt = pending<Credential | null>()
+    getCredential.mockReturnValue(prompt.promise)
+    const user = userEvent.setup()
+    let setOpenFromParent: (open: boolean) => void = () => {}
+    render(<Harness expose={(setOpen) => { setOpenFromParent = setOpen }} />)
+
+    await user.click(screen.getByRole('button', { name: 'Confirm' }))
+    await waitFor(() => expect(getCredential).toHaveBeenCalledOnce())
+    act(() => setOpenFromParent(false))
+    await act(async () => { prompt.settle(assertion()) })
+
+    expect(onConfirm).not.toHaveBeenCalled()
+  })
+
+  it('keeps the keyboard focus on the proof the user switched to', async () => {
+    const user = userEvent.setup()
+    render(<Harness expose={() => {}} />)
+
+    await user.click(screen.getByRole('button', { name: 'Use a passkey instead' }))
+    expect(screen.getByRole('button', { name: 'Confirm' })).toHaveFocus()
+
+    await user.click(screen.getByRole('button', { name: 'Use your password instead' }))
+    expect(screen.getByLabelText('Current password')).toHaveFocus()
+  })
+
+  it('says passkeys cannot be checked while the challenge store is down', async () => {
+    mockRequest.mockRejectedValue(httpError(503, 'The passkey challenge store is unavailable.'))
+    const user = userEvent.setup()
+    render(<Harness expose={() => {}} />)
+
+    await user.click(screen.getByRole('button', { name: 'Use a passkey instead' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Passkeys cannot be checked right now. Try again in a moment.')
+    expect(getCredential).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Confirm' })).toBeEnabled()
+  })
+
+  it('stays locked after too many passkey attempts when the user switches to the password', async () => {
+    onConfirm.mockRejectedValue(rateLimited())
+    const user = userEvent.setup()
+    render(<Harness expose={() => {}} />)
+
+    await user.click(screen.getByRole('button', { name: 'Use a passkey instead' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Too many attempts. Try again later.')
+    expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled()
+
+    await user.click(screen.getByRole('button', { name: 'Use your password instead' }))
+    expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled()
+    expect(screen.getByRole('alert')).toHaveTextContent('Too many attempts. Try again later.')
   })
 
   it('offers no passkey to an account without one', () => {
@@ -281,7 +404,7 @@ describe('StepUpDialog with a passkey', () => {
 
     await user.click(screen.getByRole('button', { name: 'Confirm' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('The password or code was not accepted. Check what you entered and try again.')
+    expect(await screen.findByRole('alert')).toHaveTextContent('The passkey was not accepted. Try again with a passkey saved for this account.')
     expect(screen.getByRole('dialog', { name: 'Confirm change' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Confirm' })).toBeEnabled()
   })
@@ -300,14 +423,8 @@ describe('StepUpDialog with a passkey', () => {
     expect(onConfirm).not.toHaveBeenCalled()
   })
 
-  it('says so when the account has no passkey after all', async () => {
-    mockRequest.mockRejectedValue(new AxiosError('Conflict', 'ERR_BAD_REQUEST', undefined, undefined, {
-      data: { error: { code: 409, message: 'No passkey.', details: { reason: 'no_passkey' } } },
-      status: 409,
-      statusText: 'Conflict',
-      headers: {},
-      config: { headers: new AxiosHeaders() },
-    }))
+  it('goes back to the password when the account has no passkey after all, and reads the passkeys again', async () => {
+    mockRequest.mockRejectedValue(httpError(409, 'No passkey.', 'no_passkey'))
     const user = userEvent.setup()
     render(<Harness expose={() => {}} />)
 
@@ -315,7 +432,23 @@ describe('StepUpDialog with a passkey', () => {
     await user.click(screen.getByRole('button', { name: 'Confirm' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('This account has no passkey. Confirm with your password instead.')
+    expect(screen.getByLabelText('Current password')).toBeInTheDocument()
+    expect(invalidatePasskeys).toHaveBeenCalledOnce()
     expect(getCredential).not.toHaveBeenCalled()
+  })
+
+  it('tells a passkey-only account without a passkey left that it cannot confirm', async () => {
+    signedInAs(PASSKEY_GUEST)
+    mockRequest.mockRejectedValue(httpError(409, 'No passkey.', 'no_passkey'))
+    const user = userEvent.setup()
+    render(<Harness expose={() => {}} />)
+
+    await user.click(screen.getByRole('button', { name: 'Confirm' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This account has no passkey and no password left to confirm with. Ask the server’s administrator for a new setup link.',
+    )
+    expect(screen.queryByLabelText('Current password')).not.toBeInTheDocument()
   })
 
   it('stays locked after too many attempts when the user switches to the other proof', async () => {

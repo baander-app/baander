@@ -148,6 +148,48 @@ describe('usePasskeyLogin', () => {
     expect(result.current.pending).toBe(false)
   })
 
+  it('does not sign in when the login page goes away during the prompt', async () => {
+    const prompt = pending<Credential | null>()
+    getCredential.mockReturnValue(prompt.promise)
+    const { result, unmount } = renderHook(() => usePasskeyLogin())
+
+    let signIn!: Promise<string | null>
+    act(() => {
+      signIn = result.current.signIn()
+    })
+    await act(async () => {
+      await vi.waitFor(() => expect(getCredential).toHaveBeenCalledOnce())
+    })
+    unmount()
+    await act(async () => {
+      prompt.settle(assertion())
+      await signIn
+    })
+
+    expect(loginWithPasskey).not.toHaveBeenCalled()
+  })
+
+  it('ignores a second click while a sign-in runs', async () => {
+    const prompt = pending<Credential | null>()
+    getCredential.mockReturnValue(prompt.promise)
+    const { result } = renderHook(() => usePasskeyLogin())
+
+    let first!: Promise<string | null>
+    let second!: Promise<string | null>
+    act(() => {
+      first = result.current.signIn()
+      second = result.current.signIn()
+    })
+
+    await expect(second).resolves.toBeNull()
+    await act(async () => {
+      prompt.settle(assertion())
+      await first
+    })
+    expect(mockRequest).toHaveBeenCalledOnce()
+    expect(loginWithPasskey).toHaveBeenCalledOnce()
+  })
+
   it('treats a closed prompt as a cancel: nothing to show and no sign-in', async () => {
     getCredential.mockRejectedValue(new DOMException('The operation was cancelled.', 'NotAllowedError'))
     const { result } = renderHook(() => usePasskeyLogin())

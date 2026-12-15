@@ -647,7 +647,13 @@ Open on the server:
   under the owner's 2026-12-15 instruction, for the owner's review. The five step-up
   routes declare their 503 with `Retry-After`. The signature counter never moves
   backwards (`GREATEST`). The six requests share their step-up constraints. The
-  review's untested paths now have tests.
+  review's untested paths now have tests. The Web group's review led to these: the
+  step-up dialog offers a passkey only where WebAuthn can run (a secure context
+  outside the desktop app), and a passwordless account elsewhere is told so; a
+  dialog unmounted during the passkey prompt makes no change; focus follows a proof
+  switch; a refused passkey and `no_passkey` get their own messages; the profile is
+  read again after a passwordless account sets a password; the passkey e2e specs wait
+  for the options response and load through the retrying helper.
   The same unit fixed `PasskeyRepository::markUsed()`, which never saved the
   signature counter, so the cloned-authenticator check compared against the
   registration value.

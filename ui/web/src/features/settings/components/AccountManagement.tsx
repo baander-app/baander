@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import styled from 'styled-components'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
 import { useCurrentUserRefresh } from '@/features/auth/hooks/use-current-user-refresh'
+import { readCurrentUser } from '@/features/auth/lib/current-user'
 import { putAuthMePassword } from '@/shared/api-client/gen/endpoints'
 import { useTranslation } from '@/shared/i18n'
 import { textRole } from '@/shared/theme'
@@ -175,6 +176,7 @@ function ChangePasswordDialog({ open, onOpenChange, children }: { open: boolean;
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const confirmInput = useRef<HTMLInputElement>(null)
+  const updateUser = useAuthStore((s) => s.updateUser)
 
   useEffect(() => {
     confirmInput.current?.setCustomValidity(confirmPassword === newPassword ? '' : t('auth.passwordMismatch'))
@@ -190,6 +192,13 @@ function ChangePasswordDialog({ open, onOpenChange, children }: { open: boolean;
 
   const changePassword = async (stepUp: StepUpCredentials) => {
     await putAuthMePassword({ newPassword, ...stepUp })
+    // An account set up with only a passkey holds a password now, so a step-up may ask for it.
+    try {
+      await readCurrentUser()
+    } catch {
+      // The change succeeded whatever the read answered, so it is not shown as a failure.
+      updateUser({ hasPassword: true })
+    }
 
     return true
   }

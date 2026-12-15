@@ -8,6 +8,10 @@ function passkeySignIn(response: Response): boolean {
   return new URL(response.url()).pathname === '/api/auth/login/passkey' && response.request().method() === 'POST'
 }
 
+function authenticationOptions(response: Response): boolean {
+  return new URL(response.url()).pathname === '/api/auth/passkey/authenticate/options' && response.request().method() === 'POST'
+}
+
 test.describe('passkey sign-in', () => {
   test.skip(({ browserName }) => browserName !== 'chromium', 'The virtual authenticator runs through the Chromium DevTools protocol.')
 
@@ -23,13 +27,14 @@ test.describe('passkey sign-in', () => {
       await expect(page).toHaveURL(/\/login$/)
 
       // A signed-out visit to a guarded page keeps it as the return path.
-      await page.goto('/party/invitations')
+      const passkeyButton = page.getByRole('button', { name: PASSKEY_BUTTON, exact: true })
+      await loadPage(page, '/party/invitations', passkeyButton)
       await expect(page).toHaveURL(/\/login$/)
       const signedIn = page.waitForResponse(
         (response) => passkeySignIn(response) && response.status() === 200,
         { timeout: 30_000 },
       )
-      await page.getByRole('button', { name: PASSKEY_BUTTON, exact: true }).click()
+      await passkeyButton.click()
 
       await signedIn
       await expect(page).toHaveURL(/\/party\/invitations$/, { timeout: 30_000 })
@@ -40,7 +45,7 @@ test.describe('passkey sign-in', () => {
   })
 
   test('a prompt that ends without a passkey leaves the login form usable', async ({ playwright, headless, baseURL }, testInfo) => {
-    test.setTimeout(120_000)
+    test.setTimeout(180_000)
     const run = await PartyRun.start(playwright.chromium, headless, baseURL, { people: [{ name: 'Ola' }] })
     try {
       const user = run.person(0)
@@ -52,11 +57,15 @@ test.describe('passkey sign-in', () => {
       page.on('response', (response) => {
         if (passkeySignIn(response)) passkeySignIns.push(response)
       })
-      await page.goto('/login')
+      const passkeyButton = page.getByRole('button', { name: PASSKEY_BUTTON, exact: true })
+      await loadPage(page, '/login', passkeyButton)
+      const options = page.waitForResponse(authenticationOptions, { timeout: 30_000 })
 
-      await page.getByRole('button', { name: PASSKEY_BUTTON, exact: true }).click()
+      await passkeyButton.click()
 
-      await expect(page.getByRole('button', { name: PASSKEY_BUTTON, exact: true })).toBeEnabled({ timeout: 30_000 })
+      // The prompt starts only once the options have come back.
+      expect((await options).status()).toBe(200)
+      await expect(passkeyButton).toBeEnabled({ timeout: 30_000 })
       await expect(page.getByRole('alert')).toHaveCount(0)
       expect(passkeySignIns).toEqual([])
 

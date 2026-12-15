@@ -43,12 +43,15 @@
     "stepUp": {
       "currentPassword": "Current password",
       "failed": "The password or code was not accepted. Check what you entered and try again.",
+      "passkeyFailed": "The passkey was not accepted. Try again with a passkey saved for this account.",
       "limited": "Too many attempts. Try again later.",
       "signsOutOtherSessions": "This signs you out on your other devices and apps.",
       "usePasskey": "Use a passkey instead",
       "usePassword": "Use your password instead",
       "passkeyHint": "When you confirm, your device asks for your passkey.",
       "noPasskey": "This account has no passkey. Confirm with your password instead.",
+      "noPasskeyLeft": "This account has no passkey and no password left to confirm with. Ask the server’s administrator for a new setup link.",
+      "passkeyNotHere": "Passkeys cannot be used here, and this account has no password to confirm with instead. Open Bånder in a browser at its usual address.",
       "passkeyUnavailable": "Passkeys cannot be checked right now. Try again in a moment.",
       "passkeyWrongAddress": "Passkeys cannot be used at this address. Open Bånder at its usual address and try again."
     },

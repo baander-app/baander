@@ -1,8 +1,7 @@
-import { type ComponentProps, type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
-import { AxiosError } from 'axios'
+import { type ComponentProps, type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import styled from 'styled-components'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
-import { parseApiError } from '@/features/auth/lib/parse-api-error'
+import { apiErrorReason, parseApiError } from '@/features/auth/lib/parse-api-error'
 import { postPasskeyStepUpOptions, type StepUpPasskeyRequest } from '@/shared/api-client/gen/endpoints'
 import { useTranslation } from '@/shared/i18n'
 import { textRole } from '@/shared/theme'
@@ -17,8 +16,13 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/shared/components/ui/dialog'
-import { usePasskeyList } from '../hooks/use-passkey-list'
-import { getPasskeyAssertion, type PasskeyRequestOptionsResponse } from '../utils/webauthn-utils'
+import { useInvalidatePasskeys, usePasskeyList } from '../hooks/use-passkey-list'
+import {
+  canOfferPasskey,
+  getPasskeyAssertion,
+  passkeyFailureOf,
+  type PasskeyRequestOptionsResponse,
+} from '../utils/webauthn-utils'
 import { EmailVerificationNotice } from './EmailVerificationNotice'
 import { ErrorBox, FieldLabel, Form, SpinningIconWithMargin } from './settings-form-styles'
 
@@ -64,6 +68,7 @@ interface StepUpDialogProps {
 
 type Refusal =
   | { kind: 'failed' }
+  | { kind: 'passkeyFailed' }
   | { kind: 'limited' }
   | { kind: 'emailUnverified' }
   | { kind: 'noPasskey' }
@@ -72,15 +77,14 @@ type Refusal =
   | { kind: 'other', message: string }
 
 function refusalOf(err: unknown, fallback: string, proof: Proof): Refusal {
-  // SecurityError: this origin's host is not the relying party ID or a subdomain of it.
-  if (err instanceof DOMException && err.name === 'SecurityError') return { kind: 'wrongAddress' }
-  if (err instanceof AxiosError && err.response?.status === 429) return { kind: 'limited' }
-  // A passkey step-up answers 503 while the passkey challenge store is down.
-  if (proof === 'passkey' && err instanceof AxiosError && err.response?.status === 503) return { kind: 'passkeyUnavailable' }
+  const failure = passkeyFailureOf(err)
+  if (failure === 'wrongAddress' || failure === 'limited') return { kind: failure }
+  // Under the password the server's own message says which service did not answer.
+  if (failure === 'unavailable' && proof === 'passkey') return { kind: 'passkeyUnavailable' }
 
-  switch (reasonOf(err instanceof AxiosError ? err.response?.data : undefined)) {
+  switch (apiErrorReason(err)) {
     case 'step_up_failed':
-      return { kind: 'failed' }
+      return { kind: proof === 'passkey' ? 'passkeyFailed' : 'failed' }
     case 'email_unverified':
       return { kind: 'emailUnverified' }
     case 'no_passkey':
@@ -101,22 +105,13 @@ async function passkeyCredentials(): Promise<StepUpCredentials | null> {
   return proof && { passkey: proof }
 }
 
-function reasonOf(data: unknown): string | undefined {
-  if (typeof data !== 'object' || data === null || !('error' in data)) return undefined
-  const { error } = data
-  if (typeof error !== 'object' || error === null || !('details' in error)) return undefined
-  const { details } = error
-  if (typeof details !== 'object' || details === null || !('reason' in details)) return undefined
-
-  return typeof details.reason === 'string' ? details.reason : undefined
-}
-
 /**
  * Asks for the current password, and a code from the authenticator app when TOTP is on,
  * before a sensitive change such as a new email address or password, or adding or removing a
- * passkey. An account with a passkey can confirm with it instead; a passkey-only account sees only
- * the passkey. A wrong password, code or passkey clears the fields and keeps the dialog open, and so
- * does a closed passkey prompt; after too many attempts the dialog stays locked until it is closed.
+ * passkey. An account with a passkey can confirm with it instead, where the browser can run one; a
+ * passkey-only account sees only the passkey. A wrong password, code or passkey clears the fields
+ * and keeps the dialog open, and so does a closed passkey prompt; after too many attempts the dialog
+ * stays locked until it is closed.
  */
 export function StepUpDialog({
   open,
@@ -134,8 +129,12 @@ export function StepUpDialog({
   const totpEnabled = useAuthStore((s) => s.user?.totpEnabled === true)
   // Unknown until the profile is read, which leaves the password form first.
   const passwordless = useAuthStore((s) => s.user?.hasPassword === false)
-  const passkeys = usePasskeyList({ enabled: open && !passwordless })
-  const hasPasskey = (passkeys.data?.length ?? 0) > 0
+  const passkeyUsable = canOfferPasskey()
+  const passkeys = usePasskeyList({ enabled: open && !passwordless && passkeyUsable })
+  const invalidatePasskeys = useInvalidatePasskeys()
+  const hasPasskey = passkeyUsable && (passkeys.data?.length ?? 0) > 0
+  // A passkey-only account has no proof to give where the browser cannot run a passkey.
+  const noProofHere = passwordless && !passkeyUsable
   const [chosenProof, setChosenProof] = useState<Proof>('password')
   const proof: Proof = passwordless ? 'passkey' : chosenProof
   const [currentPassword, setCurrentPassword] = useState('')
@@ -143,8 +142,13 @@ export function StepUpDialog({
   const [loading, setLoading] = useState(false)
   const [refusal, setRefusal] = useState<Refusal | null>(null)
 
-  // Bumped whenever a submit starts or the dialog closes; a result from an older submit is dropped.
+  // Bumped whenever a submit starts or the dialog closes or unmounts; a result from an older submit
+  // is dropped.
   const submitToken = useRef(0)
+  const passwordInput = useRef<HTMLInputElement>(null)
+  const submitButton = useRef<HTMLButtonElement>(null)
+  // Set by a switch of proof: the switch that held the focus is gone, so the new proof takes it.
+  const focusSwitchedProof = useRef(false)
 
   const clearCredentials = () => {
     setCurrentPassword('')
@@ -154,6 +158,21 @@ export function StepUpDialog({
   useEffect(() => {
     if (!open) submitToken.current += 1
   }, [open])
+
+  useEffect(() => {
+    const tokens = submitToken
+    return () => {
+      tokens.current += 1
+    }
+  }, [])
+
+  // Before the focus scope finds the focused switch removed and moves the focus to the dialog.
+  useLayoutEffect(() => {
+    if (!focusSwitchedProof.current) return
+    focusSwitchedProof.current = false
+    if (chosenProof === 'password') passwordInput.current?.focus()
+    else submitButton.current?.focus()
+  }, [chosenProof])
 
   // Closing, by the user or by the parent, drops whatever the dialog was holding.
   const [wasOpen, setWasOpen] = useState(open)
@@ -171,6 +190,7 @@ export function StepUpDialog({
     clearCredentials()
     // The step-up throttle counts both proofs, so the lock outlives the switch.
     setRefusal((current) => (current?.kind === 'limited' ? current : null))
+    focusSwitchedProof.current = true
     setChosenProof(next)
   }
 
@@ -181,6 +201,7 @@ export function StepUpDialog({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
+    if (noProofHere) return
     const token = ++submitToken.current
     setRefusal(null)
     setLoading(true)
@@ -206,7 +227,13 @@ export function StepUpDialog({
       if (token !== submitToken.current) return
       clearCredentials()
       setLoading(false)
-      setRefusal(refusalOf(err, fallbackError, proof))
+      const next = refusalOf(err, fallbackError, proof)
+      if (next.kind === 'noPasskey') {
+        // The list offered a passkey the account no longer has.
+        invalidatePasskeys()
+        if (!passwordless) setChosenProof('password')
+      }
+      setRefusal(next)
     }
   }
 
@@ -214,10 +241,12 @@ export function StepUpDialog({
     switch (refusal?.kind) {
       case 'failed':
         return t('auth.stepUp.failed')
+      case 'passkeyFailed':
+        return t('auth.stepUp.passkeyFailed')
       case 'limited':
         return t('auth.stepUp.limited')
       case 'noPasskey':
-        return t('auth.stepUp.noPasskey')
+        return passwordless ? t('auth.stepUp.noPasskeyLeft') : t('auth.stepUp.noPasskey')
       case 'passkeyUnavailable':
         return t('auth.stepUp.passkeyUnavailable')
       case 'wrongAddress':
@@ -247,7 +276,7 @@ export function StepUpDialog({
             {children}
             {proof === 'passkey' ? (
               <>
-                <ProofHint>{t('auth.stepUp.passkeyHint')}</ProofHint>
+                <ProofHint>{noProofHere ? t('auth.stepUp.passkeyNotHere') : t('auth.stepUp.passkeyHint')}</ProofHint>
                 {!passwordless && (
                   <ProofSwitch type="button" variant="link" disabled={loading} onClick={() => switchProof('password')}>
                     {t('auth.stepUp.usePassword')}
@@ -261,6 +290,7 @@ export function StepUpDialog({
                     {t('auth.stepUp.currentPassword')}
                   </FieldLabel>
                   <Input
+                    ref={passwordInput}
                     id="step-up-password"
                     type="password"
                     required
@@ -296,7 +326,7 @@ export function StepUpDialog({
               <Button variant="outline" type="button" disabled={loading} onClick={() => handleOpenChange(false)}>
                 {t('common.cancel')}
               </Button>
-              <Button type="submit" variant={submitVariant} disabled={loading || refusal?.kind === 'limited'}>
+              <Button ref={submitButton} type="submit" variant={submitVariant} disabled={loading || refusal?.kind === 'limited' || noProofHere}>
                 {loading ? <SpinningIconWithMargin size={14} /> : null}
                 {submitLabel}
               </Button>

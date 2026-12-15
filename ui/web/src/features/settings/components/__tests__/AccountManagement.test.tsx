@@ -247,6 +247,56 @@ describe('AccountManagement', () => {
     })
   })
 
+  describe('a password for an account that has none', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals()
+    })
+
+    it('reads the profile again once the account has set one', async () => {
+      let current = profile({ guest: true, hasPassword: false })
+      signIn(current)
+      // jsdom has no WebAuthn; a browser that can run the ceremony defines the constructor.
+      vi.stubGlobal('PublicKeyCredential', class {})
+      const bytes = (...values: number[]) => new Uint8Array(values).buffer
+      Object.defineProperty(window.navigator, 'credentials', {
+        configurable: true,
+        value: {
+          get: vi.fn().mockResolvedValue({
+            id: 'AQI',
+            rawId: bytes(1, 2),
+            type: 'public-key',
+            response: { clientDataJSON: bytes(3), authenticatorData: bytes(4), signature: bytes(5), userHandle: bytes(6) },
+          }),
+        },
+      })
+      mockRequest.mockImplementation(async (url: string) => {
+        switch (url) {
+          case '/api/auth/me':
+            return { data: current }
+          case '/api/auth/passkey/step-up/options':
+            return { data: { challengeKey: 'step-up-challenge', options: { challenge: 'BwgJ', rpId: 'baander.app', allowCredentials: [], userVerification: 'required' } } }
+          case '/api/auth/me/password':
+            current = { ...current, hasPassword: true }
+            return { data: { message: 'Password changed.' } }
+          default:
+            throw new Error(`Unexpected request to ${url}`)
+        }
+      })
+      const user = userEvent.setup()
+      renderAccount()
+      await waitFor(() => expect(useAuthStore.getState().user?.hasPassword).toBe(false))
+
+      await user.click(screen.getAllByRole('button', { name: 'Change' })[1])
+      await user.type(screen.getByLabelText('New password'), 'new-password')
+      await user.type(screen.getByLabelText('Confirm new password'), 'new-password')
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Change password' })).not.toBeInTheDocument())
+      expect(mockRequest).toHaveBeenCalledWith('/api/auth/me/password', expect.objectContaining({ method: 'PUT' }))
+      expect(useAuthStore.getState().user?.hasPassword).toBe(true)
+    })
+  })
+
   describe('step-up for an email change', () => {
     it('asks for a code only when TOTP is on', async () => {
       const user = userEvent.setup()

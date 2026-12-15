@@ -6,10 +6,11 @@ import { useAuthStore, type User } from '@/features/auth/stores/auth-store'
 import { customInstance } from '@/shared/api-client/axios-instance'
 import { render } from '../../../../../tests/test-utils'
 import { PasskeyManagement } from '../PasskeyManagement'
+import type { StepUpCredentials } from '../StepUpDialog'
 
 vi.mock('@/shared/api-client/axios-instance', () => ({ customInstance: vi.fn() }))
 
-type StepUp = { currentPassword: string, totpCode?: string }
+type StepUp = StepUpCredentials
 
 const register = vi.fn<(name: string, stepUp: StepUp) => Promise<boolean>>()
 const deletePasskey = vi.fn<(deletion: { publicId: string, stepUp: StepUp }) => Promise<unknown>>()
@@ -29,6 +30,7 @@ const passkeyList = vi.hoisted(() => ({
 vi.mock('../../hooks/use-passkey-list', () => ({
   usePasskeyList: () => ({ isPending: false, data: passkeyList.data }),
   useDeletePasskey: () => ({ isPending: false, mutateAsync: deletePasskey }),
+  useInvalidatePasskeys: () => vi.fn(),
 }))
 
 const PASSKEY_GUEST: User = {
@@ -60,6 +62,8 @@ function lastSignInMethodRefusal() {
 
 /** The browser's passkey prompt answers with an assertion for the step-up options the server gave. */
 function promptAnswersWithAPasskey() {
+  // jsdom has no WebAuthn; a browser that can run the ceremony defines the constructor.
+  vi.stubGlobal('PublicKeyCredential', class {})
   vi.mocked(customInstance).mockResolvedValue({
     data: {
       challengeKey: 'step-up-challenge',
@@ -121,7 +125,25 @@ describe('PasskeyManagement', () => {
     register.mockReset()
     deletePasskey.mockReset()
     vi.mocked(customInstance).mockReset()
+    vi.unstubAllGlobals()
     useAuthStore.setState({ user: null, isAuthenticated: false })
+  })
+
+  it('registers a passkey after a step-up with another passkey', async () => {
+    signIn(false)
+    promptAnswersWithAPasskey()
+    register.mockResolvedValue(true)
+    const user = userEvent.setup()
+    render(<PasskeyManagement />)
+
+    await user.click(screen.getByRole('button', { name: 'Add' }))
+    await user.type(screen.getByLabelText('Passkey name'), 'Laptop')
+    await user.click(screen.getByRole('button', { name: 'Use a passkey instead' }))
+    await user.click(screen.getByRole('button', { name: 'Register' }))
+
+    await waitFor(() => expect(register).toHaveBeenCalledOnce())
+    expect(register).toHaveBeenCalledWith('Laptop', { passkey: expect.objectContaining({ challengeKey: 'step-up-challenge' }) })
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Register new passkey' })).not.toBeInTheDocument())
   })
 
   it('keeps the only passkey of an account without a password', () => {

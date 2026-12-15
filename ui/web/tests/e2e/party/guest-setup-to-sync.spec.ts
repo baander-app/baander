@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { addPlatformAuthenticator } from '../auth/passkey-fixtures'
 import {
   PartyRun,
   SyncRecorder,
@@ -84,18 +85,7 @@ test('a new guest goes from the setup link through a passkey to in-sync playback
   test.setTimeout(300_000)
   const run = await PartyRun.start(playwright[browserName], headless, baseURL, SETUP)
   await guestToSync(run, browserName, testInfo, async guest => {
-    const devtools = await guest.context().newCDPSession(guest)
-    await devtools.send('WebAuthn.enable')
-    await devtools.send('WebAuthn.addVirtualAuthenticator', {
-      options: {
-        protocol: 'ctap2',
-        transport: 'internal',
-        hasResidentKey: true,
-        hasUserVerification: true,
-        isUserVerified: true,
-        automaticPresenceSimulation: true,
-      },
-    })
+    await addPlatformAuthenticator(guest)
     await guest.getByRole('button', { name: 'Set up a passkey', exact: true }).click()
   })
 })

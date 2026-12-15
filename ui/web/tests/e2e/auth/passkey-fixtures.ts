@@ -1,20 +1,28 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import type { PartyRun } from '../party/party-fixtures'
 
+const LOAD_ATTEMPTS = 3
+const LOAD_MS = 15_000
+const READY_MS = 15_000
+const BLANK_MS = 5_000
+
 /**
  * Loads a page and waits for `ready`. On a loaded preview host a full load now and then ends blank,
  * its dev-server module requests aborted with `net::ERR_NETWORK_CHANGED`; the load then starts over
- * from `about:blank`, so a link that differs only in its fragment loads again, at most three times.
+ * from `about:blank`, so a link that differs only in its fragment loads again. Three attempts of at
+ * most 15 s to load and 15 s to show `ready`, with 5 s for each of the two `about:blank` loads
+ * between them, end within 3 × 30 s + 2 × 5 s = 100 s, so a page that never loads fails here and not
+ * on the 180 s timeout of the spec that called it.
  */
 export async function loadPage(page: Page, url: string, ready: Locator): Promise<void> {
   for (let attempt = 1; ; attempt += 1) {
     try {
-      if (attempt > 1) await page.goto('about:blank')
-      await page.goto(url)
-      await ready.waitFor({ timeout: 30_000 })
+      if (attempt > 1) await page.goto('about:blank', { timeout: BLANK_MS })
+      await page.goto(url, { timeout: LOAD_MS })
+      await ready.waitFor({ timeout: READY_MS })
       return
     } catch (error) {
-      if (attempt === 3 || !(error instanceof Error) || error.name !== 'TimeoutError') throw error
+      if (attempt === LOAD_ATTEMPTS || !(error instanceof Error) || error.name !== 'TimeoutError') throw error
     }
   }
 }
