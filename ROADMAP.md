@@ -30,8 +30,14 @@ Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 495205062
    deadlock the Party review read from the code, between an account deletion's
    cascade and a worker's `withOwnership()`, reproduced and is fixed (see
    [Watch parties and jams](#watch-parties-and-jams)).
-3. Move the Forgejo FFmpeg tag; see [Master CI](#master-ci).
-4. `registry-backup-quality` has a BuildKit cache and `production-image`'s time is
+3. The third batch ([plan](docs/plans/2026-12-15-1811-fix-roadmap-batch-three-plan.md)):
+   the [November backlog's](#roadmap-open-items-2026-11-26) recommendation race,
+   console show escaping and a PHPStan rule that keeps console output escaped,
+   development `down()`, the personal-state seed failure and the live-query clock,
+   the Python boundary over every package, and two items closed from their evidence.
+   Landed: U8, U9.
+4. Move the Forgejo FFmpeg tag; see [Master CI](#master-ci).
+5. `registry-backup-quality` has a BuildKit cache and `production-image`'s time is
    explained (a cold build by design, kept); the first `master` run with the cache
    shows its saving. See
    [Test-suite running time](#test-suite-running-time-2026-12-12).
@@ -230,8 +236,6 @@ individual commits retain their failing-first test evidence.
 
 Open:
 
-- Verify the disposable database drill after `56b1d0ab4`; its subsequent runner
-  failure was not diagnosed from the retained log.
 - Rotate the Docker Hub token (`DOCKERHUB_TOKEN`) exposed in chat.
 - Run the 8-video/12-audio worker load proof on a live deployment and the preset
   qualification in the libvirt guest when those environments are available.
@@ -240,8 +244,6 @@ Open:
 - Console show output using `horizontalTable()`, `definitionList()` and `text()`
   still needs escaping, including metadata match apply, song/album delete and user
   setting show. `TerminalText::literal()` covers it.
-- OpenAPI operations other than `PATCH /api/playlists/{publicId}` omit the possible
-  `409` `member_input_bound` for a stored over-bound row before repair.
 - Registry load smoke failed twice in three full runner-image release runs with
   `lookup failed for load-057: HTTP 503`, but passed four isolated runs on both
   trees. The cause remains unknown.
@@ -254,6 +256,30 @@ Open:
   `Date.now()` for `lastPass`, `retryAt` and `wakeAt`; backward-clock refresh delay
   remains a suspected defect. The fixed HTTP admission clock issue does not prove
   those timers correct.
+
+Batch three ([plan](docs/plans/2026-12-15-1811-fix-roadmap-batch-three-plan.md),
+2026-12-15) closed two items without code:
+
+- The OpenAPI `409` `member_input_bound` item. `migrations/Version20261126212434.php`
+  repairs every over-bound row, then validates every member-input bound, and its
+  `down()` throws; every install path migrates before serving, and the repair
+  (`61a1f0a37`) is an ancestor of the `409` conversion (`d2ecc26bb`). A validated
+  check admits no stored row over its bound, so no other operation can answer that
+  `409`; it stays documented on `PATCH /api/playlists/{publicId}` as defence in
+  depth. Considered and not built: documenting it on the other bounded writes, and
+  a `409` instead of the logged `500` for a bound violation on the writes outside the
+  transaction port (`RecordPlayHandler`, the sidebar, radio session and push
+  repositories), which only a validation defect could reach.
+- The database drill after `56b1d0ab4`. GitHub's `development-safety` job printed
+  the drill's PASS line in run 49520506280 on `f78b05e76`, which contains
+  `56b1d0ab4`, in run 49589465950 on `7507502f5`, and in run 49592203522 on
+  `5a416cac7`, where the job starts it as
+  `php scripts/test.php run dev-environment --components-only` (passed, exit 0, in
+  114.3 s).
+  The runner failure the entry named was never diagnosed from its log, and the drill
+  was not run on this host. Item 7 of the
+  [post-quantum checkpoint](#post-quantum-secret-safety-checkpoint-2026-12-03) stays
+  open.
 
 ## Pipe-operator inspection check, 2026-11-26
 
@@ -418,7 +444,12 @@ Open after this checkpoint:
    drill.
 7. **The development database drill fails** with "target migration was not applied
    in the isolated rehearsal", the same way on the commit before U6 (worker
-   report).
+   report). The rehearsal migrates inside the selected app image
+   (`BAANDER_DATABASE_APP_IMAGE`, else `BAANDER_TEST_IMAGE`, else
+   `baander-development-app:qualification`) and reads the target migration from the
+   tree's `migrations/`. CI sets `BAANDER_TEST_IMAGE` to the image built for the
+   commit, and its runs pass. A local image older than the tree is a likely cause,
+   not verified.
 8. **RSA mode runs in no CI job.** The Auth suites run in it only by hand, with
    `BAANDER_TEST_ACCESS_TOKEN_SIGNING=rsa`.
 9. **The second review's residual risks:** the mode literals `hmac` and `rsa`
