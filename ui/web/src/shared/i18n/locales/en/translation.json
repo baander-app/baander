@@ -43,7 +43,13 @@
       "currentPassword": "Current password",
       "failed": "The password or code was not accepted. Check what you entered and try again.",
       "limited": "Too many attempts. Try again later.",
-      "signsOutOtherSessions": "This signs you out on your other devices and apps."
+      "signsOutOtherSessions": "This signs you out on your other devices and apps.",
+      "usePasskey": "Use a passkey instead",
+      "usePassword": "Use your password instead",
+      "passkeyHint": "When you confirm, your device asks for your passkey.",
+      "noPasskey": "This account has no passkey. Confirm with your password instead.",
+      "passkeyUnavailable": "Passkeys cannot be checked right now. Try again in a moment.",
+      "passkeyWrongAddress": "Passkeys cannot be used at this address. Open Bånder at its usual address and try again."
     },
     "registration": {
       "title": "Create account",

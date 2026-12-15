@@ -4,9 +4,8 @@ import type { TFunction } from 'i18next'
 import { postPasskeyAuthenticateOptions } from '@/shared/api-client/gen/endpoints'
 import { useTranslation } from '@/shared/i18n'
 import {
-  assertionToJSON,
+  getPasskeyAssertion,
   type PasskeyRequestOptionsResponse,
-  requestOptionsFromJSON,
 } from '@/features/settings/utils/webauthn-utils'
 import { parseApiError } from '../lib/parse-api-error'
 import { retryAfterSeconds } from '../lib/retry-after'
@@ -34,13 +33,9 @@ function canOfferPasskey(): boolean {
     && import.meta.env.VITE_MOCK_AUTH !== 'true'
 }
 
-function failureOf(err: unknown, t: TFunction): string | null {
-  if (err instanceof DOMException) {
-    // NotAllowedError: the prompt closed without a passkey, or timed out.
-    if (err.name === 'NotAllowedError') return null
-    // SecurityError: this origin's host is not the relying party ID or a subdomain of it.
-    if (err.name === 'SecurityError') return t('auth.passkeyLogin.wrongAddress')
-  }
+function failureOf(err: unknown, t: TFunction): string {
+  // SecurityError: this origin's host is not the relying party ID or a subdomain of it.
+  if (err instanceof DOMException && err.name === 'SecurityError') return t('auth.passkeyLogin.wrongAddress')
   if (retryAfterSeconds(err) !== null) return t('auth.loginThrottled')
   if (retryAfterSeconds(err, { status: 503 }) !== null) return t('auth.passkeyLogin.unavailable')
   if (isAxiosError(err) && err.response?.status === 401) {
@@ -70,14 +65,8 @@ export function usePasskeyLogin(): PasskeyLogin {
     try {
       const answer = await postPasskeyAuthenticateOptions()
       // The schema declares the answer as an open object; it holds the challenge key and the options.
-      const { challengeKey, options } = answer.data as unknown as PasskeyRequestOptionsResponse
-      const credential = await navigator.credentials.get({ publicKey: requestOptionsFromJSON(options) })
-      if (!credential) return null
-
-      await loginWithPasskey({
-        challengeKey,
-        response: { ...assertionToJSON(credential as PublicKeyCredential) },
-      })
+      const proof = await getPasskeyAssertion(answer.data as unknown as PasskeyRequestOptionsResponse)
+      if (proof) await loginWithPasskey(proof)
 
       return null
     } catch (err: unknown) {

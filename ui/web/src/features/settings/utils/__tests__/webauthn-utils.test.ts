@@ -1,9 +1,10 @@
-import { describe, it, expect } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import {
   arrayBufferToBase64Url,
   assertionToJSON,
   base64UrlToArrayBuffer,
   creationOptionsFromJSON,
+  getPasskeyAssertion,
   publicKeyCredentialToJSON,
   requestOptionsFromJSON,
 } from '../webauthn-utils';
@@ -187,5 +188,61 @@ describe('assertionToJSON', () => {
 
     expect(result.response).not.toHaveProperty('userHandle');
     expect(JSON.parse(JSON.stringify(result))).toEqual(result);
+  });
+});
+
+describe('getPasskeyAssertion', () => {
+  const getCredential = vi.fn<(options?: CredentialRequestOptions) => Promise<Credential | null>>();
+  const ANSWER = { challengeKey: 'challenge-key', options: { challenge: 'AQID', rpId: 'baander.app' } };
+
+  beforeEach(() => {
+    getCredential.mockReset();
+    Object.defineProperty(window.navigator, 'credentials', {
+      configurable: true,
+      value: { get: getCredential },
+    });
+  });
+
+  it('asks the browser with the decoded options and answers the challenge key with the encoded assertion', async () => {
+    getCredential.mockResolvedValue({
+      id: 'BA',
+      rawId: toBuffer([4]),
+      type: 'public-key',
+      response: {
+        clientDataJSON: toBuffer([5]),
+        authenticatorData: toBuffer([6]),
+        signature: toBuffer([7]),
+        userHandle: null,
+      },
+    } as unknown as PublicKeyCredential);
+
+    const proof = await getPasskeyAssertion(ANSWER);
+
+    const publicKey = getCredential.mock.calls[0][0]?.publicKey;
+    expect(new Uint8Array(publicKey?.challenge as ArrayBuffer)).toEqual(new Uint8Array([1, 2, 3]));
+    expect(publicKey?.rpId).toBe('baander.app');
+    expect(proof).toEqual({
+      challengeKey: 'challenge-key',
+      response: {
+        id: 'BA',
+        rawId: 'BA',
+        type: 'public-key',
+        response: { clientDataJSON: 'BQ', authenticatorData: 'Bg', signature: 'Bw' },
+      },
+    });
+  });
+
+  it('answers null when the prompt ends without a passkey', async () => {
+    getCredential.mockRejectedValueOnce(new DOMException('The operation was cancelled.', 'NotAllowedError'));
+    getCredential.mockResolvedValueOnce(null);
+
+    await expect(getPasskeyAssertion(ANSWER)).resolves.toBeNull();
+    await expect(getPasskeyAssertion(ANSWER)).resolves.toBeNull();
+  });
+
+  it('passes any other failure on', async () => {
+    getCredential.mockRejectedValue(new DOMException('Wrong address.', 'SecurityError'));
+
+    await expect(getPasskeyAssertion(ANSWER)).rejects.toMatchObject({ name: 'SecurityError' });
   });
 });

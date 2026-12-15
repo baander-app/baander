@@ -19,7 +19,7 @@ Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 495205062
    agent spill, the development gateway subnet fix, and disc findings S4, S7, S11 and
    S12 on the PHP side), taken up under the owner's instruction of 2026-12-15 to work
    through this roadmap and take the recommended options, its groups in parallel
-   worktrees. Landed: U1, U2, U4, U5, U6, U7, U8, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U25, U26. Passkey sign-in is proven in
+   worktrees. Landed: U1, U2, U4, U5, U6, U7, U8, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U25, U26, U27. Passkey sign-in is proven in
    Chromium on a preview (`tests/e2e/auth/passkey-login.spec.ts`, 2 passed, as the
    Web worker ran it): a passkey guest signs out and back in to its return path, and
    a prompt without a passkey leaves the form usable.
@@ -599,7 +599,11 @@ Open on the server:
   place of `currentPassword` and `totpCode`, from options that
   `POST /api/auth/passkey/step-up/options` issues (bound to the user, listing the
   user's passkeys, user verification required, 300 s, single use), so a
-  passkey-only guest can step up on the server; the web app's control is U27.
+  passkey-only guest can step up on the server. Since U27 the web app's step-up
+  dialog offers it: the password form first with a "Use a passkey instead" switch
+  when the account has a passkey, and only the passkey proof for a passkey-only
+  guest, which the profile cannot yet name, so the dialog infers it from a guest
+  with no address (the follow-up adds `hasPassword` to the profile).
   The same unit fixed `PasskeyRepository::markUsed()`, which never saved the
   signature counter, so the cloned-authenticator check compared against the
   registration value.

@@ -1,8 +1,11 @@
 import { type ComponentProps, type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { AxiosError } from 'axios'
-import { useAuthStore } from '@/features/auth/stores/auth-store'
+import styled from 'styled-components'
+import { type User, useAuthStore } from '@/features/auth/stores/auth-store'
 import { parseApiError } from '@/features/auth/lib/parse-api-error'
+import { postPasskeyStepUpOptions, type StepUpPasskeyRequest } from '@/shared/api-client/gen/endpoints'
 import { useTranslation } from '@/shared/i18n'
+import { textRole } from '@/shared/theme'
 import { Button } from '@/shared/components/ui/button'
 import { Input } from '@/shared/components/ui/input'
 import {
@@ -14,14 +17,30 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/shared/components/ui/dialog'
+import { usePasskeyList } from '../hooks/use-passkey-list'
+import { getPasskeyAssertion, type PasskeyRequestOptionsResponse } from '../utils/webauthn-utils'
 import { EmailVerificationNotice } from './EmailVerificationNotice'
 import { ErrorBox, FieldLabel, Form, SpinningIconWithMargin } from './settings-form-styles'
 
-/** What a sensitive change sends to prove the signed-in user is present. */
-export interface StepUpCredentials {
-  currentPassword: string
-  totpCode?: string
-}
+/**
+ * What a sensitive change sends to prove the signed-in user is present: the current password, with
+ * a code when TOTP is on, or a passkey assertion in their place. Never both.
+ */
+export type StepUpCredentials =
+  | { currentPassword: string; totpCode?: string }
+  | { passkey: StepUpPasskeyRequest }
+
+type Proof = 'password' | 'passkey'
+
+const ProofHint = styled.p`
+  ${textRole('body-sm')}
+  color: var(--color-muted-foreground);
+`
+
+const ProofSwitch = styled(Button)`
+  align-self: flex-start;
+  padding-inline: 0;
+`
 
 interface StepUpDialogProps {
   open: boolean
@@ -47,19 +66,49 @@ type Refusal =
   | { kind: 'failed' }
   | { kind: 'limited' }
   | { kind: 'emailUnverified' }
+  | { kind: 'noPasskey' }
+  | { kind: 'passkeyUnavailable' }
+  | { kind: 'wrongAddress' }
   | { kind: 'other', message: string }
 
-function refusalOf(err: unknown, fallback: string): Refusal {
+function refusalOf(err: unknown, fallback: string, proof: Proof): Refusal {
+  // SecurityError: this origin's host is not the relying party ID or a subdomain of it.
+  if (err instanceof DOMException && err.name === 'SecurityError') return { kind: 'wrongAddress' }
   if (err instanceof AxiosError && err.response?.status === 429) return { kind: 'limited' }
+  // A passkey step-up answers 503 while the passkey challenge store is down.
+  if (proof === 'passkey' && err instanceof AxiosError && err.response?.status === 503) return { kind: 'passkeyUnavailable' }
 
   switch (reasonOf(err instanceof AxiosError ? err.response?.data : undefined)) {
     case 'step_up_failed':
       return { kind: 'failed' }
     case 'email_unverified':
       return { kind: 'emailUnverified' }
+    case 'no_passkey':
+      return { kind: 'noPasskey' }
     default:
       return { kind: 'other', message: parseApiError(err, fallback).message }
   }
+}
+
+/**
+ * The profile names no password, so a passkey-only account is inferred. Only a guest can lack a
+ * password, and a guest who chose a password gave a sign-in address, pending or verified. A guest
+ * who keeps an address after a new setup link removed its password is missed, and sees the
+ * password form with the passkey as the alternative.
+ */
+function isPasswordless(user: User | null): boolean {
+  return user?.guest === true && !user.email && !user.pendingEmail
+}
+
+/** Asks for the options and the browser's passkey; null when the prompt ended without one. */
+async function passkeyCredentials(): Promise<StepUpCredentials | null> {
+  const answer = await postPasskeyStepUpOptions()
+  if (!answer.data) throw new Error('The step-up options answer carried no options')
+
+  // The schema declares the options as an open object; they are the WebAuthn request options.
+  const proof = await getPasskeyAssertion(answer.data as unknown as PasskeyRequestOptionsResponse)
+
+  return proof && { passkey: proof }
 }
 
 function reasonOf(data: unknown): string | undefined {
@@ -75,8 +124,9 @@ function reasonOf(data: unknown): string | undefined {
 /**
  * Asks for the current password, and a code from the authenticator app when TOTP is on,
  * before a sensitive change such as a new email address or password, or adding or removing a
- * passkey. A wrong password or code clears the fields and keeps the dialog open; after too many
- * attempts the dialog stays locked until it is closed.
+ * passkey. An account with a passkey can confirm with it instead; a passkey-only account sees only
+ * the passkey. A wrong password, code or passkey clears the fields and keeps the dialog open, and so
+ * does a closed passkey prompt; after too many attempts the dialog stays locked until it is closed.
  */
 export function StepUpDialog({
   open,
@@ -92,6 +142,11 @@ export function StepUpDialog({
 }: StepUpDialogProps) {
   const { t } = useTranslation()
   const totpEnabled = useAuthStore((s) => s.user?.totpEnabled === true)
+  const passwordless = useAuthStore((s) => isPasswordless(s.user))
+  const passkeys = usePasskeyList({ enabled: open && !passwordless })
+  const hasPasskey = (passkeys.data?.length ?? 0) > 0
+  const [chosenProof, setChosenProof] = useState<Proof>('password')
+  const proof: Proof = passwordless ? 'passkey' : chosenProof
   const [currentPassword, setCurrentPassword] = useState('')
   const [totpCode, setTotpCode] = useState('')
   const [loading, setLoading] = useState(false)
@@ -117,7 +172,15 @@ export function StepUpDialog({
       clearCredentials()
       setRefusal(null)
       setLoading(false)
+      setChosenProof('password')
     }
+  }
+
+  const switchProof = (next: Proof) => {
+    clearCredentials()
+    // The step-up throttle counts both proofs, so the lock outlives the switch.
+    setRefusal((current) => (current?.kind === 'limited' ? current : null))
+    setChosenProof(next)
   }
 
   const handleOpenChange = (next: boolean) => {
@@ -132,10 +195,17 @@ export function StepUpDialog({
     setLoading(true)
 
     try {
-      const done = await onConfirm({
-        currentPassword,
-        ...(totpEnabled ? { totpCode } : {}),
-      })
+      const credentials = proof === 'passkey'
+        ? await passkeyCredentials()
+        : { currentPassword, ...(totpEnabled ? { totpCode } : {}) }
+      if (token !== submitToken.current) return
+      if (credentials === null) {
+        // The prompt ended without a passkey; the dialog stays as it was.
+        setLoading(false)
+        return
+      }
+
+      const done = await onConfirm(credentials)
       if (token !== submitToken.current) return
       // A confirmed or abandoned attempt has used the code; the next one starts over.
       clearCredentials()
@@ -145,7 +215,7 @@ export function StepUpDialog({
       if (token !== submitToken.current) return
       clearCredentials()
       setLoading(false)
-      setRefusal(refusalOf(err, fallbackError))
+      setRefusal(refusalOf(err, fallbackError, proof))
     }
   }
 
@@ -155,6 +225,12 @@ export function StepUpDialog({
         return t('auth.stepUp.failed')
       case 'limited':
         return t('auth.stepUp.limited')
+      case 'noPasskey':
+        return t('auth.stepUp.noPasskey')
+      case 'passkeyUnavailable':
+        return t('auth.stepUp.passkeyUnavailable')
+      case 'wrongAddress':
+        return t('auth.stepUp.passkeyWrongAddress')
       case 'other':
         return refusal.message
       default:
@@ -178,34 +254,52 @@ export function StepUpDialog({
               <ErrorBox role="alert">{errorMessage}</ErrorBox>
             )}
             {children}
-            <div>
-              <FieldLabel htmlFor="step-up-password">
-                {t('auth.stepUp.currentPassword')}
-              </FieldLabel>
-              <Input
-                id="step-up-password"
-                type="password"
-                required
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                autoComplete="current-password"
-              />
-            </div>
-            {totpEnabled && (
-              <div>
-                <FieldLabel htmlFor="step-up-code">
-                  {t('auth.totpCode')}
-                </FieldLabel>
-                <Input
-                  id="step-up-code"
-                  required
-                  value={totpCode}
-                  onChange={(e) => setTotpCode(e.target.value)}
-                  autoComplete="one-time-code"
-                  inputMode="numeric"
-                  maxLength={6}
-                />
-              </div>
+            {proof === 'passkey' ? (
+              <>
+                <ProofHint>{t('auth.stepUp.passkeyHint')}</ProofHint>
+                {!passwordless && (
+                  <ProofSwitch type="button" variant="link" disabled={loading} onClick={() => switchProof('password')}>
+                    {t('auth.stepUp.usePassword')}
+                  </ProofSwitch>
+                )}
+              </>
+            ) : (
+              <>
+                <div>
+                  <FieldLabel htmlFor="step-up-password">
+                    {t('auth.stepUp.currentPassword')}
+                  </FieldLabel>
+                  <Input
+                    id="step-up-password"
+                    type="password"
+                    required
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    autoComplete="current-password"
+                  />
+                </div>
+                {totpEnabled && (
+                  <div>
+                    <FieldLabel htmlFor="step-up-code">
+                      {t('auth.totpCode')}
+                    </FieldLabel>
+                    <Input
+                      id="step-up-code"
+                      required
+                      value={totpCode}
+                      onChange={(e) => setTotpCode(e.target.value)}
+                      autoComplete="one-time-code"
+                      inputMode="numeric"
+                      maxLength={6}
+                    />
+                  </div>
+                )}
+                {hasPasskey && (
+                  <ProofSwitch type="button" variant="link" disabled={loading} onClick={() => switchProof('passkey')}>
+                    {t('auth.stepUp.usePasskey')}
+                  </ProofSwitch>
+                )}
+              </>
             )}
             <DialogFooter>
               <Button variant="outline" type="button" disabled={loading} onClick={() => handleOpenChange(false)}>

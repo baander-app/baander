@@ -24,11 +24,13 @@ async function fetchPasskeys(signal: AbortSignal): Promise<PasskeyInfo[]> {
 
 const PASSKEYS_QUERY_KEY = ['passkeys'] as const;
 
-export function usePasskeyList() {
+/** The signed-in user's passkeys; `enabled: false` holds the request back. */
+export function usePasskeyList({ enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: PASSKEYS_QUERY_KEY,
     queryFn: ({ signal }) => fetchPasskeys(signal),
     staleTime: 30_000,
+    enabled,
   });
 }
 

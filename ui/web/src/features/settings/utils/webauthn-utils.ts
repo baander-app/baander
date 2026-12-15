@@ -53,8 +53,11 @@ export interface PublicKeyCredentialRequestOptionsJSON {
   userVerification?: string;
 }
 
-/** An assertion from `navigator.credentials.get()`, as passkey sign-in posts it. */
-export interface SerializedAssertion {
+/**
+ * An assertion from `navigator.credentials.get()`, as passkey sign-in and step-up post it. A type
+ * alias, not an interface, so it fits the request schemas' open `response` object.
+ */
+export type SerializedAssertion = {
   id: string;
   rawId: string;
   type: string;
@@ -64,7 +67,13 @@ export interface SerializedAssertion {
     signature: string;
     userHandle?: string;
   };
-}
+};
+
+/** An assertion for the challenge an options answer issued, with that challenge's key. */
+export type PasskeyAssertionProof = {
+  challengeKey: string;
+  response: SerializedAssertion;
+};
 
 /**
  * Decodes base64url, the encoding of every binary field in the server's WebAuthn options, padded or
@@ -148,5 +157,25 @@ export function assertionToJSON(cred: PublicKeyCredential): SerializedAssertion 
       signature: arrayBufferToBase64Url(response.signature),
       ...(response.userHandle ? { userHandle: arrayBufferToBase64Url(response.userHandle) } : {}),
     },
+  };
+}
+
+/**
+ * Asks the browser for a passkey with the options the server answered and encodes the assertion.
+ * Resolves null when the prompt ended without a passkey: closed, timed out, or with none to offer.
+ */
+export async function getPasskeyAssertion(answer: PasskeyRequestOptionsResponse): Promise<PasskeyAssertionProof | null> {
+  let credential: Credential | null;
+  try {
+    credential = await navigator.credentials.get({ publicKey: requestOptionsFromJSON(answer.options) });
+  } catch (err: unknown) {
+    if (err instanceof DOMException && err.name === 'NotAllowedError') return null;
+    throw err;
+  }
+  if (!credential) return null;
+
+  return {
+    challengeKey: answer.challengeKey,
+    response: assertionToJSON(credential as PublicKeyCredential),
   };
 }
