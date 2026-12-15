@@ -125,6 +125,33 @@ final class PartyQueueTest extends TestCase
         self::assertSame(2, $this->itemCount());
     }
 
+    public function testAnAddSentAgainAfterTheAdderLostTheMediaAnswersItsFirstRevisionAndANewAddIsNotFound(): void
+    {
+        $video = $this->video($this->movies);
+        $requestId = Uuid::v4()->toString();
+        $first = $this->add($this->member, $video, $requestId);
+        self::getContainer()->get(LibraryAccessPortInterface::class)->revoke($this->member->getId(), $this->movies->getId());
+
+        $again = $this->add($this->member, $video, $requestId);
+        $new = $this->authenticatedRequest('POST', $this->uri('/queue'), $this->member, $this->body(self::reference($video)));
+
+        self::assertSame($first['revision'], $again['revision']);
+        $this->assertJsonResponse($new, 404);
+        self::assertSame(2, $this->itemCount());
+    }
+
+    public function testAnAddSentAgainAfterPartiesWereSwitchedOffAnswersItsFirstRevision(): void
+    {
+        $requestId = Uuid::v4()->toString();
+        $first = $this->add($this->member, $this->first, $requestId);
+        $this->setServerSettings(['party.enabled' => false]);
+
+        $again = $this->add($this->member, $this->first, $requestId);
+
+        self::assertSame($first['revision'], $again['revision']);
+        self::assertSame(2, $this->itemCount());
+    }
+
     public function testAnAddFromSomeoneOutsideThePartyIsNotFound(): void
     {
         $outsider = $this->viewer($this->movies);

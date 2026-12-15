@@ -10,7 +10,10 @@ use App\Shared\Domain\Model\Uuid;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 
-/** Callers hold the party's row lock, so a receipt is read and written by one command at a time. */
+/**
+ * A receipt is written under the party's row lock, by one command at a time, and never changes;
+ * it goes only with its party. A read without the lock answers a committed receipt or none.
+ */
 final readonly class PartyCommandReceipts implements PartyCommandReceiptPortInterface
 {
     public function __construct(

@@ -19,7 +19,7 @@ Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 495205062
    agent spill, the development gateway subnet fix, and disc findings S4, S7, S11 and
    S12 on the PHP side), taken up under the owner's instruction of 2026-12-15 to work
    through this roadmap and take the recommended options, its groups in parallel
-   worktrees. Landed: U1, U2, U4, U5, U6, U7, U8, U9, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U25, U26, U27. Passkey sign-in is proven in
+   worktrees. Landed: U1, U2, U4, U5, U6, U7, U8, U9, U10, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U25, U26, U27. Passkey sign-in is proven in
    Chromium on a preview (`tests/e2e/auth/passkey-login.spec.ts`, 2 passed, as the
    Web worker ran it): a passkey guest signs out and back in to its return path, and
    a prompt without a passkey leaves the form usable.
@@ -602,8 +602,9 @@ Open on the server:
   commands over HTTP, so only future native clients on the socket are affected;
   changing the socket protocol needs the owner.
 - `party.state` carries the whole queue, up to 500 items, on every push.
-- An add replayed after its media became invisible answers 404 rather than the stored
-  revision.
+- A replayed add answers its stored revision before the parties-on, party and
+  visibility checks (batch two's U10, `PartyQueueTest`); a replay that races its own
+  first add still answers 404 if the media becomes invisible inside that window.
 - The acting super admin of an administrator end or removal is recorded only in the
   log.
 - Since batch two's U26 the six step-up requests accept a `passkey` assertion in
