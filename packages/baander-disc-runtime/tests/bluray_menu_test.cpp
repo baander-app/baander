@@ -1,6 +1,7 @@
 #include "../src/bluray_confinement.h"
 #include "../src/bluray_menu.h"
 #include "../src/bluray_overlay.h"
+#include "../src/bluray_read_budget.h"
 #include "filter_probes.h"
 
 #include <pthread.h>
@@ -414,6 +415,72 @@ static void limitsDataSizeAndNiceness()
     rmdir(base);
 }
 
+/* Far more calls than any budget here allows, so a meter that stops charging
+ * fails these checks instead of hanging them. */
+constexpr long CallCap = 1000000;
+
+struct MeterRun {
+    ReadVerdict verdict = ReadVerdict::Continue;
+    long calls = 0;
+    bool summed = true;
+};
+
+/* Charges calls until the meter is exhausted, as the pop-up read-ahead does, or
+ * with UNTIL_VERDICT until its verdict leaves Continue, as a navigation does.
+ * Calls at even positions return DATA bytes and the others none; every call
+ * returns an event when EVENT is set. Each call must charge the running sum. */
+static MeterRun chargeUntil(ReadMeter &meter, int data, bool event, bool untilVerdict)
+{
+    MeterRun run;
+    std::uint64_t sum = 0;
+    while (run.calls < CallCap && !meter.exhausted() && (!untilVerdict || run.verdict == ReadVerdict::Continue)) {
+        const int length = run.calls % 2 == 0 ? data : 0;
+        sum += length > 0 ? static_cast<std::uint64_t>(length) : AlignedUnit;
+        run.verdict = meter.charge(length, event);
+        run.summed = run.summed && meter.charged() == sum;
+        ++run.calls;
+    }
+    return run;
+}
+
+/* The pop-up read-ahead charges every libbluray call: one with data its length,
+ * one without an aligned unit, so an infinite still that answers each call with
+ * no data ends the read-ahead after 64 MiB / 6,144 bytes, rounded up. */
+static void boundsThePopUpReadAhead()
+{
+    ReadMeter popUp(PopUpBytes);
+    EXPECT(popUp.charge(0, true) == ReadVerdict::Continue && popUp.charged() == AlignedUnit);
+    EXPECT(popUp.charge(1000, false) == ReadVerdict::Continue && popUp.charged() == AlignedUnit + 1000U);
+    popUp.reset();
+    EXPECT(popUp.charged() == 0 && !popUp.exhausted());
+    for (const bool event : {true, false}) {
+        popUp.reset();
+        const MeterRun still = chargeUntil(popUp, 0, event, false);
+        EXPECT(still.summed && popUp.exhausted() && still.calls == 10923);
+    }
+    popUp.reset();
+    const MeterRun mixed = chargeUntil(popUp, 4096, true, false);
+    EXPECT(mixed.summed && popUp.exhausted() && mixed.calls == 13108);
+}
+
+/* A navigation charges calls that return only events as the pop-up does, so a
+ * disc program that jumps between titles without playing fails the navigation
+ * after 1 GiB / 6,144 bytes, rounded up, instead of running on. Calls with neither
+ * data nor an event still stop the navigation after the empty-read limit. */
+static void boundsANavigationThatReturnsOnlyEvents()
+{
+    ReadMeter navigation(ReadBudget);
+    const MeterRun events = chargeUntil(navigation, 0, true, true);
+    EXPECT(events.summed && events.verdict == ReadVerdict::OverBudget && events.calls == 174763);
+    navigation.reset();
+    EXPECT(navigation.charged() == 0 && !navigation.exhausted());
+    const MeterRun mixed = chargeUntil(navigation, 1920, true, true);
+    EXPECT(mixed.summed && mixed.verdict == ReadVerdict::OverBudget && mixed.calls == 266306);
+    navigation.reset();
+    const MeterRun empty = chargeUntil(navigation, 0, false, true);
+    EXPECT(empty.verdict == ReadVerdict::Stop && empty.calls == EmptyReadLimit + 1);
+}
+
 int main()
 {
     convertsPaletteEntriesPerDefinition();
@@ -428,6 +495,8 @@ int main()
     layersReadsScratchAndNarrowing();
     limitsEachWrittenFile();
     limitsDataSizeAndNiceness();
+    boundsThePopUpReadAhead();
+    boundsANavigationThatReturnsOnlyEvents();
     if (failures) return EXIT_FAILURE;
     std::puts("Blu-ray menu checks passed");
     return EXIT_SUCCESS;

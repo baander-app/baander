@@ -332,17 +332,24 @@ the runtime times finite stills and then continues. While a BD-J title waits for
 input, the runtime polls libbluray every 20 ms and sends the plane 60 ms after
 its last flush. Without a playlist, a BD-J overlay belongs to presentation 0.
 
-A pop-up opens over a title the runtime reported. The runtime seeks the title to
+A pop-up opens over a title the runtime reported, so a `popup` that arrives before
+the runtime reports one is answered with `ignored`. The runtime seeks the title to
 the given position and reads ahead, at most 64 MiB, until libbluray accepts the
-pop-up key. It stops two 6,144-byte units before the playlist's end, because
-reading the end would run the title's next commands. Pop-up overlays belong to
-presentation 0 and carry `popup: true`; a closing overlay carries `popup: false`.
-Keys, pointer and activation then go to the pop-up. A command that jumps within
-the title reports the title again at its new position. A command that leaves the
-title navigates as from a menu.
+pop-up key; a libbluray call that returns no data, as on a still, counts as 6,144
+bytes toward those 64 MiB. The read-ahead also stops two 6,144-byte units before
+the playlist's end, because reading the end would run the title's next commands.
+When it reaches either limit, the runtime answers the `popup` with `ignored` and
+goes on reading commands. Pop-up overlays belong to presentation 0 and carry
+`popup: true`; a closing overlay carries `popup: false`. Keys, pointer and
+activation then go to the pop-up. A command that jumps within the title reports
+the title again at its new position. A command that leaves the title navigates as
+from a menu.
 
 Each navigation reads at most 1 GiB before it must settle, and a presentation is
-at most 256 MiB. Backups that still need AACS or BD+ decryption are refused.
+at most 256 MiB. A libbluray call that returns only an event, or nothing, counts
+as 6,144 bytes toward the 1 GiB, so a disc program that jumps between titles
+without playing fails the navigation with the same error as one that reads too
+much. Backups that still need AACS or BD+ decryption are refused.
 
 Confinement uses two Landlock layers and the shared syscall filter. The first
 layer grants reads within the backup and within the runtime files a BD-J title
@@ -381,12 +388,14 @@ locate the primordial thread's stack and continues.
 `make check` adds the plane, PNG and layered confinement checks. It also checks
 signals under both layers, including one to a thread of the confined process,
 the filter probes under the first layer and after the narrowing layer, a write
-past the file-size cap, and that the decoder refuses an object without width.
+past the file-size cap, that the decoder refuses an object without width, and how
+the read budgets of a navigation and a pop-up charge each libbluray call.
 With `BLURAY_FIXTURES` set to a directory that holds the generated `hdmv`,
 `popup/ORIGINAL_POPUP`, `bdj` and `bdj-probe` folders and their images, it also
 builds a runtime that reports titles from 11 seconds and
 drives it through the folder and image of each fixture. The HDMV and BD-J drives
-read the runtime's file-size limit, data-size limit and niceness from `/proc`. The
+read the runtime's file-size limit, data-size limit and niceness from `/proc`, and
+the BD-J drive sends `popup` before any playlist starts and expects `ignored`. The
 HDMV drive also checks that
 navigation runs on one thread, because the narrowing layer covers only the thread
 that applies it; the probe drive checks that the JVM reports the 256 MiB heap

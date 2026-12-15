@@ -44,7 +44,9 @@ Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 495205062
    the disc security review's N8, N9, N10 and the scoped form of N12, its two recorded
    limits (the sweep and the Blu-ray timed still), N6's threat-model residual, and the
    log-agent test that failed CI run 49631792472. Landed: U1 (N8: both disc helpers
-   build with Debian's hardening set, and `make check` reads them with `readelf`).
+   build with Debian's hardening set, and `make check` reads them with `readelf`), U2
+   and U3 (N9 and N10: a `popup` before any playlist is ignored, and every libbluray
+   call counts toward the navigation and pop-up read budgets).
 5. Move the Forgejo FFmpeg tag; see [Master CI](#master-ci).
 6. `registry-backup-quality` has a BuildKit cache and `production-image`'s time is
    explained (a cold build by design, kept); the first `master` run with the cache
@@ -1292,7 +1294,12 @@ deployment - the standing pre-release policy holds.
 The fix plan's scope table also leaves N8, N9 and the scoped form of N12 to separate
 work; the fourth batch takes them, and N8 is closed: both helpers now build with
 Debian's hardening set, and `make check` fails a helper that lacks `GNU_RELRO`,
-immediate binding, `__stack_chk_fail` or a fortified `__*_chk` import. Two limits remain from the fixed findings. The cache sweep deletes only final
+immediate binding, `__stack_chk_fail` or a fortified `__*_chk` import. N9 and N10
+are closed: a `popup` before any playlist is answered `ignored` instead of reading
+`info_` while it is null, and a libbluray call that returns no data charges 6,144
+bytes, so the pop-up read-ahead stops after 64 MiB of such calls (10,923) and a
+navigation that returns only events fails after 1 GiB of them (174,763) with the
+existing read-budget error. Two limits remain from the fixed findings. The cache sweep deletes only final
 sessions, so an open session whose worker died and whose player never returns keeps
 its row. The Blu-ray runtime ends a timed still without the `navigate` message the
 DVD runtime sends, so a chain of timed stills shares one presentation list and its

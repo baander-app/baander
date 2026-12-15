@@ -11,6 +11,7 @@ messages and payloads, or for the probe the same outcomes apart from the file
 key's written count.
 """
 
+import collections
 import hashlib
 import json
 import os
@@ -83,6 +84,7 @@ class Runtime:
             [binary, "bluray", root, relative, self.scratch],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.errors, env={"PATH": "/usr/bin:/bin"})
         self.messages = queue.Queue()
+        self.held = collections.deque()
         self.transcript = []
         self.cells = {}
         self.chunks = {}
@@ -122,7 +124,7 @@ class Runtime:
     def next(self, timeout=TIMEOUT):
         while True:
             try:
-                item = self.messages.get(timeout=timeout)
+                item = self.held.popleft() if self.held else self.messages.get(timeout=timeout)
             except queue.Empty:
                 raise Silent("the runtime sent nothing for %.0f s" % timeout) from None
             check(item is not None, "the runtime closed its output")
@@ -138,6 +140,23 @@ class Runtime:
             check(header["type"] != "error", "runtime error: %s" % header.get("message"))
             self.transcript.append((header, hashlib.sha256(payload).hexdigest()))
             return header, payload
+
+    def ignores(self, command):
+        """Sends COMMAND and waits for its ignored answer. Messages that arrive
+        before the answer stay queued, in order, for next()."""
+        self.send(command)
+        while True:
+            try:
+                item = self.messages.get(timeout=TIMEOUT)
+            except queue.Empty:
+                raise Silent("the runtime did not answer %r within %.0f s" % (command, TIMEOUT)) from None
+            check(item is not None, "the runtime closed its output before it answered %r" % command)
+            header, payload = item
+            if header["type"] == "ignored" and header.get("command") == command:
+                self.transcript.append((header, hashlib.sha256(payload).hexdigest()))
+                return
+            check(header["type"] != "error", "runtime error: %s" % header.get("message"))
+            self.held.append(item)
 
     def expect(self, kind, **fields):
         header, payload = self.next()
@@ -400,6 +419,8 @@ def bdj(binary, fixtures, relative):
     runtime = Runtime(binary, fixtures, relative)
     try:
         runtime.expect("ready", protocol=1, format="bluray", bdj=True)
+        # No playlist has started, so a pop-up has no title to open over.
+        runtime.ignores("popup 0 0.000")
         check(runtime.file_size_limit() == FILE_SIZE_LIMIT, "the runtime caps written files at 256 MiB")
         check(runtime.limit("Max data size") == DATA_SIZE_LIMIT, "the runtime caps its data size at 2 GiB")
         check(runtime.niceness() == NICE, "the runtime runs at the niceness of native media commands")

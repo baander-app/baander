@@ -9,7 +9,7 @@ MENU_CPPFLAGS = $(shell $(PKG_CONFIG) --cflags dvdnav libbluray zlib)
 MENU_LDLIBS = $(shell $(PKG_CONFIG) --libs dvdnav libbluray zlib) -pthread
 MENU_SOURCES = src/menu.cpp src/bluray_menu.cpp
 MENU_HEADERS = src/confinement.h src/command_confinement.h src/overlay.h src/spu.h src/protocol.h src/menu_protocol.h src/bluray_menu.h \
-	src/bluray_overlay.h src/bluray_confinement.h
+	src/bluray_overlay.h src/bluray_confinement.h src/bluray_read_budget.h
 # Playlists at least this long, outside menu titles, hand off to title playback.
 BLURAY_TITLE_SECONDS ?= 60
 # The synthetic menu loops run 10.01 s and their titles 12.01 s.

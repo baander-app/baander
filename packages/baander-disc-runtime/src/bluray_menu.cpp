@@ -2,6 +2,7 @@
 
 #include "bluray_confinement.h"
 #include "bluray_overlay.h"
+#include "bluray_read_budget.h"
 #include "protocol.h"
 
 #include <dirent.h>
@@ -45,13 +46,8 @@ namespace {
 constexpr std::size_t CommandLimit = 128;
 constexpr std::size_t OverlayLimit = 2U * 1024U * 1024U;
 constexpr std::uint64_t PresentationLimit = 256ULL * 1024U * 1024U;
-constexpr std::uint64_t ReadBudget = 1024ULL * 1024U * 1024U;
-/* Reading ahead after a seek until the pop-up's interactive composition arrives. */
-constexpr std::uint64_t PopUpBytes = 64ULL * 1024U * 1024U;
 /* The bytes of an undecided long playlist held back until its graphics tell. */
 constexpr std::uint64_t DecisionBytes = 16ULL * 1024U * 1024U;
-constexpr int AlignedUnit = 6144;
-constexpr int EmptyReadLimit = 64;
 constexpr int EventPollLimit = 256;
 constexpr std::uint32_t TopMenu = 0;
 constexpr std::uint32_t FirstPlay = 0xffff;
@@ -214,8 +210,7 @@ private:
     const bool javaTitles_;
     Phase phase_ = Phase::Running;
     bool failed_ = false;
-    std::uint64_t bytes_ = 0;
-    int emptyReads_ = 0;
+    ReadMeter reads_{ReadBudget};
     long sinceCommands_ = 0;
     std::string input_;
 
@@ -342,19 +337,15 @@ private:
             fail("navigation read failed");
             return;
         }
-        if (length > 0) {
-            emptyReads_ = 0;
-            bytes_ += static_cast<std::uint64_t>(length);
-            if (bytes_ > ReadBudget) {
-                fail("navigation exceeded its read budget before a stable menu");
-                return;
-            }
-            capture(unit.data(), static_cast<std::size_t>(length));
+        const ReadVerdict verdict = reads_.charge(length, event.event != BD_EVENT_NONE);
+        if (verdict == ReadVerdict::OverBudget) {
+            fail("navigation exceeded its read budget before a stable menu");
+            return;
         }
+        if (length > 0) capture(unit.data(), static_cast<std::size_t>(length));
         if (event.event != BD_EVENT_NONE) {
-            emptyReads_ = 0;
             dispatch({event});
-        } else if (length == 0 && ++emptyReads_ > EmptyReadLimit) {
+        } else if (verdict == ReadVerdict::Stop) {
             finish();
             return;
         }
@@ -827,7 +818,7 @@ private:
             stillUntil_.reset();
             bd_read_skip_still(disc_);
             phase_ = Phase::Running;
-            bytes_ = 0;
+            reads_.reset();
             return;
         }
         if (!javaTitles_) return;
@@ -883,8 +874,7 @@ private:
         awaitingPage_ = false;
         stillUntil_.reset();
         phase_ = Phase::Running;
-        bytes_ = 0;
-        emptyReads_ = 0;
+        reads_.reset();
     }
 
     void command(const std::string &line)
@@ -1021,22 +1011,26 @@ private:
             leavePopUp(pollEvents());
             return;
         }
-        const bool graphics = playItem_ < info_->clip_count && info_->clips[playItem_].ig_stream_count > 0;
-        if (phase_ != Phase::Content || javaTitles_ || !graphics || !seek(position)) {
+        /* A pop-up opens over a reported title; before a playlist starts there is
+         * no playlist information. */
+        if (phase_ != Phase::Content || !info_ || javaTitles_ || playItem_ >= info_->clip_count
+            || info_->clips[playItem_].ig_stream_count == 0 || !seek(position)) {
             ignore(line);
             return;
         }
         /* Reading the playlist's last unit would end the title and run its commands. */
         std::array<unsigned char, AlignedUnit> unit{};
-        for (std::uint64_t read = 0; bd_user_input(disc_, -1, BD_VK_POPUP) < 0;) {
+        ReadMeter readAhead(PopUpBytes);
+        while (bd_user_input(disc_, -1, BD_VK_POPUP) < 0) {
             BD_EVENT event{};
-            const bool reads = read <= PopUpBytes && bd_tell(disc_) + 2 * AlignedUnit < bd_get_title_size(disc_);
+            const bool reads =
+                !readAhead.exhausted() && bd_tell(disc_) + 2 * AlignedUnit < bd_get_title_size(disc_);
             const int length = reads ? bd_read_ext(disc_, unit.data(), AlignedUnit, &event) : -1;
             if (length < 0 || event.event == BD_EVENT_END_OF_TITLE || event.event == BD_EVENT_PLAYLIST) {
                 ignore(line);
                 return;
             }
-            read += static_cast<std::uint64_t>(length);
+            readAhead.charge(length, event.event != BD_EVENT_NONE);
             track(event);
         }
         for (const BD_EVENT &event : pollEvents()) track(event);
