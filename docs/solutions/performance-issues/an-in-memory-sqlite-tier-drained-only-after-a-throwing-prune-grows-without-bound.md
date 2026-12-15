@@ -14,7 +14,8 @@ symptoms:
 root_cause: logic_error
 resolution_type: code_fix
 severity: high
-framework_version: "php 8.5 SQLite3; the FTS5 merge was measured on host SQLite 3.54.1 only"
+framework_version: "php 8.5 SQLite3; the FTS5 merge was measured on host SQLite 3.54.1 and in the CI image on SQLite 3.46.1"
+last_updated: 2026-12-15
 tags: [log-agent, sqlite, in-memory-database, fts5, backpressure, memory-growth, retention, freelist]
 ---
 
@@ -66,7 +67,10 @@ The budget was enforced only by the drain, and the drain sat behind a step that 
 - When native memory grows past `memory_limit`, compare the agent's checkpoints with what reached disk before hunting a leak: records that were accepted but never persisted sit in a tier, not in a lost reference.
 - Log the exception class and message in a loop's failure line. Since `470d106b8` the "Log collector cycle failed." line carries both, cut to 1024 bytes; without them, 1427 repeats of the line never named this cause.
 - Since the same commit, a file or archive the tier refuses reports `catching_up` with the refusal issue, because its checkpoint stays on the last accepted record and the next read resumes there. It no longer stays `gap` through every later update. A refused container still reconnects as `gap`, since its history is uncertain. `LogAgentTest` holds the per-file, per-archive and per-container refusals and the cycle line.
-- Still open, as of 2026-12-14: collection stays paused while `prune()` keeps throwing before `compact()`. The merge also raises the tier's `page_count` high-water mark slightly (501.0 to 504.6 MB over six sweeps at 500 MB); whether it levels off was not measured.
+- Run each step of a maintenance sweep whatever the others did, and rethrow the first failure. Since `8f0a63913`, `Collector` runs `prune()`, `compact()` and `pruneToSize()` each in its own `try`; `prune()` runs the tier's time retention in a `finally` after the disk prune, and `compact()` spills only while the disk store is within its budget, so a full tier waits and is readmitted once the disk has room. A final collection skips maintenance, for the deadline reason above. This closed the 2026-12-14 open item: collection no longer stays paused while `prune()` keeps throwing.
+- Measure the spill's trigger the way the insert-time refusal measures the tier. Until `90979de7b` the spill read `page_count`, so once that high-water mark passed the budget every sweep spilled; it now reads the live pages (`hotUsedBytes()` less the schema's). `page_count` stays the reported footprint and levels off at the budget plus the schema plus at most one 2048-page merge pass (8 MiB), because the post-spill merge writes its new segments before it frees the old ones. Measured over ten fill-and-compact cycles in the CI image (SQLite 3.46.1), the high-water mark sat 270 pages over at a 1 MiB budget, 405 at 4 MiB, 1720 at 32 MiB and 840 at 128 MiB. The production image's SQLite was not checked. `testACompactWithoutNewRecordsSpillsNothing` and `testTheTiersFootprintLevelsOffOverFillAndCompactCycles` hold both points.
+- A spill that moves only part of a tier must carry each source's checkpoint as of the last record it copied. The source's leading checkpoint also covers records still in memory, so a restart that resumed from it skipped them; that was the one-off report of disk checkpoints dated after the last spilled record. Since `4bd72c5be` the spill copies in arrival order (`ORDER BY seq`) and deletes exactly what it copied, keeps each record's checkpoint in a tier-only `record_checkpoints` table whose rows an `AFTER DELETE ON logs` trigger removes, and writes the leading checkpoint only once the tier holds none of that source's records. The cost is that a restart reads every unspilled record again, up to the tier budget. `testAPartialSpillCarriesTheCheckpointOfItsLastRecord`, `testASpillKeepsEachSourcesCheckpointBehindItsOwnRecords` and `testARestartReadsAgainTheFileRecordsThatNeverSpilled` hold it.
+- Not added: a full-text merge in `pruneToSize()`. With the steps independent, a disk index over its budget by a seventeenth came under budget within two sweeps in the CI image.
 
 ## Related Issues
 
