@@ -223,6 +223,11 @@ class Evidence(GuardTestCase):
         rows = bash_rows([("vendor/bin/phpunit tests/Unit/Foo", "\x1b[30;42mOK (42 tests, 108 assertions)\x1b[0m\n")])
         self.assertAllowed(self.run_hook("git commit -m 'fix: x' -m 'The unit suite passed 42 tests.'", rows))
 
+    def test_option_containing_a_display_subcommand_still_counts(self) -> None:
+        rows = bash_rows([('cd "$(git rev-parse --show-toplevel)" && vendor/bin/phpunit tests/Unit/Foo',
+                           "OK (42 tests, 108 assertions)\n")])
+        self.assertAllowed(self.run_hook("git commit -m 'fix: x' -m 'The unit suite passed 42 tests.'", rows))
+
     def test_count_found_only_in_echoed_messages_is_blocked(self) -> None:
         rows = bash_rows([("git log -1 --format=%B", "Focused runs passed 42 tests.\nOK (42 tests, 1 assertion)\n")])
         self.assertBlocked(self.run_hook("git commit -m 'fix: x' -m 'Focused runs passed 42 tests.'", rows), "42 tests")
