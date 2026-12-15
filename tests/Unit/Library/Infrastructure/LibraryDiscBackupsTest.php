@@ -12,6 +12,7 @@ use App\Library\Domain\Repository\LibraryRepositoryInterface;
 use App\Library\Domain\ValueObject\LibraryPath;
 use App\Library\Domain\ValueObject\LibrarySlug;
 use App\Library\Domain\ValueObject\LibraryType;
+use App\Library\Infrastructure\DiscFolderWalkMemo;
 use App\Library\Infrastructure\LibraryDiscBackups;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\FilesystemType;
@@ -19,12 +20,15 @@ use Doctrine\ORM\EntityManagerInterface;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Filesystem\Filesystem;
 
 final class LibraryDiscBackupsTest extends TestCase
 {
     private string $root;
     private string $outside;
+    private string $libraryPath;
+    private MockClock $clock;
     private LibraryDiscBackups $backups;
 
     protected function setUp(): void
@@ -39,16 +43,23 @@ final class LibraryDiscBackupsTest extends TestCase
             $this->outside . '/BDMV',
         ]);
         $filesystem->dumpFile($this->root . '/Heat (1995)/Heat.iso', 'disc image');
+        $filesystem->dumpFile($this->outside . '/private.m2ts', 'another library');
         $filesystem->symlink($this->outside . '/BDMV', $this->root . '/Escaped/BDMV');
+        $this->libraryPath = $this->root;
         $libraries = $this->createStub(LibraryRepositoryInterface::class);
-        $libraries->method('findByUuid')->willReturn(Library::create(
+        $libraries->method('findByUuid')->willReturnCallback(fn (): Library => Library::create(
             'Movies',
             new LibrarySlug('movies'),
-            new LibraryPath($this->root),
+            new LibraryPath($this->libraryPath),
             LibraryType::Movie,
             FilesystemType::Local,
         ));
-        $this->backups = new LibraryDiscBackups($this->createStub(EntityManagerInterface::class), $libraries);
+        $this->clock = new MockClock('2026-12-15 12:00:00');
+        $this->backups = new LibraryDiscBackups(
+            $this->createStub(EntityManagerInterface::class),
+            $libraries,
+            new DiscFolderWalkMemo($this->clock),
+        );
     }
 
     protected function tearDown(): void
@@ -94,9 +105,7 @@ final class LibraryDiscBackupsTest extends TestCase
         string $member,
         DiscCandidateKind $kind,
     ): void {
-        $filesystem = new Filesystem();
-        $filesystem->dumpFile($this->outside . '/private.m2ts', 'another library');
-        $filesystem->symlink($this->outside . '/private.m2ts', $this->root . '/' . $relativePath . '/' . $member);
+        $this->linkOutside($relativePath . '/' . $member);
 
         $this->expectException(LibraryMediaFileRefusedException::class);
         $this->backups->resolve($this->backup($relativePath, $kind));
@@ -122,6 +131,109 @@ final class LibraryDiscBackupsTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
         $this->backups->resolve($this->backup('Heat (1995)/Heat.iso', DiscCandidateKind::DvdFolder));
+    }
+
+    public function testALookupWithinAMinuteOfTheWalkReusesItsVerdict(): void
+    {
+        $ronin = $this->backup('Ronin (1998)/BDMV', DiscCandidateKind::BlurayFolder);
+        $this->backups->resolve($ronin);
+        $this->linkOutside('Ronin (1998)/BDMV/STREAM/00002.m2ts');
+
+        $this->clock->sleep(59);
+        $withinTheMinute = $this->outcome($ronin);
+        $this->clock->sleep(1);
+
+        self::assertSame(['resolved', 'refused'], [$withinTheMinute, $this->outcome($ronin)]);
+    }
+
+    public function testARefusalIsReusedWithinTheMinuteToo(): void
+    {
+        $heat = $this->backup('Heat (1995)/VIDEO_TS', DiscCandidateKind::DvdFolder);
+        $this->linkOutside('Heat (1995)/VIDEO_TS/VTS_01_2.VOB');
+
+        $first = $this->outcome($heat);
+        new Filesystem()->remove($this->root . '/Heat (1995)/VIDEO_TS/VTS_01_2.VOB');
+        $this->clock->sleep(59);
+        $withinTheMinute = $this->outcome($heat);
+        $this->clock->sleep(1);
+
+        self::assertSame(['refused', 'refused', 'resolved'], [$first, $withinTheMinute, $this->outcome($heat)]);
+    }
+
+    public function testAnotherKindOfTheSameFolderIsWalkedAgain(): void
+    {
+        $this->backups->resolve($this->backup('Ronin (1998)/BDMV', DiscCandidateKind::DvdFolder));
+        $this->linkOutside('Ronin (1998)/CERTIFICATE');
+
+        $this->expectException(LibraryMediaFileRefusedException::class);
+        $this->backups->resolve($this->backup('Ronin (1998)/BDMV', DiscCandidateKind::BlurayFolder));
+    }
+
+    public function testAnotherFolderIsWalkedOnItsOwn(): void
+    {
+        new Filesystem()->mkdir($this->root . '/Thief (1981)/VIDEO_TS');
+        $this->linkOutside('Thief (1981)/VIDEO_TS/VTS_01_1.VOB');
+        $this->backups->resolve($this->backup('Heat (1995)/VIDEO_TS', DiscCandidateKind::DvdFolder));
+
+        $this->expectException(LibraryMediaFileRefusedException::class);
+        $this->backups->resolve($this->backup('Thief (1981)/VIDEO_TS', DiscCandidateKind::DvdFolder));
+    }
+
+    public function testTheSameFolderUnderAnotherLibraryRootIsWalkedAgain(): void
+    {
+        $this->backups->resolve($this->backup('Ronin (1998)/BDMV', DiscCandidateKind::BlurayFolder));
+        $this->linkOutside('Ronin (1998)/BDMV/STREAM/00002.m2ts');
+        $this->libraryPath = dirname($this->root);
+
+        $this->expectException(LibraryMediaFileRefusedException::class);
+        $this->backups->resolve($this->backup('library/Ronin (1998)/BDMV', DiscCandidateKind::BlurayFolder));
+    }
+
+    public function testAVerdictIsNotReusedAfterTheClockStepsBack(): void
+    {
+        $ronin = $this->backup('Ronin (1998)/BDMV', DiscCandidateKind::BlurayFolder);
+        $this->backups->resolve($ronin);
+        $this->linkOutside('Ronin (1998)/BDMV/STREAM/00002.m2ts');
+        $this->clock->modify('-1 hour');
+
+        $this->expectException(LibraryMediaFileRefusedException::class);
+        $this->backups->resolve($ronin);
+    }
+
+    public function testARemovedBackupIsNotFoundWithinTheMinute(): void
+    {
+        $heat = $this->backup('Heat (1995)/VIDEO_TS', DiscCandidateKind::DvdFolder);
+        $this->backups->resolve($heat);
+        new Filesystem()->remove($this->root . '/Heat (1995)/VIDEO_TS');
+
+        $this->expectExceptionObject(new InvalidArgumentException('Disc backup not found.'));
+        $this->backups->resolve($heat);
+    }
+
+    public function testALibraryPathEditIsSeenWithinTheMinute(): void
+    {
+        $ronin = $this->backup('Ronin (1998)/BDMV', DiscCandidateKind::BlurayFolder);
+        $this->backups->resolve($ronin);
+        $this->libraryPath = $this->outside;
+
+        $this->expectExceptionObject(new InvalidArgumentException('Disc backup not found.'));
+        $this->backups->resolve($ronin);
+    }
+
+    private function outcome(DiscBackupObserved $backup): string
+    {
+        try {
+            $this->backups->resolve($backup);
+
+            return 'resolved';
+        } catch (LibraryMediaFileRefusedException) {
+            return 'refused';
+        }
+    }
+
+    private function linkOutside(string $member): void
+    {
+        new Filesystem()->symlink($this->outside . '/private.m2ts', $this->root . '/' . $member);
     }
 
     private function backup(string $relativePath, DiscCandidateKind $kind): DiscBackupObserved

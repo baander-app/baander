@@ -788,8 +788,11 @@ fixes landed in `8243dfee9`, `8edab7ea5`, `5593a95db`, `03b6318cc` and `2ea76dc1
 The review's full record, with every finding, the libbluray triage and the
 qualification of the fixes, is in `git show 0c908102d:ROADMAP.md`.
 
-**Left open, not the plan's gates:** the parked-menu cap (S4); the caps on
-entries walked per folder backup (S7) and titles bound per backup (S11); source quality admission by pixel count (S12);
+**Left open, not the plan's gates:** the parked-menu cap (S4); the entry bound
+per folder backup (S7; since batch two's U20 each process reuses a backup's walk
+verdict, a refusal included, for 60 s, while the library lookup, the confinement
+and the presence check still run on every lookup) and the cap on titles bound per
+backup (S11); source quality admission by pixel count (S12);
 FFmpeg's own confinement, which the review kept outside scope; libudfread
 1.1.2, which the rebuild still links and whose loops the record reads; the
 `stat` oracle (N6), recorded as a residual in the threat model; and N10, which

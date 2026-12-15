@@ -10,6 +10,7 @@ use App\Catalog\Application\Service\DiscTitleAvailability;
 use App\Catalog\Infrastructure\Doctrine\Repository\DiscTitleBindingRepository;
 use App\Catalog\Infrastructure\Doctrine\Repository\VideoRepository;
 use App\Library\Infrastructure\Doctrine\Repository\LibraryRepository;
+use App\Library\Infrastructure\DiscFolderWalkMemo;
 use App\Library\Infrastructure\LibraryDiscBackups;
 use App\Catalog\Infrastructure\VideoService;
 use App\Catalog\Application\Port\VideoAvailabilityPortInterface;
@@ -153,7 +154,8 @@ final class PlaybackPersistenceFixture
                 throw new \LogicException('Playback authorization must not probe media files.');
             }
         };
-        $discBackups = new LibraryDiscBackups($manager, new LibraryRepository($manager, new NativeClock()));
+        $clock = new NativeClock();
+        $discBackups = new LibraryDiscBackups($manager, new LibraryRepository($manager, $clock), new DiscFolderWalkMemo($clock));
         return new PlaybackMediaAccess(
             new MediaReadScopeProvider($security, $libraries),
             new StreamService($songs, $files),

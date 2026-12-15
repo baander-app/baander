@@ -12,7 +12,6 @@ use App\Library\Application\Port\ResolvedDiscBackup;
 use App\Library\Domain\Event\LibraryDiscBackupObserved;
 use App\Library\Domain\Repository\LibraryRepositoryInterface;
 use App\Library\Infrastructure\Doctrine\Entity\DiscBackupEntity;
-use App\Library\Infrastructure\Scanner\DiscFolderMembers;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Filesystem\PathOutsideBaseException;
 use App\Shared\Infrastructure\Filesystem\StoragePathBoundary;
@@ -24,6 +23,7 @@ final readonly class LibraryDiscBackups implements LibraryDiscBackupsInterface
     public function __construct(
         private EntityManagerInterface $entityManager,
         private LibraryRepositoryInterface $libraries,
+        private DiscFolderWalkMemo $walks,
     ) {
     }
 
@@ -77,8 +77,9 @@ final readonly class LibraryDiscBackups implements LibraryDiscBackupsInterface
         $inputPath = $backup->kind === DiscCandidateKind::BlurayFolder
             ? self::confined($root, dirname($backupPath))
             : $backupPath;
-        // FFmpeg opens the members later, confined to the input path: a member replaced by an escaping link after this check is refused then.
-        if (DiscFolderMembers::firstEscape($backupPath, $backup->kind, self::confined($root, $root)) !== null) {
+        // The verdict may be up to a minute old. FFmpeg opens the members later, confined to the input path,
+        // so a member replaced by an escaping link since the walk is refused then.
+        if ($this->walks->firstEscape($backupPath, $backup->kind, self::confined($root, $root)) !== null) {
             throw new LibraryMediaFileRefusedException('A disc backup member lies outside the backup.');
         }
 

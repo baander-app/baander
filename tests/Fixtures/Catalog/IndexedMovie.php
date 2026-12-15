@@ -14,6 +14,7 @@ use App\Catalog\Infrastructure\Doctrine\Query\VideoWorkAvailability;
 use App\Catalog\Infrastructure\Doctrine\Repository\DiscTitleBindingRepository;
 use App\Catalog\Infrastructure\Doctrine\Repository\VideoRepository;
 use App\Catalog\Infrastructure\VideoAvailability;
+use App\Library\Infrastructure\DiscFolderWalkMemo;
 use App\Library\Infrastructure\Doctrine\Entity\LibraryFileIndexEntity;
 use App\Library\Infrastructure\Doctrine\Repository\LibraryFileIndexRepository;
 use App\Library\Infrastructure\Doctrine\Repository\LibraryRepository;
@@ -41,7 +42,10 @@ final class IndexedMovie
             new NullLogger(),
         );
 
-        $discTitles = new DiscTitleAvailability(new DiscTitleBindingRepository($manager), new LibraryDiscBackups($manager, $libraries));
+        $discTitles = new DiscTitleAvailability(
+            new DiscTitleBindingRepository($manager),
+            new LibraryDiscBackups($manager, $libraries, new DiscFolderWalkMemo($clock)),
+        );
 
         return new VideoWorkAvailability($manager->getConnection(), new VideoAvailability(new VideoRepository($manager), $files, $discTitles));
     }

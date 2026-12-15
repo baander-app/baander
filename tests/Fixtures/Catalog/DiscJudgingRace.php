@@ -10,6 +10,7 @@ use App\Catalog\Infrastructure\Doctrine\Repository\DiscTitleBindingRepository;
 use App\Catalog\Infrastructure\Doctrine\Repository\MovieRepository;
 use App\Catalog\Infrastructure\Doctrine\Repository\TvCatalogRepository;
 use App\Catalog\Infrastructure\Doctrine\Repository\VideoRepository;
+use App\Library\Infrastructure\DiscFolderWalkMemo;
 use App\Library\Infrastructure\Doctrine\Repository\LibraryFileIndexRepository;
 use App\Library\Infrastructure\Doctrine\Repository\LibraryRepository;
 use App\Library\Infrastructure\Filesystem\LibraryMediaFiles;
@@ -46,7 +47,7 @@ final class DiscJudgingRace
         $clock = new NativeClock();
         $libraries = new LibraryRepository($manager, $clock);
         $ingest = new MovieDiscIngest(
-            new LibraryDiscBackups($manager, $libraries),
+            new LibraryDiscBackups($manager, $libraries, new DiscFolderWalkMemo($clock)),
             new DiscTitleBindingRepository($manager),
             new VideoRepository($manager),
             new MovieRepository($manager),
