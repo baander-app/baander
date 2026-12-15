@@ -39,12 +39,14 @@ final class SuiteFileTest extends TestCase
         $file = SuiteFile::fromArray(self::document([
             ['id' => 'backend', 'kind' => 'suite'],
             ['id' => 'unit', 'kind' => 'preset'],
+            ['id' => 'dsp-analysis', 'kind' => 'shell'],
             ['id' => 'operator-child', 'kind' => 'child'],
         ]));
         self::assertSame([PHP_BINARY, '/srv/baander/scripts/test.php', 'run', 'backend'], $file->entryPoint('backend')->argv('/srv/baander'));
         self::assertSame('run', $file->entryPoint('unit')->kind->subcommand());
+        self::assertSame([PHP_BINARY, '/srv/baander/scripts/test.php', 'run', 'dsp-analysis'], $file->entryPoint('dsp-analysis')->argv('/srv/baander'));
         self::assertSame([PHP_BINARY, '/srv/baander/scripts/test.php', 'child', 'operator-child'], $file->entryPoint('operator-child')->argv('/srv/baander'));
-        self::assertSame(['backend', 'unit', 'operator-child'], array_keys($file->entries));
+        self::assertSame(['backend', 'unit', 'dsp-analysis', 'operator-child'], array_keys($file->entries));
     }
 
     public function testAnUnknownIdFails(): void

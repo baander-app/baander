@@ -53,7 +53,7 @@ final readonly class SuiteFile
             }
             $kind = $entry['kind'] ?? null;
             $kind = (is_string($kind) ? EntryKind::tryFrom($kind) : null)
-                ?? throw new \InvalidArgumentException('Test suite ' . $id . ': kind must be suite, preset, hook or child.');
+                ?? throw new \InvalidArgumentException('Test suite ' . $id . ': kind must be suite, preset, shell, hook or child.');
             $entries[$id] = $entry;
             $entryPoints[$id] = new EntryPoint($id, $kind, self::ini($id, $entry['php'] ?? []));
         }

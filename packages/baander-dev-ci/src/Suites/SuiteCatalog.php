@@ -31,6 +31,8 @@ final readonly class SuiteCatalog
         'arguments',
         'defaultArguments',
         'environment',
+        'script',
+        'switches',
     ];
     /** Fields only a preset names. */
     private const array PRESET_KEYS = ['base', 'arguments', 'defaultArguments', 'environment'];
@@ -48,6 +50,8 @@ final readonly class SuiteCatalog
     private const string REQUIREMENT = '/^[a-z][a-z0-9_]*(?:-[a-z0-9_]+)*$/D';
     private const string OVERRIDE = '/^(?:[A-Z][A-Z0-9_]*|--[a-z][a-z0-9-]*)$/D';
     private const string VARIABLE = '/^[A-Z][A-Z0-9_]*$/D';
+    /** A bash script below the repository root: no absolute path, no `.` or `..` segment. */
+    private const string SCRIPT = '~^[A-Za-z0-9_][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_][A-Za-z0-9_.-]*)*\.sh$~D';
 
     /**
      * @param array<string,Suite> $suites every entry by id, in catalog order
@@ -131,15 +135,13 @@ final readonly class SuiteCatalog
     private static function suite(EntryPoint $entryPoint, array $entry, array $known): Suite
     {
         $id = $entryPoint->id;
-        self::fields($id, $entry, ['summary', 'driver', 'budget', 'artifacts']);
+        $shell = $entryPoint->kind === EntryKind::Shell;
+        self::fields($id, $entry, ['summary', $shell ? 'script' : 'driver', 'budget', 'artifacts']);
         $misplaced = array_intersect(array_keys($entry), self::PRESET_KEYS);
         if ($misplaced !== []) {
             throw new InvalidArgumentException('Test suite ' . $id . ': only a preset names ' . implode(', ', $misplaced) . '.');
         }
-        $driver = self::text($entry['driver'], 'Test suite ' . $id . ': driver must name a composed entry.');
-        if (!in_array($driver, $known['drivers'], true)) {
-            throw new InvalidArgumentException('Test suite ' . $id . ': unknown driver ' . $driver . '.');
-        }
+        [$driver, $script] = $shell ? [null, self::script($entryPoint, $entry)] : [self::driver($id, $entry, $known['drivers']), null];
         $ci = self::names($id, $entry, 'ci', null, self::NAME);
         if ($ci !== [] && !$entryPoint->kind->runnable()) {
             throw new InvalidArgumentException('Test suite ' . $id . ': a ' . $entryPoint->kind->value . ' is never run by a CI job.');
@@ -156,7 +158,66 @@ final readonly class SuiteCatalog
             browsers: self::names($id, $entry, 'browsers', self::BROWSERS),
             artifacts: self::artifacts($id, $entry['artifacts']),
             ci: $ci,
+            script: $script,
+            switches: self::switches($id, $entry['switches'] ?? []),
         );
+    }
+
+    /**
+     * @param array<mixed> $entry
+     * @param list<string> $drivers
+     */
+    private static function driver(string $id, array $entry, array $drivers): string
+    {
+        if (array_key_exists('script', $entry)) {
+            throw new InvalidArgumentException('Test suite ' . $id . ': only a shell drill names a script.');
+        }
+        $driver = self::text($entry['driver'], 'Test suite ' . $id . ': driver must name a composed entry.');
+        if (!in_array($driver, $drivers, true)) {
+            throw new InvalidArgumentException('Test suite ' . $id . ': unknown driver ' . $driver . '.');
+        }
+        return $driver;
+    }
+
+    /** @param array<mixed> $entry */
+    private static function script(EntryPoint $entryPoint, array $entry): string
+    {
+        $id = $entryPoint->id;
+        if (array_key_exists('driver', $entry)) {
+            throw new InvalidArgumentException('Test suite ' . $id . ': a shell drill runs its script and names no driver.');
+        }
+        if ($entryPoint->ini !== []) {
+            throw new InvalidArgumentException('Test suite ' . $id . ': a shell drill takes no PHP settings.');
+        }
+        if ($entry['budget'] !== null || array_key_exists('budgetOverrides', $entry)) {
+            throw new InvalidArgumentException('Test suite ' . $id . ': a shell drill bounds its own steps; its budget must be null.');
+        }
+        $script = $entry['script'];
+        if (!is_string($script) || preg_match(self::SCRIPT, $script) !== 1) {
+            throw new InvalidArgumentException('Test suite ' . $id . ': script must name a .sh file below the repository root.');
+        }
+        return $script;
+    }
+
+    /** @return array<string,list<string>> */
+    private static function switches(string $id, mixed $switches): array
+    {
+        if (!is_array($switches) || ($switches !== [] && array_is_list($switches))) {
+            throw new InvalidArgumentException('Test suite ' . $id . ': switches must map variable names to their accepted values.');
+        }
+        $accepted = [];
+        foreach ($switches as $name => $values) {
+            $name = (string) $name;
+            if (preg_match(self::VARIABLE, $name) !== 1 || !is_array($values) || $values === [] || !array_is_list($values)) {
+                throw new InvalidArgumentException('Test suite ' . $id . ': switch ' . $name . ' must list its accepted values, the default first.');
+            }
+            $values = array_map(static fn(mixed $value): string => self::text($value, 'Test suite ' . $id . ': switch ' . $name . ' must list non-empty values.'), $values);
+            if (count(array_unique($values)) !== count($values)) {
+                throw new InvalidArgumentException('Test suite ' . $id . ': switch ' . $name . ' lists a value twice.');
+            }
+            $accepted[$name] = $values;
+        }
+        return $accepted;
     }
 
     /**
@@ -171,10 +232,18 @@ final readonly class SuiteCatalog
         if (array_key_exists('driver', $entry)) {
             throw new InvalidArgumentException('Test suite ' . $id . ': a preset runs its base suite\'s driver and names none.');
         }
+        $taken = array_intersect(array_keys($entry), ['script', 'switches']);
+        if ($taken !== []) {
+            throw new InvalidArgumentException('Test suite ' . $id . ': a preset takes ' . implode(' and ', $taken) . ' from its base.');
+        }
         $name = self::text($entry['base'], 'Test suite ' . $id . ': base must name a suite.');
         $base = $bases[$name] ?? null;
-        if ($base?->kind !== EntryKind::Suite) {
-            throw new InvalidArgumentException('Test suite ' . $id . ': base ' . $name . ' is not a suite in the catalog.');
+        if ($base?->kind !== EntryKind::Suite && $base?->kind !== EntryKind::Shell) {
+            throw new InvalidArgumentException('Test suite ' . $id . ': base ' . $name . ' is not a suite or shell drill in the catalog.');
+        }
+        $unbounded = array_intersect(array_keys($entry), ['php', 'budget', 'budgetOverrides']);
+        if ($base->kind === EntryKind::Shell && $unbounded !== []) {
+            throw new InvalidArgumentException('Test suite ' . $id . ': a preset of a shell drill names no ' . implode(', ', $unbounded) . '.');
         }
         if (array_key_exists('budgetOverrides', $entry) && !array_key_exists('budget', $entry)) {
             throw new InvalidArgumentException('Test suite ' . $id . ': budgetOverrides needs the budget it overrides.');
@@ -195,8 +264,27 @@ final readonly class SuiteCatalog
             base: $base->id,
             arguments: self::arguments($id, $entry, 'arguments'),
             defaultArguments: self::arguments($id, $entry, 'defaultArguments'),
-            environment: self::environment($id, $entry['environment'] ?? []),
+            environment: self::switched($id, self::environment($id, $entry['environment'] ?? []), $base->switches),
+            script: $base->script,
+            switches: $base->switches,
         );
+    }
+
+    /**
+     * Refuses a preset value its base's switch does not accept.
+     *
+     * @param array<string,string> $environment
+     * @param array<string,list<string>> $switches
+     * @return array<string,string>
+     */
+    private static function switched(string $id, array $environment, array $switches): array
+    {
+        foreach (array_intersect_key($environment, $switches) as $name => $value) {
+            if (!in_array($value, $switches[$name], true)) {
+                throw new InvalidArgumentException('Test suite ' . $id . ': ' . $name . ' accepts ' . implode(', ', $switches[$name]) . ', not ' . $value . '.');
+            }
+        }
+        return $environment;
     }
 
     /**

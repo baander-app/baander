@@ -1,13 +1,14 @@
 # DSP qualification
 
-Run `bash scripts/test-dsp-analysis.sh` from the repository with Emscripten
-6.0.3 and Node.js on `PATH`. The gate builds `fft2048`, `spectral_features`,
-`dynamics_meter`, `loudness_r128`, and `partitioned_convolver` twice in temporary
-directories, runs analytical reference vectors against each build, compares the
-binaries, and checks that the source-package, web-served, and Electron public WASM
-artifacts match. It also checks that the web-served FFT worklet and dynamics loader
-match their source-package copies. It leaves tracked files unchanged and fails on
-a missing compiler, different compiler version, failed vector, or stale artifact.
+Run `php scripts/test.php run dsp-analysis` from the repository with Emscripten
+6.0.3 and Node.js on `PATH`. The gate, [`tests/qualify-analysis.sh`](tests/qualify-analysis.sh),
+builds `fft2048`, `spectral_features`, `dynamics_meter`, `loudness_r128`, and
+`partitioned_convolver` twice in temporary directories, runs analytical reference
+vectors against each build, compares the binaries, and checks that the
+source-package, web-served, and Electron public WASM artifacts match. It also
+checks that the web-served FFT worklet and dynamics loader match their
+source-package copies. It leaves tracked files unchanged and fails on a missing
+compiler, different compiler version, failed vector, or stale artifact.
 
 The gate also builds an unshipped small-capacity gating harness. Its tests check
 exact threshold queries, tree balancing, and explicit exhaustion/reset behavior.
@@ -19,7 +20,7 @@ from the repository root, then run the gate:
 
 ```sh
 yarn --cwd ui/electron build:wasm
-bash scripts/test-dsp-analysis.sh
+php scripts/test.php run dsp-analysis
 ```
 
 Regeneration requires Emscripten 6.0.3. Set `EMCC` to select a compiler outside

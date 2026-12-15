@@ -12,8 +12,8 @@ roadmap batch of that day).
 Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 49520506280 on
 `f78b05e76` green):
 
-1. The [test runner consolidation](#test-runner-consolidation): U10, U1, U2 and U3
-   landed; U4 and U5, then U9.
+1. The [test runner consolidation](#test-runner-consolidation): U10 and U1 to U4
+   landed; U5, then U9.
 2. The second batch ([plan](docs/plans/2026-12-15-1214-fix-roadmap-batch-two-plan.md):
    guest expiry and party server items, passkey sign-in on the login page, the log
    agent spill, the development gateway subnet fix, and disc findings S4, S7, S11 and
@@ -516,7 +516,15 @@ now runs in process. The worker compared each moved caller with the old script
 (exit codes and output) and ran the database drill and the chain against real
 Docker; not covered: a real browser phase of the checkpoint hook, which the
 GitHub worker browser jobs run, and the Blu-ray check against the disc-capable
-FFmpeg.
+FFmpeg. U4 adds a `shell` entry kind for drills that stay in bash (a script below
+the root, no driver, no budget, optional switches a preset may set) and moves the
+adaptive and publication browser drills, the DSP analysis gate and the disc menu
+runtime check out of `scripts/`; their old files delegate, except
+`scripts/test-dsp-analysis.sh`, which runs its drill itself because the dsp-quality
+jobs install no `scripts/vendor` until U6 moves them. The worker compared each
+moved drill with the old file (exit codes, output, cleanup after SIGINT and SIGTERM)
+and ran the DSP gate and both browser drills for real; not run: the disc menu
+runtime check, which needs libbluray's development files.
 
 ## Log agent in-memory tier bound, 2026-12-13
 

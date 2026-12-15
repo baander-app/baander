@@ -5,6 +5,11 @@ declare(strict_types=1);
 namespace Baander\DevCi\Suites;
 
 use Baander\Configuration\ToolingConfiguration;
+use Baander\Process\Execution\CommandFailure;
+use Baander\Process\Execution\CompletionPolicy;
+use Baander\Process\Execution\EngineExecutor;
+use Baander\Process\Execution\ExecutionContext;
+use Baander\Process\Execution\ProcessSpec;
 use Closure;
 use InvalidArgumentException;
 use Throwable;
@@ -12,9 +17,12 @@ use Throwable;
 /**
  * `scripts/test.php`: lists the catalog and calls composed entries in this process. A suite's
  * driver keeps its own budget, signal handling and exit codes; `run` adds one summary line on
- * standard error after the entry returns, and `hook` and `child` add nothing. A preset's
- * variables are set with putenv for the length of its call and restored afterwards, so the
- * driver and the processes it starts see them and the caller's environment keeps its values.
+ * standard error after the entry returns, and `hook` and `child` add nothing. A shell drill runs
+ * as a bash child in the repository root, in its own process group, with inherited standard
+ * streams and BAANDER_ROOT set; SIGINT and SIGTERM reach it, and it keeps the cleanup budget to
+ * act on them before the group is killed. A preset's variables are set with putenv for the
+ * length of its call and restored afterwards, so the driver and the processes it starts see them
+ * and the caller's environment keeps its values.
  */
 final class Command
 {
@@ -144,7 +152,9 @@ final class Command
                 return self::FAILURE;
             }
         }
-        $driver = $this->drivers[$suite->driver];
+        $driver = $suite->driver === null
+            ? fn(array $arguments): int => $this->shell($suite, $arguments)
+            : $this->drivers[$suite->driver];
         $previous = [];
         foreach ([...$environment, ...$suite->environment] as $name => $value) {
             $previous[$name] = getenv($name);
@@ -162,6 +172,39 @@ final class Command
             foreach ($previous as $name => $value) {
                 putenv($value === false ? $name : $name . '=' . $value);
             }
+        }
+    }
+
+    /**
+     * Runs a shell drill's script with bash and returns its exit status, 128 plus the signal
+     * when a signal ended it.
+     *
+     * @param list<string> $arguments
+     */
+    private function shell(Suite $suite, array $arguments): int
+    {
+        $script = $this->root . '/' . $suite->script;
+        if (!is_file($script)) {
+            $this->error('Cannot start ' . $suite->id . ': ' . $suite->script . ' does not exist.');
+            return self::FAILURE;
+        }
+        $environment = getenv();
+        $grace = ToolingConfiguration::forRepository($this->root, $environment)->budgets->seconds('cleanup');
+        $executor = new EngineExecutor(new ExecutionContext($environment, $this->root));
+        try {
+            return $executor->run(new ProcessSpec(
+                ['bash', $script, ...$arguments],
+                environment: ['BAANDER_ROOT' => $this->root],
+                timeout: null,
+                passthrough: true,
+                processGroup: true,
+                terminationGrace: $grace,
+            ), new CompletionPolicy(null))->exitCode;
+        } catch (CommandFailure $failure) {
+            // A forwarded signal: the drill's trap chose the status, or the group was killed.
+            return $failure->result->exitCode ?? $failure->getCode();
+        } finally {
+            $executor->close();
         }
     }
 
@@ -193,7 +236,9 @@ final class Command
                 $suite->id,
                 '    ' . $suite->summary,
                 ...($suite->base === null ? [] : ['    Preset of: ' . self::preset($suite)]),
+                ...($suite->script === null || $suite->base !== null ? [] : ['    Script: ' . $suite->script]),
                 ...($suite->environment === [] ? [] : ['    Environment: ' . self::pairs($suite->environment)]),
+                ...($suite->switches === [] ? [] : ['    Switches: ' . self::switches($suite->switches)]),
                 '    Needs: ' . self::names($suite->requirements),
                 '    Images: ' . self::names($suite->images),
                 ...($suite->browsers === [] ? [] : ['    Browsers: ' . implode(', ', $suite->browsers)]),
@@ -229,6 +274,16 @@ final class Command
             $pairs[] = $name . '=' . $value;
         }
         return implode(', ', $pairs);
+    }
+
+    /** @param array<string,list<string>> $switches */
+    private static function switches(array $switches): string
+    {
+        $described = [];
+        foreach ($switches as $name => $values) {
+            $described[] = $name . ' = ' . $values[0] . ' (default)' . ($values === [$values[0]] ? '' : ', ' . implode(', ', array_slice($values, 1)));
+        }
+        return implode('; ', $described);
     }
 
     /** The base suite and the arguments a preset adds, as `list` shows them. */

@@ -154,9 +154,9 @@ final class SuiteCatalogTest extends TestCase
     /** @return iterable<string,array{array<string,mixed>,string}> */
     public static function invalidPresets(): iterable
     {
-        yield 'unknown base' => [['base' => 'nosuch'], 'Test suite fixture-preset: base nosuch is not a suite in the catalog.'];
-        yield 'hook as base' => [['base' => 'fixture-hook'], 'Test suite fixture-preset: base fixture-hook is not a suite in the catalog.'];
-        yield 'preset as base' => [['base' => 'fixture-preset'], 'Test suite fixture-preset: base fixture-preset is not a suite in the catalog.'];
+        yield 'unknown base' => [['base' => 'nosuch'], 'Test suite fixture-preset: base nosuch is not a suite or shell drill in the catalog.'];
+        yield 'hook as base' => [['base' => 'fixture-hook'], 'Test suite fixture-preset: base fixture-hook is not a suite or shell drill in the catalog.'];
+        yield 'preset as base' => [['base' => 'fixture-preset'], 'Test suite fixture-preset: base fixture-preset is not a suite or shell drill in the catalog.'];
         yield 'missing base' => [['base' => null], 'Test suite fixture-preset: missing field base.'];
         yield 'own driver' => [['driver' => 'fixture'], 'Test suite fixture-preset: a preset runs its base suite\'s driver and names none.'];
         yield 'overrides without a budget' => [['budgetOverrides' => ['BAANDER_TEST_TIMEOUT']], 'budgetOverrides needs the budget it overrides.'];
@@ -165,6 +165,102 @@ final class SuiteCatalogTest extends TestCase
         yield 'environment as a list' => [['environment' => ['BAANDER_TEST_TWO_COMMAND=1']], 'environment must map variable names to values.'];
         yield 'arguments as a string' => [['arguments' => '--testsuite Unit'], 'Test suite fixture-preset: arguments must be a list.'];
         yield 'empty default argument' => [['defaultArguments' => ['']], 'defaultArguments must hold non-empty strings.'];
+        yield 'own script' => [['script' => 'drill.sh'], 'Test suite fixture-preset: a preset takes script from its base.'];
+        yield 'own switches' => [['switches' => ['BAANDER_TEST_VIDEO_SCENARIO' => ['adaptive']]], 'a preset takes switches from its base.'];
+    }
+
+    /**
+     * A shell drill: no driver, a script below the repository root.
+     *
+     * @return array<string,mixed>
+     */
+    private static function shell(): array
+    {
+        return [
+            'id' => 'fixture-drill',
+            'kind' => 'shell',
+            'summary' => 'A fixture drill',
+            'script' => 'packages/baander-dev-ci/tests/Suites/Fixtures/drill.sh',
+            'switches' => ['BAANDER_TEST_VIDEO_SCENARIO' => ['adaptive', 'sparse-seek']],
+            'budget' => null,
+            'artifacts' => null,
+            'ci' => ['browser-playback'],
+        ];
+    }
+
+    public function testAShellDrillIsListedAndAPresetTakesItsScriptAndSwitches(): void
+    {
+        $catalog = self::catalog([
+            self::shell(),
+            ['id' => 'fixture-sparse', 'kind' => 'preset', 'summary' => 'A fixture scenario', 'base' => 'fixture-drill',
+                'environment' => ['BAANDER_TEST_VIDEO_SCENARIO' => 'sparse-seek']],
+        ], []);
+        self::assertSame(['fixture-drill', 'fixture-sparse'], array_column($catalog->listed(), 'id'));
+        $drill = $catalog->find('fixture-drill');
+        $preset = $catalog->find('fixture-sparse');
+        self::assertNotNull($drill);
+        self::assertNotNull($preset);
+        self::assertSame([EntryKind::Shell, null, 'packages/baander-dev-ci/tests/Suites/Fixtures/drill.sh'], [$drill->kind, $drill->driver, $drill->script]);
+        self::assertSame(['browser-playback'], $drill->ci);
+        self::assertSame([null, $drill->script, $drill->switches], [$preset->driver, $preset->script, $preset->switches]);
+        self::assertSame(['BAANDER_TEST_VIDEO_SCENARIO' => 'sparse-seek'], $preset->environment);
+    }
+
+    /** @return iterable<string,array{array<string,mixed>,string}> */
+    public static function invalidShellDrills(): iterable
+    {
+        yield 'driver' => [['driver' => 'fixture'], 'Test suite fixture-drill: a shell drill runs its script and names no driver.'];
+        yield 'missing script' => [['script' => null], 'Test suite fixture-drill: missing field script.'];
+        yield 'absolute script' => [['script' => '/usr/local/bin/drill.sh'], 'script must name a .sh file below the repository root.'];
+        yield 'escaping script' => [['script' => 'packages/../../drill.sh'], 'script must name a .sh file below the repository root.'];
+        yield 'not a shell script' => [['script' => 'scripts/test.php'], 'script must name a .sh file below the repository root.'];
+        yield 'PHP settings' => [['php' => ['memory_limit' => '512M']], 'Test suite fixture-drill: a shell drill takes no PHP settings.'];
+        yield 'budget' => [['budget' => 'browser'], 'Test suite fixture-drill: a shell drill bounds its own steps; its budget must be null.'];
+        yield 'switches as a list' => [['switches' => ['BAANDER_TEST_VIDEO_SCENARIO']], 'switches must map variable names to their accepted values.'];
+        yield 'switch without values' => [['switches' => ['BAANDER_TEST_VIDEO_SCENARIO' => []]], 'switch BAANDER_TEST_VIDEO_SCENARIO must list its accepted values, the default first.'];
+        yield 'lowercase switch' => [['switches' => ['scenario' => ['adaptive']]], 'switch scenario must list its accepted values, the default first.'];
+        yield 'repeated value' => [['switches' => ['BAANDER_TEST_VIDEO_SCENARIO' => ['adaptive', 'adaptive']]], 'switch BAANDER_TEST_VIDEO_SCENARIO lists a value twice.'];
+        yield 'empty value' => [['switches' => ['BAANDER_TEST_VIDEO_SCENARIO' => ['']]], 'switch BAANDER_TEST_VIDEO_SCENARIO must list non-empty values.'];
+    }
+
+    /** @param array<string,mixed> $change */
+    #[DataProvider('invalidShellDrills')]
+    public function testAnInvalidShellDrillFailsWithItsId(array $change, string $message): void
+    {
+        // A null script removes the field; budget and artifacts keep their null values.
+        $drill = array_filter(array_replace(self::shell(), $change), static fn(mixed $value, string $field): bool => $field !== 'script' || $value !== null, ARRAY_FILTER_USE_BOTH);
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage($message);
+        self::catalog([$drill], []);
+    }
+
+    public function testOnlyAShellDrillNamesAScript(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Test suite fixture-suite: only a shell drill names a script.');
+        self::catalog([[...self::entry(), 'script' => 'drill.sh']]);
+    }
+
+    public function testAPresetOfAShellDrillTakesNoPhpSettingsOrBudget(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Test suite fixture-sparse: a preset of a shell drill names no php, budget.');
+        self::catalog([
+            self::shell(),
+            ['id' => 'fixture-sparse', 'kind' => 'preset', 'summary' => 'A fixture scenario', 'base' => 'fixture-drill',
+                'php' => ['memory_limit' => '512M'], 'budget' => 'browser'],
+        ], []);
+    }
+
+    public function testAPresetValueMustBeOneItsBaseSwitchAccepts(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Test suite fixture-sparse: BAANDER_TEST_VIDEO_SCENARIO accepts adaptive, sparse-seek, not sparse-fresh.');
+        self::catalog([
+            self::shell(),
+            ['id' => 'fixture-sparse', 'kind' => 'preset', 'summary' => 'A fixture scenario', 'base' => 'fixture-drill',
+                'environment' => ['BAANDER_TEST_VIDEO_SCENARIO' => 'sparse-fresh']],
+        ], []);
     }
 
     /** @param array<string,mixed> $change */

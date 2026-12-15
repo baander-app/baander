@@ -9,7 +9,9 @@
         "sockets": "the sockets extension in the host's PHP",
         "registry-toolchain": "Linux x86_64 with CMake, Ninja, a C++ compiler, make, perl, curl, OpenSSL, sha256sum, pkg-config and Python 3; clang for the thread and fuzz modes",
         "registry-storage": "REGISTRY_FULL_DISK_ROOT naming an empty tmpfs of at most 128 MiB, for the release and sanitize modes",
-        "clang-tidy": "clang 19 with clang-tidy 19, CMake, Ninja, make, perl, curl, tar and pkg-config, unless --pins-notices-only is given"
+        "clang-tidy": "clang 19 with clang-tidy 19, CMake, Ninja, make, perl, curl, tar and pkg-config, unless --pins-notices-only is given",
+        "emscripten": "Emscripten 6.0.3 as emcc, or EMCC naming it, with make and Node.js",
+        "libbluray": "a C11 compiler, pkg-config and the libbluray development files, with FFmpeg on PATH"
     },
     "suites": [
         {
@@ -57,6 +59,25 @@
             "driver": "bluray-title-input",
             "budget": null,
             "artifacts": null
+        },
+        {
+            "id": "disc-menu-runtime",
+            "kind": "shell",
+            "summary": "libbluray navigation of the authored menu fixtures, given HDMV_FOLDER HDMV_ISO POPUP_FOLDER POPUP_ISO: the HDMV menu selects the same title bytes from folder and ISO, which decode to a frame, and both pop-up discs pass their menu checks",
+            "script": "tests/Fixtures/DiscMenus/native/qualify.sh",
+            "budget": null,
+            "requirements": ["libbluray"],
+            "artifacts": null
+        },
+        {
+            "id": "dsp-analysis",
+            "kind": "shell",
+            "summary": "The five DSP analysis modules and the gating harness, each built twice: reference vectors pass, the builds are reproducible, and the shipped WASM artifacts and wrappers equal the build",
+            "script": "packages/dsp/tests/qualify-analysis.sh",
+            "budget": null,
+            "requirements": ["emscripten"],
+            "artifacts": null,
+            "ci": ["dsp-quality"]
         },
         {
             "id": "docker-context",
@@ -377,6 +398,47 @@
             "requirements": ["docker", "corepack"],
             "browsers": ["chromium", "firefox"],
             "artifacts": "BAANDER_TEST_ARTIFACTS, else var/test-runs/baander-web-<run>/"
+        },
+        {
+            "id": "transcode-publication-browser",
+            "kind": "shell",
+            "summary": "Progressive DASH publication played to completion in the browser, against a disposable fixture container of the CI image that BAANDER_TEST_IMAGE names",
+            "script": "packages/baander-dev-qualification/drills/transcode-publication-browser.sh",
+            "images": ["browser"],
+            "budget": null,
+            "requirements": ["docker", "corepack"],
+            "browsers": ["chromium"],
+            "artifacts": "BAANDER_TEST_ARTIFACTS, else var/test-runs/transcode-publication-browser-<time>-<pid>/",
+            "ci": ["browser-playback"]
+        },
+        {
+            "id": "transcode-adaptive-browser",
+            "kind": "shell",
+            "summary": "Movie playback in the browser against a disposable fixture container of the CI image that BAANDER_TEST_IMAGE names: automatic quality switching, or a sparse, delayed-audio, source-audio or short-audio scenario",
+            "script": "packages/baander-dev-qualification/drills/transcode-adaptive-browser.sh",
+            "switches": {
+                "BAANDER_TEST_AUDIO_PROFILE": ["streaming_stereo", "opus_stereo"],
+                "BAANDER_TEST_AAC_IMPLEMENTATION": ["bac", "fdk_aac", "ffmpeg"],
+                "BAANDER_TEST_VIDEO_SCENARIO": [
+                    "adaptive",
+                    "sparse-fresh",
+                    "sparse-seek",
+                    "matroska-delayed-fresh",
+                    "matroska-delayed-seek",
+                    "ordinary-delayed-fresh",
+                    "ordinary-delayed-seek",
+                    "default-audio-fresh",
+                    "default-audio-seek",
+                    "short-audio-fresh",
+                    "short-audio-seek"
+                ]
+            },
+            "images": ["browser"],
+            "budget": null,
+            "requirements": ["docker", "corepack"],
+            "browsers": ["chromium"],
+            "artifacts": "BAANDER_TEST_ARTIFACTS, else var/test-runs/transcode-adaptive-browser-<time>-<pid>/",
+            "ci": ["browser-playback"]
         },
         {
             "id": "dns-runtime",

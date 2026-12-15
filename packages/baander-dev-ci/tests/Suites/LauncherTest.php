@@ -124,7 +124,7 @@ final class LauncherTest extends TestCase
         self::assertSame('', $result->stderr);
         foreach (SuiteFile::load()->entries as $id => $entry) {
             $listed = preg_match('/^' . preg_quote($id, '/') . '$/m', $result->stdout) === 1;
-            self::assertSame(in_array($entry['kind'], ['suite', 'preset'], true), $listed, $id);
+            self::assertSame(in_array($entry['kind'], ['suite', 'preset', 'shell'], true), $listed, $id);
         }
     }
 

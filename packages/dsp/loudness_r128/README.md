@@ -11,7 +11,7 @@ Actual-WASM tests check frequency response, mono/stereo energy, and the
 stereo calibration signals in
 [EBU Tech 3341](https://tech.ebu.ch/docs/tech/tech3341.pdf).
 The streaming suite separately checks block-size independence, silence,
-reset, and bounded history. Run `bash scripts/test-dsp-analysis.sh` from
+reset, and bounded history. Run `php scripts/test.php run dsp-analysis` from
 the repository root with Emscripten 6.0.3.
 
 Integrated loudness uses complete 400 ms blocks with 75% overlap. Both gates

@@ -8,12 +8,12 @@ an expected event, rendered selection or command is missing. The authored button
 selects the playlist through `bd_play`, `bd_read_ext` and `bd_user_input`.
 
 Build it with a C11 compiler, libbluray development headers and the libbluray shared
-library. ISO reads also need the runtime's UDF support. The repository script
+library. ISO reads also need the runtime's UDF support. [`qualify.sh`](qualify.sh)
 builds the driver in scratch, runs all four cases, compares the selected title
-bytes and decodes a video frame with FFmpeg.
+bytes and decodes a video frame with FFmpeg. Run it from the repository root:
 
 ```sh
-bash scripts/test-disc-menu-runtime.sh \
+php scripts/test.php run disc-menu-runtime \
   /absolute/path/to/hdmv /absolute/path/to/hdmv.iso \
   /absolute/path/to/ORIGINAL_POPUP /absolute/path/to/popup.iso
 ```

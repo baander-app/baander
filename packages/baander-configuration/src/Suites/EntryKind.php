@@ -8,6 +8,7 @@ enum EntryKind: string
 {
     case Suite = 'suite';
     case Preset = 'preset';
+    case Shell = 'shell';
     case Hook = 'hook';
     case Child = 'child';
 
@@ -15,15 +16,15 @@ enum EntryKind: string
     public function subcommand(): string
     {
         return match ($this) {
-            self::Suite, self::Preset => 'run',
+            self::Suite, self::Preset, self::Shell => 'run',
             self::Hook => 'hook',
             self::Child => 'child',
         };
     }
 
-    /** Suites and presets are listed and run; hooks and children are started by package code. */
+    /** Suites, presets and shell drills are listed and run; hooks and children are started by package code. */
     public function runnable(): bool
     {
-        return $this === self::Suite || $this === self::Preset;
+        return $this === self::Suite || $this === self::Preset || $this === self::Shell;
     }
 }
