@@ -8,13 +8,20 @@ import type { LiveRecovery } from './recovery'
 
 const MAX_PENDING_READS = 256
 const BACKGROUND_READ_CAPACITY = MAX_PENDING_READS - 4
+/** The least time between two passes that start reads of one family. */
+const FAMILY_PASS_SPACING_MS = 500
+const RETRY_BACKOFF_BASE_MS = 1_000
+const RETRY_BACKOFF_CAP_MS = 30_000
 
 interface DirtyState {
   generation: number
   acknowledged: number
   started: number
   failures: number
-  retryAt: number
+  /** When the last read failed. A failure time later than now means the clock moved backward, and the retry is due. */
+  failedAt: number
+  /** How long after `failedAt` the read is retried; zero once a read completes. */
+  backoff: number
 }
 
 interface QueryState extends DirtyState {
@@ -33,6 +40,26 @@ export interface LiveReadAdapter {
 interface AdapterState extends DirtyState {
   adapter: LiveReadAdapter
   request: AbortController | null
+}
+
+export interface LiveQueryCoordinatorOptions {
+  /** A monotonic clock in milliseconds; defaults to `performance.now()`. */
+  now?: () => number
+}
+
+/** Milliseconds since `stamp`. A stamp later than now means the clock moved backward and counts as infinitely old. */
+function age(stamp: number, now: number): number {
+  return stamp > now ? Infinity : now - stamp
+}
+
+/** How long a failed read still waits for its retry. */
+function retryWait(state: DirtyState, now: number): number {
+  return state.failedAt > now ? 0 : Math.max(0, state.failedAt + state.backoff - now)
+}
+
+function clearFailures(state: DirtyState): void {
+  state.failures = 0
+  state.backoff = 0
 }
 
 /** Serializes authoritative reads without owning selection, drafts, or playback. */
@@ -64,11 +91,18 @@ export class LiveQueryCoordinator {
     'getSnapshot' | 'subscribeEvents' | 'subscribe' | 'completeRecovery' | 'resourceReadFailed'
   >
   private readonly descriptors: readonly LiveQueryDescriptor[]
+  private readonly now: () => number
 
-  constructor(client: QueryClient, recovery: LiveQueryCoordinator['recovery'], descriptors: readonly LiveQueryDescriptor[]) {
+  constructor(
+    client: QueryClient,
+    recovery: LiveQueryCoordinator['recovery'],
+    descriptors: readonly LiveQueryDescriptor[],
+    options: LiveQueryCoordinatorOptions = {},
+  ) {
     this.client = client
     this.recovery = recovery
     this.descriptors = descriptors
+    this.now = options.now ?? (() => performance.now())
   }
 
   start(): () => void {
@@ -113,20 +147,16 @@ export class LiveQueryCoordinator {
       if (event.type === 'updated' && event.action.type === 'success'
         && !event.action.manual && !query.state.fetchMeta?.fetchMore) {
         state.acknowledged = Math.max(state.acknowledged, state.started)
-        state.failures = 0
-        state.retryAt = 0
+        clearFailures(state)
       }
       if (event.type === 'updated' && event.action.type === 'error') {
         const error = query.state.error
         if (isAxiosError(error) && [403, 404].includes(error.response?.status ?? 0)) {
           state.acknowledged = Math.max(state.acknowledged, state.started)
-          state.failures = 0
-          state.retryAt = 0
+          clearFailures(state)
           if (query.state.data !== undefined) query.setState({ data: undefined, dataUpdatedAt: 0 })
         } else {
-          state.failures++
-          state.retryAt = Date.now() + Math.min(30_000, 1_000 * 2 ** Math.min(state.failures - 1, 5))
-          this.recovery.resourceReadFailed()
+          this.readFailed(state)
         }
       }
       if (event.type === 'updated' && state.generation > state.acknowledged && !query.state.isInvalidated) {
@@ -288,7 +318,8 @@ export class LiveQueryCoordinator {
       acknowledged: 0,
       started: 0,
       failures: 0,
-      retryAt: 0,
+      failedAt: -Infinity,
+      backoff: 0,
     }
     this.adapters.set(adapter.id, state)
     this.schedule()
@@ -320,7 +351,8 @@ export class LiveQueryCoordinator {
         acknowledged: 0,
         started: 0,
         failures: 0,
-        retryAt: 0,
+        failedAt: -Infinity,
+        backoff: 0,
         refused: false,
       }
       this.states.set(query, state)
@@ -328,9 +360,16 @@ export class LiveQueryCoordinator {
     return state
   }
 
+  private readFailed(state: DirtyState): void {
+    state.failures++
+    state.failedAt = this.now()
+    state.backoff = Math.min(RETRY_BACKOFF_CAP_MS, RETRY_BACKOFF_BASE_MS * 2 ** Math.min(state.failures - 1, 5))
+    this.recovery.resourceReadFailed()
+  }
+
   private schedule(delay = 100): void {
     if (!this.running) return
-    const due = Date.now() + Math.max(1, delay)
+    const due = this.now() + Math.max(1, delay)
     if (this.timer && this.wakeAt <= due) return
     if (this.timer) clearTimeout(this.timer)
     this.wakeAt = due
@@ -345,14 +384,15 @@ export class LiveQueryCoordinator {
     if (!this.running) return
     const snapshot = this.recovery.getSnapshot()
     if (!this.visible || !this.online || !snapshot.authorityReady) return
-    const now = Date.now()
+    const now = this.now()
     let nextWake = Infinity
     const active = this.client.getQueryCache().getAll().filter(query => query.isActive() && !query.isDisabled())
     for (const descriptor of this.descriptors) {
       if (!descriptor.sampleIntervalMs || !snapshot.families.includes(descriptor.family)) continue
       if (!active.some(query => descriptor.matches(query.queryKey))) continue
-      const sampleAge = now - (this.lastSample.get(descriptor) ?? 0)
-      if (sampleAge >= descriptor.sampleIntervalMs) {
+      let sampledAt = this.lastSample.get(descriptor) ?? -Infinity
+      if (age(sampledAt, now) >= descriptor.sampleIntervalMs) {
+        sampledAt = now
         this.lastSample.set(descriptor, now)
         const generation = ++this.generation
         for (const query of active) {
@@ -362,8 +402,7 @@ export class LiveQueryCoordinator {
           }
         }
       }
-      const nextSample = (this.lastSample.get(descriptor) ?? 0) + descriptor.sampleIntervalMs
-      nextWake = Math.min(nextWake, Math.max(1, nextSample - now))
+      nextWake = Math.min(nextWake, Math.max(1, sampledAt + descriptor.sampleIntervalMs - now))
     }
     const started = new Set<LiveFamily>()
     let pending = false
@@ -374,14 +413,15 @@ export class LiveQueryCoordinator {
         const { adapter } = state
         if (!snapshot.families.includes(adapter.family) || !adapter.isActive() || state.generation <= state.acknowledged) continue
         pending = true
-        if (state.retryAt > now) {
-          nextWake = Math.min(nextWake, state.retryAt - now)
+        const wait = retryWait(state, now)
+        if (wait > 0) {
+          nextWake = Math.min(nextWake, wait)
           continue
         }
         if (state.request || this.backgroundAtCapacity() || this.holds.get(adapter.family)) continue
-        const passAge = now - (this.lastPass.get(adapter.family) ?? -Infinity)
-        if (!started.has(adapter.family) && passAge < 500) {
-          nextWake = Math.min(nextWake, 500 - passAge)
+        const passAge = age(this.lastPass.get(adapter.family) ?? -Infinity, now)
+        if (!started.has(adapter.family) && passAge < FAMILY_PASS_SPACING_MS) {
+          nextWake = Math.min(nextWake, FAMILY_PASS_SPACING_MS - passAge)
           continue
         }
         const adapterId = `adapter:${adapter.id}`
@@ -401,12 +441,10 @@ export class LiveQueryCoordinator {
         Promise.resolve().then(() => adapter.read(request.signal)).then(() => {
           if (request.signal.aborted) return
           state.acknowledged = generation
-          state.failures = 0
-          state.retryAt = 0
+          clearFailures(state)
         }).catch(() => {
           if (request.signal.aborted) return
-          state.retryAt = Date.now() + Math.min(30_000, 1_000 * 2 ** Math.min(state.failures++, 5))
-          this.recovery.resourceReadFailed()
+          this.readFailed(state)
         }).finally(() => {
           if (state.request === request) {
             this.activeReads.delete(adapterId)
@@ -429,16 +467,17 @@ export class LiveQueryCoordinator {
       if (state.generation <= state.acknowledged) continue
       pending = true
       const family = descriptors[0].family
-      if (state.retryAt > now) {
-        nextWake = Math.min(nextWake, state.retryAt - now)
+      const wait = retryWait(state, now)
+      if (wait > 0) {
+        nextWake = Math.min(nextWake, wait)
         continue
       }
       if (query.state.fetchStatus !== 'idle' || this.holds.get(family)) continue
       const id = `query:${query.queryHash}`
       if (!this.activeReads.has(id) && this.backgroundAtCapacity()) continue
-      const passAge = now - (this.lastPass.get(family) ?? -Infinity)
-      if (!started.has(family) && passAge < 500) {
-        nextWake = Math.min(nextWake, 500 - passAge)
+      const passAge = age(this.lastPass.get(family) ?? -Infinity, now)
+      if (!started.has(family) && passAge < FAMILY_PASS_SPACING_MS) {
+        nextWake = Math.min(nextWake, FAMILY_PASS_SPACING_MS - passAge)
         continue
       }
       this.activeReads.add(id)

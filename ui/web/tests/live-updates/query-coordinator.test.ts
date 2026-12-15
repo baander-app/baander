@@ -2,6 +2,7 @@ import { QueryClient, QueryObserver, InfiniteQueryObserver } from '@tanstack/rea
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LiveQueryCoordinator } from '@/shared/live/query-coordinator'
 import type { LiveQueryDescriptor } from '@/shared/live/descriptor-types'
+import type { LiveFamily } from '@/shared/live/protocol'
 import type { LiveRecoveryEvent, LiveSnapshot } from '@/shared/live/recovery'
 
 function deferred<T>() {
@@ -14,7 +15,7 @@ function deferred<T>() {
 
 function setup(descriptors: readonly LiveQueryDescriptor[] = [
   { family: 'catalog', matches: key => key[0] === 'catalog' },
-]) {
+], { families = ['catalog'], now }: { families?: LiveFamily[]; now?: () => number } = {}) {
   vi.useFakeTimers()
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
@@ -22,7 +23,7 @@ function setup(descriptors: readonly LiveQueryDescriptor[] = [
   let snapshot: LiveSnapshot = {
     status: 'recovering',
     authorityReady: false,
-    families: ['catalog'],
+    families,
     authorizationFingerprint: 'a'.repeat(16),
     health: { state: 'current', oldestPendingAgeMs: null },
   }
@@ -39,7 +40,7 @@ function setup(descriptors: readonly LiveQueryDescriptor[] = [
     }),
     resourceReadFailed: vi.fn(),
   }
-  const coordinator = new LiveQueryCoordinator(client, recovery, descriptors)
+  const coordinator = new LiveQueryCoordinator(client, recovery, descriptors, { now })
   const stop = coordinator.start()
   const baseline = () => {
     snapshot = { ...snapshot, authorityReady: true }
@@ -47,7 +48,7 @@ function setup(descriptors: readonly LiveQueryDescriptor[] = [
       type: 'baseline',
       authority: {
         version: 1,
-        families: ['catalog'],
+        families,
         authorizationFingerprint: 'a'.repeat(16),
         health: snapshot.health,
       },
@@ -306,5 +307,144 @@ describe('live query coordination', () => {
     unsubscribe()
     stop()
     client.clear()
+  })
+
+  describe('when the wall clock steps', () => {
+    it('refreshes a hinted family on time after a backward step', async () => {
+      const { client, coordinator, baseline, stop } = setup()
+      const read = vi.fn(async () => 'fresh')
+      const unsubscribe = new QueryObserver(client, { queryKey: ['catalog'], queryFn: read }).subscribe(() => undefined)
+      await vi.advanceTimersByTimeAsync(1)
+      baseline()
+      await vi.advanceTimersByTimeAsync(200)
+      expect(read).toHaveBeenCalledTimes(2)
+      vi.setSystemTime(Date.now() - 60_000)
+      coordinator.hint(['catalog'])
+      await vi.advanceTimersByTimeAsync(600)
+      expect(read).toHaveBeenCalledTimes(3)
+      unsubscribe()
+      stop()
+      client.clear()
+    })
+
+    it.each([
+      ['without a step', 0],
+      ['across a backward step', -60_000],
+    ])('retries a failed read after its one-second backoff %s', async (_, step) => {
+      const { client, recovery, baseline, stop } = setup()
+      const read = vi.fn().mockResolvedValueOnce('initial').mockRejectedValueOnce(new Error('503')).mockResolvedValue('fresh')
+      const unsubscribe = new QueryObserver(client, { queryKey: ['catalog'], queryFn: read }).subscribe(() => undefined)
+      await vi.advanceTimersByTimeAsync(1)
+      baseline()
+      await vi.advanceTimersByTimeAsync(200)
+      expect(recovery.resourceReadFailed).toHaveBeenCalledOnce()
+      vi.setSystemTime(Date.now() + step)
+      await vi.advanceTimersByTimeAsync(800)
+      expect(read).toHaveBeenCalledTimes(2)
+      await vi.advanceTimersByTimeAsync(300)
+      expect(read).toHaveBeenCalledTimes(3)
+      expect(client.getQueryData(['catalog'])).toBe('fresh')
+      unsubscribe()
+      stop()
+      client.clear()
+    })
+
+    it('refreshes another family on time while a long backoff waits across a forward step', async () => {
+      const { client, coordinator, recovery, baseline, stop } = setup([
+        { family: 'catalog', matches: key => key[0] === 'catalog' },
+        { family: 'playlists', matches: key => key[0] === 'playlists' },
+      ], { families: ['catalog', 'playlists'] })
+      const failing = vi.fn().mockRejectedValue(new Error('503'))
+      const read = vi.fn(async () => 'fresh')
+      const unsubscribers = [
+        new QueryObserver(client, { queryKey: ['catalog'], queryFn: failing }).subscribe(() => undefined),
+        new QueryObserver(client, { queryKey: ['playlists'], queryFn: read }).subscribe(() => undefined),
+      ]
+      await vi.advanceTimersByTimeAsync(1)
+      baseline()
+      await vi.advanceTimersByTimeAsync(15_500)
+      expect(recovery.resourceReadFailed).toHaveBeenCalledTimes(5)
+      const beforeHint = read.mock.calls.length
+      vi.setSystemTime(Date.now() + 60_000)
+      coordinator.hint(['playlists'])
+      await vi.advanceTimersByTimeAsync(200)
+      expect(read.mock.calls.length - beforeHint).toBe(1)
+      expect(failing).toHaveBeenCalledTimes(5)
+      unsubscribers.forEach(unsubscribe => unsubscribe())
+      stop()
+      client.clear()
+    })
+
+    it('keeps sampling on schedule across a backward step', async () => {
+      const { client, baseline, stop } = setup([{
+        family: 'catalog',
+        matches: key => key[0] === 'catalog',
+        sampleIntervalMs: 5000,
+      }])
+      const read = vi.fn(async () => 'fresh')
+      const unsubscribe = new QueryObserver(client, { queryKey: ['catalog'], queryFn: read }).subscribe(() => undefined)
+      await vi.advanceTimersByTimeAsync(1)
+      baseline()
+      await vi.advanceTimersByTimeAsync(1000)
+      const beforeStep = read.mock.calls.length
+      vi.setSystemTime(Date.now() - 60_000)
+      // The first pass samples, so the next sample falls a full interval after it, not at 5 s on a clock that started at 0.
+      await vi.advanceTimersByTimeAsync(4050)
+      expect(read.mock.calls.length - beforeStep).toBe(0)
+      await vi.advanceTimersByTimeAsync(100)
+      expect(read.mock.calls.length - beforeStep).toBe(1)
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(read.mock.calls.length - beforeStep).toBe(2)
+      unsubscribe()
+      stop()
+      client.clear()
+    })
+  })
+
+  describe('when the injected monotonic clock steps backward', () => {
+    let offset = 0
+    const now = () => offset + performance.now()
+
+    it('holds back neither the next pass nor the next sample', async () => {
+      offset = 100_000
+      const { client, coordinator, baseline, stop } = setup([{
+        family: 'catalog',
+        matches: key => key[0] === 'catalog',
+        sampleIntervalMs: 5000,
+      }], { now })
+      const read = vi.fn(async () => 'fresh')
+      const unsubscribe = new QueryObserver(client, { queryKey: ['catalog'], queryFn: read }).subscribe(() => undefined)
+      await vi.advanceTimersByTimeAsync(1)
+      baseline()
+      await vi.advanceTimersByTimeAsync(200)
+      expect(read).toHaveBeenCalledTimes(2)
+      offset -= 60_000
+      coordinator.hint(['catalog'])
+      await vi.advanceTimersByTimeAsync(200)
+      expect(read).toHaveBeenCalledTimes(3)
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(read).toHaveBeenCalledTimes(4)
+      unsubscribe()
+      stop()
+      client.clear()
+    })
+
+    it('holds back no retry', async () => {
+      offset = 100_000
+      const { client, recovery, baseline, stop } = setup(undefined, { now })
+      const read = vi.fn().mockResolvedValueOnce('initial').mockRejectedValueOnce(new Error('503')).mockResolvedValue('fresh')
+      const unsubscribe = new QueryObserver(client, { queryKey: ['catalog'], queryFn: read }).subscribe(() => undefined)
+      await vi.advanceTimersByTimeAsync(1)
+      baseline()
+      await vi.advanceTimersByTimeAsync(200)
+      expect(recovery.resourceReadFailed).toHaveBeenCalledOnce()
+      offset -= 60_000
+      await vi.advanceTimersByTimeAsync(1100)
+      expect(read).toHaveBeenCalledTimes(3)
+      expect(client.getQueryData(['catalog'])).toBe('fresh')
+      unsubscribe()
+      stop()
+      client.clear()
+    })
   })
 })

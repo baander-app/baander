@@ -93,7 +93,9 @@ belong to deployment definitions, rather than stored credential changes. Do not
 add a feature socket, polling timer, or independent recovery loop.
 
 The coordinator coalesces work for 100ms and spaces starts for each family by at
-least 500ms. It retains at most 256 pending read identities and keeps excess work
+least 500ms. It times these delays, the retry backoff and the sampling intervals on
+the monotonic `performance.now()` clock, which a step of the device's wall clock
+does not move. It retains at most 256 pending read identities and keeps excess work
 as family dirtiness. HTTP admission covers actual attempts, retries, and infinite
 pages: at most four background requests run concurrently and at most 20 attempts
 start per second. Foreground reads have priority. Hidden or offline clients defer
