@@ -690,7 +690,9 @@ Open:
   simplify review's proposals for these were not taken.
 - Timing-bound tests that failed under load and passed alone, none reproduced:
   `LeasedWorkerRuntimeTest::testUnconfirmedRenewalIsRetriedWithinTheConfirmedDeadline`
-  (native lane, run 49071018087),
+  (native lane, runs 49071018087 and 49526697964; the second failed the `62b671d73`
+  run with "did not reach the expected state within five seconds" at its
+  `database-error-once` case),
   `WorkerDeploymentLeaseTest::testRenewalCannotResurrectLeaseThatExpiresWhileWaitingForUnchangedRow`
   (lock timeout with ten local lanes), and the media ownership drill's "Timed out
   waiting for native pause to commit" in `worker-chromium` (run 49071018087).
