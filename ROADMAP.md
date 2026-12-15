@@ -593,7 +593,12 @@ directory, which the command passes to it explicitly because the CI image's
 thread-safe PHP moves only a virtual directory on `chdir()`. The worker showed each
 P2 test failing first (137 without cleanup, and 0 after a signal); the lead's
 container run failed the directory test before the explicit directory and passed
-after.
+after. A signal during a browser drill's `docker create` arrived before the drill set
+its flag, so cleanup left that container; each drill now sets the flag before the
+create, removes both names with `docker rm -f`, which tolerates a missing container,
+and copies evidence only from a started container. In the worker's harness run with
+a fake `docker`, an interrupted create left its container and exited 1 before the
+change, and exited 130 or 143 with none left after.
 
 U6 moves every caller to the command: `ci.yaml`, `dsp-analysis.yaml` and
 `registry-nightly.yaml` start suites only as `php scripts/test.php run <id>`, keeping

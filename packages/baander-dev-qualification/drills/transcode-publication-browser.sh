@@ -8,8 +8,14 @@ chmod 700 "$artifacts"
 workspace="$(mktemp -d /tmp/baander-publication-browser.XXXXXXXX)"
 fixture="baander-publication-fixture-$(date +%s)-$$"
 browser="${fixture}-browser"
+# Each flag is set before its docker command runs: a create the daemon completes after a signal
+# interrupted its client still leaves a container, so cleanup removes both names whenever a create
+# may have run, copies evidence only from a container that was started, and the listing at its
+# end proves both names are gone.
 fixture_created=0
+fixture_started=0
 browser_created=0
+browser_started=0
 step=
 # Runs one bounded step in the background and waits for it: bash runs an INT or TERM trap only
 # between commands, and `wait` returns as soon as one arrives.
@@ -27,18 +33,18 @@ cleanup() {
     if [ -n "$step" ]; then kill "$step" 2>/dev/null || true; fi
     if [ "$browser_created" = 1 ]; then
         timeout 10s docker logs "$browser" > "$artifacts/browser.log" 2>&1 || true
-        if mkdir -p "$artifacts/browser"; then
+        if [ "$browser_started" = 1 ] && mkdir -p "$artifacts/browser"; then
             timeout 10s docker cp "$browser:/work/evidence/." "$artifacts/browser" >/dev/null 2>&1 || cleanup_status=1
         fi
-        timeout 10s docker rm -f "$browser" >/dev/null 2>&1 || cleanup_status=1
+        timeout 10s docker rm -f "$browser" >/dev/null 2>&1 || true
     fi
     if [ "$fixture_created" = 1 ]; then
         timeout 10s docker logs "$fixture" > "$artifacts/fixture.log" 2>&1 || true
-        if mkdir -p "$artifacts/media"; then
+        if [ "$fixture_started" = 1 ] && mkdir -p "$artifacts/media"; then
             timeout 10s docker cp "$fixture:/tmp/baander-publication/." "$artifacts/media" >/dev/null 2>&1 || cleanup_status=1
         fi
         timeout 10s docker stop --time 5 "$fixture" >/dev/null 2>&1 || true
-        timeout 10s docker rm -f "$fixture" >/dev/null 2>&1 || cleanup_status=1
+        timeout 10s docker rm -f "$fixture" >/dev/null 2>&1 || true
     fi
     if docker container ls --all --format '{{.Names}}' > "$workspace/containers"; then
         if grep -Fxq -e "$fixture" -e "$browser" "$workspace/containers"; then cleanup_status=1; fi
@@ -77,15 +83,16 @@ cp "$workspace/assets/versions.json" "$workspace/browser/versions.json"
 cp ui/web/tests/e2e/transcode-publication/browser.mjs "$workspace/browser/"
 cp tests/browser/https-proxy.mjs "$workspace/browser/"
 cp -R ui/web/node_modules/playwright-core "$workspace/browser/node_modules/"
+fixture_created=1
 bounded 30s docker create --name "$fixture" --network none --memory=1g --pids-limit=128 --user root \
     -e BAANDER_PROGRESSIVE_DIRECTORY=/tmp/baander-publication \
     --entrypoint php "$BAANDER_TEST_IMAGE" /var/www/html/tests/Fixtures/Transcode/PublicationBrowserBootstrap.php >/dev/null
-fixture_created=1
 # Copy the current implementation into a disposable CI container. No running
 # application, database or host media directory is mounted or modified.
 bounded 30s docker cp src/. "$fixture:/var/www/html/src/"
 bounded 30s docker cp tests/Fixtures/Transcode "$fixture:/var/www/html/tests/Fixtures/"
 bounded 30s docker cp "$workspace/assets" "$fixture:/tmp/baander-publication-assets"
+fixture_started=1
 docker start "$fixture" >/dev/null
 ready=0
 for attempt in $(seq 1 100); do
@@ -99,11 +106,12 @@ if [ "$ready" != 1 ]; then
     exit 1
 fi
 docker cp "$fixture:/tmp/baander-publication/ready.json" "$workspace/browser/ready.json"
+browser_created=1
 bounded 30s docker create --name "$browser" --network "container:$fixture" --memory=1g --pids-limit=256 \
     --entrypoint node "$browser_image" /work/browser.mjs >/dev/null
-browser_created=1
 docker cp "$workspace/browser" "$browser:/work"
 echo "Publication browser evidence: $artifacts"
+browser_started=1
 bounded 100s docker start -a "$browser"
 test "$(docker inspect --format '{{.State.ExitCode}}' "$browser")" = 0
 docker cp "$browser:/work/evidence/result.json" "$artifacts/result.json"
