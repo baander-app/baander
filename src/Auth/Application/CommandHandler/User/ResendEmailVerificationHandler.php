@@ -16,7 +16,7 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * Sends a signed-in user a new verification link, replacing the one sent earlier.
  *
  * The caller answers the same whatever happens here: nothing is sent for a verified address,
- * a disabled account, or a user over the per-user limit.
+ * an account whose access ended, or a user over the per-user limit.
  */
 final readonly class ResendEmailVerificationHandler
 {

@@ -57,8 +57,9 @@ final readonly class VerifyEmailHandler
      * @throws EmailVerificationException            for an unknown, expired or used token, a
      *                                               token for an address the account no longer
      *                                               has or no longer asks for, a pending
-     *                                               address another account took, or a
-     *                                               disabled account
+     *                                               address another account took, or an
+     *                                               account whose access ended (disabled, or a
+     *                                               guest past its expiry)
      * @throws VerificationLinkOtherAccountException for another account's valid token
      * @throws CredentialsChangedException           when another change ended the requesting
      *                                               session before this one could confirm a
@@ -85,7 +86,7 @@ final readonly class VerifyEmailHandler
             }
 
             $user = $address === null ? null : $this->userRepository->findByUuid($userId);
-            if ($address === null || $user === null || $user->isDisabled()) {
+            if ($address === null || $user === null || $user->isAccessEndedAt(new \DateTimeImmutable())) {
                 return false;
             }
 

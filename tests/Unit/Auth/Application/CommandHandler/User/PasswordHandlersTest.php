@@ -38,6 +38,7 @@ use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -98,18 +99,33 @@ final class PasswordHandlersTest extends TestCase
         $handler(new ResetPasswordCommand('raw-token', 'new-password'));
     }
 
-    public function testResetRejectsADisabledAccountWithTheSameError(): void
+    /** @return iterable<string, array{bool}> whether the account is an expired guest rather than a disabled account */
+    public static function accountsWhoseAccessEnded(): iterable
     {
-        $this->user->disable();
+        yield 'disabled' => [false];
+        yield 'expired guest' => [true];
+    }
+
+    #[DataProvider('accountsWhoseAccessEnded')]
+    public function testResetRejectsAnAccountWhoseAccessEndedWithTheSameError(bool $expiredGuest): void
+    {
+        if ($expiredGuest) {
+            $this->user = User::createGuest('Party guest', new \DateTimeImmutable('-1 second'));
+            $this->users[$this->user->getId()->toString()] = $this->user;
+        } else {
+            $this->user->disable();
+        }
+        $password = $this->user->getPassword();
         $handler = $this->resetHandler($this->user->getId());
 
         try {
             $handler(new ResetPasswordCommand('raw-token', 'new-password'));
-            self::fail('A disabled account cannot be reset.');
+            self::fail('An account whose access ended cannot be reset.');
         } catch (PasswordResetException $e) {
             self::assertSame(PasswordResetException::invalidToken()->getMessage(), $e->getMessage());
         }
-        self::assertSame('hashed:current-password', $this->user->getPassword());
+        self::assertSame($password, $this->user->getPassword());
+        self::assertSame([], $this->keptSessions, 'No session is revoked.');
     }
 
     public function testAResetToANeverVerifiedAddressClaimsTheAccountInTheResetTransaction(): void

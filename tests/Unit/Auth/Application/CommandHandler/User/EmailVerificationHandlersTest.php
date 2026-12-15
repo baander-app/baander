@@ -143,6 +143,23 @@ final class EmailVerificationHandlersTest extends TestCase
         new EmailVerificationIssuer($this->createStub(EmailVerificationTokenRepositoryInterface::class), $this->createStub(EmailVerificationDeliveryInterface::class), 59);
     }
 
+    /** A guest's access ends at its expiry, before the sweep disables the account. */
+    public function testResendSendsNothingToAnExpiredGuestAndStillSendsToAnActiveOne(): void
+    {
+        $expired = User::createGuest('Expired guest', new \DateTimeImmutable('-1 second'));
+        $active = User::createGuest('Active guest', new \DateTimeImmutable('+1 day'));
+        foreach (['expired' => $expired, 'active' => $active] as $name => $guest) {
+            $guest->requestEmailChange(new Email($name . '.guest@baander.app'));
+            $this->users[$guest->getId()->toString()] = $guest;
+        }
+
+        ($this->resendHandler())(new ResendEmailVerificationCommand($expired->getId()->toString()));
+        ($this->resendHandler())(new ResendEmailVerificationCommand($active->getId()->toString()));
+
+        $this->assertSame(['active.guest@baander.app'], array_column($this->issued, 0));
+        $this->assertSame(['active.guest@baander.app'], array_column($this->delivered, 0));
+    }
+
     public function testAnIssuedTokenCannotBeSerialized(): void
     {
         $this->expectException(\LogicException::class);

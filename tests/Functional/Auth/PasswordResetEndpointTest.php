@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Auth;
 
+use App\Auth\Application\Command\User\ExtendGuestAccountCommand;
 use App\Auth\Application\Port\PasswordHasherInterface;
 use App\Auth\Application\Port\PasswordResetTokenRepositoryInterface;
+use App\Auth\Domain\Model\GuestAccountExpiry;
+use App\Auth\Domain\Model\User;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Functional\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Messenger\MessageBusInterface;
 
 final class PasswordResetEndpointTest extends TestCase
 {
@@ -68,6 +73,45 @@ final class PasswordResetEndpointTest extends TestCase
         $this->assertPassword($user->getId(), 'password123');
     }
 
+    /** A guest's access ends at its expiry, before the sweep disables the account. */
+    public function testAnExpiredGuestCannotBeResetAndSpendsTheToken(): void
+    {
+        $guest = $this->guest(new \DateTimeImmutable('+1 day'));
+        $this->expire($guest);
+        $this->tokens()->issue($guest->getId(), 'expired-guest-token', new \DateTimeImmutable('+1 hour'));
+
+        $response = $this->reset('expired-guest-token', 'brand-new-password');
+
+        $this->assertSame(400, $response->getStatusCode());
+        $this->assertSame($this->invalidTokenBody(), $response->getContent());
+        $this->assertSame(0, (int) $this->entityManager->getConnection()->fetchOne(
+            'SELECT count(*) FROM password_reset_tokens WHERE user_id = ?',
+            [$guest->getId()->toString()],
+        ));
+        $this->assertPassword($guest->getId(), null);
+    }
+
+    /** @return iterable<string, array{?\DateTimeImmutable, bool}> the guest's expiry, and whether it expires and is extended before the reset */
+    public static function guestsWhoseAccessLasts(): iterable
+    {
+        yield 'extended before the sweep' => [new \DateTimeImmutable('+1 day'), true];
+        yield 'expiry never' => [null, false];
+    }
+
+    #[DataProvider('guestsWhoseAccessLasts')]
+    public function testAGuestWhoseAccessLastsCanBeReset(?\DateTimeImmutable $expiresAt, bool $expireAndExtend): void
+    {
+        $guest = $this->guest($expiresAt);
+        if ($expireAndExtend) {
+            $this->expire($guest);
+            $this->bus()->dispatch(new ExtendGuestAccountCommand($guest->getPublicId()->toString(), GuestAccountExpiry::Day));
+        }
+        $this->tokens()->issue($guest->getId(), 'guest-token', new \DateTimeImmutable('+1 hour'));
+
+        $this->assertJsonResponse($this->reset('guest-token', 'brand-new-password'), 200, 'data');
+        $this->assertPassword($guest->getId(), 'brand-new-password');
+    }
+
     public function testTheNewPasswordFollowsThePasswordPolicy(): void
     {
         $user = $this->createTestUser();
@@ -113,14 +157,45 @@ final class PasswordResetEndpointTest extends TestCase
         return $response->getContent();
     }
 
-    private function assertPassword(Uuid $userId, string $expected): void
+    /** @param string|null $expected null for an account without a password */
+    private function assertPassword(Uuid $userId, ?string $expected): void
     {
         $this->entityManager->clear();
         $user = $this->userRepository->findByUuid($userId);
         $this->assertNotNull($user);
+        if ($expected === null) {
+            $this->assertNull($user->getPassword());
+
+            return;
+        }
         $hasher = static::getContainer()->get(PasswordHasherInterface::class);
         $this->assertInstanceOf(PasswordHasherInterface::class, $hasher);
         $this->assertTrue($hasher->verify($expected, $user->getPassword()));
+    }
+
+    private function guest(?\DateTimeImmutable $expiresAt): User
+    {
+        $guest = User::createGuest('Party guest', $expiresAt);
+        $this->userRepository->save($guest);
+
+        return $guest;
+    }
+
+    private function expire(User $guest): void
+    {
+        $this->entityManager->getConnection()->executeStatement(
+            "UPDATE users SET guest_expires_at = clock_timestamp() - interval '1 minute' WHERE id = ?",
+            [$guest->getId()->toString()],
+        );
+        $this->entityManager->clear();
+    }
+
+    private function bus(): MessageBusInterface
+    {
+        $bus = static::getContainer()->get(MessageBusInterface::class);
+        $this->assertInstanceOf(MessageBusInterface::class, $bus);
+
+        return $bus;
     }
 
     private function tokens(): PasswordResetTokenRepositoryInterface

@@ -41,12 +41,13 @@ final readonly class EmailVerificationIssuer
      *
      * @return IssuedEmailVerificationToken|null null when there is nothing to verify: no change
      *                                           is pending and the address is verified, or the
-     *                                           account is disabled
+     *                                           account's access ended (disabled, or a guest
+     *                                           past its expiry)
      */
     public function issue(User $user): ?IssuedEmailVerificationToken
     {
         $address = self::addressToVerify($user);
-        if ($address === null || $user->isDisabled()) {
+        if ($address === null || $user->isAccessEndedAt(new \DateTimeImmutable())) {
             return null;
         }
 

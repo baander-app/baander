@@ -136,6 +136,35 @@ final class VerifyEmailHandlerTest extends TestCase
         $this->assertSame([], $this->events);
     }
 
+    /** @return iterable<string, array{?\DateTimeImmutable, bool}> the guest's expiry, and whether its link confirms the address */
+    public static function guestsAskingForAnAddress(): iterable
+    {
+        yield 'expired guest' => [new \DateTimeImmutable('-1 second'), false];
+        yield 'guest whose expiry is never' => [null, true];
+    }
+
+    /** A guest's access ends at its expiry, before the sweep disables the account. */
+    #[DataProvider('guestsAskingForAnAddress')]
+    public function testAGuestsLinkConfirmsItsPendingAddressOnlyBeforeItsExpiry(?\DateTimeImmutable $expiresAt, bool $confirms): void
+    {
+        $this->user = User::createGuest('Party guest', $expiresAt);
+        $this->user->requestEmailChange(new Email('guest@baander.app'));
+        $this->issue('raw-token', $this->user, 'guest@baander.app');
+
+        try {
+            $this->assertTrue(($this->handler())($this->command('raw-token')));
+            $this->assertTrue($confirms, 'An expired guest\'s link must be rejected.');
+        } catch (EmailVerificationException $exception) {
+            $this->assertFalse($confirms, $exception->getMessage());
+            $this->assertSame(EmailVerificationException::invalid()->getMessage(), $exception->getMessage());
+        }
+
+        $this->assertSame([], $this->tokens, 'The token is used up either way.');
+        $this->assertSame($confirms ? 'guest@baander.app' : null, $this->user->getEmail());
+        $this->assertSame($confirms ? null : 'guest@baander.app', $this->user->getPendingEmail());
+        $this->assertCount($confirms ? 1 : 0, $this->events);
+    }
+
     /**
      * The pending address replaces the account's address, the session that opened the link stays
      * signed in while every other one ends, and the old address hears of it, both after the commit.

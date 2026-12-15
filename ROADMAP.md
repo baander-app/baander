@@ -524,9 +524,9 @@ recording for the current song of the caller's party.
 Open on the server:
 
 - An expired guest's open sockets, signed media URLs and disc menu sessions end
-  only at the minute sweep; the sign-in and token gates refuse the guest from its
-  expiry. A password reset or email verification still accepts an expired guest,
-  though neither issues a token. WebSocket ticket redemption reads only
+  only at the minute sweep; the sign-in, token, password reset and email
+  verification gates refuse the guest from its expiry. WebSocket ticket redemption
+  reads only
   `users.disabled`, so a ticket issued in the 30 s before the expiry can still open a
   socket, and `TokenPairIssuer` rechecks only the credential epoch, so a guest that
   expires between its gate and the insert still gets tokens; the sweep ends both.

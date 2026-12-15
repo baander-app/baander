@@ -30,7 +30,8 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * The user is loaded under its row's FOR NO KEY UPDATE lock (lockAndFind()), which an
  * operator's disable or role change also waits on, and PasswordChanger saves these changes
  * with the new password. An account disabled before the lock was granted is refused as any
- * disabled account is, and no save writes back state read before the lock.
+ * disabled account is, and so is a guest whose expiry has passed by the time the lock is
+ * granted; no save writes back state read before the lock.
  *
  * The new password is checked against the policy and hashed before the transaction opens,
  * so a password the policy refuses leaves the token redeemable; redemption and the change
@@ -51,7 +52,8 @@ final readonly class ResetPasswordHandler
     }
 
     /**
-     * @throws PasswordResetException  for an unknown, expired or used token, or a disabled account
+     * @throws PasswordResetException  for an unknown, expired or used token, or an account whose
+     *                                 access ended (disabled, or a guest past its expiry)
      * @throws PasswordPolicyException when the new password breaks the password policy
      */
     #[AsMessageHandler]
@@ -65,7 +67,7 @@ final readonly class ResetPasswordHandler
             $userId = $this->passwordResetTokenRepository->redeem($command->token, new \DateTimeImmutable());
             $user = $userId === null ? null : $this->userRepository->lockAndFind($userId);
 
-            if ($user === null || $user->isDisabled()) {
+            if ($user === null || $user->isAccessEndedAt(new \DateTimeImmutable())) {
                 return null;
             }
 
