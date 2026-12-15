@@ -51,7 +51,7 @@ final class WebRuntimeWorkflowTest extends TestCase
         $result = new ProcessRunner()->run(new ProcessSpec(
             $name === 'capacity'
                 ? ['php', $this->directory . '/capacity.php', dirname(__DIR__, 3)]
-                : ['bash', dirname(__DIR__, 3) . '/scripts/test-' . $name . '-runtime-container.sh'],
+                : [PHP_BINARY, dirname(__DIR__, 3) . '/scripts/test.php', 'run', $name . '-runtime'],
             cwd: dirname(__DIR__, 3),
             environment: $environment,
             timeout: 80,

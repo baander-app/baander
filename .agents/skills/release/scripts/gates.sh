@@ -33,7 +33,7 @@ if (( ${#php[@]} > 0 )); then
     gate check-imports composer check:imports || exit 1
 fi
 if (( ${#tests[@]} > 0 )); then
-    gate phpunit-changed bash scripts/test-backend-container.sh "${tests[@]}" || exit 1
+    gate phpunit-changed php scripts/test.php run backend "${tests[@]}" || exit 1
 fi
 if [[ "$full" == --full ]]; then
     gate make-ci make ci || exit 1

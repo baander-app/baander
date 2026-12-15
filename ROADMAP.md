@@ -12,8 +12,9 @@ roadmap batch of that day).
 Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 49520506280 on
 `f78b05e76` green):
 
-1. The [test runner consolidation](#test-runner-consolidation): U10, U1 to U5 and U9
-   landed; U6, then U7 and U12, then U8. U11 holds: the selection replay put the
+1. The [test runner consolidation](#test-runner-consolidation): U10, U1 to U6 and U9
+   landed; the phase review's fixes, then U7 and U12, then U8 after a green GitHub
+   run of U6. U11 holds: the selection replay put the
    saving at 5.1%, under the plan's tenth.
 2. The second batch ([plan](docs/plans/2026-12-15-1214-fix-roadmap-batch-two-plan.md):
    guest expiry and party server items, passkey sign-in on the login page, the log
@@ -582,6 +583,19 @@ worker-source part, and with `--components-only` exits 0. Also a lost assertion 
 the browser hook receives the `complete` phase, display-only catalog budgets that
 repeat driver literals, unread hook and child fields, and the disc menu drill
 resolving relative paths against the root. Their fixes are under way.
+
+U6 moves every caller to the command: `ci.yaml`, `dsp-analysis.yaml` and
+`registry-nightly.yaml` start suites only as `php scripts/test.php run <id>`, keeping
+each step's `timeout` and environment (the movie endpoint step gains the `timeout
+300` its wrapper held; dsp-quality and `dsp-analysis.yaml` install `scripts/vendor`).
+The Makefile gains `make test SUITE=<id> ARGS=...` and `make test-list`, and
+`phpunit`, `paratest` and `ci` go through `run backend`. Six package tests, the PHP
+dependency proofs and the release gates follow. `SuiteWorkflowTest` ties each
+`ci.yaml` job to the catalog's `ci` field in both directions. The commit-claims hook
+credits a run's summary line as a test run, and as a browser check for suites whose
+catalog entry lists browsers; a suite run with no summary line counts as not run,
+and old `test-backend` runs still count until U8. The GitHub run of the landing is
+the first real run of several switched jobs; Forgejo is not verified.
 
 ## Log agent in-memory tier bound, 2026-12-13
 

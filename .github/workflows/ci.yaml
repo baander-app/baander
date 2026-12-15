@@ -169,7 +169,7 @@ jobs:
                     restore-keys: buildkit-cache-backend-
 
             -   name: Docker build context contract
-                run: bash scripts/test-docker-context.sh
+                run: php scripts/test.php run docker-context
 
             -   name: Build movie player for full-stack playback
                 working-directory: ui/web
@@ -453,7 +453,7 @@ jobs:
                 run: |
                     BAANDER_TEST_IMAGE="$CI_IMAGE" \
                     BAANDER_TEST_POSTGRES_IMAGE="$POSTGRES_REFERENCE" \
-                      php scripts/test-backend-stack-isolation.php --artifacts var/test-isolation
+                      php scripts/test.php run backend-stack-isolation --artifacts var/test-isolation
 
             -   name: Messenger without Swoole
                 if: ${{ !cancelled() && steps.images.conclusion == 'success' }}
@@ -462,7 +462,7 @@ jobs:
                     BAANDER_TEST_POSTGRES_IMAGE="$POSTGRES_REFERENCE" \
                     BAANDER_TEST_CHECKOUT_IN_IMAGE=1 \
                     BAANDER_TEST_DISABLE_SWOOLE=1 \
-                      bash scripts/test-backend-container.sh \
+                      php scripts/test.php run backend \
                       tests/Fixtures/MessengerWithoutSwooleTest.php \
                       tests/Unit/Shared/Infrastructure/Messenger/SwooleFallbackHandlerRegistrationTest.php \
                       tests/Integration/MessengerJsonDeliveryTest.php \
@@ -666,7 +666,7 @@ jobs:
                     BAANDER_TEST_IMAGE="$CI_IMAGE" \
                     BAANDER_TEST_POSTGRES_IMAGE="$POSTGRES_REFERENCE" \
                     BAANDER_TEST_CHECKOUT_IN_IMAGE=1 \
-                      bash scripts/test-backend-container.sh --random-seed "$BACKEND_SEED" \
+                      php scripts/test.php run backend --random-seed "$BACKEND_SEED" \
                       --coverage-text=coverage/report.txt --coverage-clover=coverage/clover.xml
 
             # Only a passing shard hands its lanes on, under a fixed name, so the
@@ -1128,7 +1128,7 @@ jobs:
                 run: docker image inspect "$CI_IMAGE" "${CI_IMAGE}-worker" > /dev/null
 
             -   name: Xdebug runtime contract
-                run: BAANDER_TEST_IMAGE="$CI_IMAGE" bash scripts/test-dev-xdebug-container.sh
+                run: BAANDER_TEST_IMAGE="$CI_IMAGE" php scripts/test.php run dev-xdebug
 
             -   name: Composer platform requirements
                 if: ${{ !cancelled() && steps.images.conclusion == 'success' }}
@@ -1676,7 +1676,7 @@ jobs:
                     BAANDER_TEST_IMAGE="$CI_IMAGE" \
                     BAANDER_TEST_POSTGRES_IMAGE="$POSTGRES_REFERENCE" \
                     BAANDER_TEST_CHECKOUT_IN_IMAGE=1 \
-                      bash scripts/test-dev-environment-container.sh --components-only
+                      php scripts/test.php run dev-environment --components-only
 
             -   name: Preserve development-safety evidence on GitHub
                 if: always() && github.server_url == 'https://github.com'
@@ -1846,7 +1846,7 @@ jobs:
             -   name: Progressive DASH browser completion
                 run: |
                     BAANDER_TEST_IMAGE="$CI_IMAGE" \
-                      bash scripts/test-transcode-publication-browser.sh
+                      php scripts/test.php run transcode-publication-browser
 
             -   name: Automatic movie quality switching with AAC and Opus
                 run: |
@@ -1854,7 +1854,7 @@ jobs:
                       BAANDER_TEST_IMAGE="$CI_IMAGE" \
                       BAANDER_TEST_AUDIO_PROFILE="$profile" \
                       BAANDER_TEST_ARTIFACTS="$PWD/var/test-runs/transcode-adaptive-$profile" \
-                        bash scripts/test-transcode-adaptive-browser.sh || exit "$?"
+                        php scripts/test.php run transcode-adaptive-browser || exit "$?"
                     done
 
             -   name: Sparse movie playback and source seeking
@@ -1863,7 +1863,7 @@ jobs:
                       BAANDER_TEST_IMAGE="$CI_IMAGE" \
                       BAANDER_TEST_VIDEO_SCENARIO="$scenario" \
                       BAANDER_TEST_ARTIFACTS="$PWD/var/test-runs/transcode-$scenario" \
-                        bash scripts/test-transcode-adaptive-browser.sh || exit "$?"
+                        php scripts/test.php run transcode-adaptive-browser || exit "$?"
                     done
 
             -   name: Matroska movie origins, delayed audio and subtitles
@@ -1872,7 +1872,7 @@ jobs:
                       BAANDER_TEST_IMAGE="$CI_IMAGE" \
                       BAANDER_TEST_VIDEO_SCENARIO="$scenario" \
                       BAANDER_TEST_ARTIFACTS="$PWD/var/test-runs/transcode-$scenario" \
-                        bash scripts/test-transcode-adaptive-browser.sh || exit "$?"
+                        php scripts/test.php run transcode-adaptive-browser || exit "$?"
                     done
 
             -   name: Ordinary movie delayed audio and source seeking
@@ -1881,7 +1881,7 @@ jobs:
                       BAANDER_TEST_IMAGE="$CI_IMAGE" \
                       BAANDER_TEST_VIDEO_SCENARIO="$scenario" \
                       BAANDER_TEST_ARTIFACTS="$PWD/var/test-runs/transcode-$scenario" \
-                        bash scripts/test-transcode-adaptive-browser.sh || exit "$?"
+                        php scripts/test.php run transcode-adaptive-browser || exit "$?"
                     done
 
             -   name: Source default audio and source seeking
@@ -1890,7 +1890,7 @@ jobs:
                       BAANDER_TEST_IMAGE="$CI_IMAGE" \
                       BAANDER_TEST_VIDEO_SCENARIO="$scenario" \
                       BAANDER_TEST_ARTIFACTS="$PWD/var/test-runs/transcode-$scenario" \
-                        bash scripts/test-transcode-adaptive-browser.sh || exit "$?"
+                        php scripts/test.php run transcode-adaptive-browser || exit "$?"
                     done
 
             -   name: Movie playback through silent audio tails
@@ -1899,7 +1899,7 @@ jobs:
                       BAANDER_TEST_IMAGE="$CI_IMAGE" \
                       BAANDER_TEST_VIDEO_SCENARIO="$scenario" \
                       BAANDER_TEST_ARTIFACTS="$PWD/var/test-runs/transcode-$scenario" \
-                        bash scripts/test-transcode-adaptive-browser.sh || exit "$?"
+                        php scripts/test.php run transcode-adaptive-browser || exit "$?"
                     done
 
             -   name: Preserve browser-playback evidence on GitHub
@@ -2073,7 +2073,7 @@ jobs:
                     BAANDER_TEST_IMAGE="${CI_IMAGE}-worker" \
                     BAANDER_TEST_POSTGRES_IMAGE="$POSTGRES_REFERENCE" \
                     BAANDER_TEST_PRODUCTION_PROBE_RECEIPT="$PWD/var/test-runs/production-probes/receipt" \
-                      bash scripts/test-worker-production-container.sh
+                      php scripts/test.php run worker-production
 
             -   name: Independent web and worker media ownership in Chromium
                 run: |
@@ -2084,7 +2084,7 @@ jobs:
                     BAANDER_TEST_ARTIFACTS="$PWD/var/test-runs/two-command-chromium" \
                     BAANDER_TEST_BROWSER_CLIENT_CONTROLS=1 \
                     BAANDER_TEST_TWO_COMMAND_CHECKPOINT=two-command-browser \
-                      bash scripts/test-two-command-deployment-container.sh
+                      php scripts/test.php run two-command-deployment
 
             -   name: Selected video endpoint through movie completion and replay
                 run: |
@@ -2093,7 +2093,7 @@ jobs:
                     BAANDER_TEST_PRODUCTION_PROBE_RECEIPT="$PWD/var/test-runs/production-probes/receipt" \
                     BAANDER_TEST_BROWSER_ENGINE=chromium \
                     BAANDER_TEST_ARTIFACTS="$PWD/var/test-runs/movie-endpoint-chromium" \
-                      bash scripts/test-movie-endpoint-browser.sh
+                      timeout 300 php scripts/test.php run movie-endpoint-browser
 
             -   name: Preserve worker-chromium evidence on GitHub
                 if: always() && github.server_url == 'https://github.com'
@@ -2263,7 +2263,7 @@ jobs:
                     BAANDER_TEST_ARTIFACTS="$PWD/var/test-runs/two-command-firefox" \
                     BAANDER_TEST_BROWSER_CLIENT_CONTROLS=1 \
                     BAANDER_TEST_TWO_COMMAND_CHECKPOINT=two-command-browser \
-                      bash scripts/test-two-command-deployment-container.sh
+                      php scripts/test.php run two-command-deployment
 
             -   name: Preserve worker-firefox evidence on GitHub
                 if: always() && github.server_url == 'https://github.com'
@@ -2426,7 +2426,7 @@ jobs:
 
             -   name: Container startup contract
                 if: ${{ !cancelled() && steps.images.conclusion == 'success' }}
-                run: bash scripts/test-container-startup.sh
+                run: php scripts/test.php run container-startup
 
             -   name: Legacy transport redelivery recovery
                 if: ${{ !cancelled() && steps.images.conclusion == 'success' }}
@@ -2434,7 +2434,7 @@ jobs:
                     BAANDER_TEST_IMAGE="$CI_IMAGE" \
                     BAANDER_TEST_POSTGRES_IMAGE="$POSTGRES_REFERENCE" \
                     BAANDER_TEST_CHECKOUT_IN_IMAGE=1 \
-                      timeout 300 bash scripts/test-worker-runtime-container.sh
+                      timeout 300 php scripts/test.php run worker-runtime
 
             -   name: Worker command lifecycle and delivery
                 if: ${{ !cancelled() && steps.images.conclusion == 'success' }}
@@ -2442,7 +2442,7 @@ jobs:
                     BAANDER_TEST_IMAGE="$CI_IMAGE" \
                     BAANDER_TEST_POSTGRES_IMAGE="$POSTGRES_REFERENCE" \
                     BAANDER_TEST_CHECKOUT_IN_IMAGE=1 \
-                      bash scripts/test-worker-command-container.sh
+                      php scripts/test.php run worker-command
 
             -   name: Worker deployment operator lifecycle
                 if: ${{ !cancelled() && steps.images.conclusion == 'success' }}
@@ -2451,7 +2451,7 @@ jobs:
                     BAANDER_TEST_POSTGRES_IMAGE="$POSTGRES_REFERENCE" \
                     BAANDER_TEST_CHECKOUT_IN_IMAGE=1 \
                     BAANDER_TEST_OPERATOR_IN_CONTAINER=1 \
-                      bash scripts/test-worker-operator-container.sh
+                      php scripts/test.php run worker-operator
 
             -   name: Standalone worker dependency outages and recovery
                 if: ${{ !cancelled() && steps.images.conclusion == 'success' }}
@@ -2460,7 +2460,7 @@ jobs:
                     BAANDER_TEST_POSTGRES_IMAGE="$POSTGRES_REFERENCE" \
                     BAANDER_TEST_CHECKOUT_IN_IMAGE=1 \
                     BAANDER_TEST_OPERATOR_IN_CONTAINER=1 \
-                      bash scripts/test-worker-lifecycle-container.sh
+                      php scripts/test.php run worker-lifecycle
 
             -   name: Preserve worker-runtime-drills evidence on GitHub
                 if: always() && github.server_url == 'https://github.com'
@@ -2627,7 +2627,7 @@ jobs:
                     BAANDER_TEST_IMAGE="$CI_IMAGE" \
                     BAANDER_TEST_POSTGRES_IMAGE="$POSTGRES_REFERENCE" \
                     BAANDER_TEST_CHECKOUT_IN_IMAGE=1 \
-                      timeout 180 bash scripts/test-outbox-runtime-container.sh
+                      timeout 180 php scripts/test.php run outbox-runtime
 
             -   name: Producer transaction rollback and recovery
                 if: ${{ !cancelled() && steps.images.conclusion == 'success' }}
@@ -2635,7 +2635,7 @@ jobs:
                     BAANDER_TEST_IMAGE="$CI_IMAGE" \
                     BAANDER_TEST_POSTGRES_IMAGE="$POSTGRES_REFERENCE" \
                     BAANDER_TEST_CHECKOUT_IN_IMAGE=1 \
-                      timeout 180 bash scripts/test-producer-runtime-container.sh
+                      timeout 180 php scripts/test.php run producer-runtime
 
             -   name: Web server mail language, audio streaming and health alerts
                 if: ${{ !cancelled() && steps.images.conclusion == 'success' }}
@@ -2643,7 +2643,7 @@ jobs:
                     BAANDER_TEST_IMAGE="$CI_IMAGE" \
                     BAANDER_TEST_POSTGRES_IMAGE="$POSTGRES_REFERENCE" \
                     BAANDER_TEST_CHECKOUT_IN_IMAGE=1 \
-                      timeout 180 bash scripts/test-web-runtime-container.sh
+                      timeout 180 php scripts/test.php run web-runtime
 
             -   name: Application security runtime boundaries
                 if: ${{ !cancelled() && steps.images.conclusion == 'success' }}
@@ -2651,13 +2651,13 @@ jobs:
                     BAANDER_TEST_IMAGE="$CI_IMAGE" \
                     BAANDER_TEST_POSTGRES_IMAGE="$POSTGRES_REFERENCE" \
                     BAANDER_TEST_CHECKOUT_IN_IMAGE=1 \
-                      bash scripts/test-security-runtime-container.sh
+                      php scripts/test.php run security-runtime
 
             -   name: WebSocket proxy credential logging
                 if: ${{ !cancelled() && steps.images.conclusion == 'success' }}
                 run: |
                     docker build -f docker/nginx/Dockerfile.test -t "${CI_IMAGE}-proxy" docker/nginx
-                    BAANDER_TEST_PROXY_IMAGE="${CI_IMAGE}-proxy" bash scripts/test-websocket-proxy-logs.sh
+                    BAANDER_TEST_PROXY_IMAGE="${CI_IMAGE}-proxy" php scripts/test.php run websocket-proxy-logs
 
             -   name: Web server drain on stop (PID 1)
                 if: ${{ !cancelled() && steps.images.conclusion == 'success' }}
@@ -2665,7 +2665,7 @@ jobs:
                     BAANDER_TEST_IMAGE="$CI_IMAGE" \
                     BAANDER_TEST_POSTGRES_IMAGE="$POSTGRES_REFERENCE" \
                     BAANDER_TEST_CHECKOUT_IN_IMAGE=1 \
-                      timeout 900 bash scripts/test-web-shutdown-container.sh
+                      timeout 900 php scripts/test.php run web-shutdown
 
             -   name: Preserve web-runtime-drills evidence on GitHub
                 if: always() && github.server_url == 'https://github.com'
@@ -3101,6 +3101,8 @@ jobs:
                     git -c http.extraHeader="Authorization: $auth" fetch -q origin "${{ github.event.pull_request.head.sha || github.sha }}"
                     git checkout -q --detach "${{ github.event.pull_request.head.sha || github.sha }}"
                     test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha || github.sha }}"
+            -   name: Prepare standalone PHP tooling
+                run: composer --working-dir=scripts install --no-interaction --no-scripts --no-plugins
             -   name: Install pinned Emscripten
                 run: |
                     git init -q /tmp/baander-dsp-emsdk
@@ -3113,7 +3115,7 @@ jobs:
                 shell: bash
                 run: |
                     . /tmp/baander-dsp-emsdk/emsdk_env.sh
-                    bash scripts/test-dsp-analysis.sh
+                    php scripts/test.php run dsp-analysis
 
     registry-quality:
         runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
@@ -3151,7 +3153,7 @@ jobs:
                     apt-get update
                     apt-get install -y --no-install-recommends ninja-build openssl
             -   name: Build and qualify registry
-                run: REGISTRY_SUBJECT_PYTHON=/usr/bin/python3 bash scripts/test-registry.sh ${{ matrix.mode }}
+                run: REGISTRY_SUBJECT_PYTHON=/usr/bin/python3 php scripts/test.php run registry ${{ matrix.mode }}
 
     registry-static-quality:
         runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
@@ -3183,7 +3185,7 @@ jobs:
                     apt-get update
                     apt-get install -y --no-install-recommends clang-19 clang-tidy-19 ninja-build
             -   name: Analyze registry and verify direct dependency licenses
-                run: bash scripts/test-registry-static.sh
+                run: php scripts/test.php run registry-static
 
     registry-container-quality:
         runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
@@ -3217,7 +3219,7 @@ jobs:
                     apt-get update
                     apt-get install -y --no-install-recommends openssl
             -   name: Build and qualify registry containers
-                run: bash scripts/test-registry-container.sh
+                run: php scripts/test.php run registry-container
             -   name: Preserve packaged Registry inventories on GitHub
                 if: always() && github.server_url == 'https://github.com'
                 uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -3289,7 +3291,7 @@ jobs:
                 env:
                     REGISTRY_BUILD_CACHE_FROM: ${{ github.server_url == 'https://github.com' && '/tmp/registry-buildkit-cache' || '' }}
                     REGISTRY_BUILD_CACHE_TO: ${{ github.server_url == 'https://github.com' && github.ref == 'refs/heads/master' && steps.registry-cache.outputs.cache-hit != 'true' && '/tmp/registry-buildkit-cache-new' || '' }}
-                run: bash scripts/test-registry-backup.sh
+                run: php scripts/test.php run registry-backup
             # The local cache exporter keeps the blobs it finds in its destination; see the
             # build job's replace step.
             -   name: Replace registry BuildKit cache with this run's export
@@ -3355,7 +3357,7 @@ jobs:
                 env:
                     CC: clang-19
                     CXX: clang++-19
-                run: REGISTRY_SUBJECT_PYTHON=/usr/bin/python3 bash scripts/test-registry.sh thread
+                run: REGISTRY_SUBJECT_PYTHON=/usr/bin/python3 php scripts/test.php run registry thread
 
     registry-fuzz-quality:
         runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
@@ -3390,7 +3392,7 @@ jobs:
                 env:
                     CC: clang-19
                     CXX: clang++-19
-                run: REGISTRY_SUBJECT_PYTHON=/usr/bin/python3 bash scripts/test-registry.sh fuzz
+                run: REGISTRY_SUBJECT_PYTHON=/usr/bin/python3 php scripts/test.php run registry fuzz
 
     build-and-push:
         runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}

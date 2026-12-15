@@ -197,7 +197,7 @@ PHP_CODE]);
         while ($arguments !== []) {
             $option = array_shift($arguments);
             if ($option === '--help' || $option === '-h') {
-                echo "Usage: test-backend-stack-isolation.php [--artifacts DIRECTORY] [--timeout SECONDS]\n";
+                echo "Usage: php scripts/test.php run backend-stack-isolation [--artifacts DIRECTORY] [--timeout SECONDS]\n";
                 return 0;
             }
             if (str_contains($option, '=')) {

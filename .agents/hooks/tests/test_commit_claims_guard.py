@@ -245,6 +245,44 @@ class Evidence(GuardTestCase):
         self.assertAllowed(self.run_hook("git commit -m 'fix: x' -m 'PHPStan and Deptrac passed.'", rows))
 
 
+BACKEND_PASSED = (
+    "Backend exit 0; elapsed 41.2s; artifacts var/test-runs/2026-12-15-backend\n"
+    "scripts/test.php run backend: passed (exit 0) in 43.1 s\n"
+)
+SUITE_CLAIM = "git commit -m 'fix: x' -m 'The backend suite passed.'"
+BROWSER_CLAIM = "git commit -m 'fix: x' -m 'The two-command browser check passed in Chromium.'"
+
+
+class SuiteSummaries(GuardTestCase):
+    def test_passing_summary_line_backs_a_suite_claim(self) -> None:
+        rows = bash_rows([("php scripts/test.php run backend tests/Unit/Foo", BACKEND_PASSED)])
+        self.assertAllowed(self.run_hook(SUITE_CLAIM, rows))
+
+    def test_summary_line_read_back_from_a_log_counts(self) -> None:
+        rows = bash_rows([("tail -2 var/logs/backend.log", BACKEND_PASSED)])
+        self.assertAllowed(self.run_hook(SUITE_CLAIM, rows))
+
+    def test_failing_summary_line_refuses_the_claim(self) -> None:
+        rows = bash_rows([("php scripts/test.php run backend", "scripts/test.php run backend: failed (exit 1) in 3.0 s\n", True)])
+        self.assertBlocked(self.run_hook(SUITE_CLAIM, rows), "the last tests run in this session failed")
+
+    def test_run_without_a_summary_line_counts_as_not_run(self) -> None:
+        rows = bash_rows([("timeout 60 php scripts/test.php run backend tests/Unit", "OK (12 tests, 30 assertions)\nTerminated\n", True)])
+        self.assertBlocked(self.run_hook(SUITE_CLAIM, rows), "no Bash command in this session ran tests")
+
+    def test_browser_check_needs_a_suite_whose_catalog_entry_drives_a_browser(self) -> None:
+        browser = bash_rows([("php scripts/test.php run two-command-deployment",
+                              "scripts/test.php run two-command-deployment: passed (exit 0) in 412.3 s\n")])
+        self.assertAllowed(self.run_hook(BROWSER_CLAIM, browser))
+        backend = bash_rows([("php scripts/test.php run backend", BACKEND_PASSED)])
+        self.assertBlocked(self.run_hook(BROWSER_CLAIM, backend), "browser check")
+
+    def test_old_backend_script_runs_still_count(self) -> None:
+        rows = bash_rows([("bash scripts/test-backend-container.sh tests/Unit/Foo",
+                           "OK (12 tests, 30 assertions)\nBackend exit 0; elapsed 41.2s; artifacts var/test-runs/x\n")])
+        self.assertAllowed(self.run_hook(SUITE_CLAIM, rows))
+
+
 class CommandHandling(GuardTestCase):
     def test_non_commit_commands_are_ignored(self) -> None:
         missing = str(self.root / "missing.jsonl")

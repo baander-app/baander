@@ -51,7 +51,7 @@ jobs:
                     REGISTRY_FUZZ_RUNS: '10000'
                     REGISTRY_FUZZ_SECONDS: '120'
                     REGISTRY_QUALIFICATION_OUTPUT: var/test-runs/registry-nightly/${{ github.run_id }}-${{ github.run_attempt }}
-                run: REGISTRY_SUBJECT_PYTHON=/usr/bin/python3 bash scripts/test-registry.sh fuzz
+                run: REGISTRY_SUBJECT_PYTHON=/usr/bin/python3 php scripts/test.php run registry fuzz
             -   name: Preserve nightly qualification evidence on GitHub
                 if: always() && github.server_url == 'https://github.com'
                 uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

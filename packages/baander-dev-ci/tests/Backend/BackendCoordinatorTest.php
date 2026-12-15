@@ -515,7 +515,7 @@ final class BackendCoordinatorTest extends TestCase
     public function testCliPreservesOutcomesLogsTimingAndCleanup(string $failure, int $expected): void
     {
         $environment = $this->fakeEnvironment($failure);
-        $result = $this->executor->run(new ProcessSpec([PHP_BINARY, dirname(__DIR__, 4) . '/scripts/test-backend-container.php'], environment: $environment, processGroup: true, replaceEnvironment: true), new CompletionPolicy(null));
+        $result = $this->executor->run(new ProcessSpec(self::suite(), environment: $environment, processGroup: true, replaceEnvironment: true), new CompletionPolicy(null));
         self::assertSame($expected, $result->exitCode, $result->stdout . $result->stderr);
         $runs = glob($this->directory . '/artifacts/*');
         self::assertCount(1, $runs);
@@ -538,7 +538,7 @@ final class BackendCoordinatorTest extends TestCase
     public function testPrimaryFailureSurvivesCleanupFailureWithOwnershipReceipt(): void
     {
         $environment = array_replace($this->fakeEnvironment('discover'), ['BACKEND_FAIL_CLEANUP' => '1']);
-        $result = $this->executor->run(new ProcessSpec([PHP_BINARY, dirname(__DIR__, 4) . '/scripts/test-backend-container.php'], environment: $environment, processGroup: true, replaceEnvironment: true), new CompletionPolicy(null));
+        $result = $this->executor->run(new ProcessSpec(self::suite(), environment: $environment, processGroup: true, replaceEnvironment: true), new CompletionPolicy(null));
         self::assertSame(5, $result->exitCode, $result->stdout . $result->stderr);
         $run = glob($this->directory . '/artifacts/*')[0];
         self::assertSame(5, json_decode(file_get_contents($run . '/timing.json'), true, flags: JSON_THROW_ON_ERROR)['status']);
@@ -582,7 +582,7 @@ final class BackendCoordinatorTest extends TestCase
     public function testServiceLanesUseDisjointComposeProjectsAndExplicitCleanup(): void
     {
         $environment = $this->fakeEnvironment(services: true);
-        $result = $this->executor->run(new ProcessSpec([PHP_BINARY, dirname(__DIR__, 4) . '/scripts/test-backend-container.php'], environment: $environment, processGroup: true, replaceEnvironment: true), new CompletionPolicy(null));
+        $result = $this->executor->run(new ProcessSpec(self::suite(), environment: $environment, processGroup: true, replaceEnvironment: true), new CompletionPolicy(null));
         self::assertSame(0, $result->exitCode, $result->stdout . $result->stderr);
         $projects = [];
         foreach ($this->commands() as $arguments) {
@@ -618,7 +618,7 @@ final class BackendCoordinatorTest extends TestCase
     public function testCoverageCacheReachesEveryLaneAndStaysOutOfTheCollectedArtifacts(): void
     {
         $environment = array_replace($this->fakeEnvironment(services: true), ['BACKEND_SERVICES' => 'mixed', 'BACKEND_COVERAGE' => '1']);
-        $result = $this->executor->run(new ProcessSpec([PHP_BINARY, dirname(__DIR__, 4) . '/scripts/test-backend-container.php'], environment: $environment, processGroup: true, replaceEnvironment: true), new CompletionPolicy(null));
+        $result = $this->executor->run(new ProcessSpec(self::suite(), environment: $environment, processGroup: true, replaceEnvironment: true), new CompletionPolicy(null));
         self::assertSame(0, $result->exitCode, $result->stdout . $result->stderr);
         $run = glob($this->directory . '/artifacts/*')[0];
         foreach (['ordinary', 'stack-1', 'stack-2'] as $lane) {
@@ -631,7 +631,7 @@ final class BackendCoordinatorTest extends TestCase
 
     public function testLaneLogsKeepParaTestProgress(): void
     {
-        $result = $this->executor->run(new ProcessSpec([PHP_BINARY, dirname(__DIR__, 4) . '/scripts/test-backend-container.php'], environment: $this->fakeEnvironment(services: true), processGroup: true, replaceEnvironment: true), new CompletionPolicy(null));
+        $result = $this->executor->run(new ProcessSpec(self::suite(), environment: $this->fakeEnvironment(services: true), processGroup: true, replaceEnvironment: true), new CompletionPolicy(null));
         self::assertSame(0, $result->exitCode, $result->stdout . $result->stderr);
         $discovery = array_find($this->commands(), static fn(array $arguments): bool => in_array('discover', $arguments, true));
         self::assertIsArray($discovery);
@@ -645,7 +645,7 @@ final class BackendCoordinatorTest extends TestCase
         // the other command tests share.
         $executor = new EngineExecutor(ExecutionContext::bounded(300, getenv()));
         try {
-            $result = $executor->run(new ProcessSpec([PHP_BINARY, dirname(__DIR__, 4) . '/scripts/test-backend-container.php'], environment: $environment, processGroup: true, replaceEnvironment: true), new CompletionPolicy(null));
+            $result = $executor->run(new ProcessSpec(self::suite(), environment: $environment, processGroup: true, replaceEnvironment: true), new CompletionPolicy(null));
         } finally {
             $executor->close();
         }
@@ -660,7 +660,7 @@ final class BackendCoordinatorTest extends TestCase
     public function testOneWorkerStartsTheServiceLaneAfterTheOrdinaryLaneFinishes(): void
     {
         $environment = array_replace($this->fakeEnvironment(services: true), ['BACKEND_SERVICES' => 'mixed', 'BAANDER_TEST_PROCESSES' => '1']);
-        $result = $this->executor->run(new ProcessSpec([PHP_BINARY, dirname(__DIR__, 4) . '/scripts/test-backend-container.php'], environment: $environment, processGroup: true, replaceEnvironment: true), new CompletionPolicy(null));
+        $result = $this->executor->run(new ProcessSpec(self::suite(), environment: $environment, processGroup: true, replaceEnvironment: true), new CompletionPolicy(null));
         self::assertSame(0, $result->exitCode, $result->stdout . $result->stderr);
         self::assertSame(['ordinary', 'stack-1'], $this->startedLanes());
     }
@@ -676,9 +676,16 @@ final class BackendCoordinatorTest extends TestCase
      * @param array<string,string> $environment
      * @param list<string> $arguments
      */
-    private function backend(array $environment, string $script = 'test-backend-container.php', array $arguments = []): ProcessResult
+    private function backend(array $environment, ?string $script = null, array $arguments = []): ProcessResult
     {
-        return $this->executor->run(new ProcessSpec([PHP_BINARY, dirname(__DIR__, 4) . '/scripts/' . $script, ...$arguments], environment: $environment, processGroup: true, replaceEnvironment: true), new CompletionPolicy(null));
+        $command = $script === null ? self::suite() : [PHP_BINARY, dirname(__DIR__, 4) . '/scripts/' . $script];
+        return $this->executor->run(new ProcessSpec([...$command, ...$arguments], environment: $environment, processGroup: true, replaceEnvironment: true), new CompletionPolicy(null));
+    }
+
+    /** @return list<string> the backend suite started through the test command */
+    private static function suite(): array
+    {
+        return [PHP_BINARY, dirname(__DIR__, 4) . '/scripts/test.php', 'run', 'backend'];
     }
 
     /** @return array<string,mixed> */
@@ -882,7 +889,7 @@ final class BackendCoordinatorTest extends TestCase
     public function testFailedInventoryRetainsOwnedProjectsAndWritesFailedTiming(): void
     {
         $environment = $this->fakeEnvironment('inventory', true);
-        $result = $this->executor->run(new ProcessSpec([PHP_BINARY, dirname(__DIR__, 4) . '/scripts/test-backend-container.php'], environment: $environment, processGroup: true, replaceEnvironment: true), new CompletionPolicy(null));
+        $result = $this->executor->run(new ProcessSpec(self::suite(), environment: $environment, processGroup: true, replaceEnvironment: true), new CompletionPolicy(null));
         self::assertSame(8, $result->exitCode);
         self::assertStringContainsString('Cleanup failed', $result->stderr);
         $removals = array_filter($this->commands(), static fn(array $arguments): bool => in_array('down', $arguments, true));

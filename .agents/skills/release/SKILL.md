@@ -48,7 +48,7 @@ and prints `SHIP_BEFORE=<sha>`, the pre-landing `master`. Keep that SHA.
 Then run `gates.sh "$SHIP_BEFORE"`. It picks the gates from the changed files:
 `git diff --check`; for PHP, `php -l`, `make phpstan` on the changed paths and
 `composer check:imports`; changed PHPUnit test files through
-`scripts/test-backend-container.sh`; and for website sources (the paths of
+`php scripts/test.php run backend`; and for website sources (the paths of
 `.github/workflows/website.yaml`), the render tests, typecheck, `make website-build`
 and the Chromium suite. Add `--full` for `make ci` when the user asks for it or the
 change touches shared configuration. It prints `SHIP_SITE_AFFECTED=0|1`.

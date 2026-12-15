@@ -16,6 +16,7 @@ import shlex
 import subprocess
 import sys
 from dataclasses import dataclass, field
+from pathlib import Path
 
 HEREDOC_OPERATOR = re.compile(
     r"(?<!<)<<(?!<)(-?)[ \t]*(?:'([^'\n]+)'|\"([^\"\n]+)\"|\\?([A-Za-z_][\w-]*))"
@@ -692,11 +693,54 @@ def judge_count(claim: Claim, runs: list[Run]) -> str | None:
     return "; ".join(problems) or None
 
 
+# The line `php scripts/test.php run` prints on stderr once a suite returns; see
+# Baander\DevCi\Suites\Command::summary().
+SUITE_SUMMARY = re.compile(r"(?:^|\s)scripts/test\.php run ([a-z][a-z0-9-]*): (passed|failed) \(exit (\d+)\) in \d+(?:\.\d+)? s\b", re.M)
+SUITE_RUN = re.compile(r"\bscripts/test\.php\s+run\b")
+SUITE_CATALOG = Path(__file__).resolve().parents[2] / "packages" / "baander-configuration" / "resources" / "test-suites.json"
+SUITE_CHECKS = ("tests", "browser check")
+
+
+def browser_suites(path: Path = SUITE_CATALOG) -> frozenset[str]:
+    """Ids of the catalog entries that drive a browser; a preset without its own list takes its base's."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            entries = json.load(handle)["suites"]
+        by_id = {entry["id"]: entry for entry in entries if isinstance(entry, dict) and isinstance(entry.get("id"), str)}
+    except (OSError, ValueError, KeyError, TypeError):
+        return frozenset()
+
+    def drives(entry: dict, depth: int = 0) -> bool:
+        if "browsers" in entry:
+            return bool(entry["browsers"])
+        base = by_id.get(entry.get("base"))
+        return base is not None and depth < len(by_id) and drives(base, depth + 1)
+
+    return frozenset(suite for suite, entry in by_id.items() if drives(entry))
+
+
+def suite_verdicts(check: Check, run: Run, browsers: frozenset[str]) -> list[bool] | None:
+    """Pass or fail per suite summary line that bears on the check; [] when a suite run printed none
+    and so counts as not run; None when the run is to be judged by the check's own patterns."""
+    summaries = [(m.group(1), m.group(2) == "passed" and m.group(3) == "0") for m in SUITE_SUMMARY.finditer(run.output)]
+    verdicts = [passed for suite, passed in summaries if check.name == "tests" or suite in browsers]
+    if verdicts or (not summaries and SUITE_RUN.search(run.command)):
+        return verdicts
+    return None
+
+
 def judge_check(check: Check, runs: list[Run]) -> str | None:
     status: str | None = None
+    browsers = browser_suites() if check.name == "browser check" else frozenset()
     for run in runs:
         if run.shows_messages:
             continue
+        if check.name in SUITE_CHECKS:
+            verdicts = suite_verdicts(check, run, browsers)
+            if verdicts is not None:
+                if verdicts:
+                    status = "ok" if all(verdicts) else "fail"
+                continue
         by_command = check.command.search(run.command) is not None
         by_signature = check.signature is not None and check.signature.search(run.output) is not None
         if not (by_command or by_signature):

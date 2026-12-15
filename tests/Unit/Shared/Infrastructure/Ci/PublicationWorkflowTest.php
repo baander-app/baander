@@ -216,7 +216,7 @@ final class PublicationWorkflowTest extends TestCase
         $application = $this->workflow('ci.yaml')['jobs']['dsp-quality'];
         $standalone = $this->workflow('dsp-analysis.yaml')['jobs']['qualify'];
 
-        foreach (['Install pinned Emscripten', 'Build and qualify analysis modules'] as $name) {
+        foreach (['Prepare standalone PHP tooling', 'Install pinned Emscripten', 'Build and qualify analysis modules'] as $name) {
             self::assertSame($this->step($standalone, $name)['run'], $this->step($application, $name)['run']);
         }
     }
@@ -250,7 +250,7 @@ final class PublicationWorkflowTest extends TestCase
             self::assertSame($output . '/', $upload['with']['path']);
             self::assertSame('error', $upload['with']['if-no-files-found']);
         }
-        self::assertNotContains('bash scripts/test-registry-backup.sh', array_column($jobs['registry-container-quality']['steps'], 'run'));
+        self::assertNotContains('php scripts/test.php run registry-backup', array_column($jobs['registry-container-quality']['steps'], 'run'));
     }
 
     /**
@@ -320,7 +320,7 @@ final class PublicationWorkflowTest extends TestCase
             $this->step($job, 'Prepare standalone PHP tooling')['run'],
         );
         $run = $this->step($job, 'Qualify five-voter Registry');
-        self::assertSame('REGISTRY_SUBJECT_PYTHON=/usr/bin/python3 bash scripts/test-registry.sh fuzz', $run['run']);
+        self::assertSame('REGISTRY_SUBJECT_PYTHON=/usr/bin/python3 php scripts/test.php run registry fuzz', $run['run']);
         self::assertSame('5', $run['env']['REGISTRY_CLUSTER_NODES']);
         self::assertSame('10000', $run['env']['REGISTRY_FUZZ_RUNS']);
         self::assertSame('120', $run['env']['REGISTRY_FUZZ_SECONDS']);
@@ -1040,7 +1040,7 @@ SH;
         foreach ($this->workflow('ci.yaml')['jobs'] as $jobName => $job) {
             foreach ($job['steps'] ?? [] as $step) {
                 $run = $step['run'] ?? '';
-                if (!str_contains($run, 'scripts/test-backend-container.sh') || !str_contains($run, '--coverage-')) {
+                if (preg_match('~\bphp scripts/test\.php run backend\s~', $run) !== 1 || !str_contains($run, '--coverage-')) {
                     continue;
                 }
                 $coverageSteps++;
@@ -1196,15 +1196,15 @@ SH;
             'specification drift' => ['static-checks', 'OpenAPI drift', 'app:export-openapi-spec --env=test --no-debug --check'],
             'client drift' => ['frontend-quality', 'Web checks', 'yarn generate:check'],
             'Deptrac' => ['static-checks', 'Deptrac', 'vendor/bin/deptrac analyse'],
-            'backend unit' => ['backend-shard', 'PHPUnit with coverage', 'scripts/test-backend-container.sh'],
+            'backend unit' => ['backend-shard', 'PHPUnit with coverage', 'php scripts/test.php run backend '],
             'JavaScript dependencies' => ['static-checks', 'Dependency checks', 'composer check:js-dependencies:local'],
             'PHP dependencies' => ['static-checks', 'Dependency checks', 'composer run-script --timeout=720 check:php-dependencies:local'],
             'PHP tooling format' => ['tooling-regressions', 'PHP tooling regressions', 'composer check:tooling-format'],
             'PHP tooling unit' => ['tooling-regressions', 'PHP tooling regressions', '--exclude-group registry-python-subject'],
             'PHP tooling subject' => ['tooling-regressions', 'PHP tooling regressions', '--group registry-python-subject'],
             'PHP tooling static' => ['tooling-regressions', 'PHP tooling regressions', 'php vendor/bin/phpstan analyse --configuration phpstan-tooling.neon'],
-            'backend isolation' => ['backend-runtime', 'Backend stack isolation', 'php scripts/test-backend-stack-isolation.php'],
-            'Messenger without Swoole' => ['backend-runtime', 'Messenger without Swoole', 'scripts/test-backend-container.sh'],
+            'backend isolation' => ['backend-runtime', 'Backend stack isolation', 'php scripts/test.php run backend-stack-isolation'],
+            'Messenger without Swoole' => ['backend-runtime', 'Messenger without Swoole', 'php scripts/test.php run backend '],
             'coverage integrity' => ['quality-gate', 'Extract coverage metrics', 'php scripts/validate-backend-coverage.php'],
             'web unit' => ['frontend-quality', 'Web checks', 'yarn test:coverage'],
             'browser auth' => ['frontend-quality', 'Native browser authentication transport', 'yarn test:browser-auth'],
@@ -1217,13 +1217,13 @@ SH;
             'desktop typecheck' => ['frontend-quality', 'Desktop security checks', 'corepack yarn tsc'],
             'desktop unit' => ['frontend-quality', 'Desktop security checks', 'corepack yarn test'],
             'typography' => ['frontend-quality', 'Typography in Chromium, Firefox and WebKit', 'yarn test:typography'],
-            'DSP' => ['dsp-quality', 'Build and qualify analysis modules', 'bash scripts/test-dsp-analysis.sh'],
-            'registry' => ['registry-quality', 'Build and qualify registry', 'bash scripts/test-registry.sh'],
-            'registry thread' => ['registry-thread-quality', 'Build and qualify registry threads', 'bash scripts/test-registry.sh thread'],
-            'registry container' => ['registry-container-quality', 'Build and qualify registry containers', 'bash scripts/test-registry-container.sh'],
-            'registry backup' => ['registry-backup-quality', 'Qualify encrypted registry backup and recovery', 'bash scripts/test-registry-backup.sh'],
-            'registry fuzz' => ['registry-fuzz-quality', 'Fuzz registry parser and registration validation', 'bash scripts/test-registry.sh fuzz'],
-            'registry static' => ['registry-static-quality', 'Analyze registry and verify direct dependency licenses', 'bash scripts/test-registry-static.sh'],
+            'DSP' => ['dsp-quality', 'Build and qualify analysis modules', 'php scripts/test.php run dsp-analysis'],
+            'registry' => ['registry-quality', 'Build and qualify registry', 'php scripts/test.php run registry '],
+            'registry thread' => ['registry-thread-quality', 'Build and qualify registry threads', 'php scripts/test.php run registry thread'],
+            'registry container' => ['registry-container-quality', 'Build and qualify registry containers', 'php scripts/test.php run registry-container'],
+            'registry backup' => ['registry-backup-quality', 'Qualify encrypted registry backup and recovery', 'php scripts/test.php run registry-backup'],
+            'registry fuzz' => ['registry-fuzz-quality', 'Fuzz registry parser and registration validation', 'php scripts/test.php run registry fuzz'],
+            'registry static' => ['registry-static-quality', 'Analyze registry and verify direct dependency licenses', 'php scripts/test.php run registry-static'],
         ];
     }
 
@@ -2304,7 +2304,7 @@ SH;
         $tools = $this->directory . '/tools';
         $root = dirname(__DIR__, 5);
         new Filesystem()->mkdir([$tools, $this->directory . '/scripts', $this->directory . '/relay/tests', $this->directory . '/relay/vendor']);
-        foreach (['test-registry.sh', 'test-registry.php', 'bootstrap.php'] as $name) {
+        foreach (['test.php', 'bootstrap.php'] as $name) {
             copy($root . '/scripts/' . $name, $this->directory . '/scripts/' . $name);
         }
         symlink($root . '/scripts/vendor', $this->directory . '/scripts/vendor');
@@ -2381,7 +2381,7 @@ SH;
             chmod($tools . '/' . $tool, 0755);
         }
 
-        $process = new Process(['/bin/bash', 'scripts/test-registry.sh', $mode], $this->directory, [
+        $process = new Process([PHP_BINARY, 'scripts/test.php', 'run', 'registry', $mode], $this->directory, [
             'PATH' => $tools . ':' . getenv('PATH'),
             'CALL_LOG' => $this->directory . '/registry-calls',
             'VALIDATION_EXIT' => (string) $validationExit,

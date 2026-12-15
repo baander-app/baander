@@ -343,7 +343,7 @@
             "proofs": [
                 "tests/Unit/Shared/Infrastructure/Swoole/ZEngineBootstrapRuntimeTest.php",
                 "tests/Unit/Shared/Infrastructure/Swoole/GeneratedContainerLoadTest.php",
-                "scripts/test-web-runtime-container.php"
+                "packages/baander-dev-qualification/src/Fixtures/Web/RuntimeWorkflow.php"
             ]
         },
         "patches/symfony-redis-messenger-recoverable-delays.patch": {
@@ -373,8 +373,8 @@
                 "tests/Unit/Shared/Infrastructure/Swoole/FrameworkIsolationSecurityTest.php",
                 "tests/Integration/PooledServiceResetCoverageTest.php",
                 "tests/Integration/RequestIdentityInterleaveTest.php",
-                "scripts/test-web-shutdown-container.php",
-                "scripts/test-security-runtime-container.php"
+                "packages/baander-dev-qualification/src/Fixtures/Web/ShutdownWorkflow.php",
+                "packages/baander-dev-qualification/src/Fixtures/Web/SecurityWorkflow.php"
             ]
         }
     },

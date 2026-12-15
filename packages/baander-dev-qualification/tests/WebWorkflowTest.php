@@ -124,7 +124,7 @@ LOG;
         $runner = new ProcessRunner();
         try {
             $result = $runner->run(new ProcessSpec(
-                argv: [PHP_BINARY, dirname(__DIR__, 3) . '/scripts/test-web-shutdown-container.php'],
+                argv: [PHP_BINARY, dirname(__DIR__, 3) . '/scripts/test.php', 'run', 'web-shutdown'],
                 environment: array_replace(getenv(), [
                     'PATH' => $directory . ':' . getenv('PATH'),
                     'WEB_WORKFLOW_TRACE' => $trace,
@@ -170,7 +170,7 @@ LOG;
         $ready = $directory . '/ready';
         $runner = new ProcessRunner();
         $process = $runner->start(new ProcessSpec(
-            argv: [PHP_BINARY, dirname(__DIR__, 3) . '/scripts/test-web-shutdown-container.php'],
+            argv: [PHP_BINARY, dirname(__DIR__, 3) . '/scripts/test.php', 'run', 'web-shutdown'],
             environment: array_replace(
                 getenv(),
                 [
@@ -241,7 +241,7 @@ LOG;
         $runner = new ProcessRunner();
         try {
             $result = $runner->run(new ProcessSpec(
-                argv: [PHP_BINARY, dirname(__DIR__, 3) . '/scripts/test-web-shutdown-container.php'],
+                argv: [PHP_BINARY, dirname(__DIR__, 3) . '/scripts/test.php', 'run', 'web-shutdown'],
                 environment: array_replace(
                     getenv(),
                     [

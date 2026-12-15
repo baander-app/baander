@@ -24,7 +24,7 @@ final class WorkerLegacyRuntimeTest extends TestCase
         chmod($directory . '/bin/docker', 0700);
         $runner = new EngineExecutor(ExecutionContext::bounded(120, getenv(), dirname(__DIR__, 3)));
         try {
-            $result = $runner->run(new ProcessSpec([PHP_BINARY, dirname(__DIR__, 3) . '/scripts/test-worker-runtime-container.php'], environment: array_replace(getenv(), [
+            $result = $runner->run(new ProcessSpec([PHP_BINARY, dirname(__DIR__, 3) . '/scripts/test.php', 'run', 'worker-runtime'], environment: array_replace(getenv(), [
                 'PATH' => $directory . '/bin:' . getenv('PATH'),
                 'DOCKER_CONTEXT' => 'fixture',
                 'BAANDER_TEST_CHECKOUT_IN_IMAGE' => '1',

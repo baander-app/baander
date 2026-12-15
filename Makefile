@@ -101,13 +101,22 @@ info:
 config-check:
 	@$(MAKE) exec cmd="php bin/console app:config:validate"
 
-PHPUNIT = BAANDER_TEST_TIMEOUT=$${BAANDER_TEST_TIMEOUT:-5400} bash scripts/test-backend-container.sh $(PHPUNIT_OPTIONS) --coverage-text=coverage/report.txt --coverage-clover=coverage/clover.xml
+TEST := php scripts/test.php
+
+test: ## Run one catalog suite: SUITE=<id> ARGS=<arguments>; make test-list shows the suites
+	@if [ -z "$(SUITE)" ]; then echo 'Name a suite: make test SUITE=<id> [ARGS=<arguments>]; make test-list shows them.' >&2; exit 2; fi
+	@$(TEST) run $(SUITE) $(ARGS)
+
+test-list: ## List the test suites with their host requirements, images, budgets and artifacts
+	@$(TEST) list
+
+PHPUNIT = BAANDER_TEST_TIMEOUT=$${BAANDER_TEST_TIMEOUT:-5400} $(TEST) run backend $(PHPUNIT_OPTIONS) --coverage-text=coverage/report.txt --coverage-clover=coverage/clover.xml
 
 phpunit: ## Runs isolated backend tests with coverage (default budget 5400 s)
 	@$(PHPUNIT)
 
 paratest: ## Runs isolated backend tests with ParaTest
-	@bash scripts/test-backend-container.sh $(PARATEST_OPTIONS)
+	@$(TEST) run backend $(PARATEST_OPTIONS)
 
 PHPSTAN = php ./vendor/bin/phpstan analyse --memory-limit=1G $(PHPSTAN_OPTIONS)
 
@@ -167,4 +176,4 @@ ci: ## Run static and backend checks in disposable CI containers
 	$(STATIC_CHECK) --remove-image "$$kept" || { [ $$status -ne 0 ] || status=1; }; \
 	exit $$status
 
-.PHONY: help dev-host-setup dev-up dev-down dev-status dev-update dev-recover preview-up preview-down preview-remove preview-status preview-url start stop down restart restart-app exec exec-bash exec-by-root ssh ssh-root ssh-nginx logs logs-nginx migrate migrate-dev migrate-no-test phpunit phpstan ci
+.PHONY: help dev-host-setup dev-up dev-down dev-status dev-update dev-recover preview-up preview-down preview-remove preview-status preview-url start stop down restart restart-app exec exec-bash exec-by-root ssh ssh-root ssh-nginx logs logs-nginx migrate migrate-dev migrate-no-test test test-list phpunit paratest phpstan ci

@@ -93,7 +93,7 @@ final class QualificationRunner
     {
         $this->mode = $arguments[0] ?? 'release';
         if (count($arguments) > 1 || !in_array($this->mode, ['release', 'sanitize', 'thread', 'fuzz'], true)) {
-            throw new RuntimeException('Usage: test-registry.sh [release|sanitize|thread|fuzz]', 2);
+            throw new RuntimeException('Usage: php scripts/test.php run registry [release|sanitize|thread|fuzz]', 2);
         }
         $this->nodes = ($this->environment['REGISTRY_CLUSTER_NODES'] ?? '') ?: '3';
         $this->fuzzRuns = ($this->environment['REGISTRY_FUZZ_RUNS'] ?? '') ?: '10000';

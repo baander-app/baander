@@ -49,7 +49,7 @@ final class StartupWorkflowTest extends TestCase
         mkdir($directory, 0700);
         try {
             $result = new ProcessRunner()->run(new ProcessSpec(
-                argv: [PHP_BINARY, dirname(__DIR__, 3) . '/scripts/test-container-startup.php'],
+                argv: [PHP_BINARY, dirname(__DIR__, 3) . '/scripts/test.php', 'run', 'container-startup'],
                 environment: [...getenv(), 'TMPDIR' => $directory, 'APP_ENV' => 'dev'],
                 timeout: 15,
             ));

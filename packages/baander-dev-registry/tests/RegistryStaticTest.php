@@ -149,7 +149,7 @@ PHP;
         $this->tools($bin, $fixture);
         $pidFile = $this->work . '/child.pid';
         $process = new Process(
-            [PHP_BINARY, dirname(__DIR__, 3) . '/scripts/test-registry-static.php'],
+            [PHP_BINARY, dirname(__DIR__, 3) . '/scripts/test.php', 'run', 'registry-static'],
             env: ['PATH' => $bin . ':' . getenv('PATH'), 'REGISTRY_STATIC_CHILD' => $pidFile],
         );
         try {
@@ -184,7 +184,7 @@ if (basename($argv[0]) === 'curl') {
 PHP;
         $this->tools($bin, $fixture);
         $process = new Process(
-            [PHP_BINARY, dirname(__DIR__, 3) . '/scripts/test-registry-static.php'],
+            [PHP_BINARY, dirname(__DIR__, 3) . '/scripts/test.php', 'run', 'registry-static'],
             env: ['PATH' => $bin . ':' . getenv('PATH')],
         );
         try {

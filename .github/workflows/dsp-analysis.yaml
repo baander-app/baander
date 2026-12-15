@@ -25,7 +25,8 @@ on:
             - 'ui/electron/public/dsp/spectral_features.wasm'
             - 'public/audio-worklets/wasm-spectrum.js'
             - 'ui/web/src/features/player/services/audio-processor.ts'
-            - 'scripts/test-dsp-analysis.sh'
+            - 'scripts/test.php'
+            - 'packages/baander-configuration/resources/test-suites.json'
             - 'scripts/build-wasm.ts'
             - '.github/workflows/dsp-analysis.yaml'
     pull_request:
@@ -52,7 +53,8 @@ on:
             - 'ui/electron/public/dsp/spectral_features.wasm'
             - 'public/audio-worklets/wasm-spectrum.js'
             - 'ui/web/src/features/player/services/audio-processor.ts'
-            - 'scripts/test-dsp-analysis.sh'
+            - 'scripts/test.php'
+            - 'packages/baander-configuration/resources/test-suites.json'
             - 'scripts/build-wasm.ts'
             - '.github/workflows/dsp-analysis.yaml'
 
@@ -85,6 +87,9 @@ jobs:
                   git checkout -q --detach "${{ github.event.pull_request.head.sha || github.sha }}"
                   test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha || github.sha }}"
 
+            - name: Prepare standalone PHP tooling
+              run: composer --working-dir=scripts install --no-interaction --no-scripts --no-plugins
+
             - name: Install pinned Emscripten
               run: |
                   git init -q /tmp/baander-dsp-emsdk
@@ -98,4 +103,4 @@ jobs:
               shell: bash
               run: |
                   . /tmp/baander-dsp-emsdk/emsdk_env.sh
-                  bash scripts/test-dsp-analysis.sh
+                  php scripts/test.php run dsp-analysis
