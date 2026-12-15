@@ -151,6 +151,66 @@ final class PublicationWorkflowTest extends TestCase
         self::assertLessThan(array_search($latest['name'], $names, true), array_search($publication['name'], $names, true));
     }
 
+    /**
+     * A full run keys its concurrency group by run ID alone, so no push and no other full run shares it.
+     * The ref cannot tell them apart: a scheduled run on GitHub has a push's ref, and Forgejo may give it
+     * the ref `master`.
+     */
+    public function testFullRunsKeepAGroupOfTheirOwnAndPublishNoImage(): void
+    {
+        $workflow = $this->workflow('ci.yaml');
+        self::assertSame(['push', 'pull_request', 'schedule', 'workflow_dispatch'], array_keys($workflow['on']));
+        self::assertSame([['cron' => '17 3 * * *']], $workflow['on']['schedule']);
+        self::assertNull($workflow['on']['workflow_dispatch']);
+        self::assertTrue($workflow['concurrency']['cancel-in-progress']);
+
+        $run = static function (string $server, string $event, string $runId = '101', ?string $ref = null): array {
+            $context = self::context($server, $event) + self::HEAD_OF_MASTER;
+            $context['github']['run_id'] = $runId;
+            $context['github']['ref'] = $ref ?? $context['github']['ref'];
+            return $context;
+        };
+        $group = static fn(string $server, string $event, string $runId = '101', ?string $ref = null): mixed
+            => self::interpolate($workflow['concurrency']['group'], $run($server, $event, $runId, $ref));
+        foreach ([self::GITHUB, self::FORGEJO] as $server) {
+            self::assertSame('ci-refs/heads/master', $group($server, 'push'), $server);
+            self::assertSame('ci-refs/heads/master', $group($server, 'push', '102'), $server . ': a newer push shares the group and cancels the older run');
+            self::assertSame('ci-refs/pull/7/merge', $group($server, 'pull_request'), $server);
+            self::assertSame(
+                ['ci-full-201', 'ci-full-202', 'ci-full-203', 'ci-full-204'],
+                [
+                    $group($server, 'schedule', '201'),
+                    $group($server, 'schedule', '202'),
+                    $group($server, 'schedule', '203', 'master'),
+                    $group($server, 'workflow_dispatch', '204'),
+                ],
+                $server,
+            );
+        }
+
+        // Each context, and whether it is a push, the only event that publishes.
+        $contexts = [];
+        foreach ([self::GITHUB, self::FORGEJO] as $server) {
+            $contexts[$server . ' push to master'] = [$run($server, 'push'), true];
+            foreach ([['schedule', 'refs/heads/master'], ['schedule', 'master'], ['workflow_dispatch', 'refs/heads/master']] as [$event, $ref]) {
+                $contexts[$server . ' ' . $event . ' from ' . $ref] = [$run($server, $event, ref: $ref), false];
+            }
+        }
+        $registrySteps = static fn(array $job): array => array_filter($job['steps'], static fn(array $step): bool => in_array(self::writeKind($step), ['login', 'publish'], true));
+        $publication = array_column($registrySteps($workflow['jobs']['build-and-push']), 'name');
+        self::assertSame(['Login to Container Registry', 'Push verified production image', 'Move latest to the verified production image'], $publication);
+        foreach ($workflow['jobs'] as $jobName => $job) {
+            // build-and-push logs in only to publish; every other job logs in to pull the images it tests.
+            $publishes = $jobName === 'build-and-push';
+            foreach ($registrySteps($job) as $step) {
+                self::assertTrue($publishes || self::writeKind($step) === 'login', $jobName . ' ' . $step['name'] . ' publishes outside build-and-push');
+                foreach ($contexts as $label => [$context, $push]) {
+                    self::assertSame($push || !$publishes, self::runs($step, $context, $job), $jobName . ' ' . $step['name'] . ' on ' . $label);
+                }
+            }
+        }
+    }
+
     public function testDspGateUsesTheExistingPinnedQualificationRecipe(): void
     {
         $application = $this->workflow('ci.yaml')['jobs']['dsp-quality'];
@@ -822,11 +882,13 @@ SH;
             $other = $forge === 'GitHub' ? 'Forgejo' : 'GitHub';
             $pullRequest = self::context($server, 'pull_request');
             $master = self::context($server) + self::HEAD_OF_MASTER;
+            $scheduled = self::context($server, 'schedule') + self::HEAD_OF_MASTER;
             self::assertTrue(self::runs($this->step($workflow['jobs'][$job], $restore . ' on ' . $forge), $pullRequest), $forge);
             self::assertFalse(self::runs($this->step($workflow['jobs'][$job], $restore . ' on ' . $other), $pullRequest), $forge);
             self::assertSame(!$baseline, self::runs($this->step($workflow['jobs'][$job], $restore . ' on ' . $forge), $master), $forge);
             self::assertFalse(self::runs($this->step($workflow['jobs'][$storeJob], $save . ' on ' . $forge), $pullRequest), $forge);
             self::assertTrue(self::runs($this->step($workflow['jobs'][$storeJob], $save . ' on ' . $forge), $master), $forge);
+            self::assertTrue(self::runs($this->step($workflow['jobs'][$storeJob], $save . ' on ' . $forge), $scheduled), $forge . ': a full run of master saves too');
             self::assertFalse(self::runs($this->step($workflow['jobs'][$storeJob], $save . ' on ' . $other), $master), $forge);
         }
 
@@ -886,6 +948,7 @@ SH;
                 self::assertGreaterThan(array_search('Extract coverage metrics', $names, true), array_search($handoff['name'], $names, true));
                 foreach ([$handoff, $download] as $step) {
                     self::assertTrue(self::runs($step, self::context($server) + self::HEAD_OF_MASTER), $step['name']);
+                    self::assertTrue(self::runs($step, self::context($server, 'schedule') + self::HEAD_OF_MASTER), $step['name']);
                     self::assertFalse(self::runs($step, self::context($server, 'pull_request')), $step['name']);
                 }
             }
@@ -1839,8 +1902,8 @@ SH;
     private static function workflowViolations(string $path, array $workflow): array
     {
         $violations = [];
-        // The gate workflow publishes only from the head of master, so a newer push may
-        // cancel its run; every other workflow keeps its master runs.
+        // A newer push may cancel a gate workflow run on the same ref, and a full run has a
+        // group of its own; every other workflow keeps its master runs.
         $cancelInProgress = $workflow['concurrency']['cancel-in-progress'] ?? null;
         if ($path === '.github/workflows/ci.yaml') {
             if (!isset($workflow['concurrency']['group']) || $cancelInProgress !== true) {

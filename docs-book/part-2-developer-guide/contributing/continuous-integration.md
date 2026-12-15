@@ -14,7 +14,7 @@ store. The workflows select them at run time; nothing is edited per forge.
 
 | File | Name | Trigger | Does |
 | --- | --- | --- | --- |
-| `ci.yaml` | CI | Pushes to `master` and pull requests | Backend, frontend, DSP and Registry gates, then builds the production application image and pushes it from `master` |
+| `ci.yaml` | CI | Pushes to `master`, pull requests, `17 3 * * *` (03:17 UTC) and manual dispatch | Backend, frontend, DSP and Registry gates, then builds the production application image, which a push to `master` publishes; see [Full runs](#full-runs) |
 | `website.yaml` | Public website | Pushes to `master` and pull requests that touch the website paths | Builds, validates and browser-checks the static website, then keeps the archive |
 | `dsp-analysis.yaml` | DSP analysis qualification | Pushes to `master` and pull requests that touch the DSP paths | Builds and qualifies the analysis modules with the pinned Emscripten |
 | `registry-nightly.yaml` | Registry nightly qualification | `17 2 * * *` (02:17 UTC) and manual dispatch | Five-voter Registry qualification and parser fuzzing |
@@ -29,6 +29,18 @@ A workflow with path filters lists its own file among them, so editing the
 workflow runs it. The README's badges show GitHub's status for CI, Public website,
 DSP analysis qualification and Registry nightly qualification. The image workflows
 run rarely or only on dispatch, so they have no badge.
+
+### Full runs
+
+Besides pushes and pull requests, CI starts a full run once a day at 03:17 UTC and
+whenever it is dispatched by hand. A full run covers every check. Its concurrency
+group, `ci-full-<run id>`, is its own, so neither a push nor another full run cancels
+it.
+Pushes and pull requests keep the group `ci-<ref>`, in which a newer push cancels the
+run in progress. A full run publishes no image: in `build-and-push` the registry
+login, the revision tag push and the `latest` move run only for a `push` event. A full
+run on `master` still saves the caches and the coverage baselines, as a push does.
+GitHub starts the schedule only from the default branch.
 
 ### Dependency advisories
 
@@ -254,6 +266,8 @@ exists):
   GitHub still holds one pending run per group, so a newer `master` push cancels
   an older `master` run that has not started yet. The newest `master` commit
   publishes; a commit whose run was cancelled before it started gets no image.
+  `ci.yaml` instead cancels its run in progress on a newer push to the same ref, and
+  gives each [full run](#full-runs) a group of its own.
 - Keep top-level `permissions` read-only. Only jobs that publish an image or save to
   the Forgejo package store request `packages: write`, because Forgejo may limit its
   workflow token to the job's `permissions`. Only commenting jobs request
@@ -297,8 +311,9 @@ for its jobs to start, the other two for the CI check jobs and the image builds.
 
 ## Caches and coverage baselines
 
-For the data below, saves happen only on `master` pushes, and pull requests restore
-what `master` saved. Each forge keeps its own copy:
+For the data below, only runs on `master` save, whether a push or a
+[full run](#full-runs) started them, and pull requests restore what `master` saved.
+Each forge keeps its own copy:
 
 | Data | Workflow | Forgejo package and file | GitHub cache key |
 | --- | --- | --- | --- |
@@ -395,10 +410,11 @@ ID.
 receives the CI images and builds nothing. It uses an image already on its daemon
 only when that image has the recorded ID, and the step `Confirm the production
 image` fails the job unless the image it holds has that ID, so no other image that
-carries the tag can be published. On `master` it pushes the revision tag,
-then moves `latest`, and stores the backend coverage baseline from the metrics that
-`quality-gate` handed on as `backend-coverage-metrics`. A commit therefore becomes the
-baseline only when every job passed.
+carries the tag can be published. When a push to `master` started the run, it pushes
+the revision tag, then moves `latest`. In every run on `master`, full runs included, it
+stores the backend coverage baseline from the metrics that `quality-gate` handed on as
+`backend-coverage-metrics`. A commit therefore becomes the baseline only when every job
+passed.
 
 Three `master` writes can roll state back when an older run is re-run: the BuildKit
 cache, the backend coverage baseline and `latest`. Before them, the step `Check that

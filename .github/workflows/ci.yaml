@@ -12,6 +12,10 @@ on:
             - docs/model-behavior/**
     pull_request:
         types: [ opened, synchronize, reopened ]
+    # Full runs: every check, daily at an off-peak minute and on demand.
+    schedule:
+        - cron: '17 3 * * *'
+    workflow_dispatch:
 
 env:
     REGISTRY: ${{ github.server_url == 'https://github.com' && 'ghcr.io' || vars.REGISTRY_URL }}
@@ -30,9 +34,10 @@ permissions:
     contents: read
 
 # A newer push to the same ref supersedes the run in progress; images publish only from
-# the head of master.
+# a push to master. A full run has a group of its own, so neither a push nor another
+# full run cancels it, and it publishes no image.
 concurrency:
-    group: ci-${{ github.ref }}
+    group: ci-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && format('full-{0}', github.run_id) || github.ref }}
     cancel-in-progress: true
 
 jobs:
@@ -3387,7 +3392,8 @@ jobs:
                 run: composer --working-dir=scripts install --no-interaction --no-scripts --no-plugins
 
             -   name: Login to Container Registry
-                if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+                # This job logs in only to publish, and only a push publishes.
+                if: github.event_name == 'push' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
                 env:
                     REGISTRY_PASSWORD: ${{ secrets.REGISTRY_TOKEN || github.token }}
                 run: printf '%s\n' "$REGISTRY_PASSWORD" | docker login "$REGISTRY" -u "${{ github.actor }}" --password-stdin
@@ -3464,7 +3470,7 @@ jobs:
                     fi
 
             -   name: Push verified production image
-                if: github.ref == 'refs/heads/master' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+                if: github.event_name == 'push' && github.ref == 'refs/heads/master' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
                 run: |
                     OUTPUT=var/test-runs/application-publication-production
                     mkdir -p "$OUTPUT"
@@ -3474,7 +3480,7 @@ jobs:
                     docker image inspect "$REGISTRY/$IMAGE_NAME:${{ github.sha }}" > "$OUTPUT/published-image-inspect.json"
 
             -   name: Move latest to the verified production image
-                if: github.ref == 'refs/heads/master' && steps.head.outputs.current == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+                if: github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.head.outputs.current == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
                 run: |
                     OUTPUT=var/test-runs/application-publication-production
                     docker tag "$PRODUCTION_IMAGE" "$REGISTRY/$IMAGE_NAME:latest"
