@@ -35,7 +35,7 @@ Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 495205062
    console show escaping and a PHPStan rule that keeps console output escaped,
    development `down()`, the personal-state seed failure and the live-query clock,
    the Python boundary over every package, and two items closed from their evidence.
-   Landed: U8, U9, U1.
+   Landed: U8, U9, U1, U5.
 4. Move the Forgejo FFmpeg tag; see [Master CI](#master-ci).
 5. `registry-backup-quality` has a BuildKit cache and `production-image`'s time is
    explained (a cold build by design, kept); the first `master` run with the cache
@@ -252,10 +252,8 @@ Open:
   trees. The cause remains unknown.
 - Development `down()` saves `quiescing` before `compose stop`; a failed stop can
   leave the preview requiring `recover`.
-- `personal-state.test.tsx`’s idle-initial-session case fails with
-  `vitest run tests/live-updates --sequence.shuffle --sequence.seed=4` on both
-  trees; CI is unshuffled. Frontend coverage run `45653910522` also had four
-  unexplained `waitFor` failures in three files. `LiveQueryCoordinator` still uses
+- Frontend coverage run `45653910522` had four unexplained `waitFor` failures in
+  three files. `LiveQueryCoordinator` still uses
   `Date.now()` for `lastPass`, `retryAt` and `wakeAt`; backward-clock refresh delay
   remains a suspected defect. The fixed HTTP admission clock issue does not prove
   those timers correct.
@@ -296,6 +294,9 @@ Fixed in batch three:
   on one connection: a row another session committed, or one still in flight, rests
   on PostgreSQL's documented `ON CONFLICT DO NOTHING` behaviour under READ
   COMMITTED, which no committed test runs.
+- U5: the personal-state suite takes a fresh principal per test, so a test no longer
+  inherits the retirement handoff a previous test's coordinator left for the same
+  principal. Shuffle seeds 4, 7 and 1234 failed on `5a416cac7`.
 
 ## Pipe-operator inspection check, 2026-11-26
 

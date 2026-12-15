@@ -51,7 +51,8 @@ function setup() {
   return { client, coordinator, wrapper }
 }
 beforeEach(() => {
-  synchronizeOwnership('personal-a')
+  // A playback coordinator hands its retirement to the next coordinator of the same principal.
+  synchronizeOwnership(crypto.randomUUID())
   useNotificationStore.getState().resetForPrincipal()
   mock = new MockAdapter(AXIOS_INSTANCE, { onNoMatch: 'throwException' })
 })
