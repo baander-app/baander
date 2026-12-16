@@ -47,6 +47,10 @@ server {
 
     # SSL hardening
     ssl_protocols TLSv1.2 TLSv1.3;
+    # OpenSSL 3.5's default group list with X25519MLKEM768 required ("?" dropped) and alone in
+    # the first tuple: nginx refuses to start on a library without the hybrid group, and picks
+    # it whenever a client offers it, also behind X25519. A client without it gets a classical group.
+    ssl_ecdh_curve *X25519MLKEM768/?*X25519:?secp256r1/?X448:?secp384r1:?secp521r1/?ffdhe2048:?ffdhe3072;
     ssl_prefer_server_ciphers on;
     ssl_session_cache shared:SSL:10m;
     ssl_session_timeout 1d;

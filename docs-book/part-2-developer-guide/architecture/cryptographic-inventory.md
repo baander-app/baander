@@ -159,6 +159,14 @@ instance that sets none runs in `hmac`.
 | Key generation and rotation | `app:oauth:generate-keys` creates the key of the configured mode: a secret of 256 bits from `random_bytes`, written as 64 hexadecimal characters, or an RSA-2048 pair. `app:auth:rotate-secrets` stages either mode in a bundle: the same kind of secret, or an RSA pair of 2048 or 4096 bits with a SHA-256 sign-and-verify round trip; the bundle's secret must pass the web server's own key. The preset's start and `app:dev:setup` run the generator when the key of the configured mode is missing, so an instance that holds only an RSA pair gains the secret; each development start writes the same kind of secret with `openssl rand -hex 32` when the instance's secrets volume has none. | The signing key | Safe as it is | [`GenerateKeysCommand`](../../../src/Command/OAuth/GenerateKeysCommand.php), [`StagedOAuthSecretBundle`](../../../src/Auth/Infrastructure/Security/OAuth/StagedOAuthSecretBundle.php), [`RotateSecretsCommand`](../../../src/Auth/Interface/Console/RotateSecretsCommand.php), [`Preset`](../../../packages/baander-deployment/src/Preset.php) (`initializeSecrets`), [`SetupCommand`](../../../src/Command/Dev/SetupCommand.php), [`ComposeRuntime`](../../../packages/baander-dev-environment/src/Runtime/ComposeRuntime.php) (`prepare`) |
 | Published key | `/.well-known/jwks.json` holds no key in the `hmac` mode, because the secret has no public half. In the `rsa` mode it holds the one RSA key with `alg` `RS256`. | Lets a third party verify a token, in the `rsa` mode only | Follows the row of the configured mode | [`JwksController`](../../../src/Auth/Interface/Controller/OAuth/JwksController.php), [`RsaAccessTokenSigningKey`](../../../src/Auth/Infrastructure/Security/OAuth/RsaAccessTokenSigningKey.php) (`publicJwks`) |
 
+The `rsa` mode serves a verifier outside Baander, and that verifier decides which
+signatures it can check. Its row reopens when a verifier an operator needs accepts
+ML-DSA under the names RFC 9964 registers. Baander builds its tokens with
+`lcobucci/jwt` 5.7.0, which has no ML-DSA signer. The locked `web-token/jwt-library`
+4.3.1 has ML-DSA-44, ML-DSA-65 and ML-DSA-87 signers (as read on 2026-12-15), but no
+code in `src/` uses it. A post-quantum mode would need a signer, a published key of
+type `AKP`, and generation and rotation of that key.
+
 ### DPoP proofs
 
 | Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
@@ -364,7 +372,7 @@ so FFmpeg opens no TLS connection there.
 | --- | --- | --- | --- | --- |
 | TLS between the browser and the deployment | Baander terminates no TLS in production. The preset gateway and the standalone production nginx listen on port 80, and the web server runs without TLS. The operator's reverse proxy holds the certificate and chooses the groups. | Everything a session carries: passwords, TOTP codes, refresh tokens. A recording can be decrypted later when the handshake used a classical group. | Operator-controlled: the exposure closes when the operator's proxy offers `X25519MLKEM768`. The operator guide states the requirement and the command that checks it, under [TLS at the reverse proxy](../../part-1-operator-guide/maintenance/security.md#tls-at-the-reverse-proxy). | [`Renderer`](../../../packages/baander-deployment/src/Presets/Renderer.php) (`listen 80`), [`docker/prod/nginx.conf`](../../../docker/prod/nginx.conf), [`swoole.yaml`](../../../config/packages/swoole.yaml) (`ssl_enabled: false`) |
 | Deployment tooling to the Docker daemon | TLS when the operator's Docker context uses it. The tooling passes that context's verification flag, authority, certificate and key, and fixes no TLS parameter. | Control of the Docker host | Operator-controlled | [`TargetResolver`](../../../packages/baander-containers/src/Docker/TargetResolver.php), [`Target`](../../../packages/baander-containers/src/Docker/Target.php) |
-| Development gateway | TLS 1.2 and 1.3 from nginx, no cipher or group setting, with a certificate from `mkcert` or a self-signed RSA-2048 certificate. The standalone development nginx ends each access-log line with the negotiated TLS version and group. The shared gateway's JSON lines carry them as `"tls"` and `"group"`. | A developer's own machine | Safe as it is: development only | [`gateway.conf.template`](../../../docker/dev/gateway.conf.template), [`nginx.conf.template`](../../../docker/dev/nginx.conf.template) (`log_format path`), [`Gateway`](../../../packages/baander-dev-environment/src/Host/Gateway.php) (`baander_json`), [`docker/nginx/Dockerfile`](../../../docker/nginx/Dockerfile), [`HostSetup`](../../../packages/baander-dev-environment/src/Host/HostSetup.php) |
+| Development gateway | TLS 1.2 and 1.3 from nginx, no cipher setting, with a certificate from `mkcert` or a self-signed RSA-2048 certificate. The standalone development nginx and the shared gateway set OpenSSL 3.5's default group list with `X25519MLKEM768` required and alone in the first tuple, so neither starts on a library without the hybrid group, and each picks it whenever a client offers it. The gateway sets the list at http level, so its default server and every routed server share it. The standalone development nginx ends each access-log line with the negotiated TLS version and group. The shared gateway's JSON lines carry them as `"tls"` and `"group"`. | A developer's own machine | Safe as it is: development only | [`gateway.conf.template`](../../../docker/dev/gateway.conf.template), [`nginx.conf.template`](../../../docker/dev/nginx.conf.template) (`ssl_ecdh_curve`, `log_format path`), [`NginxTemplateTest`](../../../tests/Integration/Docker/NginxTemplateTest.php), [`Gateway`](../../../packages/baander-dev-environment/src/Host/Gateway.php) (`KEY_EXCHANGE_GROUPS`, `baander_json`), [`DevelopmentHostTest`](../../../packages/baander-dev-environment/tests/DevelopmentHostTest.php), [`docker/nginx/Dockerfile`](../../../docker/nginx/Dockerfile), [`HostSetup`](../../../packages/baander-dev-environment/src/Host/HostSetup.php) |
 
 Checked on 2026-12-02 with the standalone template served by nginx 1.31.10 and by
 nginx 1.30.8, both built with OpenSSL 3.5.9: a line ends in `TLSv1.3 X25519MLKEM768`
@@ -372,6 +380,21 @@ for a client with default groups and in `TLSv1.3 X25519` for a client limited to
 `X25519`. Checked on 2026-12-03 with the configuration `Gateway::render()` writes,
 served by nginx 1.30.8: the same two clients are logged with
 `"tls":"TLSv1.3","group":"X25519MLKEM768"` and `"tls":"TLSv1.3","group":"X25519"`.
+
+Checked on 2026-12-15: the image that `docker/nginx/Dockerfile` pins runs nginx 1.31.11
+with OpenSSL 3.5.10, and the shared gateway's image runs nginx 1.30.9 with the same
+OpenSSL. The first, serving the standalone template with its group list, negotiated
+`X25519MLKEM768` with an OpenSSL 3.5.10 client on its default groups and with one that
+lists `X25519` first, and `X25519` with a client limited to `X25519`.
+[`NginxTemplateTest`](../../../tests/Integration/Docker/NginxTemplateTest.php) repeats
+those three handshakes and one over TLS 1.2 against the CI image's nginx, which was
+1.26.3 with OpenSSL 3.5.10 in the run of 2026-12-15, and checks that the hybrid group
+stays first and required. The configuration `Gateway::render()` writes, served by the
+shared gateway's image, gave the same three results with and without SNI, and its log
+lines carried `"group":"X25519MLKEM768"` and `"group":"X25519"` to match.
+[`DevelopmentHostTest`](../../../packages/baander-dev-environment/tests/DevelopmentHostTest.php)
+checks that the rendered configuration sets the list once, at http level, with the
+hybrid group first and required.
 
 ### Hops without encryption
 

@@ -223,6 +223,18 @@ final class NginxTemplateTest extends TestCase
     }
 
     /**
+     * Without "?" OpenSSL rejects a group it does not know, so nginx refuses the configuration
+     * on a library that lacks the hybrid group instead of offering classical groups alone.
+     */
+    public function testHttpsServerRequiresTheHybridKeyExchangeGroupFirst(): void
+    {
+        preg_match_all('/^\s*ssl_ecdh_curve\s+([^;]+);/m', $this->readDevTemplate(), $groupLists);
+
+        self::assertCount(1, $groupLists[1]);
+        self::assertStringStartsWith('*X25519MLKEM768/', $groupLists[1][0]);
+    }
+
+    /**
      * SSL session caching is configured for handshake reuse.
      */
     public function testSslSessionCache(): void
@@ -253,6 +265,43 @@ final class NginxTemplateTest extends TestCase
         $this->assertNginxConfigValid($this->substitute('syntax.baander.app'));
     }
 
+    /**
+     * The server picks the hybrid group from any client that offers it, also one that lists
+     * X25519 first, and still completes a classical handshake with a client that lacks it.
+     */
+    public function testHttpsServerNegotiatesTheHybridGroupAndKeepsClassicalFallbacks(): void
+    {
+        $https = $this->unusedPort();
+        $local = [
+            'listen 80;' => 'listen 127.0.0.1:' . $this->unusedPort() . ';',
+            'listen 443 ssl;' => 'listen 127.0.0.1:' . $https . ' ssl;',
+        ];
+
+        $handshakes = function (string $nginx, string $directory) use ($https): void {
+            exec($nginx . ' 2>&1', $output, $exitCode);
+            $this->assertSame(0, $exitCode, "nginx did not start:\n" . implode("\n", $output));
+            try {
+                self::assertSame(
+                    [
+                        'default groups' => 'TLSv1.3 X25519MLKEM768',
+                        'X25519 listed first' => 'TLSv1.3 X25519MLKEM768',
+                        'X25519 only' => 'TLSv1.3 X25519',
+                        'TLS 1.2' => 'TLSv1.2 X25519',
+                    ],
+                    [
+                        'default groups' => $this->handshake($https),
+                        'X25519 listed first' => $this->handshake($https, '-groups', 'X25519:X25519MLKEM768'),
+                        'X25519 only' => $this->handshake($https, '-groups', 'X25519'),
+                        'TLS 1.2' => $this->handshake($https, '-tls1_2'),
+                    ],
+                );
+            } finally {
+                $this->stopNginx($nginx, $directory);
+            }
+        };
+        $this->inNginxPrefix($this->substitute('tls.baander.app'), $local, $handshakes);
+    }
+
     public function testProdNginxSyntaxValidation(): void
     {
         $this->assertNginxConfigValid($this->readProdConfig());
@@ -281,12 +330,37 @@ final class NginxTemplateTest extends TestCase
                     ['/metrics' => $this->statusOf($listener, '/metrics'), '/health' => $this->statusOf($listener, '/health')],
                 );
             } finally {
-                exec($nginx . ' -s stop 2>&1');
-                for ($attempt = 0; $attempt < 50 && is_file($directory . '/nginx.pid'); ++$attempt) {
-                    usleep(100_000);
-                }
+                $this->stopNginx($nginx, $directory);
             }
         });
+    }
+
+    private function stopNginx(string $nginx, string $directory): void
+    {
+        exec($nginx . ' -s stop 2>&1');
+        for ($attempt = 0; $attempt < 50 && is_file($directory . '/nginx.pid'); ++$attempt) {
+            usleep(100_000);
+        }
+    }
+
+    /**
+     * The protocol and key-exchange group of one handshake as the OpenSSL client reports them,
+     * or the client's whole report when it lacks either.
+     */
+    private function handshake(int $port, string ...$options): string
+    {
+        $client = new Process(
+            ['openssl', 's_client', '-connect', '127.0.0.1:' . $port, '-brief', ...$options],
+            input: '',
+            timeout: 10,
+        );
+        $client->run();
+        $report = $client->getOutput() . $client->getErrorOutput();
+
+        $named = preg_match('/^Protocol version: (\S+)$/m', $report, $protocol) === 1
+            && preg_match('/^(?:Negotiated TLS1\.3 group: |Peer Temp Key: )([^,\s]+)/m', $report, $group) === 1;
+
+        return $named ? $protocol[1] . ' ' . $group[1] : trim($report);
     }
 
     private function assertNginxConfigValid(string $config): void
