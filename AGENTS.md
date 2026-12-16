@@ -96,6 +96,8 @@ and check text wrapping in the fallback font as well as the web font.
   only the packages with advisories; measure its size with a dry run first.
 - VLC and libVLC stay out of every release image; the disc menu runtime is Baander's
   own.
+- `ffmpeg-baander-static`, fdk-aac included, is published and redistributed; this is
+  the owner's final decision (2026-12-16), so do not raise its licensing again.
 
 ## Delegation
 

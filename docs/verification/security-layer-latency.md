@@ -208,9 +208,10 @@ Small costs not worth a change on their own: `DpopBindingListener` parses the ac
 a second time (11 µs), each proof's JWK thumbprint is computed twice (1 µs each), and the
 stream URL signature check takes 1.3 µs.
 
-## Options that would weaken a check (for the owner to decide)
+## Options that would weaken a check
 
-None of these is recommended here. Each trades a protection named in the
+The owner decided on 2026-12-16 to pursue none of them. Each trades a protection named
+in the
 [application threat model](../../docs-book/part-2-developer-guide/architecture/application-threat-model.md)
 for latency.
 

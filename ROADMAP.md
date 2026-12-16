@@ -12,7 +12,7 @@ verification.
 
 ## Next
 
-In this order (2026-12-16; `master` at `7b91099f8`, whose CI run 49857952674 passed):
+In this order (2026-12-16; CI run 49857952674 on `7b91099f8` passed every job):
 
 1. Batch seven, being planned:
    - the two failures of run 49852262924 under [Master CI](#master-ci);
@@ -32,90 +32,26 @@ In this order (2026-12-16; `master` at `7b91099f8`, whose CI run 49857952674 pas
    runs all have a base that contains `a012f55a2`. The replay of 2026-12-16 put the
    saving at 2.6% of check-job minutes, and at 13.9% over the six runs whose base
    already contained it; the plan stops below a tenth.
+3. Batch eight, the work the owner's answers of 2026-12-16 call for: remove
+   `ImageConverter` ([catalog](#catalog-library-and-matching)); remove the dead
+   per-segment encoder path and apply `HW_BITRATE_MULTIPLIER` again
+   ([media capacity](#media-capacity-and-hardware)); mirror the drills' Docker Hub
+   images to ghcr.io ([CI](#tests-and-ci)); escape
+   stored text in console logs ([workers](#workers-logs-and-runtime)); add `reason`
+   and the request ID to party socket errors ([watch parties](#watch-parties-and-jams));
+   record media worker slots ([playback](#playback-waiting-feedback)); keep the
+   narrow-screen overlay from taking focus ([web app](#web-app-and-website)).
 
 After these, take work from the area sections. [Owner decisions](#owner-decisions)
-names what needs the owner first.
+names what waits on the owner.
 
 ## Owner decisions
 
-### Actions
+The owner answered the open decisions and reviews on 2026-12-16; the answers that call
+for work are in their area sections, marked "owner, 2026-12-16". Waiting on the owner:
 
 - Rotate the Docker Hub token (`DOCKERHUB_TOKEN`) exposed in chat.
-- Remove the repository connection and the test environment (TREX) on Greptile's
-  dashboard; Greptile was retired on 2026-12-16.
 - Review the feature pages' pictures at [baander.app/features](https://baander.app/features/).
-
-### Decisions
-
-- **`ffmpeg-baander-static` distribution.** fdk-aac needs `--enable-nonfree`, and
-  FFmpeg marks such a build nonredistributable. The owner allowed public GHCR on
-  2026-11-07, before this was raised. Making the image private moves CI to
-  workflow-token pulls; dropping fdk-aac removes the `fdk_aac` setting position.
-- **HEVC captions.** DVD closed captions make `hevc_vaapi` run at about 0.15× real
-  time. Turning off the A/53 caption SEI drops captions from HEVC output.
-- **Unused encoder paths.** `SegmentEncoder::encodeSegment` and `encodeInit`, and the
-  `FFmpegPortInterface` methods behind them, have no production caller; removing them
-  changes a port contract. They read the live setting rather than the session's, and
-  `HW_BITRATE_MULTIPLIER` reaches them but the uncalled `applyBitrateMultiplier()`
-  never applies it.
-- **`ImageConverter`.** The deprecated `App\Media\Infrastructure\Converter\ImageConverter`
-  has no callers. Read its history before asking to remove it.
-- **Unused duration tokens.** `--duration-normal` and `--duration-slow` are unused.
-- **Console log format.** The `console` log handler writes warnings through Monolog's
-  line formatter (dev) and JSON formatter (prod), not Symfony's `ConsoleFormatter`, so
-  a stored path in a warning, such as `DirectoryScanner`'s disc-folder warning during
-  an inline `app:library:scan`, reaches it unescaped: `<href=…>` becomes a link and
-  U+0080–U+009F pass raw. The JSON lines are also the container log stream.
-- **Party socket errors.** They carry a `reason` only for party refusals and never echo
-  the request ID, so a refusal cannot be matched to its command. Only future native
-  clients on the socket are affected; the fix changes the socket protocol.
-- **The slot stage of a refused start.** A start's 503 omits the slot stage when the
-  admission deadline passes while `everyVideoSlotOccupied()` is false, so the viewer
-  reads "Starting the video…" during a slot wait. By batch six's reading, not
-  confirmed by a run, the slots the database count misses are held by media worker
-  children that no row records. The owner-approved rule names the slot wait only when
-  every video slot is occupied; closing the gap needs a slot record kept by the media
-  worker or a change to that rule.
-- **Docker Hub pulls in CI.** The anonymous pull limit failed two worker drills in run
-  49088829026; CI logs in only to `ghcr.io`. Options: a read-only Docker Hub login,
-  which needs a repository secret, or a pull-through mirror.
-- **Preset consumers.** Every managed preset runs one ordinary consumer (minimum and
-  maximum 1), and `ordinaryConsumers` (2 to 4 from 8 GB) only caps the count. The
-  owner kept 1/1 on 2026-12-10 so the 4 and 16 GB legs stay comparable; whether the
-  larger presets scale up to `ordinaryConsumers` is to be decided with its own
-  measurements.
-- **Audio decoding defaults.** Default decoding when ffprobe cannot identify the
-  source, libbac's unspecified 7- and 8-channel layout without container metadata, and
-  MPEG Surround decoder-delay trimming and draining.
-- **Weaker security checks.** The
-  [security layer latency record](docs/verification/security-layer-latency.md) lists
-  the options that would weaken a check.
-- **Narrow-screen overlay.** The playing-track overlay that takes focus and closes a
-  popover after sign-in is a product question the owner kept open.
-
-### Decisions taken for the owner's review
-
-Taken without the owner under the autonomy instruction; they stand until the owner
-says otherwise.
-
-- **Post-quantum checkpoint (2026-12-03).** The key-type refusal covers only inline key
-  sets an administrator gives; a set fetched from `jwks_uri` may carry an unknown type,
-  which is passed over. The preset refuses to fall back to a kept secret when a
-  supplied value is removed and the last saved configuration ran on another value. The
-  boot check refuses the four retired test secrets, and the TOTP key must decode to
-  exactly 32 bytes.
-- **Watch parties.** A host transfer to an away member is refused with 422. Any host's
-  invitations and removals change a party room's remembered list.
-  `POST /api/activity/play` answers 204 without recording for the current song of the
-  caller's party. An account without a password cannot remove its last passkey (409
-  `last_sign_in_method`), which narrows a capability.
-- **Log agent.** A container stream that ends cleanly reconnects inside the same agent
-  process without replaying its boundary window, which changes a guarantee the
-  2026-12-05 idle-cost plan had listed as one to ask about.
-- **One-gigabyte footprint plan.** OD1 to OD3 were taken as Option A.
-- **Icon guide.** The 2026-12-14 rewrite reads rule 4 of `ui/ICON-GUIDE.md` ("Only add
-  icons when space is a genuine luxury") as "Add icons only where space is genuinely
-  scarce", which matches the table's compact-chrome row.
 
 ## Master CI
 
@@ -255,7 +191,9 @@ Boundaries the audits recorded; the threat models hold the current controls.
 
 The [measurement of 2026-12-03](docs/verification/security-layer-latency.md) found that
 an authenticated API request spends about 2.6 ms of its 4.3 ms median in security
-work, 1.9 ms of it in seven sequential PostgreSQL reads. Open recommendations:
+work, 1.9 ms of it in seven sequential PostgreSQL reads. The owner decided on
+2026-12-16 to keep every check, so none of the record's weakening options is pursued.
+Open recommendations:
 
 1. Read the token's state in one query, an estimated 1.5 ms per request. Only the
    scalar read in `isAccessTokenRevoked` is built (794 µs down to 135 µs in the
@@ -295,6 +233,11 @@ Server:
   between them can be missed, which matters only when abandonment falls due in that
   window. No route-specific rate limiter guards them; they count against the generic
   per-user API budget.
+- Party socket errors (owner, 2026-12-16: add both, additively). They carry a `reason`
+  only for party refusals and never echo the request ID, so a refusal cannot be
+  matched to its command. Every socket error is to carry a `reason` and echo the
+  command's request ID, keeping the existing fields. The web app sends party commands
+  over HTTP, so only future native clients depend on this.
 - `party.state` carries the whole queue, up to 500 items, on every push.
 - A replay that races its own first add answers 404 if the media becomes invisible
   inside that window.
@@ -387,8 +330,9 @@ preview before release
 3. **Encoders.** `hevc_vaapi` on the RX 9070 (Mesa 25.0.7) writes init-segment
    parameter sets that differ from the stream's; qualification rejects it, so this host
    encodes `h264_vaapi` and offers no tier above 4K. Quick Sync and NVENC have not run
-   on real hardware. The caption and unused-encoder questions are under
-   [Owner decisions](#decisions).
+   on real hardware. DVD closed captions make `hevc_vaapi` run at about 0.15× real
+   time; the owner chose on 2026-12-16 to keep the A/53 caption SEI, so revisit this
+   only when a host's HEVC hardware encoder passes qualification.
 4. **Play-to-picture.** A DVD resume took 8.4 s and a copy resume 7.4 s on the
    preview. A copy start spends about 2.2 s hashing the source before any media
    command, which the copy rule requires.
@@ -479,9 +423,16 @@ and `git show 7b91099f8:ROADMAP.md`.
 ### Playback waiting feedback
 
 The [plan](docs/plans/2026-12-11-1940-feat-playback-waiting-feedback-plan.md) is
-delivered; a reload ends the stream (owner decision, 2026-12-13). The slot stage gap is
-under [Owner decisions](#decisions).
+delivered; a reload ends the stream (owner decision, 2026-12-13).
 
+- **Slot stage** (owner, 2026-12-16: the media worker records its slots). A start's 503
+  omits the slot stage when the admission deadline passes while
+  `everyVideoSlotOccupied()` is false, so the viewer reads "Starting the video…"
+  during a slot wait. By batch six's reading, not confirmed by a run, the slots the
+  database count misses are held by media worker children that no row records: ones
+  launched for a pending admission and not yet claimed, and ones whose admission was
+  refused while they ran. The media worker is to record every slot it holds, so the
+  count the approved rule reads is exact.
 - The two-command drill copies only the log of the replacement web container, so the
   server's record of the reloads is lost; Chromium's release there is inferred from
   the new session starting within about 5 s.
@@ -554,6 +505,15 @@ qualified the Cinema matrix in Chromium 156 and Firefox 157
 
 ### Media capacity and hardware
 
+- **Per-segment encoder path** (owner, 2026-12-16). Remove `SegmentEncoder::encodeInit`
+  and `encodeSegment` and `FFmpegPortInterface::encodeInitSegment` and `encodeSegment`:
+  their only caller, the web server's Swoole task executor, went with `cf08da0ce` on
+  2026-10-17. `applyBitrateMultiplier()` ran only on that path, so no encode has
+  applied `HW_BITRATE_MULTIPLIER` since, though `debug:hw-transcode` shows it; apply it
+  to hardware encodes in the worker's live command. The H.266 plan adds a bitrate
+  factor per codec and implementation on the encoder profile, measured, with the
+  environment value as an override: tier bitrates are one table today, so H.264 output
+  gets HEVC-sized bitrates.
 - At the owner-selected eight software slots the reference host sustains about two
   1080p libx264 encodes; operators using software video must lower the slots.
 - Not run: the 8-video/12-audio worker load proof (it needs a live deployment) and
@@ -595,6 +555,10 @@ hardware acceptance is outstanding.
 
 ## Catalog, library and matching
 
+- **`ImageConverter`** (owner, 2026-12-16). Remove the deprecated
+  `App\Media\Infrastructure\Converter\ImageConverter`. It dates from the initial
+  commit, `GdImageConverter` behind `ImageConversionPortInterface` replaced it, nothing
+  calls it, and the plans name it only as an owner-gated removal.
 - **Favorites race.** `AddFavoriteHandler` checks, then inserts, so two concurrent adds
   of the same item, or an add racing an artist or album favorite merge, answer 500 from
   the unique key (batch seven).
@@ -667,6 +631,14 @@ hardware acceptance is outstanding.
   restart, and against real dockerd timing; whether 64 MiB covers real final
   collections; the full-text merge on the production image's SQLite. The tier-off idle
   write rate needs a tier-off host to measure.
+- **Console log escaping** (owner, 2026-12-16: escape in both formatters). The
+  `console` log handler writes warnings through Monolog's line formatter (dev) and JSON
+  formatter (prod), not Symfony's `ConsoleFormatter`, so a stored path in a warning,
+  such as `DirectoryScanner`'s disc-folder warning during an inline
+  `app:library:scan`, reaches it unescaped: `<href=…>` becomes a link and
+  U+0080–U+009F pass raw. Escape console markup and control characters in the dev
+  line formatter and write C1 controls as `\u00XX` in the prod JSON; the JSON lines
+  are the container log stream, so its format and fields stay.
 - **Consumer heartbeat.** A shared durable-consumer heartbeat can hide one consumer's
   outage.
 - **Scan workers.** An earlier scan-worker pair's exit is unexplained, though later
@@ -703,6 +675,11 @@ hardware acceptance is outstanding.
   Two unanswered stats requests under load are unexplained. After a PostgreSQL crash,
   workers stay stopped until operator reconciliation. Browser playback and
   worker-container suites have not qualified the profile.
+- **Preset consumers** (owner, 2026-12-16: measure first). Every managed preset runs
+  one ordinary consumer (minimum and maximum 1), and `ordinaryConsumers` (2 to 4 from
+  8 GB) only caps the count. Run the 16 GB leg with autoscaling up to
+  `ordinaryConsumers` beside the 1/1 baseline and bring the owner the throughput and
+  memory figures.
 - **Preset qualification.** The libvirt guest run is unrun (the owner skipped it on
   2026-11-26); preview browser results do not qualify its gateway, readiness or
   shutdown.
@@ -793,6 +770,10 @@ hardware acceptance is outstanding.
   job's comment that GitHub's hosted Docker lacks the containerd image store is out of
   date. Outside the lanes a backend run spends about 25 s in discovery, 55 s in
   finalize (each lane's `.cov` is loaded three times) and 60 s tearing down stacks.
+- **Docker Hub pulls** (owner, 2026-12-16: mirror to ghcr.io). Docker Hub's anonymous
+  pull limit failed the worker operator lifecycle and standalone worker outage drills
+  in run 49088829026; CI logs in only to `ghcr.io`. Mirror the Docker Hub images the
+  drills pull to `ghcr.io` and pull them from there.
 - **Baselines.** `frontend-quality` saves its coverage baseline and Yarn cache without
   the head-of-`master` check.
 - **Forgejo.** No run of the split graph has been read, and no single-job re-run on
@@ -859,6 +840,9 @@ hardware acceptance is outstanding.
   browser test. Visualizer calibration, admin tab and appearance-matrix failures
   predate the styling work and have no attribution. The quiet live-update label's
   absence was checked only while connecting.
+- **Playing-track overlay** (owner, 2026-12-16). On narrow screens it takes focus and
+  closes an open popover after sign-in. It may still open, but must not take focus or
+  close popovers; it takes focus only when the user opens it.
 - **App behaviour.** Volume snaps back until the session reports the new value. If
   preferences never get an initial read, the track keeps the panel tab and volume
   changes are unsaved. The admin bell's relative-time helper has no date fallback after
@@ -970,6 +954,10 @@ limits and follow-ups, not authorization to resume old work.
   prebuilds, SHA256SUMS and a clean desktop fetch are unqualified, as are macOS NEON,
   the Windows binding and changed-cache-key CI. No manual visual acceptance followed
   the rename.
+- **Decoding defaults** (owner, 2026-12-16: proposal with test files). Write a
+  decision note that proposes a default, with files that show each case, for decoding
+  when ffprobe cannot identify the source, for libbac's 7- and 8-channel layout without
+  container metadata, and for MPEG Surround decoder-delay trimming and draining.
 - **Equalizer profiles** ([plan](docs/plans/2026-11-29-1700-feat-equalizer-profiles-and-output-assignments-plan.md)):
   acceptance waits on the coverage run and the live-updates suite under
   [Tests and CI](#tests-and-ci) and [Web app and website](#web-app-and-website).
