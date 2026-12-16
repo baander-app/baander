@@ -974,8 +974,14 @@ final class LogAgentTest extends TestCase
             // While the agent is stopped, rotation takes the last record on disk and the 200 after it.
             file_put_contents($daemon['logs'], self::dockerLines($spilled + 201, $total));
             $restarted = new LogIndex($this->directory.'/logs.sqlite', memoryRetentionBytes: 4194304);
-            new Collector($daemon['config'], $restarted)->tick();
-            self::assertContains('Docker replay boundary is missing; retained history may have rotated.', self::sourceState($restarted, $daemon['source'])['issues']);
+            // Each tick reads the reconnect for a 50 ms window, so on a throttled runner its first
+            // records, and the boundary check they allow, can arrive a tick or more later.
+            $collector = new Collector($daemon['config'], $restarted);
+            $missingBoundary = 'Docker replay boundary is missing; retained history may have rotated.';
+            for ($tick = 0; $tick < 20 && !in_array($missingBoundary, self::sourceState($restarted, $daemon['source'])['issues'], true); ++$tick) {
+                $collector->tick();
+            }
+            self::assertContains($missingBoundary, self::sourceState($restarted, $daemon['source'])['issues']);
         } finally {
             self::stopDaemon($daemon['pid']);
         }
@@ -990,9 +996,11 @@ final class LogAgentTest extends TestCase
         $last = strtok(self::dockerLines($total, $total), ' ');
         try {
             $index = new LogIndex($this->directory.'/logs.sqlite', memoryRetentionBytes: 1048576);
-            // Each cycle sweeps, so each refusal is followed by a spill that makes room.
+            // Each cycle sweeps, so each refusal is followed by a spill that makes room. The catch-up
+            // reconnects after every refusal, about twenty times, and each tick reads for a 50 ms
+            // window, so a reconnect whose first records come late spends several ticks without any.
             $collector = new Collector($daemon['config'], $index, sweepSeconds: 0.0);
-            for ($tick = 0; $tick < 40 && ($index->checkpoint($daemon['source'])['timestamp'] ?? '') < $last; ++$tick) {
+            for ($tick = 0; $tick < 120 && ($index->checkpoint($daemon['source'])['timestamp'] ?? '') < $last; ++$tick) {
                 $collector->tick();
             }
             self::assertSame($last, $index->checkpoint($daemon['source'])['timestamp'] ?? null, 'The catch-up reaches the last line.');
@@ -1022,10 +1030,15 @@ final class LogAgentTest extends TestCase
         $daemon = $this->stoppedContainer($id, $lines, requestHost: 'preview.baander.app');
         try {
             $collector = new Collector($daemon['config'], new LogIndex($this->directory.'/logs.sqlite'));
-            $collector->tick();
-            $progress = new \ReflectionProperty(Collector::class, 'dockerProgress')->getValue($collector)[$daemon['source']];
-            self::assertSame(['Gateway collection is restricted to the configured request host.'], array_values($progress['limitations']));
-            self::assertSame(['Gateway records without an attributable request host are excluded.'], array_values($progress['issues']));
+            $dockerProgress = new \ReflectionProperty(Collector::class, 'dockerProgress');
+            $progress = static fn (): array => $dockerProgress->getValue($collector)[$daemon['source']] ?? ['limitations' => [], 'issues' => []];
+            // Each tick reads the stream for a 50 ms window, so on a throttled runner the first
+            // records can arrive a tick or more later.
+            for ($tick = 0; $tick < 20 && ([] === $progress()['limitations'] || [] === $progress()['issues']); ++$tick) {
+                $collector->tick();
+            }
+            self::assertSame(['Gateway collection is restricted to the configured request host.'], array_values($progress()['limitations']));
+            self::assertSame(['Gateway records without an attributable request host are excluded.'], array_values($progress()['issues']));
         } finally {
             self::stopDaemon($daemon['pid']);
         }
@@ -1105,10 +1118,17 @@ final class LogAgentTest extends TestCase
             $collector->tick();
             // Rotation empties the log, so the reconnect ends cleanly with nothing delivered.
             file_put_contents($daemon['logs'], '');
-            $collector->tick();
-            self::assertContains('Docker replay boundary is missing; retained history may have rotated.', self::sourceState($index, $daemon['source'])['issues']);
+            // Each tick reads a session for a 50 ms window, so on a throttled runner the first
+            // session's end and the reconnect each take a tick or more longer.
+            $missingBoundary = 'Docker replay boundary is missing; retained history may have rotated.';
+            for ($tick = 0; $tick < 20 && !in_array($missingBoundary, self::sourceState($index, $daemon['source'])['issues'], true); ++$tick) {
+                $collector->tick();
+            }
+            self::assertContains($missingBoundary, self::sourceState($index, $daemon['source'])['issues']);
             file_put_contents($daemon['logs'], self::dockerLines(4, 4));
-            $collector->tick();
+            for ($tick = 0; $tick < 20 && !in_array(self::dockerLine(4), self::rawLines($index, $daemon['source']), true); ++$tick) {
+                $collector->tick();
+            }
             self::assertContains('Docker reconnect retention cannot prove uninterrupted history.', self::sourceState($index, $daemon['source'])['issues']);
             self::assertContains(self::dockerLine(4), self::rawLines($index, $daemon['source']));
         } finally {

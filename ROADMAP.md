@@ -107,11 +107,19 @@ the next cycle, not lost. U7 makes both partial-spill tests tick one collector i
 bounded loop, the setup until the checkpoint reaches the total and the restart until it
 holds every line. The worker then saw the whole file pass 20 runs in a row at 35%; the
 lead's run without a limit passed (41 tests). Under the same harness at 25%, two other
-tests failed once each in the worker's runs and stay open, as they have not failed in
-CI: `testAStreamThatEndedWithoutRecordsReconnectsUncertain` (1 of 20 runs; perhaps its
-50 ms read window under throttling, not verified) and
+tests failed once each in the worker's runs:
+`testAStreamThatEndedWithoutRecordsReconnectsUncertain` (1 of 20 runs) and
 `testIndependentAgentServesAuthenticatedReadsAndBoundedLocalCheckpointThenStopsOnSigterm`
-("Final log collection incomplete.", 1 of 6 runs).
+("Final log collection incomplete.", 1 of 6 runs; open). Batch five's log worker traced
+the first to the collector's 50 ms read window per tick: its fake daemon writes headers,
+body and close in separate steps, so a throttled runner splits one session across ticks
+and the missing-boundary note arrives a tick late; no record is lost. With the fake
+daemon's body delayed 0.2 s, that test and three siblings failed on each of 3 runs: the
+partial-spill rotation and the gateway exclusion tests at their single tick, and the
+first catch-up larger than the tier, which needed 78 to 80 ticks for its 20 reconnects
+against its bound of 40. The four now tick until the state they assert (at most 20
+ticks, 120 for the catch-up) and assert the same notes and records; with the delay they
+passed 3 of 3 runs, and the whole file passed 20 of 20 runs at 25% of a CPU.
 
 GitHub CI run 49652217511 on `3989f2648` failed three jobs:
 
