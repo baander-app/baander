@@ -365,8 +365,8 @@ preview before release
 ### Java runtime for BD-J
 
 The worker image carries a trimmed Java 21 runtime for BD-J menus
-([plan](docs/plans/2026-12-02-1850-build-trimmed-bdj-java-runtime-plan.md),
-[menu runtime](packages/baander-disc-runtime/README.md)).
+([menu runtime](packages/baander-disc-runtime/README.md); its plan is
+`git show 9b382b06b:docs/plans/2026-12-02-1850-build-trimmed-bdj-java-runtime-plan.md`).
 
 1. BD-J runs in no image build and no CI job. The fixtures are untracked and need a
    host toolchain; the module gate is the only automated check on the runtime's
@@ -422,7 +422,7 @@ and `git show 7b91099f8:ROADMAP.md`.
 
 ### Playback waiting feedback
 
-The [plan](docs/plans/2026-12-11-1940-feat-playback-waiting-feedback-plan.md) is
+The plan (`git show 9b382b06b:docs/plans/2026-12-11-1940-feat-playback-waiting-feedback-plan.md`) is
 delivered; a reload ends the stream (owner decision, 2026-12-13).
 
 - **Slot stage** (owner, 2026-12-16: the media worker records its slots). A start's 503

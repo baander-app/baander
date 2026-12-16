@@ -64,4 +64,4 @@ The same behaviour makes the bug testable. `vi.setSystemTime()` steps the wall c
 ## Related Issues
 
 - `docs/solutions/runtime-errors/heartbeat-checked-against-an-earlier-clock-reading-looks-future.md`: the server-side case of a stamp that looks future when compared with a clock read earlier.
-- The batch-three plan, `docs/plans/2026-12-15-1811-fix-roadmap-batch-three-plan.md` (KTD8), records the alternatives in full.
+- The batch-three plan, `git show 9b382b06b:docs/plans/2026-12-15-1811-fix-roadmap-batch-three-plan.md` (KTD8), records the alternatives in full.

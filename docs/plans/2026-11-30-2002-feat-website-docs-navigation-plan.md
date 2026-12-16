@@ -70,7 +70,7 @@ Guide and reference inventory. [Operator Guide](../../docs-book/part-1-operator-
 
 ### Scope Boundaries
 
-The work covers public documentation entry points and the manual navigation hierarchy, including the guide indexes where they help readers browse. The page-level On this page navigation serves a separate purpose covered by the [website section navigation plan](2026-11-29-2033-feat-website-section-navigation-plan.md).
+The work covers public documentation entry points and the manual navigation hierarchy, including the guide indexes where they help readers browse. The page-level On this page navigation serves a separate purpose covered by the website section navigation plan (`git show 9b382b06b:docs/plans/2026-11-29-2033-feat-website-section-navigation-plan.md`).
 
 ### Outstanding Questions
 

@@ -114,7 +114,7 @@ an idle-footprint section so the December work's numbers have a home.
    `start`, and the levers examined could not plausibly carry it. The
    1 and 2 GB points stay unqualified examples, and the Raspberry Pi
    3 B+ claim lapses with the floor. The record is in
-   `docs/plans/2026-12-08-1727-fix-one-gigabyte-worker-footprint-plan.md`
+   `git show 9b382b06b:docs/plans/2026-12-08-1727-fix-one-gigabyte-worker-footprint-plan.md`
    (owner decisions of about 20:50).
 3. **ARM64 as its own plan.** The Pi needs multi-arch builds of the
    app, worker (own FFmpeg 8.1 aarch64 compile), operator, database

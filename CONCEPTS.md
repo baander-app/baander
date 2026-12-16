@@ -435,7 +435,7 @@ leaves its viewing history intact. [Movie Love](src/Activity/Infrastructure/Doct
 A named, ordered group of movies that a member makes for themselves. A movie
 can appear in several of the member's collections. The member's library access
 governs which movies they can see in each collection.
-[Movies plan](docs/plans/2026-11-30-1729-feat-web-movies-experience-plan.md#requirements).
+The movies plan's requirements record the design (`git show 9b382b06b:docs/plans/2026-11-30-1729-feat-web-movies-experience-plan.md`).
 
 ### Artist credit
 
@@ -775,7 +775,7 @@ now plays. An old episode keeps its mark while it still has another file.
 
 What the web video player shows from a skip, a start, a quality, audio or subtitle change, or a stall until the element presents a frame at the target, playing or paused. A placeholder shows at once, a spinner after 0.5 s, and after 3 s a line naming the **preparation stage**, or the cause while the server has reported none; after 30 s the line says the wait is taking longer than usual and offers nothing further. The placeholder is the timeline preview frame of the target for a skip or a start at a saved position, the title's artwork for a start from the beginning (a movie's backdrop for the movie and its extras, a series' backdrop for its extras, an episode's still, also for an episode the player advanced to; black without one), the frame captured before a change, and otherwise the dimmed live frame. The player's error replaces the screen and offers Retry, which starts the title again behind a start wait at the position the viewer last saw.
 
-The screen covers the player on the tab that plays and takes no input, so the controls under it stay usable. One waiting value in the video presentation store holds it: the overlay's seek and the detail page's Play begin it at the input, and the player takes it over when the command reaches it. A burst of skips moves one wait and keeps its start time. The [playback waiting feedback plan](docs/plans/2026-12-11-1940-feat-playback-waiting-feedback-plan.md) records the design.
+The screen covers the player on the tab that plays and takes no input, so the controls under it stay usable. One waiting value in the video presentation store holds it: the overlay's seek and the detail page's Play begin it at the input, and the player takes it over when the command reaches it. A burst of skips moves one wait and keeps its start time. The playback waiting feedback plan records the design (`git show 9b382b06b:docs/plans/2026-12-11-1940-feat-playback-waiting-feedback-plan.md`).
 
 ## Recommendations
 
