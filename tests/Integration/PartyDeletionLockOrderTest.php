@@ -409,7 +409,13 @@ final class PartyDeletionLockOrderTest extends TestCase
             $wait = $this->observer->fetchAssociative(
                 <<<'SQL'
                     WITH locks AS MATERIALIZED (SELECT * FROM pg_locks)
-                    SELECT waiting.locktype, relation.relname AS row_table, format('(%s,%s)', tuple.page, tuple.tuple) AS row_version
+                    SELECT waiting.locktype, relation.relname AS row_table, format('(%s,%s)', tuple.page, tuple.tuple) AS row_version,
+                        CAST(CAST(waiting.relation AS regclass) AS text) AS waited_relation, waiting.mode,
+                        (
+                            SELECT string_agg(COALESCE(NULLIF(blocker.application_name, ''), blocker.backend_type), ', ')
+                            FROM pg_stat_activity blocker
+                            WHERE blocker.pid = ANY (pg_blocking_pids(activity.pid))
+                        ) AS blockers
                     FROM pg_stat_activity activity
                     JOIN locks waiting ON waiting.pid = activity.pid AND NOT waiting.granted
                     LEFT JOIN locks tuple ON tuple.pid = activity.pid AND tuple.locktype = 'tuple'
@@ -423,7 +429,7 @@ final class PartyDeletionLockOrderTest extends TestCase
                 return 'advisory';
             }
             if ($wait !== false && $wait['locktype'] !== 'advisory') {
-                return $wait['row_table'] === null ? (string) $wait['locktype'] : $wait['row_table'] . ' ' . $this->observer->fetchOne(
+                return $wait['row_table'] === null ? self::describeWait($wait) : $wait['row_table'] . ' ' . $this->observer->fetchOne(
                     'SELECT id FROM ' . $wait['row_table'] . ' WHERE ctid = CAST(? AS tid)',
                     [$wait['row_version']],
                 );
@@ -436,6 +442,17 @@ final class PartyDeletionLockOrderTest extends TestCase
             }
             usleep(1000);
         }
+    }
+
+    /**
+     * A wait on no row with its relation, requested mode and blocking sessions, so a failure tells
+     * a lock-order wait from another session's table lock, such as autovacuum's truncation.
+     *
+     * @param array<string, mixed> $wait
+     */
+    private static function describeWait(array $wait): string
+    {
+        return sprintf('%s %s %s, blocked by %s', $wait['locktype'], $wait['waited_relation'] ?? '-', $wait['mode'], $wait['blockers'] ?? 'nobody');
     }
 
     /**
