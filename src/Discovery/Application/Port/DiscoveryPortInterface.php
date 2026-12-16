@@ -23,4 +23,11 @@ interface DiscoveryPortInterface
     public function completePairing(PairingSession $session): void;
 
     public function findByPairingCode(string $pairingCode): ?PairingSession;
+
+    /**
+     * Locks the session with the code until the transaction ends and returns it as of the lock,
+     * also when it was loaded earlier. Null when no session has the code, also when it was
+     * deleted while the lock waited. Requires an open transaction.
+     */
+    public function lockByPairingCode(string $pairingCode): ?PairingSession;
 }

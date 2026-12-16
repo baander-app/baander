@@ -58,4 +58,9 @@ final readonly class DiscoveryService implements DiscoveryPortInterface
             PairingCode::fromString($pairingCode),
         );
     }
+
+    public function lockByPairingCode(string $pairingCode): ?PairingSession
+    {
+        return $this->pairingSessionRepository->lockByPairingCode(PairingCode::fromString($pairingCode));
+    }
 }

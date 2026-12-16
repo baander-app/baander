@@ -13,170 +13,142 @@ use App\Discovery\Domain\Model\PairingSessionState;
 use App\Discovery\Domain\ValueObject\AuthenticationMethod;
 use App\Discovery\Domain\ValueObject\PairingCode;
 use App\Shared\Application\Exception\NotFoundException;
+use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use DateTimeImmutable;
-use PHPUnit\Framework\MockObject\MockObject;
-use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 final class CompletePairingHandlerTest extends TestCase
 {
-    private DiscoveryPortInterface&Stub $discoveryPort;
-    private EventDispatcherInterface&Stub $eventDispatcher;
-    private CompletePairingHandler $handler;
+    private bool $active = false;
+    /** The session as the locking read returns it */
+    private ?PairingSession $locked = null;
+    /** @var list<string> each code the locking read was asked for, with where it ran */
+    private array $locks = [];
+    /** @var list<array{PairingSession, bool}> each session the port completed, and whether it ran inside the transaction */
+    private array $completions = [];
+    /** @var list<array{object, bool}> each dispatched event, and whether it was dispatched inside the transaction */
+    private array $events = [];
 
-    protected function setUp(): void
+    public function testCompletesTheLockedSessionAndDispatchesItsEventInTheTransaction(): void
     {
-        $this->discoveryPort = $this->createStub(DiscoveryPortInterface::class);
-        $this->eventDispatcher = $this->createEventDispatcher();
-        $this->handler = $this->createCompletePairingHandlerFixture();
-    }
-
-    private function createEventDispatcher(bool $expectCalls = false): EventDispatcherInterface&Stub
-    {
-        $double = $expectCalls ? $this->createMock(EventDispatcherInterface::class) : $this->createStub(EventDispatcherInterface::class);
-        $double->method('dispatch')->willReturnCallback(fn (object $e) => $e);
-        return $double;
-    }
-
-    private function createCompletePairingHandlerFixture(): CompletePairingHandler
-    {
-        $fixture = new CompletePairingHandler($this->discoveryPort, $this->eventDispatcher);
-        return $fixture;
-    }
-
-    public function testCompletesPendingSessionAndDispatchesEvent(): void
-    {
-        $this->discoveryPort = $this->createMock(DiscoveryPortInterface::class);
-        $this->eventDispatcher = $this->createEventDispatcher(expectCalls: true);
-        $this->handler = $this->createCompletePairingHandlerFixture();
-
         $serverPublicId = new PublicId();
-        $session = $this->createPendingSession($serverPublicId);
+        $this->locked = $this->createPendingSession($serverPublicId);
 
-        $this->discoveryPort->method('findByPairingCode')->willReturn($session);
-        // The port is responsible for mutating the session; emulate that so we can
-        // assert the handler wires through to a completed end-state.
-        $this->discoveryPort->expects($this->once())
-            ->method('completePairing')
-            ->with($session)
-            ->willReturnCallback(fn (PairingSession $s) => $s->complete());
-        self::assertInstanceOf(MockObject::class, $this->eventDispatcher);
-        $this->eventDispatcher->expects($this->once())
-            ->method('dispatch')
-            ->with($this->callback(fn (object $e) => $e instanceof PairingCompleted));
+        $result = ($this->handler())(new CompletePairingCommand($this->locked->getPairingCode()->toString(), $serverPublicId));
 
-        $result = ($this->handler)(new CompletePairingCommand(
-            $session->getPairingCode()->toString(),
-            $serverPublicId,
-        ));
-
+        $this->assertSame($this->locked, $result);
         $this->assertTrue($result->isCompleted());
+        $this->assertSame([[$this->locked, true]], $this->completions);
+        $this->assertCount(1, $this->events);
+        $this->assertInstanceOf(PairingCompleted::class, $this->events[0][0]);
+        $this->assertSame($this->locked->getId(), $this->events[0][0]->getPairingId());
+        $this->assertTrue($this->events[0][1], 'The event is dispatched inside the completing transaction.');
+        $this->assertSame([$this->locked->getPairingCode()->toString() . ' in transaction'], $this->locks);
     }
 
+    /** A session completed while the lock waited answers as a repeat. */
     public function testReturnsAlreadyCompletedSessionWithoutDispatching(): void
     {
-        $this->discoveryPort = $this->createMock(DiscoveryPortInterface::class);
-        $this->eventDispatcher = $this->createEventDispatcher(expectCalls: true);
-        $this->handler = $this->createCompletePairingHandlerFixture();
-
         $serverPublicId = new PublicId();
-        $session = $this->createPendingSession($serverPublicId);
-        $session->complete();
+        $this->locked = $this->createPendingSession($serverPublicId);
+        $this->locked->complete();
 
-        $this->discoveryPort->method('findByPairingCode')->willReturn($session);
-        $this->discoveryPort->expects($this->never())->method('completePairing');
-        self::assertInstanceOf(MockObject::class, $this->eventDispatcher);
-        $this->eventDispatcher->expects($this->never())->method('dispatch');
+        $result = ($this->handler())(new CompletePairingCommand($this->locked->getPairingCode()->toString(), $serverPublicId));
 
-        $result = ($this->handler)(new CompletePairingCommand(
-            $session->getPairingCode()->toString(),
-            $serverPublicId,
-        ));
-
-        $this->assertTrue($result->isCompleted());
+        $this->assertSame($this->locked, $result);
+        $this->assertSame([], $this->completions);
+        $this->assertSame([], $this->events);
     }
 
     public function testRefusesCompletedSessionForAnotherServer(): void
     {
-        $session = $this->createPendingSession(new PublicId());
-        $session->complete();
-        $this->discoveryPort->method('findByPairingCode')->willReturn($session);
+        $this->locked = $this->createPendingSession(new PublicId());
+        $this->locked->complete();
 
-        $this->expectRefusal();
-
-        ($this->handler)(new CompletePairingCommand(
-            $session->getPairingCode()->toString(),
-            new PublicId(),
-        ));
+        $this->assertRefusedWithoutCompleting(new CompletePairingCommand($this->locked->getPairingCode()->toString(), new PublicId()));
     }
 
+    /** Expiry is checked before completion, so a completed session past its expiry is refused. */
     public function testRefusesCompletedSessionPastItsExpiry(): void
     {
-        $session = $this->createExpiredSession(new PublicId(), completedAt: new DateTimeImmutable('-5 minutes'));
-        $this->discoveryPort->method('findByPairingCode')->willReturn($session);
+        $this->locked = $this->createExpiredSession(new PublicId(), completedAt: new DateTimeImmutable('-5 minutes'));
 
-        $this->expectRefusal();
-
-        ($this->handler)(new CompletePairingCommand(
-            $session->getPairingCode()->toString(),
-            $session->getServerPublicId(),
-        ));
+        $this->assertRefusedWithoutCompleting(new CompletePairingCommand($this->locked->getPairingCode()->toString(), $this->locked->getServerPublicId()));
     }
 
+    /** No session has the code, also when it was deleted while the lock waited. */
     public function testThrowsWhenSessionNotFound(): void
     {
-        $this->discoveryPort->method('findByPairingCode')->willReturn(null);
-
-        $this->expectRefusal();
-
-        ($this->handler)(new CompletePairingCommand('BCDF-GHJK', new PublicId()));
+        $this->assertRefusedWithoutCompleting(new CompletePairingCommand('BCDF-GHJK', new PublicId()));
     }
 
+    /** An expired session, also one that expired while the lock waited, is refused and never completed. */
     public function testThrowsWhenSessionExpired(): void
     {
-        $session = $this->createExpiredSession(new PublicId());
-        $this->discoveryPort->method('findByPairingCode')->willReturn($session);
+        $this->locked = $this->createExpiredSession(new PublicId());
 
-        $this->expectRefusal();
-
-        ($this->handler)(new CompletePairingCommand(
-            $session->getPairingCode()->toString(),
-            $session->getServerPublicId(),
-        ));
+        $this->assertRefusedWithoutCompleting(new CompletePairingCommand($this->locked->getPairingCode()->toString(), $this->locked->getServerPublicId()));
     }
 
     public function testThrowsWhenSessionBelongsToDifferentServer(): void
     {
-        $session = $this->createPendingSession(new PublicId());
-        $this->discoveryPort->method('findByPairingCode')->willReturn($session);
+        $this->locked = $this->createPendingSession(new PublicId());
 
-        $this->expectRefusal();
-
-        ($this->handler)(new CompletePairingCommand(
-            $session->getPairingCode()->toString(),
-            new PublicId(),
-        ));
+        $this->assertRefusedWithoutCompleting(new CompletePairingCommand($this->locked->getPairingCode()->toString(), new PublicId()));
     }
 
     public function testRefusesACodeOutsideThePairingCodeFormatWithoutALookup(): void
     {
-        $this->discoveryPort = $this->createMock(DiscoveryPortInterface::class);
-        $this->discoveryPort->expects($this->never())->method('findByPairingCode');
-        $this->handler = $this->createCompletePairingHandlerFixture();
-
-        $this->expectRefusal();
-
-        ($this->handler)(new CompletePairingCommand('AEIO-UAEI', new PublicId()));
+        $this->assertRefusedWithoutCompleting(new CompletePairingCommand('AEIO-UAEI', new PublicId()));
+        $this->assertSame([], $this->locks);
     }
 
     /** An unknown, expired or foreign code is refused alike, so the refusal tells nothing about the code. */
-    private function expectRefusal(): void
+    private function assertRefusedWithoutCompleting(CompletePairingCommand $command): void
     {
-        $this->expectException(NotFoundException::class);
-        $this->expectExceptionMessage('Pairing code not found or expired.');
+        try {
+            ($this->handler())($command);
+            $this->fail('The code must be refused.');
+        } catch (NotFoundException $exception) {
+            $this->assertSame('Pairing code not found or expired.', $exception->getMessage());
+        }
+
+        $this->assertSame([], $this->completions);
+        $this->assertSame([], $this->events);
+    }
+
+    private function handler(): CompletePairingHandler
+    {
+        $port = $this->createStub(DiscoveryPortInterface::class);
+        $port->method('lockByPairingCode')->willReturnCallback(function (string $code): ?PairingSession {
+            $this->locks[] = $code . ($this->active ? ' in transaction' : ' outside a transaction');
+
+            return $this->locked?->getPairingCode()->toString() === $code ? $this->locked : null;
+        });
+        $port->method('completePairing')->willReturnCallback(function (PairingSession $session): void {
+            $session->complete();
+            $this->completions[] = [$session, $this->active];
+        });
+        $dispatcher = $this->createStub(EventDispatcherInterface::class);
+        $dispatcher->method('dispatch')->willReturnCallback(function (object $event): object {
+            $this->events[] = [$event, $this->active];
+
+            return $event;
+        });
+        $transaction = $this->createStub(TransactionPortInterface::class);
+        $transaction->method('run')->willReturnCallback(function (callable $operation): mixed {
+            $this->active = true;
+            try {
+                return $operation();
+            } finally {
+                $this->active = false;
+            }
+        });
+
+        return new CompletePairingHandler($port, $dispatcher, $transaction);
     }
 
     private function createPendingSession(PublicId $serverPublicId): PairingSession

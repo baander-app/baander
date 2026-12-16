@@ -14,6 +14,7 @@ use App\Shared\Domain\Model\Uuid;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Query;
 
 final class PairingSessionRepository implements PairingSessionRepositoryInterface
 {
@@ -58,6 +59,30 @@ final class PairingSessionRepository implements PairingSessionRepositoryInterfac
             ->findOneBy(['pairingCode' => $code->toString()]);
 
         return $entity !== null ? $this->toDomain($entity) : null;
+    }
+
+    public function lockByPairingCode(PairingCode $code): ?PairingSession
+    {
+        // FOR NO KEY UPDATE, which DQL lacks: a second completion of the code waits here, and so
+        // does the expiry sweep's DELETE. A lock that waited for a committed change locks the row
+        // as changed, or nothing when it was deleted.
+        $locked = $this->entityManager->getConnection()->fetchOne(
+            'SELECT 1 FROM pairing_sessions WHERE pairing_code = :code FOR NO KEY UPDATE',
+            ['code' => $code->toString()],
+        );
+        if ($locked === false) {
+            return null;
+        }
+
+        // A statement of its own, so its snapshot postdates the lock; the refresh hint overwrites
+        // a session entity loaded before the lock, which findOneBy() would return as it was loaded.
+        $entity = $this->entityManager
+            ->createQuery('SELECT session FROM ' . PairingSessionEntity::class . ' session WHERE session.pairingCode = :code')
+            ->setParameter('code', $code->toString())
+            ->setHint(Query::HINT_REFRESH, true)
+            ->getOneOrNullResult();
+
+        return $entity instanceof PairingSessionEntity ? $this->toDomain($entity) : null;
     }
 
     public function findPendingByServer(Uuid $serverId): ?PairingSession

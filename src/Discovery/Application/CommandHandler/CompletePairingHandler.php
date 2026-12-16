@@ -10,15 +10,23 @@ use App\Discovery\Domain\Event\PairingCompleted;
 use App\Discovery\Domain\Model\PairingSession;
 use App\Discovery\Domain\ValueObject\PairingCode;
 use App\Shared\Application\Exception\NotFoundException;
+use App\Shared\Application\Port\TransactionPortInterface;
 use InvalidArgumentException;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
+/**
+ * Completes a pairing session once. One transaction locks the code's session, checks it as of
+ * the lock, and completes it with its PairingCompleted event, so a second completion of the
+ * code waits for the first and answers as a repeat, and a completion that waited while the
+ * session expired or was deleted is refused like any expired code.
+ */
 final class CompletePairingHandler
 {
     public function __construct(
         private readonly DiscoveryPortInterface $discoveryPort,
         private readonly EventDispatcherInterface $eventDispatcher,
+        private readonly TransactionPortInterface $transaction,
     ) {
     }
 
@@ -34,7 +42,12 @@ final class CompletePairingHandler
             throw self::refusal();
         }
 
-        $session = $this->discoveryPort->findByPairingCode($command->getPairingCode());
+        return $this->transaction->run(fn (): PairingSession => $this->complete($command));
+    }
+
+    private function complete(CompletePairingCommand $command): PairingSession
+    {
+        $session = $this->discoveryPort->lockByPairingCode($command->getPairingCode());
         if ($session === null) {
             throw self::refusal();
         }
