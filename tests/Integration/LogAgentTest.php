@@ -532,8 +532,7 @@ final class LogAgentTest extends TestCase
             }
             self::assertCount(2, $collected, (string) file_get_contents($this->directory.'/stderr'));
             self::assertStringContainsString('collected from a ZIP archive', implode('', $collected));
-            // The command a retiring worker's containment runs inside the agent's container. A
-            // refused checkpoint names the answer it got.
+            // The command a retiring worker's containment runs inside the agent's container.
             $refused = new Process([PHP_BINARY, ...PhpRole::LogAgent->arguments(), dirname(__DIR__, 2).'/bin/log-agent.php', '--checkpoint', 'not-a-container', '--timeout=2'], env: $environment, timeout: 10);
             $refused->run();
             self::assertSame(1, $refused->getExitCode());
