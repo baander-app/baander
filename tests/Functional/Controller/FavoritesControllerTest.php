@@ -118,6 +118,21 @@ final class FavoritesControllerTest extends TestCase
         $this->assertSame('song', $data['entityType']);
     }
 
+    public function testAddingAFavoriteAgainAnswers201WithTheStoredOne(): void
+    {
+        $user = $this->createTestUser();
+        $first = $this->assertJsonResponse($this->addFavorite($user, 'album', 'album-again'), 201);
+
+        $again = $this->authenticatedRequest('POST', '/api/favorites/', $user, [
+            'entityType' => 'album',
+            'entityPublicId' => $first['entityPublicId'],
+        ]);
+
+        self::assertSame($first, $this->assertJsonResponse($again, 201));
+        $favorites = $this->assertJsonResponse($this->authenticatedRequest('GET', '/api/favorites/', $user), 200);
+        self::assertSame(1, $favorites['meta']['total']);
+    }
+
     public function testAddWithInvalidEntityTypeFailsValidation(): void
     {
         $user = $this->createTestUser('favorite-validation-' . bin2hex(random_bytes(4)) . '@baander.app');

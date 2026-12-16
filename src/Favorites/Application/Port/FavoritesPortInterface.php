@@ -11,6 +11,11 @@ use App\Shared\Domain\Model\Uuid;
 
 interface FavoritesPortInterface
 {
+    /**
+     * Returns the user's new favorite of the item, or the one the user already holds, also one
+     * another request stored at the same time. When that other favorite was removed before it could
+     * be read, the add fails with a conflict that the client may retry.
+     */
     public function addFavorite(Uuid $userId, FavoriteType $entityType, string $entityPublicId): UserFavorite;
 
     public function removeFavorite(UserFavorite $favorite): void;

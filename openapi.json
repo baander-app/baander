@@ -14871,7 +14871,7 @@
                 },
                 "responses": {
                     "201": {
-                        "description": "Created",
+                        "description": "The new favorite, or the one the user already holds of the item, also when another request added it at the same time",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -14881,6 +14881,16 @@
                                             "$ref": "#/components/schemas/FavoriteResource"
                                         }
                                     }
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The add met a favorite of the item that another request stored or moved at the same time, and that favorite was removed before the add could read it; the add may be retried",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
                                 }
                             }
                         }

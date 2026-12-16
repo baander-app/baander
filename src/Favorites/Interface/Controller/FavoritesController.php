@@ -151,7 +151,7 @@ final class FavoritesController
         responses: [
             new OA\Response(
                 response: '201',
-                description: 'Created',
+                description: 'The new favorite, or the one the user already holds of the item, also when another request added it at the same time',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(
                         type: 'object',
@@ -159,6 +159,13 @@ final class FavoritesController
                             'data' => new OA\Schema(ref: FavoriteResource::class),
                         ],
                     ),
+                ),
+            ),
+            new OA\Response(
+                response: '409',
+                description: 'The add met a favorite of the item that another request stored or moved at the same time, and that favorite was removed before the add could read it; the add may be retried',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
                 ),
             ),
             new OA\Response(response: '422', description: 'Invalid favorite payload'),

@@ -11,7 +11,12 @@ use App\Shared\Domain\Model\Uuid;
 
 interface UserFavoriteRepositoryInterface
 {
-    public function save(UserFavorite $favorite): void;
+    /**
+     * Stores the favorite unless the user already holds one of the item, also one another
+     * transaction has stored and not committed, which the insert waits for. Reports whether it
+     * stored the favorite.
+     */
+    public function insertUnlessStored(UserFavorite $favorite): bool;
 
     public function findByUuid(Uuid $uuid): ?UserFavorite;
 

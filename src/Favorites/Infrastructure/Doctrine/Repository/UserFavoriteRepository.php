@@ -11,6 +11,7 @@ use App\Favorites\Domain\ValueObject\FavoriteType;
 use App\Favorites\Infrastructure\Doctrine\Entity\UserFavoriteEntity;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 
 final class UserFavoriteRepository implements UserFavoriteRepositoryInterface
@@ -20,11 +21,36 @@ final class UserFavoriteRepository implements UserFavoriteRepositoryInterface
     ) {
     }
 
-    public function save(UserFavorite $favorite): void
+    public function insertUnlessStored(UserFavorite $favorite): bool
     {
-        $entity = $this->findEntityOrCreate($favorite);
-        $this->entityManager->persist($entity);
-        $this->entityManager->flush();
+        // SQL because DQL has no INSERT, and a flush that meets the unique key fails and closes
+        // the entity manager. Two adds of one favorite, and an add of an item that a merge is
+        // moving the user's favorite onto, take no common lock, so the conflict target,
+        // uniq_user_favorites_user_id_entity_type_entity_public_id, decides between them: under
+        // READ COMMITTED an insert that meets an uncommitted row waits for its transaction and
+        // stores nothing if that commits. A clash of id or public_id still fails.
+        $inserted = $this->entityManager->getConnection()->executeStatement(
+            <<<'SQL'
+                INSERT INTO user_favorites (id, public_id, user_id, entity_type, entity_public_id, created_at, updated_at)
+                VALUES (:id, :publicId, :userId, :entityType, :entityPublicId, :createdAt, :updatedAt)
+                ON CONFLICT (user_id, entity_type, entity_public_id) DO NOTHING
+                SQL,
+            [
+                'id' => $favorite->getId()->toString(),
+                'publicId' => $favorite->getPublicId()->toString(),
+                'userId' => $favorite->getUserId()->toString(),
+                'entityType' => $favorite->getEntityType()->value,
+                'entityPublicId' => $favorite->getEntityPublicId(),
+                'createdAt' => $favorite->getCreatedAt(),
+                'updatedAt' => $favorite->getUpdatedAt(),
+            ],
+            [
+                'createdAt' => Types::DATETIME_IMMUTABLE,
+                'updatedAt' => Types::DATETIME_IMMUTABLE,
+            ],
+        );
+
+        return $inserted === 1;
     }
 
     public function findByUuid(Uuid $uuid): ?UserFavorite
@@ -94,25 +120,6 @@ final class UserFavoriteRepository implements UserFavoriteRepositoryInterface
             $this->entityManager->remove($entity);
             $this->entityManager->flush();
         }
-    }
-
-    private function findEntityOrCreate(UserFavorite $favorite): UserFavoriteEntity
-    {
-        $existing = $this->entityManager
-            ->getRepository(UserFavoriteEntity::class)
-            ->find($favorite->getId());
-
-        if ($existing !== null) {
-            return $existing;
-        }
-
-        return new UserFavoriteEntity(
-            $favorite->getPublicId(),
-            $favorite->getUserId(),
-            $favorite->getEntityType()->value,
-            $favorite->getEntityPublicId(),
-            id: $favorite->getId(),
-        );
     }
 
     private function toDomain(UserFavoriteEntity $entity): UserFavorite

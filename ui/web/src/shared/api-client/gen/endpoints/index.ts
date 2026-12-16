@@ -31518,7 +31518,7 @@ export const postFavoritesAdd = async (postFavoritesAddBody: PostFavoritesAddBod
 
 export const getPostFavoritesAddMutationKey = () => ['postFavoritesAdd'] as const;
 
-export const getPostFavoritesAddMutationOptions = <TError = ErrorType<void>,
+export const getPostFavoritesAddMutationOptions = <TError = ErrorType<ApiError | void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postFavoritesAdd>>, TError,PostFavoritesAddMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
 ): UseMutationOptions<Awaited<ReturnType<typeof postFavoritesAdd>>, TError,PostFavoritesAddMutationVariables, TContext> => {
 
@@ -31547,11 +31547,11 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type PostFavoritesAddMutationResult = NonNullable<Awaited<ReturnType<typeof postFavoritesAdd>>>
     export type PostFavoritesAddMutationBody = BodyType<PostFavoritesAddBody>
-    export type PostFavoritesAddMutationError = ErrorType<void>
+    export type PostFavoritesAddMutationError = ErrorType<ApiError | void>
     export type PostFavoritesAddMutationVariables = {data: BodyType<PostFavoritesAddBody>}
 
     /** @summary Add a favorite */
-export const usePostFavoritesAdd = <TError = ErrorType<void>,
+export const usePostFavoritesAdd = <TError = ErrorType<ApiError | void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postFavoritesAdd>>, TError,PostFavoritesAddMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof postFavoritesAdd>>,

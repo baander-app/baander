@@ -20,10 +20,12 @@ The Favorites context lets a user mark songs, albums and artists as favorites an
 
 | Command | Handler | Purpose |
 |---------|---------|---------|
-| `AddFavoriteCommand` | `AddFavoriteHandler` | Verify target visibility through `FavoriteTargetAccessInterface::assertVisible()`, then add a favorite (idempotent — returns existing if already favorited) |
+| `AddFavoriteCommand` | `AddFavoriteHandler` | Verify target visibility through `FavoriteTargetAccessInterface::assertVisible()`, then add a favorite, or return the one the user already holds of the item |
 | `RemoveFavoriteCommand` | `RemoveFavoriteHandler` | Remove a favorite (ownership-checked) |
 
 `AddFavoriteHandler` calls `FavoriteTargetAccessInterface::assertVisible()` before reading or writing favorites. If the target song, album, or artist does not exist in a library visible to the user, `FavoriteTargetAccess` throws `NotFoundException` (HTTP `404`).
+
+An add is idempotent, including when two requests add the same favorite at once. `FavoritesService::addFavorite()` inserts the favorite with `INSERT … ON CONFLICT (user_id, entity_type, entity_public_id) DO NOTHING`. If another transaction holds an uncommitted favorite under that key, because another request stored it or a merge moved the user's favorite onto the item, the insert waits for that transaction to end. If it commits, the insert stores nothing, and the add returns the committed favorite, which it reads in a separate statement, as a repeated add returns the stored one. If it rolls back, the insert stores the new favorite. If the committed favorite is removed before the read, the add throws `ConflictException` (HTTP `409`), and the client may retry.
 
 ## Ports
 
@@ -41,14 +43,14 @@ All endpoints are prefixed with `/api` and require an authenticated user.
 | Method | Path | Purpose |
 |--------|------|---------|
 | GET | `/api/favorites/` | List the current user's favorites (paginated, optional `entityType` filter) |
-| POST | `/api/favorites/` | Add a favorite |
+| POST | `/api/favorites/` | Add a favorite; `201` with the new favorite, or with the one the user already holds of the item |
 | DELETE | `/api/favorites/{publicId}` | Remove a favorite |
 
 ## Cross-Context Relationships
 
 | Direction | Context | Details |
 |-----------|---------|---------|
-| Depends on | Shared | `Uuid`, `PublicId`, `PaginatedResponse`, `NotFoundException` |
+| Depends on | Shared | `Uuid`, `PublicId`, `PaginatedResponse`, `NotFoundException`, `ConflictException` |
 | Depends on | Auth | `FavoritesController` identifies the user through `AuthenticatedUserIdentityInterface` |
 | References | Catalog | Stores `entityPublicId` for songs / albums / artists (no hard import; `FavoriteTargetAccess` checks visibility via SQL) |
 | Depended on by | Catalog | `ArtistMergeService` and `AlbumMergeService` keep favorites on an artist, album or song that exists through the two merge ports, as statements inside the merge's transaction |
@@ -58,7 +60,7 @@ All endpoints are prefixed with `/api` and require an authenticated user.
 | Component | Type | Purpose |
 |-----------|------|---------|
 | `UserFavoriteEntity` | Doctrine entity | Persistence for the `UserFavorite` aggregate |
-| `UserFavoriteRepository` | Doctrine repository | Implements `UserFavoriteRepositoryInterface`, which `FavoritesService` uses to back `FavoritesPortInterface` |
+| `UserFavoriteRepository` | Doctrine repository | Implements `UserFavoriteRepositoryInterface`, which `FavoritesService` uses to back `FavoritesPortInterface`; inserts a favorite in one SQL statement that stores nothing when the user already holds a favorite of the item |
 | `FavoritesService` | Port implementation | Backs `FavoritesPortInterface` |
 | `FavoriteTargetAccess` | Port implementation | Implements `FavoriteTargetAccessInterface`, checking target existence and library access (`user_library_access`) |
 | `FavoritesForeignKeys` | Doctrine foreign key provider | Declares `fk_user_favorites_user_id` (`user_favorites.user_id` → `users.id`, `ON DELETE CASCADE`) |
