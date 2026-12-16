@@ -119,6 +119,70 @@ final class CheckpointExchangeTest extends TestCase
         self::assertSame(['complete' => true, 'containerId' => 'abcdef123456'], $exchange->result($id));
     }
 
+    public function testAnAnswerPublishedDuringTheLastSleepIsReturned(): void
+    {
+        $exchange = new CheckpointExchange($this->directory.'/logs.sqlite');
+        $id = $exchange->request('abcdef123456', 5.0);
+        $collector = $this->collector();
+        $now = 100.0;
+        $sleeps = 0;
+
+        // The request's own expiry, five seconds of real time, has not passed when the collection
+        // runs; only the wait's clock moves past its deadline.
+        $answer = $exchange->awaitAnswer($id, 0.2, static function () use ($exchange, $collector, &$now, &$sleeps): void {
+            ++$sleeps;
+            $exchange->process($collector);
+            $now = 101.0;
+        }, static function () use (&$now): float {
+            return $now;
+        });
+
+        self::assertSame(['complete' => true, 'containerId' => 'abcdef123456'], $answer);
+        self::assertSame(1, $sleeps);
+    }
+
+    public function testAnAnswerPublishedBeforeTheFirstCheckIsReturnedWithoutASleep(): void
+    {
+        $exchange = new CheckpointExchange($this->directory.'/logs.sqlite');
+        $id = $exchange->request('abcdef123456', 5.0);
+        $exchange->process($this->collector());
+        $sleeps = 0;
+
+        $answer = $exchange->awaitAnswer($id, 0.2, static function () use (&$sleeps): void {
+            ++$sleeps;
+        }, static fn (): float => 100.0);
+
+        self::assertSame(['complete' => true, 'containerId' => 'abcdef123456'], $answer);
+        self::assertSame(0, $sleeps);
+    }
+
+    public function testNoAnswerByTheDeadlineReturnsTheDeadlineAnswerOnceTheWaitHasSleptPastIt(): void
+    {
+        $exchange = new CheckpointExchange($this->directory.'/logs.sqlite');
+        $id = $exchange->request('abcdef123456', 5.0);
+        $now = 100.0;
+
+        $answer = $exchange->awaitAnswer($id, 0.2, static function (float $seconds) use (&$now): void {
+            $now += $seconds;
+        }, static function () use (&$now): float {
+            return $now;
+        });
+
+        self::assertSame(['complete' => false, 'error' => 'Final collection deadline expired; history may contain a gap.'], $answer);
+        self::assertGreaterThanOrEqual(100.0 + 0.2, $now);
+    }
+
+    public function testAnAnswerIsRemovedOnceRead(): void
+    {
+        $exchange = new CheckpointExchange($this->directory.'/logs.sqlite');
+        $id = $exchange->request('abcdef123456', 5.0);
+        $exchange->process($this->collector());
+
+        $exchange->awaitAnswer($id, 0.2, static function (): void {}, static fn (): float => 100.0);
+
+        self::assertSame([], $this->spool());
+    }
+
     private function collector(): Collector
     {
         $config = new AgentConfiguration(['nodeId' => 'local', 'databasePath' => $this->directory.'/logs.sqlite', 'tokenFile' => $this->directory.'/token', 'checkpointTokenFile' => $this->directory.'/checkpoint-token', 'fileRoots' => []]);

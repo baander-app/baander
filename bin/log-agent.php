@@ -124,13 +124,7 @@ try {
                 }
                 $exchange = new CheckpointExchange($config->get('databasePath'));
                 $id = $exchange->request($input['containerId'] ?? '', $timeout);
-                $deadline = microtime(true) + $timeout;
-                $result = null;
-                while (microtime(true) < $deadline && null === ($result = $exchange->result($id))) {
-                    Coroutine::sleep(0.05);
-                }
-                // An answer written during the last sleep is read here rather than reported as a miss.
-                $result ??= $exchange->result($id) ?? ['complete' => false, 'error' => 'Final collection deadline expired; history may contain a gap.'];
+                $result = $exchange->awaitAnswer($id, $timeout, Coroutine::sleep(...), static fn (): float => microtime(true));
                 $response->status($result['complete'] ? 200 : 503);
                 $response->end(json_encode($result, JSON_THROW_ON_ERROR));
             } catch (Throwable) {

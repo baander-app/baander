@@ -7,6 +7,8 @@ namespace App\Shared\Infrastructure\LogViewer\Agent;
 /** Local spool grants retirement only the bounded final-collection operation. */
 final readonly class CheckpointExchange
 {
+    private const float POLL_SECONDS = 0.05;
+
     private string $directory;
 
     public function __construct(string $databasePath)
@@ -42,6 +44,26 @@ final readonly class CheckpointExchange
         unlink($path);
 
         return $result;
+    }
+
+    /**
+     * Polls for the answer until the deadline, then reads once more: the collection timer
+     * publishes it while this caller sleeps, and one published during the last sleep still counts.
+     *
+     * @param \Closure(float): mixed $sleep
+     * @param \Closure(): float      $clock
+     *
+     * @return array<string, mixed>
+     */
+    public function awaitAnswer(string $id, float $timeout, \Closure $sleep, \Closure $clock): array
+    {
+        $deadline = $clock() + $timeout;
+        $answer = null;
+        while ($clock() < $deadline && null === ($answer = $this->result($id))) {
+            $sleep(self::POLL_SECONDS);
+        }
+
+        return $answer ?? $this->result($id) ?? ['complete' => false, 'error' => 'Final collection deadline expired; history may contain a gap.'];
     }
 
     public function pending(): bool
