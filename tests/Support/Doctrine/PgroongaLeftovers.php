@@ -25,6 +25,10 @@ use Doctrine\DBAL\Connection;
  * transaction. Called inside a transaction, it runs in a savepoint and the locks last until the
  * caller's transaction ends, so they also cover an `ANALYZE` the caller runs in it.
  *
+ * Each lock wait is bounded by a `lock_timeout` of 10 seconds, far above `deadlock_timeout`: a
+ * session that holds a table longer, such as a test's own uncommitted index build, fails this with
+ * SQLSTATE 55P03 instead of stalling the run. The caller's `lock_timeout` is in force again on return.
+ *
  * PGroonga before 4.1.0 also counted an index that another session had built and not yet committed as
  * gone, and deleted its objects (upstream GH-1013): on such a version, this cleanup breaks that index too.
  */
@@ -43,15 +47,24 @@ final class PgroongaLeftovers
         )
         SQL;
 
+    private const string LOCK_TIMEOUT = '10s';
+
+    private const string SET_LOCK_TIMEOUT = "SELECT set_config('lock_timeout', :timeout, true)";
+
     public static function clear(Connection $connection): void
     {
         $connection->transactional(static function (Connection $connection): void {
+            $callers = $connection->fetchOne("SELECT current_setting('lock_timeout')");
+            $connection->executeStatement(self::SET_LOCK_TIMEOUT, ['timeout' => self::LOCK_TIMEOUT]);
             $tables = $connection->fetchOne(self::TABLES);
             if (is_string($tables)) {
                 // PostgreSQL locks the listed tables one by one, in the order given.
                 $connection->executeStatement('LOCK TABLE ' . $tables . ' IN SHARE UPDATE EXCLUSIVE MODE');
             }
             $connection->executeStatement('SELECT pgroonga_vacuum()');
+            // A transaction-local setting survives the release of this savepoint. A failure needs no
+            // restore: rolling back the savepoint or transaction undoes the setting.
+            $connection->executeStatement(self::SET_LOCK_TIMEOUT, ['timeout' => $callers]);
         });
     }
 }

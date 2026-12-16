@@ -12,8 +12,9 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * PgroongaLeftovers::clear removes the Groonga objects of dropped PGroonga indexes, keeps those of an
- * index another session has not committed yet, and holds every table with a PGroonga index against
- * autovacuum for as long as its transaction lasts. A throwaway schema holds a committed PGroonga table.
+ * index another session has not committed yet, holds every table with a PGroonga index against
+ * autovacuum for as long as its transaction lasts, and gives up on a lock it cannot get within its
+ * bound. A throwaway schema holds a committed PGroonga table.
  */
 final class PgroongaLeftoversTest extends TestCase
 {
@@ -106,6 +107,37 @@ final class PgroongaLeftoversTest extends TestCase
         PgroongaLeftovers::clear($this->session);
 
         self::assertNull($this->lockFromTheOtherSession('public.songs', wait: true));
+    }
+
+    public function testClearGivesUpOnALockAnotherSessionHoldsAfterItsBound(): void
+    {
+        // A caller's longer timeout ends the wait if clear() leaves it in force, so the test fails instead of hanging.
+        $this->session->executeStatement("SET lock_timeout = '30s'");
+        $this->other->beginTransaction();
+        $this->other->executeStatement('LOCK TABLE ' . $this->schema . '.titles IN SHARE UPDATE EXCLUSIVE MODE');
+
+        $started = hrtime(true);
+        try {
+            PgroongaLeftovers::clear($this->session);
+            self::fail('clear() took a lock another session holds.');
+        } catch (DriverException $refusal) {
+            self::assertSame(self::LOCK_NOT_AVAILABLE, $refusal->getSQLState());
+        }
+        $waited = (hrtime(true) - $started) / 1e9;
+
+        self::assertGreaterThan(9.5, $waited, 'clear() waits long enough for PostgreSQL to cancel an autovacuum worker that holds a lock.');
+        self::assertLessThan(15.0, $waited, 'clear() gives up after its own 10 s bound.');
+    }
+
+    public function testClearInsideATransactionLeavesTheCallersLockTimeoutInForce(): void
+    {
+        $connection = $this->session;
+        $connection->beginTransaction();
+        $connection->executeStatement("SET LOCAL lock_timeout = '3s'");
+
+        PgroongaLeftovers::clear($connection);
+
+        self::assertSame('3s', $connection->fetchOne("SELECT current_setting('lock_timeout')"));
     }
 
     /**

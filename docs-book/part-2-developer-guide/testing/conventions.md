@@ -181,9 +181,9 @@ DAMA-wrapped functional tests.
 ### PGroonga Cleanup in Tests
 
 A test that runs `ANALYZE` or `VACUUM` on a table with a PGroonga index, or calls
-`pgroonga_vacuum()`, first calls `PgroongaLeftovers::clear()` in the same file. Called
-inside a transaction, the helper keeps its locks until that transaction ends, so they
-also cover an `ANALYZE` the test runs in it:
+`pgroonga_vacuum()`, first calls `PgroongaLeftovers::clear()` earlier in the same
+function, method or closure. Called inside a transaction, the helper keeps its locks
+until that transaction ends, so they also cover an `ANALYZE` the test runs in it:
 
 ```php
 PgroongaLeftovers::clear($connection);
@@ -194,11 +194,14 @@ Each of those statements runs PGroonga's cleanup of the search data that dropped
 indexes and throwaway schemas leave behind. When two cleanups meet over the same
 leftovers, one of them fails, for example with "failed to remove column". The helper
 clears the leftovers while it holds locks that autovacuum skips, so the test's own
-cleanup finds nothing to collide over.
+cleanup finds nothing to collide over. It waits at most 10 seconds for each lock
+(`lock_timeout`) and then fails with SQLSTATE 55P03, so a session that holds a table,
+such as the test's own uncommitted index build, fails the test instead of stalling the
+run. The caller's `lock_timeout` is in force again when the helper returns.
 
-`PgroongaCleanupConventionTest` fails on a cleanup statement in a test file that
-does not call the helper, unless the file is on its reviewed list with an exact count
-and a reason. Add a file there only when its cleanups never run or reach no table
+`PgroongaCleanupConventionTest` fails on a cleanup statement that no earlier helper
+call in the same function, method or closure precedes, unless the file is on its
+reviewed list with an exact count of such statements and a reason. Add a file there only when its cleanups never run or reach no table
 with a PGroonga index.
 
 ### Example: Functional Test (Full Pattern)
