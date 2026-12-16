@@ -13,6 +13,9 @@ use RuntimeException;
 
 final class WebWorkflowTest extends TestCase
 {
+    /** The variables that choose the Docker endpoint, context, client or captured target the tooling runs against. */
+    private const array DOCKER_TARGET_VARIABLES = ['DOCKER_HOST', 'DOCKER_CONTEXT', 'BAANDER_TEST_DOCKER_CONTEXT', 'BAANDER_DOCKER_EXECUTABLE', 'BAANDER_TOOLING_TARGET_FILE'];
+
     private const string PROBE = <<<'LOG'
 probe 100.000000 before_shutdown signal=15
 probe 100.100000 ping fd=5
@@ -125,7 +128,7 @@ LOG;
         try {
             $result = $runner->run(new ProcessSpec(
                 argv: [PHP_BINARY, dirname(__DIR__, 3) . '/scripts/test.php', 'run', 'web-shutdown'],
-                environment: array_replace(getenv(), [
+                environment: self::childEnvironment([
                     'PATH' => $directory . ':' . getenv('PATH'),
                     'WEB_WORKFLOW_TRACE' => $trace,
                     'BAANDER_TEST_ARTIFACTS' => $directory . '/artifacts',
@@ -171,18 +174,13 @@ LOG;
         $runner = new ProcessRunner();
         $process = $runner->start(new ProcessSpec(
             argv: [PHP_BINARY, dirname(__DIR__, 3) . '/scripts/test.php', 'run', 'web-shutdown'],
-            environment: array_replace(
-                getenv(),
-                [
-                    'PATH' => $directory . ':' . getenv('PATH'),
-                    'DOCKER_HOST' => '',
-                    'DOCKER_CONTEXT' => '',
-                    'WEB_WORKFLOW_TRACE' => $trace,
-                    'BAANDER_TEST_ARTIFACTS' => $directory . '/artifacts',
-                    'WEB_WORKFLOW_HANG' => '1',
-                    'WEB_WORKFLOW_READY' => $ready,
-                ],
-            ),
+            environment: self::childEnvironment([
+                'PATH' => $directory . ':' . getenv('PATH'),
+                'WEB_WORKFLOW_TRACE' => $trace,
+                'BAANDER_TEST_ARTIFACTS' => $directory . '/artifacts',
+                'WEB_WORKFLOW_HANG' => '1',
+                'WEB_WORKFLOW_READY' => $ready,
+            ]),
             timeout: 60,
             processGroup: true,
             terminationGrace: 30,
@@ -211,6 +209,21 @@ LOG;
             }
             self::removeDirectory($directory);
         }
+    }
+
+    /**
+     * The caller's environment without its Docker target, so the child resolves the fake `docker` first on PATH
+     * and that fake's context whatever the calling shell sets.
+     *
+     * @param array<string, string> $overrides
+     *
+     * @return array<string, string>
+     */
+    private static function childEnvironment(array $overrides): array
+    {
+        $environment = array_diff_key(getenv(), array_flip(self::DOCKER_TARGET_VARIABLES));
+
+        return array_replace($environment, $overrides);
     }
 
     private static function removeDirectory(string $directory): void
@@ -242,19 +255,14 @@ LOG;
         try {
             $result = $runner->run(new ProcessSpec(
                 argv: [PHP_BINARY, dirname(__DIR__, 3) . '/scripts/test.php', 'run', 'web-shutdown'],
-                environment: array_replace(
-                    getenv(),
-                    [
-                        'PATH' => $directory . ':' . getenv('PATH'),
-                        'DOCKER_HOST' => '',
-                        'DOCKER_CONTEXT' => '',
-                        'WEB_WORKFLOW_TRACE' => $trace,
-                        'BAANDER_TEST_ARTIFACTS' => $directory . '/artifacts',
-                        'WEB_WORKFLOW_TAR_TRACE' => $tarTrace,
-                        'WEB_WORKFLOW_STAGE' => '1',
-                        'BAANDER_TEST_CHECKOUT_IN_IMAGE' => $baked ? '1' : '0',
-                    ],
-                ),
+                environment: self::childEnvironment([
+                    'PATH' => $directory . ':' . getenv('PATH'),
+                    'WEB_WORKFLOW_TRACE' => $trace,
+                    'BAANDER_TEST_ARTIFACTS' => $directory . '/artifacts',
+                    'WEB_WORKFLOW_TAR_TRACE' => $tarTrace,
+                    'WEB_WORKFLOW_STAGE' => '1',
+                    'BAANDER_TEST_CHECKOUT_IN_IMAGE' => $baked ? '1' : '0',
+                ]),
                 timeout: 60,
                 processGroup: true,
             ));
