@@ -7,65 +7,42 @@ section lists only what is still open. Delivered work and its evidence are in gi
 history: the commits, the plans, and the roadmap as it stood before the prunings of
 2026-12-13 (`git show 0c908102d:ROADMAP.md`) and 2026-12-14
 (`git show af78d8652:ROADMAP.md`, and `git show 1c0f1a7e6:ROADMAP.md` for the
-roadmap batch of that day).
+roadmap batch of that day). `git show b5820dcdd:ROADMAP.md` holds the full record of
+roadmap batches two to four.
 
-Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 49520506280 on
-`f78b05e76` green):
+Next, in this order (2026-12-16, 16:20 CET: master `b5820dcdd`; CI run 49797595806 on
+`bb1e383f4` green, and the two runs after it each failed one test, see
+[Master CI](#master-ci)):
 
 1. The [test runner consolidation](#test-runner-consolidation): U1 to U10 and U12
-   landed, with the phase review's fixes. U11 holds: the selection replay put the
-   saving at 5.1%, under the plan's tenth.
-2. The second batch ([plan](docs/plans/2026-12-15-1214-fix-roadmap-batch-two-plan.md):
-   guest expiry and party server items, passkey sign-in on the login page, the log
-   agent spill, the development gateway subnet fix, and disc findings S4, S7, S11 and
-   S12 on the PHP side), taken up under the owner's instruction of 2026-12-15 to work
-   through this roadmap and take the recommended options, its groups in parallel
-   worktrees. Landed: U1, U2, U4, U5, U6, U7, U8, U9, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U25, U26, U27. Passkey sign-in is proven in
-   Chromium on a preview (`tests/e2e/auth/passkey-login.spec.ts`, 2 passed, as the
-   Web worker ran it): a passkey guest signs out and back in to its return path, and
-   a prompt without a passkey leaves the form usable. The six group reviews'
-   findings are applied: Auth `f952805be`, Log `2b73c1237`, Web `5faa0cca3`, Party
-   `4c635f7fe`, Disc `739d2c5df`, and the Gateway restore fix `75d8040c2`. The
-   deadlock the Party review read from the code, between an account deletion's
-   cascade and a worker's `withOwnership()`, reproduced and is fixed (see
-   [Watch parties and jams](#watch-parties-and-jams)).
-3. The third batch ([plan](docs/plans/2026-12-15-1811-fix-roadmap-batch-three-plan.md)):
-   the [November backlog's](#roadmap-open-items-2026-11-26) recommendation race,
-   console show escaping and a PHPStan rule that keeps console output escaped,
-   development `down()`, the personal-state seed failure and the live-query clock,
-   the Python boundary over every package, and two items closed from their evidence.
-   Landed: U8, U9, U1, U5, U6, U4, U2, U3, U7. The feature review (nine reviewers,
-   with runner U12 and U8 and the commit-claims hook fix in its range `7e2c0957e..a012f55a2`)
-   found one P2, fixed with this entry: `TerminalText::clean()` returned an empty string
-   for text in which ESC precedes a non-ASCII character, so such a lyric, path, tag or
-   log line printed as nothing. The same commit restores `git show-branch` as a message
-   display in the commit-claims hook, which the hook fix had dropped.
-4. The fourth batch ([plan](docs/plans/2026-12-15-2123-fix-roadmap-batch-four-plan.md)):
-   the disc security review's N8, N9, N10 and the scoped form of N12, its two recorded
-   limits (the sweep and the Blu-ray timed still), N6's threat-model residual, and the
-   log-agent test that failed CI run 49631792472. Landed: U1 (N8: both disc helpers
-   build with Debian's hardening set, and `make check` reads them with `readelf`), U2
-   and U3 (N9 and N10: a `popup` before any playlist is ignored, and every libbluray
-   call counts toward the navigation and pop-up read budgets), U5 (N12's scoped form:
-   the menu runtime opens the backup beneath the canonical library root), U4 (the
-   Blu-ray runtime sends `navigate` `still` when a timed still ends), U8 (the threat
-   model's path-metadata residual and read budgets, and the closures with their
-   commits under [Disc security review](#disc-security-review-december-2026)), U6 (the
-   cache sweep fails disc menu sessions whose worker's lease lapsed), U7 (the
-   partial-spill log tests collect over several cycles; see [Master CI](#master-ci)).
-   All eight units have landed. The feature review (nine reviewers, `873a303ca` to
-   `29da7c0f4` without the documentation commits) found no defect and named four
-   untested paths. Two are now tested: `DiscMenuSessionLeaseTest` holds a lapsed
-   menu's row in a second transaction and checks that the sweep passes over it and
-   the menu fails once, and `confinement_test.c` checks that `RESOLVE_BENEATH` refuses
-   a link in the middle of a relative path that leaves the root. Open: no test runs
-   the Blu-ray runtime through the end of a timed still or reaches the read budget's
-   two call sites in its navigator; both need a Blu-ray fixture that answers with a
-   finite still or with events only, and authoring one needs tsMuxeR, Disc Forge
-   Studio and the HD Cookbook sources, which no host or image here has.
-5. Moving the Forgejo FFmpeg tag is set aside: the owner said on 2026-12-16 to ignore
+   landed, with the phase review's fixes. U11 holds: the replay of 2026-12-16 put the
+   saving at 2.6% over the newest 50 runs and 13.9% over the six whose base follows the
+   consolidation, and the first scheduled full run failed one test that has failed
+   before. A third replay follows once the newest 50 runs all have such a base.
+2. The fifth batch ([plan](docs/plans/2026-12-16-1205-fix-roadmap-batch-five-plan.md))
+   has landed. Published-media coverage compares a cursor in whole ticks, so a paused
+   seek a float step below a segment's end waits for the next segment (U1, `bb1e383f4`;
+   the `worker-firefox` entry in [Master CI](#master-ci)). An artist merge retries a
+   move that meets a duplicate the target gained while it ran (U2, `f81adc241`; the
+   [November backlog](#roadmap-open-items-2026-11-26)). The log-agent tests tick until
+   the state they assert, and the agent writes its final checkpoint answer atomically
+   (U3 `0baa10cb2`, U4 `b5820dcdd`; [Master CI](#master-ci)). The replay ran again (U5,
+   item 1); U6 did not start, because the share is under a tenth and no scheduled run
+   has passed. The feature review (six reviewers, `f8a3e460d..b5820dcdd`) found no
+   defect and named two untested paths, still open: the `/checkpoint` handler's read
+   after its wait loop, and an artist merge's third failed attempt and its rethrow of
+   any other constraint violation.
+3. Batches two to four ([two](docs/plans/2026-12-15-1214-fix-roadmap-batch-two-plan.md),
+   [three](docs/plans/2026-12-15-1811-fix-roadmap-batch-three-plan.md),
+   [four](docs/plans/2026-12-15-2123-fix-roadmap-batch-four-plan.md)) have landed with
+   their reviews' findings applied. Open from batch four: no test runs the Blu-ray
+   runtime through the end of a timed still or reaches the read budget's two call sites
+   in its navigator; both need a Blu-ray fixture that answers with a finite still or
+   with events only, and authoring one needs tsMuxeR, Disc Forge Studio and the HD
+   Cookbook sources, which no host or image here has.
+4. Moving the Forgejo FFmpeg tag is set aside: the owner said on 2026-12-16 to ignore
    Forgejo. See [Master CI](#master-ci).
-6. `registry-backup-quality` has a BuildKit cache and `production-image`'s time is
+5. `registry-backup-quality` has a BuildKit cache and `production-image`'s time is
    explained (a cold build by design, kept); the first `master` run with the cache
    shows its saving. See
    [Test-suite running time](#test-suite-running-time-2026-12-12).
@@ -86,13 +63,30 @@ verification, [CONCEPTS.md](CONCEPTS.md) defines project terms, and
 
 ## Master CI
 
-GitHub CI run 49520506280 on `f78b05e76` (2026-12-15) passed every job (29 passed, 1
-skipped), the first with `registry-backup-quality` as its own job. The two runs before
-run 49354602396 each had one job time out (exit 124) that passed on the other:
+GitHub CI runs 49784411772 on `cb68a716d` and 49797595806 on `bb1e383f4` (2026-12-16)
+passed every job (29 passed, 1 skipped); the first built `production-image` with both
+TSDuck hardware SDKs pinned. The two runs after them each failed one test, and neither
+failure was reproduced:
+
+- The first scheduled full run, 49819746871 on `bb1e383f4` (cron 03:17 UTC, started
+  14:27 UTC), failed
+  `LeasedWorkerRuntimeTest::testUnconfirmedRenewalIsRetriedWithinTheConfirmedDeadline`
+  at its `database-error-once` case in `backend-shard (2, native)` (1098 tests, 1
+  failure): "Runtime did not reach the expected state within five seconds." It is that
+  test's third such failure (see
+  [Test-suite running time](#test-suite-running-time-2026-12-12)).
+- Run 49822643091 on `b5820dcdd` failed
+  `PartyDeletionLockOrderTest::testTwoDeletionsWhoseUsersQueuedTheItemsPlayingInEachOthersPartiesBothCommit`
+  in lane `stack-1`: the test saw the first deletion wait on a relation lock where it
+  expects the invitation row it holds, and both deletions then committed. No race test
+  of batch five ran in that serial lane. A lock that autovacuum takes to truncate a
+  table the test's schema does not copy, which resolves to `public`, would explain it;
+  not verified. The test's probe now names a wait on no row with its relation,
+  requested mode and blocking sessions; the file's five tests passed with it.
+
+Earlier, two runs each had one job time out (exit 124) that passed on the other:
 `worker-chromium` in run 49336102320 on `1c0f1a7e6` and `browser-playback` in run
-49337546368 on `9e0c10f23`; neither was reproduced. The
-`tests/e2e/audio-graph/playback.spec.ts:91` race never reproduced locally; its fix
-has four passing GitHub runs.
+49337546368 on `9e0c10f23`; neither was reproduced.
 
 GitHub CI run 49631792472 on `4f8ea46d5` failed one test in `backend-shard (3,
 stack-1,stack-2)`, lane `stack-1`:
@@ -129,7 +123,8 @@ so the failure itself was not reproduced. The answer is now written to a tempora
 and renamed into place, the handler reads it once more after its wait loop, a request
 file that is not valid JSON is removed instead of failing every collection cycle, and
 the CLI's stderr line names the HTTP status and the agent's error, or the transport
-error. The agent test passed 20 of 20 runs at a quota of 2500 per 10000.
+error. The agent test passed 20 of 20 runs at a quota of 2500 per 10000. No test reaches
+the handler's read after its wait loop.
 
 GitHub CI run 49652217511 on `3989f2648` failed three jobs:
 
@@ -163,24 +158,11 @@ GitHub CI run 49652217511 on `3989f2648` failed three jobs:
 - `worker-firefox`: the two-command drill timed out in `final-seek-paused`
   (`ui/web/tests/e2e/two-command/browser.mjs`). Firefox 157 stayed `seeking` at ready
   state 1 with no decoded frame, the local target 8.333 s exactly at the end of the
-  buffered range [6.03, 8.333]. Fixed in batch five (2026-12-16). The final paused
-  target was 25 s, a keyframe of the fixture movie, so the copy started one keyframe
-  earlier, at 16.667 s, and the local cursor 25.0 − 16.667 = 8.332999999999998 lay a
-  float step below the end of video segment 0 (133 328 ticks at 16 kHz).
-  `PublishedTrack::covers` compared unrounded ticks and counted that cursor in segment
-  0, so the worker reported the paused generation ready and held the copy before
-  segment 1 existed; Firefox places the seek in whole microseconds, on the buffered
-  end, and waits for data. The drill reaches that target only when the paused thumb
-  rounds to 35 or 39 and the worker's 100 ms coverage poll falls between the copy's
-  publication of audio segment 1 and of video segment 1, which is why the job passed
-  on the runs around it. Coverage now rounds the cursor to whole ticks, so such a cursor
-  belongs to the next segment, and a complete presentation counts a cursor that rounds
-  onto its last segment's end as covered by that segment. The new boundary cases in
-  `PublishedPresentationTest` and `TranscodeWorkerExecutionTest` failed before the
-  change. With the final paused target held at 25 by an uncommitted edit, the Playback
-  worker's drill passed in Firefox 157 and in Chromium 156 on a worker image built from
-  the change, both on generation 17 starting at 16.667 s; Chromium placed the seek at
-  8.332998, inside segment 0.
+  buffered range [6.03, 8.333]. Fixed in batch five by `bb1e383f4`: coverage rounds a
+  cursor to whole ticks, so a cursor a float step below a segment's end belongs to the
+  next segment and a paused copy holds only once that segment exists. The
+  [learning](docs/solutions/runtime-errors/a-paused-seek-a-float-step-below-a-segment-end-holds-the-copy-one-segment-short.md)
+  holds the cause, the tests that failed before the change and the drill evidence.
 
 Run 49688432700 on `d9f098301`, with the convention fix, passed all 30 jobs,
 `production-image` and `worker-firefox` included.
@@ -375,7 +357,8 @@ Open:
   `INSERT … ON CONFLICT` statement, whose insert takes a key-share lock on each moved
   favorite's user while the statement holds that user's deleted rows (the order that
   deadlocks with account deletion), and a delete by ID that waited on a moved favorite
-  deletes nothing.
+  deletes nothing. No test reaches a merge's third failed attempt or its rethrow of any
+  other constraint violation.
 - The `console` log handler writes warnings through the console formatter with
   Monolog's line formatter (dev) and JSON formatter (prod) instead of Symfony's
   `ConsoleFormatter`. A stored path in a warning, such as `DirectoryScanner`'s
@@ -761,8 +744,9 @@ daily full run and selection in `ci.yaml`. Run duration stays bounded below by
 before workflow selection if that is under a tenth.
 
 Landed: U10, the daily 03:17 UTC and manual full run that publishes no image
-(`8f76e4043`; its first scheduled run on GitHub, and Forgejo's handling of the
-`ci-full-<run id>` group, are not yet seen); U1, `scripts/test.php` (`list`, `run`,
+(`8f76e4043`; its first scheduled run on GitHub, 49819746871 on 2026-12-16, started
+about 11 hours after its slot and failed one test, see [Master CI](#master-ci);
+Forgejo's handling of the `ci-full-<run id>` group is not yet seen); U1, `scripts/test.php` (`list`, `run`,
 `hook`, `child`) over the suite catalog in
 `packages/baander-configuration/resources/test-suites.json`, beside the old
 `scripts/test-*` files, which nothing calls it in place of yet. U1's catalog adds a
@@ -815,9 +799,20 @@ instruction). The worker's replay over the newest 50 GitHub `master` push runs
 6,733): 29 of the 50 runs would have diffed against `f78b05e76`, the last green
 run, and 42 would have run everything because this consolidation keeps changing
 shared inputs (`ci.yaml`, the catalog, `deptrac-tooling.yaml`, `baander-dev-ci`).
-Under a tenth, the plan's stop condition holds U11 for the owner; the replay is to
-be run again once U6 to U8 have landed. Not verified: the Forgejo runs API shape
-(tested against a stub only) and any CI run of `select`.
+Under a tenth, the plan's stop condition held U11 for the owner. Batch five ran the
+replay again on 2026-12-16 after its landings (`php scripts/test.php select --replay
+50`, run by the lead): runs 49526697964 to 49822643091 would have saved 187 of 7,230
+check-job minutes (2.6%). 44 of the 50 diffed against a base older than `a012f55a2`,
+the consolidation's last change to a shared input (34 against `f78b05e76`, 10 against
+`6dafdb7a7`), and ran everything because the diff held consolidation files. Of the six
+whose base contains `a012f55a2` (49776169091 to 49822643091), three would have run
+everything because `Dockerfile` or `docker/dev/nginx.conf.template` changed, and three
+would each have skipped `frontend-quality`, `dsp-quality` and the six registry jobs:
+187 of 1,347 minutes (13.9%) by the per-run figures. Under the plan's decision flow,
+U11 stays held, and the recommended step, taken under the owner's standing
+instruction, is a third replay once the newest 50 push runs all have a base that
+contains `a012f55a2`. U11 also still needs a passing scheduled full run. Not verified:
+the Forgejo runs API shape (tested against a stub only) and any CI run of `select`.
 
 Checks at landing, run by the lead in the CI image (workers' parity runs are in the
 commit messages): U10 `8f76e4043`, `tests/Unit/Shared/Infrastructure/Ci` 185 OK and
@@ -1242,9 +1237,9 @@ Open:
   simplify review's proposals for these were not taken.
 - Timing-bound tests that failed under load and passed alone, none reproduced:
   `LeasedWorkerRuntimeTest::testUnconfirmedRenewalIsRetriedWithinTheConfirmedDeadline`
-  (native lane, runs 49071018087 and 49526697964; the second failed the `62b671d73`
-  run with "did not reach the expected state within five seconds" at its
-  `database-error-once` case),
+  (native lane, runs 49071018087, 49526697964 and the scheduled run 49819746871; the
+  last two failed with "did not reach the expected state within five seconds" at its
+  `database-error-once` case, on `62b671d73` and `bb1e383f4`),
   `WorkerDeploymentLeaseTest::testRenewalCannotResurrectLeaseThatExpiresWhileWaitingForUnchangedRow`
   (lock timeout with ten local lanes), and the media ownership drill's "Timed out
   waiting for native pause to commit" in `worker-chromium` (run 49071018087).

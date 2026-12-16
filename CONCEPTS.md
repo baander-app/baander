@@ -992,6 +992,11 @@ uses this index to advertise available media. Public fragment indexes are
 zero-based ordinals within each generation and track; native file sequence numbers
 remain separate.
 
+Whether it covers a playback cursor is decided in whole ticks of each track's clock, the
+way a browser places a seek in whole microseconds: a cursor less than half a tick below a
+fragment's end belongs to the next fragment. Fragment ends are exclusive, so a complete
+presentation counts a cursor on its last fragment's end as covered by that fragment.
+
 ### Copy presentation
 
 A media presentation produced by repackaging selected source streams without video re-encoding.
