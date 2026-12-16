@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Baander\DevQualification\Tests;
 
+use App\Shared\Infrastructure\Doctrine\Platform\BaanderDriverMiddleware;
+use Baander\DevQualification\Fixtures\Web\RuntimeWorkflow;
 use Baander\Process\Execution\ProcessRunner;
 use Baander\Process\Execution\ProcessSpec;
 use PHPUnit\Framework\TestCase;
@@ -170,10 +172,40 @@ final class WebRuntimeWorkflowTest extends TestCase
         self::assertSame(["Web-runtime-test-only-1\n", "Web-runtime-test-only-2\n", "Web-runtime-test-only-3\n"], $passwords);
     }
 
+    public function testAMissedPostgresqlReportFailsWithWhatTheWorkersWaitedIn(): void
+    {
+        [$status, $output, $calls] = $this->runWorkflow('web', 'postgres-late', baked: true);
+        self::assertSame(1, $status, $output);
+        self::assertStringContainsString('The health monitor did not report PostgreSQL unhealthy while it was stopped.', $output);
+        self::assertStringContainsString('PostgreSQL had the address 172.19.0.3. Web workers by PID, worker 0 first: 31 32.', $output);
+        self::assertMatchesRegularExpression(
+            '/\+\d+\.\d s worker 31: state S; wchan do_sys_poll; syscall 7 0x7ffc8a1b2c40 0x1 0x7530; '
+                . 'TCP to 172\.19\.0\.3:5432 SYN_SENT, 3 retransmits; UDP to 127\.0\.0\.11:53\n/',
+            $output,
+        );
+        self::assertMatchesRegularExpression('/worker 32: state S; wchan do_epoll_wait; syscall 232 0x5 0x7ffc8a1b0000 0x400\n/', $output);
+        self::assertMatchesRegularExpression('/\+\d+\.\d s getent ahosts postgres exited 2 after 4 ms/', $output);
+        self::assertMatchesRegularExpression('/The monitor logged PostgreSQL unhealthy \d+\.\d s after the stop began\./', $output);
+        self::assertStringContainsString("ARP table:\n172.19.0.3       0x1         0x2         02:42:ac:13:00:03", $output);
+        $commands = self::dockerCalls($calls);
+        self::assertTrue(array_any($commands, static fn(array $command): bool => array_slice($command, 0, 3) === ['exec', '-u', 'root'] && array_slice($command, -2) === ['31', '32']));
+        self::assertFalse(array_any($commands, static fn(array $call): bool => in_array('PATCH', $call, true)));
+    }
+
+    public function testARepeatedPostgresqlReportFailsWithItsLines(): void
+    {
+        [$status, $output, $calls] = $this->runWorkflow('web', 'postgres-twice', baked: true);
+        self::assertSame(1, $status, $output);
+        self::assertStringContainsString('The health monitor reported PostgreSQL unhealthy 2 times during one outage:', $output);
+        self::assertStringNotContainsString('PostgreSQL had the address', $output);
+        self::assertFalse(array_any(self::dockerCalls($calls), static fn(array $call): bool => in_array('PATCH', $call, true)));
+    }
+
     public function testWebRunsReloadAndBothOutageAlertChecks(): void
     {
         [$status, $output, $calls] = $this->runWorkflow('web', baked: true);
         self::assertSame(0, $status, $output);
+        self::assertMatchesRegularExpression('/The monitor logged PostgreSQL unhealthy \d+\.\d s after the stop began\./', $output);
         self::assertStringContainsString('Each administrator has one Redis alert', $output);
         $commands = self::dockerCalls($calls);
         $application = array_filter($commands, static fn(array $command): bool => $command[0] === 'create' && in_array('APP_DOMAIN=http://127.0.0.1:9501', $command, true)) |> array_values(...);
@@ -198,6 +230,12 @@ final class WebRuntimeWorkflowTest extends TestCase
             }
         }
         self::assertSame(['login', 'outage', 'recovered'], $phases);
+    }
+
+    public function testThePostgresqlReportWaitCoversOneBoundedConnectTwoMonitorIntervalsAndAMargin(): void
+    {
+        self::assertSame(BaanderDriverMiddleware::TCP_USER_TIMEOUT_MILLISECONDS, RuntimeWorkflow::CONNECT_BOUND_SECONDS * 1000);
+        self::assertSame(1 * 10 + 2 * 2 + 4, RuntimeWorkflow::POSTGRES_REPORT_WAIT_SECONDS);
     }
 
     public function testCapacityPublishesOnlyAnOwnedIngressWhileApplicationAndDependenciesStayInternal(): void

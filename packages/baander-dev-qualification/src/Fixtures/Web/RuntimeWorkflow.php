@@ -18,6 +18,65 @@ use Throwable;
  */
 final class RuntimeWorkflow
 {
+    private const int MONITOR_INTERVAL_SECONDS = 2;
+
+    public const int CONNECT_BOUND_SECONDS = 10;
+
+    /**
+     * Connects to the stopped PostgreSQL's address that can hold worker 0 one after another.
+     * Docker's DNS still returns a stopped container's address for about a second, and nothing
+     * answers there. Worker 0's PostgreSQL I/O does not yield, so it starts no other connect
+     * while one waits, and once that one ends the name is gone and later connects fail at the
+     * lookup.
+     */
+    private const int STALE_ADDRESS_CONNECTS = 1;
+
+    /** Docker's DNS keeping the stopped name, the checks' own run time and the log polls. */
+    private const int REPORT_MARGIN_SECONDS = 4;
+
+    /**
+     * How long after PostgreSQL's stop the monitor has to report it. One of the two monitor
+     * intervals is the tick after a held connect ends; in the other, a repeated report shows.
+     */
+    public const int POSTGRES_REPORT_WAIT_SECONDS = self::STALE_ADDRESS_CONNECTS * self::CONNECT_BOUND_SECONDS
+        + 2 * self::MONITOR_INTERVAL_SECONDS
+        + self::REPORT_MARGIN_SECONDS;
+
+    /** Long enough after the stop to see a report that held connects in series delayed. */
+    private const int SILENCE_WATCH_SECONDS = 40;
+
+    private const int POSTGRES_PORT = 5432;
+
+    private const array PROC_NET_TCP_STATES = [
+        1 => 'ESTABLISHED', 2 => 'SYN_SENT', 3 => 'SYN_RECV', 4 => 'FIN_WAIT1', 5 => 'FIN_WAIT2', 6 => 'TIME_WAIT',
+        7 => 'CLOSE', 8 => 'CLOSE_WAIT', 9 => 'LAST_ACK', 10 => 'LISTEN', 11 => 'CLOSING',
+    ];
+
+    /** getent ahosts resolves through getaddrinfo, as libpq does. */
+    private const string HOST_LOOKUP_SCRIPT = <<<'SH'
+        start=$(date +%s%N)
+        answer=$(timeout 12 getent ahosts postgres)
+        status=$?
+        echo "getent ahosts postgres exited $status after $(( ($(date +%s%N) - start) / 1000000 )) ms: $(echo "$answer" | head -n 1)"
+        SH;
+
+    /** Run as root: reading another process's system call needs ptrace access. */
+    private const string WORKER_STATE_SCRIPT = <<<'SH'
+        for pid; do
+            echo "pid $pid"
+            echo "stat $(cat /proc/$pid/stat)"
+            echo "wchan $(cat /proc/$pid/wchan)"
+            echo "syscall $(cat /proc/$pid/syscall)"
+            for fd in /proc/$pid/fd/*; do readlink "$fd"; done | sed -n 's/^socket:\[\([0-9]*\)\]$/socket \1/p'
+        done 2>/dev/null
+        echo tcp
+        cat /proc/net/tcp
+        echo udp
+        cat /proc/net/udp
+        echo arp
+        cat /proc/net/arp
+        SH;
+
     public readonly Runtime $runtime;
     public readonly DockerClient $docker;
     public readonly string $id;
@@ -264,7 +323,7 @@ final class RuntimeWorkflow
             'DEFAULT_URI=https://baander.app',
             'APP_DOMAIN=http://127.0.0.1:9501',
             'AUTH_EXTRA_ORIGINS=http://127.0.0.1:9501',
-            'HEALTH_MONITOR_INTERVAL_SECONDS=2',
+            'HEALTH_MONITOR_INTERVAL_SECONDS=' . self::MONITOR_INTERVAL_SECONDS,
             'MAILER_DSN=smtp://mailpit:1025',
             'MAIL_FROM_ADDRESS=noreply@baander.app',
             'MEDIA_STORAGE_PATH=' . $this->appDirectory . '/storage/media',
@@ -448,24 +507,204 @@ final class RuntimeWorkflow
         return $workers;
     }
 
-    private function degradationCount(string $component): int
+    /**
+     * @return list<string>
+     */
+    private function degradations(string $component): array
     {
         return $this->app(['grep', '-F', 'Health degradation detected', 'var/log/prod.log'], check: false)->stdout
             |> (static fn(string $text): array => explode("\n", $text))
             |> (static fn(array $lines): array => array_filter($lines, static fn(string $line): bool => str_contains($line, '"component":"' . $component . '"')))
-            |> count(...);
+            |> array_values(...);
+    }
+
+    /**
+     * @param (\Closure(): string)|null $diagnostics
+     */
+    private function requireOneDegradation(string $component, string $name, int $attempts, ?\Closure $diagnostics = null): string
+    {
+        $lines = [];
+        $this->attempts(
+            function () use ($component, &$lines): bool {
+                $lines = $this->degradations($component);
+                return $lines !== [];
+            },
+            $attempts,
+        );
+        if ($lines === []) {
+            throw new \RuntimeException(
+                "The health monitor did not report {$name} unhealthy while it was stopped." . ($diagnostics === null ? '' : "\n" . $diagnostics()),
+            );
+        }
+        Runtime::require(
+            count($lines) === 1,
+            "The health monitor reported {$name} unhealthy " . count($lines) . " times during one outage:\n" . implode("\n", $lines),
+        );
+        return $lines[0];
+    }
+
+    private static function loggedAfterStop(float $stopping, string $line): string
+    {
+        $datetime = json_decode($line, true)['datetime'] ?? null;
+        $after = is_string($datetime)
+            ? sprintf('%.1f s', (float) new \DateTimeImmutable($datetime)->format('U.u') - $stopping)
+            : 'an unknown time';
+        return "The monitor logged PostgreSQL unhealthy {$after} after the stop began.";
+    }
+
+    private function containerAddress(string $container): string
+    {
+        return trim($this->docker(['inspect', '--format', '{{(index .NetworkSettings.Networks "' . $this->id . '").IPAddress}}', $container])->stdout);
+    }
+
+    /**
+     * @param list<string> $workers
+     */
+    private function blockedWorkers(float $stopping, string $address, array $workers): string
+    {
+        sort($workers, SORT_NUMERIC);
+        $report = ["PostgreSQL had the address {$address}. Web workers by PID, worker 0 first: " . implode(' ', $workers) . '.'];
+        $elapsed = static fn(): string => sprintf('+%.1f s', microtime(true) - $stopping);
+        $seen = [];
+        $lookup = null;
+        do {
+            $at = $elapsed();
+            ['states' => $states, 'arp' => $arp] = $this->workerStates($workers);
+            foreach ($states as $pid => $state) {
+                if (($seen[$pid] ?? null) !== $state) {
+                    $report[] = "{$at} worker {$pid}: {$state}";
+                    $seen[$pid] = $state;
+                }
+            }
+            if ($lookup === null) {
+                $at = $elapsed();
+                $lookup = trim($this->docker(['exec', $this->id . '-app', 'sh', '-c', self::HOST_LOOKUP_SCRIPT], check: false)->stdout);
+                $report[] = "{$at} {$lookup}";
+            }
+            $reported = $this->degradations('postgresql')[0] ?? null;
+            $watching = $reported === null && microtime(true) - $stopping < self::SILENCE_WATCH_SECONDS;
+            if ($watching) {
+                $this->runtime->pause(self::MONITOR_INTERVAL_SECONDS);
+            }
+        } while ($watching);
+        $report[] = $reported === null
+            ? 'The monitor had not reported PostgreSQL ' . self::SILENCE_WATCH_SECONDS . ' s after the stop began.'
+            : self::loggedAfterStop($stopping, $reported);
+        $report[] = "ARP table:\n" . $arp;
+        return implode("\n", $report);
+    }
+
+    /**
+     * @param list<string> $workers
+     * @return array{states: array<string, string>, arp: string}
+     */
+    private function workerStates(array $workers): array
+    {
+        $sections = ['workers' => [], 'tcp' => [], 'udp' => [], 'arp' => []];
+        $section = 'workers';
+        $output = $this->docker(['exec', '-u', 'root', $this->id . '-app', 'sh', '-c', self::WORKER_STATE_SCRIPT, 'sh', ...$workers], check: false)->stdout;
+        foreach (explode("\n", rtrim($output, "\n")) as $line) {
+            if (array_key_exists($line, $sections)) {
+                $section = $line;
+            } else {
+                $sections[$section][] = $line;
+            }
+        }
+        $sockets = self::postgresTcpSockets($sections['tcp']) + self::udpSockets($sections['udp']);
+        $details = [];
+        $pid = '';
+        foreach ($sections['workers'] as $line) {
+            [$key, $value] = explode(' ', $line, 2) + [1 => ''];
+            if ($key === 'pid') {
+                $pid = $value;
+            } elseif ($key !== 'socket') {
+                $details[$pid][$key] = $value;
+            } elseif (isset($sockets[$value])) {
+                $details[$pid]['sockets'][] = $sockets[$value];
+            }
+        }
+        $states = [];
+        foreach ($workers as $worker) {
+            $detail = $details[$worker] ?? [];
+            $stat = $detail['stat'] ?? '';
+            $states[$worker] = $stat === '' ? 'gone' : implode('; ', [
+                'state ' . substr($stat, strrpos($stat, ')') + 2, 1),
+                'wchan ' . ($detail['wchan'] ?? ''),
+                'syscall ' . (explode(' ', $detail['syscall'] ?? '') |> (static fn(array $fields): array => array_slice($fields, 0, 4)) |> (static fn(array $fields): string => implode(' ', $fields))),
+                ...$detail['sockets'] ?? [],
+            ]);
+        }
+        return ['states' => $states, 'arp' => implode("\n", array_slice($sections['arp'], 1))];
+    }
+
+    /**
+     * @param list<string> $table
+     * @return array<string, string> by inode
+     */
+    private static function postgresTcpSockets(array $table): array
+    {
+        $sockets = [];
+        foreach (self::procNetRows($table) as $inode => $row) {
+            if ($row['port'] === self::POSTGRES_PORT) {
+                $sockets[$inode] = sprintf(
+                    'TCP to %s:%d %s, %d retransmits',
+                    $row['address'],
+                    $row['port'],
+                    self::PROC_NET_TCP_STATES[$row['state']] ?? $row['state'],
+                    $row['retransmits'],
+                );
+            }
+        }
+        return $sockets;
+    }
+
+    /**
+     * @param list<string> $table
+     * @return array<string, string> by inode
+     */
+    private static function udpSockets(array $table): array
+    {
+        return array_map(static fn(array $row): string => "UDP to {$row['address']}:{$row['port']}", self::procNetRows($table));
+    }
+
+    /**
+     * @param list<string> $table
+     * @return array<string, array{address: string, port: int, state: int, retransmits: int}> by inode
+     */
+    private static function procNetRows(array $table): array
+    {
+        $rows = [];
+        foreach (array_slice($table, 1) as $row) {
+            $fields = preg_split('/\s+/', trim($row));
+            if ($fields === false || count($fields) < 10) {
+                continue;
+            }
+            [$address, $port] = explode(':', $fields[2]);
+            $rows[$fields[9]] = [
+                // The address is in host byte order, little-endian on x86 and arm64.
+                'address' => str_split($address, 2) |> array_reverse(...) |> (static fn(array $bytes): string => implode('.', array_map(hexdec(...), $bytes))),
+                'port' => (int) hexdec($port),
+                'state' => (int) hexdec($fields[3]),
+                'retransmits' => (int) hexdec($fields[6]),
+            ];
+        }
+        return $rows;
     }
 
     private function postgresOutage(): void
     {
+        $address = $this->containerAddress($this->id . '-postgres');
         $stopped = time();
+        $stopping = microtime(true);
         $this->docker(['stop', $this->id . '-postgres']);
-        $this->runtime->pause(4);
-        $this->attempts(fn(): bool => $this->degradationCount('postgresql') >= 1, 10);
-        Runtime::require(
-            $this->degradationCount('postgresql') === 1,
-            'The health monitor did not report PostgreSQL unhealthy while it was stopped.',
+        $this->runtime->pause(2 * self::MONITOR_INTERVAL_SECONDS);
+        $line = $this->requireOneDegradation(
+            'postgresql',
+            'PostgreSQL',
+            self::POSTGRES_REPORT_WAIT_SECONDS - 2 * self::MONITOR_INTERVAL_SECONDS,
+            fn(): string => $this->blockedWorkers($stopping, $address, $this->workers()),
         );
+        echo self::loggedAfterStop($stopping, $line) . "\n";
         $old = $this->workers();
         Runtime::require($old !== [], 'The delivery server has no HTTP workers.');
         $reloaded = time();
@@ -535,11 +774,7 @@ final class RuntimeWorkflow
         $this->docker(['stop', $this->id . '-redis']);
         $result = $this->app([...$fixture, 'outage']);
         echo $result->stdout;
-        $this->attempts(fn(): bool => $this->degradationCount('redis') >= 1, 10);
-        Runtime::require(
-            $this->degradationCount('redis') === 1,
-            'The health monitor did not report Redis unhealthy while it was stopped.',
-        );
+        $this->requireOneDegradation('redis', 'Redis', 10);
         echo "Redis stopped; the monitor saw it.\n";
         $this->docker(['start', $this->id . '-redis']);
         $this->attempts($this->redisReady(...), 30);

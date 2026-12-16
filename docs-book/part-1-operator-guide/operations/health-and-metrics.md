@@ -79,6 +79,20 @@ with the worker deployment.
 
 The web server runs these checks every 60 seconds and alerts administrators once per outage; see [Health alerts](../administration/notifications.md#health-alerts). A planned stop or restart of the web server sends no alert: once the server drains, its checks stop. An outage of a checked component while the server is not draining still alerts.
 
+A web worker serves nothing else while it waits on PostgreSQL, and while the
+worker that runs these checks waits, the checks wait too. A connect to an address
+where nothing answers, such as a stopped database host's, would wait out the
+kernel's connection retries, about two minutes: with the Swoole extension loaded,
+`connect_timeout` does not end it. Every database connection sets libpq's
+`tcp_user_timeout` to 10 seconds, so such a connect fails after 10 seconds. The
+same bound closes an established connection once the database host has left its
+sent data unacknowledged for 10 seconds. That catches a host that stopped
+answering, not a slow query: the host acknowledges a query's bytes before it runs
+the query. Behind the connection pooler, the web server connects to PgBouncer,
+which answers, so the bound does not cover the wait for PostgreSQL there. A query
+waits for a server connection for at most PgBouncer's `query_wait_timeout`, two
+minutes by default for application clients.
+
 While Redis is unreachable, requests that require rate-limit or DPoP state answer
 `503` instead of treating the failure as an empty bucket or an invalid credential.
 Rate-limit failures carry `Retry-After: 1`; DPoP store failures carry

@@ -53,6 +53,26 @@ unless the admin and the super-admin each receive exactly one PostgreSQL alert,
 delivered after PostgreSQL returns and naming an outage that began before the
 reload, and no second alert arrives in the next three checks.
 
+The monitor must log PostgreSQL unhealthy exactly once, within 18 seconds of the
+stop. For about a second after the stop, Docker's DNS still returns the stopped
+container's address, where nothing answers. A connect to that address holds worker
+0, its monitor timer included, because a web worker's PostgreSQL I/O does not
+yield. Every database connection sets libpq's `tcp_user_timeout` to 10 seconds, so
+the connect fails after 10 seconds instead of waiting out the kernel's connection
+retries, about two minutes; with the Swoole extension loaded, `connect_timeout`
+does not end it. By then the name is gone and later connects fail at the name
+lookup, so the 18 seconds allow one such connect, plus two monitor intervals and a
+4-second margin. The bound also closes an established connection once the database
+host has left its sent data unacknowledged for 10 seconds: a host that stopped
+answering, not a slow query. Behind PgBouncer, which answers the connect, a query
+instead waits for a server connection for at most PgBouncer's
+`query_wait_timeout`.
+
+If the monitor misses that window, the drill fails and, for up to 40 seconds after
+the stop, prints what each web worker waited in: its process state, kernel wait
+channel, system call and sockets to PostgreSQL. It also prints a timed lookup of the
+`postgres` name, the ARP table, and when the late report arrived.
+
 Next, the drill stops Redis while signed-in sessions exist. It signs in as the
 admin twice through the real login, each time with a fresh DPoP key
 (`app:auth:setup-clients` has seeded the first-party client). It then stops the
