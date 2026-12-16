@@ -275,6 +275,33 @@ static void check_file_identity(const char *root)
     assert(unlink(moved) == 0);
 }
 
+/*
+ * The menu runtime opens a backup by its path below the library root, often several
+ * components deep. RESOLVE_BENEATH applies to every component: a link in the middle of the
+ * path that leaves the root, absolute or through "..", is refused, and a link that stays
+ * beneath the root still resolves.
+ */
+static void check_relative_paths(const char *root)
+{
+    char backup[PATH_MAX], linked[PATH_MAX], up[PATH_MAX], inner[PATH_MAX];
+    snprintf(backup, sizeof(backup), "%s/backup", root);
+    snprintf(linked, sizeof(linked), "%s/backup/linked", root);
+    snprintf(up, sizeof(up), "%s/backup/up", root);
+    snprintf(inner, sizeof(inner), "%s/backup/inner", root);
+    assert(symlink(root, linked) == 0);
+    assert(symlink("..", up) == 0);
+    assert(symlink(".", inner) == 0);
+    assert(open_source(backup, "linked/outside") == -1);
+    assert(open_source(backup, "up/outside") == -1);
+    int inner_fd = open_source(backup, "inner/member");
+    assert(inner_fd >= 0 && close(inner_fd) == 0);
+    int nested_fd = open_source(root, "backup/member");
+    assert(nested_fd >= 0 && close(nested_fd) == 0);
+    assert(unlink(linked) == 0);
+    assert(unlink(up) == 0);
+    assert(unlink(inner) == 0);
+}
+
 int main(void)
 {
     char root[] = "/tmp/baander-disc-confinement-XXXXXX";
@@ -293,6 +320,7 @@ int main(void)
     assert(open_source(root, outside) == -1);
     int root_fd = open_source(backup, ".");
     assert(root_fd >= 0 && close(root_fd) == 0);
+    check_relative_paths(root);
     check_directory(root);
     check_file_identity(root);
     check_signals(root, SYSCALL_FILTER);

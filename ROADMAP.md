@@ -53,7 +53,16 @@ Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 495205062
    commits under [Disc security review](#disc-security-review-december-2026)), U6 (the
    cache sweep fails disc menu sessions whose worker's lease lapsed), U7 (the
    partial-spill log tests collect over several cycles; see [Master CI](#master-ci)).
-   All eight units have landed.
+   All eight units have landed. The feature review (nine reviewers, `873a303ca` to
+   `29da7c0f4` without the documentation commits) found no defect and named four
+   untested paths. Two are now tested: `DiscMenuSessionLeaseTest` holds a lapsed
+   menu's row in a second transaction and checks that the sweep passes over it and
+   the menu fails once, and `confinement_test.c` checks that `RESOLVE_BENEATH` refuses
+   a link in the middle of a relative path that leaves the root. Open: no test runs
+   the Blu-ray runtime through the end of a timed still or reaches the read budget's
+   two call sites in its navigator; both need a Blu-ray fixture that answers with a
+   finite still or with events only, and authoring one needs tsMuxeR, Disc Forge
+   Studio and the HD Cookbook sources, which no host or image here has.
 5. Move the Forgejo FFmpeg tag; see [Master CI](#master-ci).
 6. `registry-backup-quality` has a BuildKit cache and `production-image`'s time is
    explained (a cold build by design, kept); the first `master` run with the cache

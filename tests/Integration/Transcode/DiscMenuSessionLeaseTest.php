@@ -18,7 +18,8 @@ use PHPUnit\Framework\TestCase;
  * A worker's claim is a lease fenced by its token. Once another worker holds the session, none of
  * the earlier claim's writes lands; a client that stops reading fails the session at the next
  * renewal, and its worker can then only release the claim. A menu or title whose lease lapsed has
- * no worker left behind it and fails when its player reads it.
+ * no worker left behind it and fails when its player reads it or when the cache sweep finds it,
+ * whichever comes first.
  */
 final class DiscMenuSessionLeaseTest extends TestCase
 {
@@ -130,6 +131,29 @@ final class DiscMenuSessionLeaseTest extends TestCase
             self::assertEquals($state->title, $view->state->title);
             self::assertSame($view->revision, $this->store->read($session, $owner, $client)?->revision, 'A failed session stays failed.');
         }
+    }
+
+    public function testTheSweepPassesOverALapsedMenuAnotherTransactionHoldsAndTheMenuFailsOnce(): void
+    {
+        [$session, $owner, $client] = $this->openSession();
+        $claim = $this->claim($session, 'stopped-worker');
+        self::assertTrue($this->store->publish($claim, DiscMenuStatus::Menu, self::menuState(), 0));
+        $this->age($session, 'lease_expires_at', 1);
+        // Without SKIP LOCKED the sweep would wait on the held row; the timeout turns that wait into a failure.
+        $this->writer->executeStatement("SET lock_timeout = '2s'");
+
+        $this->observer->beginTransaction();
+        $this->observer->fetchOne('SELECT 1 FROM disc_menu_sessions WHERE id = :id FOR UPDATE', ['id' => $session->toString()]);
+        self::assertSame(0, $this->store->failLapsedSessions(100), 'The sweep passes over the held row.');
+        // The holder fails the menu as a player's read that found the lease lapsed does.
+        $this->observer->executeStatement(
+            "UPDATE disc_menu_sessions SET status = 'failed', revision = revision + 1 WHERE id = :id",
+            ['id' => $session->toString()],
+        );
+        $this->observer->commit();
+
+        self::assertSame(0, $this->store->failLapsedSessions(100), 'A failed menu is not lapsed.');
+        self::assertSame(2, $this->store->read($session, $owner, $client)?->revision, 'The menu failed once.');
     }
 
     public function testAWatchReportsALapsedMenuAsFailed(): void
