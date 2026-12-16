@@ -152,8 +152,7 @@ GitHub CI run 49652217511 on `3989f2648` failed three jobs:
   checksums' `OK`, both scripts expanded their tarball without downloading, and
   `tsdektec` and `tsvatek` compiled. `TSDUCK_HARDWARE_SDKS=false` builds TSDuck without
   either plugin and downloads neither SDK (a stage build took
-  `NODTAPI=true NOVATEK=true` and exited 0); the Greptile review environment, whose
-  network refuses dektec.com, builds that way. If a vendor stops serving its pinned file, the build
+  `NODTAPI=true NOVATEK=true` and exited 0). If a vendor stops serving its pinned file, the build
   fails at that download.
 - `worker-firefox`: the two-command drill timed out in `final-seek-paused`
   (`ui/web/tests/e2e/two-command/browser.mjs`). Firefox 157 stayed `seeking` at ready
@@ -670,44 +669,27 @@ tier-off host, which this host is not.
   the EnterWorktree tool were not checked. Dependency directories are still
   hard-linked by hand, as AGENTS.md describes.
 
-## Greptile review before landing, 2026-12-15
+## Greptile retired, 2026-12-16
 
-Since `9b2ede3fb`, Greptile reviews a checkpoint's local commits before it lands, as
-AGENTS.md's Workflow section describes. `.greptile/config.json` holds 14 rules drawn
-from AGENTS.md and `.agents/rules/`, each scoped to the paths it governs, and
-`.greptile/files.json` names the rule and guide files Greptile reads as context. A
-probe commit that was never pushed drew two P1 findings citing `.greptile/config.json`:
-a plan id in a comment and `example.com` in a test (review
-`1294fbde-7560-4c74-8dee-ea37e8b3ba65`). Review `03edc1fc-0f21-4584-8476-7784eaa48182`
-of batch three's U2 and U3 (`590a57ca6`) scored 5 of 5 with one P2: the PHPStan rule
-lets an unchecked value into a block message, where Symfony escapes markup but not
-terminal controls. The batch three plan considered and rejected that check, because
-requiring `TerminalText::clean()` on every non-constant block message adds about 110
-findings, mostly operator arguments and IDs; it is revisited if a stored-text block
-site turns up unescaped.
+The owner retired Greptile on 2026-12-16 because its reviews were slow and added
+little. Checkpoints land on their tests, static gates and `ce-code-review` alone. The
+landing step is gone from AGENTS.md, and the `.greptile/` rules, which restated
+AGENTS.md and `.agents/rules/`, are deleted. The record of the review setup, its probe
+and its test environment is in `git show e78e83615:ROADMAP.md`.
 
-A Greptile test environment (TREX) for `baander-app/baander` is configured on
-Greptile's side; its setup script and instructions are stored there, not in this
-repository. The build machine (Debian 13, Linux 6.1) builds the `dev` image and runs
-PostgreSQL, Redis, the app, a Messenger consumer and the outbox relay under
-`/opt/baander-review`, seeded with three FLAC tones. Network access is limited to
-package registries, GitHub and a Docker Hub mirror (`mirror.gcr.io`): the machine's
-anonymous Docker Hub pulls hit the rate limit. Linux 6.1 lacks Landlock ABI 3, so the
-image carries the disc probe and menu runtime without their confinement self-checks,
-and they refuse to run there; disc changes cannot be tried in that environment. The
-review image's TSDuck is built with `NODTAPI=true NOVATEK=true`, without its Dektec and
-VATek plugins, because their SDKs download from sites the build machine cannot reach.
-Greptile runs environment tests on pull requests; `master` lands without them.
+One point from its reviews stays open: the PHPStan rule for block messages lets an
+unchecked value through, and Symfony escapes markup there but not terminal controls.
+The batch three plan rejected requiring `TerminalText::clean()` on every non-constant
+block message, because that adds about 110 findings, mostly operator arguments and IDs.
+The check is revisited if a block message built from stored text turns up unescaped.
 
-- Build `29f3a943-f7c1-4f29-b68c-4f1a4fce5b8a` (2026-12-15) passed: it built the image,
-  started and seeded the stack, and its smoke checks saw `/ready` report PostgreSQL and
-  Redis healthy and `/` and `/login` answer 200. Builds `dd88fedb`, `c5dd7077` and
-  `cb0860c9` failed on the Docker Hub pull limit, the disc probe's Landlock self-check
-  and the Dektec SDK download, in that order.
-- Simulation `b9daf377-4309-4b64-89a0-f7da6a03d57d` (2026-12-15) ran pull request #18,
-  the development nginx's hybrid key-exchange change, in that environment without
-  posting to the pull request: 2 flows tested, 0 bugs found, 0 flows blocked. Greptile
-  listed no open environment blockers afterwards.
+Left outside the repository, for the owner:
+
+- the repository connection and the test environment (TREX) on Greptile's dashboard;
+- the `greptile` CLI, installed through Volta, and its login;
+- the merged `greptile-env` worktree (`.claude/worktrees/greptile-env`, branch
+  `greptile-env` at `9b2ede3fb`). It holds an ignored `config/secrets/oauth/`
+  directory, which agents may not delete unless the owner names it.
 
 ## Test runner consolidation
 

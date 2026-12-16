@@ -18,18 +18,6 @@ force-push or rewrite pushed history without asking. After a push, report the CI
 as started and check them at the next checkpoint; a full GitHub run takes hours, so do
 not block on it.
 
-Before a checkpoint lands, Greptile reviews its local commits against the rules in
-`.greptile/` and the AGENTS.md style guide on its dashboard. After
-`git fetch baander-github`, run
-`greptile review --repository-id 3039187 -b "$(git rev-parse baander-github/master)" --json`
-from the checkout that holds the commits. The repository id is needed because `master`
-tracks Forgejo, which Greptile cannot resolve, and the base must be a commit GitHub
-already has; the commits under review need not be. The command waits for the review, up
-to 30 minutes, so run it in the background. Fix or answer each P0 and P1 finding in
-`result.findings` the way you handle `ce-code-review` findings, and name the review id
-with the checkpoint's checks. A review that fails or cannot start is reported, not
-retried in a loop; the checkpoint lands on its other gates.
-
 `CONCEPTS.md` is the shared vocabulary (entities, named processes, status concepts);
 use its terms and add an entry when a plan introduces a new one. Documented solutions
 to past problems live in `docs/solutions/`, by category, with YAML frontmatter
