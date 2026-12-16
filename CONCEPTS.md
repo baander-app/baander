@@ -984,6 +984,25 @@ none does. The source quality never scales down to a smaller destination, and th
 it only where the latest delivery decision found it playable.
 *Avoid: original quality, which reads as the original file only.*
 
+### Offline download
+
+Planned. A movie, episode or disc title that the server prepares as one plain media
+file for a member's device to fetch and play without a connection. The member
+chooses its resolution, video codec, tracks and one rate mode (quality level,
+average bitrate or target file size), or the original file when the device plays
+it. Its encode runs only on a [media job slot](#media-job-slot) that live playback
+does not need, and pauses when a playback start needs the slot. Unlike a streaming
+presentation it is not a resolution tier: the same height can carry any rate. The
+[offline downloads plan](docs/plans/2026-12-16-2020-feat-offline-downloads-plan.md)
+holds the requirements.
+*Avoid: sync, which names the separate automatic keeping of next-up episodes on a device.*
+
+### Download preset
+
+Planned. A named set of [offline download](#offline-download) choices that a member
+saves for one device, such as "1080p HEVC, high quality", and starts a download
+from in one action. One preset per device can be its default.
+
 ### Published presentation
 
 The closed video and audio fragments recorded by one generation's atomic native
