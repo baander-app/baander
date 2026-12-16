@@ -217,10 +217,11 @@ final class DrainCoordinator implements ServerBeforeShutdownHandler, Configurato
     }
 
     /**
-     * Server::close() from the master does not close a connection whose reactor thread still
-     * holds output for it, such as a stream to a client that stopped reading, and joining that
-     * reactor thread then never ends. Shutting the socket down makes the reactor thread's next
-     * write fail, so it closes the connection; with SO_LINGER 0 the close sends a reset.
+     * Server::close() from the master does not reliably close a connection whose reactor thread
+     * still holds output for it, such as a stream to a client that stopped reading; when it does
+     * not, joining that reactor thread waits until the watchdog kills the server. Shutting the
+     * socket down makes the reactor thread's next write fail, so it closes the connection; with
+     * SO_LINGER 0 the close sends a reset.
      *
      * The master and its reactor threads share the descriptor; this works on a duplicate of it.
      */
