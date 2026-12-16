@@ -141,7 +141,7 @@ composer-unused: ## Shows unused packages by scanning and comparing package name
 source-docs:
 	./phpDocumentor.phar
 
-docs: ## Generate documentation site from source code and docs-book/
+docs: ## Generate the documentation site from source code and docs-book/ in this preview
 	@make exec-bash cmd="php bin/console app:generate-docs"
 
 WEBSITE_PORT ?= 4177
@@ -177,3 +177,4 @@ ci: ## Run static and backend checks in disposable CI containers
 	exit $$status
 
 .PHONY: help dev-host-setup dev-up dev-down dev-status dev-update dev-recover preview-up preview-down preview-remove preview-status preview-url start stop down restart restart-app exec exec-bash exec-by-root ssh ssh-root ssh-nginx logs logs-nginx migrate migrate-dev migrate-no-test test test-list phpunit paratest phpstan ci
+.PHONY: build build-dev build-clean build-all composer-install composer-install-no-dev composer-update info config-check phpstan-baseline composer-normalize composer-validate composer-require-checker composer-unused source-docs docs
