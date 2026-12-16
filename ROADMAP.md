@@ -10,16 +10,39 @@ history: the commits, the plans, and the roadmap as it stood before the prunings
 roadmap batch of that day). `git show b5820dcdd:ROADMAP.md` holds the full record of
 roadmap batches two to four.
 
-Next, in this order (2026-12-16, 16:20 CET: master `b5820dcdd`; CI run 49797595806 on
-`bb1e383f4` green, and the two runs after it each failed one test, see
-[Master CI](#master-ci)):
+Next, in this order (2026-12-16, 18:30 CET: master `64d3d09d2`; CI run 49832069922 on
+`e78e83615` passed, and run 49852262924 on `398d70e8e` failed two timing-bound checks
+that batch six did not change; see [Master CI](#master-ci)):
 
 1. The [test runner consolidation](#test-runner-consolidation): U1 to U10 and U12
    landed, with the phase review's fixes. U11 holds: the replay of 2026-12-16 put the
    saving at 2.6% over the newest 50 runs and 13.9% over the six whose base follows the
-   consolidation, and the first scheduled full run failed one test that has failed
-   before. A third replay follows once the newest 50 runs all have such a base.
-2. The fifth batch ([plan](docs/plans/2026-12-16-1205-fix-roadmap-batch-five-plan.md))
+   consolidation, and the first scheduled full run failed one test that had failed
+   before, which batch six fixed. U11 waits for a passing scheduled full run, and a
+   third replay follows once the newest 50 runs all have a base that follows the
+   consolidation.
+2. The sixth batch ([plan](docs/plans/2026-12-16-1640-fix-roadmap-batch-six-plan.md))
+   has landed. A lease helper's reply settles in the tick that reaps the helper (U1,
+   `86bceaf59`; [Master CI](#master-ci)). Unit tests pin an artist merge's third
+   failed attempt and its rethrow of another key (U2, `bb2991ffc`) and the
+   `/checkpoint` wait's read after its deadline (U3, `c70bf581d`), the two paths
+   batch five's review named. Email verification refuses an account disabled while it
+   waited (U4, `df544bc96`), and a pairing code completes once (U5, `398d70e8e`); see
+   the [security residuals](#residual-risks). The web workflow tests no longer
+   inherit the caller's Docker target (U6, `b0e15d14b`). Open from the simplify
+   review: the race helpers U4 added in `tests/Fixtures/Auth/SessionRequestRaces.php`
+   repeat the child-request, lock-wait and sign-in code that
+   `PasswordChangeSessionRevocationTest` and `GuestSetupRedemptionTest` each keep;
+   moving those two tests onto the trait is a refactor of its own, because their
+   passwords, sign-in signatures and kernels differ. The slot-stage gap in
+   [playback waiting feedback](#playback-waiting-feedback) stays open with its
+   diagnosis. The batch's code review (eight reviewers, `e78e83615..398d70e8e`) found
+   no defect. `64d3d09d2` applies the one hardening it named: a pairing session's lock
+   now refuses to run outside a transaction. Its other residuals are recorded: no test
+   pins U1's second status read ([Master CI](#master-ci)), and a repeated pairing
+   completion is not bound to its caller ([security residuals](#residual-risks)).
+   Greptile was retired the same day ([record](#greptile-retired-2026-12-16)).
+3. The fifth batch ([plan](docs/plans/2026-12-16-1205-fix-roadmap-batch-five-plan.md))
    has landed. Published-media coverage compares a cursor in whole ticks, so a paused
    seek a float step below a segment's end waits for the next segment (U1, `bb1e383f4`;
    the `worker-firefox` entry in [Master CI](#master-ci)). An artist merge retries a
@@ -29,10 +52,10 @@ Next, in this order (2026-12-16, 16:20 CET: master `b5820dcdd`; CI run 497975958
    (U3 `0baa10cb2`, U4 `b5820dcdd`; [Master CI](#master-ci)). The replay ran again (U5,
    item 1); U6 did not start, because the share is under a tenth and no scheduled run
    has passed. The feature review (six reviewers, `f8a3e460d..b5820dcdd`) found no
-   defect and named two untested paths, still open: the `/checkpoint` handler's read
-   after its wait loop, and an artist merge's third failed attempt and its rethrow of
-   any other constraint violation.
-3. Batches two to four ([two](docs/plans/2026-12-15-1214-fix-roadmap-batch-two-plan.md),
+   defect and named two untested paths, the `/checkpoint` handler's read after its wait
+   loop and an artist merge's third failed attempt and its rethrow of any other
+   constraint violation; batch six tested both (item 2).
+4. Batches two to four ([two](docs/plans/2026-12-15-1214-fix-roadmap-batch-two-plan.md),
    [three](docs/plans/2026-12-15-1811-fix-roadmap-batch-three-plan.md),
    [four](docs/plans/2026-12-15-2123-fix-roadmap-batch-four-plan.md)) have landed with
    their reviews' findings applied. Open from batch four: no test runs the Blu-ray
@@ -40,9 +63,9 @@ Next, in this order (2026-12-16, 16:20 CET: master `b5820dcdd`; CI run 497975958
    in its navigator; both need a Blu-ray fixture that answers with a finite still or
    with events only, and authoring one needs tsMuxeR, Disc Forge Studio and the HD
    Cookbook sources, which no host or image here has.
-4. Moving the Forgejo FFmpeg tag is set aside: the owner said on 2026-12-16 to ignore
+5. Moving the Forgejo FFmpeg tag is set aside: the owner said on 2026-12-16 to ignore
    Forgejo. See [Master CI](#master-ci).
-5. `registry-backup-quality` has a BuildKit cache and `production-image`'s time is
+6. `registry-backup-quality` has a BuildKit cache and `production-image`'s time is
    explained (a cold build by design, kept); the first `master` run with the cache
    shows its saving. See
    [Test-suite running time](#test-suite-running-time-2026-12-12).
@@ -65,16 +88,34 @@ verification, [CONCEPTS.md](CONCEPTS.md) defines project terms, and
 
 GitHub CI runs 49784411772 on `cb68a716d` and 49797595806 on `bb1e383f4` (2026-12-16)
 passed every job (29 passed, 1 skipped); the first built `production-image` with both
-TSDuck hardware SDKs pinned. The two runs after them each failed one test, and neither
-failure was reproduced:
+TSDuck hardware SDKs pinned. The two runs after them each failed one test. Batch six
+reproduced and fixed the first failure; the second was not reproduced. Run 49832069922
+on `e78e83615` passed. Run 49852262924 on `398d70e8e` failed two checks that batch six
+did not change (the second and third entries below); the run on `0cd2f68a5` was
+cancelled when the next push superseded it.
 
 - The first scheduled full run, 49819746871 on `bb1e383f4` (cron 03:17 UTC, started
   14:27 UTC), failed
   `LeasedWorkerRuntimeTest::testUnconfirmedRenewalIsRetriedWithinTheConfirmedDeadline`
   at its `database-error-once` case in `backend-shard (2, native)` (1098 tests, 1
-  failure): "Runtime did not reach the expected state within five seconds." It is that
-  test's third such failure (see
-  [Test-suite running time](#test-suite-running-time-2026-12-12)).
+  failure): "Runtime did not reach the expected state within five seconds." It was that
+  test's third such failure. `LeaseAgentProcess::poll` recorded a timeout, then called
+  `requestStop`, which reads the child's status again and reaps a helper that exited
+  in between; `poll` still answered from its first read, so the reply settled one tick
+  after the test's await. `86bceaf59` polls again after `requestStop` and settles the
+  reply in that call. The runtime worker reported that, with a 20 ms sleep before
+  `requestStop`, the case failed 50 of 50 before the change and passed 50 of 50 with
+  it, and that the final code passed 100 of 100 with its native-lane container held to
+  a quarter of a CPU. No test pins the window itself: `WorkerChildProcess` is final and
+  `LeaseAgentProcess::start` creates it, so no fake child can exit between the two
+  status reads, and a change that dropped the second read would show only as this
+  failure again (batch six's code review).
+- Run 49852262924 on `398d70e8e` failed
+  `DrainCoordinatorTest::testAtTheWindowEndAStalledStreamIsReset` in
+  `backend-shard (2, native)` (1106 tests, 1 failure): the server stopped 5.46 seconds
+  after SIGTERM, and the test allows less than 5.0. Not reproduced.
+- The same run's `web-runtime-drills` failed in the web runtime workflow: "The health
+  monitor did not report PostgreSQL unhealthy while it was stopped." Not reproduced.
 - Run 49822643091 on `b5820dcdd` failed
   `PartyDeletionLockOrderTest::testTwoDeletionsWhoseUsersQueuedTheItemsPlayingInEachOthersPartiesBothCommit`
   in lane `stack-1`: the test saw the first deletion wait on a relation lock where it
@@ -548,12 +589,29 @@ models hold the current control descriptions.
   select the socket runner; AGit approval coverage is unverified. The preset
   refuses committed test secrets, but the boot check does not yet do so. The
   registry's static OpenSSL lacks `-fcf-protection`, so CET is not enforced there.
-- **Authentication races and policy:** pairing completion has no lock, and the
-  same-code completion race is unproven. Credential changes take the user row lock
-  without the issuance timeout. `VerifyEmailHandler` checks `isDisabled()` before
-  locking; confirmation racing disable remains untested. TOTP enable attempts
-  have only the generic per-account API limit. Role changes deliberately rely on
-  the runtime's roughly one-second role refresh rather than closing sockets.
+- **Authentication races and policy:** a verification of the current address that
+  waited on a disable verified it and answered 200, and two completions of one
+  pairing code both completed it with two `discovery.pairing_completed` events; both
+  reproduced, and both are fixed. `df544bc96` verifies and confirms on the user as
+  read under its row lock and refuses an account whose access ended meanwhile; a
+  pending-address confirmation that races a disable keeps its documented 401
+  `credentials_changed` with the link usable. `398d70e8e` locks the pairing session
+  `FOR NO KEY UPDATE` and checks and completes it in one transaction, so the second
+  completion answers as a repeat and a session deleted or expired while it waited
+  answers 404. Still open: email verification locks the token row and then the user
+  row, while account deletion and a password reset that discards a pending address
+  take them the other way round, so each can deadlock with a verification that
+  writes the user. PostgreSQL then ends one side and that request answers 500.
+  These cycles predate the fix, and reversing the order would deadlock with
+  `ChangeOwnEmailHandler` instead. A repeated completion answers 200 with the server
+  URL to any signed-in account that presents the code, and `PairingCompleted` names
+  no account or device. This predates batch six and exposes nothing while the answer
+  carries only the server URL, but completion must be bound to the completing account
+  or device before native-app pairing issues a credential from it (batch six's code
+  review). Credential changes take the user row lock without
+  the issuance timeout. TOTP enable attempts have only the generic per-account API
+  limit. Role changes deliberately rely on the runtime's roughly one-second role
+  refresh rather than closing sockets.
 - **Source-only boundaries:** request-created coroutines find no security token,
   and none currently reads security state. FFmpeg and ffprobe input calls were
   found to use the input clause, but filter-opened files are outside that search.
@@ -683,13 +741,12 @@ The batch three plan rejected requiring `TerminalText::clean()` on every non-con
 block message, because that adds about 110 findings, mostly operator arguments and IDs.
 The check is revisited if a block message built from stored text turns up unescaped.
 
-Left outside the repository, for the owner:
-
-- the repository connection and the test environment (TREX) on Greptile's dashboard;
-- the `greptile` CLI, installed through Volta, and its login;
-- the merged `greptile-env` worktree (`.claude/worktrees/greptile-env`, branch
-  `greptile-env` at `9b2ede3fb`). It holds an ignored `config/secrets/oauth/`
-  directory, which agents may not delete unless the owner names it.
+At the owner's request the same day, the `greptile` CLI was uninstalled through Volta;
+its login directory `~/.greptile` and the `greptile-cli` skill in `~/.claude/skills`
+and `~/.agents/skills` were deleted; and the merged `greptile-env` worktree was
+removed with its branch and its ignored `config/secrets/oauth/` directory. Left for
+the owner: the repository connection and the test environment (TREX) on Greptile's
+dashboard.
 
 ## Test runner consolidation
 
@@ -1218,13 +1275,10 @@ Open:
   (each lane's `.cov` is loaded three times) and 60 s tearing down stacks; the
   simplify review's proposals for these were not taken.
 - Timing-bound tests that failed under load and passed alone, none reproduced:
-  `LeasedWorkerRuntimeTest::testUnconfirmedRenewalIsRetriedWithinTheConfirmedDeadline`
-  (native lane, runs 49071018087, 49526697964 and the scheduled run 49819746871; the
-  last two failed with "did not reach the expected state within five seconds" at its
-  `database-error-once` case, on `62b671d73` and `bb1e383f4`),
   `WorkerDeploymentLeaseTest::testRenewalCannotResurrectLeaseThatExpiresWhileWaitingForUnchangedRow`
-  (lock timeout with ten local lanes), and the media ownership drill's "Timed out
-  waiting for native pause to commit" in `worker-chromium` (run 49071018087).
+  (lock timeout with ten local lanes) and the media ownership drill's "Timed out
+  waiting for native pause to commit" in `worker-chromium` (run 49071018087). The
+  renewal test that failed the same way is fixed (see [Master CI](#master-ci)).
 
 ## One-gigabyte worker footprint, 2026-12-10
 
@@ -1250,8 +1304,11 @@ Open:
 - `stop --cleanup` leaves each run's `docker-proxy`, `log-index`, `logs`,
   `postgres-socket` and `kernel-cache` volumes in the guest: it removes only the
   configuration's volume list and the configuration volumes.
-- `WebWorkflowTest::testFailedContainerStartCleansOnlyOwnedResourcesAndRetainsFailureStatus`
-  fails when `DOCKER_HOST` is set in the environment and passes without it.
+- Since `b0e15d14b` the web workflow tests remove `DOCKER_HOST`, `DOCKER_CONTEXT`,
+  `BAANDER_TEST_DOCKER_CONTEXT`, `BAANDER_DOCKER_EXECUTABLE` and
+  `BAANDER_TOOLING_TARGET_FILE` from their children's environment, and pass with each
+  set. A Docker setting in the primary checkout's `dev.local.json` would still reach
+  those children; that file holds none today.
 - Every managed preset writes the default autoscaling profile (minimum and maximum 1;
   `ImageProfile`'s in-image program), so preset deployments run one ordinary consumer
   at every size and `ordinaryConsumers` (2-4 from 8 GB) only caps the count. Owner,
@@ -2196,7 +2253,12 @@ Open:
 - The server answers a start's 503 without the slot stage when the admission deadline
   passes while `everyVideoSlotOccupied()` is false. In the busy start that happened
   while other holders were still starting. The viewer then reads "Starting the
-  video…" during a slot wait.
+  video…" during a slot wait. Batch six's reading of the code, not confirmed by a run:
+  the slots the database count misses are held by media worker children that no row
+  records, ones launched for a pending admission and not yet claimed, and ones whose
+  admission was refused while they ran. The waiting-feedback plan's rule, which the
+  owner approved, names the slot wait only when every video slot is occupied, so
+  closing the gap needs a slot record the media worker keeps or a change to that rule.
 - Rerun the quality change after a resumed paused wait in a browser.
 - Not covered by a browser check: a disc title without a preview (no disc fixture),
   and the still of an episode the player advanced to. The TV fixture's autoplay
