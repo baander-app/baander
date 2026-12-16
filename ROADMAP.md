@@ -327,11 +327,23 @@ Open:
 - Rotate the Docker Hub token (`DOCKERHUB_TOKEN`) exposed in chat.
 - Run the 8-video/12-audio worker load proof on a live deployment and the preset
   qualification in the libvirt guest when those environments are available.
-- Artist merge race, not reproduced: `ArtistRecommendationMerge::merge()` runs
-  `DELETE … EXISTS` and then `UPDATE` without the member lock, so a member row
-  committed between the two statements under the merged key could fail the merge
-  with a unique violation (23505). The merge rolls back visibly and can be rerun; a
-  reproduction would make it a fix.
+- Artist merge race, fixed in batch five (2026-12-16). `ArtistRecommendationMerge`
+  (at each end) and `ArtistFavoriteMerge` run their `DELETE … EXISTS` and `UPDATE` under
+  a savepoint and run both again, up to three times, when the update fails on the unique
+  key it moves rows onto. A duplicate another session committed under the target while
+  the update waited is then visible to the delete, so the target's row stays and the
+  merge completes. `ArtistMergeRaceTest` holds the target's row uncommitted in the test
+  session while a child process merges: its two recommendation cases (source end and
+  target end) and its favorite case failed with SQLSTATE 23505 before the change and
+  pass after. Still open, none reproduced: rows stored under the source's key that commit
+  after the move keep naming the deleted artist, because recommendations and favorites
+  have no foreign key to artists; a member who favorites the target while the merge's
+  moved favorite is in flight gets the unique-key error from `AddFavoriteHandler`'s
+  insert; and `AlbumFavoriteMerge` moves favorites in one `DELETE … RETURNING` and
+  `INSERT … ON CONFLICT` statement, whose insert takes a key-share lock on each moved
+  favorite's user while the statement holds that user's deleted rows (the order that
+  deadlocks with account deletion), and a delete by ID that waited on a moved favorite
+  deletes nothing.
 - The `console` log handler writes warnings through the console formatter with
   Monolog's line formatter (dev) and JSON formatter (prod) instead of Symfony's
   `ConsoleFormatter`. A stored path in a warning, such as `DirectoryScanner`'s

@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 /*
  * Child process of ArtistMergeRaceTest: a second PostgreSQL session that can wait on the artist
- * rows the test process holds locked.
+ * rows the test process holds locked, or on rows it has written and not committed.
  *
- * Arguments: schema, application name, mode, artist ID and song ID. In mode "credit" it credits
- * the artist on the song as featured in one transaction and prints {"credited": true}, or the
- * SQLSTATE of the failure as {"sqlstate": "..."}. In mode "lock" it locks the artist through the
- * merge port in one transaction and prints what lock() returned.
+ * Arguments: schema, application name, mode, artist ID and a second ID. In mode "credit" it
+ * credits the artist on the song the second ID names as featured in one transaction and prints
+ * {"credited": true}, or the SQLSTATE of the failure as {"sqlstate": "..."}. In mode "lock" it
+ * locks the artist through the merge port in one transaction and prints what lock() returned. In
+ * mode "merge" it locks the artist and the target artist the second ID names and merges the
+ * artist into the target through the merge port in one transaction, as a match apply does, and
+ * prints {"merged": true, "imagesToDiscard": [...]}, or the SQLSTATE of the failure as
+ * {"sqlstate": "..."}.
  */
 
 use App\Shared\Domain\Model\Uuid;
@@ -23,7 +27,7 @@ $arguments = $_SERVER['argv'] ?? [];
 if (count($arguments) !== 6) {
     throw new InvalidArgumentException('Expected five arguments.');
 }
-[, $schema, $application, $mode, $artistId, $songId] = array_map(strval(...), $arguments);
+[, $schema, $application, $mode, $artistId, $otherId] = array_map(strval(...), $arguments);
 
 $connection = ArtistImportIdentityRace::connect($schema, $application);
 // Bounds a wait the test does not release; the test fails on the resulting error.
@@ -40,9 +44,22 @@ if ($mode === 'lock') {
 }
 
 try {
+    if ($mode === 'merge') {
+        $merges = ArtistImportIdentityRace::entityManager($connection) |> ArtistMergeRace::merges(...);
+        $merges->lock([Uuid::fromString($artistId), Uuid::fromString($otherId)]);
+        $removal = $merges->merge(Uuid::fromString($artistId), Uuid::fromString($otherId));
+        $connection->commit();
+        echo json_encode(
+            ['merged' => true, 'imagesToDiscard' => array_map(static fn (Uuid $image): string => $image->toString(), $removal->imagesToDiscard)],
+            JSON_THROW_ON_ERROR,
+        );
+
+        return;
+    }
+
     $connection->executeStatement(
         "INSERT INTO artist_song (id, artist_id, song_id, role, credited_name) VALUES (:id, :artistId, :songId, 'featured', 'Guest')",
-        ['id' => (new Uuid())->toString(), 'artistId' => $artistId, 'songId' => $songId],
+        ['id' => (new Uuid())->toString(), 'artistId' => $artistId, 'songId' => $otherId],
     );
     $connection->commit();
     echo json_encode(['credited' => true], JSON_THROW_ON_ERROR);

@@ -28,15 +28,18 @@ final class ArtistMergeRace
     }
 
     /**
-     * Starts the child session. `credit` credits the artist on the song in one transaction and
-     * prints {"credited": true}, or {"sqlstate": "..."} when the insert fails; `lock` locks the
-     * artist through the merge port in one transaction and prints what lock() returned.
+     * Starts the child session. `credit` credits the artist on the song $otherId in one
+     * transaction and prints {"credited": true}, or {"sqlstate": "..."} when the insert fails;
+     * `lock` locks the artist through the merge port in one transaction and prints what lock()
+     * returned; `merge` locks the artist and the target $otherId and merges the artist into the
+     * target in one transaction, as a match apply does, and prints {"merged": true,
+     * "imagesToDiscard": [...]}, or {"sqlstate": "..."} when a statement fails.
      *
-     * @param 'credit'|'lock' $mode
+     * @param 'credit'|'lock'|'merge' $mode
      *
      * @return array{process: resource, output: resource, application: string}
      */
-    public static function start(string $schema, string $mode, string $artistId, ?string $songId = null): array
+    public static function start(string $schema, string $mode, string $artistId, ?string $otherId = null): array
     {
         $application = 'artist_merge_' . (random_bytes(6) |> bin2hex(...));
         $output = tmpfile();
@@ -44,7 +47,7 @@ final class ArtistMergeRace
             throw new \RuntimeException('Cannot create the contender output.');
         }
         $process = proc_open(
-            [PHP_BINARY, __DIR__ . '/artist-merge.php', $schema, $application, $mode, $artistId, $songId ?? ''],
+            [PHP_BINARY, __DIR__ . '/artist-merge.php', $schema, $application, $mode, $artistId, $otherId ?? ''],
             [0 => ['file', '/dev/null', 'r'], 1 => $output, 2 => $output],
             $pipes,
         );

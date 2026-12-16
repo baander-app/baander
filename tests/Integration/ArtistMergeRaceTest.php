@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
+use App\Recommendation\Domain\Model\Recommendation;
+use App\Recommendation\Domain\ValueObject\RecommendationOrigin;
+use App\Recommendation\Infrastructure\Doctrine\Repository\RecommendationRepository;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
 use App\Tests\Fixtures\Catalog\ArtistMergeRace;
 use App\Tests\Fixtures\Catalog\GenreImportRace;
+use App\Tests\Fixtures\Catalog\RetagLockRace;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManager;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -19,9 +23,17 @@ use PHPUnit\Framework\TestCase;
  * with it. A credit another session inserts for the artist in the meantime must fail rather than
  * be deleted unseen, so the merge port locks the artist's row FOR UPDATE first: the insert's
  * foreign key check waits for the lock and then finds the artist gone. The lock also reports
- * whether the artist still has credits, read after the lock was granted. The tables copy the
- * migrated ones with their unique and B-tree indexes but not their PGroonga indexes or triggers;
- * the foreign keys of credits to artists are added back.
+ * whether the artist still has credits, read after the lock was granted.
+ *
+ * Where both artists hold the same favorite or recommendation, the merge keeps the target's,
+ * also one another session stores under the target's key and commits while the merge moves the
+ * source's: the merge's update waits for that session on the unique key, and once it commits the
+ * merge drops the source's copy and completes. Each of those tests holds the target's row
+ * uncommitted in the test session while the merge runs in a child process, waits until the child
+ * waits for it, then ends the transaction.
+ *
+ * The tables copy the migrated ones with their unique and B-tree indexes but not their PGroonga
+ * indexes or triggers; the foreign keys of credits to artists are added back.
  */
 final class ArtistMergeRaceTest extends TestCase
 {
@@ -137,6 +149,98 @@ final class ArtistMergeRaceTest extends TestCase
         self::assertSame([$artist => true], ArtistImportIdentityRace::finish($child, $this->observer));
     }
 
+    /** @return iterable<string, array{'source'|'target'}> */
+    public static function recommendationEnds(): iterable
+    {
+        yield 'a recommendation from the artist' => ['source'];
+        yield 'a recommendation to the artist' => ['target'];
+    }
+
+    /**
+     * A member stores a recommendation of the target that duplicates one of the source's and has
+     * not committed when the merge moves the source's recommendations at that end. Once the
+     * member commits, the merge keeps the member's row, drops the source's copy, moves the
+     * source's other recommendation as it was, and completes.
+     *
+     * @param 'source'|'target' $end
+     */
+    #[DataProvider('recommendationEnds')]
+    public function testARecommendationAMemberCommitsUnderTheTargetWhileTheMergeMovesTheSourcesStaysAndTheMergeCompletes(string $end): void
+    {
+        $source = $this->tagged('HeadHunterz') |> $this->storeArtist(...);
+        $target = $this->tagged('Headhunterz') |> $this->storeArtist(...);
+        $listener = (new Uuid())->toString();
+        $album = $this->storeAlbum();
+        $this->storeRecommendation(self::ends($end, $source, $album), $listener);
+        $moved = $this->storeRecommendation(self::ends($end, $source, $this->storeAlbum()), $listener);
+        $movedRow = $this->recommendations()[$moved];
+
+        $this->writer->beginTransaction();
+        $membersRecommendation = $this->storeMemberRecommendation(self::ends($end, $target, $album), $listener);
+        $merge = ArtistMergeRace::start($this->schema, 'merge', $source, $target);
+        $waiting = RetagLockRace::awaitLockWait($this->observer, $merge);
+
+        self::assertSame('transactionid', $waiting['waitsOn'], 'The merge waits for the member\'s recommendation to commit.');
+        self::assertStringStartsWith('UPDATE recommendations SET ' . $end . '_id', $this->statementOf($waiting['pid']));
+        $this->writer->commit();
+
+        self::assertSame(['merged' => true, 'imagesToDiscard' => []], ArtistImportIdentityRace::finish($merge, $this->observer));
+        $rows = $this->recommendations();
+        self::assertEqualsCanonicalizing([$membersRecommendation, $moved], array_keys($rows), 'The member\'s recommendation stays and the source\'s copy is gone.');
+        self::assertSame(array_replace($movedRow, [$end . '_id' => $target]), $rows[$moved], 'The moved recommendation keeps everything but the artist.');
+    }
+
+    /**
+     * The member's transaction rolls back instead, and the merge, which waited for it, moves the
+     * source's recommendation to the target as it was.
+     */
+    public function testARecommendationRolledBackUnderTheTargetWhileTheMergeWaitedForItLeavesTheMergeToMoveTheSources(): void
+    {
+        $source = $this->tagged('HeadHunterz') |> $this->storeArtist(...);
+        $target = $this->tagged('Headhunterz') |> $this->storeArtist(...);
+        $listener = (new Uuid())->toString();
+        $album = $this->storeAlbum();
+        $sourcesRecommendation = $this->storeRecommendation(self::ends('source', $source, $album), $listener);
+        $row = $this->recommendations()[$sourcesRecommendation];
+
+        $this->writer->beginTransaction();
+        $this->storeMemberRecommendation(self::ends('source', $target, $album), $listener);
+        $merge = ArtistMergeRace::start($this->schema, 'merge', $source, $target);
+        self::assertSame('transactionid', RetagLockRace::awaitLockWait($this->observer, $merge)['waitsOn']);
+        $this->writer->rollBack();
+
+        self::assertSame(['merged' => true, 'imagesToDiscard' => []], ArtistImportIdentityRace::finish($merge, $this->observer));
+        self::assertSame([$sourcesRecommendation => array_replace($row, ['source_id' => $target])], $this->recommendations());
+    }
+
+    /**
+     * A user who favorited the source favorites the target while the merge runs, and has not
+     * committed when the merge moves the source's favorites. Once the favorite commits, the user
+     * holds that one favorite of the target and the merge completes.
+     */
+    public function testAUserWhoFavoritesTheTargetWhileTheMergeMovesTheirFavoriteOfTheSourceEndsWithOneAndTheMergeCompletes(): void
+    {
+        $source = $this->tagged('HeadHunterz') |> $this->storeArtist(...);
+        $target = $this->tagged('Headhunterz') |> $this->storeArtist(...);
+        $listener = (new Uuid())->toString();
+        $this->storeFavorite($this->observer, $listener, $source);
+
+        $this->writer->beginTransaction();
+        $favoriteOfTarget = $this->storeFavorite($this->writer, $listener, $target);
+        $merge = ArtistMergeRace::start($this->schema, 'merge', $source, $target);
+        $waiting = RetagLockRace::awaitLockWait($this->observer, $merge);
+
+        self::assertSame('transactionid', $waiting['waitsOn'], 'The merge waits for the favorite of the target to commit.');
+        self::assertStringStartsWith('UPDATE user_favorites SET entity_public_id', $this->statementOf($waiting['pid']));
+        $this->writer->commit();
+
+        self::assertSame(['merged' => true, 'imagesToDiscard' => []], ArtistImportIdentityRace::finish($merge, $this->observer));
+        self::assertSame(
+            [[$favoriteOfTarget, $this->publicIdOf($target)]],
+            $this->observer->fetchAllNumeric("SELECT id::text, entity_public_id FROM user_favorites WHERE user_id = ? AND entity_type = 'artist'", [$listener]),
+        );
+    }
+
     private function tagged(string $base): string
     {
         return $base . ' ' . $this->tag;
@@ -185,6 +289,80 @@ final class ArtistMergeRaceTest extends TestCase
             'INSERT INTO artist_song (id, artist_id, song_id, role, credited_name) VALUES (:id, :artistId, :songId, :role, :creditedName)',
             ['id' => (new Uuid())->toString(), 'artistId' => $artistId, 'songId' => $songId, 'role' => $role, 'creditedName' => $creditedName],
         );
+    }
+
+    /**
+     * The ends of a recommendation at $end of the artist: from the artist to the album, or from
+     * the album to the artist.
+     *
+     * @param 'source'|'target' $end
+     *
+     * @return array{string, string, string, string} source type and ID, target type and ID
+     */
+    private static function ends(string $end, string $artist, string $album): array
+    {
+        return $end === 'source' ? ['artist', $artist, 'album', $album] : ['album', $album, 'artist', $artist];
+    }
+
+    /**
+     * Stores a recommendation the user wrote, with a score, position and times of its own.
+     *
+     * @param array{string, string, string, string} $ends
+     */
+    private function storeRecommendation(array $ends, string $userId): string
+    {
+        $id = (new Uuid())->toString();
+        $this->observer->executeStatement(
+            "INSERT INTO recommendations (id, public_id, user_id, name, source_type, source_id, target_type, target_id, score, position, origin, created_at, updated_at) VALUES (?, ?, ?, 'default', ?, ?, ?, ?, 0.87, 2, 'member', '2026-11-01 10:00:00.123456+00', '2026-11-02 11:30:00.654321+00')",
+            [$id, (new PublicId())->toString(), $userId, ...$ends],
+        );
+
+        return $id;
+    }
+
+    /**
+     * Stores a recommendation in the test session's transaction as a member's API write stores
+     * one, through the repository's insert that yields to a stored row.
+     *
+     * @param array{string, string, string, string} $ends
+     */
+    private function storeMemberRecommendation(array $ends, string $userId): string
+    {
+        $recommendation = Recommendation::create(...$ends, score: 0.5, userId: Uuid::fromString($userId), origin: RecommendationOrigin::Member);
+        self::assertTrue(new RecommendationRepository($this->manager)->insertUnlessStored($recommendation));
+
+        return $recommendation->getId()->toString();
+    }
+
+    /** Stores the user's favorite of the artist, as Favorites stores one: by the artist's public ID. */
+    private function storeFavorite(Connection $connection, string $userId, string $artistId): string
+    {
+        $id = (new Uuid())->toString();
+        $connection->executeStatement(
+            "INSERT INTO user_favorites (id, public_id, user_id, entity_type, entity_public_id, created_at, updated_at) SELECT ?, ?, ?, 'artist', public_id, now(), now() FROM artists WHERE id = ?",
+            [$id, (new PublicId())->toString(), $userId, $artistId],
+        );
+
+        return $id;
+    }
+
+    /** @return array<string, array<string, string|null>> every column of each recommendation as text, by ID */
+    private function recommendations(): array
+    {
+        return $this->observer->fetchAllAssociativeIndexed(
+            'SELECT id::text, public_id, user_id::text, name, source_type, source_id, target_type, target_id, score::text, position::text, origin, created_at::text, updated_at::text FROM recommendations ORDER BY id',
+        );
+    }
+
+    private function publicIdOf(string $artistId): string
+    {
+        return (string) $this->observer->fetchOne('SELECT public_id FROM artists WHERE id = ?', [$artistId]);
+    }
+
+    /** The statement the session with this process ID runs. */
+    private function statementOf(int $pid): string
+    {
+        return (string) $this->observer->fetchOne('SELECT query FROM pg_stat_activity WHERE pid = ?', [$pid]);
     }
 
     /** @return list<string> */

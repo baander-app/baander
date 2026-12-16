@@ -122,6 +122,31 @@ final class ArtistMergeTest extends KernelTestCase
         self::assertSame([$targetPublicId], $this->artistFavoritesOf($sourceOnly));
     }
 
+    /**
+     * Two recommendations are the same when they share both ends, the name and the user, and two
+     * rows of no user share the user.
+     */
+    public function testRecommendationsBetweenTheArtistsGoAndWhereBothArtistsHoldTheSameOneTheTargetsStays(): void
+    {
+        [$source] = $this->storeArtist('HeadHunterz');
+        [$target] = $this->storeArtist('Headhunterz');
+        [$brennanHeart] = $this->storeArtist('Brennan Heart');
+        $listener = $this->storeUser();
+        $this->storeRecommendation('artist', $source, 'artist', $target, $listener);
+        $this->storeRecommendation('artist', $target, 'artist', $source, null);
+        $targetsFrom = $this->storeRecommendation('artist', $target, 'artist', $brennanHeart, $listener);
+        $this->storeRecommendation('artist', $source, 'artist', $brennanHeart, $listener);
+        $targetsTo = $this->storeRecommendation('artist', $brennanHeart, 'artist', $target, null);
+        $this->storeRecommendation('artist', $brennanHeart, 'artist', $source, null);
+        $moved = $this->storeRecommendation('artist', $source, 'artist', $brennanHeart, null);
+
+        $removal = $this->merge($source, $target);
+
+        self::assertSame([], $removal->imagesToDiscard);
+        self::assertEqualsCanonicalizing([$targetsFrom, $targetsTo, $moved], $this->recommendationIds());
+        self::assertSame([$target, $brennanHeart], $this->recommendationEnds($moved), 'A recommendation of no user is not the same as the listener\'s.');
+    }
+
     public function testATargetWithACoverKeepsItAndTheSourcesCoverIsLeftForDiscarding(): void
     {
         [$source] = $this->storeArtist('HeadHunterz');
