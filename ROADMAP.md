@@ -51,7 +51,9 @@ Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 495205062
    Blu-ray runtime sends `navigate` `still` when a timed still ends), U8 (the threat
    model's path-metadata residual and read budgets, and the closures with their
    commits under [Disc security review](#disc-security-review-december-2026)), U6 (the
-   cache sweep fails disc menu sessions whose worker's lease lapsed).
+   cache sweep fails disc menu sessions whose worker's lease lapsed), U7 (the
+   partial-spill log tests collect over several cycles; see [Master CI](#master-ci)).
+   All eight units have landed.
 5. Move the Forgejo FFmpeg tag; see [Master CI](#master-ci).
 6. `registry-backup-quality` has a BuildKit cache and `production-image`'s time is
    explained (a cold build by design, kept); the first `master` run with the cache
@@ -87,8 +89,19 @@ stack-1,stack-2)`, lane `stack-1`:
 `LogAgentTest::testARestartAfterAPartialSpillResumesAtTheLastContainerRecordOnDisk`
 collected 1418 of 1500 lines in its setup, which assumes one collector cycle reads the
 whole stream. A non-final cycle reads a container's stream for at most a second
-(`Collector.php`), the likely cause; read from the code, not reproduced. Run
-49610134271 on `6dafdb7a7`, which holds the same test, passed. Batch four's U7 takes it.
+(`Collector.php`), and the next cycle continues the same session. Run 49610134271 on
+`6dafdb7a7`, which holds the same test, passed. Batch four's log worker reproduced it:
+with the test's container limited to 25% or 35% of a CPU after its migrations, the
+unchanged test failed every run (880 to 1351 of 1500 lines), and lines were deferred to
+the next cycle, not lost. U7 makes both partial-spill tests tick one collector in a
+bounded loop, the setup until the checkpoint reaches the total and the restart until it
+holds every line. The worker then saw the whole file pass 20 runs in a row at 35%; the
+lead's run without a limit passed (41 tests). Under the same harness at 25%, two other
+tests failed once each in the worker's runs and stay open, as they have not failed in
+CI: `testAStreamThatEndedWithoutRecordsReconnectsUncertain` (1 of 20 runs; perhaps its
+50 ms read window under throttling, not verified) and
+`testIndependentAgentServesAuthenticatedReadsAndBoundedLocalCheckpointThenStopsOnSigterm`
+("Final log collection incomplete.", 1 of 6 runs).
 
 `a9f65cbab` moves the catalog's `ffmpeg` role to the image GitHub's image workflow run
 49277740272 pushed from `c5547b134`
@@ -1321,7 +1334,7 @@ them, and N10 with them:
 
 Two limits remained from the fixed findings:
 
-- The cache sweep, the fourth batch's U6: it deleted only final sessions, so an open
+- The cache sweep, `3989f2648`: it deleted only final sessions, so an open
   session whose worker died and whose player never returns kept its row. The daily
   sweep now first fails each `menu` or `content` session whose worker's lease lapsed,
   as the player's next read would, and deletes it a day later with the other final

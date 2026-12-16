@@ -942,7 +942,11 @@ final class LogAgentTest extends TestCase
         try {
             [$spilled, $lastSpilled] = $this->collectThenSpillPart($daemon['config'], $daemon['source'], $total);
             $restarted = new LogIndex($this->directory.'/logs.sqlite', memoryRetentionBytes: 4194304);
-            new Collector($daemon['config'], $restarted)->tick();
+            // The restarted collector reads with the same one-second window per cycle.
+            $collector = new Collector($daemon['config'], $restarted);
+            for ($tick = 0; $tick < 20 && count(self::rawLines($restarted, $daemon['source'])) < $total + 1; ++$tick) {
+                $collector->tick();
+            }
             $since = self::logCursors($daemon['requests']);
             self::assertSame(DockerClient::timestampCursor($lastSpilled), end($since), 'The restart resumes at the last record on disk.');
             $collected = self::rawLines($restarted, $daemon['source']);
@@ -1265,8 +1269,15 @@ final class LogAgentTest extends TestCase
     private function collectThenSpillPart(AgentConfiguration $config, string $source, int $total): array
     {
         $index = new LogIndex($this->directory.'/logs.sqlite', memoryRetentionBytes: 4194304);
-        new Collector($config, $index)->tick();
+        // A regular cycle reads a container stream for at most one second and the next cycle
+        // continues the same session, so a loaded host collects the log over several cycles.
+        $collector = new Collector($config, $index);
+        for ($tick = 0; $tick < 20 && ($index->checkpoint($source)['sequence'] ?? 0) < $total; ++$tick) {
+            $collector->tick();
+        }
         self::assertSame($total, $index->checkpoint($source)['sequence'] ?? null, 'The container session collected every line.');
+        // The collector holds the index, which the agent stop below closes.
+        unset($collector);
         self::fillTheInMemoryTier($index);
         $index->compact();
         $index = null;
