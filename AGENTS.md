@@ -10,7 +10,9 @@ before it is declared complete; apply its justified findings. Record each delive
 item's verification checkpoint (suite counts, static gates) in the commit messages
 that land it. `ROADMAP.md` lists open work only: a delivery removes the items it
 closes and narrows the ones it leaves open, so the roadmap is the record of scope,
-open items and acceptance, not of what was done.
+open items and acceptance, not of what was done. `docs/plans/` likewise holds plans with
+open units: the commit that lands a plan's last unit, or drops the rest, removes the
+plan, and a link to it becomes `git show <rev>:<path>`.
 
 Work lands on `master` in verified checkpoints. Work on `master` or on a short-lived
 branch; once the changed area's tests and static gates pass, fast-forward `master` to
