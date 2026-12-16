@@ -46,9 +46,11 @@ final readonly class PublishedPresentation
             if ($atEnd && abs($track->end() - $sourceDuration) > 0.1) {
                 return false;
             }
+            // Segment ends are exclusive, so the end of a complete track belongs to its last segment.
             $covered = $atEnd
                 ? $track->covers(max(0.0, $track->end() - 1 / $track->timescale))
-                : $track->coversWithLeadIn($position, self::LEAD_IN_TOLERANCE_SECONDS);
+                : $track->coversWithLeadIn($position, self::LEAD_IN_TOLERANCE_SECONDS)
+                    || ($this->complete && $track->endsAt($position));
             if (!$covered) {
                 return false;
             }

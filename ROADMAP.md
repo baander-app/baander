@@ -145,10 +145,24 @@ GitHub CI run 49652217511 on `3989f2648` failed three jobs:
 - `worker-firefox`: the two-command drill timed out in `final-seek-paused`
   (`ui/web/tests/e2e/two-command/browser.mjs`). Firefox 157 stayed `seeking` at ready
   state 1 with no decoded frame, the local target 8.333 s exactly at the end of the
-  buffered range [6.03, 8.333]. The job passed on the three runs before; not
-  reproduced. Batch four touches no `ui/web` file; its code changes stay in disc
-  menus, the disc runtime, disc backup resolution and the cache sweep, and the drill
-  seeks a file.
+  buffered range [6.03, 8.333]. Fixed in batch five (2026-12-16). The final paused
+  target was 25 s, a keyframe of the fixture movie, so the copy started one keyframe
+  earlier, at 16.667 s, and the local cursor 25.0 − 16.667 = 8.332999999999998 lay a
+  float step below the end of video segment 0 (133 328 ticks at 16 kHz).
+  `PublishedTrack::covers` compared unrounded ticks and counted that cursor in segment
+  0, so the worker reported the paused generation ready and held the copy before
+  segment 1 existed; Firefox places the seek in whole microseconds, on the buffered
+  end, and waits for data. The drill reaches that target only when the paused thumb
+  rounds to 35 or 39 and the worker's 100 ms coverage poll falls between the copy's
+  publication of audio segment 1 and of video segment 1, which is why the job passed
+  on the runs around it. Coverage now rounds the cursor to whole ticks, so such a cursor
+  belongs to the next segment, and a complete presentation counts a cursor that rounds
+  onto its last segment's end as covered by that segment. The new boundary cases in
+  `PublishedPresentationTest` and `TranscodeWorkerExecutionTest` failed before the
+  change. With the final paused target held at 25 by an uncommitted edit, the Playback
+  worker's drill passed in Firefox 157 and in Chromium 156 on a worker image built from
+  the change, both on generation 17 starting at 16.667 s; Chromium placed the seek at
+  8.332998, inside segment 0.
 
 Run 49688432700 on `d9f098301`, with the convention fix, passed all 30 jobs,
 `production-image` and `worker-firefox` included.

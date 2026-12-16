@@ -1650,6 +1650,49 @@ final class TranscodeWorkerExecutionTest extends TestCase
         $this->assertPausedCursorPreroll(30.0, 30.0, 3, 1);
     }
 
+    /**
+     * x264's default keyframe interval at 30 fps puts a keyframe every 8.333 s. A paused cursor at
+     * 25 s copies from 16.667 s, one keyframe before its own, so its local cursor 25.0 - 16.667 lies a
+     * float step below the end of the 8 333-tick first segment, where a browser places the seek.
+     */
+    public function testAPausedCopyOnASegmentEndHoldsOnlyOnceTheNextSegmentIsPublished(): void
+    {
+        $worker = $this->copyWorker();
+        $this->useLongCopySource();
+        $this->sourceProbeOutput['frames'] = array_map(
+            static fn(int $index): array => ['best_effort_timestamp_time' => (string) round($index * 25 / 3, 3), 'key_frame' => 1],
+            range(0, 14),
+        );
+        $this->spawner->segmentDurations = [8333, 8334];
+        $this->current = $this->claim(1, 1, 'paused', position: 25.0);
+        $this->spawner->running = true;
+        $polls = 0;
+        $heldBeforeNext = $readyBeforeNext = $heldWithNext = $readyWithNext = null;
+        $this->spawner->onRunning = function () use (&$polls, &$heldBeforeNext, &$readyBeforeNext, &$heldWithNext, &$readyWithNext): void {
+            ++$polls;
+            if ($polls === 2) {
+                $heldBeforeNext = in_array('signal-19:1', $this->spawner->events, true);
+                $readyBeforeNext = in_array('ready', $this->observed, true);
+                $this->spawner->publish(2);
+            } elseif ($polls === 3) {
+                $heldWithNext = in_array('signal-19:1', $this->spawner->events, true);
+                $readyWithNext = in_array('ready', $this->observed, true);
+            } elseif ($polls >= 4) {
+                $this->current = $this->claim(1, 2, 'cancelled', position: 25.0);
+            }
+        };
+
+        $worker->run($this->current, static fn(): bool => false);
+
+        self::assertFalse($heldBeforeNext, 'The copy was held with the cursor on the end of the only published segment.');
+        self::assertFalse($readyBeforeNext, 'The paused cursor was acknowledged before the segment that starts on it was published.');
+        self::assertTrue($heldWithNext);
+        self::assertTrue($readyWithNext);
+        self::assertSame(['accepted', 'ready', 'cancelled'], $this->observed);
+        $metadata = json_decode(file_get_contents($this->job->getOutputDirectory() . '/generation.json'), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame(16.667, (float) $metadata['startTime']);
+    }
+
     public function testResumeDuringPrerollCannotPublishBeforeTheRequestedFragmentIsClosed(): void
     {
         $this->sourceDuration = 180.0;
@@ -2011,6 +2054,8 @@ final class VideoExecutionSpawner implements ProcessSpawnerInterface
     public bool $running = false;
     public int $initialCount = 1;
     public ?bool $publishAudio = null;
+    /** @var list<int> the 1 kHz durations of the first published segments */
+    public array $segmentDurations = [];
     public string $initBytes = "\0\0\0\x0cftypisom\0\0\0\x08moov";
     public ?Closure $onRunning = null;
     public ?Closure $onSpawn = null;
@@ -2030,7 +2075,7 @@ final class VideoExecutionSpawner implements ProcessSpawnerInterface
     {
         $command = array_last($this->commands);
         $directory = array_last($command) |> dirname(...);
-        PublishedPresentationFixture::write($directory, $count, $this->publishAudio ?? array_any($command, static fn(string $argument): bool => preg_match('/^1:a:[0-9]+$/D', $argument) === 1), $complete ?? !$this->running);
+        PublishedPresentationFixture::write($directory, $count, $this->publishAudio ?? array_any($command, static fn(string $argument): bool => preg_match('/^1:a:[0-9]+$/D', $argument) === 1), $complete ?? !$this->running, durations: $this->segmentDurations);
         file_put_contents($directory . '/init-0.mp4', $this->initBytes);
     }
     public function status(mixed $handle): array
