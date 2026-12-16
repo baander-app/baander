@@ -109,10 +109,12 @@ final class LeaseAgentProcess
         if ($this->outputExceedsLimit()) {
             $this->failure ??= 'output_limit';
         }
+        if ($running && $this->failure !== null) {
+            $this->child->requestStop($now, 0.1);
+            // requestStop reads the status again and reaps a child that exited after the first read.
+            $running = $this->child->poll($now);
+        }
         if ($running) {
-            if ($this->failure !== null) {
-                $this->child->requestStop($now, 0.1);
-            }
             return true;
         }
         $this->complete = true;
