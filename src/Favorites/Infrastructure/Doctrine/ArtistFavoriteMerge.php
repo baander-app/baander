@@ -13,7 +13,6 @@ use Doctrine\ORM\EntityManagerInterface;
 
 final readonly class ArtistFavoriteMerge implements ArtistFavoriteMergePortInterface
 {
-    /** The unique key that allows a user one favorite of an artist. */
     private const string ONE_FAVORITE_KEY = 'uniq_user_favorites_user_id_entity_type_entity_public_id';
 
     /** Each attempt after the first needs another favorite of the target committed while the update waited. */

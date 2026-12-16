@@ -24,7 +24,6 @@ final readonly class ArtistRecommendationMerge implements ArtistRecommendationMe
      */
     private const string SAME_RECOMMENDATION = 'kept.name = rec.name AND (kept.user = rec.user OR (kept.user IS NULL AND rec.user IS NULL))';
 
-    /** The unique key over both ends, the name and the user. */
     private const string SAME_RECOMMENDATION_KEY = 'uniq_recommendations_source_target_name_user_id';
 
     /** Each attempt after the first needs another duplicate committed while the update waited. */

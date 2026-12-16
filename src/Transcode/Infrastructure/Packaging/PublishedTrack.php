@@ -48,7 +48,6 @@ final readonly class PublishedTrack
         return $this->covers($position);
     }
 
-    /** Whether the cursor falls on the end of the last published segment. */
     public function endsAt(float $position): bool
     {
         $last = $this->segments[array_key_last($this->segments)] ?? null;
