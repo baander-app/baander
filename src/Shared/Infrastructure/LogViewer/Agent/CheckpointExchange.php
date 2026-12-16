@@ -52,8 +52,14 @@ final readonly class CheckpointExchange
     public function process(Collector $collector): void
     {
         foreach (glob($this->directory.'/*.request') ?: [] as $path) {
-            $request = json_decode((string) file_get_contents($path), true, 16, JSON_THROW_ON_ERROR);
+            $contents = (string) file_get_contents($path);
             unlink($path);
+            // request() renames its file into place without checking the write, so a full disk can
+            // leave a short one; kept, it would fail every collection cycle.
+            if (!json_validate($contents, 16)) {
+                continue;
+            }
+            $request = json_decode($contents, true, 16, JSON_THROW_ON_ERROR);
             try {
                 if (($request['expiresAt'] ?? 0) < microtime(true)) {
                     throw new \RuntimeException('Final collection deadline expired.');
@@ -67,7 +73,11 @@ final readonly class CheckpointExchange
                 $collector->finalGap($request['containerId']);
             }
             if (microtime(true) <= $request['expiresAt']) {
-                file_put_contents(str_replace('.request', '.response', $path), json_encode($result, JSON_THROW_ON_ERROR), LOCK_EX);
+                // The checkpoint handler polls for the answer from another coroutine, and under the
+                // file hook it can read between the open and the write; the rename publishes it whole.
+                $answer = str_replace('.request', '.response', $path);
+                file_put_contents($answer.'.tmp', json_encode($result, JSON_THROW_ON_ERROR), LOCK_EX);
+                rename($answer.'.tmp', $answer);
             }
         }
         foreach (glob($this->directory.'/*.response') ?: [] as $path) {

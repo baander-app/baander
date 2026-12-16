@@ -34,7 +34,8 @@ try {
         $response = curl_exec($curl);
         $result = is_string($response) ? json_decode($response, true) : [];
         if (true !== ($result['complete'] ?? false)) {
-            fwrite(STDERR, "Final log collection incomplete.\n");
+            $answer = is_string($response) ? 'HTTP '.curl_getinfo($curl, CURLINFO_RESPONSE_CODE).': '.($result['error'] ?? 'no error named') : 'No answer: '.curl_error($curl);
+            fwrite(STDERR, 'Final log collection incomplete. '.$answer."\n");
             exit(1);
         }
         fwrite(STDOUT, json_encode($result, JSON_THROW_ON_ERROR)."\n");
@@ -128,7 +129,8 @@ try {
                 while (microtime(true) < $deadline && null === ($result = $exchange->result($id))) {
                     Coroutine::sleep(0.05);
                 }
-                $result ??= ['complete' => false, 'error' => 'Final collection deadline expired; history may contain a gap.'];
+                // An answer written during the last sleep is read here rather than reported as a miss.
+                $result ??= $exchange->result($id) ?? ['complete' => false, 'error' => 'Final collection deadline expired; history may contain a gap.'];
                 $response->status($result['complete'] ? 200 : 503);
                 $response->end(json_encode($result, JSON_THROW_ON_ERROR));
             } catch (Throwable) {

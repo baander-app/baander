@@ -51,6 +51,7 @@
   "tests/Unit/Shared/Infrastructure/Http/NativeDnsResolverTest.php": "native coroutine and owned DNS helper process lifecycle",
   "tests/Unit/Shared/Infrastructure/Http/StreamedResponseProcessorTest.php": "native coroutine/reactor/server; nested native Swoole probe",
   "tests/Unit/Shared/Infrastructure/Http/SwooleBinaryFileResponseTransportTest.php": "nested native Swoole probe",
+  "tests/Unit/Shared/Infrastructure/LogViewer/Agent/CheckpointExchangeTest.php": "Polls the checkpoint answer from one native coroutine while another writes it, with the file hook on.",
   "tests/Unit/Shared/Infrastructure/Messenger/JobCancellationCheckpointTest.php": "native coroutine/reactor/server",
   "tests/Unit/Shared/Infrastructure/Messenger/SwooleFallbackHandlerRegistrationTest.php": "Container compilation uses fixed cache, build and log path /tmp/baander-handler-registration.",
   "tests/Unit/Shared/Infrastructure/Messenger/WorkerHeartbeatSubscriberTest.php": "native shared table/channel/process-pool wrapper",

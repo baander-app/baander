@@ -532,10 +532,15 @@ final class LogAgentTest extends TestCase
             }
             self::assertCount(2, $collected, (string) file_get_contents($this->directory.'/stderr'));
             self::assertStringContainsString('collected from a ZIP archive', implode('', $collected));
-            // The command a retiring worker's containment runs inside the agent's container.
+            // The command a retiring worker's containment runs inside the agent's container. A
+            // refused checkpoint names the answer it got.
+            $refused = new Process([PHP_BINARY, ...PhpRole::LogAgent->arguments(), dirname(__DIR__, 2).'/bin/log-agent.php', '--checkpoint', 'not-a-container', '--timeout=2'], env: $environment, timeout: 10);
+            $refused->run();
+            self::assertSame(1, $refused->getExitCode());
+            self::assertStringContainsString('Final log collection incomplete. HTTP 422: Invalid checkpoint request.', $refused->getErrorOutput());
             $checkpoint = new Process([PHP_BINARY, ...PhpRole::LogAgent->arguments(), dirname(__DIR__, 2).'/bin/log-agent.php', '--checkpoint', 'abcdef123456', '--timeout=2'], env: $environment, timeout: 10);
             $checkpoint->run();
-            self::assertSame(0, $checkpoint->getExitCode(), $checkpoint->getErrorOutput());
+            self::assertSame(0, $checkpoint->getExitCode(), $checkpoint->getErrorOutput().(string) file_get_contents($this->directory.'/stderr'));
             self::assertTrue(json_decode($checkpoint->getOutput(), true)['complete']);
 
             // A worker still holding a live timer never drains its event loop, so Swoole would
