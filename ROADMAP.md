@@ -103,6 +103,29 @@ CI: `testAStreamThatEndedWithoutRecordsReconnectsUncertain` (1 of 20 runs; perha
 `testIndependentAgentServesAuthenticatedReadsAndBoundedLocalCheckpointThenStopsOnSigterm`
 ("Final log collection incomplete.", 1 of 6 runs).
 
+GitHub CI run 49652217511 on `3989f2648` failed three jobs:
+
+- `backend-shard (1, ordinary)`: `PgroongaCleanupConventionTest` found U6's second
+  `ANALYZE disc_menu_sessions` in `DiscMenuSessionStoreTest` unreviewed. The test's list
+  now counts both; the table has no PGroonga index.
+- `production-image`: TSDuck's build compiles its VATek plugin with the flags of
+  `scripts/vatek-config.sh --cflags --download`, which asks the GitHub API, without a
+  token, for the latest `vatek_sdk_2` release and downloads its Linux tarball. This
+  time the headers were missing (`vatek_sdk_device.h: No such file or directory`). The
+  latest release is still v3.12.1 of 2024-10-29 and the job passed on `4f8ea46d5` an
+  hour before, so the lookup most likely failed on the API's limit for anonymous
+  requests; not verified. Open: pin the tarball by checksum through `VATEK_BIN_ORIGIN`,
+  which also stops the release image from linking an unpinned third-party binary, or
+  build without the plugin (`NOVATEK=true`), which no Baander code uses. The Dektec SDK
+  download in the same build is of the same kind.
+- `worker-firefox`: the two-command drill timed out in `final-seek-paused`
+  (`ui/web/tests/e2e/two-command/browser.mjs`). Firefox 157 stayed `seeking` at ready
+  state 1 with no decoded frame, the local target 8.333 s exactly at the end of the
+  buffered range [6.03, 8.333]. The job passed on the three runs before; not
+  reproduced. Batch four touches no `ui/web` file; its code changes stay in disc
+  menus, the disc runtime, disc backup resolution and the cache sweep, and the drill
+  seeks a file.
+
 `a9f65cbab` moves the catalog's `ffmpeg` role to the image GitHub's image workflow run
 49277740272 pushed from `c5547b134`
 (`sha256:27bb92d40054b39cba0a5c05a1c7d3e13716ac896335dc45f796c22b7adec5c0`), after a
