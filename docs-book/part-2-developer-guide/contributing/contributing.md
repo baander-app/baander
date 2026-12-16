@@ -73,7 +73,7 @@ CLI reference.
 | Add or modify a CLI command | Use the [documentation-maintainer](../../../.agents/skills/documentation-maintainer/SKILL.md) CLI mode to update [CLI Reference](../../part-1-operator-guide/commands/README.md) (`CommandDocsCoverageTest` checks every `#[AsCommand]` command under `src/`) |
 | Add or modify an admin endpoint | Declare `#[CliCounterpart]` or `#[CliParityExemption]` on the admin route (`AdminCliParityTest`) and document the counterpart command in `docs-book/part-1-operator-guide/commands/` |
 | Introduce a new entity, named process, or status concept | Add an entry to [CONCEPTS.md](../../../CONCEPTS.md) |
-| Deliver a planned item or verification checkpoint | Record the delivered scope, suite counts, and static gates in [ROADMAP.md](../../../ROADMAP.md) |
+| Deliver a planned item or verification checkpoint | Record the delivered scope, suite counts and static gates in the commit messages, and remove or narrow the items it closes in [ROADMAP.md](../../../ROADMAP.md) |
 | Change a DDD convention | Update `.agents/rules/ddd-*.md`, then update [Coding Conventions](../development/coding-conventions.md) |
 | Add or change an environment variable | Update `.env.example`, then update [Configuration](../../part-1-operator-guide/configuration/README.md) |
 | Add or change an API endpoint | Update [API Reference](../development/api-reference.md) |

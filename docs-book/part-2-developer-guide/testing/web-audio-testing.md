@@ -124,8 +124,8 @@ assignment writes and their live invalidations reach the application. Only layou
 preference PUTs receive local acknowledgments to isolate unrelated shared-layout
 conflicts; their reads and all audio-preference traffic stay real. Browser contexts
 block service workers where needed for controlled media handling.
-Execution results belong in `ROADMAP.md`; the presence of these specs is not a
-passing qualification receipt.
+Execution results belong in the commit messages that land them; the presence of
+these specs is not a passing qualification receipt.
 
 Physical output restoration has a [recorded Linux/Chromium route check](equalizer-qualification.md). Acoustic listening and physical unplug/replug remain separate checks. On a browser and OS
 with two distinguishable destinations, assign different profiles to headphones

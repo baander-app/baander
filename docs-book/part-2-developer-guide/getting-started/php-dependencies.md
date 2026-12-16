@@ -225,8 +225,9 @@ the profiler on 2026-12-07, and the 2026-12-12 update moved the other three to
 their latest releases.
 
 This dated currency assessment does not establish that every rebuilt image or
-application qualification gate has passed. Current acceptance evidence belongs in
-[ROADMAP.md](../../../ROADMAP.md).
+application qualification gate has passed. Acceptance evidence belongs in the
+commit messages that land it, and open acceptance work in
+[ROADMAP.md](../../../ROADMAP.md#dependencies).
 
 ## Local fixes and native pins
 

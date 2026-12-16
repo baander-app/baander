@@ -12,7 +12,7 @@ For each unit in a phased plan, run the tests that exercise its changes and
 static analysis on the affected paths. For PHP, run
 `make phpstan PHPSTAN_OPTIONS="<paths>"` in the CI image. Run the full
 `make ci` at each phase boundary and on the merged release. Record the
-revision, suite counts and static gate results in `ROADMAP.md`.
+suite counts and static gate results in the commit message that lands the change.
 
 ## Test Suites
 

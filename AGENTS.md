@@ -6,9 +6,11 @@ Work runs through the compound-engineering skills. Plan with `ce-plan`: it write
 unified plan under `docs/plans/`, and the plan passes `ce-doc-review` before any
 implementation. Implement with `ce-work`: units land as local commits,
 `ce-simplify-code` runs at phase boundaries, and `ce-code-review` runs on a feature
-before it is declared complete; apply its justified findings. Record every delivered
-item and its verification checkpoint (suite counts, static gates) in `ROADMAP.md`; the
-roadmap is the record of scope, open items and acceptance.
+before it is declared complete; apply its justified findings. Record each delivered
+item's verification checkpoint (suite counts, static gates) in the commit messages
+that land it. `ROADMAP.md` lists open work only: a delivery removes the items it
+closes and narrows the ones it leaves open, so the roadmap is the record of scope,
+open items and acceptance, not of what was done.
 
 Work lands on `master` in verified checkpoints. Work on `master` or on a short-lived
 branch; once the changed area's tests and static gates pass, fast-forward `master` to
@@ -71,9 +73,9 @@ blocked, and the next step.
 ## Website deploys
 
 The public website lives in `ui/site` and deploys to Vercel as `baander.app`. After
-a production deploy, record the release in `ROADMAP.md` and push it. Verify visual
-changes with screenshots under a unique file name per run, and check text wrapping
-in the fallback font as well as the web font.
+a production deploy, update the `ROADMAP.md` items the release closes or leaves open
+and push it. Verify visual changes with screenshots under a unique file name per run,
+and check text wrapping in the fallback font as well as the web font.
 
 ## Standing decisions
 

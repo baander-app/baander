@@ -1,6 +1,6 @@
 ---
 name: release
-description: Run Baander's release ritual on master - preflight, land chosen branches, run the local gates, push to both remotes, deploy the public website to Vercel and check it live, record the release in ROADMAP.md, then offer cleanup. Use when the user asks to ship, release or land work end to end. Pass "dry-run" to print every mutating step without running it.
+description: Run Baander's release ritual on master - preflight, land chosen branches, run the local gates, push to both remotes, deploy the public website to Vercel and check it live, update the ROADMAP.md items the release closes, then offer cleanup. Use when the user asks to ship, release or land work end to end. Pass "dry-run" to print every mutating step without running it.
 ---
 
 # Release
@@ -14,7 +14,7 @@ it (step 7's format) instead of working around it.
 For a dry run, set `DRY_RUN=1` on every script. It still fetches and reads state
 and runs the live-site checks, but it prints each merge, push, deploy, commit and
 removal instead of running it, and skips the gates. Do not edit `ROADMAP.md` in
-a dry run; show the entry you would append.
+a dry run; show the change you would make.
 
 Rules for the whole run:
 
@@ -99,19 +99,18 @@ redeploy blindly.
 
 ## 5. Record
 
-Append a dated section to `ROADMAP.md` above `## Completed work and evidence` or
-next to the latest release entry, in the house voice (`prose-fix`), following the
-[verified-commit-claims](../verified-commit-claims/SKILL.md) rules. It states:
+`ROADMAP.md` lists open work only. Remove the items the landed range
+`$SHIP_BEFORE..<new master>` closes, narrow the ones it leaves open, and add what the
+release found open (a gate that did not run, a failed live check), in the house voice
+(`prose-fix`), following the
+[verified-commit-claims](../verified-commit-claims/SKILL.md) rules. The release's own
+record (range, branches, highlights, gate results, the suites and jobs `gates.sh` left
+to CI, the deployment URL and live checks, and the CI runs as started) goes in the
+step 7 report, not in the roadmap.
 
-- the date and the landed range `$SHIP_BEFORE..<new master>` with the branches;
-- two to five highlights from the commit subjects;
-- each gate that ran and its result, which gates did not run, and the suites and
-  jobs `gates.sh` left to CI;
-- the deployment URL and the live checks, or that the site was not deployed;
-- the CI runs as started, not passed.
-
-Commit only `ROADMAP.md` (`git commit -m "docs(roadmap): record the <date> release" -- ROADMAP.md`)
-and run `push.sh` again.
+If the roadmap changed, commit only `ROADMAP.md`
+(`git commit -m "docs(roadmap): update open items after the <date> release" -- ROADMAP.md`)
+and run `push.sh` again; otherwise mark the step `[-]` with "no open items changed".
 
 ## 6. Clean
 
