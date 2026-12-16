@@ -15,6 +15,7 @@ use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
+use LogicException;
 
 final class PairingSessionRepository implements PairingSessionRepositoryInterface
 {
@@ -63,10 +64,16 @@ final class PairingSessionRepository implements PairingSessionRepositoryInterfac
 
     public function lockByPairingCode(PairingCode $code): ?PairingSession
     {
+        $connection = $this->entityManager->getConnection();
+        if (!$connection->isTransactionActive()) {
+            // Outside a transaction the lock would end with its own statement and serialize nothing.
+            throw new LogicException('A pairing session is locked inside the completing transaction.');
+        }
+
         // FOR NO KEY UPDATE, which DQL lacks: a second completion of the code waits here, and so
         // does the expiry sweep's DELETE. A lock that waited for a committed change locks the row
         // as changed, or nothing when it was deleted.
-        $locked = $this->entityManager->getConnection()->fetchOne(
+        $locked = $connection->fetchOne(
             'SELECT 1 FROM pairing_sessions WHERE pairing_code = :code FOR NO KEY UPDATE',
             ['code' => $code->toString()],
         );
