@@ -6,6 +6,7 @@ namespace App\Auth\Application\CommandHandler\OAuth;
 
 use App\Auth\Application\Command\OAuth\ExchangeAuthorizationCodeCommand;
 use App\Auth\Application\DTO\TokenResponseDTO;
+use App\Auth\Application\Exception\AccountAccessEndedException;
 use App\Auth\Application\Exception\CredentialsChangedException;
 use App\Auth\Application\Exception\OAuthProtocolException;
 use App\Auth\Application\Port\OAuthClientThrottleInterface;
@@ -65,7 +66,7 @@ final readonly class ExchangeAuthorizationCodeHandler
 
         $user = $authCode->getUser();
         if ($user->isAccessEndedAt(new \DateTimeImmutable())) {
-            throw OAuthProtocolException::invalidGrant('The user account is unavailable.');
+            throw self::accountUnavailable();
         }
 
         try {
@@ -88,7 +89,14 @@ final readonly class ExchangeAuthorizationCodeHandler
         } catch (CredentialsChangedException) {
             // The password changed after the approval the code carries.
             throw self::unusableCode();
+        } catch (AccountAccessEndedException) {
+            throw self::accountUnavailable();
         }
+    }
+
+    private static function accountUnavailable(): OAuthProtocolException
+    {
+        return OAuthProtocolException::invalidGrant('The user account is unavailable.');
     }
 
     private function findRedeemableCode(string $code, Client $client): AuthCode

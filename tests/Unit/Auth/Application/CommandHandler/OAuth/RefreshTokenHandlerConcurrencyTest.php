@@ -236,12 +236,12 @@ final class RefreshTokenHandlerConcurrencyTest extends TestCase
         return RefreshToken::issue($accessToken, $this->chainId, null, $this->presentedToken(usedAt: new \DateTimeImmutable()));
     }
 
-    /** Every client is still active when its row is locked for issuance. */
     private function users(): UserRepositoryInterface
     {
+        $user = User::register(new Email('user@baander.app'), 'hashed-pw', 'Test User');
         $users = $this->createStub(UserRepositoryInterface::class);
-        $users->method('findByUuid')->willReturn(User::register(new Email('user@baander.app'), 'hashed-pw', 'Test User'));
-        $users->method('lockCredentialEpoch')->willReturn(0);
+        $users->method('findByUuid')->willReturn($user);
+        $users->method('lockAndFind')->willReturn($user);
 
         return $users;
     }

@@ -18,6 +18,8 @@ use App\Auth\Domain\Model\OAuth\Client;
 use App\Auth\Domain\Model\OAuth\RefreshToken;
 use App\Auth\Domain\Model\OAuth\TokenMetadata;
 use App\Auth\Domain\Model\OAuth\ValueObject\ChainId;
+use App\Auth\Domain\Model\User;
+use App\Auth\Domain\Model\UserState;
 use App\Auth\Domain\Repository\OAuth\AccessTokenRepositoryInterface;
 use App\Auth\Domain\Repository\OAuth\ClientRepositoryInterface;
 use App\Auth\Domain\Repository\OAuth\RefreshTokenRepositoryInterface;
@@ -54,6 +56,7 @@ trait IssuesTokenPairs
     private array $clientCharges = [];
     /** The users' credential epoch as issuance finds it under the row lock. */
     private int $lockedCredentialEpoch = 0;
+    private bool $accessEndedUnderTheLock = false;
     /** When set, every per-client charge is refused with this Retry-After. */
     private ?int $clientAllowanceSpentFor = null;
 
@@ -95,7 +98,18 @@ trait IssuesTokenPairs
 
         $transaction = new PassThroughTransaction();
         $users = $this->createStub(UserRepositoryInterface::class);
-        $users->method('lockCredentialEpoch')->willReturnCallback(fn (): int => $this->lockedCredentialEpoch);
+        $users->method('lockAndFind')->willReturnCallback(fn (Uuid $id): User => User::reconstitute(new UserState(
+            $id,
+            new PublicId(),
+            'Locked User',
+            'locked@baander.app',
+            'hashed-pw',
+            null,
+            new \DateTimeImmutable(),
+            new \DateTimeImmutable(),
+            disabled: $this->accessEndedUnderTheLock,
+            credentialEpoch: $this->lockedCredentialEpoch,
+        )));
 
         return new TokenPairIssuer($accessTokens, $refreshTokens, new ScopeAllowlist(['profile', 'email', 'library', 'playlist']), $entityManager, $jwt, $metadata, $clients, $transaction, $users, 3600, 2592000, 7776000);
     }

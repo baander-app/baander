@@ -20,7 +20,8 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * DPoP-bound access token and a refresh token that starts a new rotation chain, and
  * spends the TOTP step and upgrades an obsolete password hash in the same transaction. The
  * credential epoch the login captured must still be the user's when the tokens are
- * stored (CredentialsChangedException otherwise).
+ * stored (CredentialsChangedException otherwise), and the account's access must not have
+ * ended by then (AccountAccessEndedException otherwise).
  * The authorization code and device code grants issue through the same
  * TokenPairIssuer in their own handlers.
  */

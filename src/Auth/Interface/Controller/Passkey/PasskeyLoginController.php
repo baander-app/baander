@@ -6,6 +6,7 @@ namespace App\Auth\Interface\Controller\Passkey;
 
 use App\Auth\Application\Command\OAuth\IssueTokenCommand;
 use App\Auth\Application\DTO\VerifiedPasskeyLogin;
+use App\Auth\Application\Exception\AccountAccessEndedException;
 use App\Auth\Application\Exception\CredentialsChangedException;
 use App\Auth\Domain\Repository\OAuth\ClientRepositoryInterface;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
@@ -129,9 +130,13 @@ final class PasskeyLoginController
                 clientFingerprint: $request->headers->get(BaanderHeader::ClientFingerprint->value),
             ));
         } catch (HandlerFailedException $exception) {
-            if (HandlerFailure::cause($exception) instanceof CredentialsChangedException) {
+            $cause = HandlerFailure::cause($exception);
+            if ($cause instanceof CredentialsChangedException) {
                 // A password reset since the assertion was checked ended what it proved.
                 return $this->unauthorized();
+            }
+            if ($cause instanceof AccountAccessEndedException) {
+                return $this->accountDisabled();
             }
             throw $exception;
         }
@@ -145,5 +150,16 @@ final class PasskeyLoginController
         $response->headers->set('DPoP-Nonce', $login->nextNonce);
 
         return $response;
+    }
+
+    /** The answer the passkey authenticator gives an account whose access ended. */
+    private function accountDisabled(): JsonResponse
+    {
+        return new JsonResponse([
+            'error' => [
+                'message' => $this->trans('errors.account_disabled', domain: 'auth'),
+                'code' => 'AUTH_INVALID_CREDENTIALS',
+            ],
+        ], Response::HTTP_UNAUTHORIZED);
     }
 }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Auth\Application\Service;
 
+use App\Auth\Application\Exception\AccountAccessEndedException;
+use App\Auth\Application\Exception\CredentialsChangedException;
 use App\Auth\Application\Exception\OAuthProtocolException;
 use App\Auth\Application\Port\JwtGeneratorInterface;
 use App\Auth\Application\ScopeAllowlist;
@@ -48,6 +50,8 @@ final class TokenPairIssuerTest extends TestCase
     private array $savedAccessTokens = [];
     private bool $clientActiveAtIssuance = true;
     private bool $signingFails = false;
+    private ?User $userUnderTheLock = null;
+    private bool $userDeleted = false;
     private TokenPairIssuer $issuer;
 
     protected function setUp(): void
@@ -97,10 +101,10 @@ final class TokenPairIssuerTest extends TestCase
         });
 
         $users = $this->createStub(UserRepositoryInterface::class);
-        $users->method('lockCredentialEpoch')->willReturnCallback(function (): int {
+        $users->method('lockAndFind')->willReturnCallback(function (): ?User {
             $this->events[] = 'user locked';
 
-            return 0;
+            return $this->userDeleted ? null : $this->userUnderTheLock ?? $this->user();
         });
 
         $transaction = $this->createStub(TransactionPortInterface::class);
@@ -184,6 +188,65 @@ final class TokenPairIssuerTest extends TestCase
 
         self::assertSame(['client locked', 'rolled back'], array_slice($this->events, -2));
         self::assertNotContains('access token saved', $this->events);
+    }
+
+    /** @return iterable<string, array{User}> */
+    public static function accountsWhoseAccessEnded(): iterable
+    {
+        $disabled = User::register(new Email('disabled@baander.app'), 'hashed', 'Disabled');
+        $disabled->disable();
+
+        yield 'disabled account' => [$disabled];
+        yield 'guest past its expiry' => [User::createGuest('Expired guest', new \DateTimeImmutable('-1 second'))];
+    }
+
+    /** A disable or a guest expiry that committed while the grant waited for the lock refuses it. */
+    #[DataProvider('accountsWhoseAccessEnded')]
+    public function testAnAccountWhoseAccessEndedUnderTheLockGetsNothing(User $locked): void
+    {
+        $this->userUnderTheLock = $locked;
+
+        try {
+            $this->issuer->issue($this->client(), $this->user(), [], self::JKT, 0, SignInGrant::Password, persistWithTokens: function (): void {
+                $this->events[] = 'grant consumed';
+            });
+            self::fail('An account whose access ended gets no tokens.');
+        } catch (AccountAccessEndedException) {
+        }
+
+        self::assertSame(['user locked', 'rolled back'], array_slice($this->events, -2));
+        self::assertNotContains('grant consumed', $this->events);
+        self::assertSame([], $this->savedAccessTokens);
+    }
+
+    /** @return iterable<string, array{bool, bool}> */
+    public static function credentialsChangedUnderTheLock(): iterable
+    {
+        yield 'user deleted' => [true, false];
+        yield 'epoch moved on an account whose access also ended' => [false, true];
+    }
+
+    #[DataProvider('credentialsChangedUnderTheLock')]
+    public function testAGoneUserOrAMovedEpochIsRefusedAsAChangedCredential(bool $deleted, bool $accessEnded): void
+    {
+        $this->userDeleted = $deleted;
+        if ($accessEnded) {
+            $this->userUnderTheLock = User::createGuest('Expired guest', new \DateTimeImmutable('-1 second'));
+        }
+
+        $this->expectException(CredentialsChangedException::class);
+
+        $this->issuer->issue($this->client(), $this->user(), [], self::JKT, $deleted ? 0 : 1, SignInGrant::Password);
+    }
+
+    public function testAGuestBeforeItsExpiryIsIssuedTo(): void
+    {
+        $this->userUnderTheLock = User::createGuest('Party guest', new \DateTimeImmutable('+1 day'));
+
+        $response = $this->issuer->issue($this->client(), $this->user(), [], self::JKT, 0, SignInGrant::Password);
+
+        self::assertSame('header.payload.signature', $response->getAccessToken());
+        self::assertContains('committed', $this->events);
     }
 
     public function testATokenRequestedWithoutScopesCarriesNone(): void

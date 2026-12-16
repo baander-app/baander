@@ -6,6 +6,7 @@ namespace App\Auth\Application\CommandHandler\OAuth;
 
 use App\Auth\Application\Command\OAuth\ExchangeDeviceCodeCommand;
 use App\Auth\Application\DTO\TokenResponseDTO;
+use App\Auth\Application\Exception\AccountAccessEndedException;
 use App\Auth\Application\Exception\CredentialsChangedException;
 use App\Auth\Application\Exception\OAuthProtocolException;
 use App\Auth\Application\Port\OAuthClientThrottleInterface;
@@ -75,7 +76,7 @@ final readonly class ExchangeDeviceCodeHandler
 
         $user = $deviceCode->getUser();
         if ($user === null || $user->isAccessEndedAt(new \DateTimeImmutable())) {
-            throw OAuthProtocolException::invalidGrant('The approving user account is unavailable.');
+            throw self::accountUnavailable();
         }
         // An approved device code without a recorded credential epoch is refused.
         $credentialEpoch = $deviceCode->getCredentialEpoch()
@@ -100,7 +101,14 @@ final readonly class ExchangeDeviceCodeHandler
             );
         } catch (CredentialsChangedException) {
             throw self::credentialsChanged();
+        } catch (AccountAccessEndedException) {
+            throw self::accountUnavailable();
         }
+    }
+
+    private static function accountUnavailable(): OAuthProtocolException
+    {
+        return OAuthProtocolException::invalidGrant('The approving user account is unavailable.');
     }
 
     private static function credentialsChanged(): OAuthProtocolException

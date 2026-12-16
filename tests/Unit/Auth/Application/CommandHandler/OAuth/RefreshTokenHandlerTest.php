@@ -85,6 +85,8 @@ final class RefreshTokenHandlerTest extends TestCase
     private array $expiredGuestUserIds = [];
     /** @var array<string, true> IDs of the users the user repository no longer finds */
     private array $deletedUserIds = [];
+    /** @var array<string, bool> IDs of the users whose access ends while the rotation waits for their row lock: true as an expired guest, false as a disable */
+    private array $accessEndedUnderTheLock = [];
     /** @var array<string, RefreshToken> The stored rows, by token id; the pre-transaction read and the locked read both return them. */
     private array $rows = [];
     /** @var array<string, list<RefreshToken>> The successors of a row, by its id, as the locked read returns them. */
@@ -818,6 +820,30 @@ final class RefreshTokenHandlerTest extends TestCase
         self::assertSame([], $this->savedAccessTokens);
     }
 
+    /**
+     * A disable or a guest expiry that committed while the rotation waited for the user's row is
+     * found under the lock, before the token is consumed; a stale epoch on that account answers
+     * the same way.
+     */
+    #[DataProvider('accountsWhoseAccessEnded')]
+    public function testAnAccountWhoseAccessEndedWhileTheRotationWaitedIsRefusedUnderTheLock(bool $expiredGuest): void
+    {
+        $refreshToken = $this->boundRefreshToken();
+        $this->accessEndedUnderTheLock[$refreshToken->getAccessToken()->getUser()?->getId()->toString() ?? ''] = $expiredGuest;
+        $this->lockedCredentialEpoch = 1;
+
+        try {
+            ($this->handler)(new RefreshTokenCommand(refreshTokenId: $refreshToken->getTokenId()->toString(), dpopJkt: self::JKT));
+            self::fail('An account whose access ended must not refresh.');
+        } catch (RefreshTokenRejectedException $rejection) {
+            self::assertSame(RefreshTokenRejectedException::accountDisabled()->getMessage(), $rejection->getMessage());
+            self::assertNull($rejection->chainToRevoke);
+        }
+        self::assertSame(['begin', 'lock user', 'rolled back'], $this->events);
+        self::assertFalse($refreshToken->hasBeenUsed());
+        self::assertSame([], $this->savedAccessTokens);
+    }
+
     public function testATokenOfADeletedAccountCannotBeRefreshed(): void
     {
         $refreshToken = $this->boundRefreshToken();
@@ -1344,7 +1370,26 @@ final class RefreshTokenHandlerTest extends TestCase
     private function users(): UserRepositoryInterface
     {
         $users = $this->createStub(UserRepositoryInterface::class);
-        $users->method('findByUuid')->willReturnCallback(fn (Uuid $id): ?User => isset($this->deletedUserIds[$id->toString()]) ? null : User::reconstitute(new UserState(
+        $users->method('findByUuid')->willReturnCallback(fn (Uuid $id): ?User => $this->storedUser($id, underTheLock: false));
+        $users->method('lockAndFind')->willReturnCallback(function (Uuid $id): ?User {
+            $this->events[] = 'lock user';
+
+            return $this->storedUser($id, underTheLock: true);
+        });
+
+        return $users;
+    }
+
+    private function storedUser(Uuid $id, bool $underTheLock): ?User
+    {
+        $key = $id->toString();
+        if (isset($this->deletedUserIds[$key])) {
+            return null;
+        }
+        $endsAs = $underTheLock ? $this->accessEndedUnderTheLock[$key] ?? null : null;
+        $expiredGuest = isset($this->expiredGuestUserIds[$key]) || $endsAs === true;
+
+        return User::reconstitute(new UserState(
             id: $id,
             publicId: new PublicId(),
             name: 'Test User',
@@ -1353,17 +1398,11 @@ final class RefreshTokenHandlerTest extends TestCase
             totpSecretCiphertext: null,
             createdAt: new \DateTimeImmutable(),
             updatedAt: new \DateTimeImmutable(),
-            disabled: isset($this->disabledUserIds[$id->toString()]),
-            guest: isset($this->expiredGuestUserIds[$id->toString()]),
-            guestExpiresAt: isset($this->expiredGuestUserIds[$id->toString()]) ? new \DateTimeImmutable('-1 minute') : null,
-        )));
-        $users->method('lockCredentialEpoch')->willReturnCallback(function (Uuid $id): ?int {
-            $this->events[] = 'lock user';
-
-            return isset($this->deletedUserIds[$id->toString()]) ? null : $this->lockedCredentialEpoch;
-        });
-
-        return $users;
+            disabled: isset($this->disabledUserIds[$key]) || $endsAs === false,
+            credentialEpoch: $this->lockedCredentialEpoch,
+            guest: $expiredGuest,
+            guestExpiresAt: $expiredGuest ? new \DateTimeImmutable('-1 minute') : null,
+        ));
     }
 
     private function createConfidentialClient(): Client

@@ -6,6 +6,7 @@ namespace App\Auth\Interface\Controller\User;
 
 use App\Auth\Application\Command\OAuth\IssueTokenCommand;
 use App\Auth\Application\DTO\VerifiedPasswordLogin;
+use App\Auth\Application\Exception\AccountAccessEndedException;
 use App\Auth\Application\Exception\CredentialsChangedException;
 use App\Auth\Application\Exception\TotpStepAlreadySpentException;
 use App\Auth\Domain\Repository\OAuth\ClientRepositoryInterface;
@@ -126,6 +127,9 @@ final class LoginController
                 // The password changed after this login checked it; the password it used is gone.
                 return $this->invalidCredentials();
             }
+            if ($cause instanceof AccountAccessEndedException) {
+                return $this->accountDisabled();
+            }
             throw $exception;
         }
 
@@ -146,6 +150,17 @@ final class LoginController
         return new JsonResponse([
             'error' => [
                 'message' => $this->trans('errors.invalid_credentials', domain: 'auth'),
+                'code' => 'AUTH_INVALID_CREDENTIALS',
+            ],
+        ], Response::HTTP_UNAUTHORIZED);
+    }
+
+    /** The answer the password authenticator gives an account whose access ended. */
+    private function accountDisabled(): JsonResponse
+    {
+        return new JsonResponse([
+            'error' => [
+                'message' => $this->trans('errors.account_disabled', domain: 'auth'),
                 'code' => 'AUTH_INVALID_CREDENTIALS',
             ],
         ], Response::HTTP_UNAUTHORIZED);

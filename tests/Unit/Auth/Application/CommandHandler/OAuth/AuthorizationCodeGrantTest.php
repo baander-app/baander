@@ -290,6 +290,18 @@ final class AuthorizationCodeGrantTest extends TestCase
         self::assertCount(1, $this->issuedAccessTokens, 'The bound key can still redeem the code.');
     }
 
+    /** A disable that committed while the exchange waited for the user's row lock answers as the exchange's own access check does. */
+    public function testACodeWhoseUserLostAccessWhileTheExchangeWaitedIsRejectedAndStaysUnredeemed(): void
+    {
+        $code = $this->issuedCode();
+        $this->accessEndedUnderTheLock = true;
+
+        $refusal = $this->assertProtocolError('invalid_grant', fn () => ($this->exchanger())($this->exchange($code)));
+        self::assertSame('The user account is unavailable.', $refusal->getMessage());
+        self::assertSame([], $this->issuedAccessTokens);
+        self::assertSame([], $this->redeemed);
+    }
+
     public function testACodeOfAGuestWhoseExpiryPassedSinceTheApprovalIsRejected(): void
     {
         $this->user = User::createGuest('Party guest', new DateTimeImmutable('+1 hour'));

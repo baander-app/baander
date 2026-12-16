@@ -160,6 +160,19 @@ final class DeviceCodeGrantTest extends TestCase
         self::assertSame([], $this->issuedAccessTokens);
     }
 
+    /** A disable that committed while the poll waited for the approver's row lock answers as the poll's own access check does. */
+    public function testACodeWhoseApproverLostAccessWhileThePollWaitedIssuesNothing(): void
+    {
+        $deviceCode = $this->authorize()->deviceCode;
+        $this->codes[$deviceCode]->approve($this->user, 0);
+        $this->accessEndedUnderTheLock = true;
+
+        $refusal = $this->assertProtocolError('invalid_grant', fn () => $this->poll($deviceCode));
+        self::assertSame('The approving user account is unavailable.', $refusal->getMessage());
+        self::assertSame([], $this->issuedAccessTokens);
+        self::assertSame([], $this->redeemed);
+    }
+
     public function testDeniedCodeAnswersAccessDenied(): void
     {
         $deviceCode = $this->authorize()->deviceCode;

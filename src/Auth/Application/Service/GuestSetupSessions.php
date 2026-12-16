@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Auth\Application\Service;
 
+use App\Auth\Application\DTO\GuestSetupRefusal;
 use App\Auth\Application\DTO\TokenResponseDTO;
+use App\Auth\Application\Exception\AccountAccessEndedException;
 use App\Auth\Application\Exception\CredentialsChangedException;
 use App\Auth\Application\Exception\GuestSetupRefusedException;
 use App\Auth\Domain\Model\OAuth\SignInGrant;
@@ -22,7 +24,9 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * the link was checked, then runs the write: it spends the link in one UPDATE and stores the
  * credential. A redemption that lost the race to another redemption finds the link spent, one
  * that lost it to a new link finds the epoch moved; either way it rolls back and is refused
- * with the link's state as of the winner's commit.
+ * with the link's state as of the winner's commit. A guest whose access ended while the
+ * redemption waited for the lock (a disable, or its expiry) is refused as an invalid link,
+ * which stays unspent.
  */
 final readonly class GuestSetupSessions
 {
@@ -38,7 +42,7 @@ final readonly class GuestSetupSessions
     /**
      * @param \Closure(): void $storeCredential writes the guest's first credential under the row lock
      *
-     * @throws GuestSetupRefusedException when another redemption or a new link came first
+     * @throws GuestSetupRefusedException when another redemption or a new link came first, or the guest's access ended
      */
     public function start(
         User $guest,
@@ -74,6 +78,8 @@ final readonly class GuestSetupSessions
             );
         } catch (CredentialsChangedException) {
             throw $this->links->refusal($token, $checkedAt);
+        } catch (AccountAccessEndedException) {
+            throw GuestSetupRefusedException::because(GuestSetupRefusal::Invalid);
         }
     }
 }

@@ -63,8 +63,10 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * locked evaluation, so two presentations leave exactly one usable pair.
  *
  * Credential fence: after the client's row, the transaction locks the user's row and
- * reads the credential epoch. The presented token, read again under that lock, must
- * carry the same epoch; a chain issued before a password change is refused, and the
+ * reads the user under that lock. An account whose access ended by then (a disable or a
+ * guest expiry that committed while the refresh waited) is refused as a disabled one
+ * before the token is consumed. The presented token, read again under that lock, must
+ * carry the user's epoch; a chain issued before a password change is refused, and the
  * replacement pair carries the locked epoch. A password change locks the user's row
  * before it revokes tokens, so a rotation either commits first and is revoked with the
  * rest, or waits and is refused. A chain past its absolute expiry (chain_expires_at,
@@ -198,7 +200,7 @@ final class RefreshTokenHandler
                     throw self::clientRevoked();
                 }
                 // Locked before any token row, in the order a password change takes them.
-                $credentialEpoch = $tokenUser === null ? null : $this->lockCredentialEpoch($tokenUser->getId());
+                $credentialEpoch = $tokenUser === null ? null : $this->lockEpochOfActiveUser($tokenUser->getId());
 
                 if ($lockedEvaluation) {
                     return $this->evaluateUnderLock($refreshTokenId, $command, $credentialEpoch);
@@ -388,14 +390,14 @@ final class RefreshTokenHandler
         ]);
     }
 
-    /**
-     * The user's credential epoch under the row lock; a user deleted since the token was
-     * read is refused like a disabled one.
-     */
-    private function lockCredentialEpoch(Uuid $userId): int
+    private function lockEpochOfActiveUser(Uuid $userId): int
     {
-        return $this->userRepository->lockCredentialEpoch($userId)
-            ?? throw RefreshTokenRejectedException::accountDisabled();
+        $user = $this->userRepository->lockAndFind($userId);
+        if ($user === null || $user->isAccessEndedAt(new \DateTimeImmutable())) {
+            throw RefreshTokenRejectedException::accountDisabled();
+        }
+
+        return $user->getCredentialEpoch();
     }
 
     /** The token, as read under the user's row lock, must carry the user's current epoch. */

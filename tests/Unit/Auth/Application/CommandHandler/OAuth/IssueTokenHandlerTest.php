@@ -17,6 +17,7 @@ use App\Auth\Domain\Model\OAuth\RefreshToken;
 use App\Auth\Domain\Model\OAuth\SignInGrant;
 use App\Auth\Domain\Model\OAuth\TokenMetadata;
 use App\Auth\Domain\Model\User;
+use App\Auth\Domain\Model\UserState;
 use App\Auth\Domain\Repository\OAuth\AccessTokenRepositoryInterface;
 use App\Auth\Domain\Repository\OAuth\ClientRepositoryInterface;
 use App\Auth\Domain\Repository\OAuth\RefreshTokenRepositoryInterface;
@@ -24,6 +25,7 @@ use App\Auth\Domain\Repository\OAuth\TokenMetadataRepositoryInterface;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Tests\Fixtures\Catalog\PassThroughTransaction;
 use App\Shared\Domain\Model\Email;
+use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -64,7 +66,7 @@ final class IssueTokenHandlerTest extends TestCase
         $this->clientRepository = $this->createStub(ClientRepositoryInterface::class);
         $this->clientRepository->method('lockActiveClientForIssuance')->willReturnCallback(fn (): bool => $this->clientActiveAtIssuance);
         $this->userRepository = $this->createStub(UserRepositoryInterface::class);
-        $this->userRepository->method('lockCredentialEpoch')->willReturnCallback(fn (): int => $this->lockedCredentialEpoch);
+        $this->userRepository->method('lockAndFind')->willReturnCallback(fn (Uuid $id): User => self::userAtEpoch($id, $this->lockedCredentialEpoch));
 
         // The issuing transaction bounds its lock waits on the manager's connection.
         $entityManager = $this->createStub(EntityManagerInterface::class);
@@ -231,6 +233,11 @@ final class IssueTokenHandlerTest extends TestCase
         $this->expectExceptionMessage('User not found');
 
         ($this->handler)(new IssueTokenCommand(clientId: $client->getId(), userId: Uuid::generate(), dpopJkt: self::JKT, credentialEpoch: 2, grant: SignInGrant::Password));
+    }
+
+    private static function userAtEpoch(Uuid $id, int $credentialEpoch): User
+    {
+        return User::reconstitute(new UserState($id, new PublicId(), 'Test User', 'user@baander.app', 'hashed-pw', null, new \DateTimeImmutable(), new \DateTimeImmutable(), credentialEpoch: $credentialEpoch));
     }
 
     /** @return array{Client, User} */
