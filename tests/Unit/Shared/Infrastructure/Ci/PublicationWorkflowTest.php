@@ -1067,6 +1067,16 @@ SH;
         yield 'environment read as data' => ['node -e "const mas = JSON.parse(process.env.MASTER_JSON);"', false];
         yield 'escaped dollar in double quotes' => ['node -e "console.log(\'\\$5\')"', false];
         yield 'shell syntax in single quotes' => ['node -e \'const re = /^$(x)/; console.log("$HOME")\'', false];
+        yield 'combined print and eval flag' => ['node -pe "$VALUE"', true];
+        yield 'eval flag with an equals sign' => ['node --eval="console.log($VALUE)"', true];
+        yield 'print flag with an equals sign' => ['node --print=\'"${{ github.head_ref }}"\'', true];
+        yield 'flag after a line continuation' => ["node \\\n    -e \"console.log(\$VALUE)\"", true];
+        yield 'double-quoted segment spliced into a single-quoted source' => ['node -e \'const mas = \'"$MASTER_JSON"\';\'', true];
+        yield 'bare source word' => ['node -e $SCRIPT', true];
+        yield 'unquoted heredoc as the program' => ["node - <<EOF\nconsole.log('\$VALUE');\nEOF", true];
+        yield 'quoted heredoc as the program' => ["node <<'EOF'\nconsole.log('\$VALUE');\nEOF", false];
+        yield 'Actions expression in a quoted heredoc' => ["node <<'EOF'\nconsole.log('\${{ github.actor }}');\nEOF", true];
+        yield 'script reading an unquoted heredoc as input' => ["node report.js <<EOF\n\$VALUE\nEOF", false];
     }
 
     public function testBackendCoverageRunsGetTheCoverageBudget(): void
@@ -1906,9 +1916,9 @@ SH;
     }
 
     /**
-     * Every node -e, --eval, -p or --print source in the tree's run scripts that the shell or Actions
-     * expands before node reads it: an Actions expression in any quoting, or a shell expansion inside
-     * double quotes.
+     * Every program that a run script in the tree hands node (nodeSources()) and that the shell or
+     * Actions expands before node reads it: an Actions expression in any quoting, or a shell expansion
+     * in a double-quoted or bare segment or an unquoted heredoc.
      *
      * @param array<string, array{source: string, document: array<string, mixed>}> $documents
      * @return list<string>
@@ -1920,8 +1930,8 @@ SH;
             $jobs = isset($document['runs']['steps']) ? ['(composite action)' => $document['runs']] : $document['jobs'] ?? [];
             foreach ($jobs as $jobName => $job) {
                 foreach ($job['steps'] ?? [] as $index => $step) {
-                    foreach (self::nodeSources((string) ($step['run'] ?? '')) as ['quote' => $quote, 'source' => $source]) {
-                        $expansion = self::nodeSourceExpansion($quote, $source);
+                    foreach (self::nodeSources((string) ($step['run'] ?? '')) as $segments) {
+                        $expansion = self::nodeSourceExpansion($segments);
                         if ($expansion !== null) {
                             $violations[] = sprintf('%s, job %s, step "%s": node source holds %s', $path, $jobName, $step['name'] ?? $step['id'] ?? '#' . $index, $expansion);
                         }
@@ -1933,33 +1943,55 @@ SH;
     }
 
     /**
-     * The quoted source argument of each node -e, --eval, -p or --print call in a shell script.
+     * The program each node call in a shell script is handed, as the segments the shell reads it in:
+     * the word after -e, --eval, -p, --print or -pe (separated by whitespace or, for the long flags,
+     * an equals sign), split into its adjacent quoted and bare segments, and the body of a heredoc
+     * that node reads as its program. A bare segment and an unquoted heredoc's body expand as
+     * double-quoted text does. Line continuations are joined first.
      *
-     * @return list<array{quote: string, source: string}>
+     * @return list<list<array{quote: string, source: string}>>
      */
     private static function nodeSources(string $script): array
     {
-        preg_match_all('~\bnode(?:\s+-\S+)*?\s+(?:-e|--eval|-p|--print)\s+([\'"])~', $script, $calls, PREG_OFFSET_CAPTURE | PREG_SET_ORDER);
-        $sources = [];
-        foreach ($calls as $call) {
-            [$quote, $open] = $call[1];
-            $close = $open + 1;
-            while ($close < strlen($script) && $script[$close] !== $quote) {
-                // Inside double quotes a backslash escapes the next character; single quotes have no escapes.
-                $close += $quote === '"' && $script[$close] === '\\' ? 2 : 1;
-            }
-            $sources[] = ['quote' => $quote, 'source' => substr($script, $open + 1, $close - $open - 1)];
+        $script = str_replace("\\\n", ' ', $script);
+        preg_match_all('~\bnode(?:\s+-\S+)*?\s+(?:-p?e|--eval|-p|--print)(?:=|\s+(?!-))~', $script, $calls, PREG_OFFSET_CAPTURE | PREG_SET_ORDER);
+        $sources = array_map(static fn (array $call): array => self::shellWordSegments($script, $call[0][1] + strlen($call[0][0])), $calls);
+        preg_match_all('~\bnode(?:\s+-\S+)*?(?:\s+-)?\s*<<-?\s*([\'"]?)(\w+)\1[^\n]*\n(.*?)^\s*\2\s*$~ms', $script, $heredocs, PREG_SET_ORDER);
+        foreach ($heredocs as [, $delimiterQuote, , $body]) {
+            $sources[] = [['quote' => $delimiterQuote === '' ? '"' : "'", 'source' => $body]];
         }
         return $sources;
     }
 
-    private static function nodeSourceExpansion(string $quote, string $source): ?string
+    /**
+     * The segments of the shell word at $offset: single-quoted, double-quoted (a backslash escapes
+     * the next character) and bare runs up to whitespace or a control operator. A bare run counts as
+     * double-quoted, since the shell expands both.
+     *
+     * @return list<array{quote: string, source: string}>
+     */
+    private static function shellWordSegments(string $script, int $offset): array
     {
-        if (str_contains($source, '${{')) {
-            return 'an Actions expression';
+        $segments = [];
+        while (preg_match('~\G(?:\'([^\']*)\'?|"((?:[^"\\\\]|\\\\.)*)"?|((?:[^\s\'";|&<>)\\\\]|\\\\.)+))~s', $script, $match, 0, $offset) === 1) {
+            $segments[] = $match[0][0] === "'"
+                ? ['quote' => "'", 'source' => $match[1]]
+                : ['quote' => '"', 'source' => $match[0][0] === '"' ? $match[2] : $match[3]];
+            $offset += strlen($match[0]);
         }
-        if ($quote === '"' && preg_match('~(?<!\\\\)(?:\$(?:\w+|\{[^}]*\}?|\(|[@*#?!$-])|`)~', $source, $match) === 1) {
-            return 'the shell expansion ' . $match[0];
+        return $segments;
+    }
+
+    /** @param list<array{quote: string, source: string}> $segments */
+    private static function nodeSourceExpansion(array $segments): ?string
+    {
+        foreach ($segments as ['quote' => $quote, 'source' => $source]) {
+            if (str_contains($source, '${{')) {
+                return 'an Actions expression';
+            }
+            if ($quote === '"' && preg_match('~(?<!\\\\)(?:\$(?:\w+|\{[^}]*\}?|\(|[@*#?!$-])|`)~', $source, $match) === 1) {
+                return 'the shell expansion ' . $match[0];
+            }
         }
         return null;
     }
