@@ -534,8 +534,9 @@ qualified the Cinema matrix in Chromium 156 and Firefox 157
 - Recheck stream-copy pacing at the next FFmpeg major version, and the unverified claim
   that FFmpeg 8's `-shortest` buffers ten seconds
   ([pacing solution](docs/solutions/performance-issues/pace-a-stream-copy-with-a-read-rate-burst-counted-from-the-seek-boundary.md)).
-- The default-branch Dependabot count was 178 (3 critical, 78 high) when last read;
-  it needs a fresh inventory.
+- GitHub reported 172 Dependabot alerts on the default branch on 2026-12-16 (2
+  critical, 107 high, 53 moderate, 10 low); they need an inventory by package and
+  reachability.
 
 ### Playback destinations and notifications
 
