@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Shared\Infrastructure\Swoole\Drain;
 use App\Tests\Fixtures\Swoole\CoroutineProbe;
 use PHPUnit\Framework\TestCase;
 use Swoole\Process;
+use Symfony\Component\Process\Exception\ProcessTimedOutException;
 
 /**
  * Each scenario runs a real process-mode Swoole server in its own PHP process, with a drain
@@ -116,6 +117,14 @@ final class DrainCoordinatorTest extends TestCase
         } else {
             (new WithServerBeforeShutdownHandler($coordinator))->configure($server);
         }
+        // The stop's phases for the failure report. Swoole calls workerExit on every loop of an
+        // exiting worker; its first call marks when the worker began to exit.
+        $server->on('workerExit', static function (Swoole\Server $server, int $workerId): void {
+            static $recorded = false;
+            if (!$recorded) { $recorded = true; record('worker_exit_' . $workerId); }
+        });
+        $server->on('workerStop', static function (Swoole\Server $server, int $workerId): void { record('worker_stop_' . $workerId); });
+        $server->on('managerStop', static function (): void { record('manager_stop'); });
         $server->on('shutdown', static function (Swoole\Server $server) use ($shutdown): void {
             record('shutdown_start', ['watchdogs' => watchdogs()]);
             $shutdown->handle($server);
@@ -133,23 +142,36 @@ final class DrainCoordinatorTest extends TestCase
                     }
                 });
             } else {
-                Swoole\Timer::after(200, static function (): void { posix_kill(getmypid(), SIGTERM); });
+                Swoole\Timer::after(200, static function (): void { record('sigterm'); posix_kill(getmypid(), SIGTERM); });
             }
         });
         if ($mode === 'held') {
-            // A client that reads the start of the stream, then stops reading for 6 seconds, and
-            // then records how its connection ended.
+            // A client that reads the start of the stream and then stops reading until the server
+            // has stopped: it waits for the marker written once start() returns, for at most 10
+            // seconds, beyond the drain deadline.
             $client = <<<'CLIENT'
                 for ($i = 0; $i < 250 && !($socket = @stream_socket_client('tcp://127.0.0.1:' . $argv[1], $errno, $error, 5)); $i++) { usleep(20000); }
                 fwrite($socket, "GET /held HTTP/1.1\r\nHost: drain.baander.app\r\n\r\n");
                 fread($socket, 1024);
-                sleep(6);
-                stream_set_timeout($socket, 2);
-                while (is_string($data = @fread($socket, 1 << 20)) && $data !== '') {}
-                $meta = stream_get_meta_data($socket);
-                file_put_contents($argv[2], json_encode(['at' => hrtime(true) / 1e9, 'ended' => $meta['eof'] || $data === false, 'timedOut' => $meta['timed_out']]));
+                $firstReadAt = hrtime(true) / 1e9;
+                for ($resumeBy = hrtime(true) + 10_000_000_000; !is_file($argv[3]) && hrtime(true) < $resumeBy;) { usleep(10000); }
+                $resumedAt = hrtime(true) / 1e9;
+                $raw = socket_import_stream($socket);
+                socket_set_option($raw, SOL_SOCKET, SO_RCVTIMEO, ['sec' => 2, 'usec' => 0]);
+                $resumedRead = null;
+                do {
+                    $received = @socket_recv($raw, $data, 1 << 20, 0);
+                    $read = match (true) {
+                        $received > 0 => 'data',
+                        $received === 0 => 'end of file',
+                        socket_last_error($raw) === SOCKET_EAGAIN => 'a timeout',
+                        default => socket_strerror(socket_last_error($raw)),
+                    };
+                    $resumedRead ??= $read;
+                } while ($received > 0);
+                file_put_contents($argv[2], json_encode(['firstReadAt' => $firstReadAt, 'resumedAt' => $resumedAt, 'resumedRead' => $resumedRead, 'lastRead' => $read, 'at' => hrtime(true) / 1e9]));
                 CLIENT;
-            $clientProcess = proc_open([PHP_BINARY, '-r', $client, (string) $server->port, $argv[3] . '/client.json'], [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', $argv[3] . '/client.err', 'w']], $pipes);
+            $clientProcess = proc_open([PHP_BINARY, '-r', $client, (string) $server->port, $argv[3] . '/client.json', $argv[3] . '/stopped'], [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', $argv[3] . '/client.err', 'w']], $pipes);
             $clientPid = proc_get_status($clientProcess)['pid'];
         } elseif ($mode === 'sendfile') {
             // A client that reads the file at about 2.5 MB/s with a small receive buffer, so the
@@ -194,48 +216,50 @@ final class DrainCoordinatorTest extends TestCase
         record('start');
         if (!$server->start()) { throw new RuntimeException('The server did not start'); }
         record('stopped');
+        touch($argv[3] . '/stopped');
         if (isset($clientPid)) { pcntl_waitpid($clientPid, $status); }
         PHP;
 
     public function testTwoDrainCallsStartOneDrainWithoutBackgroundExecutors(): void
     {
-        [$events, $errors] = $this->scenario('twice');
+        [$events, $errors, , $report] = $this->scenario('twice');
 
-        self::assertSame(1, $events['configured']['max_wait_time']);
-        self::assertSame(1, substr_count($errors, 'Web server drain started: deadline 8 s, window 2 s, worker stop wait 1 s.'), $errors);
-        self::assertSame(1, substr_count($errors, 'The web server is already draining; this stop request changes nothing.'), $errors);
+        self::assertSame(1, $events['configured']['max_wait_time'], $report);
+        self::assertSame(1, substr_count($errors, 'Web server drain started: deadline 8 s, window 2 s, worker stop wait 1 s.'), $report);
+        self::assertSame(1, substr_count($errors, 'The web server is already draining; this stop request changes nothing.'), $report);
         // One window tick and one watchdog; there are no executor timers.
-        self::assertCount(1, $events['handled_twice']['added']);
-        self::assertTrue($events['handled_twice']['unchangedBySecondCall']);
-        self::assertSame(1, $events['handled_twice']['watchdogs']);
-        self::assertSame([], $events['handled_twice']['removed']);
+        self::assertCount(1, $events['handled_twice']['added'], $report);
+        self::assertTrue($events['handled_twice']['unchangedBySecondCall'], $report);
+        self::assertSame(1, $events['handled_twice']['watchdogs'], $report);
+        self::assertSame([], $events['handled_twice']['removed'], $report);
         // No worker reports drained here, so the window lasts its 2 seconds.
-        self::assertMatchesRegularExpression('/^Drain window closed after 2\.\d s, the window passed; reset 0 client connection\(s\)\.$/m', $errors);
-        self::assertSame(1, $events['shutdown_start']['watchdogs']);
-        self::assertSame(0, $events['shutdown_end']['watchdogs'], 'onShutdown left the watchdog running');
+        self::assertMatchesRegularExpression('/^Drain window closed after 2\.\d s, the window passed; reset 0 client connection\(s\)\.$/m', $errors, $report);
+        self::assertSame(1, $events['shutdown_start']['watchdogs'], $report);
+        self::assertSame(0, $events['shutdown_end']['watchdogs'], "onShutdown left the watchdog running\n" . $report);
         // The watchdog ends on SIGTERM; the master does not wait the second it gives it before SIGKILL.
-        self::assertLessThan(0.5, $events['shutdown_end']['at'] - $events['shutdown_start']['at']);
+        self::assertLessThan(0.5, $events['shutdown_end']['at'] - $events['shutdown_start']['at'], $report);
     }
 
     public function testTheWindowClosesOnceEveryEventWorkerHasReportedDrained(): void
     {
-        [$events, $errors] = $this->scenario('drained');
+        [$events, $errors, , $report] = $this->scenario('drained');
 
-        self::assertSame(1, preg_match('/^Drain window closed after (\d+\.\d) s, every worker drained; reset 0 client connection\(s\)\.$/m', $errors, $match), $errors);
-        self::assertLessThan(1.0, (float) $match[1]);
-        self::assertLessThan(2.0, $events['stopped']['at'] - $events['start']['at'] - 0.2);
+        self::assertSame(1, preg_match('/^Drain window closed after (\d+\.\d) s, every worker drained; reset 0 client connection\(s\)\.$/m', $errors, $match), $report);
+        self::assertLessThan(1.0, (float) $match[1], $report);
+        self::assertLessThan(2.0, $events['stopped']['at'] - $events['start']['at'] - 0.2, $report);
     }
 
     public function testAtTheWindowEndAStalledStreamIsReset(): void
     {
-        [$events, $errors, $client] = $this->scenario('held');
+        [$events, $errors, $client, $report] = $this->scenario('held');
 
-        self::assertMatchesRegularExpression('/^Drain window closed after 2\.\d s, the window passed; reset 1 client connection\(s\)\.$/m', $errors);
-        // Without the reset, joining the reactor thread that holds the stream's output never ends.
-        self::assertLessThan(5.0, $events['stopped']['at'] - $events['sigterm']['at']);
-        self::assertIsArray($client);
-        self::assertTrue($client['ended'], 'the server did not close the stalled connection');
-        self::assertFalse($client['timedOut']);
+        self::assertMatchesRegularExpression('/^Drain window closed after 2\.\d s, the window passed; reset 1 client connection\(s\)\.$/m', $errors, $report);
+        self::assertIsArray($client, $report);
+        // Without the reset, Server::close() alone ends the stalled connection with end of file in
+        // most runs; in the others the reactor thread keeps the stream's output, joining it waits
+        // until the watchdog kills the server at the deadline, and the server exits 1.
+        self::assertLessThan($client['resumedAt'], $events['stopped']['at'], $report);
+        self::assertSame(socket_strerror(SOCKET_ECONNRESET), $client['lastRead'], $report);
     }
 
     /**
@@ -244,19 +268,24 @@ final class DrainCoordinatorTest extends TestCase
      */
     public function testTheWindowStaysOpenUntilAFileResponseIsSent(): void
     {
-        [$events, $errors, $client] = $this->scenario('sendfile');
+        [$events, $errors, $client, $report] = $this->scenario('sendfile');
 
-        self::assertIsArray($client, $errors);
-        self::assertSame(3 * 1048576, $client['length']);
-        self::assertSame($client['length'], $client['received'], 'the file response was cut: ' . json_encode($client));
-        self::assertSame(1, preg_match('/^Drain window closed after (\d+\.\d) s, every worker drained; /m', $errors, $match), $errors);
+        self::assertIsArray($client, $report);
+        self::assertSame(3 * 1048576, $client['length'], $report);
+        self::assertSame($client['length'], $client['received'], "the file response was cut\n" . $report);
+        self::assertSame(1, preg_match('/^Drain window closed after (\d+\.\d) s, every worker drained; /m', $errors, $match), $report);
         // The window closes once the client has the file (the tick and the log round to 0.1 s).
         $clientDoneAfter = $client['at'] - $events['sigterm']['at'];
-        self::assertGreaterThan(0.5, $clientDoneAfter, 'the client read the file faster than the test needs');
-        self::assertGreaterThanOrEqual($clientDoneAfter - 0.3, (float) $match[1]);
+        self::assertGreaterThan(0.5, $clientDoneAfter, "the client read the file faster than the test needs\n" . $report);
+        self::assertGreaterThanOrEqual($clientDoneAfter - 0.3, (float) $match[1], $report);
     }
 
-    /** @return array{0: array<string, array<string, mixed>>, 1: string, 2: mixed} */
+    /**
+     * Runs a scenario and returns its events by name, the drain lines it wrote to stderr, the
+     * client's record and a report of the run, which the assertions give as their message.
+     *
+     * @return array{0: array<string, array<string, mixed>>, 1: string, 2: mixed, 3: string}
+     */
     private function scenario(string $mode): array
     {
         $root = dirname(__DIR__, 6);
@@ -272,13 +301,18 @@ final class DrainCoordinatorTest extends TestCase
         $process->setTimeout(20);
 
         try {
-            $process->run();
-            self::assertTrue($process->isSuccessful(), $process->getOutput() . $process->getErrorOutput());
+            try {
+                $process->run();
+            } catch (ProcessTimedOutException) {
+                // The report below says so: the process has no exit code.
+            }
             $events = [];
+            $otherOutput = [];
             $output = $process->getOutput();
             foreach (explode("\n", trim($output)) as $line) {
                 // Swoole writes its own reports, such as a worker killed with a sleeping coroutine, to stdout.
                 if (!str_starts_with($line, '{"event":')) {
+                    $otherOutput[] = $line;
                     continue;
                 }
                 $event = json_decode($line, true, 512, JSON_THROW_ON_ERROR);
@@ -287,8 +321,15 @@ final class DrainCoordinatorTest extends TestCase
             $client = is_file($directory . '/client.json')
                 ? json_decode((string) file_get_contents($directory . '/client.json'), true, 512, JSON_THROW_ON_ERROR)
                 : null;
+            $errors = $process->getErrorOutput();
+            $report = self::report($process->getExitCode(), $events, $errors, $client, [
+                'Other output' => implode("\n", $otherOutput),
+                'server.log' => self::withoutRepeats((string) @file_get_contents($directory . '/server.log')),
+                'client.err' => (string) @file_get_contents($directory . '/client.err'),
+            ]);
+            self::assertTrue($process->isSuccessful(), $report);
 
-            return [$events, $process->getErrorOutput(), $client];
+            return [$events, $errors, $client, $report];
         } finally {
             $process->stop(1, SIGKILL);
             foreach (is_file($directory . '/pids') ? file($directory . '/pids', FILE_IGNORE_NEW_LINES) : [] as $entry) {
@@ -307,5 +348,68 @@ final class DrainCoordinatorTest extends TestCase
             }
             rmdir($directory);
         }
+    }
+
+    /**
+     * The exit code; every event and the client's reads in order, in seconds after SIGTERM; the
+     * window's length from the drain line; the client's record; and the run's own output.
+     *
+     * @param array<string, array<string, mixed>> $events
+     * @param array<string, string> $output Swoole's stdout lines, server.log and the client's stderr, by name
+     */
+    private static function report(?int $exitCode, array $events, string $errors, mixed $client, array $output): string
+    {
+        $timeline = array_map(static fn (array $event): float => (float) $event['at'], $events);
+        foreach (['firstReadAt' => 'client_first_read', 'resumedAt' => 'client_resumed', 'at' => 'client_done'] as $key => $name) {
+            if (is_array($client) && isset($client[$key])) {
+                $timeline[$name] = (float) $client[$key];
+            }
+        }
+        asort($timeline);
+        $origin = $timeline['sigterm'] ?? null;
+        $times = array_map(
+            static fn (string $name, float $at): string => sprintf('%s %.3f', $name, $at - ($origin ?? $at)),
+            array_keys($timeline),
+            $timeline,
+        );
+        $window = preg_match('/^Drain window closed after (\d+\.\d) s/m', $errors, $match) === 1
+            ? 'The drain window closed ' . $match[1] . ' s after the drain started.'
+            : 'No drain line reports the window closing.';
+        $lines = [
+            'Exit code: ' . ($exitCode ?? 'none, the scenario ran past its timeout'),
+            ($origin === null ? 'Events (no SIGTERM recorded): ' : 'Seconds after SIGTERM: ') . implode(', ', $times),
+            $window,
+            'Client record: ' . json_encode($client),
+            'Drain lines (stderr):',
+            $errors,
+        ];
+        foreach ($output as $name => $text) {
+            $lines[] = $name . ':';
+            $lines[] = $text;
+        }
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * Swoole's log with each message once, at its first time, and the number of times it was
+     * logged: a worker that keeps writing to a closed connection logs a notice for every write.
+     */
+    private static function withoutRepeats(string $log): string
+    {
+        $lines = [];
+        $count = [];
+        foreach (explode("\n", trim($log)) as $line) {
+            $message = preg_replace('/^\[[^]]*]\s*/', '', $line) ?? $line;
+            $lines[$message] ??= $line;
+            $count[$message] = ($count[$message] ?? 0) + 1;
+        }
+        foreach ($lines as $message => $line) {
+            if ($count[$message] > 1) {
+                $lines[$message] = sprintf('%s (%d times)', $line, $count[$message]);
+            }
+        }
+
+        return implode("\n", $lines);
     }
 }
