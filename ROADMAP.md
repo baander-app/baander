@@ -14,25 +14,14 @@ verification.
 
 In this order (2026-12-16; CI run 49857952674 on `7b91099f8` passed every job):
 
-1. Batch seven, being planned:
-   - the two failures of run 49852262924 under [Master CI](#master-ci);
-   - email verification's lock order against account deletion and password reset
-     ([residual risks](#residual-risks));
-   - concurrent favorite adds that answer 500 ([catalog](#catalog-library-and-matching));
-   - the coverage comment that splices its stored baseline into `node -e` source
-     ([CI](#tests-and-ci));
-   - tokens issued to a guest whose access expires mid-issue
-     ([watch parties](#watch-parties-and-jams));
-   - the preset's fixed stop grace, `PgroongaLeftovers::clear()` without a lock
-     timeout, and `make docs` shadowed by `docs/`.
-2. U11 of the
+1. U11 of the
    [test runner consolidation](docs/plans/2026-12-15-1157-refactor-test-runner-consolidation-plan.md),
    job selection in `ci.yaml`. It waits for a passing scheduled full run and for a
    third replay (`php scripts/test.php select --replay 50`) once the newest 50 push
    runs all have a base that contains `a012f55a2`. The replay of 2026-12-16 put the
    saving at 2.6% of check-job minutes, and at 13.9% over the six runs whose base
    already contained it; the plan stops below a tenth.
-3. Batch eight, the work the owner's answers of 2026-12-16 call for: remove
+2. Batch eight, the work the owner's answers of 2026-12-16 call for: remove
    `ImageConverter` ([catalog](#catalog-library-and-matching)); remove the dead
    per-segment encoder path and apply `HW_BITRATE_MULTIPLIER` again
    ([media capacity](#media-capacity-and-hardware)); mirror the drills' Docker Hub
@@ -41,6 +30,12 @@ In this order (2026-12-16; CI run 49857952674 on `7b91099f8` passed every job):
    and the request ID to party socket errors ([watch parties](#watch-parties-and-jams));
    record media worker slots ([playback](#playback-waiting-feedback)); keep the
    narrow-screen overlay from taking focus ([web app](#web-app-and-website)).
+3. Retire Favorites for Activity's love (owner, 2026-12-16), being planned: album and
+   artist love, per-type set and unset endpoints like movies', the stored favorites
+   copied into love, and the web's music Favorites wired to the new API
+   ([catalog](#catalog-library-and-matching)).
+4. Offline downloads with quality control, being planned from the
+   [requirements](docs/plans/2026-12-16-2020-feat-offline-downloads-plan.md).
 
 After these, take work from the area sections. [Owner decisions](#owner-decisions)
 names what waits on the owner.
@@ -57,11 +52,11 @@ for work are in their area sections, marked "owner, 2026-12-16". Waiting on the 
 
 Run 49857952674 on `7b91099f8` passed every job. Open failures:
 
-- `DrainCoordinatorTest::testAtTheWindowEndAStalledStreamIsReset` (run 49852262924 on
-  `398d70e8e`, `backend-shard (2, native)`): the server stopped 5.46 s after SIGTERM,
-  and the test allows less than 5.0. Not reproduced. Batch seven.
-- The same run's `web-runtime-drills`: "The health monitor did not report PostgreSQL
-  unhealthy while it was stopped." Not reproduced. Batch seven.
+- `web-runtime-drills` (run 49852262924 on `398d70e8e`): "The health monitor did not
+  report PostgreSQL unhealthy while it was stopped." A connect to the stopped
+  container's address hung worker 0 for up to about 135 s; `e32931ec7` bounds it at 10 s
+  and sizes the wait to one bounded connect. The hold never occurred in 24 local runs,
+  so only CI runs without the failure confirm the fix.
 - `PartyDeletionLockOrderTest::testTwoDeletionsWhoseUsersQueuedTheItemsPlayingInEachOthersPartiesBothCommit`
   (run 49822643091 on `b5820dcdd`, lane `stack-1`): the first deletion waited on a
   relation lock where the test expects the invitation row it holds, and both deletions
@@ -169,12 +164,19 @@ Boundaries the audits recorded; the threat models hold the current controls.
   runner; AGit approval coverage is unverified. The preset refuses committed test
   secrets, but the boot check does not. The registry's static OpenSSL lacks
   `-fcf-protection`, so CET is not enforced there.
-- **Authentication races and policy.** Email verification locks the token row, then
-  the user row, while account deletion and a password reset that discards a pending
-  address take them the other way round, so each can deadlock with a verification that
-  writes the user; PostgreSQL ends one side and that request answers 500. Reversing the
-  order would deadlock with `ChangeOwnEmailHandler` instead (batch seven). A repeated
-  pairing completion answers 200 with the server URL to any signed-in account that
+- **Authentication races and policy.** Two accounts racing for one address: a
+  pending-address confirmation and an operator change check `existsWithEmail` before
+  they write, so another account that takes the address in between makes the flush
+  fail on `uniq_users_email`, which answers 500 instead of the documented 400 or 409.
+  Locking one user's row cannot order writers of two accounts; it needs an
+  address-keyed lock. `MarkEmailVerifiedHandler` saves a copy read before any lock, so
+  racing a verification it can record a second `EmailVerified`, which nothing consumes.
+  A password reset request for a real account now takes the user's row lock before it
+  answers, so its timing differs from an unknown address's by more than before; the
+  per-address throttle limits the samples, and a fixed response floor like
+  `RegisterUserHandler`'s would close it. Issuance's `persistWithTokens` closures get
+  no locked copy of the user, so a closure could save a copy read before the lock. A
+  repeated pairing completion answers 200 with the server URL to any signed-in account that
   presents the code, and `PairingCompleted` names no account or device: completion
   must be bound to the completing account or device before native-app pairing issues a
   credential from it. Credential changes take the user row lock without the issuance
@@ -218,9 +220,7 @@ Server:
 
 - An expired guest's open sockets, signed media URLs and disc menu sessions end only
   at the minute sweep, though a party join over such a socket is refused from the
-  expiry. `TokenPairIssuer` rechecks only the credential epoch, so a guest that expires
-  between its gate and the insert still gets tokens until the sweep ends them (batch
-  seven).
+  expiry.
 - Account deletion against party writes: no test reproduces the cycle between the purge
   and a deletion's cascade over two purged parties, which the deletion's wider lock set
   is there to prevent.
@@ -560,17 +560,16 @@ hardware acceptance is outstanding.
   `App\Media\Infrastructure\Converter\ImageConverter`. It dates from the initial
   commit, `GdImageConverter` behind `ImageConversionPortInterface` replaced it, nothing
   calls it, and the plans name it only as an owner-gated removal.
-- **Favorites race.** `AddFavoriteHandler` checks, then inserts, so two concurrent adds
-  of the same item, or an add racing an artist or album favorite merge, answer 500 from
-  the unique key (batch seven).
 - **Artist merges.** Recommendations and favorites have no foreign key to artists, so
   rows stored under the source's key that commit after the move keep naming the deleted
   artist. `AlbumFavoriteMerge` moves favorites in one `DELETE … RETURNING` and
   `INSERT … ON CONFLICT` statement, whose insert takes a key-share lock on each moved
   favorite's user while the statement holds that user's deleted rows, the order that
   deadlocks with account deletion; a delete by ID that waited on a moved favorite
-  deletes nothing. A pre-merge play write can overwrite the folded count or lose the
-  source album.
+  deletes nothing. A favorite added for a source artist or album while a merge deletes
+  it is stored under the deleted key, since `FavoriteTargetAccess` reads the target
+  without a lock. The Favorites retirement (Next) moves these paths to love. A pre-merge
+  play write can overwrite the folded count or lose the source album.
 - **Library file identity.** `MusicScanner` and `MovieScanner` identify a catalog item
   across libraries by a 64-bit xxh3 of the whole file, over bytes an outside party
   writes; a reviewer reasoned, without running it, that it admits a same-length second
@@ -640,6 +639,13 @@ hardware acceptance is outstanding.
   U+0080–U+009F pass raw. Escape console markup and control characters in the dev
   line formatter and write C1 controls as `\u00XX` in the prod JSON; the JSON lines
   are the container log stream, so its format and fields stay.
+- **Health checks behind PgBouncer.** A Swoole worker's PostgreSQL I/O does not yield
+  (the coroutine hooks cover only curl and `proc_open`), so worker 0's health check
+  blocks its other requests and timers while it waits. In a deployment the web server
+  reaches PostgreSQL through PgBouncer, whose local connect succeeds, so during an
+  outage the check's `SELECT 1` waits in PgBouncer's queue for up to its
+  `query_wait_timeout` (two minutes by default for application clients). The 10 s
+  `tcp_user_timeout` from `e32931ec7` bounds only direct connections.
 - **Consumer heartbeat.** A shared durable-consumer heartbeat can hide one consumer's
   outage.
 - **Scan workers.** An earlier scan-worker pair's exit is unexplained, though later
@@ -687,8 +693,7 @@ hardware acceptance is outstanding.
 - **Preset operations** ([rotation guide](docs-book/part-1-operator-guide/maintenance/credential-rotation.md)).
   Unavailable: offline OAuth-key rotation, database-password rotation, `APP_SECRET`
   rotation with webhook delivery held, and maintenance with PostgreSQL running while
-  web and workers are stopped. The 35-second stop grace ignores `WEB_DRAIN_SECONDS`
-  (batch seven). `DB_USERNAME=postgres` passes validation but fails after volume
+  web and workers are stopped. `DB_USERNAME=postgres` passes validation but fails after volume
   creation, naming internal variables. Worker containers created by
   `DeploymentContainerRecipe` keep the daemon's default log driver. Web and worker
   environments repeat `REDIS_PASSWORD`, which `REDIS_URL` already carries.
@@ -745,8 +750,6 @@ hardware acceptance is outstanding.
 - **Not run since landing.** The tmpfs PECL scratch (`50de4f5bd`) in a `dev-operator`
   build. `.worktreeinclude` in worktrees made by `claude --worktree` or the
   EnterWorktree tool.
-- **`make docs`** is shadowed by the `docs/` directory and needs a running preview
-  (batch seven).
 
 ## Tests and CI
 
@@ -756,8 +759,6 @@ hardware acceptance is outstanding.
   a hand-kept copy of the catalog's requirement names and `ci.yaml`'s built roles. The
   CI image carries no `docs/`, so `EntryPointsTest` checks there only the files the
   image holds.
-- **Coverage comment.** The coverage comment steps splice the stored baseline into
-  `node -e` source (batch seven).
 - **Coverage budget.** No passing `make ci` run with full coverage exists: the
   integrated run hit its 60-minute limit with two PostgreSQL workers unfinished
   ([investigation](docs/solutions/developer-experience/coverage-runs-push-the-stack-lanes-past-the-backend-budget.md)).
@@ -785,9 +786,8 @@ hardware acceptance is outstanding.
 - **Test gaps.** `PartyPlaybackGrantTest` gates its suite on a wall-clock latency
   comparison. The Auth suites run in RSA token mode only by hand
   (`BAANDER_TEST_ACCESS_TOKEN_SIGNING=rsa`). Random test-order seeds can still expose
-  order dependencies. `PgroongaLeftovers::clear()` has no `lock_timeout`, and its guard
-  exempts a whole file after one helper call (batch seven); `pgroonga_list_broken_indexes()`
-  is untested on broken 4.1.0 indexes (4.0.5 raised "object isn't found"). Missing
+  order dependencies. `scripts/test.php` has no `--repeat`, so a flake loop needs a
+  temporary `#[Repeat]`. `pgroonga_list_broken_indexes()` is untested on broken 4.1.0 indexes (4.0.5 raised "object isn't found"). Missing
   `PackageStore` tests: constructor validation, restore into a nonempty target and save
   of a missing directory.
 - **Race helpers.** `tests/Fixtures/Auth/SessionRequestRaces.php` repeats the
@@ -891,6 +891,9 @@ hardware acceptance is outstanding.
 - Four Prometheus gauges and the notification events `AlbumCreated`,
   `TranscodeJobCompleted` and `TranscodeJobFailed` are documented but never emitted.
 - `app:album:duplicates` requires a library UUID that no command prints.
+- **201 response schemas** (owner, 2026-12-16: a separate contract audit). The OpenAPI
+  201 schemas wrap the resource in `data`, while the bodies `->created()` returns are
+  flat. Audit the `->created(` call sites before native apps read these schemas.
 - Open policy questions: playback snapshots expose UUIDs despite public-ID payloads;
   Electron CI uses Node 24 while the pages say 26; the database-rotation
   `pooler-credentials` procedure is source-derived and undrilled.

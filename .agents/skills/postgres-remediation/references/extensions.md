@@ -321,8 +321,12 @@ cleanup. A test that runs `ANALYZE` or `VACUUM` on a table with a PGroonga index
 Inside `Connection::transactional()` (its own transaction in autocommit, a savepoint
 inside the caller's), the helper lists every table with a PGroonga index in every
 schema in OID order, locks them all with one
-`LOCK TABLE ... IN SHARE UPDATE EXCLUSIVE MODE`, and runs `pgroonga_vacuum()`. That
-lock conflicts with itself. Autovacuum, except against wraparound, runs with
+`LOCK TABLE ... IN SHARE UPDATE EXCLUSIVE MODE`, and runs `pgroonga_vacuum()`. It sets a
+transaction-local `lock_timeout` of 10 s for those statements, so a session that holds
+one of the tables fails the helper with `55P03` instead of stalling the run, and then
+restores the caller's value: a transaction-local setting outlives the release of the
+helper's savepoint, while a failure's rollback undoes it. That lock conflicts with
+itself. Autovacuum, except against wraparound, runs with
 `VACOPT_SKIP_LOCKED` and skips a table it cannot lock at once; PostgreSQL cancels a
 worker that already holds the lock (57014 `canceling autovacuum task`) once the helper
 has waited `deadlock_timeout`. With `pgroonga.enable_wal` off the cleanup functions
@@ -338,11 +342,13 @@ itself deletes the objects of another session's uncommitted index, as every clea
 there does.
 
 [PgroongaCleanupConventionTest](../../../../tests/Unit/Shared/Infrastructure/Doctrine/PgroongaCleanupConventionTest.php)
-fails when a PHP file under `tests/` has an `ANALYZE` or `VACUUM` string literal at a
-statement start, or a `pgroonga_vacuum(` call, and neither calls the helper nor appears
-on its reviewed list with an exact count and a reason. The list holds
-`UserEmailLookupTest`, `RetagLockOrderTest`, `playback-snapshot-cost.php` and the
-guard's own fixture, none of which reaches a table with a PGroonga index. `src/` and
+fails on an `ANALYZE` or `VACUUM` string literal at a statement start, or a
+`pgroonga_vacuum(` call, in a PHP file under `tests/` that no earlier helper call in the
+same function, method, closure or arrow function precedes, unless the file is on its
+reviewed list with an exact count of such statements and a reason. Five of the listed
+files reach no table with a PGroonga index; `PgroongaUncommittedIndexTest` runs its
+statements after the helper from another method, and the guard's own fixture is source
+the test reads and never runs. `src/` and
 `migrations/` run no such statement. To count leftovers, read the `Sources<N>` names in
 `pgroonga_command('table_list')` and keep those whose N matches no
 `pg_class.relfilenode`, as

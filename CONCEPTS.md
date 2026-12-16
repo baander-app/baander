@@ -508,6 +508,17 @@ the album during the claim waits beside it. A run records its outcome only while
 claim holds. A claim whose run died lapses on its own, and the request is then matched
 again.
 
+### Account lock order
+
+The order in which a writer of a user's account takes its locks inside one transaction:
+the user's row (`FOR NO KEY UPDATE`, through `lockCredentialEpoch()` or `lockAndFind()`),
+then that user's email verification and password reset token rows, then a deletion's
+cascades. Each writer works on the user as read under the row lock, and token issuance
+checks the credential epoch and whether the account's access has ended on that copy.
+Two writers of one account therefore queue at the user's row instead of deadlocking on
+a token row, and the later one sees what the earlier committed. Mail goes out after the
+commit. See [account security](docs-book/part-2-developer-guide/contexts/auth-account-security.md).
+
 ### Catalog lock order
 
 The order in which a catalog writer takes its locks inside one transaction: the rows of
