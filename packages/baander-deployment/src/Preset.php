@@ -282,7 +282,10 @@ final readonly class Preset
         if ($record !== null) {
             new Lifecycle($workers, $this->executor, $this->environment)->retire($record);
         }
-        $this->docker->compose($configuration->name, $this->composeFile(), ['down', '--timeout', '40'], timeout: 180);
+        // Compose's timeout replaces each container's stop grace: the 40 s the other services have
+        // always had, or 5 s beyond web's grace when that is longer.
+        $stopTimeout = max(40, Renderer::webStopGraceSeconds($configuration) + 5);
+        $this->docker->compose($configuration->name, $this->composeFile(), ['down', '--timeout', (string) $stopTimeout], timeout: 180 + $stopTimeout);
         $state['phase'] = 'stopped';
         $this->store->save($state);
         return $this->report($state);
@@ -423,7 +426,8 @@ final readonly class Preset
     private function startEdgeServices(PresetConfiguration $configuration): void
     {
         try {
-            $this->docker->compose($configuration->name, $this->composeFile(), ['up', '-d', '--wait', 'log-agent', 'web', 'gateway'], timeout: 180);
+            // Recreating a running web container first waits out its stop grace.
+            $this->docker->compose($configuration->name, $this->composeFile(), ['up', '-d', '--wait', 'log-agent', 'web', 'gateway'], timeout: 180 + Renderer::webStopGraceSeconds($configuration));
         } catch (CommandFailure $failure) {
             $edge = EdgeNetwork::name($configuration->name);
             if (!$configuration->edge->dualStack() || !str_contains($failure->getMessage(), 'failed to create network ' . $edge . ':')) {

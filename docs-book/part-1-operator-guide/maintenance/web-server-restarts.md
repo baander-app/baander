@@ -23,11 +23,11 @@ If the server's manager process is still running at the deadline, the drain watc
 
 Give the container a stop timeout of at least D + 5 seconds, 35 seconds at the default, before the runtime sends `SIGKILL`:
 
-- Docker Compose: `stop_grace_period: 35s` on the web service. The deployment preset renders this, and its `stop` passes Compose a 40-second timeout. Neither follows `WEB_DRAIN_SECONDS`, so with a drain deadline above 30 seconds the preset's grace period is shorter than D + 5.
+- Docker Compose: `stop_grace_period: 35s` on the web service. The deployment preset renders D + 5 seconds from its `WEB_DRAIN_SECONDS`, and its `stop` gives Compose a timeout of 40 seconds, or D + 10 when that is longer.
 - `docker run --stop-timeout 35`, or `docker stop -t 35` for one stop.
 - Kubernetes: `terminationGracePeriodSeconds: 35`. On other orchestrators, set the equivalent grace period or kill timeout.
 
-When you change `WEB_DRAIN_SECONDS`, change the stop timeout with it.
+When you change `WEB_DRAIN_SECONDS`, change the stop timeout with it. The deployment preset changes its own.
 
 Docker's default stop timeout is 10 seconds, shorter than even the smallest drain deadline needs (8 + 5 seconds). With it, Docker kills the container 10 seconds into the drain, before the drain window ends. Requests still running then fail, and streams end when their processes die. The web player resumes those streams too, but slow requests lose their responses.
 

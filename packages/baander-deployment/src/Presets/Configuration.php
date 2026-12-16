@@ -34,6 +34,8 @@ final readonly class Configuration
     public const array SECRETS = [EnvironmentVariable::APP_SECRET => false, EnvironmentVariable::STREAM_URL_HMAC_SECRET => false, EnvironmentVariable::AUTH_TOTP_ENCRYPTION_KEY => true];
     /** The service passwords the preset gives PostgreSQL and Redis. */
     public const array PASSWORDS = ['DB_PASSWORD', EnvironmentVariable::REDIS_PASSWORD];
+    /** The shortest drain deadline the web server starts with. */
+    public const int MINIMUM_WEB_DRAIN_SECONDS = 8;
     /** @param list<string> $frontProxies Addresses and CIDR ranges of the reverse proxies in front of the gateway.
      * @param array<string,ImageSelection> $images
      * @param array<string,string> $environment
@@ -124,6 +126,10 @@ final readonly class Configuration
         // The web server refuses any other value, and a start stops the running deployment first.
         if (!in_array($environment[EnvironmentVariable::OAUTH_ACCESS_TOKEN_SIGNING] ?? 'hmac', ['hmac', 'rsa'], true)) {
             throw new \InvalidArgumentException('OAUTH_ACCESS_TOKEN_SIGNING must be hmac, the default, or rsa.');
+        }
+        if (array_key_exists(EnvironmentVariable::WEB_DRAIN_SECONDS, $environment)
+            && filter_var($environment[EnvironmentVariable::WEB_DRAIN_SECONDS], FILTER_VALIDATE_INT, ['options' => ['min_range' => self::MINIMUM_WEB_DRAIN_SECONDS]]) === false) {
+            throw new \InvalidArgumentException('WEB_DRAIN_SECONDS must be a whole number of seconds, at least ' . self::MINIMUM_WEB_DRAIN_SECONDS . '.');
         }
         $resources = $data['resources'] ?? [];
         if (!is_array($resources)) {

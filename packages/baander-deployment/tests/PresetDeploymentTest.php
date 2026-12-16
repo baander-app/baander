@@ -7,6 +7,7 @@ namespace Baander\Deployment\Tests;
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Application\DTO\HardwareEncoder;
 use App\Shared\Application\DTO\MediaSlotBounds;
+use App\Shared\Infrastructure\Swoole\Drain\DrainBudget;
 use App\Shared\Infrastructure\Worker\DeploymentRuntimeEnvironment;
 use App\Shared\Infrastructure\Worker\OutOfMemoryKillOrder;
 use Baander\Configuration\ApplicationLayout;
@@ -650,6 +651,7 @@ final class PresetDeploymentTest extends TestCase
 
     public function testConfigurationRejectsRetiredKeysOutOfRangeSizesAndHostSourceMounts(): void
     {
+        self::assertSame(DrainBudget::MINIMUM_DEADLINE_SECONDS, Configuration::MINIMUM_WEB_DRAIN_SECONDS);
         $data = self::configuration();
         $size = $data['size'];
         foreach ([
@@ -665,6 +667,10 @@ final class PresetDeploymentTest extends TestCase
             [['environment' => $data['environment'] + ['BAANDER_DEPLOYMENT_PROFILE' => '{}']], 'Deployment derives environment variable BAANDER_DEPLOYMENT_PROFILE.'],
             [['environment' => $data['environment'] + ['OAUTH_ACCESS_TOKEN_SECRET_PATH' => '/run/baander/access-token.secret']], 'Deployment derives environment variable OAUTH_ACCESS_TOKEN_SECRET_PATH.'],
             [['environment' => $data['environment'] + ['OAUTH_ACCESS_TOKEN_SIGNING' => 'RS256']], 'OAUTH_ACCESS_TOKEN_SIGNING must be hmac, the default, or rsa.'],
+            ...array_map(
+                static fn(string $deadline): array => [['environment' => $data['environment'] + ['WEB_DRAIN_SECONDS' => $deadline]], 'WEB_DRAIN_SECONDS must be a whole number of seconds, at least 8.'],
+                ['7', '0', '-1', '8.5', 'abc'],
+            ),
             [
                 ['environment' => $data['environment'] + ['TRUSTED_PROXIES' => '192.0.2.10']],
                 'Deployment derives TRUSTED_PROXIES from the gateway; declare reverse proxies in front of the gateway in listen.frontProxies.',
@@ -950,6 +956,38 @@ final class PresetDeploymentTest extends TestCase
         self::assertSame('fixture-tvdb-key', $worker['TVDB_API_KEY'] ?? null);
         ksort($worker);
         self::assertSame($worker, new DeploymentRuntimeEnvironment($worker)->variables);
+    }
+
+    /** @return iterable<string, array{?string, string, string}> */
+    public static function drainDeadlines(): iterable
+    {
+        yield 'default deadline' => [null, '35s', '40'];
+        yield 'long deadline' => ['60', '65s', '70'];
+        yield 'shortest deadline' => ['8', '13s', '40'];
+        yield 'deadline beyond the time a Compose step has' => ['600', '605s', '610'];
+    }
+
+    #[DataProvider('drainDeadlines')]
+    public function testTheWebServicesStopTimesFollowItsDrainDeadline(?string $deadline, string $grace, string $downTimeout): void
+    {
+        $data = self::configuration();
+        if ($deadline !== null) {
+            $data['environment']['WEB_DRAIN_SECONDS'] = $deadline;
+        }
+        $web = $this->compose($data)['services']['web'];
+        self::assertSame($grace, $web['stop_grace_period']);
+        self::assertSame($deadline ?? '30', $web['environment']['WEB_DRAIN_SECONDS'], 'The server drains to the deadline the stop times derive from.');
+
+        $up = $this->startEdgeServices($data);
+        self::assertGreaterThan((int) $grace, $up->timeout, 'Compose may recreate web, which waits for its stop grace.');
+        $this->withSavedDeployment(static function (Preset $deployment, StateStore $store, array &$commands, array &$timeouts) use ($downTimeout): void {
+            $deployment->stop();
+            $down = array_filter($commands, static fn(array $arguments): bool => in_array('down', $arguments, true));
+            self::assertCount(1, $down);
+            $command = array_key_last($down);
+            self::assertSame(['down', '--timeout', $downTimeout], array_slice($down[$command], -3));
+            self::assertGreaterThan((int) $downTimeout, $timeouts[$command]);
+        }, configuration: $data);
     }
 
     public function testProcessSizeBoundsMatchTheApplicationProfile(): void
@@ -1755,16 +1793,24 @@ final class PresetDeploymentTest extends TestCase
         }, true);
     }
 
-    private function withSavedDeployment(\Closure $test, bool $foreign = false): void
+    /**
+     * Runs the test against a deployment saved in the starting phase. The test receives the
+     * Docker arguments of each command and, at the same index, its process timeout.
+     *
+     * @param array<string,mixed>|null $configuration the saved configuration, the remux one by default
+     */
+    private function withSavedDeployment(\Closure $test, bool $foreign = false, ?array $configuration = null): void
     {
         $directory = sys_get_temp_dir() . '/baander.app-preset-' . (random_bytes(8) |> bin2hex(...));
         $store = new StateStore($directory);
         $target = new Target('/usr/bin/docker', 'unix:///run/baander.app-docker.sock', 'owned-daemon', null, null);
         $commands = [];
+        $timeouts = [];
         $executor = $this->createStub(CommandExecutor::class);
-        $executor->method('run')->willReturnCallback(static function (ProcessSpec $command) use (&$commands, $foreign): ProcessResult {
+        $executor->method('run')->willReturnCallback(static function (ProcessSpec $command) use (&$commands, &$timeouts, $foreign): ProcessResult {
             $arguments = array_slice($command->argv, 3);
             $commands[] = $arguments;
+            $timeouts[] = $command->timeout;
             $output = match ($arguments[0]) {
                 'info' => '{"ID":"owned-daemon"}',
                 'inspect' => json_encode([['Config' => ['Labels' => ['org.baander.preset.owner' => 'foreign']]]], JSON_THROW_ON_ERROR),
@@ -1775,11 +1821,11 @@ final class PresetDeploymentTest extends TestCase
         });
         AtomicFile::write($directory . '/compose-fixture.json', '{}');
         $store->save(['version' => 1, 'phase' => 'starting', 'owner' => 'owned',
-            'configuration' => Configuration::fromArray(self::configuration())->toArray(),
+            'configuration' => Configuration::fromArray($configuration ?? self::configuration())->toArray(),
             'target' => $target->toArray(), 'profile' => $this->profile()->toArray(), 'profileFingerprint' => $this->profile()->fingerprint(),
             'composeFile' => $directory . '/compose-fixture.json', 'composeHash' => hash('sha256', '{}'), 'configurationVolumes' => []]);
         try {
-            $test(new Preset($store, new Client($executor, $target, []), $executor, []), $store, $commands);
+            $test(new Preset($store, new Client($executor, $target, []), $executor, []), $store, $commands, $timeouts);
         } finally {
             Collector::remove($directory);
         }
@@ -1843,18 +1889,36 @@ final class PresetDeploymentTest extends TestCase
     }
 
     /**
-     * Runs start's last Compose step, which creates the edge network, against a daemon that fails it with
-     * the given error output, and returns the error start reports.
+     * Runs start's last Compose step against a daemon that fails it with the given error output, and
+     * returns the error start reports.
      *
      * @param array<string,mixed> $data
      */
     private function startEdgeServicesFailing(array $data, string $stderr): \RuntimeException
     {
+        try {
+            $this->startEdgeServices($data, new ProcessResult(1, null, false, false, '', $stderr, 0));
+        } catch (\RuntimeException $error) {
+            return $error;
+        }
+        self::fail('Start ignored a failed Compose step.');
+    }
+
+    /**
+     * Runs start's last Compose step, which creates the edge network and starts web, against a daemon
+     * that answers it with the given result, and returns the command it ran.
+     *
+     * @param array<string,mixed> $data
+     */
+    private function startEdgeServices(array $data, ProcessResult $answer = new ProcessResult(0, null, false, false, '', '', 0)): ProcessSpec
+    {
+        $ran = null;
         $executor = $this->createStub(CommandExecutor::class);
-        $executor->method('run')->willReturnCallback(static fn(ProcessSpec $command, CompletionPolicy $policy): ProcessResult => $policy->complete(
-            new ProcessResult(1, null, false, false, '', $stderr, 0),
-            $command,
-        ));
+        $executor->method('run')->willReturnCallback(static function (ProcessSpec $command, CompletionPolicy $policy) use ($answer, &$ran): ProcessResult {
+            $ran = $command;
+
+            return $policy->complete($answer, $command);
+        });
         $target = new Target('/usr/bin/docker', 'unix:///run/baander.app-docker.sock', 'owned-daemon', null, null);
         $directory = sys_get_temp_dir() . '/baander.app-preset-' . (random_bytes(8) |> bin2hex(...));
         $store = new StateStore($directory);
@@ -1863,12 +1927,12 @@ final class PresetDeploymentTest extends TestCase
         $preset = new Preset($store, new Client($executor, $target, []), $executor, []);
         try {
             new \ReflectionMethod(Preset::class, 'startEdgeServices')->invoke($preset, Configuration::fromArray($data));
-        } catch (\RuntimeException $error) {
-            return $error;
         } finally {
             Collector::remove($directory);
         }
-        self::fail('Start ignored a failed Compose step.');
+        self::assertInstanceOf(ProcessSpec::class, $ran);
+
+        return $ran;
     }
 
     /**

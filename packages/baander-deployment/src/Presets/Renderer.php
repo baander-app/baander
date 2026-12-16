@@ -22,8 +22,20 @@ final class Renderer
      */
     public const array LOGGING = ['driver' => 'local', 'options' => ['max-size' => '50m', 'max-file' => '5']];
 
-    /** OpenTelemetry export stays off unless the configuration's environment sets a collector. */
-    public const array ENVIRONMENT_DEFAULTS = [EnvironmentVariable::OTEL_ENABLED => 'false'];
+    /**
+     * OpenTelemetry export stays off unless the configuration's environment sets a collector. The
+     * web server always receives its drain deadline, so the deadline it drains to is the one its
+     * stop times derive from.
+     */
+    public const array ENVIRONMENT_DEFAULTS = [EnvironmentVariable::OTEL_ENABLED => 'false', EnvironmentVariable::WEB_DRAIN_SECONDS => '30'];
+
+    /** Seconds the runtime gives the web server to stop before it kills it: the drain deadline and 5 for the process to exit. */
+    public static function webStopGraceSeconds(Configuration $configuration): int
+    {
+        $deadline = $configuration->environment[EnvironmentVariable::WEB_DRAIN_SECONDS] ?? self::ENVIRONMENT_DEFAULTS[EnvironmentVariable::WEB_DRAIN_SECONDS];
+
+        return (int) $deadline + 5;
+    }
 
     /** @return array<string,string> */
     public static function environment(Configuration $configuration, ImageProfile $profile): array
@@ -90,7 +102,7 @@ final class Renderer
             'web' => $common + [
                 'image' => $images['application']['id'], 'environment' => $environment,
                 'entrypoint' => ['php'], 'command' => ['-d', 'memory_limit=' . $profile->phpHeapMiB . 'M', $layout->path('bin/console'), 'app:serve', ...self::webListener($configuration), '--no-interaction'],
-                'volumes' => $webMounts, 'init' => true, 'stop_grace_period' => '35s', 'cap_drop' => ['ALL'],
+                'volumes' => $webMounts, 'init' => true, 'stop_grace_period' => self::webStopGraceSeconds($configuration) . 's', 'cap_drop' => ['ALL'],
                 'oom_score_adj' => KillOrder::WEB,
                 'depends_on' => [Pooler::SERVICE => ['condition' => 'service_healthy'], 'redis' => ['condition' => 'service_healthy']],
             ],
