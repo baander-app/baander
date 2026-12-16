@@ -278,8 +278,9 @@ kept more than 1.9 GiB available throughout.
 These figures are measurements, not a qualification claim. Each run report
 passed its evidence checks, but a claim needs three fresh repetitions and the
 recovery, replacement and insufficient-memory runs.
-[The roadmap](../../../ROADMAP.md) records these runs, earlier ones on older
-images and the open qualification work.
+[The roadmap](../../../ROADMAP.md#deployment-and-host-sizes) lists the open
+qualification work; the repository's history holds the record of these runs and of
+earlier ones on older images.
 
 ### One-gigabyte hosts
 
@@ -402,7 +403,8 @@ are read again from their sources when it starts, up to the 500 MB.
 An authenticated API request carries about 2.6 ms of security work in its 4.3
 ms median — the access token check, DPoP, the revocation lookup and the rate
 limiters — measured on 3 December 2026 on a disposable seeded environment;
-the [roadmap entry](../../../ROADMAP.md) states its conditions.
+the [measurement record](../../../docs/verification/security-layer-latency.md)
+states its conditions.
 
 ### Worker pair memory at rest
 

@@ -478,7 +478,7 @@ Do not commit Vercel credentials or project metadata. The prebuilt publication
 flow was exercised on 2026-10-31 with revision
 `c89470b054e4996a952a11c8a73bb1e48cdcf39a`. Both `https://baander.app` and the
 Vercel hostname passed live page, redirect, search, fragment, theme, mobile and
-404 checks with valid HTTPS. The delivery checkpoint is recorded in `ROADMAP.md`.
+404 checks with valid HTTPS. The delivery checkpoint is in the roadmap's git history.
 
 When moving a domain to Vercel nameservers, check for an old DNSSEC DS record at
 the registrar. During the initial publication, `baander.app` had an old DS record

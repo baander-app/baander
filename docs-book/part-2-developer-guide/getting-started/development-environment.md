@@ -449,8 +449,10 @@ inspection. Source media hashes and unrelated Docker inventories are checked.
 CI runs `php scripts/test.php run dev-environment --components-only`, which runs
 the development database drill and the worker source-admission drill; the development
 tooling tests run with the rest of the PHP tooling suite. Those checks do not qualify
-the host or replace the integrated run. Current delivery evidence is recorded in
-[ROADMAP.md](../../../ROADMAP.md#local-development-workflow).
+the host or replace the integrated run. The open development-environment items are in
+[ROADMAP.md](../../../ROADMAP.md#development-environment-and-tooling); the earlier
+delivery record is under "Local development workflow" in
+`git show 7b91099f8:ROADMAP.md`.
 
 ## Agent instructions
 

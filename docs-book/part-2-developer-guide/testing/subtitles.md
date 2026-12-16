@@ -17,8 +17,9 @@ cover signed embedded cue activity. The Cinema matrix supplies the corresponding
 The final checkpoint on 2026-11-29 qualifies the [Cinema matrix](../../../ui/web/tests/e2e/playback-destinations/subtitle-qualification.spec.ts)
 on Chromium 156.0.8078.4 and Firefox 157 for six formats on HLS, the same six on
 DASH, and native text with an original MP4. Each engine also passed the separate
-three-track sidecar flow. The [authoritative result table](../../../ROADMAP.md#playback-investigation-and-evidence-limits)
-records product and worker revisions, batch/rerun boundaries and retained raw
+three-track sidecar flow. The authoritative result table, under "Playback
+investigation and evidence limits" in `git show 7b91099f8:ROADMAP.md`, records
+product and worker revisions, batch/rerun boundaries and retained raw
 screenshots. Each engine passed 13 standard cases and one sidecar case across these runs.
 
 The captures show readable cues with the ordinary paused controls and during

@@ -256,10 +256,10 @@ revision and a subsequent database-image change.
 An earlier check of the development Compose stack verified frontend loading,
 administrator login, worker startup and a sample music scan through ingestion and
 browser catalog display. The scanned track played to completion as original FLAC
-and transcoded Opus; byte-range requests also passed. The
-[roadmap checkpoint](ROADMAP.md#source-installation-documentation) records that
-run's environment adaptations and limits. These are separate checks of different
-installation paths.
+and transcoded Opus; byte-range requests also passed. The roadmap's checkpoint of
+that run, under "Source-installation documentation" in
+`git show 7b91099f8:ROADMAP.md`, records its environment adaptations and limits.
+These are separate checks of different installation paths.
 
 ## License
 
