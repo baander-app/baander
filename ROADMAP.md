@@ -131,10 +131,17 @@ GitHub CI run 49652217511 on `3989f2648` failed three jobs:
   `vatek-config.sh` expands it without asking the API, and the build evidence records
   its version and digest. A local `builder-tsduck` stage build printed the checksum's
   `OK`, then `vatek-config.sh` expanded the pinned tarball without downloading
-  anything, and the VATek plugin sources and the `tsvatek` tool compiled. Open: the
-  Dektec SDK download in the same build is still unpinned (that build fetched
-  `LinuxSDK_v2026.12.0` from dektec.com); pinning it needs the owner's approval of one
-  download.
+  anything, and the VATek plugin sources and the `tsvatek` tool compiled. The owner
+  then approved the same pin for the Dektec SDK, which `dtapi-config.sh` took from
+  whichever `LinuxSDK` tarball dektec.com's SDK page linked first:
+  `LinuxSDK_v2026.12.0.tar.gz` (53,715,359 bytes) is checked against
+  `DEKTEC_SDK_SHA256` and linked as `bin/dektec-tarball`. A stage build printed both
+  checksums' `OK`, both scripts expanded their tarball without downloading, and
+  `tsdektec` and `tsvatek` compiled. `TSDUCK_HARDWARE_SDKS=false` builds TSDuck without
+  either plugin and downloads neither SDK (a stage build took
+  `NODTAPI=true NOVATEK=true` and exited 0); the Greptile review environment, whose
+  network refuses dektec.com, builds that way. If a vendor stops serving its pinned file, the build
+  fails at that download.
 - `worker-firefox`: the two-command drill timed out in `final-seek-paused`
   (`ui/web/tests/e2e/two-command/browser.mjs`). Firefox 157 stayed `seeking` at ready
   state 1 with no decoded frame, the local target 8.333 s exactly at the end of the

@@ -472,25 +472,43 @@ FROM toolchain AS builder-tsduck
 
 ARG TSDUCK_VERSION=v3.43-4549
 ARG TSDUCK_COMMIT=a88644421b7a576fce1e9fde412459bc5cde6d43
-# The VATek plugin builds against this SDK release. TSDuck's scripts/vatek-config.sh would
-# otherwise ask GitHub's API, without a token, for the latest release and download it
-# unverified; it takes the tarball that bin/vatek/bin-tarball links to instead, and expands
-# it into bin/vatek/install. GitHub publishes no digest for this asset.
+# The VATek and Dektec plugins build against these SDK releases. TSDuck's
+# scripts/vatek-config.sh would otherwise ask GitHub's API, without a token, for the latest
+# vatek_sdk_2 release, and scripts/dtapi-config.sh would take whichever LinuxSDK tarball
+# dektec.com's SDK page links first; both download unverified. Each script takes the
+# tarball its link names instead (bin/vatek/bin-tarball, bin/dektec-tarball) and expands
+# it (bin/vatek/install, bin/LinuxSDK). Neither vendor publishes a digest. If a vendor stops
+# serving its file, the download fails here: move both values to the release it then
+# serves. TSDUCK_HARDWARE_SDKS=false builds TSDuck without both plugins and downloads
+# neither SDK, for build machines that cannot reach the vendors.
 ARG VATEK_SDK_VERSION=3.12.1
 ARG VATEK_SDK_SHA256=95708c32d30284c1244d7956e663d6224a74cb388ec532f75eb9b94f7d678385
+ARG DEKTEC_SDK_VERSION=2026.12.0
+ARG DEKTEC_SDK_SHA256=1902287a0c4214801b0256c0ccbea3ac349b63eb00842c21369418c32e4a6681
+ARG TSDUCK_HARDWARE_SDKS=true
 
 # Build TSDuck from source (shared library + CLI tools for PHP FFI bindings)
 RUN set -xe && \
     git clone --depth 1 --branch ${TSDUCK_VERSION} https://github.com/tsduck/tsduck.git /tmp/tsduck-src && \
     test "$(git -C /tmp/tsduck-src rev-parse HEAD)" = "${TSDUCK_COMMIT}" && \
-    vatek="VATek-Linux-x86_64-${VATEK_SDK_VERSION}.tgz" && \
-    mkdir -p /tmp/tsduck-src/bin/vatek && \
-    curl -fsSL "https://github.com/VisionAdvanceTechnologyInc/vatek_sdk_2/releases/download/v${VATEK_SDK_VERSION}/${vatek}" -o "/tmp/tsduck-src/bin/vatek/${vatek}" && \
-    echo "${VATEK_SDK_SHA256}  /tmp/tsduck-src/bin/vatek/${vatek}" | sha256sum -c - && \
-    ln -s "${vatek}" /tmp/tsduck-src/bin/vatek/bin-tarball && \
+    case "${TSDUCK_HARDWARE_SDKS}" in \
+        true) \
+            sdks="" && \
+            vatek="VATek-Linux-x86_64-${VATEK_SDK_VERSION}.tgz" && \
+            mkdir -p /tmp/tsduck-src/bin/vatek && \
+            curl -fsSL "https://github.com/VisionAdvanceTechnologyInc/vatek_sdk_2/releases/download/v${VATEK_SDK_VERSION}/${vatek}" -o "/tmp/tsduck-src/bin/vatek/${vatek}" && \
+            echo "${VATEK_SDK_SHA256}  /tmp/tsduck-src/bin/vatek/${vatek}" | sha256sum -c - && \
+            ln -s "${vatek}" /tmp/tsduck-src/bin/vatek/bin-tarball && \
+            dektec="LinuxSDK_v${DEKTEC_SDK_VERSION}.tar.gz" && \
+            curl -fsSL "https://www.dektec.com/products/SDK/DTAPI/Downloads/${dektec}" -o "/tmp/tsduck-src/bin/${dektec}" && \
+            echo "${DEKTEC_SDK_SHA256}  /tmp/tsduck-src/bin/${dektec}" | sha256sum -c - && \
+            ln -s "${dektec}" /tmp/tsduck-src/bin/dektec-tarball ;; \
+        false) sdks="NODTAPI=true NOVATEK=true" ;; \
+        *) echo "TSDUCK_HARDWARE_SDKS must be true or false" >&2 && exit 1 ;; \
+    esac && \
     cd /tmp/tsduck-src && \
-    make -j$(nproc) NOSTATIC=true NOJAVA=true NOPYTHON=true NOPHP=true CXXFLAGS_EXTRA="-Wno-restrict -Wno-deprecated-copy" && \
-    make -j$(nproc) NOTEST=true -C src install-tools && \
+    make -j$(nproc) NOSTATIC=true NOJAVA=true NOPYTHON=true NOPHP=true $sdks CXXFLAGS_EXTRA="-Wno-restrict -Wno-deprecated-copy" && \
+    make -j$(nproc) NOTEST=true $sdks -C src install-tools && \
     ldconfig
 
 COPY scripts/retain-build-evidence.php /usr/local/bin/retain-build-evidence.php
@@ -505,8 +523,11 @@ RUN set -e; \
     --version "${TSDUCK_VERSION}" --source-dir /tmp/tsduck-src \
     --source-url https://github.com/tsduck/tsduck.git \
     --source-revision "$(git -C /tmp/tsduck-src rev-parse HEAD)" \
+    --metadata hardware_sdks="${TSDUCK_HARDWARE_SDKS}" \
     --metadata vatek_sdk_version="${VATEK_SDK_VERSION}" \
     --metadata vatek_sdk_sha256="${VATEK_SDK_SHA256}" \
+    --metadata dektec_sdk_version="${DEKTEC_SDK_VERSION}" \
+    --metadata dektec_sdk_sha256="${DEKTEC_SDK_SHA256}" \
     --artifact '/usr/lib/libtsduck*' --artifact '/usr/lib/libtscore*' "$@"
 
 # -----------------------------------------------------------------------------
