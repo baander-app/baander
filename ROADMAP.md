@@ -63,7 +63,8 @@ Next, in this order (2026-12-15, 12:15 CET: master `a9f65cbab`, CI run 495205062
    two call sites in its navigator; both need a Blu-ray fixture that answers with a
    finite still or with events only, and authoring one needs tsMuxeR, Disc Forge
    Studio and the HD Cookbook sources, which no host or image here has.
-5. Move the Forgejo FFmpeg tag; see [Master CI](#master-ci).
+5. Moving the Forgejo FFmpeg tag is set aside: the owner said on 2026-12-16 to ignore
+   Forgejo. See [Master CI](#master-ci).
 6. `registry-backup-quality` has a BuildKit cache and `production-image`'s time is
    explained (a cold build by design, kept); the first `master` run with the cache
    shows its saving. See
@@ -123,10 +124,17 @@ GitHub CI run 49652217511 on `3989f2648` failed three jobs:
   time the headers were missing (`vatek_sdk_device.h: No such file or directory`). The
   latest release is still v3.12.1 of 2024-10-29 and the job passed on `4f8ea46d5` an
   hour before, so the lookup most likely failed on the API's limit for anonymous
-  requests; not verified. Open: pin the tarball by checksum through `VATEK_BIN_ORIGIN`,
-  which also stops the release image from linking an unpinned third-party binary, or
-  build without the plugin (`NOVATEK=true`), which no Baander code uses. The Dektec SDK
-  download in the same build is of the same kind.
+  requests; not verified. The owner chose a checksum pin on 2026-12-16: the
+  `builder-tsduck` stage downloads `VATek-Linux-x86_64-3.12.1.tgz` (3,784,345 bytes;
+  GitHub publishes no digest for it) by its release URL, checks its SHA-256
+  (`VATEK_SDK_SHA256` in the Dockerfile) and links it as `bin/vatek/bin-tarball`, so
+  `vatek-config.sh` expands it without asking the API, and the build evidence records
+  its version and digest. A local `builder-tsduck` stage build printed the checksum's
+  `OK`, then `vatek-config.sh` expanded the pinned tarball without downloading
+  anything, and the VATek plugin sources and the `tsvatek` tool compiled. Open: the
+  Dektec SDK download in the same build is still unpinned (that build fetched
+  `LinuxSDK_v2026.12.0` from dektec.com); pinning it needs the owner's approval of one
+  download.
 - `worker-firefox`: the two-command drill timed out in `final-seek-paused`
   (`ui/web/tests/e2e/two-command/browser.mjs`). Firefox 157 stayed `seeking` at ready
   state 1 with no decoded frame, the local target 8.333 s exactly at the end of the
@@ -134,6 +142,9 @@ GitHub CI run 49652217511 on `3989f2648` failed three jobs:
   reproduced. Batch four touches no `ui/web` file; its code changes stay in disc
   menus, the disc runtime, disc backup resolution and the cache sweep, and the drill
   seeks a file.
+
+Run 49688432700 on `d9f098301`, with the convention fix, passed all 30 jobs,
+`production-image` and `worker-firefox` included.
 
 `a9f65cbab` moves the catalog's `ffmpeg` role to the image GitHub's image workflow run
 49277740272 pushed from `c5547b134`
