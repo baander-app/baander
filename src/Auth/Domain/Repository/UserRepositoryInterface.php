@@ -53,8 +53,9 @@ interface UserRepositoryInterface
     public function soleEnabledSuperAdmin(): ?Uuid;
 
     /**
-     * Upgrades the hash if it still matches the one verified at login. Call under the
-     * credential epoch lock. A hash upgrade preserves the credentials and reset links.
+     * Upgrades the hash if it still matches the one verified at login, in one statement, so a
+     * password changed meanwhile is kept. Issuance calls it under the credential epoch lock. A
+     * hash upgrade preserves the credentials and reset links.
      */
     public function upgradePasswordHash(Uuid $id, string $verifiedHash, string $replacementHash): void;
 

@@ -163,35 +163,23 @@ final class UserProviderTest extends TestCase
 
     // --- upgradePassword() ---
 
-    public function testUpgradesPasswordForSecurityUser(): void
+    public function testUpgradesTheVerifiedHashWithoutSavingTheUser(): void
     {
         $this->userRepository = $this->createMock(UserRepositoryInterface::class);
         $this->provider = $this->createUserProviderFixture();
 
-        $domainUser = $this->createDomainUser('test@baander.app', 'old-hash');
-        $newHash = 'new-hashed-password';
-
-        $securityUser = new SecurityUser(
-            $domainUser->getId()->toString(),
-            'test@baander.app',
-            'old-hash',
-        );
+        $userId = Uuid::v4();
+        $securityUser = new SecurityUser($userId->toString(), 'test@baander.app', 'old-hash');
 
         $this->userRepository
             ->expects($this->once())
-            ->method('findByUuid')
-            ->with($domainUser->getId())
-            ->willReturn($domainUser);
-
+            ->method('upgradePasswordHash')
+            ->with($userId, 'old-hash', 'new-hashed-password');
         $this->userRepository
-            ->expects($this->once())
-            ->method('save')
-            ->with($domainUser);
+            ->expects($this->never())
+            ->method('save');
 
-        $this->provider->upgradePassword($securityUser, $newHash);
-
-        // Verify password was actually changed on the domain model
-        $this->assertSame($newHash, $domainUser->getPassword());
+        $this->provider->upgradePassword($securityUser, 'new-hashed-password');
     }
 
     public function testUpgradePasswordDoesNothingForNonSecurityUser(): void
@@ -203,26 +191,21 @@ final class UserProviderTest extends TestCase
 
         $this->userRepository
             ->expects($this->never())
-            ->method('findByUuid');
+            ->method('upgradePasswordHash');
 
         $this->provider->upgradePassword($otherUser, 'new-hash');
     }
 
-    public function testUpgradePasswordDoesNothingWhenUserNotFound(): void
+    public function testUpgradePasswordDoesNothingForAnAccountWithoutAPassword(): void
     {
         $this->userRepository = $this->createMock(UserRepositoryInterface::class);
         $this->provider = $this->createUserProviderFixture();
 
-        $userUuid = Uuid::v4();
-        $securityUser = new SecurityUser($userUuid->toString(), 'test@baander.app', 'old-hash');
-
-        $this->userRepository
-            ->method('findByUuid')
-            ->willReturn(null);
+        $securityUser = new SecurityUser(Uuid::v4()->toString(), 'test@baander.app', null);
 
         $this->userRepository
             ->expects($this->never())
-            ->method('save');
+            ->method('upgradePasswordHash');
 
         $this->provider->upgradePassword($securityUser, 'new-hash');
     }

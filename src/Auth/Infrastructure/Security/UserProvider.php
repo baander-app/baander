@@ -67,21 +67,22 @@ final class UserProvider implements UserProviderInterface, PasswordUpgraderInter
         return SecurityUser::class === $class;
     }
 
+    /**
+     * A rehash keeps the password, so it goes through the repository's guarded hash upgrade: one
+     * UPDATE of the user's row, which changes nothing once the verified hash was replaced and
+     * leaves the reset and verification tokens in place. save() would delete those token rows
+     * before it writes the user's row, the reverse of the account lock order.
+     */
     public function upgradePassword(PasswordAuthenticatedUserInterface|PasswordUpgraderInterface $user, string $newHashedPassword): void
     {
         if (!$user instanceof SecurityUser) {
             return;
         }
-
-        $domainUser = $this->userRepository->findByUuid(
-            Uuid::fromString($user->getId()),
-        );
-
-        if ($domainUser === null) {
+        $verifiedHash = $user->getPassword();
+        if ($verifiedHash === null) {
             return;
         }
 
-        $domainUser->changePassword($newHashedPassword);
-        $this->userRepository->save($domainUser);
+        $this->userRepository->upgradePasswordHash(Uuid::fromString($user->getId()), $verifiedHash, $newHashedPassword);
     }
 }

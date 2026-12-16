@@ -5,30 +5,41 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Auth\Application\CommandHandler\User;
 
 use App\Auth\Application\Command\User\ChangeEmailCommand;
+use App\Auth\Application\Command\User\ChangeOwnEmailCommand;
 use App\Auth\Application\Command\User\ResendEmailVerificationCommand;
 use App\Auth\Application\CommandHandler\User\ChangeEmailHandler;
+use App\Auth\Application\CommandHandler\User\ChangeOwnEmailHandler;
 use App\Auth\Application\CommandHandler\User\ResendEmailVerificationHandler;
 use App\Auth\Application\DTO\IssuedEmailVerificationToken;
+use App\Auth\Application\DTO\PasswordStepUp;
 use App\Auth\Application\Exception\EmailAddressInUseException;
 use App\Auth\Application\Exception\UserNotFoundException;
 use App\Auth\Application\Port\EmailChangeNoticeInterface;
 use App\Auth\Application\Port\EmailVerificationDeliveryInterface;
 use App\Auth\Application\Port\EmailVerificationResendThrottleInterface;
 use App\Auth\Application\Port\EmailVerificationTokenRepositoryInterface;
+use App\Auth\Application\Port\PasskeyVerifierInterface;
+use App\Auth\Application\Port\PasswordHasherInterface;
+use App\Auth\Application\Port\StepUpAttemptThrottleInterface;
+use App\Auth\Application\Port\TotpVerifierInterface;
 use App\Auth\Application\Service\EmailVerificationIssuer;
+use App\Auth\Application\Service\StepUpVerifier;
 use App\Auth\Application\Service\UserLookup;
 use App\Auth\Domain\Model\User;
+use App\Auth\Domain\Repository\Passkey\PasskeyRepositoryInterface;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 
 /**
  * Operator email changes take effect verified and tell the old address after the commit; resend
- * requests issue a token for the address that needs verifying and send it after the commit. Both
- * act on the user as read under its row lock.
+ * requests issue a token for the address that needs verifying and send it after the commit; the
+ * user's own change holds the address as pending and sends its link after the commit. All act on
+ * the user as read under its row lock.
  */
 final class EmailVerificationHandlersTest extends TestCase
 {
@@ -45,6 +56,8 @@ final class EmailVerificationHandlersTest extends TestCase
     private array $issued = [];
     /** @var list<array{string, string, bool}> recipient, token, inside the transaction */
     private array $delivered = [];
+    /** @var list<User> the user each link was delivered for */
+    private array $deliveredFor = [];
     private bool $throttleAllows = true;
     /** @var list<array{string, bool}> previous address, inside the transaction */
     private array $notices = [];
@@ -121,6 +134,45 @@ final class EmailVerificationHandlersTest extends TestCase
         } finally {
             $this->assertSame([], $this->saves);
             $this->assertSame([], $this->notices);
+        }
+    }
+
+    /**
+     * Step-up checks the user as read before the transaction; the change is saved on, issued for
+     * and sent to the copy read under the lock, here one whose address an operator changed while
+     * the lock waited.
+     */
+    public function testAnOwnAddressChangeActsOnTheCopyReadUnderTheLock(): void
+    {
+        $user = $this->user('alice@baander.app');
+        $locked = User::reconstitute(clone $user->getState());
+        $locked->assignVerifiedEmail(new Email('alice.moved@baander.app'));
+        $this->locked[$user->getId()->toString()] = $locked;
+
+        ($this->changeOwnHandler())(new ChangeOwnEmailCommand($user->getId()->toString(), 'alice.new@baander.app', new PasswordStepUp('current-password')));
+
+        $this->assertSame('alice.new@baander.app', $locked->getPendingEmail());
+        $this->assertNull($user->getPendingEmail());
+        $this->assertSame([['alice.moved@baander.app', true]], $this->saves);
+        $this->assertCount(1, $this->issued);
+        $this->assertSame('alice.new@baander.app', $this->issued[0][0]);
+        $this->assertSame([['alice.new@baander.app', $this->issued[0][1], false]], $this->delivered);
+        $this->assertSame([$locked], $this->deliveredFor);
+    }
+
+    public function testAnOwnAddressChangeOfAUserDeletedWhileTheLockWaitedIsReported(): void
+    {
+        $user = $this->user('alice@baander.app');
+        $this->locked[$user->getId()->toString()] = null;
+
+        $this->expectException(UserNotFoundException::class);
+
+        try {
+            ($this->changeOwnHandler())(new ChangeOwnEmailCommand($user->getId()->toString(), 'alice.new@baander.app', new PasswordStepUp('current-password')));
+        } finally {
+            $this->assertSame([], $this->saves);
+            $this->assertSame([], $this->issued);
+            $this->assertSame([], $this->delivered);
         }
     }
 
@@ -262,6 +314,22 @@ final class EmailVerificationHandlersTest extends TestCase
         return new ChangeEmailHandler(new UserLookup($this->userRepository()), $this->userRepository(), $notice, $this->transaction());
     }
 
+    private function changeOwnHandler(): ChangeOwnEmailHandler
+    {
+        $hasher = $this->createStub(PasswordHasherInterface::class);
+        $hasher->method('verify')->willReturnCallback(static fn (string $plain): bool => $plain === 'current-password');
+        $stepUp = new StepUpVerifier(
+            $this->createStub(StepUpAttemptThrottleInterface::class),
+            $hasher,
+            $this->createStub(TotpVerifierInterface::class),
+            $this->createStub(PasskeyRepositoryInterface::class),
+            $this->createStub(PasskeyVerifierInterface::class),
+            new NullLogger(),
+        );
+
+        return new ChangeOwnEmailHandler($this->userRepository(), $stepUp, $this->issuer(), $this->transaction());
+    }
+
     private function resendHandler(): ResendEmailVerificationHandler
     {
         $throttle = $this->createStub(EmailVerificationResendThrottleInterface::class);
@@ -280,6 +348,7 @@ final class EmailVerificationHandlersTest extends TestCase
         $delivery = $this->createStub(EmailVerificationDeliveryInterface::class);
         $delivery->method('deliver')->willReturnCallback(function (User $user, Email $address, string $token): void {
             $this->delivered[] = [$address->toString(), $token, $this->active];
+            $this->deliveredFor[] = $user;
         });
 
         return new EmailVerificationIssuer($tokens, $delivery, 86400);
