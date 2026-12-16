@@ -781,7 +781,7 @@ final class AuthController
             ),
             new OA\Response(
                 response: '400',
-                description: 'The token is unknown, expired, already used or for an address the account no longer has',
+                description: 'The token is unknown, expired, already used or for an address the account no longer has, or the account is one whose access ended (disabled, or a guest past its expiry)',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(ref: ApiError::class),
                 ),

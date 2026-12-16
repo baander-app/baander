@@ -3,10 +3,10 @@
 declare(strict_types=1);
 
 /*
- * Child process of PasswordChangeSessionRevocationTest: sends one request, such as a password
- * change, the completion of a passkey registration or a signed-out password reset, to the
- * test's production kernel over its own PostgreSQL session, so it can wait on the account's
- * row lock while the test process holds a competing change open.
+ * Child process of PasswordChangeSessionRevocationTest and the tests using SessionRequestRaces:
+ * sends one request, such as a password change, the completion of a passkey registration or a
+ * signed-out password reset, to the test's production kernel over its own PostgreSQL session,
+ * so it can wait on a row lock while the test process holds a competing change open.
  *
  * Arguments: the shared directory (JWT keys and logs of the kernel), the application name to
  * report in pg_stat_activity, the client IP, the path of the DPoP private key (PEM) the

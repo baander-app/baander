@@ -37,6 +37,13 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * session of the user through CredentialChangeRevoker and keeps the one that opened the link;
  * once it has committed, the ended sessions' connections close and the previous address is
  * told of the change.
+ *
+ * The current address is verified, and a pending one confirmed, on the user as read under its
+ * row's FOR NO KEY UPDATE lock (lockAndFind()), which a disable also holds, and only that copy is
+ * saved. An account whose access ended while the lock waited is refused; an address already
+ * verified takes no lock. A pending address is confirmed under CredentialChangeRevoker's lock;
+ * when the access ended or the pending address changed meanwhile, the refusal rolls back, so the
+ * token stays redeemable.
  */
 final readonly class VerifyEmailHandler
 {
@@ -92,9 +99,7 @@ final readonly class VerifyEmailHandler
 
             $current = $user->getEmail();
             if ($current !== null && Email::fromString($current)->equals($address)) {
-                $this->verifyCurrentAddress($user, $address);
-
-                return true;
+                return $user->isEmailVerified() || $this->verifyCurrentAddress($userId, $address);
             }
 
             if ($user->getPendingEmail() === null || !Email::fromString($user->getPendingEmail())->equals($address)) {
@@ -108,13 +113,16 @@ final readonly class VerifyEmailHandler
                 return false;
             }
 
-            $previousAddress = $current === null ? null : Email::fromString($current);
+            /** @var array{User, Email|null}|null $confirmed */
+            $confirmed = null;
             $sessions = $this->credentialChangeRevoker->revokeSessions(
                 $user,
                 $command->currentAccessTokenId,
-                fn () => $this->confirmPendingAddress($user, $address),
+                function () use ($userId, $address, &$confirmed): void {
+                    $confirmed = $this->confirmPendingAddress($userId, $address);
+                },
             );
-            $changed = [$user, $previousAddress, $sessions];
+            $changed = [...$confirmed, $sessions];
 
             return true;
         });
@@ -136,21 +144,47 @@ final readonly class VerifyEmailHandler
         return true;
     }
 
-    private function verifyCurrentAddress(User $user, Email $address): void
+    /** @return bool false when the account's access ended before the lock was granted */
+    private function verifyCurrentAddress(Uuid $userId, Email $address): bool
     {
+        $user = $this->userRepository->lockAndFind($userId);
+        if ($user === null || $user->isAccessEndedAt(new \DateTimeImmutable())) {
+            return false;
+        }
         if ($user->isEmailVerified()) {
-            return;
+            return true;
         }
 
         $user->verifyEmail();
         $this->userRepository->save($user);
         $this->eventDispatcher->dispatch(new EmailVerified(userId: $user->getId(), email: $address));
+
+        return true;
     }
 
-    private function confirmPendingAddress(User $user, Email $address): void
+    /**
+     * Runs under CredentialChangeRevoker's lock on the user's row, so lockAndFind() reads the row
+     * as that lock found it.
+     *
+     * @return array{User, Email|null} the user with the address confirmed, and their previous address
+     *                                 (none for a guest account set up without one)
+     *
+     * @throws EmailVerificationException when the account's access ended or its pending address
+     *                                    changed before the lock was granted
+     */
+    private function confirmPendingAddress(Uuid $userId, Email $address): array
     {
+        $user = $this->userRepository->lockAndFind($userId);
+        $pending = $user?->getPendingEmail();
+        if ($user === null || $user->isAccessEndedAt(new \DateTimeImmutable()) || $pending === null || !Email::fromString($pending)->equals($address)) {
+            throw EmailVerificationException::invalid();
+        }
+
+        $previous = $user->getEmail();
         $user->confirmPendingEmail();
         $this->userRepository->save($user);
         $this->eventDispatcher->dispatch(new EmailVerified(userId: $user->getId(), email: $address));
+
+        return [$user, $previous === null ? null : Email::fromString($previous)];
     }
 }
