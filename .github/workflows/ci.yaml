@@ -957,11 +957,13 @@ jobs:
                     COMMENT_TOKEN: ${{ secrets.GITHUB_TOKEN }}
                     PR_NUMBER: ${{ github.event.number }}
                 run: |
+                    # The baseline reaches node as data, never as source.
                     MASTER_JSON=$(cat var/coverage-baseline/metrics.json 2>/dev/null || echo '{}')
+                    export MASTER_JSON
 
                     COMMENT=$(node -e "
                       const cur = require('./coverage/metrics.json');
-                      const mas = $MASTER_JSON;
+                      const mas = JSON.parse(process.env.MASTER_JSON);
 
                       function delta(k) {
                         if (mas[k] === undefined) return '';
@@ -3035,12 +3037,13 @@ jobs:
                     COMMENT_TOKEN: ${{ secrets.GITHUB_TOKEN }}
                     PR_NUMBER: ${{ github.event.number }}
                 run: |
-                    # The master baseline; absent until master has stored one.
+                    # The master baseline, absent until master has stored one; it reaches node as data, never as source.
                     MASTER_JSON=$(cat ../../var/coverage-baseline/metrics.json 2>/dev/null || echo '{}')
+                    export MASTER_JSON
 
                     COMMENT=$(node -e "
                       const cur = require('./coverage/metrics.json');
-                      const mas = $MASTER_JSON;
+                      const mas = JSON.parse(process.env.MASTER_JSON);
 
                       function delta(k) {
                         if (mas[k] === undefined) return '';

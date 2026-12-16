@@ -968,6 +968,8 @@ SH;
             self::assertGreaterThan(array_search($restore . ' on Forgejo', $names, true), array_search($comment['name'], $names, true));
             self::assertGreaterThan(array_search($restore . ' on GitHub', $names, true), array_search($comment['name'], $names, true));
             self::assertStringContainsString('var/coverage-baseline/metrics.json', $comment['run']);
+            self::assertStringContainsString('JSON.parse(process.env.MASTER_JSON)', $comment['run'], 'The restored baseline reaches node as data.');
+            self::assertStringNotContainsString('= $MASTER_JSON', $comment['run'], 'The restored baseline is never spliced into node source.');
             foreach ([self::GITHUB, self::FORGEJO] as $server) {
                 self::assertTrue(self::runs($comment, self::context($server, 'pull_request')), $server);
                 self::assertFalse(self::runs($comment, self::context($server)), $server);
@@ -1032,6 +1034,39 @@ SH;
         self::assertSame(['build'], $jobs['tooling-regressions']['needs']);
         self::assertSame(self::UNLESS_CANCELLED_WITH_IMAGES, $tooling['if'] ?? null);
         self::assertStringNotContainsString('dependencies:local', $tooling['run']);
+    }
+
+    public function testNodeSourceInWorkflowsCarriesNoExpansion(): void
+    {
+        $documents = self::documents(dirname(__DIR__, 5));
+        self::assertSame([], self::nodeSourceViolations($documents));
+    }
+
+    #[DataProvider('nodeSourceProvider')]
+    public function testNodeSourceScanRejectsExpansionsInsideTheSource(string $script, bool $violates): void
+    {
+        $documents = ['.github/workflows/synthetic.yaml' => ['source' => '', 'document' => ['jobs' => ['gate' => ['steps' => [['name' => 'Report', 'run' => $script]]]]]]];
+        $violations = self::nodeSourceViolations($documents);
+        self::assertCount($violates ? 1 : 0, $violations, implode("\n", $violations));
+        if ($violates) {
+            self::assertStringStartsWith('.github/workflows/synthetic.yaml, job gate, step "Report": ', $violations[0]);
+        }
+    }
+
+    /** @return iterable<string, array{string, bool}> */
+    public static function nodeSourceProvider(): iterable
+    {
+        yield 'shell variable in double quotes' => ["COMMENT=\$(node -e \"\n  const mas = \$MASTER_JSON;\n\")", true];
+        yield 'braced variable in double quotes' => ['node -e "console.log(${VALUE})"', true];
+        yield 'command substitution in double quotes' => ['node --eval "console.log($(cat metrics.json))"', true];
+        yield 'backquoted command in double quotes' => ['node -p "`cat metrics.json`"', true];
+        yield 'flag before the source' => ['node --input-type=module -e "console.log($VALUE)"', true];
+        yield 'Actions expression in single quotes' => ['node -e \'console.log("${{ github.actor }}")\'', true];
+        yield 'Actions expression in print source' => ['node --print \'"${{ github.head_ref }}"\'', true];
+        yield 'value passed as an argument' => ['ESCAPED=$(node -e "process.stdout.write(JSON.stringify(process.argv[1]))" "$COMMENT")', false];
+        yield 'environment read as data' => ['node -e "const mas = JSON.parse(process.env.MASTER_JSON);"', false];
+        yield 'escaped dollar in double quotes' => ['node -e "console.log(\'\\$5\')"', false];
+        yield 'shell syntax in single quotes' => ['node -e \'const re = /^$(x)/; console.log("$HOME")\'', false];
     }
 
     public function testBackendCoverageRunsGetTheCoverageBudget(): void
@@ -1868,6 +1903,65 @@ SH;
                 self::assertDoesNotMatchRegularExpression('~docker image rm[^\n]*CI_IMAGE~', $step['run'] ?? '', $jobName . ' ' . $step['name']);
             }
         }
+    }
+
+    /**
+     * Every node -e, --eval, -p or --print source in the tree's run scripts that the shell or Actions
+     * expands before node reads it: an Actions expression in any quoting, or a shell expansion inside
+     * double quotes.
+     *
+     * @param array<string, array{source: string, document: array<string, mixed>}> $documents
+     * @return list<string>
+     */
+    private static function nodeSourceViolations(array $documents): array
+    {
+        $violations = [];
+        foreach ($documents as $path => ['document' => $document]) {
+            $jobs = isset($document['runs']['steps']) ? ['(composite action)' => $document['runs']] : $document['jobs'] ?? [];
+            foreach ($jobs as $jobName => $job) {
+                foreach ($job['steps'] ?? [] as $index => $step) {
+                    foreach (self::nodeSources((string) ($step['run'] ?? '')) as ['quote' => $quote, 'source' => $source]) {
+                        $expansion = self::nodeSourceExpansion($quote, $source);
+                        if ($expansion !== null) {
+                            $violations[] = sprintf('%s, job %s, step "%s": node source holds %s', $path, $jobName, $step['name'] ?? $step['id'] ?? '#' . $index, $expansion);
+                        }
+                    }
+                }
+            }
+        }
+        return $violations;
+    }
+
+    /**
+     * The quoted source argument of each node -e, --eval, -p or --print call in a shell script.
+     *
+     * @return list<array{quote: string, source: string}>
+     */
+    private static function nodeSources(string $script): array
+    {
+        preg_match_all('~\bnode(?:\s+-\S+)*?\s+(?:-e|--eval|-p|--print)\s+([\'"])~', $script, $calls, PREG_OFFSET_CAPTURE | PREG_SET_ORDER);
+        $sources = [];
+        foreach ($calls as $call) {
+            [$quote, $open] = $call[1];
+            $close = $open + 1;
+            while ($close < strlen($script) && $script[$close] !== $quote) {
+                // Inside double quotes a backslash escapes the next character; single quotes have no escapes.
+                $close += $quote === '"' && $script[$close] === '\\' ? 2 : 1;
+            }
+            $sources[] = ['quote' => $quote, 'source' => substr($script, $open + 1, $close - $open - 1)];
+        }
+        return $sources;
+    }
+
+    private static function nodeSourceExpansion(string $quote, string $source): ?string
+    {
+        if (str_contains($source, '${{')) {
+            return 'an Actions expression';
+        }
+        if ($quote === '"' && preg_match('~(?<!\\\\)(?:\$(?:\w+|\{[^}]*\}?|\(|[@*#?!$-])|`)~', $source, $match) === 1) {
+            return 'the shell expansion ' . $match[0];
+        }
+        return null;
     }
 
     /** @return array<string, array{source: string, document: array<string, mixed>}> */
