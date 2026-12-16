@@ -53,9 +53,9 @@ final class PasswordChangerTest extends TestCase
         );
         self::assertSame([
             'hash',
-            // The reset token row before the user's row, in the order a reset redemption locks them.
-            'revoke reset token of ' . $user->getId()->toString(),
+            // The user's row before its reset token row, as every writer of a user's token rows takes them.
             'lock ' . $user->getId()->toString(),
+            'revoke reset token of ' . $user->getId()->toString(),
             'save:hashed:new-password',
             'event user.password_changed for ' . $user->getId()->toString(),
             'advance epoch of ' . $user->getId()->toString(),
@@ -97,6 +97,7 @@ final class PasswordChangerTest extends TestCase
             self::assertFalse(isset($sessions), 'No sessions were revoked.');
             self::assertSame('old-hash', $user->getPassword());
             self::assertNotContains('save:hashed:new-password', $this->calls);
+            self::assertSame(['hash', 'lock ' . $user->getId()->toString()], $this->calls, 'The change is refused at the user\'s row, before it touches a token row.');
         }
     }
 

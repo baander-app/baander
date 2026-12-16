@@ -27,11 +27,14 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * account may have been registered by someone else under it: the reset then verifies the
  * address and removes the account's passkeys and TOTP as well.
  *
- * The user is loaded under its row's FOR NO KEY UPDATE lock (lockAndFind()), which an
- * operator's disable or role change also waits on, and PasswordChanger saves these changes
- * with the new password. An account disabled before the lock was granted is refused as any
- * disabled account is, and so is a guest whose expiry has passed by the time the lock is
- * granted; no save writes back state read before the lock.
+ * The token's owner is read without a lock, and the owner's row is locked FOR NO KEY UPDATE
+ * (lockAndFind()) before the token row is redeemed by its hash and that owner: every writer of a
+ * user's token rows locks the user's row first, so a reset waits for an email change, a
+ * verification or a deletion at that row instead of deadlocking with it. A token that such a
+ * writer removed or replaced while the lock waited no longer redeems. Access is checked on the
+ * locked copy after the redemption, so a disabled account's or an expired guest's token is spent
+ * and refused as any invalid token is. PasswordChanger saves these changes with the new
+ * password; no save writes back state read before the lock.
  *
  * The new password is checked against the policy and hashed before the transaction opens,
  * so a password the policy refuses leaves the token redeemable; redemption and the change
@@ -62,12 +65,14 @@ final readonly class ResetPasswordHandler
         $password = $this->passwordChanger->hash($command->password);
 
         $sessions = $this->transaction->run(function () use ($command, $password): ?RevokedSessions {
+            $owner = $this->passwordResetTokenRepository->ownerOf($command->token);
+            $user = $owner === null ? null : $this->userRepository->lockAndFind($owner);
+            $now = new \DateTimeImmutable();
             // An unusable token is still deleted: the transaction commits and the caller is told
             // only that it is invalid.
-            $userId = $this->passwordResetTokenRepository->redeem($command->token, new \DateTimeImmutable());
-            $user = $userId === null ? null : $this->userRepository->lockAndFind($userId);
-
-            if ($user === null || $user->isAccessEndedAt(new \DateTimeImmutable())) {
+            if ($user === null
+                || !$this->passwordResetTokenRepository->redeem($command->token, $user->getId(), $now)
+                || $user->isAccessEndedAt($now)) {
                 return null;
             }
 

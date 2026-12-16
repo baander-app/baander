@@ -22,6 +22,11 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * user had pending. Saving the user ends the reset and verification tokens issued for the old
  * address (UserRepositoryInterface::save). The old address is told of the change once it has
  * committed.
+ *
+ * The user is looked up before the transaction, so an unknown one is reported at once. The
+ * change itself is decided and made on the user as read under its row's FOR NO KEY UPDATE lock
+ * (lockAndFind()), which every writer of a user's token rows takes before it touches them, and
+ * that copy is returned and named in the notice.
  */
 final readonly class ChangeEmailHandler
 {
@@ -45,26 +50,31 @@ final readonly class ChangeEmailHandler
     {
         $user = $this->users->byIdentifier($command->identifier);
         $email = new Email($command->email);
-        $previous = self::address($user->getEmail());
 
-        if ($previous !== null && $email->equals($previous)) {
-            return $user;
+        [$locked, $notify] = $this->transaction->run(
+            /** @return array{User, Email|null} */
+            function () use ($user, $email, $command): array {
+                $locked = $this->userRepository->lockAndFind($user->getId()) ?? throw UserNotFoundException::forIdentifier($command->identifier);
+                $previous = self::address($locked->getEmail());
+                if ($previous !== null && $email->equals($previous)) {
+                    return [$locked, null];
+                }
+                if ($this->userRepository->existsWithEmail($email)) {
+                    throw EmailAddressInUseException::create();
+                }
+
+                $locked->assignVerifiedEmail($email);
+                $this->userRepository->save($locked);
+
+                // A guest account set up without an address has no previous address to tell.
+                return [$locked, $previous];
+            },
+        );
+        if ($notify !== null) {
+            $this->notice->deliver($locked, $notify);
         }
 
-        if ($this->userRepository->existsWithEmail($email)) {
-            throw EmailAddressInUseException::create();
-        }
-
-        $this->transaction->run(function () use ($user, $email): void {
-            $user->assignVerifiedEmail($email);
-            $this->userRepository->save($user);
-        });
-        // A guest account set up without an address has no previous address to tell.
-        if ($previous !== null) {
-            $this->notice->deliver($user, $previous);
-        }
-
-        return $user;
+        return $locked;
     }
 
     private static function address(?string $email): ?Email

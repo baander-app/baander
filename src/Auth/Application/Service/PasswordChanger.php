@@ -24,15 +24,14 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
  * the user's own change. The caller hashes the new password first (hash()), outside any
  * transaction, and passes it to change().
  *
- * change() first removes any outstanding reset token, in the order a reset redemption takes
- * that row and then the user's, so a change racing a redemption waits instead of deadlocking.
- * CredentialChangeRevoker then locks the user's row, refuses a change whose session another
- * change already ended, saves the new password, advances the credential epoch and revokes every
- * other session. Issuance and refresh lock that row and compare epochs, so a login or grant
- * whose credential was proved before the change either committed before it, and the
- * revocation catches its tokens, or waits for it and is refused. Saving the user also removes
- * any outstanding reset token (UserRepositoryInterface::save drops it when the password hash
- * changes). PasswordChanged is recorded in the same transaction; Notification turns it into a
+ * In change(), CredentialChangeRevoker locks the user's row, refuses a change whose session
+ * another change already ended, and then removes any outstanding reset token, saves the new
+ * password, advances the credential epoch and revokes every other session. The user's row comes
+ * before the reset token's row, as in every writer of a user's token rows, so a change racing a
+ * reset redemption waits at the user's row instead of deadlocking. Issuance and refresh lock that
+ * row and compare epochs, so a login or grant whose credential was proved before the change
+ * either committed before it, and the revocation catches its tokens, or waits for it and is
+ * refused. PasswordChanged is recorded in the same transaction; Notification turns it into a
  * security notice. The caller closes the revoked sessions' WebSocket connections once its
  * transaction has committed (CredentialChangeRevoker::closeConnections()).
  */
@@ -72,19 +71,16 @@ final readonly class PasswordChanger
     #[\NoDiscard('Close the revoked sessions\' connections once the transaction has committed.')]
     public function change(User $user, HashedPassword $password, ?string $keptAccessTokenId = null): RevokedSessions
     {
-        return $this->transaction->run(function () use ($user, $password, $keptAccessTokenId): RevokedSessions {
-            $this->passwordResetTokens->revokeForUser($user->getId());
-
-            return $this->credentialChangeRevoker->revokeSessions(
-                $user,
-                $keptAccessTokenId,
-                fn () => $this->savePassword($user, $password),
-            );
-        });
+        return $this->transaction->run(fn (): RevokedSessions => $this->credentialChangeRevoker->revokeSessions(
+            $user,
+            $keptAccessTokenId,
+            fn () => $this->savePassword($user, $password),
+        ));
     }
 
     private function savePassword(User $user, HashedPassword $password): void
     {
+        $this->passwordResetTokens->revokeForUser($user->getId());
         $user->changePassword($password->hash);
         $this->userRepository->save($user);
         $email = $user->getEmail();

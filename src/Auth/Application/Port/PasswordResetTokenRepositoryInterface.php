@@ -20,10 +20,16 @@ interface PasswordResetTokenRepositoryInterface
     public function issue(Uuid $userId, string $token, \DateTimeImmutable $expiresAt): void;
 
     /**
-     * Removes the token and returns the user it was issued to, or null when no such token
-     * exists or it expired at or before $at. A token can be redeemed only once.
+     * The user the token was issued to, read without a lock, or null when no such token exists.
+     * The caller locks that user's row before it redeems the token.
      */
-    public function redeem(string $token, \DateTimeImmutable $at): ?Uuid;
+    public function ownerOf(string $token): ?Uuid;
+
+    /**
+     * Removes the user's token and reports whether it was still valid at $at: false when the
+     * user holds no such token or it expired at or before $at. A token can be redeemed only once.
+     */
+    public function redeem(string $token, Uuid $userId, \DateTimeImmutable $at): bool;
 
     /**
      * Removes the user's outstanding token, if any.

@@ -33,9 +33,9 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 final class VerifyEmailHandlerTest extends TestCase
 {
     private bool $active = false;
-    /** The user as read before any lock */
+    /** The user's row as the test set it up */
     private ?User $user = null;
-    /** The user as read under the row lock, when a test gives it state of its own; otherwise $user */
+    /** The user as read under the row lock, when a change committed while the lock waited; otherwise $user */
     private ?User $locked = null;
     /** @var list<User> the users each lockAndFind() call returned */
     private array $locks = [];
@@ -75,16 +75,17 @@ final class VerifyEmailHandlerTest extends TestCase
         $this->assertSame([], $this->keptSessions, 'Verifying the registered address ends no session.');
     }
 
-    public function testAnAlreadyVerifiedAddressSucceedsWithoutASecondEventOrALock(): void
+    public function testAnAlreadyVerifiedAddressSucceedsWithoutASecondEvent(): void
     {
         $this->user = User::createByOperator(new Email('alice@baander.app'), 'hashed-pw', 'Alice', ['ROLE_USER']);
         $this->issue('raw-token', $this->user, 'alice@baander.app');
 
-        ($this->handler())($this->command('raw-token'));
+        $this->assertFalse(($this->handler())($this->command('raw-token')));
 
+        $this->assertSame([], $this->tokens, 'The token is used up.');
         $this->assertSame([], $this->saves);
         $this->assertSame([], $this->events);
-        $this->assertSame([], $this->locks, 'An address already verified takes no lock.');
+        $this->assertSame([$this->user], $this->locks);
     }
 
     /** The user read before the lock stays as it was; the copy read under the lock is verified and saved. */
@@ -305,6 +306,27 @@ final class VerifyEmailHandlerTest extends TestCase
         $this->assertSame([], $this->notices);
     }
 
+    /** A disabled account's link changes nothing, not even the pending change a taken address would drop. */
+    public function testADisabledAccountsPendingAddressAnotherAccountTookIsRefusedWithoutAWrite(): void
+    {
+        $this->user = User::register(new Email('alice@baander.app'), 'hashed-pw', 'Alice');
+        $this->user->requestEmailChange(new Email('bob@baander.app'));
+        $this->user->disable();
+        $this->issue('raw-token', $this->user, 'bob@baander.app');
+        $this->taken[] = 'bob@baander.app';
+
+        try {
+            ($this->handler())($this->command('raw-token'));
+            $this->fail('A disabled account must be refused.');
+        } catch (EmailVerificationException $exception) {
+            $this->assertSame(EmailVerificationException::invalid()->getMessage(), $exception->getMessage());
+        }
+
+        $this->assertSame('bob@baander.app', $this->user->getPendingEmail());
+        $this->assertSame([], $this->saves);
+        $this->assertSame([], $this->events);
+    }
+
     public function testAPendingAddressAnotherAccountTookFailsAndKeepsTheAddress(): void
     {
         $this->user = User::register(new Email('alice@baander.app'), 'hashed-pw', 'Alice');
@@ -377,7 +399,6 @@ final class VerifyEmailHandlerTest extends TestCase
     private function handler(): VerifyEmailHandler
     {
         $users = $this->createStub(UserRepositoryInterface::class);
-        $users->method('findByUuid')->willReturnCallback(fn (Uuid $id): ?User => $this->user?->getId()->equals($id) === true ? $this->user : null);
         $users->method('lockAndFind')->willReturnCallback(function (Uuid $id): ?User {
             $this->assertTrue($this->active, 'The lock is taken inside the verification transaction.');
             $locked = $this->user?->getId()->equals($id) === true ? $this->locked ?? $this->user : null;
@@ -424,12 +445,16 @@ final class VerifyEmailHandlerTest extends TestCase
         return new VerifyEmailHandler($this->tokenStore(), $users, $dispatcher, $transaction, $notice, $this->revoker($users));
     }
 
-    /** Behaves as the stored tokens do: a token is redeemed once, and only by the user it was issued to. */
+    /**
+     * Behaves as the stored tokens do: a token is redeemed once, and only by the user it was
+     * issued to, after that user's row is locked.
+     */
     private function tokenStore(): EmailVerificationTokenRepositoryInterface
     {
         $tokens = $this->createStub(EmailVerificationTokenRepositoryInterface::class);
         $tokens->method('redeem')->willReturnCallback(function (string $token, Uuid $userId): ?Email {
             $this->assertTrue($this->active, 'Redemption is part of the verification transaction.');
+            $this->assertNotSame([], $this->locks, 'The user\'s row is locked before its token row.');
             $issued = $this->tokens[$token] ?? null;
             if ($issued === null || !$issued['owner']->equals($userId)) {
                 return null;

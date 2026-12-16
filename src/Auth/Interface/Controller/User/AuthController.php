@@ -23,6 +23,7 @@ use App\Auth\Application\Exception\RefreshTokenRejectedException;
 use App\Auth\Application\Exception\RegistrationClosedException;
 use App\Auth\Application\Exception\StepUpFailedException;
 use App\Auth\Application\Exception\StepUpRateLimitedException;
+use App\Auth\Application\Exception\UserNotFoundException;
 use App\Auth\Application\Exception\VerificationLinkOtherAccountException;
 use App\Auth\Application\Http\AccessTokenAttributes;
 use App\Auth\Application\Port\AuthenticatedUserIdentityInterface;
@@ -994,6 +995,11 @@ final class AuthController
                 stepUp: $payload->stepUp(),
             ));
         } catch (\Throwable $e) {
+            // The account was deleted after this request was authenticated.
+            if (HandlerFailure::cause($e) instanceof UserNotFoundException) {
+                return $this->unauthorized();
+            }
+
             return $this->handleCommandException(
                 $e,
                 $this->trans('errors.internal', domain: 'auth'),

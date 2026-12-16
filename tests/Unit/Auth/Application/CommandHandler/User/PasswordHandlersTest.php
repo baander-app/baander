@@ -66,6 +66,8 @@ final class PasswordHandlersTest extends TestCase
     /** @var list<bool> whether each close of the revoked sessions' connections ran inside the reset transaction */
     private array $closedInTransaction = [];
     private int $stepUpAttempts = 0;
+    /** @var list<string> the reset's reads and writes of the token and the user's row, in order */
+    private array $resetSteps = [];
 
     protected function setUp(): void
     {
@@ -81,11 +83,12 @@ final class PasswordHandlersTest extends TestCase
 
         self::assertSame('hashed:new-password', $this->user->getPassword());
         self::assertSame(['none'], $this->keptSessions);
+        self::assertSame(['owner', 'lock', 'redeem'], $this->resetSteps, 'The user\'s row is locked before its token row is redeemed.');
         self::assertSame([false], $this->hashedInTransaction, 'The new password is hashed before the reset transaction opens.');
         self::assertSame([false], $this->closedInTransaction, 'The connections close after the reset transaction commits.');
     }
 
-    public function testResetRejectsATokenThatRedeemsToNoUser(): void
+    public function testResetRejectsAnUnknownToken(): void
     {
         $handler = $this->resetHandler(null);
 
@@ -99,6 +102,23 @@ final class PasswordHandlersTest extends TestCase
 
         $this->expectExceptionObject(PasswordResetException::invalidToken());
         $handler(new ResetPasswordCommand('raw-token', 'new-password'));
+    }
+
+    /** A token that expired, or that a change removed while the lock waited, redeems nothing. */
+    public function testResetRejectsATokenThatNoLongerRedeemsUnderTheLock(): void
+    {
+        $password = $this->user->getPassword();
+        $handler = $this->resetHandler($this->user->getId(), redeems: false);
+
+        try {
+            $handler(new ResetPasswordCommand('raw-token', 'new-password'));
+            self::fail('A token that no longer redeems cannot reset the password.');
+        } catch (PasswordResetException $e) {
+            self::assertSame(PasswordResetException::invalidToken()->getMessage(), $e->getMessage());
+        }
+        self::assertSame(['owner', 'lock', 'redeem'], $this->resetSteps);
+        self::assertSame($password, $this->user->getPassword());
+        self::assertSame([], $this->keptSessions, 'No session is revoked.');
     }
 
     /** @return iterable<string, array{bool}> whether the account is an expired guest rather than a disabled account */
@@ -277,7 +297,7 @@ final class PasswordHandlersTest extends TestCase
         return new StepUpVerifier($throttle, $this->hasher(), $totp, $this->createStub(PasskeyRepositoryInterface::class), $this->createStub(PasskeyVerifierInterface::class), new NullLogger());
     }
 
-    private function resetHandler(?Uuid $redeemsTo): ResetPasswordHandler
+    private function resetHandler(?Uuid $owner, bool $redeems = true): ResetPasswordHandler
     {
         $users = $this->userRepository();
         $passkeys = $this->createStub(PasskeyRepositoryInterface::class);
@@ -296,7 +316,7 @@ final class PasswordHandlersTest extends TestCase
         });
 
         return new ResetPasswordHandler(
-            $this->resetTokens($redeemsTo),
+            $this->resetTokens($owner, $redeems),
             $users,
             $this->changer(),
             $this->revoker(),
@@ -313,10 +333,21 @@ final class PasswordHandlersTest extends TestCase
         return Passkey::create($passkeyId, 'Key', $credentialId, [], 0);
     }
 
-    private function resetTokens(?Uuid $redeemsTo): PasswordResetTokenRepositoryInterface
+    /** One stored token, "raw-token", issued to $owner; whether it still redeems is $redeems. */
+    private function resetTokens(?Uuid $owner, bool $redeems): PasswordResetTokenRepositoryInterface
     {
-        $tokens = $this->createMock(PasswordResetTokenRepositoryInterface::class);
-        $tokens->expects($this->once())->method('redeem')->with('raw-token')->willReturn($redeemsTo);
+        $tokens = $this->createStub(PasswordResetTokenRepositoryInterface::class);
+        $tokens->method('ownerOf')->willReturnCallback(function (string $token) use ($owner): ?Uuid {
+            $this->resetSteps[] = 'owner';
+
+            return $token === 'raw-token' ? $owner : null;
+        });
+        $tokens->method('redeem')->willReturnCallback(function (string $token, Uuid $userId) use ($owner, $redeems): bool {
+            $this->assertTrue($this->active, 'Redemption is part of the reset transaction.');
+            $this->resetSteps[] = 'redeem';
+
+            return $redeems && $token === 'raw-token' && $owner?->equals($userId) === true;
+        });
 
         return $tokens;
     }
@@ -331,7 +362,11 @@ final class PasswordHandlersTest extends TestCase
             return null;
         });
         $users->method('findByUuid')->willReturnCallback(fn (Uuid $id): ?User => $this->users[$id->toString()] ?? null);
-        $users->method('lockAndFind')->willReturnCallback(fn (Uuid $id): ?User => $this->users[$id->toString()] ?? null);
+        $users->method('lockAndFind')->willReturnCallback(function (Uuid $id): ?User {
+            $this->resetSteps[] = 'lock';
+
+            return $this->users[$id->toString()] ?? null;
+        });
         $users->method('findByEmail')->willReturnCallback(
             fn (Email $email): ?User => $email->toString() === $this->user->getEmail() ? $this->user : null,
         );

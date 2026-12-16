@@ -349,7 +349,9 @@ final class AdminUserControllerTest extends TestCase
 
         $response = $this->authenticatedRequest('PATCH', '/api/admin/users/' . $target->getPublicId()->toString(), $this->createSuperAdminUser(), ['email' => $newEmail]);
 
-        $this->assertJsonResponse($response, 200, 'data');
+        $data = $this->assertJsonResponse($response, 200, 'data')['data'];
+        $this->assertSame($newEmail, $data['email'], 'The answer describes the user as the change left it.');
+        $this->assertNotNull($data['emailVerifiedAt']);
         $this->entityManager->clear();
         $stored = $this->userRepository->findByUuid($target->getId());
         $this->assertNotNull($stored);

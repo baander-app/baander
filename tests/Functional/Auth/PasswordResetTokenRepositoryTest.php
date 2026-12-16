@@ -10,9 +10,10 @@ use App\Tests\Functional\TestCase;
 
 final class PasswordResetTokenRepositoryTest extends TestCase
 {
-    public function testRedeemingReturnsTheUserOnceAndStoresOnlyAHash(): void
+    public function testItsOwnerRedeemsATokenOnceAndOnlyAHashIsStored(): void
     {
         $user = $this->createTestUser();
+        $other = $this->createTestUser();
         $this->tokens()->issue($user->getId(), 'raw-token-a', new \DateTimeImmutable('+1 hour'));
 
         $stored = $this->entityManager->getConnection()->fetchAssociative('SELECT * FROM password_reset_tokens');
@@ -20,11 +21,14 @@ final class PasswordResetTokenRepositoryTest extends TestCase
         $this->assertSame(hash('sha256', 'raw-token-a'), $stored['token_hash']);
         $this->assertNotContains('raw-token-a', $stored);
 
-        $redeemed = $this->tokens()->redeem('raw-token-a', new \DateTimeImmutable());
-        $this->assertNotNull($redeemed);
-        $this->assertTrue($user->getId()->equals($redeemed));
-        $this->assertNull($this->tokens()->redeem('raw-token-a', new \DateTimeImmutable()), 'A token is single use.');
-        $this->assertNull($this->tokens()->redeem('unknown-token', new \DateTimeImmutable()));
+        $this->assertTrue($user->getId()->equals($this->tokens()->ownerOf('raw-token-a')));
+        $this->assertFalse($this->tokens()->redeem('raw-token-a', $other->getId(), new \DateTimeImmutable()), 'Only the owner redeems the token.');
+        $this->assertSame(1, $this->outstanding(), 'Another user\'s attempt leaves the token in place.');
+        $this->assertTrue($this->tokens()->redeem('raw-token-a', $user->getId(), new \DateTimeImmutable()));
+        $this->assertFalse($this->tokens()->redeem('raw-token-a', $user->getId(), new \DateTimeImmutable()), 'A token is single use.');
+        $this->assertNull($this->tokens()->ownerOf('raw-token-a'));
+        $this->assertNull($this->tokens()->ownerOf('unknown-token'));
+        $this->assertFalse($this->tokens()->redeem('unknown-token', $user->getId(), new \DateTimeImmutable()));
     }
 
     public function testATokenExpiresAtItsExactExpiryInstantInAnySessionZone(): void
@@ -41,12 +45,12 @@ final class PasswordResetTokenRepositoryTest extends TestCase
         $this->assertSame('2030-01-02 03:04:05.500000', $connection->fetchOne(
             "SELECT to_char(expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US') FROM password_reset_tokens",
         ));
-        $this->assertNull($this->tokens()->redeem('raw-token-b', $expiresAt), 'The expiry instant is already too late.');
+        $this->assertFalse($this->tokens()->redeem('raw-token-b', $user->getId(), $expiresAt), 'The expiry instant is already too late.');
         $this->assertSame(0, $this->outstanding(), 'An expired token is removed when presented.');
 
         $this->tokens()->issue($user->getId(), 'raw-token-b', $expiresAt);
-        $this->assertNotNull(
-            $this->tokens()->redeem('raw-token-b', $expiresAt->modify('-1 microsecond')),
+        $this->assertTrue(
+            $this->tokens()->redeem('raw-token-b', $user->getId(), $expiresAt->modify('-1 microsecond')),
             'A microsecond before expiry, in the same second, the token is still valid.',
         );
     }
@@ -58,8 +62,8 @@ final class PasswordResetTokenRepositoryTest extends TestCase
         $this->tokens()->issue($user->getId(), 'second-token', new \DateTimeImmutable('+1 hour'));
 
         $this->assertSame(1, $this->outstanding());
-        $this->assertNull($this->tokens()->redeem('first-token', new \DateTimeImmutable()));
-        $this->assertNotNull($this->tokens()->redeem('second-token', new \DateTimeImmutable()));
+        $this->assertFalse($this->tokens()->redeem('first-token', $user->getId(), new \DateTimeImmutable()));
+        $this->assertTrue($this->tokens()->redeem('second-token', $user->getId(), new \DateTimeImmutable()));
     }
 
     public function testRevokingRemovesOnlyThatUsersToken(): void
@@ -72,8 +76,8 @@ final class PasswordResetTokenRepositoryTest extends TestCase
         $this->tokens()->revokeForUser($owner->getId());
         $this->tokens()->revokeForUser(Uuid::generate());
 
-        $this->assertNull($this->tokens()->redeem('owner-token', new \DateTimeImmutable()));
-        $this->assertNotNull($this->tokens()->redeem('other-token', new \DateTimeImmutable()));
+        $this->assertFalse($this->tokens()->redeem('owner-token', $owner->getId(), new \DateTimeImmutable()));
+        $this->assertTrue($this->tokens()->redeem('other-token', $other->getId(), new \DateTimeImmutable()));
     }
 
     public function testATokenCannotRedeemForALaterAccountWithTheSameEmail(): void
@@ -83,9 +87,10 @@ final class PasswordResetTokenRepositoryTest extends TestCase
         $this->tokens()->issue($first->getId(), 'recycled-token', new \DateTimeImmutable('+1 hour'));
         $this->userRepository->delete($first->getId());
 
-        $this->createTestUser($email);
+        $second = $this->createTestUser($email);
 
-        $this->assertNull($this->tokens()->redeem('recycled-token', new \DateTimeImmutable()));
+        $this->assertNull($this->tokens()->ownerOf('recycled-token'));
+        $this->assertFalse($this->tokens()->redeem('recycled-token', $second->getId(), new \DateTimeImmutable()));
     }
 
     private function outstanding(): int

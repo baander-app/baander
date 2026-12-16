@@ -11,6 +11,7 @@ use App\Auth\Application\Port\PasswordResetRequestThrottleInterface;
 use App\Auth\Application\Port\PasswordResetTokenRepositoryInterface;
 use App\Auth\Domain\Model\User;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
+use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\Uuid;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -27,10 +28,19 @@ final class RequestPasswordResetHandlerTest extends TestCase
     /** @var list<array{User, string, \DateTimeImmutable}> */
     private array $delivered = [];
     private RequestPasswordResetHandler $handler;
+    private bool $active = false;
+    /** The user as read under the row lock, when a change committed while the lock waited; otherwise the user findByEmail() returned */
+    private ?User $locked = null;
+    private bool $lockedSet = false;
 
     protected function setUp(): void
     {
         $this->userRepository = $this->createStub(UserRepositoryInterface::class);
+        $this->userRepository->method('lockAndFind')->willReturnCallback(function (): ?User {
+            self::assertTrue($this->active, 'The lock is taken inside the transaction.');
+
+            return $this->lockedSet ? $this->locked : $this->userRepository->findByEmail(new Email('test@baander.app'));
+        });
         $this->tokenRepository = $this->createMock(PasswordResetTokenRepositoryInterface::class);
         $this->handler = $this->handler(60);
     }
@@ -98,6 +108,48 @@ final class RequestPasswordResetHandlerTest extends TestCase
         self::assertSame($secondToken, $secondDelivered);
     }
 
+    /** An operator change that replaced the address while the lock waited leaves nothing to issue or send. */
+    public function testIssuesNothingWhenTheLockedCopyNoLongerHasTheAddress(): void
+    {
+        $user = $this->user();
+        $this->userRepository->method('findByEmail')->willReturn($user);
+        $this->lockUnder(User::reconstitute(clone $user->getState()));
+        $this->locked?->assignVerifiedEmail(new Email('replacement@baander.app'));
+        $this->tokenRepository->expects($this->never())->method('issue');
+
+        ($this->handler)(new RequestPasswordResetCommand(new Email('test@baander.app')));
+
+        self::assertSame([], $this->delivered);
+    }
+
+    public function testIssuesNothingForAUserDeletedWhileTheLockWaited(): void
+    {
+        $this->userRepository->method('findByEmail')->willReturn($this->user());
+        $this->lockUnder(null);
+        $this->tokenRepository->expects($this->never())->method('issue');
+
+        ($this->handler)(new RequestPasswordResetCommand(new Email('test@baander.app')));
+
+        self::assertSame([], $this->delivered);
+    }
+
+    /** The token is stored inside the transaction and sent to the locked copy after the commit. */
+    public function testIssuesUnderTheLockAndDeliversToTheLockedCopyAfterTheCommit(): void
+    {
+        $user = $this->user();
+        $this->userRepository->method('findByEmail')->willReturn($user);
+        $this->lockUnder(User::reconstitute(clone $user->getState()));
+        $this->tokenRepository->expects($this->once())->method('issue')
+            ->willReturnCallback(function (): void {
+                self::assertTrue($this->active, 'The token is stored inside the transaction.');
+            });
+
+        ($this->handler)(new RequestPasswordResetCommand(new Email('test@baander.app')));
+
+        self::assertCount(1, $this->delivered);
+        self::assertSame($this->locked, $this->delivered[0][0]);
+    }
+
     public function testRejectsALifetimeShorterThanAMinute(): void
     {
         $this->tokenRepository->expects($this->never())->method('issue');
@@ -117,10 +169,27 @@ final class RequestPasswordResetHandlerTest extends TestCase
 
         $delivery = $this->createStub(PasswordResetDeliveryInterface::class);
         $delivery->method('deliver')->willReturnCallback(function (User $user, string $token, \DateTimeImmutable $expiresAt): void {
+            self::assertFalse($this->active, 'The link is sent after the commit.');
             $this->delivered[] = [$user, $token, $expiresAt];
         });
 
-        return new RequestPasswordResetHandler($this->userRepository, $this->tokenRepository, $throttle, $delivery, $lifetimeMinutes);
+        $transaction = $this->createStub(TransactionPortInterface::class);
+        $transaction->method('run')->willReturnCallback(function (callable $operation): mixed {
+            $this->active = true;
+            try {
+                return $operation();
+            } finally {
+                $this->active = false;
+            }
+        });
+
+        return new RequestPasswordResetHandler($this->userRepository, $this->tokenRepository, $throttle, $delivery, $transaction, $lifetimeMinutes);
+    }
+
+    private function lockUnder(?User $locked): void
+    {
+        $this->locked = $locked;
+        $this->lockedSet = true;
     }
 
     private function user(): User

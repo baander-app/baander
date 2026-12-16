@@ -45,21 +45,26 @@ final class PasswordResetTokenRepository implements PasswordResetTokenRepository
         );
     }
 
-    public function redeem(string $token, \DateTimeImmutable $at): ?Uuid
+    public function ownerOf(string $token): ?Uuid
     {
-        // Deleting first makes redemption single-use under concurrency; an expired token is
-        // removed as well, since it can never be redeemed.
-        $row = $this->connection->fetchAssociative(
-            'DELETE FROM password_reset_tokens WHERE token_hash = :tokenHash RETURNING user_id, expires_at > :at AS valid',
-            ['tokenHash' => self::hash($token), 'at' => $at],
-            ['at' => Types::DATETIME_IMMUTABLE],
+        $userId = $this->connection->fetchOne(
+            'SELECT user_id FROM password_reset_tokens WHERE token_hash = :tokenHash',
+            ['tokenHash' => self::hash($token)],
         );
 
-        if ($row === false || $row['valid'] !== true) {
-            return null;
-        }
+        return $userId === false ? null : Uuid::fromString((string) $userId);
+    }
 
-        return Uuid::fromString((string) $row['user_id']);
+    public function redeem(string $token, Uuid $userId, \DateTimeImmutable $at): bool
+    {
+        // Deleting first makes redemption single-use under concurrency; an expired token is
+        // removed as well, since it can never be redeemed. Matching the user too leaves a token
+        // that changed hands since ownerOf() read it untouched.
+        return $this->connection->fetchOne(
+            'DELETE FROM password_reset_tokens WHERE token_hash = :tokenHash AND user_id = :userId RETURNING expires_at > :at',
+            ['tokenHash' => self::hash($token), 'userId' => $userId->toString(), 'at' => $at],
+            ['at' => Types::DATETIME_IMMUTABLE],
+        ) === true;
     }
 
     public function revokeForUser(Uuid $userId): void

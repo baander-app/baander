@@ -27,13 +27,16 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * Operator email changes take effect verified and tell the old address after the commit; resend
- * requests issue a token for the address that needs verifying and send it after the commit.
+ * requests issue a token for the address that needs verifying and send it after the commit. Both
+ * act on the user as read under its row lock.
  */
 final class EmailVerificationHandlersTest extends TestCase
 {
     private bool $active = false;
     /** @var array<string, User> by UUID */
     private array $users = [];
+    /** @var array<string, User|null> by UUID: the user as read under the row lock, when a change committed while the lock waited */
+    private array $locked = [];
     /** @var list<string> addresses taken by other accounts */
     private array $taken = [];
     /** @var list<array{string, bool}> saved email, inside the transaction */
@@ -70,6 +73,55 @@ final class EmailVerificationHandlersTest extends TestCase
 
         $this->assertSame([], $this->saves);
         $this->assertSame([], $this->notices);
+    }
+
+    /**
+     * The copy read under the lock decides: an address another operator change set while the lock
+     * waited is the previous address the notice goes to, and that copy is saved and returned.
+     */
+    public function testAnOperatorEmailChangeActsOnTheCopyReadUnderTheLock(): void
+    {
+        $user = $this->user('alice@baander.app');
+        $locked = User::reconstitute(clone $user->getState());
+        $locked->assignVerifiedEmail(new Email('alice.moved@baander.app'));
+        $this->locked[$user->getId()->toString()] = $locked;
+
+        $changed = ($this->changeHandler())(new ChangeEmailCommand($user->getPublicId()->toString(), 'alice.new@baander.app'));
+
+        $this->assertSame($locked, $changed);
+        $this->assertSame('alice.new@baander.app', $locked->getEmail());
+        $this->assertSame('alice@baander.app', $user->getEmail());
+        $this->assertSame([['alice.new@baander.app', true]], $this->saves);
+        $this->assertSame([['alice.moved@baander.app', false]], $this->notices);
+    }
+
+    /** An operator change that already set the requested address while the lock waited leaves nothing to do. */
+    public function testAnAddressSetWhileTheLockWaitedChangesAndSendsNothing(): void
+    {
+        $user = $this->user('alice@baander.app');
+        $locked = User::reconstitute(clone $user->getState());
+        $locked->assignVerifiedEmail(new Email('alice.new@baander.app'));
+        $this->locked[$user->getId()->toString()] = $locked;
+
+        $this->assertSame($locked, ($this->changeHandler())(new ChangeEmailCommand($user->getPublicId()->toString(), 'alice.new@baander.app')));
+
+        $this->assertSame([], $this->saves);
+        $this->assertSame([], $this->notices);
+    }
+
+    public function testAUserDeletedWhileTheLockWaitedIsReported(): void
+    {
+        $user = $this->user('alice@baander.app');
+        $this->locked[$user->getId()->toString()] = null;
+
+        $this->expectException(UserNotFoundException::class);
+
+        try {
+            ($this->changeHandler())(new ChangeEmailCommand($user->getPublicId()->toString(), 'alice.new@baander.app'));
+        } finally {
+            $this->assertSame([], $this->saves);
+            $this->assertSame([], $this->notices);
+        }
     }
 
     public function testAnAddressInUseIsRejected(): void
@@ -115,6 +167,31 @@ final class EmailVerificationHandlersTest extends TestCase
         $this->assertCount(1, $this->issued);
         $this->assertSame('bob.new@baander.app', $this->issued[0][0]);
         $this->assertSame([['bob.new@baander.app', $this->issued[0][1], false]], $this->delivered);
+    }
+
+    /** A resend that waited for an own address change sends its link for the address that change left pending. */
+    public function testResendIssuesForTheCopyReadUnderTheLock(): void
+    {
+        $user = $this->user('alice@baander.app');
+        $locked = User::reconstitute(clone $user->getState());
+        $locked->requestEmailChange(new Email('alice.requested@baander.app'));
+        $this->locked[$user->getId()->toString()] = $locked;
+
+        ($this->resendHandler())(new ResendEmailVerificationCommand($user->getId()->toString()));
+
+        $this->assertSame(['alice.requested@baander.app'], array_column($this->issued, 0));
+        $this->assertSame([['alice.requested@baander.app', $this->issued[0][1], false]], $this->delivered);
+    }
+
+    public function testResendSendsNothingForAUserDeletedWhileTheLockWaited(): void
+    {
+        $user = $this->user('alice@baander.app');
+        $this->locked[$user->getId()->toString()] = null;
+
+        ($this->resendHandler())(new ResendEmailVerificationCommand($user->getId()->toString()));
+
+        $this->assertSame([], $this->issued);
+        $this->assertSame([], $this->delivered);
     }
 
     public function testResendSendsNothingOverTheLimitOrForAVerifiedAddress(): void
@@ -218,6 +295,11 @@ final class EmailVerificationHandlersTest extends TestCase
             return null;
         });
         $repository->method('findByUuid')->willReturnCallback(fn (Uuid $id): ?User => $this->users[$id->toString()] ?? null);
+        $repository->method('lockAndFind')->willReturnCallback(function (Uuid $id): ?User {
+            $this->assertTrue($this->active, 'The lock is taken inside the transaction.');
+
+            return array_key_exists($id->toString(), $this->locked) ? $this->locked[$id->toString()] : $this->users[$id->toString()] ?? null;
+        });
         $repository->method('findByEmail')->willReturnCallback(function (Email $email): ?User {
             foreach ($this->users as $user) {
                 if ($user->getEmail() === $email->toString()) {

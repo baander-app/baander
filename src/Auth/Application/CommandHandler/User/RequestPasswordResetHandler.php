@@ -8,9 +8,23 @@ use App\Auth\Application\Command\User\RequestPasswordResetCommand;
 use App\Auth\Application\Port\PasswordResetDeliveryInterface;
 use App\Auth\Application\Port\PasswordResetRequestThrottleInterface;
 use App\Auth\Application\Port\PasswordResetTokenRepositoryInterface;
+use App\Auth\Domain\Model\User;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
+use App\Shared\Application\Port\TransactionPortInterface;
+use App\Shared\Domain\Model\Email;
+use App\Shared\Domain\Model\Uuid;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
+/**
+ * Issues a password reset token for the account that has the requested address and sends it
+ * there; the caller answers the same whatever happens here.
+ *
+ * The token is issued under the user's row lock (lockAndFind()), which every writer of a user's
+ * token rows takes first, and only while the locked copy still has the requested address. An
+ * email change that committed after the lookup therefore either removed the token it finds, or
+ * leaves the request nothing to issue, and no token outlives the address it was sent to. The link
+ * is sent once the token's transaction has committed.
+ */
 final class RequestPasswordResetHandler
 {
     /**
@@ -21,6 +35,7 @@ final class RequestPasswordResetHandler
         private readonly PasswordResetTokenRepositoryInterface $passwordResetTokenRepository,
         private readonly PasswordResetRequestThrottleInterface $throttle,
         private readonly PasswordResetDeliveryInterface $delivery,
+        private readonly TransactionPortInterface $transaction,
         private readonly int $tokenLifetimeMinutes,
     ) {
         if ($tokenLifetimeMinutes < 1) {
@@ -44,13 +59,33 @@ final class RequestPasswordResetHandler
             return;
         }
 
-        // The token is tied to the account, not the address: it ends with the account and
-        // with any change of its email or password. Only its hash is stored, so the raw token
-        // exists only here and in the delivery. It must never reach a domain event: events
-        // are stored in the outbox.
+        $issued = $this->transaction->run(fn (): ?array => $this->issue($user->getId(), $command->getEmail()));
+        if ($issued !== null) {
+            $this->delivery->deliver(...$issued);
+        }
+    }
+
+    /**
+     * The token is tied to the account, not the address: it ends with the account and with any
+     * change of its email or password. Only its hash is stored, so the raw token exists only here
+     * and in the delivery. It must never reach a domain event: events are stored in the outbox.
+     *
+     * @return array{User, string, \DateTimeImmutable}|null the locked user, the raw token and its
+     *                                                      expiry; null when the account was deleted
+     *                                                      or no longer has the address
+     */
+    private function issue(Uuid $userId, Email $address): ?array
+    {
+        $user = $this->userRepository->lockAndFind($userId);
+        $current = $user?->getEmail();
+        if ($user === null || $current === null || !Email::fromString($current)->equals($address)) {
+            return null;
+        }
+
         $token = bin2hex(random_bytes(32));
         $expiresAt = new \DateTimeImmutable(sprintf('+%d minutes', $this->tokenLifetimeMinutes));
         $this->passwordResetTokenRepository->issue($user->getId(), $token, $expiresAt);
-        $this->delivery->deliver($user, $token, $expiresAt);
+
+        return [$user, $token, $expiresAt];
     }
 }

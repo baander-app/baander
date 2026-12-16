@@ -31,7 +31,9 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * the user out before the row goes, so a party passes its host role on as after a leave instead
  * of losing a member to a foreign key's cascade; a participant that fails rolls the deletion back.
  * The deletion takes the user's tokens with it, and its cascade the user's transcode sessions,
- * jobs and their runtime state, so it runs no account departure follow-up. After the commit the
+ * jobs and their runtime state, so it runs no account departure follow-up. The cascade into the
+ * verification and reset tokens needs no lock of its own: every writer of those rows locks the
+ * user's row first, so it waits for the deletion there and holds none of them. After the commit the
  * web server closes the user's open connections; closing them earlier would let a reconnect pass
  * on a token the commit has not yet removed. The install's only enabled super admin is not
  * deleted.
