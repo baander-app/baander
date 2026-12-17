@@ -32,29 +32,29 @@ when@dev:
                 path: "%env(default:kernel.logs_dir:baander_log_dir:BAANDER_LOG_DIR)%/%kernel.environment%.log"
                 level: debug
                 channels: [ '!events' ]
-                formatter: monolog.formatter.line
+                formatter: App\Shared\Infrastructure\Logging\EscapingLineFormatter
             error:
                 type: stream
                 path: "%env(default:kernel.logs_dir:baander_log_dir:BAANDER_LOG_DIR)%/error.log"
                 level: warning
                 channels: [ '!events' ]
-                formatter: monolog.formatter.line
+                formatter: App\Shared\Infrastructure\Logging\EscapingLineFormatter
             stdout:
                 type: stream
                 path: php://stderr
                 level: debug
                 channels: [ '!events' ]
-                formatter: monolog.formatter.line
+                formatter: App\Shared\Infrastructure\Logging\EscapingLineFormatter
             console:
                 type: console
                 process_psr_3_messages: false
                 channels: [ '!events', '!deprecation' ]
-                formatter: monolog.formatter.line
+                formatter: App\Shared\Infrastructure\Logging\ConsoleLineFormatter
             deprecation:
                 type: stream
                 channels: [ deprecation ]
                 path: "%env(default:kernel.logs_dir:baander_log_dir:BAANDER_LOG_DIR)%/deprecation.log"
-                formatter: monolog.formatter.line
+                formatter: App\Shared\Infrastructure\Logging\EscapingLineFormatter
 
 
 when@test:
@@ -78,26 +78,26 @@ when@prod:
                 path: "%env(default:kernel.logs_dir:baander_log_dir:BAANDER_LOG_DIR)%/%kernel.environment%.log"
                 level: info
                 channels: [ '!events' ]
-                formatter: monolog.formatter.json
+                formatter: App\Shared\Infrastructure\Logging\EscapingJsonFormatter
             error:
                 type: stream
                 path: "%env(default:kernel.logs_dir:baander_log_dir:BAANDER_LOG_DIR)%/error.log"
                 level: warning
                 channels: [ '!events' ]
-                formatter: monolog.formatter.json
+                formatter: App\Shared\Infrastructure\Logging\EscapingJsonFormatter
             stdout:
                 type: stream
                 path: php://stderr
                 level: info
                 channels: [ '!events' ]
-                formatter: monolog.formatter.json
+                formatter: App\Shared\Infrastructure\Logging\EscapingJsonFormatter
             console:
                 type: console
                 process_psr_3_messages: false
                 channels: [ '!events', '!deprecation' ]
-                formatter: monolog.formatter.json
+                formatter: App\Shared\Infrastructure\Logging\ConsoleJsonFormatter
             deprecation:
                 type: stream
                 channels: [ deprecation ]
                 path: "%env(default:kernel.logs_dir:baander_log_dir:BAANDER_LOG_DIR)%/deprecation.log"
-                formatter: monolog.formatter.json
+                formatter: App\Shared\Infrastructure\Logging\EscapingJsonFormatter

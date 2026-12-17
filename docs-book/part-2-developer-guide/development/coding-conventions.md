@@ -285,6 +285,12 @@ Escape once, at the sink. A helper that calls the sink escapes inside it, as `Ad
 
 The rule judges the expression handed to the sink, not where a variable came from: a variable that holds a `literal()` result is a plain string to it. Build rows plain and escape them in the call, `$io->table($headers, TerminalText::literalRows($rows))`. When a row also holds intended markup, build it in the call with `array_map()` and an arrow function that escapes the stored cells, or give the helper that returns the markup a constant `@return` type.
 
+Log records reach a terminal too. The `console` handler writes through the console formatter, and the stream handlers write log files and the container's output, which operators read in a terminal. Log formatters escape stored text at that sink, so a log call passes stored text unchanged. Each development and production handler in `config/packages/monolog.yaml` names one of them:
+
+- `EscapingLineFormatter`, for the development handlers, writes DEL, C1 controls and every C0 control except tab and newline as `\u00XX` text.
+- `EscapingJsonFormatter`, for the production handlers, writes DEL and C1 controls as `\u00XX` escapes; the JSON encoder already escapes C0 controls. The line still decodes to the same record.
+- `ConsoleLineFormatter` and `ConsoleJsonFormatter`, for the `console` handler, also escape `<` and `>`. The console therefore writes the line the escaping formatter built: stored markup shows as text, and a production line still decodes as JSON. The other handlers leave `<` and `>` unescaped, because nothing renders markup in a file or a stream.
+
 ## See Also
 
 - [Glossary](../architecture/glossary.md) — definitions of DDD terms used on this page
