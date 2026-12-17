@@ -887,6 +887,20 @@ A persisted, stop-only credential for one account, browser tab and endpoint inca
 
 The last recorded source-time cursor retained for interrupted playback, bound to its media identity, queue position and session revision. It preserves a useful resumption point without applying one item's position to another or claiming the exact position at a crash.
 
+## Native clients
+
+### 10-foot mode
+
+The TV mode of the native Linux client in the [10-foot mode plan](docs/plans/2026-12-17-1919-feat-qt-client-10-foot-mode-plan.md): full screen, driven by a TV remote, a media remote, a gamepad or a keyboard and mouse, with couch-first navigation of homes made of rows and A–Z library grids.
+
+### Who's-listening picker
+
+The 10-foot mode's list of the members signed in on that box. Choosing one makes that member active; choosing several starts **watching together**. A member may protect their entry on a box with a PIN.
+
+### Watching together
+
+Several members chosen on the **who's-listening picker** for a movie or series. Progress, watched marks and Up Next update for each of them, and the track choices of the member who started playback apply. Music is not shared this way.
+
 ## Notifications
 
 ### Push subscription
@@ -1167,6 +1181,10 @@ Language, title and dispositions describe the track and do not identify it; two 
 ### Series subtitle choice
 
 In the [subtitle playback plan](docs/plans/2026-11-29-1136-feat-subtitle-playback-and-qualification-plan.md), a member’s saved choice for one series is Off or a track described by its language and characteristics, such as English SDH. Each episode resolves that choice against its own tracks. A temporary substitution leaves the saved choice intact.
+
+### Series audio choice
+
+In the [10-foot mode plan](docs/plans/2026-12-17-1919-feat-qt-client-10-foot-mode-plan.md), a member’s saved audio track choice for one series, described by language and characteristics like the **series subtitle choice**. Each episode resolves it against its own tracks.
 
 ## Asynchronous execution
 
