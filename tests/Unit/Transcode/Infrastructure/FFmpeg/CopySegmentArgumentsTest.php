@@ -15,6 +15,7 @@ use App\Transcode\Infrastructure\FFmpeg\CopySegmentArguments;
 use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use App\Transcode\Infrastructure\Swoole\TranscodeSessionSubscriber;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class CopySegmentArgumentsTest extends TestCase
@@ -187,6 +188,55 @@ final class CopySegmentArgumentsTest extends TestCase
         foreach (['-noaccurate_seek', '-c:a', '-af'] as $option) {
             self::assertNotContains($option, $args);
         }
+    }
+
+    /** @return iterable<string, array{string, string, list<string>}> */
+    public static function passedThroughAudio(): iterable
+    {
+        yield 'TrueHD, which the MP4 muxer marks experimental' => ['truehd', 'mlpa', ['experimental']];
+        yield 'E-AC-3' => ['eac3', 'ec-3', []];
+        yield 'AC-3' => ['ac3', 'ac-3', []];
+        yield 'DTS' => ['dts', 'mp4a', []];
+    }
+
+    /**
+     * A Blu-ray title's audio kept for a passthrough destination is copied under its MP4 sample entry:
+     * the title's MPEG-TS stream type is no MP4 tag, and the DASH muxer refuses it.
+     *
+     * @param list<string> $strict
+     */
+    #[DataProvider('passedThroughAudio')]
+    public function testABlurayTitleCopiesThePassedThroughAudioUnderItsMp4SampleEntry(string $codec, string $tag, array $strict): void
+    {
+        $args = new CopySegmentArguments()->build(
+            VideoSourceInput::disc('/library/Films/Heat (1995)', new DiscTitle(DiscFormat::Bluray, 1)),
+            new PresentationSelection('copy', 'source-hash', 0, 1, 'mp4', audioPassthrough: true),
+            '/output',
+            603.003,
+            'hevc',
+            audioCodec: $codec,
+        );
+
+        self::assertSame(['0:0', '0:1'], $this->values($args, '-map'));
+        self::assertSame([['copy'], ['hvc1'], [$tag], $strict], [
+            $this->values($args, '-c'), $this->values($args, '-tag:v'), $this->values($args, '-tag:a'), $this->values($args, '-strict'),
+        ]);
+        foreach (['-c:a', '-b:a', '-ac', '-af', '-noaccurate_seek'] as $option) {
+            self::assertNotContains($option, $args);
+        }
+        self::assertSame(['id=0,streams=v id=1,streams=a'], $this->values($args, '-adaptation_sets'));
+    }
+
+    public function testACopyPassesOnlyAudioAnMp4SampleEntryCarries(): void
+    {
+        $this->expectExceptionObject(new InvalidArgumentException('A copy passes only AAC, AC-3, E-AC-3, DTS and TrueHD audio.'));
+
+        new CopySegmentArguments()->build(
+            VideoSourceInput::disc('/library/Films/Heat (1995)', new DiscTitle(DiscFormat::Bluray, 1)),
+            new PresentationSelection('copy', 'source-hash', 0, 1, 'mp4', audioPassthrough: true),
+            '/output',
+            audioCodec: 'pcm_bluray',
+        );
     }
 
     public function testOnlyH264AndHevcAreCopied(): void

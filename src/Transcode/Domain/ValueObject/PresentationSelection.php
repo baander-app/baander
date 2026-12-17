@@ -17,6 +17,8 @@ final readonly class PresentationSelection implements \JsonSerializable
         public ?string $selectedSubtitleKey = null,
         public ?string $subtitleRevision = null,
         public int $subtitleOffsetMs = 0,
+        /** A copy that keeps its source audio for a destination that passes it through, instead of converting it. */
+        public bool $audioPassthrough = false,
     ) {
         if (
             !in_array($mode, ['copy', 'encode'], true) || $sourceHash === '' || $outputContainer === ''
@@ -30,7 +32,7 @@ final readonly class PresentationSelection implements \JsonSerializable
             || (($selectedSubtitleKey === null) !== ($subtitleRevision === null))
             || $subtitleOffsetMs < -10000 || $subtitleOffsetMs > 10000
             || ($selectedSubtitleKey === null && $subtitleOffsetMs !== 0)
-
+            || ($audioPassthrough && ($mode !== 'copy' || $audioStreamIndex === null))
         ) {
             throw new \InvalidArgumentException('Invalid media presentation selection.');
         }
@@ -42,7 +44,12 @@ final readonly class PresentationSelection implements \JsonSerializable
             |> (static fn(string $json): string => hash('xxh128', $json));
     }
 
-    /** @return array{mode: string, sourceHash: string, videoStreamIndex: ?int, audioStreamIndex: ?int, outputContainer: string, encodingFingerprint: ?string, audioOffsetMs: int} */
+    /**
+     * The passthrough flag is present only when set, so a selection that converts its audio keeps the
+     * serialization, and so the canonical key, its stored jobs and generations were recorded under.
+     *
+     * @return array{mode: string, sourceHash: string, videoStreamIndex: ?int, audioStreamIndex: ?int, outputContainer: string, encodingFingerprint: ?string, audioOffsetMs: int, selectedSubtitleKey: ?string, subtitleRevision: ?string, subtitleOffsetMs: int, audioPassthrough?: true}
+     */
     public function jsonSerialize(): array
     {
         return [
@@ -56,6 +63,7 @@ final readonly class PresentationSelection implements \JsonSerializable
             'selectedSubtitleKey' => $this->selectedSubtitleKey,
             'subtitleRevision' => $this->subtitleRevision,
             'subtitleOffsetMs' => $this->subtitleOffsetMs,
+            ...($this->audioPassthrough ? ['audioPassthrough' => true] : []),
         ];
     }
 
@@ -76,10 +84,10 @@ final readonly class PresentationSelection implements \JsonSerializable
             || (isset($data['selectedSubtitleKey']) && !is_string($data['selectedSubtitleKey']))
             || (isset($data['subtitleRevision']) && !is_string($data['subtitleRevision']))
             || (isset($data['subtitleOffsetMs']) && !is_int($data['subtitleOffsetMs']))
-
+            || (isset($data['audioPassthrough']) && $data['audioPassthrough'] !== true)
         ) {
             throw new \InvalidArgumentException('Invalid persisted media presentation selection.');
         }
-        return new self($mode, $hash, $video, $audio, $container, $fingerprint, $offset, $data['selectedSubtitleKey'] ?? null, $data['subtitleRevision'] ?? null, $data['subtitleOffsetMs'] ?? 0);
+        return new self($mode, $hash, $video, $audio, $container, $fingerprint, $offset, $data['selectedSubtitleKey'] ?? null, $data['subtitleRevision'] ?? null, $data['subtitleOffsetMs'] ?? 0, isset($data['audioPassthrough']));
     }
 }

@@ -48,6 +48,40 @@ final class PresentationSelectionTest extends TestCase
         PresentationSelection::fromArray([...$base->jsonSerialize(), 'audioOffsetMs' => 0.5]);
     }
 
+    /**
+     * A copy that keeps its source audio for a passthrough destination is a presentation of its own,
+     * while a copy that converts keeps the identity it has always had.
+     */
+    public function testKeepingTheSourceAudioRoundTripsAndChangesOnlyThatCopysIdentity(): void
+    {
+        $converted = new PresentationSelection('copy', 'source-hash', 0, 1, 'mp4');
+        $kept = new PresentationSelection('copy', 'source-hash', 0, 1, 'mp4', audioPassthrough: true);
+
+        self::assertNotSame($converted->canonicalKey(), $kept->canonicalKey());
+        self::assertTrue(PresentationSelection::fromArray($kept->jsonSerialize())->audioPassthrough);
+        self::assertSame($kept->canonicalKey(), PresentationSelection::fromArray($kept->jsonSerialize())->canonicalKey());
+        self::assertSame([
+            'mode' => 'copy', 'sourceHash' => 'source-hash', 'videoStreamIndex' => 0, 'audioStreamIndex' => 1, 'outputContainer' => 'mp4',
+            'encodingFingerprint' => null, 'audioOffsetMs' => 0, 'selectedSubtitleKey' => null, 'subtitleRevision' => null, 'subtitleOffsetMs' => 0,
+        ], $converted->jsonSerialize(), 'A copy that converts serializes, and so keys, as before.');
+    }
+
+    /** Only a copy with audio keeps its source audio: an encode always encodes it. */
+    public function testOnlyACopyWithAudioKeepsItsSourceAudio(): void
+    {
+        foreach ([
+            static fn(): PresentationSelection => new PresentationSelection('encode', 'source-hash', 0, 1, 'mp4', 'configuration', audioPassthrough: true),
+            static fn(): PresentationSelection => new PresentationSelection('copy', 'source-hash', 0, null, 'mp4', audioPassthrough: true),
+        ] as $invalid) {
+            try {
+                $invalid();
+                self::fail('The selection was accepted.');
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
     public function testCopyJobRetainsSourceDimensionsWithoutAQualityTier(): void
     {
         $selection = new PresentationSelection('copy', 'source-hash', 2, null, 'mp4');

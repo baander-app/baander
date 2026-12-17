@@ -23,6 +23,7 @@ final class DeliveryRequestBoundsTest extends TestCase
             audioCodecs: [$name],
             transports: ['hls', 'dash'],
             pixelFormats: [$name],
+            passthroughAudioCodecs: [$name],
         )));
 
         $paths = [];
@@ -34,11 +35,12 @@ final class DeliveryRequestBoundsTest extends TestCase
             audioCodecs: self::decoded('[["nested"]]'),
             transports: [str_repeat('file', 9)],
             pixelFormats: [$name . 'a'],
+            passthroughAudioCodecs: [$name . 'a'],
         )) as $violation) {
             $paths[] = $violation->getPropertyPath();
         }
         self::assertSame(
-            ['containers[0]', 'videoCodecs[0]', 'audioCodecs[0]', 'transports[0]', 'pixelFormats[0]'],
+            ['containers[0]', 'videoCodecs[0]', 'audioCodecs[0]', 'transports[0]', 'pixelFormats[0]', 'passthroughAudioCodecs[0]'],
             array_unique($paths) |> array_values(...),
         );
     }

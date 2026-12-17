@@ -160,6 +160,53 @@ final class CompletedVideoArtifactAdapterTest extends TestCase
         }
     }
 
+    /** A completed copy names whether it kept its source audio, which decides the destinations it may serve. */
+    public function testACompletedCopyNamesWhetherItKeptItsSourceAudio(): void
+    {
+        $root = sys_get_temp_dir() . '/baander-passthrough-artifact-' . (random_bytes(8) |> bin2hex(...));
+        mkdir($root);
+        try {
+            file_put_contents($root . '/source.mkv', 'source');
+            $video = Video::create($root . '/source.mkv', 'source-hash');
+            $video->updateProbe(['subtitleStreams' => []]);
+            $owner = Uuid::generate();
+            $storage = new TranscodeFileStorage(new SegmentFileResolver($root));
+            $jobs = [];
+            $runtimes = [];
+            foreach ([false, true] as $passthrough) {
+                $selection = new PresentationSelection('copy', 'source-hash', 3, 4, 'mp4', audioPassthrough: $passthrough);
+                $job = TranscodeJob::createCopy($video->getId(), $root, $owner, $selection, 320, 180);
+                $directory = $storage->forGeneration($video->getId(), 'copy', 1, $job->getId())->resolveJobDirectory($video->getId(), 'copy');
+                mkdir($directory, 0700, true);
+                PublishedPresentationFixture::write($directory, audio: true);
+                file_put_contents($directory . '/generation.json', json_encode(['complete' => true, 'generation' => 1, 'startTime' => 0,
+                    'presentationSelection' => $selection->jsonSerialize(), 'videoCodec' => 'h264', 'audioCodec' => $passthrough ? 'truehd' : 'aac',
+                    'audioChannels' => $passthrough ? 8 : 2, 'sourceSize' => 6, 'sourceModified' => filemtime($video->getPath()),
+                    'bitDepth' => 8, 'hdr' => false, 'pixelFormat' => 'yuv420p'], JSON_THROW_ON_ERROR));
+                $jobs[] = $job;
+                $runtimes[$job->getId()->toString()] = new TranscodeRuntimeSnapshot($job->getId(), Uuid::generate(), Uuid::generate()->toString(),
+                    new DesiredTranscodeState(AudioProfile::streamingStereo(), presentationSelection: $selection), 1, 1, 1, 'complete', $directory, null);
+            }
+            $videos = $this->createStub(VideoPortInterface::class);
+            $videos->method('findByUuid')->willReturn($video);
+            $videos->method('getSourceMetadata')->willReturn(self::source($video));
+            $repository = $this->createStub(TranscodeJobRepositoryInterface::class);
+            $repository->method('findActiveByOwnerAndVideo')->willReturn($jobs);
+            $ownership = $this->createStub(TranscodeExecutionOwnershipPort::class);
+            $ownership->method('find')->willReturnCallback(static fn(Uuid $job): ?TranscodeRuntimeSnapshot => $runtimes[$job->toString()] ?? null);
+
+            $complete = new CompletedVideoArtifactAdapter($repository, $videos, $ownership, $storage, new PublishedPresentationReader())
+                ->findComplete($owner, $video->getId(), 'source-hash', 3, 4);
+
+            self::assertSame([['aac', false], ['truehd', true]], array_map(
+                static fn($artifact): array => [$artifact->audioCodec, $artifact->audioPassthrough],
+                $complete,
+            ));
+        } finally {
+            new Filesystem()->remove($root);
+        }
+    }
+
     public function testADiscTitleArtifactIsReusedOnlyForTheSourceRevisionItWasEncodedFrom(): void
     {
         $root = sys_get_temp_dir() . '/baander-disc-artifact-' . (random_bytes(8) |> bin2hex(...));

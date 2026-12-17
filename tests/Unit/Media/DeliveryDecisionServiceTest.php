@@ -173,6 +173,142 @@ final class DeliveryDecisionServiceTest extends TestCase
         self::assertSame([DeliveryKind::Incompatible, 'disc_title_requires_encoding'], [$remux->kind, $remux->reason]);
     }
 
+    /**
+     * A destination that passes TrueHD through gets a copy of a Blu-ray title that keeps the title's
+     * TrueHD; a destination without passthrough gets the copy that converts it.
+     */
+    public function testTheSourceQualityOfABlurayTitleCopiesTheAudioAPassthroughDestinationTakes(): void
+    {
+        $requestId = new Uuid()->toString();
+        $started = [];
+        $copies = $this->createStub(CopyPresentationPortInterface::class);
+        $copies->method('start')->willReturnCallback(static function (CopyPresentationInput $input) use (&$started, $requestId): CopyPresentation {
+            $started[] = $input->audioPassthrough;
+
+            return new CopyPresentation(new PublicId(), new PublicId(), $requestId);
+        });
+        $service = $this->service(videos: $this->discTitleVideos(new DiscTitle(DiscFormat::Bluray, 800), 'h264', 'truehd'), profile: new DeploymentProfile(), copies: $copies);
+        $destination = static fn(array $passthrough): DeliveryDestination => new DeliveryDestination(
+            ['mp4'], ['h264'], ['aac'], transports: ['hls'], qualityTier: 'source', passthroughAudioCodecs: $passthrough,
+        );
+
+        $passthrough = $service->video(new Uuid(), new PublicId(), $destination(['ac3', 'truehd']), $requestId);
+        $converted = $service->video(new Uuid(), new PublicId(), $destination([]), $requestId);
+
+        self::assertSame([DeliveryKind::Copy, true], [$passthrough->kind, $passthrough->selection?->audioPassthrough]);
+        self::assertSame([DeliveryKind::Copy, false], [$converted->kind, $converted->selection?->audioPassthrough]);
+        self::assertSame([true, false], $started);
+    }
+
+    /**
+     * A completed copy is reused only by a destination that takes its audio as it is: a copy that converted
+     * the title's TrueHD to AAC never serves a passthrough destination, and a copy that kept it never
+     * serves one without passthrough.
+     */
+    public function testACompletedBlurayCopyIsReusedOnlyWithTheAudioHandlingTheDestinationTakes(): void
+    {
+        $copy = static fn(string $url, string $audioCodec, int $channels, bool $passthrough): CompletedVideoArtifact => new CompletedVideoArtifact(
+            $url, 'mp4', 'h264', $audioCodec, 1920, 1080, $channels, 0, 1, 8, false, 'hls', 'yuv420p', new PublicId(), 1, 'copy', 0, true,
+            audioPassthrough: $passthrough,
+        );
+        $artifacts = $this->createStub(CompletedVideoArtifactPort::class);
+        $artifacts->method('findComplete')->willReturn([$copy('/aac', 'aac', 2, false), $copy('/truehd', 'truehd', 8, true)]);
+        $copies = $this->createMock(CopyPresentationPortInterface::class);
+        $copies->expects(self::never())->method('start');
+        $service = $this->service(videos: $this->discTitleVideos(new DiscTitle(DiscFormat::Bluray, 800), 'h264', 'truehd'),
+            profile: new DeploymentProfile(), artifacts: $artifacts, copies: $copies);
+        $destination = static fn(array $passthrough): DeliveryDestination => new DeliveryDestination(
+            ['mp4'], ['h264'], ['aac', 'truehd'], transports: ['hls'], qualityTier: 'source', passthroughAudioCodecs: $passthrough,
+        );
+
+        $passthrough = $service->video(new Uuid(), new PublicId(), $destination(['truehd']), new Uuid()->toString());
+        $converted = $service->video(new Uuid(), new PublicId(), $destination([]), new Uuid()->toString());
+
+        self::assertSame([DeliveryKind::Cached, '/truehd'], [$passthrough->kind, $passthrough->url]);
+        self::assertSame([DeliveryKind::Cached, '/aac'], [$converted->kind, $converted->url]);
+    }
+
+    /** The kept audio was judged against the passthrough codecs, so the copy that kept it serves a destination that does not decode it. */
+    public function testACompletedCopyThatKeptItsAudioServesAPassthroughDestinationThatDoesNotDecodeIt(): void
+    {
+        $artifacts = $this->createStub(CompletedVideoArtifactPort::class);
+        $artifacts->method('findComplete')->willReturn([new CompletedVideoArtifact(
+            '/truehd', 'mp4', 'h264', 'truehd', 1920, 1080, 8, 0, 1, 8, false, 'hls', 'yuv420p', new PublicId(), 1, 'copy', 0, true,
+            audioPassthrough: true,
+        )]);
+        $service = $this->service(videos: $this->discTitleVideos(new DiscTitle(DiscFormat::Bluray, 800), 'h264', 'truehd'),
+            profile: new DeploymentProfile(), artifacts: $artifacts);
+
+        $decision = $service->video(new Uuid(), new PublicId(), new DeliveryDestination(
+            ['mp4'], ['h264'], ['aac'], maxAudioChannels: 2, transports: ['hls'], qualityTier: 'source', passthroughAudioCodecs: ['truehd'],
+        ), new Uuid()->toString());
+
+        self::assertSame([DeliveryKind::Cached, '/truehd'], [$decision->kind, $decision->url]);
+    }
+
+    /**
+     * A destination that picks the audio track inside the file plays the original file whichever of its
+     * tracks is selected; one that does not still gets the selected track remuxed or encoded.
+     */
+    public function testADestinationThatSelectsTracksInTheFileGetsTheOriginalForAnyAudioTrack(): void
+    {
+        $service = $this->service(videos: $this->hdrMovie(), profile: new DeploymentProfile());
+        $player = static fn(bool $selectsTracks): DeliveryDestination => new DeliveryDestination(
+            ['matroska', 'mp4'], ['hevc'], ['aac', 'ac3', 'eac3', 'truehd'], audioStreamIndex: 2, transports: ['file', 'hls'],
+            maxBitDepth: 10, supportsHdr: true, pixelFormats: ['yuv420p10le'], selectsTracksInFile: $selectsTracks,
+        );
+
+        $selecting = $service->video(new Uuid(), new PublicId(), $player(true), new Uuid()->toString());
+        $remuxing = $service->video(new Uuid(), new PublicId(), $player(false), new Uuid()->toString());
+
+        self::assertSame([DeliveryKind::Original, null], [$selecting->kind, $selecting->reason]);
+        self::assertSame([DeliveryKind::Encoded, 'container_unsupported'], [$remuxing->kind, $remuxing->reason]);
+        self::assertSame(2, $remuxing->selection?->audioStreamIndex);
+    }
+
+    /** A 10-bit HDR source plays as the original file where the destination declares HDR and ten bits, and is encoded where it does not. */
+    public function testA10BitHdrSourcePlaysAsTheOriginalWhereTheDestinationDeclaresHdr(): void
+    {
+        $service = $this->service(videos: $this->hdrMovie(), profile: new DeploymentProfile());
+        $player = static fn(int $bitDepth, bool $hdr): DeliveryDestination => new DeliveryDestination(
+            ['matroska'], ['hevc'], ['truehd'], transports: ['file', 'hls'], maxBitDepth: $bitDepth, supportsHdr: $hdr, pixelFormats: ['yuv420p10le'],
+        );
+
+        $hdr = $service->video(new Uuid(), new PublicId(), $player(10, true), new Uuid()->toString());
+        $sdr = $service->video(new Uuid(), new PublicId(), $player(8, false), new Uuid()->toString());
+
+        self::assertSame(DeliveryKind::Original, $hdr->kind);
+        self::assertSame([DeliveryKind::Encoded, 'video_bit_depth_unsupported'], [$sdr->kind, $sdr->reason]);
+    }
+
+    /** A Matroska film with 10-bit HDR10 HEVC, its default TrueHD 7.1 at stream 1 and an alternate AC-3 5.1 at stream 2. */
+    private function hdrMovie(): VideoPortInterface
+    {
+        $videos = $this->createStub(VideoPortInterface::class);
+        $videos->method('getSourceMetadata')->willReturn(new VideoSourceMetadata(
+            new Uuid(),
+            new PublicId()->toString(),
+            '/library/Heat (1995).mkv',
+            'Heat (1995).mkv',
+            100,
+            'video/x-matroska',
+            'hash',
+            'matroska,webm',
+            'hevc',
+            0,
+            [['codec' => 'truehd', 'channels' => 8, 'streamIndex' => 1, 'isDefault' => true],
+                ['codec' => 'ac3', 'channels' => 6, 'streamIndex' => 2, 'isDefault' => false]],
+            3840,
+            2160,
+            23.976,
+            7260.0,
+            pixFmt: 'yuv420p10le',
+            colorSpace: ['transfer' => 'smpte2084'],
+        ));
+
+        return $videos;
+    }
+
     public function testADvdTitleIsEncodedAndNeverStartsACopyEvenWithCopyableStreams(): void
     {
         $copies = $this->createMock(CopyPresentationPortInterface::class);

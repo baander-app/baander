@@ -45,7 +45,7 @@ final readonly class CompletedVideoArtifactAdapter implements CompletedVideoArti
         if ($metadata === null || $metadata->hash !== $sourceHash) {
             return [];
         }
-        $file = $metadata->filePath;
+        $sourcePath = $metadata->filePath;
         $artifacts = [];
         foreach ($this->jobs->findActiveByOwnerAndVideo($owner, $video) as $job) {
             $selection = $job->getPresentationSelection();
@@ -81,8 +81,8 @@ final readonly class CompletedVideoArtifactAdapter implements CompletedVideoArti
                     ($metadata['complete'] ?? null) !== true || ($metadata['generation'] ?? null) !== $runtime->generation
                     || ($metadata['presentationSelection'] ?? null) !== $selection->jsonSerialize()
                     || ($metadata['startTime'] ?? -1) != 0
-                    || ($metadata['sourceSize'] ?? null) !== @filesize($file)
-                    || ($metadata['sourceModified'] ?? null) !== @filemtime($file)
+                    || ($metadata['sourceSize'] ?? null) !== @filesize($sourcePath)
+                    || ($metadata['sourceModified'] ?? null) !== @filemtime($sourcePath)
                     || !is_int($metadata['bitDepth'] ?? null) || !is_bool($metadata['hdr'] ?? null) || !is_string($metadata['pixelFormat'] ?? null)
                 ) {
                     continue;
@@ -137,6 +137,7 @@ final readonly class CompletedVideoArtifactAdapter implements CompletedVideoArti
                     $selection->selectedSubtitleKey,
                     $selection->subtitleRevision,
                     $selection->subtitleOffsetMs,
+                    $selection->audioPassthrough,
                 );
             } catch (Throwable) {
                 continue;

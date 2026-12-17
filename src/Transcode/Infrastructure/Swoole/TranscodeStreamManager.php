@@ -128,6 +128,7 @@ final class TranscodeStreamManager
         $command = $presentationSelection?->mode === 'copy'
             ? $this->copyArguments->build(
                 $source, $presentationSelection, $outputDir, $sourceBoundary, $copyVideoCodec, $copyAudioConversion, $sourceOffset,
+                $sourceAudioCodec,
             )
             : $this->encoder()->buildStreamArgs(
                 $source,

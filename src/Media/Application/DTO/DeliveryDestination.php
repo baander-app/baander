@@ -18,6 +18,7 @@ final readonly class DeliveryDestination
      * @param list<string> $audioCodecs
      * @param list<string> $transports
      * @param list<string> $pixelFormats
+     * @param list<string> $passthroughAudioCodecs
      */
     public function __construct(
         public array $containers,
@@ -39,6 +40,10 @@ final readonly class DeliveryDestination
         public bool $subtitleRendererSupported = true,
         public int $subtitleOffsetMs = 0,
         public ?string $selectedSubtitleRevision = null,
+        /** The destination plays the selected audio track from inside the original file. */
+        public bool $selectsTracksInFile = false,
+        /** The audio codecs the destination passes to its output undecoded. */
+        public array $passthroughAudioCodecs = [],
     ) {
         if ($selectedSubtitleRevision !== null && ($selectedSubtitleRevision === '' || strlen($selectedSubtitleRevision) > 128)) {
             throw new \InvalidArgumentException('Invalid selected subtitle revision.');
@@ -62,10 +67,13 @@ final readonly class DeliveryDestination
         ) {
             throw new \InvalidArgumentException('Invalid destination transport or bit depth.');
         }
-        if ($containers === [] || count($containers) > 32 || count($videoCodecs) > 32 || count($audioCodecs) > 32) {
+        if (
+            $containers === [] || count($containers) > 32 || count($videoCodecs) > 32 || count($audioCodecs) > 32
+            || count($passthroughAudioCodecs) > 32
+        ) {
             throw new \InvalidArgumentException('Destination must specify bounded media capabilities.');
         }
-        foreach ([...$containers, ...$videoCodecs, ...$audioCodecs, ...$pixelFormats] as $value) {
+        foreach ([...$containers, ...$videoCodecs, ...$audioCodecs, ...$pixelFormats, ...$passthroughAudioCodecs] as $value) {
             if (!self::validCapability($value)) {
                 throw new \InvalidArgumentException('Media capabilities must use canonical lowercase codec and container names.');
             }

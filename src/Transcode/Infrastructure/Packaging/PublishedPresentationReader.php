@@ -15,6 +15,7 @@ final class PublishedPresentationReader
     private const string NS = 'urn:mpeg:dash:schema:mpd:2011';
     private const int MAX_BYTES = 4_194_304;
     private const int MAX_SEGMENTS = 10_000;
+    private const int MAX_INITIALIZATION_BYTES = 1_048_576;
 
     public function read(string $directory): ?PublishedPresentation
     {
@@ -142,6 +143,10 @@ final class PublishedPresentationReader
                     return null;
                 }
                 $codec = $representation->getAttribute('codecs');
+                // FFmpeg's DASH muxer names no codec for copied TrueHD or DTS; the track's sample entry does.
+                if ($codec === '' && $kind === MediaTrack::Audio) {
+                    $codec = $this->audioSampleEntryCodec($directory . '/' . $init) ?? '';
+                }
                 if ($codec === '' || strlen($codec) > 128 || str_contains($codec, ',')) {
                     return null;
                 }
@@ -186,6 +191,103 @@ final class PublishedPresentationReader
             }
         }
         return $attributes;
+    }
+
+    /**
+     * The RFC 6381 name of an initialization segment's first audio sample entry: its four-character
+     * type, such as `mlpa` for TrueHD, and for an MPEG-4 audio entry `mp4a` with the object type its
+     * decoder configuration descriptor gives, such as `mp4a.a9` for DTS.
+     */
+    private function audioSampleEntryCodec(string $path): ?string
+    {
+        if (!$this->nonemptyFile($path) || filesize($path) > self::MAX_INITIALIZATION_BYTES) {
+            return null;
+        }
+        $bytes = (string) @file_get_contents($path);
+        $box = [0, strlen($bytes)];
+        foreach (['moov', 'trak', 'mdia', 'minf', 'stbl', 'stsd'] as $type) {
+            $box = $this->childBox($bytes, $type, $box[0], $box[1]);
+            if ($box === null) {
+                return null;
+            }
+        }
+        // The full box header and entry count precede the first entry.
+        $entry = $box[0] + 8;
+        if ($entry + 8 > $box[1]) {
+            return null;
+        }
+        $type = substr($bytes, $entry + 4, 4);
+        if ($type !== 'mp4a') {
+            return preg_match('/^[a-z0-9][a-z0-9.-]{3}$/D', $type) === 1 ? $type : null;
+        }
+        $end = $entry + self::number($bytes, $entry, 4);
+        // A version 0 audio sample entry's fields end 36 bytes in, where its child boxes start.
+        if ($end > $box[1] || $end < $entry + 36 || self::number($bytes, $entry + 16, 2) !== 0) {
+            return null;
+        }
+        $esds = $this->childBox($bytes, 'esds', $entry + 36, $end);
+        $objectType = $esds === null ? null : $this->decoderObjectType(substr($bytes, $esds[0] + 4, $esds[1] - $esds[0] - 4));
+
+        return $objectType === null ? null : sprintf('mp4a.%02x', $objectType);
+    }
+
+    /**
+     * The payload start and end of the first box of the type among the boxes in the range.
+     *
+     * @return array{int, int}|null
+     */
+    private function childBox(string $bytes, string $type, int $start, int $end): ?array
+    {
+        for ($offset = $start; $offset + 8 <= $end;) {
+            $length = self::number($bytes, $offset, 4);
+            if ($length < 8 || $length > $end - $offset) {
+                return null;
+            }
+            if (substr($bytes, $offset + 4, 4) === $type) {
+                return [$offset + 8, $offset + $length];
+            }
+            $offset += $length;
+        }
+
+        return null;
+    }
+
+    /** The objectTypeIndication of an ES descriptor's decoder configuration descriptor (ISO/IEC 14496-1). */
+    private function decoderObjectType(string $descriptors): ?int
+    {
+        $es = $this->descriptorBody($descriptors, 0x03, 0);
+        if ($es === null) {
+            return null;
+        }
+        // ES_ID and flags, then the fields the flags announce: a dependency's ES_ID, a URL, an OCR ES_ID.
+        $flags = ord($descriptors[$es + 2] ?? "\0");
+        $offset = $es + 3 + (($flags & 0x80) !== 0 ? 2 : 0);
+        if (($flags & 0x40) !== 0) {
+            $offset += 1 + ord($descriptors[$offset] ?? "\0");
+        }
+        $decoder = $this->descriptorBody($descriptors, 0x04, $offset + (($flags & 0x20) !== 0 ? 2 : 0));
+
+        return $decoder === null || !isset($descriptors[$decoder]) ? null : ord($descriptors[$decoder]);
+    }
+
+    /** Where the body of the descriptor with the tag at the offset starts, past its one to four length bytes. */
+    private function descriptorBody(string $descriptors, int $tag, int $offset): ?int
+    {
+        if (ord($descriptors[$offset] ?? "\xff") !== $tag) {
+            return null;
+        }
+        $length = $offset + 1;
+        while ($length < $offset + 4 && (ord($descriptors[$length] ?? "\0") & 0x80) !== 0) {
+            ++$length;
+        }
+
+        return $length + 1;
+    }
+
+    /** The big-endian unsigned integer of the bytes at the offset, or -1 past the end. */
+    private static function number(string $bytes, int $offset, int $size): int
+    {
+        return strlen($bytes) < $offset + $size ? -1 : (int) (substr($bytes, $offset, $size) |> bin2hex(...) |> hexdec(...));
     }
 
     private function nonemptyFile(string $path): bool

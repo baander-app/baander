@@ -232,9 +232,43 @@ final class CopyPresentationServiceTest extends TestCase
         self::assertSame('copy', $admitted->presentationSelection?->mode);
     }
 
-    private function input(?DiscTitle $title = null): CopyPresentationInput
+    /** A copy for a passthrough destination is admitted as the presentation that keeps the source audio. */
+    public function testABlurayTitleCopyForAPassthroughDestinationIsAdmittedKeepingItsAudio(): void
     {
-        return new CopyPresentationInput(Uuid::generate(), Uuid::generate(), 'source-hash', 0, 1, 'mp4', 1920, 1080, Uuid::generate()->toString(), $title);
+        foreach ([false, true] as $passthrough) {
+            $input = $this->input(new DiscTitle(DiscFormat::Bluray, 1), $passthrough);
+            [$job, $session] = $this->copyOf($input);
+            $admitted = null;
+            $ownership = $this->createStub(TranscodeExecutionOwnershipPort::class);
+            $ownership->method('find')->willReturnOnConsecutiveCalls(null, $this->runtime($job, $session, $input, 'accepted'));
+            $ownership->method('admit')->willReturnCallback(static function (Uuid $job, Uuid $session, string $requestId, DesiredTranscodeState $desired) use (&$admitted): TranscodeRuntimeSnapshot {
+                $admitted = $desired;
+
+                return new TranscodeRuntimeSnapshot($job, $session, $requestId, $desired, 1, 0, 1, 'pending', null, null);
+            });
+            $requested = null;
+            $jobs = $this->createStub(TranscodeJobPortInterface::class);
+            $jobs->method('getOrCreateCopyJob')->willReturnCallback(static function (Uuid $video, string $directory, Uuid $owner, PresentationSelection $selection) use (&$requested, $job): TranscodeJob {
+                $requested = $selection;
+
+                return $job;
+            });
+            $jobs->method('findByUuid')->willReturn($job);
+            $sessions = $this->createStub(TranscodeSessionPortInterface::class);
+            $sessions->method('createSession')->willReturn($session);
+
+            $this->service($this->createStub(TranscodeSessionSharePort::class), $ownership, $jobs, $sessions)->start($input);
+
+            self::assertInstanceOf(PresentationSelection::class, $requested);
+            self::assertSame($passthrough, $requested->audioPassthrough);
+            self::assertSame($passthrough, $admitted?->presentationSelection?->audioPassthrough);
+        }
+    }
+
+    private function input(?DiscTitle $title = null, bool $audioPassthrough = false): CopyPresentationInput
+    {
+        return new CopyPresentationInput(Uuid::generate(), Uuid::generate(), 'source-hash', 0, 1, 'mp4', 1920, 1080, Uuid::generate()->toString(), $title,
+            audioPassthrough: $audioPassthrough);
     }
 
     /** @return array{TranscodeJob, TranscodeSession} */

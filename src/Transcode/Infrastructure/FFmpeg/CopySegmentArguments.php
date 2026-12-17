@@ -29,6 +29,13 @@ final class CopySegmentArguments
      */
     private const array VIDEO_TAGS = ['h264' => 'avc1', 'hevc' => 'hvc1'];
 
+    /**
+     * The MP4 sample entry of each audio codec a copy carries: the copy keeps an AVI or MPEG-TS stream's
+     * own codec tag, which the DASH muxer's MP4 output refuses. FFmpeg writes DTS as `mp4a` with its
+     * object type.
+     */
+    private const array AUDIO_TAGS = ['aac' => 'mp4a', 'ac3' => 'ac-3', 'eac3' => 'ec-3', 'dts' => 'mp4a', 'truehd' => 'mlpa'];
+
     public function __construct(private readonly string $ffmpegPath = '/usr/bin/ffmpeg')
     {
     }
@@ -39,6 +46,8 @@ final class CopySegmentArguments
      * @param CopyAudioConversion|null $audioConversion the AAC encode of the selected audio, or null to copy it
      * @param int|null $sourceOffset the byte offset of the Blu-ray entry point whose keyframe is the boundary;
      *                               the copy reads from there instead of seeking to the boundary
+     * @param string|null $audioCodec the selected audio stream's codec, which a copy that does not convert it
+     *                                carries: AAC, or for a passthrough destination AC-3, E-AC-3, DTS or TrueHD
      * @return list<string>
      */
     public function build(
@@ -49,6 +58,7 @@ final class CopySegmentArguments
         string $videoCodec = 'h264',
         ?CopyAudioConversion $audioConversion = null,
         ?int $sourceOffset = null,
+        ?string $audioCodec = null,
     ): array {
         if ($selection->mode !== 'copy' || $selection->outputContainer !== 'mp4' || $selection->videoStreamIndex === null
             || !is_finite($sourceBoundary) || $sourceBoundary < 0) {
@@ -62,6 +72,10 @@ final class CopySegmentArguments
         }
         $videoTag = self::VIDEO_TAGS[$videoCodec] ?? throw new InvalidArgumentException('A video copy passes only H.264 and HEVC.');
         $conversion = $selection->audioStreamIndex === null ? null : $audioConversion;
+        $audioTag = null;
+        if ($selection->audioStreamIndex !== null && $conversion === null) {
+            $audioTag = self::AUDIO_TAGS[$audioCodec ?? 'aac'] ?? throw new InvalidArgumentException('A copy passes only AAC, AC-3, E-AC-3, DTS and TrueHD audio.');
+        }
         $arguments = [$this->ffmpegPath, '-nostdin', '-hide_banner', '-loglevel', 'error', '-y', '-threads', '1', '-copyts'];
         if ($sourceOffset !== null) {
             // A time seek on FFmpeg's bluray protocol searches the whole title; the offset is one byte seek
@@ -91,7 +105,6 @@ final class CopySegmentArguments
         if ($selection->audioStreamIndex !== null) {
             array_push($arguments, '-map', '0:' . $selection->audioStreamIndex);
         }
-        // The MP4 muxer also refuses AVI's AAC format tag, so a copied AAC stream is named too.
         if ($conversion !== null) {
             $profile = $conversion->profile;
             array_push(
@@ -114,8 +127,12 @@ final class CopySegmentArguments
             );
         } else {
             array_push($arguments, '-c', 'copy', '-tag:v', $videoTag);
-            if ($selection->audioStreamIndex !== null) {
-                array_push($arguments, '-tag:a', 'mp4a');
+            if ($audioTag !== null) {
+                array_push($arguments, '-tag:a', $audioTag);
+            }
+            // The MP4 muxer marks TrueHD experimental and refuses it without this.
+            if ($audioTag === 'mlpa') {
+                array_push($arguments, '-strict', 'experimental');
             }
         }
         // Signed composition offsets keep a reordered stream's first keyframe at its decode time, where

@@ -127,7 +127,9 @@ final readonly class DeliveryDecisionService implements DeliveryDecisionPortInte
             bitDepth: $this->bitDepth($source->pixFmt),
             hdr: $this->hdr($source->colorSpace),
             pixelFormat: $source->pixFmt,
-            audioSelectionRequiresRemux: $destination->audioStreamIndex !== null && $destination->audioStreamIndex !== ($defaultAudio['streamIndex'] ?? null),
+            audioSelectionRequiresRemux: !$destination->selectsTracksInFile
+                && $destination->audioStreamIndex !== null
+                && $destination->audioStreamIndex !== ($defaultAudio['streamIndex'] ?? null),
             hasSubtitles: $source->hasSubtitles,
             discTitle: $source->discTitle,
         );
@@ -281,17 +283,19 @@ final readonly class DeliveryDecisionService implements DeliveryDecisionPortInte
                 || $artifact->audioOffsetMs !== $destination->audioOffsetMs
                 || $artifact->sourceVideoStreamIndex !== $media->videoStreamIndex
                 || $artifact->sourceAudioStreamIndex !== $media->audioStreamIndex
+                || $artifact->audioPassthrough !== ($decision->selection->audioPassthrough ?? false)
                 || !in_array($artifact->transport, $destination->transports, true)
             ) {
                 continue;
             }
+            // Audio a copy kept is the source's, which the decision judged against the passthrough codecs.
             $candidate = new DeliverySource(
                 $artifact->container,
                 $artifact->videoCodec,
                 null,
-                $artifact->audioCodec,
+                $artifact->audioPassthrough ? null : $artifact->audioCodec,
                 null,
-                $artifact->audioChannels,
+                $artifact->audioPassthrough ? null : $artifact->audioChannels,
                 $artifact->width,
                 $artifact->height,
                 bitDepth: $artifact->bitDepth,
@@ -327,6 +331,7 @@ final readonly class DeliveryDecisionService implements DeliveryDecisionPortInte
                 $source->discTitle,
                 // A party's members copy as they encode: under its grant, counted against its slots.
                 $party === null ? null : ($this->parties?->grant($owner, $party, $source->videoId) ?? throw new PlaybackMediaUnavailable()),
+                $decision->selection->audioPassthrough,
             ));
             $manifest = $decision->selection->transport === 'dash' ? 'manifest.mpd' : 'master.m3u8';
             return new DeliveryDecision(

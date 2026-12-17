@@ -927,23 +927,53 @@ final class TranscodeWorkerExecutionTest extends TestCase
     }
 
     /**
+     * A copy for a destination that passes the title's TrueHD through copies it, under its MP4 sample
+     * entry and with the flag the MP4 muxer needs for it, even where it starts after the video, which a
+     * converted track would be padded for.
+     */
+    public function testABlurayTitleCopiedForAPassthroughDestinationKeepsItsTrueHd(): void
+    {
+        $this->copyWorker();
+        $this->useBlurayCopy('truehd', audioStart: '600.479000', audioPassthrough: true);
+        $published = null;
+        $this->spawner->onSpawn = function () use (&$published): void {
+            $published ??= json_decode(file_get_contents(dirname(array_last($this->spawner->commands[0])) . '/generation.json'), true, flags: JSON_THROW_ON_ERROR);
+        };
+
+        ($this->workerForPolicy)(new MediaExecutionPolicy(new DeploymentProfile()))->run($this->current, static fn(): bool => false);
+
+        self::assertSame(['accepted', 'ready', 'complete'], $this->observed, json_encode($this->observedErrors));
+        $copy = $this->spawner->commands[0];
+        self::assertSame([['0:0', '0:1'], ['copy'], ['avc1'], ['mlpa'], ['experimental']], [
+            self::optionValues($copy, '-map'), self::optionValues($copy, '-c'), self::optionValues($copy, '-tag:v'),
+            self::optionValues($copy, '-tag:a'), self::optionValues($copy, '-strict'),
+        ]);
+        foreach (['-c:a', '-af', '-noaccurate_seek'] as $option) {
+            self::assertNotContains($option, $copy);
+        }
+        self::assertSame(['truehd', 8], [$published['audioCodec'] ?? null, $published['audioChannels'] ?? null]);
+    }
+
+    /**
      * Admits a copy of playlist 1 of a Blu-ray folder, probed as the synthetic HDMV feature: H.264 and
      * 5.1 AC-3 on a clock that starts at 600 s, keyframes about a second apart. Returns the folder.
      */
-    private function useBlurayCopy(): string
+    private function useBlurayCopy(string $audioCodec = 'ac3', string $audioStart = '600.000000', bool $audioPassthrough = false): string
     {
         $folder = $this->useDiscSource(new DiscTitle(DiscFormat::Bluray, 1), 12.012);
         $state = get_object_vars($this->job->getState());
-        $state['presentationSelection'] = new PresentationSelection('copy', str_repeat('e', 32), 0, 1, 'mp4');
+        $state['presentationSelection'] = new PresentationSelection('copy', str_repeat('e', 32), 0, 1, 'mp4', audioPassthrough: $audioPassthrough);
         $this->job = TranscodeJob::reconstitute(new TranscodeJobState(...$state));
         $this->current = $this->claim(1, 1);
         $this->sourceProbeOutput = [
             'format' => ['format_name' => 'mpegts', 'start_time' => '600.000000', 'duration' => '11.168000'],
-            'packets' => [['stream_index' => 1, 'pts_time' => '600.000000', 'flags' => 'K__'], ['stream_index' => 0, 'pts_time' => '600.000000', 'flags' => 'K__']],
+            'packets' => [['stream_index' => 1, 'pts_time' => $audioStart, 'flags' => 'K__'], ['stream_index' => 0, 'pts_time' => '600.000000', 'flags' => 'K__']],
             'frames' => array_map(static fn(int $second): array => ['best_effort_timestamp_time' => (string) (600 + $second * 1.001), 'key_frame' => 1], range(0, 11)),
             'streams' => [
                 ['index' => 0, 'codec_type' => 'video', 'codec_name' => 'h264', 'width' => 1920, 'height' => 1080, 'start_time' => '600.000000', 'duration' => '11.136111'],
-                ['index' => 1, 'codec_type' => 'audio', 'codec_name' => 'ac3', 'channels' => 6, 'channel_layout' => '5.1(side)', 'sample_rate' => '48000'],
+                $audioCodec === 'ac3'
+                    ? ['index' => 1, 'codec_type' => 'audio', 'codec_name' => 'ac3', 'channels' => 6, 'channel_layout' => '5.1(side)', 'sample_rate' => '48000']
+                    : ['index' => 1, 'codec_type' => 'audio', 'codec_name' => $audioCodec, 'channels' => 8, 'channel_layout' => '7.1', 'sample_rate' => '48000'],
             ],
         ];
 

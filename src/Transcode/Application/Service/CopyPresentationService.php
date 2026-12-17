@@ -55,7 +55,8 @@ final readonly class CopyPresentationService implements CopyPresentationPortInte
         $width = $input->width;
         $height = $input->height;
         $requestId = $input->requestId;
-        $selection = new PresentationSelection('copy', $input->sourceHash, $input->videoStreamIndex, $input->audioStreamIndex, $input->container);
+        $selection = new PresentationSelection('copy', $input->sourceHash, $input->videoStreamIndex, $input->audioStreamIndex, $input->container,
+            audioPassthrough: $input->audioPassthrough);
         Uuid::fromString($requestId);
         $this->policy->assertAllowed(MediaOperation::VideoStreamCopy);
         $profile = AudioProfile::streamingStereo();

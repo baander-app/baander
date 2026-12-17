@@ -26,6 +26,8 @@ final readonly class CopyPresentationInput
         public ?DiscTitle $discTitle = null,
         /** The party grant the copy plays under; it takes one of the party's transcode slots as an encode does. */
         public ?PartyPlaybackGrant $party = null,
+        /** The copy keeps the source audio for a destination that passes it through, instead of converting it. */
+        public bool $audioPassthrough = false,
     ) {
     }
 }

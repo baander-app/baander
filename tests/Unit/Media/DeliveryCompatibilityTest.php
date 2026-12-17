@@ -204,9 +204,41 @@ final class DeliveryCompatibilityTest extends TestCase
 
         self::assertSame(DeliveryKind::Copy, $decision->kind, (string) $decision->reason);
         self::assertNull($decision->reason);
-        self::assertSame(['mp4', 0, 1, $transport], [
+        self::assertSame(['mp4', 0, 1, $transport, false], [
             $decision->selection?->container, $decision->selection?->videoStreamIndex, $decision->selection?->audioStreamIndex, $decision->selection?->transport,
+            $decision->selection?->audioPassthrough,
         ]);
+    }
+
+    /** @return iterable<string, array{string, list<string>, bool}> */
+    public static function blurayAudioPassthrough(): iterable
+    {
+        yield 'TrueHD the destination passes through' => ['truehd', ['ac3', 'eac3', 'dts', 'truehd'], true];
+        yield 'DTS the destination passes through' => ['dts', ['dts'], true];
+        yield 'TrueHD without passthrough' => ['truehd', [], false];
+        yield 'TrueHD where the destination passes only AC-3 through' => ['truehd', ['ac3'], false];
+        yield 'LPCM, which no copy carries into MP4' => ['pcm_bluray', ['pcm_bluray', 'truehd'], false];
+    }
+
+    /**
+     * A Blu-ray title copied at the Source quality keeps its audio for a destination that passes the
+     * source codec through, and converts it to stereo AAC for any other.
+     *
+     * @param list<string> $passthrough
+     */
+    #[DataProvider('blurayAudioPassthrough')]
+    public function testABlurayTitleCopyKeepsTheAudioTheDestinationPassesThrough(string $codec, array $passthrough, bool $kept): void
+    {
+        $title = new DeliverySource(null, 'hevc', 0, $codec, 1, 8, 3840, 2160, bitDepth: 10, hdr: true, pixelFormat: 'yuv420p10le',
+            discTitle: new DiscTitle(DiscFormat::Bluray, 1));
+
+        $decision = $this->service(new DeploymentProfile())->decide($title, new DeliveryDestination(
+            ['mp4', 'matroska'], ['hevc'], ['aac'], maxAudioChannels: 2, transports: ['hls'], maxBitDepth: 10, supportsHdr: true,
+            pixelFormats: ['yuv420p10le'], qualityTier: 'source', passthroughAudioCodecs: $passthrough,
+        ));
+
+        self::assertSame([DeliveryKind::Copy, null], [$decision->kind, $decision->reason]);
+        self::assertSame([0, 1, $kept], [$decision->selection?->videoStreamIndex, $decision->selection?->audioStreamIndex, $decision->selection?->audioPassthrough]);
     }
 
     /** Auto and the tier of the title's own height encode a Blu-ray title as they did before it could be copied. */

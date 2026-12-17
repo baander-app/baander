@@ -94,6 +94,21 @@ use Symfony\Component\Validator\Constraints as Assert;
             default: 8,
         ),
         'supportsHdr' => new OA\Schema(type: 'boolean', default: false),
+        'selectsTracksInFile' => new OA\Schema(
+            description: 'The destination picks the audio track `audioStreamIndex` names inside the original file itself, so a track other than the file\'s default still plays from the original file instead of a remux or an encode',
+            type: 'boolean',
+            default: false,
+        ),
+        'passthroughAudioCodecs' => new OA\Schema(
+            description: 'Audio codecs the destination passes to its output undecoded, such as `ac3`, `eac3`, `dts` and `truehd`. A Blu-ray title copied at the `source` quality keeps an AC-3, E-AC-3, DTS or TrueHD track listed here instead of converting it to stereo AAC',
+            type: 'array',
+            items: new OA\Schema(
+                type: 'string',
+                maxLength: DeliveryRequest::CAPABILITY_LENGTH,
+            ),
+            maxItems: 32,
+            default: [],
+        ),
         'pixelFormats' => new OA\Schema(
             type: 'array',
             items: new OA\Schema(
@@ -146,6 +161,7 @@ final readonly class DeliveryRequest
      * @param list<string> $audioCodecs
      * @param list<string> $transports
      * @param list<string> $pixelFormats
+     * @param list<string> $passthroughAudioCodecs
      */
     public function __construct(
         #[Assert\Choice(choices: ['track', 'video'])]
@@ -195,5 +211,9 @@ final readonly class DeliveryRequest
         #[Assert\Length(exactly: PublicId::LENGTH)]
         #[Assert\Regex(pattern: PublicId::REGEX)]
         public ?string $party = null,
+        public bool $selectsTracksInFile = false,
+        #[Assert\Count(max: 32)]
+        #[Assert\All([new Assert\Type('string'), new Assert\Length(max: self::CAPABILITY_LENGTH)])]
+        public array $passthroughAudioCodecs = [],
     ) {}
 }

@@ -20,6 +20,8 @@ final readonly class DeliveryCompatibility
     private const array COPIED_VIDEO_CODECS = ['h264', 'hevc'];
     /** The channels of a copy session's stereo AAC, which a Blu-ray title's audio is converted to. */
     private const int CONVERTED_AUDIO_CHANNELS = 2;
+    /** The audio codecs of a Blu-ray title a copy carries into MP4 unchanged for a destination that passes them through. */
+    private const array PASSED_THROUGH_AUDIO_CODECS = ['ac3', 'eac3', 'dts', 'truehd'];
 
     public function __construct(
         private MediaExecutionPolicyInterface $policy,
@@ -144,7 +146,8 @@ final readonly class DeliveryCompatibility
     /**
      * At the Source quality, a Blu-ray title whose video the destination plays is copied into MP4 over
      * HLS or DASH: its H.264 or HEVC video passes unchanged, and its audio, which a disc never carries
-     * as AAC, is converted to the copy session's stereo AAC. Converting runs on a video slot as an encode's audio does, so a
+     * as AAC, is converted to the copy session's stereo AAC, or kept where the destination passes its
+     * codec through undecoded. Converting runs on a video slot as an encode's audio does, so a
      * server that encodes no video plays no disc title, as the version's source states. Where the
      * destination takes no such copy, the title is encoded.
      */
@@ -156,12 +159,16 @@ final readonly class DeliveryCompatibility
         if ($source->videoStreamIndex === null || ($source->audioCodec !== null && $source->audioStreamIndex === null)) {
             return new DeliveryDecision(DeliveryKind::Incompatible, 'source_stream_metadata_unavailable');
         }
-        $audioReason = $source->audioCodec === null || $source->audioCodec === 'aac'
-            ? $this->audioEncodingReason($source, $destination)
-            : $this->audioEncodingReason(
+        $passthrough = in_array($source->audioCodec, self::PASSED_THROUGH_AUDIO_CODECS, true)
+            && in_array($source->audioCodec, $destination->passthroughAudioCodecs, true);
+        $audioReason = match (true) {
+            $passthrough => null,
+            $source->audioCodec === null || $source->audioCodec === 'aac' => $this->audioEncodingReason($source, $destination),
+            default => $this->audioEncodingReason(
                 new DeliverySource(null, null, null, 'aac', $source->audioStreamIndex, self::CONVERTED_AUDIO_CHANNELS),
                 $destination,
-            );
+            ),
+        };
         if ($audioReason !== null) {
             return new DeliveryDecision(DeliveryKind::Encoded, $audioReason);
         }
@@ -176,7 +183,7 @@ final readonly class DeliveryCompatibility
 
         return new DeliveryDecision(
             DeliveryKind::Copy,
-            selection: new DeliverySelection('mp4', $source->videoStreamIndex, $source->audioStreamIndex, $transports[0]),
+            selection: new DeliverySelection('mp4', $source->videoStreamIndex, $source->audioStreamIndex, $transports[0], $passthrough),
         );
     }
 

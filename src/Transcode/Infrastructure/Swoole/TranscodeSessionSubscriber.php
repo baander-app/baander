@@ -213,13 +213,14 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                     }
                     $rawProbe = json_decode($result['data'], true, 512, JSON_THROW_ON_ERROR);
                     $probe = VideoProbeResult::fromProbeOutput($rawProbe)->withSelectedAudioStream($selection?->audioStreamIndex);
-                    // A Blu-ray title is timed by its playlist, and its audio, never AAC, is converted.
+                    // A Blu-ray title is timed by its playlist, and its audio, never AAC, is converted unless
+                    // the destination passes it through.
                     $copyTiming = $copy
                         ? CopySourceTiming::fromProbe($rawProbe, $selection, self::statedDuration($video), $source->isDisc())
                         : null;
                     $duration = $copyTiming === null ? self::sourceDuration($video, $probe) : $copyTiming->duration;
                     $hasAudio = $copy ? $selection->audioStreamIndex !== null : $probe->hasAudio();
-                    $convertsAudio = $copy && $hasAudio && $probe->selectedAudioStream()?->codec !== 'aac';
+                    $convertsAudio = $copy && $hasAudio && !$selection->audioPassthrough && $probe->selectedAudioStream()?->codec !== 'aac';
                     break;
                 }
                 if (hrtime(true) >= $deadline) {
@@ -337,7 +338,9 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                             $sourceBoundary = $copyTiming->boundary($copyFrames, $active->runtime->desired->position);
                         }
                         $startTime = $copyTiming === null ? $start * SegmentEncoder::getSegmentDuration() : $sourceBoundary - $copyTiming->origin;
-                        $audioConverted = $convertsAudio || $this->convertsLateAudio($copyTiming, $hasAudio, $sourceBoundary, $job);
+                        // Audio kept for passthrough is never padded: the conversion would decode it.
+                        $audioConverted = $convertsAudio
+                            || ($selection?->audioPassthrough !== true && $this->convertsLateAudio($copyTiming, $hasAudio, $sourceBoundary, $job));
                         $actualSelection = $copy ? $selection : ($selection === null ? null : EncodePresentationIdentity::derive(
                             $source,
                             $video->hash,
@@ -1115,7 +1118,12 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
         $metadata = json_encode([
             'schemaVersion' => 2, 'generation' => $claim->runtime->generation,
             'videoCodec' => $codec, 'videoEncoder' => $encoder,
-            'audioCodec' => $copy ? ($selection->audioStreamIndex === null ? null : 'aac') : ($probe->hasAudio() ? $claim->runtime->desired->audioProfile->codec : null),
+            'audioCodec' => match (true) {
+                !$copy => $probe->hasAudio() ? $claim->runtime->desired->audioProfile->codec : null,
+                $selection->audioStreamIndex === null => null,
+                $convertsAudio => 'aac',
+                default => $probe->selectedAudioStream()->codec ?? 'aac',
+            },
             'audioProfile' => $claim->runtime->desired->audioProfile->jsonSerialize(),
             'startTime' => $startTime,
             'presentationSelection' => $actualSelection?->jsonSerialize(),

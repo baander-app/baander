@@ -32,5 +32,7 @@ final readonly class CompletedVideoArtifact
         public ?string $selectedSubtitleKey = null,
         public ?string $subtitleRevision = null,
         public int $subtitleOffsetMs = 0,
+        /** A copy that kept its source audio for a destination that passes it through. */
+        public bool $audioPassthrough = false,
     ) {}
 }
