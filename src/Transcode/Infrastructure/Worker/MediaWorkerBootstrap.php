@@ -21,14 +21,16 @@ use Symfony\Component\HttpKernel\KernelInterface;
 /**
  * The start-up every process that runs the media loop shares once its entry point has checked
  * its admission: the native execution peer's handshake, the deployment authority check, the
- * kernel boot over the inherited configuration and, with video slots, the encoder snapshot with the
- * encoders qualified for downloads. It also writes the process's lifecycle events, the only lines on
+ * kernel boot over the inherited configuration and, with video slots, the live encoder snapshot.
+ * The encoders qualified for downloads join the snapshot later, while the media loop runs, and its
+ * download work waits for them. It also writes the process's lifecycle events, the only lines on
  * its standard output.
  */
 #[Exclude]
 final class MediaWorkerBootstrap
 {
     private ?KernelInterface $kernel = null;
+    private ?WorkerEncoderStartup $encoders = null;
 
     private function __construct(
         private readonly MediaWorkerIdentity $identity,
@@ -74,15 +76,20 @@ final class MediaWorkerBootstrap
         $container = $this->kernel->getContainer();
         $container->set(NativeExecutionClientInterface::class, $native);
         if ($this->deploymentProfile->videoEncoderSlots > 0) {
-            $this->publishEncoderSnapshot($container, $authority);
+            $this->startEncoders($container, $authority, $native);
         }
 
         return $container;
     }
 
+    /** A download encoder qualification still running is cancelled first: its command must not outlive the process. */
     public function shutdown(): void
     {
-        $this->kernel?->shutdown();
+        try {
+            $this->encoders?->cancel();
+        } finally {
+            $this->kernel?->shutdown();
+        }
     }
 
     /** @param array<string, mixed> $frame */
@@ -97,23 +104,28 @@ final class MediaWorkerBootstrap
         fwrite(STDOUT, json_encode([...$frame, 'pid' => getmypid(), 'identity' => $identity], JSON_THROW_ON_ERROR) . "\n");
     }
 
-    private function publishEncoderSnapshot(ContainerInterface $container, DoctrineMediaWorkerAuthority $authority): void
+    private function startEncoders(ContainerInterface $container, MediaWorkerAuthorityInterface $authority, NativeExecutionClientInterface $native): void
     {
-        $prober = $container->get('worker.media.hardware_prober');
-        if (!$prober instanceof HardwareCapabilitiesProber) {
-            throw new \RuntimeException('Media hardware prober is not configured.');
-        }
-        $profile = $prober->probeForWorker();
-        $downloads = $container->get('worker.media.download_encoder_qualification');
-        if (!$downloads instanceof DownloadEncoderQualification) {
-            throw new \RuntimeException('Media download encoder qualification is not configured.');
-        }
-        $downloadEncoders = $downloads->qualify();
-        $authority->assertActive();
-        $snapshots = $container->get('worker.media.encoder_snapshot_store');
-        if (!$snapshots instanceof WorkerEncoderCapabilitiesSnapshotStore) {
-            throw new \RuntimeException('Media encoder snapshot store is not configured.');
-        }
-        $snapshots->publish($profile, $prober->getBitrateMultiplier(), $this->identity->bootId . ':' . $this->identity->launchGeneration, $downloadEncoders);
+        $this->encoders = WorkerEncoderStartup::begin(
+            self::service($container, 'worker.media.hardware_prober', HardwareCapabilitiesProber::class),
+            self::service($container, 'worker.media.download_encoder_qualification', DownloadEncoderQualification::class),
+            self::service($container, 'worker.media.encoder_snapshot_store', WorkerEncoderCapabilitiesSnapshotStore::class),
+            $authority,
+            $this->identity->bootId . ':' . $this->identity->launchGeneration,
+            $native,
+        );
+        self::service($container, 'worker.media.runner', MediaWorkerRunner::class)->awaitDownloadEncoders($this->encoders);
+    }
+
+    /**
+     * @template T of object
+     * @param class-string<T> $class
+     * @return T
+     */
+    private static function service(ContainerInterface $container, string $id, string $class): object
+    {
+        $service = $container->get($id);
+
+        return $service instanceof $class ? $service : throw new \RuntimeException(sprintf('Media service %s is not configured.', $id));
     }
 }

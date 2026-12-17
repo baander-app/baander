@@ -878,6 +878,18 @@ Build, Download domain (U3, U4) and Encode (U6) start at once. Build's U2 starts
 
 **Verification:** `php scripts/test.php run unit tests/Unit/Transcode/Infrastructure/FFmpeg/DownloadEncoderQualificationMediaTest.php tests/Unit/Transcode/Infrastructure/Worker/`
 
+- As landed, the startup order (after U6 and U22): qualifying the download encoders
+  before the live snapshot made a fresh worker answer live starts 503 for about 10.6 s
+  on a cache miss. `WorkerEncoderStartup` now runs `qualify()` in a PHP Fiber that
+  suspends at its first native command, so the live snapshot is published first and the
+  runner resumes the qualification once per step. No download or estimate is admitted
+  until it settles. A live start's hold stops the awaited qualification command as it
+  stops download children, and shutdown stops and releases that command and destroys
+  the Fiber, so no partial result is cached. `worker_media_ready` now means live work is
+  admitted. On a cache miss the first snapshot has no download section, so the choices
+  answer `server_cannot_encode` until qualification ends, and a steady run of live
+  starts can keep it held.
+
 ### U7. Download command builder, chunks and join
 
 **Goal:** a download is encoded as audio files plus closed-GOP chunks, and joined into one verified MP4 with its tracks, chapters, metadata and artwork. The streaming command stays the same.

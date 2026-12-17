@@ -85,11 +85,6 @@ the commit that wrote this entry fixed the two-command harness's readiness wait,
 seven new migrations and `ApplicationBuildContractTest`'s match on the FFmpeg package
 list; no GitHub run has checked them yet. Open failures:
 
-- A fresh media worker answers live starts 503 until it has qualified the download
-  encoders, about 10.6 s in CI and locally: `MediaWorkerBootstrap` qualifies them
-  before it publishes the live encoder snapshot. `worker-chromium` and
-  `worker-firefox` failed on it; their harness now waits for `worker_media_ready`.
-
 - `web-runtime-drills` (run 49852262924 on `398d70e8e`): "The health monitor did not
   report PostgreSQL unhealthy while it was stopped." A connect to the stopped
   container's address hung worker 0 for up to about 135 s; `e32931ec7` bounds it at 10 s

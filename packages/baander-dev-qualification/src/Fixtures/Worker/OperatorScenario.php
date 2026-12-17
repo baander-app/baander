@@ -198,8 +198,9 @@ final readonly class OperatorScenario
 
     /**
      * Deployment readiness proves the roles run, not that media accepts work: the media role
-     * publishes its encoder snapshot, which every live start reads, only after its encoder probe
-     * and download encoder qualification, and announces worker_media_ready after that.
+     * publishes its live encoder snapshot, which every live start reads, after its encoder probe,
+     * and announces worker_media_ready once its loop admits live work. Its download encoder
+     * qualification may still be running then; download work waits for it.
      */
     private function awaitMediaReady(): void
     {

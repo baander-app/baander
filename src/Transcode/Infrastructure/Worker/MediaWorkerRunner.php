@@ -115,6 +115,8 @@ final class MediaWorkerRunner implements DescendantOwningLoop
     /** When live work last waited for a video slot; download work waits out the quiet period after it. */
     private float $liveWorkWaitedAt = -INF;
 
+    private ?WorkerEncoderStartup $encoders = null;
+
     /**
      * @param resource|null $childOutput where each child's standard output and standard error go: by
      *        default the worker's standard error, which carries the log records of every worker role,
@@ -183,6 +185,7 @@ final class MediaWorkerRunner implements DescendantOwningLoop
     /** @param Closure():bool $stopRequested */
     public function step(Closure $stopRequested): float
     {
+        $this->encoders?->advance();
         $now = hrtime(true) / 1e9;
         $busySlots = $this->busySlots();
         $this->reap(true);
@@ -217,6 +220,12 @@ final class MediaWorkerRunner implements DescendantOwningLoop
     public function holdsDescendants(): bool
     {
         return $this->children !== [];
+    }
+
+    /** Download work waits until the start-up published the download encoders; each step advances their qualification unless a live start holds download work. */
+    public function awaitDownloadEncoders(WorkerEncoderStartup $encoders): void
+    {
+        $this->encoders = $encoders;
     }
 
     /** @param Closure():bool $stopRequested */
@@ -325,6 +334,7 @@ final class MediaWorkerRunner implements DescendantOwningLoop
     {
         $latest = $this->starts === [] ? null : max($this->starts);
         $holding = $latest !== null && $now - $latest < $this->downloadHoldSeconds ? $latest : null;
+        $this->encoders?->hold($holding !== null);
         foreach ($this->downloadChildren() as $key => $child) {
             if ($child['yielding'] || $child['channel'] === null || $child['held'] === $holding) {
                 continue;
@@ -337,13 +347,16 @@ final class MediaWorkerRunner implements DescendantOwningLoop
 
     /**
      * Launches the download work items the free video slots and the download slot limit allow, in
-     * the source's order. An estimate that finds the limit full takes the slot of a download that
-     * runs no estimate.
+     * the source's order, once the download encoders are published. An estimate that finds the
+     * limit full takes the slot of a download that runs no estimate.
      *
      * @param Closure():bool $stopRequested
      */
     private function admitDownloads(Closure $stopRequested): void
     {
+        if ($this->encoders?->downloadsQualified() === false) {
+            return;
+        }
         $limit = $this->downloads->slotLimit(count($this->deploymentProfile->mediaClientIds('video')));
         $running = count($this->downloadChildren());
         if ($running === 0 && $limit === 0) {
