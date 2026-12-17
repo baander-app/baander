@@ -64,12 +64,16 @@ jobs:
         timeout-minutes: 90
         env:
             CI_BUILDER: baander-ci-${{ github.run_id }}-${{ github.run_attempt }}-build
+            # A step condition cannot read secrets, so the job tells the drill image copy whether
+            # a Docker Hub token and username are set. The username may be a variable or a secret.
+            HAS_DOCKERHUB: ${{ secrets.DOCKERHUB_TOKEN != '' && (vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME) != '' }}
         container:
             image: ${{ github.server_url == 'https://github.com' && 'ghcr.io' || vars.REGISTRY_URL }}/${{ github.server_url == 'https://github.com' && 'baander-app' || vars.REGISTRY_OWNER }}/baander-runner:f46c6148ad63d4b84a401383457dad6e84b3ea87
         permissions:
             contents: read
             # Forgejo may scope its workflow token by these permissions, and
-            # the job saves its BuildKit cache as a package.
+            # the job saves its BuildKit cache as a package. On GitHub it
+            # pushes the drill image copies to GHCR.
             packages: write
         outputs:
             image: ${{ steps.images.outputs.image }}
@@ -135,6 +139,28 @@ jobs:
                 env:
                     REGISTRY_PASSWORD: ${{ secrets.REGISTRY_TOKEN || github.token }}
                 run: printf '%s\n' "$REGISTRY_PASSWORD" | docker login "$REGISTRY" -u "${{ github.actor }}" --password-stdin
+
+            -   name: Mirror the drills' Docker Hub images
+                # Hosted runners share addresses, so anonymous Docker Hub pulls in the drills
+                # meet its rate limit. This step copies each drill image to GHCR once per
+                # digest, and every check job then selects the copies. The Docker Hub login
+                # goes into a temporary Docker configuration that keeps the GHCR login and is
+                # removed when the step ends, so no later step can read the token. A refused
+                # login or a failed copy leaves the drills on Docker Hub with a warning.
+                if: github.server_url == 'https://github.com' && env.HAS_DOCKERHUB == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+                env:
+                    DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}
+                    DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+                run: |
+                    mirror_config=$(mktemp -d)
+                    trap 'rm -rf "$mirror_config"' EXIT
+                    cp -R "${DOCKER_CONFIG:-$HOME/.docker}/." "$mirror_config"
+                    export DOCKER_CONFIG="$mirror_config"
+                    if printf '%s\n' "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin; then
+                        php scripts/ci-image-mirror.php copy "$REGISTRY/${IMAGE_NAME%/*}"
+                    else
+                        echo "::warning::Docker Hub refused the login; the drills pull their images from Docker Hub."
+                    fi
 
             -   name: Resolve PostgreSQL image
                 # Every consumer job tests against this digest, so a :latest that moves
@@ -389,6 +415,13 @@ jobs:
             -   name: Pull PostgreSQL image
                 run: docker pull "$POSTGRES_REFERENCE"
 
+            -   name: Select mirrored drill images
+                # On GitHub the drills pull their Docker Hub images from the GHCR copies
+                # the build job made, each by its catalog digest. An image without a
+                # readable copy stays on Docker Hub with a warning; Forgejo keeps Docker Hub.
+                if: github.server_url == 'https://github.com'
+                run: php scripts/ci-image-mirror.php select "$REGISTRY/${IMAGE_NAME%/*}" >> "$GITHUB_ENV"
+
             -   name: Pull fixture images
                 run: |
                     for role in fixtureRedis mailpit; do
@@ -592,6 +625,13 @@ jobs:
 
             -   name: Pull PostgreSQL image
                 run: docker pull "$POSTGRES_REFERENCE"
+
+            -   name: Select mirrored drill images
+                # On GitHub the drills pull their Docker Hub images from the GHCR copies
+                # the build job made, each by its catalog digest. An image without a
+                # readable copy stays on Docker Hub with a warning; Forgejo keeps Docker Hub.
+                if: github.server_url == 'https://github.com'
+                run: php scripts/ci-image-mirror.php select "$REGISTRY/${IMAGE_NAME%/*}" >> "$GITHUB_ENV"
 
             -   name: Pull fixture images
                 run: |
@@ -1070,6 +1110,13 @@ jobs:
             -   name: Pull PostgreSQL image
                 run: docker pull "$POSTGRES_REFERENCE"
 
+            -   name: Select mirrored drill images
+                # On GitHub the drills pull their Docker Hub images from the GHCR copies
+                # the build job made, each by its catalog digest. An image without a
+                # readable copy stays on Docker Hub with a warning; Forgejo keeps Docker Hub.
+                if: github.server_url == 'https://github.com'
+                run: php scripts/ci-image-mirror.php select "$REGISTRY/${IMAGE_NAME%/*}" >> "$GITHUB_ENV"
+
             -   name: Pull fixture images
                 run: |
                     for role in fixtureRedis mailpit; do
@@ -1270,6 +1317,13 @@ jobs:
             -   name: Pull PostgreSQL image
                 run: docker pull "$POSTGRES_REFERENCE"
 
+            -   name: Select mirrored drill images
+                # On GitHub the drills pull their Docker Hub images from the GHCR copies
+                # the build job made, each by its catalog digest. An image without a
+                # readable copy stays on Docker Hub with a warning; Forgejo keeps Docker Hub.
+                if: github.server_url == 'https://github.com'
+                run: php scripts/ci-image-mirror.php select "$REGISTRY/${IMAGE_NAME%/*}" >> "$GITHUB_ENV"
+
             -   name: Pull fixture images
                 run: |
                     for role in fixtureRedis mailpit; do
@@ -1443,6 +1497,13 @@ jobs:
             -   name: Pull PostgreSQL image
                 run: docker pull "$POSTGRES_REFERENCE"
 
+            -   name: Select mirrored drill images
+                # On GitHub the drills pull their Docker Hub images from the GHCR copies
+                # the build job made, each by its catalog digest. An image without a
+                # readable copy stays on Docker Hub with a warning; Forgejo keeps Docker Hub.
+                if: github.server_url == 'https://github.com'
+                run: php scripts/ci-image-mirror.php select "$REGISTRY/${IMAGE_NAME%/*}" >> "$GITHUB_ENV"
+
             -   name: Pull fixture images
                 run: |
                     for role in fixtureRedis mailpit; do
@@ -1613,6 +1674,13 @@ jobs:
             -   name: Pull PostgreSQL image
                 run: docker pull "$POSTGRES_REFERENCE"
 
+            -   name: Select mirrored drill images
+                # On GitHub the drills pull their Docker Hub images from the GHCR copies
+                # the build job made, each by its catalog digest. An image without a
+                # readable copy stays on Docker Hub with a warning; Forgejo keeps Docker Hub.
+                if: github.server_url == 'https://github.com'
+                run: php scripts/ci-image-mirror.php select "$REGISTRY/${IMAGE_NAME%/*}" >> "$GITHUB_ENV"
+
             -   name: Pull fixture images
                 run: |
                     for role in fixtureRedis mailpit; do
@@ -1779,6 +1847,13 @@ jobs:
 
             -   name: Pull PostgreSQL image
                 run: docker pull "$POSTGRES_REFERENCE"
+
+            -   name: Select mirrored drill images
+                # On GitHub the drills pull their Docker Hub images from the GHCR copies
+                # the build job made, each by its catalog digest. An image without a
+                # readable copy stays on Docker Hub with a warning; Forgejo keeps Docker Hub.
+                if: github.server_url == 'https://github.com'
+                run: php scripts/ci-image-mirror.php select "$REGISTRY/${IMAGE_NAME%/*}" >> "$GITHUB_ENV"
 
             -   name: Pull fixture images
                 run: |
@@ -2004,6 +2079,13 @@ jobs:
             -   name: Pull PostgreSQL image
                 run: docker pull "$POSTGRES_REFERENCE"
 
+            -   name: Select mirrored drill images
+                # On GitHub the drills pull their Docker Hub images from the GHCR copies
+                # the build job made, each by its catalog digest. An image without a
+                # readable copy stays on Docker Hub with a warning; Forgejo keeps Docker Hub.
+                if: github.server_url == 'https://github.com'
+                run: php scripts/ci-image-mirror.php select "$REGISTRY/${IMAGE_NAME%/*}" >> "$GITHUB_ENV"
+
             -   name: Pull fixture images
                 run: |
                     for role in fixtureRedis mailpit; do
@@ -2197,6 +2279,13 @@ jobs:
             -   name: Pull PostgreSQL image
                 run: docker pull "$POSTGRES_REFERENCE"
 
+            -   name: Select mirrored drill images
+                # On GitHub the drills pull their Docker Hub images from the GHCR copies
+                # the build job made, each by its catalog digest. An image without a
+                # readable copy stays on Docker Hub with a warning; Forgejo keeps Docker Hub.
+                if: github.server_url == 'https://github.com'
+                run: php scripts/ci-image-mirror.php select "$REGISTRY/${IMAGE_NAME%/*}" >> "$GITHUB_ENV"
+
             -   name: Pull fixture images
                 run: |
                     for role in fixtureRedis mailpit; do
@@ -2366,6 +2455,13 @@ jobs:
 
             -   name: Pull PostgreSQL image
                 run: docker pull "$POSTGRES_REFERENCE"
+
+            -   name: Select mirrored drill images
+                # On GitHub the drills pull their Docker Hub images from the GHCR copies
+                # the build job made, each by its catalog digest. An image without a
+                # readable copy stays on Docker Hub with a warning; Forgejo keeps Docker Hub.
+                if: github.server_url == 'https://github.com'
+                run: php scripts/ci-image-mirror.php select "$REGISTRY/${IMAGE_NAME%/*}" >> "$GITHUB_ENV"
 
             -   name: Pull fixture images
                 run: |
@@ -2564,6 +2660,13 @@ jobs:
             -   name: Pull PostgreSQL image
                 run: docker pull "$POSTGRES_REFERENCE"
 
+            -   name: Select mirrored drill images
+                # On GitHub the drills pull their Docker Hub images from the GHCR copies
+                # the build job made, each by its catalog digest. An image without a
+                # readable copy stays on Docker Hub with a warning; Forgejo keeps Docker Hub.
+                if: github.server_url == 'https://github.com'
+                run: php scripts/ci-image-mirror.php select "$REGISTRY/${IMAGE_NAME%/*}" >> "$GITHUB_ENV"
+
             -   name: Pull fixture images
                 run: |
                     for role in fixtureRedis mailpit; do
@@ -2656,9 +2759,11 @@ jobs:
                       php scripts/test.php run security-runtime
 
             -   name: WebSocket proxy credential logging
+                # The selection keys the build context by the whole FROM string, digest
+                # included; BuildKit replaces a FROM only with a context keyed that way.
                 if: ${{ !cancelled() && steps.images.conclusion == 'success' }}
                 run: |
-                    docker build -f docker/nginx/Dockerfile.test -t "${CI_IMAGE}-proxy" docker/nginx
+                    docker build ${BAANDER_CI_PROXY_BASE_CONTEXT:+--build-context "$BAANDER_CI_PROXY_BASE_CONTEXT"} -f docker/nginx/Dockerfile.test -t "${CI_IMAGE}-proxy" docker/nginx
                     BAANDER_TEST_PROXY_IMAGE="${CI_IMAGE}-proxy" php scripts/test.php run websocket-proxy-logs
 
             -   name: Web server drain on stop (PID 1)

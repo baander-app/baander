@@ -21,15 +21,12 @@ In this order (2026-12-17; CI run 49895830430 on `433ad31e4` passed every job):
    runs all have a base that contains `a012f55a2`. The replay of 2026-12-16 put the
    saving at 2.6% of check-job minutes, and at 13.9% over the six runs whose base
    already contained it; the plan stops below a tenth.
-2. The rest of batch eight, as the
-   [plan](docs/plans/2026-12-17-1200-fix-roadmap-batch-eight-plan.md) lays out: mirror
-   the drills' Docker Hub images to ghcr.io ([CI](#tests-and-ci)).
-3. Retire Favorites for Activity's love (owner, 2026-12-16), as the
+2. Retire Favorites for Activity's love (owner, 2026-12-16), as the
    [plan](docs/plans/2026-12-16-2119-feat-retire-favorites-for-love-plan.md) lays out:
    album and artist love, per-type set and unset endpoints like movies', the stored
    favorites copied into love, and the web's music Favorites wired to the new API
    ([catalog](#catalog-library-and-matching)).
-4. Offline downloads with quality control, as the
+3. Offline downloads with quality control, as the
    [plan](docs/plans/2026-12-16-2020-feat-offline-downloads-plan.md) lays out; its
    job and admission units wait for the chunk encode and join.
 
@@ -42,6 +39,9 @@ The owner answered the open decisions and reviews on 2026-12-16; the answers tha
 for work are in their area sections, marked "owner, 2026-12-16". Waiting on the owner:
 
 - Rotate the Docker Hub token (`DOCKERHUB_TOKEN`) exposed in chat.
+- Make the four `ghcr.io/baander-app/mirror-*` packages public once CI has first
+  created them. GHCR creates them private, so until then fork runs pull the drills'
+  images from Docker Hub.
 - Keep or remove `FFmpegAdapter::analyzeAudioLoudness`, `encodeAudioInitSegment`,
   `encodeAudioSegment` and `extractSubtitleTrack`, the transcode storage port's audio
   and track resolvers, and two-pass measured loudness
@@ -777,10 +777,11 @@ hardware acceptance is outstanding.
   job's comment that GitHub's hosted Docker lacks the containerd image store is out of
   date. Outside the lanes a backend run spends about 25 s in discovery, 55 s in
   finalize (each lane's `.cov` is loaded three times) and 60 s tearing down stacks.
-- **Docker Hub pulls** (owner, 2026-12-16: mirror to ghcr.io). Docker Hub's anonymous
-  pull limit failed the worker operator lifecycle and standalone worker outage drills
-  in run 49088829026; CI logs in only to `ghcr.io`. Mirror the Docker Hub images the
-  drills pull to `ghcr.io` and pull them from there.
+- **Docker Hub pulls.** GitHub's `build` job copies the drills' four Docker Hub images
+  to `ghcr.io/baander-app/mirror-*`, and the check jobs pull the copies that hold their
+  source's digest. No run has done it yet: that `imagetools create` keeps each index
+  digest, and that the check jobs' `packages: read` reads the private copies, are
+  unverified. Forgejo still pulls them from Docker Hub.
 - **Baselines.** `frontend-quality` saves its coverage baseline and Yarn cache without
   the head-of-`master` check.
 - **Forgejo.** No run of the split graph has been read, and no single-job re-run on

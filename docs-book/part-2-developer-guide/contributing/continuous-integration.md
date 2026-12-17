@@ -190,6 +190,7 @@ caused it.
 | Caches and coverage baselines | Forgejo generic packages through `scripts/ci-package-store.php` | `actions/cache` |
 | Artifacts | `.github/actions/forgejo-upload-artifact` and `.github/actions/forgejo-download-artifact` | `actions/upload-artifact` v7.0.2 and `actions/download-artifact` v8.0.2 |
 | Host disk cleanup | None | Before the CI image build, every CI check job, the application build and the static FFmpeg build |
+| Drill images from Docker Hub | Pulled from Docker Hub | Pulled from their GHCR copies, which the `build` job makes (see [Drill images from Docker Hub](#drill-images-from-docker-hub)) |
 
 Registry login passes `secrets.REGISTRY_TOKEN || github.token` as the password, with
 `github.actor` as the user. Job timeouts are the same on both forges.
@@ -300,14 +301,17 @@ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_
 
 The run is trusted when it is not a pull request, or when the pull request's head
 branch lives in this repository. The condition guards registry login, cache and
-baseline saves, the pull-request baseline restore, coverage comments and the
-application image push. The image workflows never run for pull requests. In a fork
+baseline saves, the pull-request baseline restore, coverage comments, the drill
+image copy and the application image push. The image workflows never run for pull
+requests. In a fork
 pull request those steps are skipped without failing the run, so the verdict comes
 from the gates alone and no coverage comment appears.
 
 A fork pull request on GitHub therefore pulls the runner, PostgreSQL and FFmpeg
 images without logging in. Those three packages must be public: the runner image
 for its jobs to start, the other two for the CI check jobs and the image builds.
+The fork's check jobs also read the drill image copies without a login, so they
+select only the copies that are public and pull the rest from Docker Hub.
 
 ## Caches and coverage baselines
 
@@ -522,9 +526,12 @@ than github.com.
 | `baander-nginx` | `nginx.yaml` | Private registry | Public on GHCR |
 | `ffmpeg-baander-static` | `ffmpeg.yaml` | Private registry | Public on GHCR |
 | `baander` | `ci.yaml`, `build-and-push` job | Private registry | Public on GHCR |
+| `mirror-docker`, `mirror-redis-redis-stack-server`, `mirror-axllent-mailpit`, `mirror-nginx` | `ci.yaml`, `build` job | Not used | Public on GHCR |
 
 Each push tags the image `latest` and with the commit SHA. On GitHub the images are
-`ghcr.io/baander-app/<name>`.
+`ghcr.io/baander-app/<name>`. The `mirror-*` packages are not tagged that way: each
+is a copy of a Docker Hub image and carries its source's tag (see
+[Drill images from Docker Hub](#drill-images-from-docker-hub)).
 
 Every job names `baander-runner` by the commit tag of one runner build, never by
 `latest`, and `PublicationWorkflowTest` refuses a second tag or a mutable one. A
@@ -577,6 +584,48 @@ three images must exist in a forge's registry before that forge's first CI run.
 `production-image` and `build-and-push` run on pull requests too: the production
 image is built and its packaged inventory verified, but only `master` pushes it.
 
+### Drill images from Docker Hub
+
+The drills pull four Docker Hub images: the `operatorHelper`, `fixtureRedis` and
+`mailpit` roles of the tooling image catalog, and the `FROM` image of
+`docker/nginx/Dockerfile.test`, which the WebSocket proxy drill builds. Hosted runners
+share addresses, so anonymous pulls of these images on GitHub meet Docker Hub's rate
+limit. On GitHub, CI therefore pulls them from copies on GHCR, by the same digests.
+`scripts/ci-image-mirror.php`, a thin command over
+`Baander\DevCi\Images\DrillImageMirror`, makes the copies and selects them:
+
+| Operation | Where | Effect |
+| --- | --- | --- |
+| `copy` | `build`, step "Mirror the drills' Docker Hub images" | Copies each image that has no copy at its digest with `docker buildx imagetools create`, then reads the copy's digest back through its tag |
+| `select` | Every CI check job except `quality-gate`, step "Select mirrored drill images" | Writes to `$GITHUB_ENV` the role's override variable for each copy that holds its source's digest, and `BAANDER_CI_PROXY_BASE_CONTEXT` for the proxy drill's base |
+
+A copy keeps its source's tag and digest under a flat name:
+`ghcr.io/baander-app/mirror-<source path, slashes as dashes>:<tag>@<digest>`, such as
+`mirror-redis-redis-stack-server:edge@sha256:4225f5c0…` for
+`redis/redis-stack-server:edge@sha256:4225f5c0…`. Only a copy at the source's digest
+holds the content the catalog pins, so the copy step reads each new copy's digest back
+through its tag and compares the two; a copy that holds another digest is reported and
+never selected. The proxy drill passes `BAANDER_CI_PROXY_BASE_CONTEXT` to
+`docker build` as `--build-context`, keyed by the whole `FROM` string, digest
+included, because BuildKit replaces a `FROM` only with a context keyed that way.
+
+The copy step runs only in a trusted run on GitHub whose repository defines the
+`DOCKERHUB_TOKEN` secret and `DOCKERHUB_USERNAME` as a variable or secret. A step
+condition cannot read secrets, so the job sets `HAS_DOCKERHUB` as the dependency
+advisories job does. The step copies the job's Docker configuration, which holds the
+GHCR login, into a temporary directory and logs in to Docker Hub there. It removes the
+directory when it ends, so no later step of `build` can read the token. Every check job
+needs `build`, so a trusted pull request that moves a catalog digest copies the new
+image before any drill pulls it.
+
+A refused login, a failed copy, a copy that holds another digest, or a copy that a job
+cannot read leaves the image on Docker Hub without failing the job; the step prints a
+GitHub warning with the reason. Forgejo skips both steps and keeps pulling from Docker
+Hub. The catalog in
+`packages/baander-configuration/resources/tooling-defaults.json` keeps the Docker Hub
+references, so local runs need no GHCR login and the
+[image digest drift](#dependency-advisories) check keeps comparing the upstream tags.
+
 ## Staged rollout
 
 GitHub runs `workflow_dispatch` only for workflows on the default branch, and every
@@ -622,7 +671,10 @@ Keep these settings in place:
   workflow token.
 - **Optional Docker Hub login.** The `DOCKERHUB_USERNAME` variable and the
   `DOCKERHUB_TOKEN` secret let the image-drift check read Docker Hub under that
-  account's rate limit, as on Forgejo.
+  account's rate limit, as on Forgejo. On GitHub the `build` job's drill image copy
+  reads Docker Hub with them too; without them it copies nothing, and the drills pull
+  from Docker Hub as before. Both uses only read public images, so a token with the
+  "Public Repo Read-only" scope is enough.
 
 ### First bring-up on GitHub
 
@@ -648,6 +700,11 @@ Keep these settings in place:
 7. **Push the gate workflows.** Their first runs pull the public images. The first
    push of `master` that passes every CI gate job publishes the application image;
    make `baander` public the same way.
+8. **Make the drill image copies public.** The first trusted CI run with the Docker
+   Hub login creates `mirror-docker`, `mirror-redis-redis-stack-server`,
+   `mirror-axllent-mailpit` and `mirror-nginx`. Make each public the same way as the
+   runner image in step 2. Until then, trusted runs read the copies with the workflow
+   token, and fork pull requests pull those images from Docker Hub.
 
 ### When GitHub needs attention
 

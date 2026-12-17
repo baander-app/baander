@@ -35,7 +35,10 @@ final class PublicationWorkflowTest extends TestCase
     private const string FORGEJO_UPLOAD_ARTIFACT = './.github/actions/forgejo-upload-artifact';
     private const array GATE_WORKFLOWS = ['ci.yaml', 'website.yaml', 'dsp-analysis.yaml', 'registry-nightly.yaml', 'dependency-advisories.yaml'];
     /** The steps a check job runs before its checks that the merge job, which runs no fixture or browser, leaves out. */
-    private const array MERGE_SKIPS = ['Pull fixture images', 'Build movie player for full-stack playback'];
+    private const array MERGE_SKIPS = ['Select mirrored drill images', 'Pull fixture images', 'Build movie player for full-stack playback'];
+    private const string MIRROR_COPY = "Mirror the drills' Docker Hub images";
+    private const string MIRROR_SELECTION = 'Select mirrored drill images';
+    private const string HAS_DOCKERHUB = "\${{ secrets.DOCKERHUB_TOKEN != '' && (vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME) != '' }}";
     private const array HEAD_OF_MASTER = ['steps' => ['head' => ['outputs' => ['current' => 'true']]]];
     /** The ci.yaml jobs that test the build job's images. */
     private const array IMAGE_CONSUMERS = [
@@ -196,13 +199,20 @@ final class PublicationWorkflowTest extends TestCase
                 $contexts[$server . ' ' . $event . ' from ' . $ref] = [$run($server, $event, ref: $ref), false];
             }
         }
-        $registrySteps = static fn(array $job): array => array_filter($job['steps'], static fn(array $step): bool => in_array(self::writeKind($step), ['login', 'publish'], true));
+        $registrySteps = static fn(array $job): array => array_filter($job['steps'], static fn(array $step): bool => in_array(self::writeKind($step), ['login', 'publish', 'mirror'], true));
         $publication = array_column($registrySteps($workflow['jobs']['build-and-push']), 'name');
         self::assertSame(['Login to Container Registry', 'Push verified production image', 'Move latest to the verified production image'], $publication);
         foreach ($workflow['jobs'] as $jobName => $job) {
             // build-and-push logs in only to publish; every other job logs in to pull the images it tests.
             $publishes = $jobName === 'build-and-push';
             foreach ($registrySteps($job) as $step) {
+                if (self::writeKind($step) === 'mirror') {
+                    self::assertSame('build', $jobName, $step['name'] . ' copies images outside build');
+                    foreach ($contexts as $label => [$context]) {
+                        self::assertSame(str_starts_with($label, self::GITHUB), self::runs($step, self::withDockerHub($context, $job), $job), $jobName . ' ' . $step['name'] . ' on ' . $label);
+                    }
+                    continue;
+                }
                 self::assertTrue($publishes || self::writeKind($step) === 'login', $jobName . ' ' . $step['name'] . ' publishes outside build-and-push');
                 foreach ($contexts as $label => [$context, $push]) {
                     self::assertSame($push || !$publishes, self::runs($step, $context, $job), $jobName . ' ' . $step['name'] . ' on ' . $label);
@@ -846,12 +856,142 @@ SH;
             self::assertIsInt($pull, 'The fixture lanes resolve their images without pulling, so a fresh runner needs them pulled first');
             self::assertGreaterThan(array_search('Prepare standalone PHP tooling', $names, true), $pull, $jobName);
             self::assertLessThan(array_search('Confirm the CI images', $names, true), $pull, $jobName);
+            self::assertSame(self::MIRROR_SELECTION, $names[$pull - 1], $jobName . ' selects the mirrored images right before it pulls');
         }
         $run = $this->step($jobs['worker-chromium'], 'Pull fixture images')['run'];
         self::assertStringContainsString('docker pull', $run);
         self::assertStringContainsString('images->role($argv[1])->reference', $run);
         foreach (['fixtureRedis', 'mailpit'] as $role) {
             self::assertStringContainsString($role, $run);
+        }
+    }
+
+    public function testTheBuildJobCopiesTheDrillImagesWithADockerHubLoginOnlyItsStepHolds(): void
+    {
+        $workflow = $this->workflow('ci.yaml');
+        $build = $workflow['jobs']['build'];
+        self::assertSame(self::HAS_DOCKERHUB, $build['env']['HAS_DOCKERHUB'] ?? null);
+        self::assertSame($this->workflow('dependency-advisories.yaml')['jobs']['audit']['env']['HAS_DOCKERHUB'], $build['env']['HAS_DOCKERHUB']);
+        $copy = $this->step($build, self::MIRROR_COPY);
+        self::assertSame('mirror', self::writeKind($copy));
+        self::assertArrayNotHasKey('continue-on-error', $copy);
+        $names = array_column($build['steps'], 'name');
+        self::assertGreaterThan(array_search('Login to Container Registry', $names, true), array_search(self::MIRROR_COPY, $names, true));
+        self::assertGreaterThan(array_search('Prepare standalone PHP tooling', $names, true), array_search(self::MIRROR_COPY, $names, true));
+        self::assertSame(['DOCKERHUB_USERNAME' => '${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}', 'DOCKERHUB_TOKEN' => '${{ secrets.DOCKERHUB_TOKEN }}'], $copy['env']);
+        foreach ($workflow['jobs'] as $jobName => $job) {
+            foreach ($job['steps'] as $step) {
+                if ($step !== $copy) {
+                    self::assertStringNotContainsString('DOCKERHUB_TOKEN', Yaml::dump($step, 99), $jobName . ' ' . ($step['name'] ?? 'step') . ' names the Docker Hub token');
+                }
+            }
+        }
+        foreach ([
+            'push' => [self::context(self::GITHUB), true],
+            'pull request from a branch' => [self::context(self::GITHUB, 'pull_request'), true],
+            'pull request from a fork' => [self::context(self::GITHUB, 'pull_request', self::FORK), false],
+            'full run' => [self::context(self::GITHUB, 'schedule'), true],
+            'Forgejo push' => [self::context(self::FORGEJO), false],
+            'Forgejo pull request' => [self::context(self::FORGEJO, 'pull_request'), false],
+        ] as $case => [$context, $copies]) {
+            self::assertSame($copies, self::runs($copy, self::withDockerHub($context, $build), $build), $case);
+            self::assertFalse(self::runs($copy, self::withDockerHub($context, $build, ''), $build), $case . ' without a token');
+        }
+
+        $tools = $this->directory . '/tools-mirror';
+        $home = $this->directory . '/mirror-home';
+        new Filesystem()->mkdir([$tools, $home . '/.docker']);
+        $registryLogin = '{"auths":{"ghcr.io":{"auth":"registry"}}}';
+        file_put_contents($home . '/.docker/config.json', $registryLogin);
+        file_put_contents($tools . '/docker', <<<'SH'
+            #!/bin/sh
+            echo "docker $* $DOCKER_CONFIG" >> "$CALL_LOG"
+            [ "$1" = login ] && [ "$(cat)" = dockerhub-token ] && [ -z "$LOGIN_REFUSED" ] || exit 1
+            echo '{"auths":{"ghcr.io":{"auth":"registry"},"docker.io":{"auth":"dockerhub"}}}' > "$DOCKER_CONFIG/config.json"
+            SH);
+        file_put_contents($tools . '/php', "#!/bin/sh\necho \"php \$* \$DOCKER_CONFIG \$(cat \"\$DOCKER_CONFIG/config.json\")\" >> \"\$CALL_LOG\"\n");
+        chmod($tools . '/docker', 0755);
+        chmod($tools . '/php', 0755);
+        $github = self::context(self::GITHUB);
+        foreach (['' => true, '1' => false] as $refused => $copied) {
+            $log = $this->directory . '/mirror-calls-' . ($copied ? 'copied' : 'refused');
+            $process = new Process(['/bin/sh', '-e', '-c', self::interpolate($copy['run'], $github)], $this->directory, [
+                'PATH' => $tools . ':' . getenv('PATH'),
+                'HOME' => $home,
+                'DOCKER_CONFIG' => false,
+                'CALL_LOG' => $log,
+                'LOGIN_REFUSED' => $refused,
+                'DOCKERHUB_USERNAME' => 'baander',
+                'DOCKERHUB_TOKEN' => 'dockerhub-token',
+                'REGISTRY' => self::interpolate($workflow['env']['REGISTRY'], $github),
+                'IMAGE_NAME' => self::interpolate($workflow['env']['IMAGE_NAME'], $github),
+            ]);
+            $process->mustRun();
+            $calls = file($log, FILE_IGNORE_NEW_LINES);
+            self::assertIsArray($calls);
+            self::assertMatchesRegularExpression('~^docker login -u baander --password-stdin (/\S+)$~', $calls[0]);
+            $configuration = substr($calls[0], strrpos($calls[0], ' ') + 1);
+            self::assertNotSame($home . '/.docker', $configuration);
+            self::assertDirectoryDoesNotExist($configuration, 'The step removes the configuration that holds the Docker Hub login');
+            self::assertSame($registryLogin, file_get_contents($home . '/.docker/config.json'), "The job's own configuration never receives the Docker Hub login");
+            if ($copied) {
+                self::assertSame(
+                    'php scripts/ci-image-mirror.php copy ghcr.io/baander-app ' . $configuration . ' {"auths":{"ghcr.io":{"auth":"registry"},"docker.io":{"auth":"dockerhub"}}}',
+                    $calls[1] ?? null,
+                );
+                self::assertCount(2, $calls);
+            } else {
+                self::assertCount(1, $calls, 'A refused login copies nothing');
+                self::assertStringContainsString('::warning::', $process->getOutput());
+            }
+        }
+    }
+
+    public function testCheckJobsSelectTheCopiesOnGitHubAndTheProxyDrillBuildsFromTheCopiedBase(): void
+    {
+        $workflow = $this->workflow('ci.yaml');
+        $jobs = $workflow['jobs'];
+        $selection = $this->step($jobs['static-checks'], self::MIRROR_SELECTION);
+        self::assertSame('php scripts/ci-image-mirror.php select "$REGISTRY/${IMAGE_NAME%/*}" >> "$GITHUB_ENV"', $selection['run']);
+        self::assertNull(self::writeKind($selection));
+        self::assertArrayNotHasKey('continue-on-error', $selection);
+        self::assertNotContains(self::MIRROR_SELECTION, array_column($jobs['quality-gate']['steps'], 'name'));
+        $names = array_column($jobs['static-checks']['steps'], 'name');
+        self::assertGreaterThan(array_search('Login to Container Registry', $names, true), array_search(self::MIRROR_SELECTION, $names, true));
+        foreach ([self::context(self::GITHUB), self::context(self::GITHUB, 'pull_request'), self::context(self::GITHUB, 'pull_request', self::FORK)] as $context) {
+            self::assertTrue(self::runs($selection, $context, $jobs['static-checks']));
+        }
+        foreach ([self::context(self::FORGEJO), self::context(self::FORGEJO, 'pull_request')] as $context) {
+            self::assertFalse(self::runs($selection, $context, $jobs['static-checks']));
+        }
+
+        $tools = $this->directory . '/tools-selection';
+        new Filesystem()->mkdir($tools);
+        file_put_contents($tools . '/php', "#!/bin/sh\necho \"\$*\" >> \"\$CALL_LOG\"\n[ \"\$1\" != scripts/ci-image-mirror.php ] || echo \"BAANDER_TEST_REDIS_IMAGE=\$3/mirror-redis:7@sha256:" . str_repeat('a', 64) . "\"\n");
+        file_put_contents($tools . '/docker', "#!/bin/sh\nprintf '%s\\n' \"\$@\" > \"\$DOCKER_LOG\"\n");
+        chmod($tools . '/php', 0755);
+        chmod($tools . '/docker', 0755);
+        $github = self::context(self::GITHUB);
+        $environment = [
+            'PATH' => $tools . ':' . getenv('PATH'),
+            'CALL_LOG' => $this->directory . '/selection-calls',
+            'DOCKER_LOG' => $this->directory . '/proxy-build',
+            'GITHUB_ENV' => $this->directory . '/github-env',
+            'REGISTRY' => self::interpolate($workflow['env']['REGISTRY'], $github),
+            'IMAGE_NAME' => self::interpolate($workflow['env']['IMAGE_NAME'], $github),
+            'CI_IMAGE' => 'baander-ci:101-1',
+        ];
+        new Process(['/bin/sh', '-e', '-c', $selection['run']], $this->directory, $environment)->mustRun();
+        self::assertSame(['scripts/ci-image-mirror.php select ghcr.io/baander-app'], file($environment['CALL_LOG'], FILE_IGNORE_NEW_LINES));
+        self::assertSame(['BAANDER_TEST_REDIS_IMAGE=ghcr.io/baander-app/mirror-redis:7@sha256:' . str_repeat('a', 64)], file($environment['GITHUB_ENV'], FILE_IGNORE_NEW_LINES));
+
+        // A build context replaces the FROM only when it is keyed by the whole FROM string, digest included.
+        $proxy = $this->step($jobs['web-runtime-drills'], 'WebSocket proxy credential logging');
+        $base = 'registry.baander.app/fixtures/nginx:1.0@sha256:' . str_repeat('b', 64);
+        $context = $base . '=docker-image://ghcr.io/baander-app/mirror-fixtures-nginx:1.0@sha256:' . str_repeat('b', 64);
+        foreach ([[false, []], [$context, ['--build-context', $context]]] as [$selected, $arguments]) {
+            new Process(['/bin/sh', '-e', '-c', $proxy['run']], $this->directory, [...$environment, 'BAANDER_CI_PROXY_BASE_CONTEXT' => $selected])->mustRun();
+            self::assertSame(['build', ...$arguments, '-f', 'docker/nginx/Dockerfile.test', '-t', 'baander-ci:101-1-proxy', 'docker/nginx'], file($environment['DOCKER_LOG'], FILE_IGNORE_NEW_LINES));
         }
     }
 
@@ -885,7 +1025,7 @@ SH;
             }
         }
         ksort($kinds);
-        self::assertSame(['cache save', 'comment', 'login', 'publish'], array_keys($kinds));
+        self::assertSame(['cache save', 'comment', 'login', 'mirror', 'publish'], array_keys($kinds));
 
         $jobs = $this->workflow('ci.yaml')['jobs'];
         foreach (self::qualificationCommands() as [$job, $stepName]) {
@@ -1354,6 +1494,19 @@ SH;
             'env' => [],
             'inputs' => [],
         ];
+    }
+
+    /**
+     * @param array<string, mixed> $context
+     * @param array<string, mixed> $job
+     * @return array<string, mixed>
+     */
+    private static function withDockerHub(array $context, array $job, string $token = 'dockerhub-token'): array
+    {
+        $context['secrets']['DOCKERHUB_TOKEN'] = $token;
+        $context['secrets']['DOCKERHUB_USERNAME'] = 'baander';
+        $context['env'] = array_map(static fn(mixed $value): string => self::text(self::interpolate($value, $context)), $job['env'] ?? []);
+        return $context;
     }
 
     public function testCacheExportingBuildsUseAContainerBuilderPreparedOnBothForges(): void
@@ -2173,7 +2326,7 @@ SH;
      */
     private static function writesPackages(array $step): bool
     {
-        return self::writeKind($step) === 'publish' || preg_match('~ci-package-store\.php (?:save|store)\b~', $step['run'] ?? '') === 1;
+        return in_array(self::writeKind($step), ['publish', 'mirror'], true) || preg_match('~ci-package-store\.php (?:save|store)\b~', $step['run'] ?? '') === 1;
     }
 
     /** @param array<string, mixed> $step */
@@ -2183,6 +2336,7 @@ SH;
         return match (true) {
             str_starts_with($step['uses'] ?? '', 'actions/cache/save@'),
             preg_match('~ci-package-store\.php (?:save|store)\b~', $run) === 1 => 'cache save',
+            preg_match('~ci-image-mirror\.php copy\b~', $run) === 1 => 'mirror',
             str_contains($run, 'docker login') => 'login',
             preg_match('~docker push|--push\b~', $run) === 1 => 'publish',
             preg_match('~/issues/[^/\s]+/comments~', $run) === 1 => 'comment',

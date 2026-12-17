@@ -292,10 +292,10 @@ deptrac:
       collectors:
         -
           type: classLike
-          value: ^Baander\\DevCi\\Artifacts\\
+          value: ^Baander\\DevCi\\(?:Artifacts|Images)\\
         -
           type: directory
-          value: /packages/baander-dev-ci/src/Artifacts/
+          value: /packages/baander-dev-ci/src/(?:Artifacts|Images)/
     -
       name: ComposerSemver
       collectors:
@@ -505,6 +505,8 @@ deptrac:
       - Process
     Ci:
       - Core
+      - Configuration
+      - Docker
       - Filesystem
       - Process
     Suites:
