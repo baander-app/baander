@@ -102,6 +102,7 @@ final class MutationRouteInventoryTest extends TestCase
         ],
         'member movie Love, MemberMovieLoveControllerTest' => ['member_movie_love_set', 'member_movie_love_remove'],
         'activity' => ['activity_play'],
+        'download choices, a POST that writes nothing, DownloadChoicesTest' => ['download_choices'],
         'member viewing state, WatchedControllerTest' => ['activity_video_progress', 'activity_watched_update'],
         'notifications, push subscriptions and webhooks' => [
             'notification_mark_read', 'notification_mark_all_read', 'notification_delete', 'notification_preference_update',
