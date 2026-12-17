@@ -208,11 +208,13 @@ final class VideoFilterBuilderTest extends TestCase
 
     public function testNonNvencTonemapStringsArePinned(): void
     {
-        $chain = 'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p';
+        $toneMap = 'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv';
         $expected = [
-            'none' => $chain,
-            'vaapi' => 'hwdownload,format=nv12,' . $chain . ',hwupload',
-            'qsv' => 'hwdownload,format=nv12,' . $chain . ',hwupload',
+            'none' => $toneMap . ',format=yuv420p',
+            'vaapi' => 'hwdownload,format=p010le,' . $toneMap . ',format=nv12,hwupload',
+            'qsv' => 'hwdownload,format=p010le,' . $toneMap . ',format=nv12,hwupload',
+            'amf' => 'hwdownload,format=p010le,' . $toneMap . ',format=nv12,hwupload',
+            'videotoolbox' => $toneMap . ',format=yuv420p',
         ];
 
         foreach ($expected as $accelerator => $string) {
@@ -222,17 +224,39 @@ final class VideoFilterBuilderTest extends TestCase
         }
     }
 
+    /** @return iterable<string, array{HardwareAccelerator}> */
+    public static function downloadingAccelerators(): iterable
+    {
+        foreach ([HardwareAccelerator::Nvenc, HardwareAccelerator::Vaapi, HardwareAccelerator::Qsv, HardwareAccelerator::Amf] as $accelerator) {
+            yield $accelerator->value => [$accelerator];
+        }
+    }
+
+    #[DataProvider('downloadingAccelerators')]
+    public function testAToneMapDownloadsTheSurfaceInTheFormatItsDecoderHoldsTheSource(HardwareAccelerator $accelerator): void
+    {
+        $download = fn (string $pixFmt): string => VideoFilterBuilder::create($accelerator)
+            ->tonemap($this->createHdrProbe(pixFmt: $pixFmt), ToneMapMethod::Hable)
+            ->getFilters()[0];
+
+        self::assertSame('hwdownload,format=p010le', $download('yuv420p10le'));
+        self::assertSame('hwdownload,format=nv12', $download('yuv420p'));
+        self::assertSame('hwdownload,format=nv12', $download('yuvj420p'));
+    }
+
     public function testATonemapThatDeletesHdrMetadataDeletesItAfterTheSoftwareToneMapBeforeAnyUpload(): void
     {
-        $chain = 'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,'
-            . 'sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL';
+        $toneMap = 'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv';
+        $deletion = 'sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL';
+        $yuv420p = $toneMap . ',format=yuv420p,' . $deletion;
+        $nv12 = 'hwdownload,format=p010le,' . $toneMap . ',format=nv12,' . $deletion . ',hwupload';
         $expected = [
-            'none' => $chain,
-            'nvenc' => 'hwdownload,format=p010le,' . $chain . ',hwupload_cuda',
-            'vaapi' => 'hwdownload,format=nv12,' . $chain . ',hwupload',
-            'qsv' => 'hwdownload,format=nv12,' . $chain . ',hwupload',
-            'amf' => 'hwdownload,format=nv12,' . $chain . ',hwupload',
-            'videotoolbox' => 'hwdownload,format=nv12,' . $chain . ',hwupload',
+            'none' => $yuv420p,
+            'nvenc' => 'hwdownload,format=p010le,' . $yuv420p . ',hwupload_cuda',
+            'vaapi' => $nv12,
+            'qsv' => $nv12,
+            'amf' => $nv12,
+            'videotoolbox' => $yuv420p,
         ];
 
         foreach ($expected as $accelerator => $string) {

@@ -14,6 +14,9 @@ final class VideoFilterBuilder
 {
     private const string HDR_METADATA_DELETION = 'sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL';
 
+    /** Source pixel formats a hardware decoder holds as NV12 surfaces. */
+    private const array EIGHT_BIT_420 = ['yuv420p', 'yuvj420p'];
+
     /** @var list<string> */
     private array $filters = [];
 
@@ -78,30 +81,35 @@ final class VideoFilterBuilder
             return $this;
         }
 
+        // The tone map runs in software; the build has no tonemap_cuda. Frames that stay on the device, as
+        // CUDA, VAAPI and QSV frames do and AMF's, which decodes and scales through VAAPI, are downloaded and
+        // the picture is uploaded again. A VideoToolbox decode sets no hwaccel output format, so its frames
+        // reach the filters in memory. VAAPI encoders fail on a planar 4:2:0 surface (Mesa radeonsi: invalid
+        // VASurfaceID) and QSV frames have no planar 4:2:0 format, so those families upload NV12.
+        [$download, $pictureFormat, $upload] = match ($this->accelerator) {
+            HardwareAccelerator::None, HardwareAccelerator::VideoToolbox => [null, 'yuv420p', null],
+            HardwareAccelerator::Nvenc => [self::surfaceFormat($probe), 'yuv420p', 'hwupload_cuda'],
+            HardwareAccelerator::Vaapi, HardwareAccelerator::Qsv, HardwareAccelerator::Amf => [self::surfaceFormat($probe), 'nv12', 'hwupload'],
+        };
         $target = $targetSpace ?? ColorSpace::bt709();
         $chain = sprintf(
-            'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=%s,%s,zscale=t=%s:m=%s:r=tv,format=yuv420p',
+            'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=%s,%s,zscale=t=%s:m=%s:r=tv,format=%s',
             $target->primaries,
             $method->ffmpegParam(),
             $target->transfer,
             $target->matrix,
+            $pictureFormat,
         );
         if ($deletesHdrMetadata) {
             $chain .= ',' . self::HDR_METADATA_DELETION;
         }
-        if ($this->accelerator === HardwareAccelerator::None) {
-            $this->filters[] = $chain;
-
-            return $this;
+        if ($download !== null) {
+            $this->filters[] = 'hwdownload,format=' . $download;
         }
-
-        // Hardware: hybrid mode — hwdownload → SW tonemap → hwupload. The build has no tonemap_cuda,
-        // so NVENC takes this chain too; its HDR frames are 10-bit, which hwdownload must name as p010le.
-        $this->filters[] = $this->accelerator === HardwareAccelerator::Nvenc
-            ? 'hwdownload,format=p010le'
-            : 'hwdownload,format=nv12';
         $this->filters[] = $chain;
-        $this->filters[] = $this->accelerator === HardwareAccelerator::Nvenc ? 'hwupload_cuda' : 'hwupload';
+        if ($upload !== null) {
+            $this->filters[] = $upload;
+        }
 
         return $this;
     }
@@ -134,5 +142,15 @@ final class VideoFilterBuilder
         }
 
         return implode(',', $this->filters);
+    }
+
+    /**
+     * The format hwdownload names: the decoded surface's own, NV12 for an 8-bit 4:2:0 source and P010 for a
+     * 10-bit one, so a 10-bit picture reaches the tone map at 10 bits. CUDA and QSV transfer a frame in no
+     * other format.
+     */
+    private static function surfaceFormat(VideoProbeResult $probe): string
+    {
+        return in_array($probe->pixFmt, self::EIGHT_BIT_420, true) ? 'nv12' : 'p010le';
     }
 }
