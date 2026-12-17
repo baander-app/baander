@@ -5,13 +5,9 @@ declare(strict_types=1);
 namespace App\Activity\Interface\Request;
 
 use App\Activity\Application\Command\VideoProgressAction;
-use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Domain\Model\PublicId;
-use App\Shared\Interface\Exception\InvalidQueryParameter;
-use App\Shared\Interface\Request\QueryParameters;
 use DateTimeImmutable;
 use OpenApi\Spec as OA;
-use Symfony\Component\HttpFoundation\InputBag;
 use Symfony\Component\Validator\Constraints as Assert;
 
 #[OA\Schema(
@@ -47,11 +43,6 @@ final readonly class RecordVideoProgressRequest
 
     public function reportedTime(): DateTimeImmutable
     {
-        try {
-            return QueryParameters::optionalDateTime(new InputBag(['reportedAt' => $this->reportedAt]), 'reportedAt')
-                ?? throw new InvalidInputException('A report time is required.');
-        } catch (InvalidQueryParameter $error) {
-            throw new InvalidInputException('The report time must be an RFC 3339 instant with a timezone.', ['reportedAt' => [$error->getMessage()]], $error);
-        }
+        return ReportTime::parse($this->reportedAt);
     }
 }

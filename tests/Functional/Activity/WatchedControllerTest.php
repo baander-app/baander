@@ -357,6 +357,27 @@ final class WatchedControllerTest extends TestCase
         self::assertNull($this->position($member, $video));
     }
 
+    /** The series has no known credits, so a member who sees it is refused without a change. */
+    public function testCreditsReportIsAuthenticatedValidatedAndRefusedWithoutKnownCredits(): void
+    {
+        $member = $this->createTestUser();
+        [$library, $video, , $episodes] = $this->catalog();
+        $uri = '/api/activity/videos/' . $video->getPublicId() . '/credits';
+        $body = ['episodeId' => $episodes[0]->publicId->toString(), 'positionSeconds' => 95.0, 'reportedAt' => '2020-01-01T00:00:00Z'];
+
+        $this->assertJsonResponse($this->anonymousRequest('POST', $uri, $body), 401);
+        $this->assertJsonResponse($this->authenticatedRequest('POST', $uri, $member, $body), 404);
+        $this->grant($member, $library);
+        foreach ([['positionSeconds' => -1], ['episodeId' => 'not-a-public-id'], ['reportedAt' => '2026-01-01T00:00:00']] as $invalid) {
+            $invalidBody = array_replace($body, $invalid);
+            $this->assertJsonResponse($this->authenticatedRequest('POST', $uri, $member, $invalidBody), 422);
+        }
+        $this->assertJsonResponse($this->authenticatedRequest('POST', $uri, $member, $body), 409);
+
+        self::assertSame(0, $this->markCount($member));
+        self::assertNull($this->position($member, $video));
+    }
+
     /** @return array{LibraryEntity, VideoEntity, VideoPlacementEntity, list<TvEpisodeEntity>, TvSeasonEntity, TvSeriesEntity} */
     private function catalog(bool $extra = false): array
     {

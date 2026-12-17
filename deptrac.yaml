@@ -1563,6 +1563,8 @@ deptrac:
     'Activity Application':
       - 'Session Viewing Authority Contract'
       - 'Activity Viewing State Contract'
+      - 'Activity Episode Advance Contract'
+      - 'Catalog Member Viewing Contract'
       - 'Catalog Watchable Title Contract'
       - 'Catalog Song Lookup Contract'
       - 'Library Read Scope Contract'

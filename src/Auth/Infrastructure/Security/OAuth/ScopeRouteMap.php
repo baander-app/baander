@@ -161,6 +161,7 @@ final class ScopeRouteMap
         'activity_history' => [self::LIBRARY],
         'activity_play' => [self::LIBRARY],
         'activity_video_progress' => [self::LIBRARY],
+        'activity_video_credits' => [self::LIBRARY],
         'activity_watched_update' => [self::LIBRARY],
         'member_movie_love_index' => [self::LIBRARY],
         'member_movie_love_state' => [self::LIBRARY],

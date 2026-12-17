@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Activity\Interface\Controller;
 
 use App\Activity\Application\Command\RecordVideoProgressCommand;
+use App\Activity\Application\Command\ReportEpisodeCreditsCommand;
 use App\Activity\Application\Command\SetWatchedCommand;
 use App\Activity\Application\Command\VideoProgressAction;
 use App\Activity\Interface\Request\RecordVideoProgressRequest;
+use App\Activity\Interface\Request\ReportEpisodeCreditsRequest;
 use App\Activity\Interface\Request\SetWatchedRequest;
 use App\Activity\Interface\Resource\VideoProgressResource;
 use App\Activity\Interface\Resource\WatchedStateResource;
@@ -92,6 +94,65 @@ final readonly class WatchedController
         ));
 
         return new JsonResponse(['data' => VideoProgressResource::from($result)], headers: ['Cache-Control' => 'private, no-store']);
+    }
+
+    #[OA\Operation\Post(
+        path: '/api/activity/videos/{publicId}/credits',
+        summary: 'Report that the current member, watching together with the one who plays the episode, reached its credits',
+        description: 'Marks the episode watched for the member, clears its resume position, starts the member\'s own next episode at its saved position and completes the series through the episode, as the advance at the credits does for the one who plays it. A member in a party that plays the episode or the next one is left to the party.',
+        parameters: [
+            new OA\Parameter(
+                name: 'publicId',
+                in: 'path',
+                description: 'Video public ID',
+                required: true,
+                schema: new OA\Schema(type: 'string', pattern: PublicId::SCHEMA_PATTERN),
+            ),
+        ],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\MediaType\Json(schema: new OA\Schema(ref: ReportEpisodeCreditsRequest::class)),
+        ),
+        responses: [
+            new OA\Response(response: 204, description: 'Credits recorded'),
+            new OA\Response(
+                response: 401,
+                description: 'Authentication required',
+                content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
+            ),
+            new OA\Response(
+                response: 404,
+                description: 'Video or episode unavailable to the member',
+                content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
+            ),
+            new OA\Response(
+                response: 409,
+                description: 'The position precedes the credits, the episode has no known credits, or the member has no next episode',
+                content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
+            ),
+            new OA\Response(
+                response: 422,
+                description: 'Invalid credits report, or a newer viewing has already updated the member\'s next episode',
+                content: new OA\MediaType\Json(schema: new OA\Schema(ref: ValidationError::class)),
+            ),
+        ],
+    )]
+    #[Route('/videos/{publicId}/credits', name: 'video_credits', requirements: ['publicId' => PublicId::PATTERN], methods: ['POST'])]
+    public function credits(#[MapRequestPayload] ReportEpisodeCreditsRequest $payload, string $publicId): JsonResponse
+    {
+        $member = $this->security->getUser();
+        if (!$member instanceof AuthenticatedUserIdentityInterface) {
+            return $this->unauthorized();
+        }
+        $this->dispatch(new ReportEpisodeCreditsCommand(
+            memberId: Uuid::fromString($member->getId()),
+            videoPublicId: PublicId::fromString($publicId),
+            episodePublicId: PublicId::fromString($payload->episodeId),
+            positionSeconds: $payload->positionSeconds,
+            reportedAt: $payload->reportedTime(),
+        ));
+
+        return $this->noContent();
     }
 
     #[OA\Operation\Put(
