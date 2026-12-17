@@ -9,6 +9,7 @@ import {
 import { createLogger } from '@/shared/lib/logger/logger'
 import { captureOwnership, isCurrentOwnership, subscribeOwnership } from '@/shared/live/ownership'
 import { authenticatedTransport, type SharedLiveTransport } from '@/shared/live/transport'
+import { isPartyRefusal } from '../refusal-messages'
 import {
   PARTY_LEAVE_REASONS,
   PARTY_NOTICES,
@@ -389,7 +390,8 @@ export class PartySocket {
         this.receiveMemberEvent(message)
         return
       case 'error':
-        if (typeof message.reason === 'string' && typeof message.message === 'string') {
+        // Only a party's refusal is stored: any other error would replace one still to be shown.
+        if (isPartyRefusal(message.reason) && typeof message.message === 'string') {
           usePartyStore.getState().receiveRefusal(message.reason, message.message)
         }
         return

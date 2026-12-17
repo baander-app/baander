@@ -377,6 +377,41 @@ describe('party socket', () => {
     party.stop()
   })
 
+  it('keeps a stored refusal when an error names a reason that is no party refusal', async () => {
+    const party = harness()
+    await party.open()
+    await party.receive({
+      type: 'error',
+      message: 'The party has ended.',
+      reason: 'party_ended',
+    })
+
+    await party.receive({
+      type: 'error',
+      message: 'room.leave requires a non-empty "room" field',
+      reason: 'invalid_message',
+    })
+
+    expect(store().refusal).toMatchObject({
+      reason: 'party_ended',
+      message: 'The party has ended.',
+      sequence: 1,
+    })
+
+    await party.receive({
+      type: 'error',
+      message: 'The party is full.',
+      reason: 'party_full',
+    })
+
+    expect(store().refusal).toMatchObject({
+      reason: 'party_full',
+      message: 'The party is full.',
+      sequence: 2,
+    })
+    party.stop()
+  })
+
   it('sends commands, steps and reports for the followed party, and nothing while the socket is closed', async () => {
     const party = harness()
     await party.open()

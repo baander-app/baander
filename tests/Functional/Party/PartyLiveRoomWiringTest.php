@@ -56,7 +56,7 @@ final class PartyLiveRoomWiringTest extends TestCase
 {
     use PartyFixtures;
 
-    private const array ANSWER_FOR_AN_UNKNOWN_PARTY = ['type' => 'error', 'message' => 'Invalid public identity'];
+    private const array ANSWER_FOR_AN_UNKNOWN_PARTY = ['type' => 'error', 'message' => 'Invalid public identity', 'reason' => 'party_not_found'];
 
     /** @var list<array{fd: int, payload: mixed}> what the server pushed to its sockets */
     private array $pushed = [];
@@ -542,6 +542,17 @@ final class PartyLiveRoomWiringTest extends TestCase
         self::assertGreaterThanOrEqual($read['revision'], $rejoined['party']['revision']);
     }
 
+    /**
+     * The request ID an error answer echoes: every message these tests send carries a UUID one or none.
+     *
+     * @param array<string, mixed> $message
+     * @return array{requestId?: mixed}
+     */
+    private static function echoed(array $message): array
+    {
+        return array_key_exists('requestId', $message) ? ['requestId' => $message['requestId']] : [];
+    }
+
     /** @return array{type: string, message: string, reason: string} the socket's answer to a refused party command */
     private static function refusal(PartyRefusal $refusal, string $code): array
     {
@@ -586,7 +597,7 @@ final class PartyLiveRoomWiringTest extends TestCase
             $hidden = $this->send($controller, $fd, [...$message, 'sessionId' => $party]);
 
             // One frame, to the sender alone: the two sockets in the party's room hear nothing.
-            self::assertSame([['fd' => $fd, 'payload' => ['type' => 'error', 'message' => $answer]]], $missing);
+            self::assertSame([['fd' => $fd, 'payload' => ['type' => 'error', 'message' => $answer, 'reason' => 'party_not_found', ...self::echoed($message)]]], $missing);
             self::assertSame($missing, $hidden);
             self::assertEqualsCanonicalizing([1, 2], $registry->getRoomMembers($room));
             self::assertSame($stored, $this->stored($party, $host));
@@ -652,7 +663,7 @@ final class PartyLiveRoomWiringTest extends TestCase
         $missing = $this->send($controller, 1, [...$message, 'sessionId' => (new PublicId())->toString()]);
         $real = $this->send($controller, 1, [...$message, 'sessionId' => $party]);
 
-        self::assertSame([['fd' => 1, 'payload' => ['type' => 'error', 'message' => $answer]]], $missing);
+        self::assertSame([['fd' => 1, 'payload' => ['type' => 'error', 'message' => $answer, 'reason' => 'invalid_message', ...self::echoed($message)]]], $missing);
         self::assertSame($missing, $real);
         self::assertEqualsCanonicalizing([1, 2], $registry->getRoomMembers($room));
         self::assertSame($stored, $this->stored($party, $host));

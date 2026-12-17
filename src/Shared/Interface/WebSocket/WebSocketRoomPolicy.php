@@ -30,13 +30,18 @@ final class WebSocketRoomPolicy
         return WebSocketRooms::party($sessionId);
     }
 
-    /** Why a client may not join the room with `room.join`. No room accepts it. */
-    public static function clientJoinRefusal(string $room): string
+    /**
+     * Why a client may not join the room with `room.join`, as the error's reason and message. No
+     * room accepts it.
+     *
+     * @return array{WebSocketErrorReason, string}
+     */
+    public static function clientJoinRefusal(string $room): array
     {
         if (str_starts_with($room, WebSocketRooms::PARTY_PREFIX)) {
-            return 'Party rooms are joined with party.join';
+            return [WebSocketErrorReason::PartyRoomRequiresPartyJoin, 'Party rooms are joined with party.join'];
         }
 
-        return 'Unknown room';
+        return [WebSocketErrorReason::UnknownRoom, 'Unknown room'];
     }
 }

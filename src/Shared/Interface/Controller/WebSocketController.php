@@ -22,11 +22,13 @@ use App\Shared\Infrastructure\Messenger\Stamp\PartyMemberResultStamp;
 use App\Shared\Infrastructure\Swoole\WebSocketConnectionRegistry;
 use App\Shared\Infrastructure\Swoole\WebSocketPusher;
 use App\Shared\Infrastructure\Swoole\WebSocketRegistrationRefused;
+use App\Shared\Interface\WebSocket\WebSocketErrorReason;
 use App\Shared\Interface\WebSocket\WebSocketRoomPolicy;
 use App\Transcode\Application\Command\UpdateTranscodePositionCommand;
 use InvalidArgumentException;
 use Psr\Log\LoggerInterface;
 use SwooleBundle\SwooleBundle\Bridge\Symfony\HttpKernel\AbstractWebSocketController;
+use Symfony\Component\Uid\Uuid as SymfonyUuid;
 use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
@@ -117,8 +119,10 @@ final class WebSocketController extends AbstractWebSocketController
     /**
      * Adds the connection to a broadcast room. Sends the error and returns false when
      * the registry refuses the membership.
+     *
+     * @param array<array-key, mixed> $payload the message that joins the room
      */
-    private function joinBroadcastRoom(int $fd, string $userId, string $room): bool
+    private function joinBroadcastRoom(int $fd, string $userId, string $room, array $payload): bool
     {
         try {
             $this->registry->joinRoom($room, $fd);
@@ -126,10 +130,7 @@ final class WebSocketController extends AbstractWebSocketController
             $this->logger?->warning('WebSocket room join refused', [
                 'fd' => $fd, 'userId' => $userId, 'room' => $room, 'reason' => $refused->getMessage(),
             ]);
-            $this->pusher->pushToConnection($fd, [
-                'type' => 'error',
-                'message' => 'Room limit reached; try again later',
-            ]);
+            $this->pushError($fd, WebSocketErrorReason::RoomLimitReached, 'Room limit reached; try again later', $payload);
 
             return false;
         }
@@ -161,10 +162,7 @@ final class WebSocketController extends AbstractWebSocketController
         if ($framesInLastSecond > self::MAX_MESSAGES_PER_SECOND) {
             $this->logger?->warning('WebSocket rate limited', ['fd' => $fd]);
 
-            $this->pusher->pushToConnection($fd, [
-                'type' => 'error',
-                'message' => 'Rate limit exceeded',
-            ]);
+            $this->pushError($fd, WebSocketErrorReason::RateLimited, 'Rate limit exceeded');
 
             return;
         }
@@ -178,10 +176,7 @@ final class WebSocketController extends AbstractWebSocketController
         if ($userId === '') {
             $this->logger?->warning('WebSocket message from unauthenticated connection', ['fd' => $fd]);
 
-            $this->pusher->pushToConnection($fd, [
-                'type' => 'error',
-                'message' => 'Not authenticated',
-            ]);
+            $this->pushError($fd, WebSocketErrorReason::NotAuthenticated, 'Not authenticated', $payload);
 
             return;
         }
@@ -208,11 +203,43 @@ final class WebSocketController extends AbstractWebSocketController
             'transcode.position' => $this->handleTranscodePosition($fd, $userId, $payload),
             'disc_menu.watch' => $this->handleDiscMenuWatch($fd, $userId, $payload),
             'disc_menu.unwatch' => $this->discMenus->unwatch($fd, is_string($payload['sessionId'] ?? null) ? $payload['sessionId'] : null),
-            default => $this->pusher->pushToConnection($fd, [
-                'type' => 'error',
-                'message' => sprintf('Unknown message type: "%s"', $type),
-            ]),
+            default => $this->pushError($fd, WebSocketErrorReason::UnknownMessageType, sprintf('Unknown message type: "%s"', $type), $payload),
         };
+    }
+
+    /**
+     * An error frame: the message, the reason a client tells errors apart by, and the request ID of
+     * the message it answers when that is a UUID, so the client can match it to its request.
+     *
+     * @param array<array-key, mixed>|null $payload the decoded message the frame answers
+     * @return array{type: string, message: string, reason: string, requestId?: string}
+     */
+    private static function errorFrame(WebSocketErrorReason|string $reason, string $message, ?array $payload = null, string $type = 'error'): array
+    {
+        $frame = [
+            'type' => $type,
+            'message' => $message,
+            'reason' => $reason instanceof WebSocketErrorReason ? $reason->value : $reason,
+        ];
+        $requestId = $payload['requestId'] ?? null;
+        if (is_string($requestId) && SymfonyUuid::isValid($requestId)) {
+            $frame['requestId'] = $requestId;
+        }
+
+        return $frame;
+    }
+
+    /** @param array<array-key, mixed>|null $payload the decoded message the error answers */
+    private function pushError(int $fd, WebSocketErrorReason $reason, string $message, ?array $payload = null): void
+    {
+        $this->pusher->pushToConnection($fd, self::errorFrame($reason, $message, $payload));
+    }
+
+    private static function conflictReason(Throwable $cause): ?string
+    {
+        $reason = $cause instanceof ConflictException ? $cause->details['reason'] ?? null : null;
+
+        return is_string($reason) ? $reason : null;
     }
 
     /** @return array<array-key, mixed>|null */
@@ -221,19 +248,18 @@ final class WebSocketController extends AbstractWebSocketController
         try {
             $payload = $this->jsonEncoder->decode($data, 'json');
         } catch (NotEncodableValueException) {
-            $this->pusher->pushToConnection($fd, [
-                'type' => 'error',
-                'message' => 'Invalid JSON',
-            ]);
+            $this->pushError($fd, WebSocketErrorReason::InvalidJson, 'Invalid JSON');
 
             return null;
         }
 
         if (!is_array($payload) || !isset($payload['type']) || !is_string($payload['type']) || $payload['type'] === '') {
-            $this->pusher->pushToConnection($fd, [
-                'type' => 'error',
-                'message' => 'Invalid message format: must be JSON with a "type" field',
-            ]);
+            $this->pushError(
+                $fd,
+                WebSocketErrorReason::InvalidMessage,
+                'Invalid message format: must be JSON with a "type" field',
+                is_array($payload) ? $payload : null,
+            );
 
             return null;
         }
@@ -247,7 +273,7 @@ final class WebSocketController extends AbstractWebSocketController
         try {
             LiveSubscription::fromArray($payload);
         } catch (InvalidArgumentException) {
-            $this->pusher->pushToConnection($fd, ['type' => 'error', 'message' => 'Invalid live subscription']);
+            $this->pushError($fd, WebSocketErrorReason::InvalidMessage, 'Invalid live subscription', $payload);
             return;
         }
         $this->liveSubscriptions->subscribe($fd, Uuid::fromString($userId));
@@ -297,24 +323,18 @@ final class WebSocketController extends AbstractWebSocketController
     {
         $room = $payload['room'] ?? null;
         if (!is_string($room) || $room === '') {
-            $this->pusher->pushToConnection($fd, [
-                'type' => 'error',
-                'message' => 'room.join requires a non-empty "room" field',
-            ]);
+            $this->pushError($fd, WebSocketErrorReason::InvalidMessage, 'room.join requires a non-empty "room" field', $payload);
 
             return;
         }
 
         // A room's members receive its broadcasts, so no room is joined by name:
         // WebSocketRoomPolicy lists the rooms and the message that joins each.
-        $refusal = WebSocketRoomPolicy::clientJoinRefusal($room);
+        [$reason, $refusal] = WebSocketRoomPolicy::clientJoinRefusal($room);
         $this->logger?->warning('WebSocket room join refused', [
             'fd' => $fd, 'userId' => $userId, 'room' => $room, 'reason' => $refusal,
         ]);
-        $this->pusher->pushToConnection($fd, [
-            'type' => 'error',
-            'message' => $refusal,
-        ]);
+        $this->pushError($fd, $reason, $refusal, $payload);
     }
 
     /** @param array<array-key, mixed> $payload */
@@ -322,10 +342,7 @@ final class WebSocketController extends AbstractWebSocketController
     {
         $room = $payload['room'] ?? null;
         if (!is_string($room) || $room === '') {
-            $this->pusher->pushToConnection($fd, [
-                'type' => 'error',
-                'message' => 'room.leave requires a non-empty "room" field',
-            ]);
+            $this->pushError($fd, WebSocketErrorReason::InvalidMessage, 'room.leave requires a non-empty "room" field', $payload);
 
             return;
         }
@@ -365,16 +382,29 @@ final class WebSocketController extends AbstractWebSocketController
      * reason, as the HTTP error body's `details.reason` does, keeps its message and carries the
      * code as `reason`; any other refusal says no more than that the operation was refused.
      *
-     * @return array{type: 'error', message: string, reason?: string}
+     * @param array<array-key, mixed> $payload
+     * @return array{type: string, message: string, reason: string, requestId?: string}
      */
-    private static function partyRefusal(HandlerFailedException $failure): array
+    private static function partyRefusal(HandlerFailedException $failure, array $payload): array
     {
         $cause = HandlerFailure::cause($failure);
-        $reason = $cause instanceof ConflictException ? $cause->details['reason'] ?? null : null;
+        $reason = self::conflictReason($cause);
 
-        return is_string($reason)
-            ? ['type' => 'error', 'message' => $cause->getMessage(), 'reason' => $reason]
-            : ['type' => 'error', 'message' => 'Party operation refused'];
+        return $reason !== null
+            ? self::errorFrame($reason, $cause->getMessage(), $payload)
+            : self::errorFrame(WebSocketErrorReason::PartyOperationRefused, 'Party operation refused', $payload);
+    }
+
+    /**
+     * The answer for a party that does not exist. A party the sender is not a member of gets the
+     * same frame, so the two cannot be told apart.
+     *
+     * @param array<array-key, mixed> $payload
+     * @return array{type: string, message: string, reason: string, requestId?: string}
+     */
+    private static function unknownParty(array $payload): array
+    {
+        return self::errorFrame(WebSocketErrorReason::PartyNotFound, 'Invalid public identity', $payload);
     }
 
     /** @param array<array-key, mixed> $payload */
@@ -382,10 +412,7 @@ final class WebSocketController extends AbstractWebSocketController
     {
         $sessionId = $payload['sessionId'] ?? null;
         if (!is_string($sessionId) || $sessionId === '') {
-            $this->pusher->pushToConnection($fd, [
-                'type' => 'error',
-                'message' => 'party.join requires a "sessionId" field',
-            ]);
+            $this->pushError($fd, WebSocketErrorReason::InvalidMessage, 'party.join requires a "sessionId" field', $payload);
 
             return;
         }
@@ -393,7 +420,7 @@ final class WebSocketController extends AbstractWebSocketController
         try {
             $this->parties->validate('party.join', $payload);
         } catch (InvalidInputException $invalid) {
-            $this->pusher->pushToConnection($fd, ['type' => 'error', 'message' => $invalid->getMessage()]);
+            $this->pushError($fd, WebSocketErrorReason::InvalidMessage, $invalid->getMessage(), $payload);
 
             return;
         }
@@ -403,17 +430,11 @@ final class WebSocketController extends AbstractWebSocketController
             $userUuid = Uuid::fromString($userId);
             $userPublicId = $this->identities->userPublicId($userUuid) ?? throw new \UnexpectedValueException('User not found.');
         } catch (InvalidArgumentException $e) {
-            $this->pusher->pushToConnection($fd, [
-                'type' => 'error',
-                'message' => 'Invalid public identity',
-            ]);
+            $this->pusher->pushToConnection($fd, self::unknownParty($payload));
 
             return;
         } catch (Throwable) {
-            $this->pusher->pushToConnection($fd, [
-                'type' => 'error',
-                'message' => 'Identity lookup unavailable',
-            ]);
+            $this->pushError($fd, WebSocketErrorReason::IdentityLookupUnavailable, 'Identity lookup unavailable', $payload);
 
             return;
         }
@@ -430,16 +451,13 @@ final class WebSocketController extends AbstractWebSocketController
             // Not found means the party does not exist; every refusal of an existing party
             // carries its reason, as the HTTP join does.
             $this->pusher->pushToConnection($fd, HandlerFailure::cause($e) instanceof NotFoundException
-                ? ['type' => 'error', 'message' => 'Invalid public identity']
-                : self::partyRefusal($e));
+                ? self::unknownParty($payload)
+                : self::partyRefusal($e, $payload));
 
             return;
         } catch (Throwable $e) {
             $this->logger?->error('Party join failed', ['fd' => $fd, 'userId' => $userId, 'sessionId' => $sessionId, 'exception' => $e]);
-            $this->pusher->pushToConnection($fd, [
-                'type' => 'error',
-                'message' => 'Failed to join party session',
-            ]);
+            $this->pushError($fd, WebSocketErrorReason::PartyJoinFailed, 'Failed to join party session', $payload);
 
             return;
         }
@@ -448,10 +466,10 @@ final class WebSocketController extends AbstractWebSocketController
         // party membership: the user may already be a member through another
         // connection, so leaving the party here could remove that membership.
         $room = WebSocketRoomPolicy::partyRoom($sessionUuid->toString());
-        if (!$this->joinBroadcastRoom($fd, $userId, $room)) {
+        if (!$this->joinBroadcastRoom($fd, $userId, $room, $payload)) {
             return;
         }
-        if (!$this->staysInPartyRoom($fd, $room, $sessionId, $userUuid)) {
+        if (!$this->staysInPartyRoom($fd, $room, $sessionId, $userUuid, $payload)) {
             return;
         }
         $this->logger?->info('Party joined', ['fd' => $fd, 'userId' => $userId, 'sessionId' => $sessionId, 'role' => $role]);
@@ -495,25 +513,24 @@ final class WebSocketController extends AbstractWebSocketController
      * sockets out of the room, but a socket that enters only after that would stay and keep
      * receiving the party's broadcasts. When the membership cannot be read, the socket leaves the
      * room as well, so none stays in a room without a membership known to be behind it.
+     *
+     * @param array<array-key, mixed> $payload the `party.join` message
      */
-    private function staysInPartyRoom(int $fd, string $room, string $partyPublicId, Uuid $userId): bool
+    private function staysInPartyRoom(int $fd, string $room, string $partyPublicId, Uuid $userId, array $payload): bool
     {
         try {
             $refusal = $this->identities->partyIdForMember(PublicId::fromString($partyPublicId), $userId) === null
-                ? 'Invalid public identity'
+                ? self::unknownParty($payload)
                 : null;
         } catch (Throwable) {
-            $refusal = 'Identity lookup unavailable';
+            $refusal = self::errorFrame(WebSocketErrorReason::IdentityLookupUnavailable, 'Identity lookup unavailable', $payload);
         }
         if ($refusal === null) {
             return true;
         }
 
         $this->registry->leaveRoom($room, $fd);
-        $this->pusher->pushToConnection($fd, [
-            'type' => 'error',
-            'message' => $refusal,
-        ]);
+        $this->pusher->pushToConnection($fd, $refusal);
 
         return false;
     }
@@ -523,10 +540,7 @@ final class WebSocketController extends AbstractWebSocketController
     {
         $sessionId = $payload['sessionId'] ?? null;
         if (!is_string($sessionId) || $sessionId === '') {
-            $this->pusher->pushToConnection($fd, [
-                'type' => 'error',
-                'message' => 'party.leave requires a "sessionId" field',
-            ]);
+            $this->pushError($fd, WebSocketErrorReason::InvalidMessage, 'party.leave requires a "sessionId" field', $payload);
 
             return;
         }
@@ -535,17 +549,11 @@ final class WebSocketController extends AbstractWebSocketController
             $userUuid = Uuid::fromString($userId);
             $sessionUuid = $this->partyIdForMember($sessionId, $userUuid);
         } catch (InvalidArgumentException) {
-            $this->pusher->pushToConnection($fd, [
-                'type' => 'error',
-                'message' => 'Invalid public identity',
-            ]);
+            $this->pusher->pushToConnection($fd, self::unknownParty($payload));
 
             return;
         } catch (Throwable) {
-            $this->pusher->pushToConnection($fd, [
-                'type' => 'error',
-                'message' => 'Identity lookup unavailable',
-            ]);
+            $this->pushError($fd, WebSocketErrorReason::IdentityLookupUnavailable, 'Identity lookup unavailable', $payload);
 
             return;
         }
@@ -555,14 +563,11 @@ final class WebSocketController extends AbstractWebSocketController
                 new LeavePartySessionCommand($userUuid, $sessionUuid),
             );
         } catch (HandlerFailedException $e) {
-            $this->pusher->pushToConnection($fd, self::partyRefusal($e));
+            $this->pusher->pushToConnection($fd, self::partyRefusal($e, $payload));
 
             return;
         } catch (Throwable) {
-            $this->pusher->pushToConnection($fd, [
-                'type' => 'error',
-                'message' => 'Failed to leave party session',
-            ]);
+            $this->pushError($fd, WebSocketErrorReason::PartyLeaveFailed, 'Failed to leave party session', $payload);
 
             return;
         }
@@ -582,10 +587,7 @@ final class WebSocketController extends AbstractWebSocketController
     {
         $sessionId = $payload['sessionId'] ?? null;
         if (!is_string($sessionId) || $sessionId === '') {
-            $this->pusher->pushToConnection($fd, [
-                'type' => 'error',
-                'message' => sprintf('%s requires a "sessionId" field', $type),
-            ]);
+            $this->pushError($fd, WebSocketErrorReason::InvalidMessage, sprintf('%s requires a "sessionId" field', $type), $payload);
 
             return;
         }
@@ -595,7 +597,7 @@ final class WebSocketController extends AbstractWebSocketController
         try {
             $this->parties->validate($type, $payload);
         } catch (InvalidInputException $invalid) {
-            $this->pusher->pushToConnection($fd, ['type' => 'error', 'message' => $invalid->getMessage()]);
+            $this->pushError($fd, WebSocketErrorReason::InvalidMessage, $invalid->getMessage(), $payload);
 
             return;
         }
@@ -604,17 +606,11 @@ final class WebSocketController extends AbstractWebSocketController
             $userUuid = Uuid::fromString($userId);
             $sessionUuid = $this->partyIdForMember($sessionId, $userUuid);
         } catch (InvalidArgumentException) {
-            $this->pusher->pushToConnection($fd, [
-                'type' => 'error',
-                'message' => 'Invalid public identity',
-            ]);
+            $this->pusher->pushToConnection($fd, self::unknownParty($payload));
 
             return;
         } catch (Throwable) {
-            $this->pusher->pushToConnection($fd, [
-                'type' => 'error',
-                'message' => 'Identity lookup unavailable',
-            ]);
+            $this->pushError($fd, WebSocketErrorReason::IdentityLookupUnavailable, 'Identity lookup unavailable', $payload);
 
             return;
         }
@@ -624,16 +620,13 @@ final class WebSocketController extends AbstractWebSocketController
         } catch (HandlerFailedException $e) {
             // A member whose participation ended meanwhile gets the answer an unknown party gets.
             $this->pusher->pushToConnection($fd, HandlerFailure::cause($e) instanceof NotFoundException
-                ? ['type' => 'error', 'message' => 'Invalid public identity']
-                : self::partyRefusal($e));
+                ? self::unknownParty($payload)
+                : self::partyRefusal($e, $payload));
 
             return;
         } catch (Throwable $e) {
             $this->logger?->error('Party message failed', ['fd' => $fd, 'userId' => $userId, 'type' => $type, 'exception' => $e]);
-            $this->pusher->pushToConnection($fd, [
-                'type' => 'error',
-                'message' => 'Party operation failed',
-            ]);
+            $this->pushError($fd, WebSocketErrorReason::PartyOperationFailed, 'Party operation failed', $payload);
 
             return;
         }
@@ -653,7 +646,7 @@ final class WebSocketController extends AbstractWebSocketController
             $answer = ['type' => 'party.time', 'serverTime' => $this->parties->time()];
         } catch (Throwable $e) {
             $this->logger?->error('Party clock sample failed', ['fd' => $fd, 'exception' => $e]);
-            $this->pusher->pushToConnection($fd, ['type' => 'error', 'message' => 'Party clock unavailable']);
+            $this->pushError($fd, WebSocketErrorReason::PartyClockUnavailable, 'Party clock unavailable', $payload);
 
             return;
         }
@@ -699,8 +692,30 @@ final class WebSocketController extends AbstractWebSocketController
             if (!$this->isCurrentConnection($fd, $generation)) {
                 return;
             }
-            $this->pusher->pushToConnection($fd, ['type' => 'session.error', 'message' => $error instanceof ConflictException || $error instanceof InvalidInputException || $error instanceof \DomainException || $error instanceof InvalidArgumentException ? $error->getMessage() : 'Playback coordination failed.']);
+            $this->pusher->pushToConnection($fd, self::playbackError($error, $payload));
         }
+    }
+
+    /**
+     * The `session.error` for a playback operation. A refusal keeps its message and carries its
+     * code as `reason` when it names one; a failure says no more than that coordination failed.
+     *
+     * @param array<array-key, mixed> $payload
+     * @return array{type: string, message: string, reason: string, requestId?: string}
+     */
+    private static function playbackError(Throwable $error, array $payload): array
+    {
+        if (!$error instanceof ConflictException && !$error instanceof InvalidInputException
+            && !$error instanceof \DomainException && !$error instanceof InvalidArgumentException) {
+            return self::errorFrame(WebSocketErrorReason::PlaybackFailed, 'Playback coordination failed.', $payload, 'session.error');
+        }
+
+        return self::errorFrame(
+            self::conflictReason($error) ?? WebSocketErrorReason::PlaybackRefused,
+            $error->getMessage(),
+            $payload,
+            'session.error',
+        );
     }
 
     private function isCurrentConnection(int $fd, ?int $generation): bool
@@ -728,10 +743,7 @@ final class WebSocketController extends AbstractWebSocketController
         $action = $payload['action'] ?? 'seek';
 
         if (!is_string($sessionId) || $sessionId === '') {
-            $this->pusher->pushToConnection($fd, [
-                'type' => 'error',
-                'message' => 'transcode.position requires a "sessionId" field',
-            ]);
+            $this->pushError($fd, WebSocketErrorReason::InvalidMessage, 'transcode.position requires a "sessionId" field', $payload);
 
             return;
         }
@@ -743,17 +755,11 @@ final class WebSocketController extends AbstractWebSocketController
             }
             $sessionUuid = $session;
         } catch (InvalidArgumentException) {
-            $this->pusher->pushToConnection($fd, [
-                'type' => 'error',
-                'message' => 'Invalid sessionId format',
-            ]);
+            $this->pushError($fd, WebSocketErrorReason::TranscodeSessionNotFound, 'Invalid sessionId format', $payload);
 
             return;
         } catch (Throwable) {
-            $this->pusher->pushToConnection($fd, [
-                'type' => 'error',
-                'message' => 'Identity lookup unavailable',
-            ]);
+            $this->pushError($fd, WebSocketErrorReason::IdentityLookupUnavailable, 'Identity lookup unavailable', $payload);
 
             return;
         }
@@ -762,26 +768,17 @@ final class WebSocketController extends AbstractWebSocketController
         $revision = $payload['revision'] ?? null;
         if ((!is_int($position) && !is_float($position)) || !is_finite((float) $position) || $position < 0
             || !in_array($action, ['seek', 'pause', 'resume', 'progress'], true)) {
-            $this->pusher->pushToConnection($fd, [
-                'type' => 'error',
-                'message' => 'Position must be a nonnegative number and action must be seek, pause, resume, or progress.',
-            ]);
+            $this->pushError($fd, WebSocketErrorReason::InvalidMessage, 'Position must be a nonnegative number and action must be seek, pause, resume, or progress.', $payload);
 
             return;
         }
         if ($action === 'seek' && array_key_exists('generation', $payload) && (!is_int($generation) || $generation < 1)) {
-            $this->pusher->pushToConnection($fd, [
-                'type' => 'error',
-                'message' => 'Seek generation must be a positive integer when provided.',
-            ]);
+            $this->pushError($fd, WebSocketErrorReason::InvalidMessage, 'Seek generation must be a positive integer when provided.', $payload);
 
             return;
         }
         if ($action === 'progress' && (!is_int($generation) || $generation < 1 || !is_int($revision) || $revision < 1)) {
-            $this->pusher->pushToConnection($fd, [
-                'type' => 'error',
-                'message' => 'Progress requires the current positive generation and revision.',
-            ]);
+            $this->pushError($fd, WebSocketErrorReason::InvalidMessage, 'Progress requires the current positive generation and revision.', $payload);
 
             return;
         }
@@ -793,10 +790,7 @@ final class WebSocketController extends AbstractWebSocketController
                 }
                 Uuid::fromString($requestId);
             } catch (InvalidArgumentException) {
-                $this->pusher->pushToConnection($fd, [
-                    'type' => 'error',
-                    'message' => 'Request identity must be a UUID when provided.',
-                ]);
+                $this->pushError($fd, WebSocketErrorReason::InvalidMessage, 'Request identity must be a UUID when provided.', $payload);
 
                 return;
             }
@@ -813,10 +807,7 @@ final class WebSocketController extends AbstractWebSocketController
                 expectedRevision: $action === 'progress' ? $revision : null,
             ));
         } catch (Throwable) {
-            $this->pusher->pushToConnection($fd, [
-                'type' => 'error',
-                'message' => 'Failed to update transcode position',
-            ]);
+            $this->pushError($fd, WebSocketErrorReason::TranscodePositionFailed, 'Failed to update transcode position', $payload);
 
             return;
         }

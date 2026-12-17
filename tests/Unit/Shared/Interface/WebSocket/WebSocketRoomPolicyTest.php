@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Shared\Interface\WebSocket;
 
+use App\Shared\Interface\WebSocket\WebSocketErrorReason;
 use App\Shared\Interface\WebSocket\WebSocketRoomPolicy;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -18,7 +19,7 @@ final class WebSocketRoomPolicyTest extends TestCase
     public function testAPartyRoomIsJoinedOnlyThroughPartyJoin(): void
     {
         self::assertSame(
-            'Party rooms are joined with party.join',
+            [WebSocketErrorReason::PartyRoomRequiresPartyJoin, 'Party rooms are joined with party.join'],
             WebSocketRoomPolicy::clientJoinRefusal(WebSocketRoomPolicy::partyRoom('01900000-0000-7000-8000-000000000002')),
         );
     }
@@ -36,6 +37,6 @@ final class WebSocketRoomPolicyTest extends TestCase
     #[DataProvider('roomsNoClientMayJoin')]
     public function testEveryOtherRoomIsUnknown(string $room): void
     {
-        self::assertSame('Unknown room', WebSocketRoomPolicy::clientJoinRefusal($room));
+        self::assertSame([WebSocketErrorReason::UnknownRoom, 'Unknown room'], WebSocketRoomPolicy::clientJoinRefusal($room));
     }
 }

@@ -58,9 +58,9 @@ The controller dispatches messages by `type` field:
 | `live.ready` / `live.changed` / `live.reset` / `live.health` | Server to client | Live-update subscription baseline, family change hints, authorization reset, and pipeline health (see [Live Updates](live-updates.md#message-contract)) |
 | `room.join` | Client to server | Refused for every room; see [Rooms](#rooms) |
 | `room.leave` | Client to server | Leave a room the connection is in; answered with `room.left` |
-| `party.join` | Client to server | Join a watch-party session as a member or as a user its host has invited; the sender is answered with `party.joined`, then `party.state`. A user who was not a member hears `party.notice` `joined` first, on this socket and on each of their other sockets outside the room. An optional `deviceId` names the device that becomes the member's following device. A refused join gets an `error` whose `reason` is the first that holds: `party_ended`; a bar's `party_join_declined`, `party_removed_by_host` or `party_removed_by_administrator`; `party_not_invited`; `parties_switched_off`; `party_full`; `party_in_another_party`. A disabled account, or a guest whose expiry has passed though the sweep has not disabled it yet, gets an `error` without a `reason`. A member returning to a full or switched-off party is let in. A party that does not exist gets the error `Invalid public identity` |
+| `party.join` | Client to server | Join a watch-party session as a member or as a user its host has invited; the sender is answered with `party.joined`, then `party.state`. A user who was not a member hears `party.notice` `joined` first, on this socket and on each of their other sockets outside the room. An optional `deviceId` names the device that becomes the member's following device. A refused join gets an `error` whose `reason` is the first that holds: `party_ended`; a bar's `party_join_declined`, `party_removed_by_host` or `party_removed_by_administrator`; `party_not_invited`; `parties_switched_off`; `party_full`; `party_in_another_party`. A disabled account, or a guest whose expiry has passed though the sweep has not disabled it yet, gets the `error` `Party operation refused` with the `reason` `party_operation_refused`. A member returning to a full or switched-off party is let in. A party that does not exist gets the error `Invalid public identity` with the `reason` `party_not_found` |
 | `party.leave` | Client to server | Leave a watch-party session. A user without a member row gets `Invalid public identity`, the answer for a party that does not exist, and the room receives nothing |
-| `party.command` | Client to server | Steer the party timeline with a `requestId` (a UUID the client picks), an `action` (`play`, `pause`, `seek`, `skip`, `start`, `cancel_countdown`, `set_shared_control` or `set_wait_for_everyone`), and the `position` or `enabled` the action needs; answered with `party.state`. A play, pause or seek from a member without control steps that member out. Skip, start or cancel countdown from a member without control, and a setting from anyone but the host, get `Party operation refused`; an ended party gets `reason` `party_ended`. See [Commands](#commands) |
+| `party.command` | Client to server | Steer the party timeline with a `requestId` (a UUID the client picks), an `action` (`play`, `pause`, `seek`, `skip`, `start`, `cancel_countdown`, `set_shared_control` or `set_wait_for_everyone`), and the `position` or `enabled` the action needs; answered with `party.state`. A play, pause or seek from a member without control steps that member out. Skip, start or cancel countdown from a member without control, and a setting from anyone but the host, get `Party operation refused` with the `reason` `party_operation_refused`; an ended party gets `reason` `party_ended`. See [Commands](#commands) |
 | `party.step` / `party.return` | Client to server | Step the sender out of the party timeline, or return them to its live position, with a `requestId`; answered with `party.state` |
 | `party.report` | Client to server | Report how the sender's player follows the party: `deviceId`, `health`, and optionally `itemId`, `position`, `drift`, `loaded` and `ended`; answered with `party.state`. See [Reports and Clock Samples](#reports-and-clock-samples) |
 | `party.state` | Server to client, and to room broadcast | The party as `GET /api/party/sessions/{publicId}` returns it to the socket's user, as `party`, with `sessionId` (the party's public ID); the party's revision is `party.revision`. Each member carries `displayName`, and the user's own entry alone carries `followDevice`, the `deviceId` of the device that plays the party for them; every other entry's is null. The answer to a command, step or return also carries its `requestId` and the `revision` it produced. Every socket in the party's room receives it, without a `requestId`, after each turn that changes what members see or carries a command, such as a command, a join, a leave or a step out, so the sender of a command hears the room's copy before its answer. A room can receive one revision more than once; a client keeps the highest revision it has seen |
@@ -74,16 +74,46 @@ The controller dispatches messages by `type` field:
 | `session.observe` | Client to server | Report observed playback state and position from the active endpoint; answered with `session.snapshot` |
 | `session.reconcile` | Client to server | Reconcile an uncertain transfer or endpoint state; answered with `session.snapshot` |
 | `session.snapshot` | Both | Request the current playback snapshot (client to server) or receive the updated playback snapshot (server to client reply and `PlaybackCommandRelay` push) |
-| `session.error` | Server to client | Error reply for a `session.*` operation |
+| `session.error` | Server to client | Error reply for a `session.*` operation, with a `reason` and the echoed `requestId` as [Error frames](#error-frames) describes |
 | `transcode.position` | Client to server | Report the playback position of a transcode session; answered with `transcode.position_ack` |
 | `disc_menu.watch` | Client to server | Watch a disc menu session by `sessionId` and the `requestId` of the player that opened it; answered with its current `disc_menu.state`, or `disc_menu.watch_refused` for an unknown session or another player's |
 | `disc_menu.state` | Server to client | The watched session as `GET /api/disc-menus/{id}` returns it, pushed by `DiscMenuPushRelay` each time its `revision` advances. The relay reads the revisions of the worker's watched sessions every 50 ms and stops watching a session after pushing its final state |
 | `disc_menu.unwatch` | Client to server | Stop watching one session, or every session of the connection when `sessionId` is absent; closing the connection does the same |
-| `error` | Server to client | Error response with message. When a party rule refuses a `party.*` command, `reason` names the rule with the same code the HTTP error body carries in `details.reason` |
+| `error` | Server to client | Error reply with `message` and `reason`, and the `requestId` of the message it answers when that is a UUID; see [Error frames](#error-frames). When a party rule refuses a `party.*` command, `reason` names the rule with the same code the HTTP error body carries in `details.reason` |
 
-Rate limiting is enforced per connection: 30 messages per second. Exceeding this returns an `error` message and the excess messages are dropped.
+Rate limiting is enforced per connection: 30 messages per second. Exceeding this returns an `error` with the `reason` `rate_limited`, and the excess messages are dropped.
 
 A `party.*` message that names a party, from a signed-in user without a member row, is answered as the same message is for a party that does not exist, and it changes and broadcasts nothing. The one exception is `party.join`, which admits a user the host has invited and tells any other user why it refused them. `party.leave`, `party.command`, `party.step`, `party.return` and `party.report` resolve the party through `WebSocketIdentityLookupInterface::partyIdForMember()`, a member-scoped lookup that returns nothing for a non-member, so the missing-party branch sends its text; a lookup that cannot tell a non-member from a missing party cannot leak the difference. A member whose participation ends before their message's turn gets the same `Invalid public identity`. Each message validates its whole payload before that lookup, so a malformed payload gets the same answer whether or not the party exists. The [Party context page](../contexts/party.md#answers-by-caller) gives the matching HTTP answers.
+
+### Error frames
+
+Every `error` and `session.error` frame carries `type`, `message` and `reason`. `reason` is a stable code a client matches on to tell errors apart; `message` is text for people.
+
+A frame echoes the `requestId` of the message it answers when that message decoded to a JSON object whose `requestId` is a UUID string, so a client can match the error to the command it sent; any other `requestId` is not echoed. The `rate_limited` and `invalid_json` errors never carry one: the rate limit refuses a frame before decoding it, and a frame that is not JSON decodes to nothing.
+
+| `reason` | Cause | `message` |
+|----------|-------|-----------|
+| `rate_limited` | More than 30 messages in one second | `Rate limit exceeded` |
+| `invalid_json` | The frame is not JSON | `Invalid JSON` |
+| `invalid_message` | No `type` or an empty one; a missing or malformed field, such as `sessionId` or `room`; a party message, live subscription or transcode position that fails validation, including a malformed request ID | The field's own text, such as `party.join requires a "sessionId" field` |
+| `not_authenticated` | The connection has no user | `Not authenticated` |
+| `unknown_message_type` | No message has that `type` | `Unknown message type: "{type}"` |
+| `unknown_room` | `room.join` for any room but a party's | `Unknown room` |
+| `party_room_requires_party_join` | `room.join` for a party's room | `Party rooms are joined with party.join` |
+| `room_limit_reached` | The registry's room membership table is full | `Room limit reached; try again later` |
+| `party_not_found` | The party does not exist, or the sender has no member row in it | `Invalid public identity` |
+| `party_operation_refused` | A party handler refused without naming a code | `Party operation refused` |
+| `party_join_failed` | A `party.join` failed | `Failed to join party session` |
+| `party_leave_failed` | A `party.leave` failed | `Failed to leave party session` |
+| `party_operation_failed` | A `party.command`, `party.step`, `party.return` or `party.report` failed | `Party operation failed` |
+| `party_clock_unavailable` | The party clock could not be read for `party.time` | `Party clock unavailable` |
+| `identity_lookup_unavailable` | The party, the user or the transcode session could not be looked up | `Identity lookup unavailable` |
+| `transcode_session_not_found` | `transcode.position` names no transcode session the user owns | `Invalid sessionId format` |
+| `transcode_position_failed` | A `transcode.position` failed | `Failed to update transcode position` |
+| `playback_refused` | `session.error`: playback coordination refused the operation without naming a code | The refusal's text |
+| `playback_failed` | `session.error`: playback coordination failed | `Playback coordination failed.` |
+
+A refusal whose `ConflictException` names a code in `details.reason`, the field the HTTP error body carries, passes that code through as `reason` and keeps its text as `message`. On `error` the code is a party rule's, such as `party_ended`. On `session.error` it is a playback conflict's, such as `playback_control_stale_revision` for a `session.control` whose `expectedRevision` is behind the session's revision. Either frame can also carry `member_input_bound`, which the transaction port raises when the database refuses a value over its size limit. The enum `WebSocketErrorReason` in Shared Interface lists the reasons the controller names itself, the rows of the table above.
 
 ### Transcode position controls
 

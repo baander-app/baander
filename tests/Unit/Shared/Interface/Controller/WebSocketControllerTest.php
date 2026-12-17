@@ -30,6 +30,7 @@ use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Infrastructure\EventListener\LivePartyRoomListener;
 use App\Party\Interface\WebSocket\PartySocketMessages;
 use App\Shared\Application\Exception\ConflictException;
+use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\LiveUpdates\LiveSubscriptions;
 use App\Shared\Application\Port\DiscMenuPushInterface;
 use App\Shared\Application\Port\ListeningSessionInteractionInterface;
@@ -45,6 +46,7 @@ use App\Shared\Infrastructure\Swoole\WebSocketConnectionRegistry;
 use App\Shared\Infrastructure\Swoole\WebSocketPusher;
 use App\Shared\Infrastructure\Swoole\WebSocketRooms;
 use App\Shared\Interface\Controller\WebSocketController;
+use App\Shared\Interface\WebSocket\WebSocketErrorReason;
 use App\Transcode\Application\Command\UpdateTranscodePositionCommand;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\Stub;
@@ -165,8 +167,9 @@ final class WebSocketControllerTest extends TestCase
         $controller->onOpen(7, Uuid::v7()->toString(), 'token-7');
         $controller->onMessage(7, '{"type":"live.subscribe","version":1,"families":["admin-users"]}');
         $controller->onMessage(7, '{"type":"live.subscribe","version":2}');
-        self::assertSame('Invalid live subscription', json_decode($this->pushedMessages[1]['data'], true)['message']);
-        self::assertSame('Invalid live subscription', json_decode($this->pushedMessages[2]['data'], true)['message']);
+        $refused = ['type' => 'error', 'message' => 'Invalid live subscription', 'reason' => 'invalid_message'];
+        self::assertSame($refused, json_decode($this->pushedMessages[1]['data'], true));
+        self::assertSame($refused, json_decode($this->pushedMessages[2]['data'], true));
     }
 
     #[DataProvider('transcodePositionCommands')]
@@ -236,7 +239,10 @@ final class WebSocketControllerTest extends TestCase
         $controller->onOpen(1, Uuid::generate()->toString(), 'token-1');
         $message = array_replace(['type' => 'transcode.position', 'sessionId' => str_repeat('s', 21), 'position' => 12.5], $fields);
         $controller->onMessage(1, json_encode($message, JSON_THROW_ON_ERROR));
-        self::assertSame('error', $this->lastPushedPayload()['type']);
+        $answer = $this->lastPushedPayload();
+        self::assertSame('error', $answer['type']);
+        self::assertSame('invalid_message', $answer['reason']);
+        self::assertArrayNotHasKey('requestId', $answer, 'Only a request ID that is a UUID is echoed.');
     }
 
     /** @return iterable<string, array{array<string, mixed>}> */
@@ -264,8 +270,12 @@ final class WebSocketControllerTest extends TestCase
         $bus->expects(self::once())->method('dispatch')->willThrowException(new \RuntimeException('Dispatch failed'));
         $controller = new WebSocketController($this->registry, $this->pusher, $bus, new JsonEncoder(), $this->listeningSessions, $this->identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class), $this->partySocket($bus));
         $controller->onOpen(1, Uuid::generate()->toString(), 'token-1');
-        $controller->onMessage(1, json_encode(['type' => 'transcode.position', 'sessionId' => str_repeat('s', 21), 'position' => 12.5], JSON_THROW_ON_ERROR));
-        $this->assertLastPushMatches(1, 'error', ['message' => 'Failed to update transcode position']);
+        $requestId = Uuid::v4()->toString();
+        $controller->onMessage(1, json_encode(['type' => 'transcode.position', 'sessionId' => str_repeat('s', 21), 'position' => 12.5, 'requestId' => $requestId], JSON_THROW_ON_ERROR));
+        self::assertSame(
+            ['type' => 'error', 'message' => 'Failed to update transcode position', 'reason' => 'transcode_position_failed', 'requestId' => $requestId],
+            $this->lastPushedPayload(),
+        );
         $controller->onMessage(1, '{"type":"ping"}');
         $this->assertLastPushMatches(1, 'pong');
     }
@@ -276,8 +286,12 @@ final class WebSocketControllerTest extends TestCase
         $bus->expects(self::never())->method('dispatch');
         $controller = new WebSocketController($this->registry, $this->pusher, $bus, new JsonEncoder(), $this->listeningSessions, $this->identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class), $this->partySocket($bus));
         $controller->onOpen(1, Uuid::generate()->toString(), 'token-1');
-        $controller->onMessage(1, json_encode(['type' => 'transcode.position', 'sessionId' => str_repeat('s', 21), 'position' => 12.5], JSON_THROW_ON_ERROR));
-        self::assertSame('error', $this->lastPushedPayload()['type']);
+        $requestId = Uuid::v4()->toString();
+        $controller->onMessage(1, json_encode(['type' => 'transcode.position', 'sessionId' => str_repeat('s', 21), 'position' => 12.5, 'requestId' => $requestId], JSON_THROW_ON_ERROR));
+        self::assertSame(
+            ['type' => 'error', 'message' => 'Invalid sessionId format', 'reason' => 'transcode_session_not_found', 'requestId' => $requestId],
+            $this->lastPushedPayload(),
+        );
     }
 
     public function testIdentityReadOutageRefusesMutationAndKeepsTheSocketResponsive(): void
@@ -302,7 +316,10 @@ final class WebSocketControllerTest extends TestCase
             $controller = new WebSocketController($this->registry, $this->pusher, $bus, new JsonEncoder(), $this->listeningSessions, $identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class), $this->partySocket($bus));
             $controller->onOpen(1, '01900000-0000-7000-8000-000000000001', 'token-1');
             $controller->onMessage(1, json_encode(['type' => $type, 'sessionId' => str_repeat('s', 21), ...$fields], JSON_THROW_ON_ERROR));
-            $this->assertLastPushMatches(1, 'error', ['message' => 'Identity lookup unavailable']);
+            self::assertSame(
+                ['type' => 'error', 'message' => 'Identity lookup unavailable', 'reason' => 'identity_lookup_unavailable', ...self::echoed($fields)],
+                $this->lastPushedPayload(),
+            );
             $controller->onMessage(1, '{"type":"ping"}');
             $this->assertLastPushMatches(1, 'pong');
             $payloads = array_column($this->allPushedPayloads(), 'payload');
@@ -329,7 +346,7 @@ final class WebSocketControllerTest extends TestCase
             $controller->onMessage(1, json_encode(['type' => 'party.join', 'sessionId' => str_repeat('s', 21)], JSON_THROW_ON_ERROR));
             self::assertSame([
                 ['fd' => 1, 'payload' => ['type' => 'connected']],
-                ['fd' => 1, 'payload' => ['type' => 'error', 'message' => 'Identity lookup unavailable']],
+                ['fd' => 1, 'payload' => ['type' => 'error', 'message' => 'Identity lookup unavailable', 'reason' => 'identity_lookup_unavailable']],
             ], $this->allPushedPayloads());
             $controller->onClose(1);
         }
@@ -414,6 +431,15 @@ final class WebSocketControllerTest extends TestCase
         ], $this->pushedMessages);
     }
 
+    /**
+     * @phpstan-impure
+     * @return list<string> the frames as the server sent them
+     */
+    private function pushedFrames(): array
+    {
+        return array_column($this->pushedMessages, 'data');
+    }
+
     /** @param array<string, mixed> $extra */
     private function assertLastPushMatches(int $fd, string $type, array $extra = []): void
     {
@@ -425,6 +451,21 @@ final class WebSocketControllerTest extends TestCase
         foreach ($extra as $key => $value) {
             $this->assertSame($value, $payload[$key], "Payload field '{$key}' mismatch.");
         }
+    }
+
+    /**
+     * What an error answer adds for the message it answers: the message's request ID, when it is a UUID.
+     *
+     * @param array<string, mixed> $message
+     * @return array{requestId?: string}
+     */
+    private static function echoed(array $message): array
+    {
+        $requestId = $message['requestId'] ?? null;
+
+        return is_string($requestId) && preg_match('/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/', $requestId) === 1
+            ? ['requestId' => $requestId]
+            : [];
     }
 
 
@@ -449,7 +490,7 @@ final class WebSocketControllerTest extends TestCase
         $controller->onOpen(1, new Uuid()->toString(), 'token');
         foreach (['session.join', 'session.playback', 'session.sync'] as $type) {
             $controller->onMessage(1, json_encode(['type' => $type, 'deviceId' => new Uuid()->toString(), 'action' => 'play'], JSON_THROW_ON_ERROR));
-            self::assertSame(['type' => 'error', 'message' => 'Unknown message type: "' . $type . '"'], $this->lastPushedPayload());
+            self::assertSame(['type' => 'error', 'message' => 'Unknown message type: "' . $type . '"', 'reason' => 'unknown_message_type'], $this->lastPushedPayload());
         }
     }
 
@@ -519,7 +560,10 @@ final class WebSocketControllerTest extends TestCase
 
         $this->controller->onMessage(2, json_encode(['type' => 'session.ack', 'incarnationId' => $incarnation], JSON_THROW_ON_ERROR));
         self::assertCount(0, $recording->calls);
-        self::assertSame('session.error', $this->allPushedPayloads()[0]['payload']['type']);
+        self::assertSame(
+            ['type' => 'session.error', 'message' => 'Register an endpoint on this connection first.', 'reason' => 'playback_refused'],
+            $this->allPushedPayloads()[0]['payload'],
+        );
 
         $this->controller->onMessage(1, json_encode(['type' => 'session.endpoint', 'userId' => Uuid::v7()->toString()], JSON_THROW_ON_ERROR));
         $this->controller->onMessage(1, json_encode(['type' => 'session.ack', 'incarnationId' => $otherIncarnation], JSON_THROW_ON_ERROR));
@@ -583,11 +627,10 @@ final class WebSocketControllerTest extends TestCase
         $this->controller->onOpen(1, 'user-1', 'token-1');
 
         $this->controller->onMessage(1, 'not-json{{{');
+        self::assertSame(['type' => 'error', 'message' => 'Invalid JSON', 'reason' => 'invalid_json'], $this->lastPushedPayload());
 
-        $payload = $this->lastPushedPayload();
-        $this->assertNotNull($payload);
-        $this->assertSame('error', $payload['type']);
-        $this->assertSame('Invalid JSON', $payload['message']);
+        $this->controller->onMessage(1, '{"type":"party.step","requestId":"0193b3c4-1d2e-7f00-8a00-000000000001"');
+        self::assertSame(['type' => 'error', 'message' => 'Invalid JSON', 'reason' => 'invalid_json'], $this->lastPushedPayload());
     }
 
     public function testOnMessageWithMissingTypeSendsError(): void
@@ -595,8 +638,16 @@ final class WebSocketControllerTest extends TestCase
         $this->controller->onOpen(1, 'user-1', 'token-1');
 
         $this->controller->onMessage(1, json_encode(['data' => 'hello']));
+        self::assertSame(
+            ['type' => 'error', 'message' => 'Invalid message format: must be JSON with a "type" field', 'reason' => 'invalid_message'],
+            $this->lastPushedPayload(),
+        );
 
-        $this->assertLastPushMatches(1, 'error', ['message' => 'Invalid message format: must be JSON with a "type" field']);
+        $this->controller->onMessage(1, json_encode(['type' => '', 'requestId' => '0193b3c4-1d2e-7f00-8a00-000000000001']));
+        self::assertSame(
+            ['type' => 'error', 'message' => 'Invalid message format: must be JSON with a "type" field', 'reason' => 'invalid_message', 'requestId' => '0193b3c4-1d2e-7f00-8a00-000000000001'],
+            $this->lastPushedPayload(),
+        );
     }
 
     public function testOnMessageWithUnknownTypeSendsError(): void
@@ -604,8 +655,13 @@ final class WebSocketControllerTest extends TestCase
         $this->controller->onOpen(1, 'user-1', 'token-1');
 
         $this->controller->onMessage(1, json_encode(['type' => 'bogus.type']));
+        self::assertSame(['type' => 'error', 'message' => 'Unknown message type: "bogus.type"', 'reason' => 'unknown_message_type'], $this->lastPushedPayload());
 
-        $this->assertLastPushMatches(1, 'error', ['message' => 'Unknown message type: "bogus.type"']);
+        $this->controller->onMessage(1, json_encode(['type' => 'bogus.type', 'requestId' => '0193b3c4-1d2e-7f00-8a00-000000000001']));
+        self::assertSame(
+            ['type' => 'error', 'message' => 'Unknown message type: "bogus.type"', 'reason' => 'unknown_message_type', 'requestId' => '0193b3c4-1d2e-7f00-8a00-000000000001'],
+            $this->lastPushedPayload(),
+        );
     }
 
     public function testOnMessageWithEmptyStringSendsError(): void
@@ -614,9 +670,7 @@ final class WebSocketControllerTest extends TestCase
 
         $this->controller->onMessage(1, '');
 
-        $payload = $this->lastPushedPayload();
-        $this->assertNotNull($payload);
-        $this->assertSame('error', $payload['type']);
+        self::assertSame(['type' => 'error', 'message' => 'Invalid JSON', 'reason' => 'invalid_json'], $this->lastPushedPayload());
     }
 
     public function testOnMessageWithoutOpenSendsAuthError(): void
@@ -624,10 +678,7 @@ final class WebSocketControllerTest extends TestCase
         // No onOpen called — userId not tracked
         $this->controller->onMessage(1, json_encode(['type' => 'ping']));
 
-        $payload = $this->lastPushedPayload();
-        $this->assertNotNull($payload);
-        $this->assertSame('error', $payload['type']);
-        $this->assertSame('Not authenticated', $payload['message']);
+        self::assertSame(['type' => 'error', 'message' => 'Not authenticated', 'reason' => 'not_authenticated'], $this->lastPushedPayload());
     }
 
     // --- Room join/leave ---
@@ -640,7 +691,7 @@ final class WebSocketControllerTest extends TestCase
 
         $controller->onMessage(1, json_encode(['type' => 'room.join', 'room' => 'notifications:user-1'], JSON_THROW_ON_ERROR));
 
-        $this->assertLastPushMatches(1, 'error', ['message' => 'Unknown room']);
+        $this->assertLastPushMatches(1, 'error', ['message' => 'Unknown room', 'reason' => 'unknown_room']);
         self::assertSame([], $this->registry->getRoomMembers('notifications:user-1'));
         self::assertSame([['WebSocket room join refused', 'notifications:user-1']], $logger->warnings);
     }
@@ -653,7 +704,7 @@ final class WebSocketControllerTest extends TestCase
 
         $this->controller->onMessage(1, json_encode(['type' => 'room.join', 'room' => 'party:' . $sessionId], JSON_THROW_ON_ERROR));
 
-        $this->assertLastPushMatches(1, 'error', ['message' => 'Party rooms are joined with party.join']);
+        $this->assertLastPushMatches(1, 'error', ['message' => 'Party rooms are joined with party.join', 'reason' => 'party_room_requires_party_join']);
         self::assertSame([], $this->registry->getRoomMembers('party:' . $sessionId));
         $this->pushedMessages = [];
         $this->pusher->broadcast('party:' . $sessionId, ['type' => 'party.member_event']);
@@ -665,8 +716,10 @@ final class WebSocketControllerTest extends TestCase
         $this->controller->onOpen(1, 'user-1', 'token-1');
 
         $this->controller->onMessage(1, json_encode(['type' => 'room.join']));
+        $this->assertLastPushMatches(1, 'error', ['message' => 'room.join requires a non-empty "room" field', 'reason' => 'invalid_message']);
 
-        $this->assertLastPushMatches(1, 'error', ['message' => 'room.join requires a non-empty "room" field']);
+        $this->controller->onMessage(1, json_encode(['type' => 'room.leave']));
+        $this->assertLastPushMatches(1, 'error', ['message' => 'room.leave requires a non-empty "room" field', 'reason' => 'invalid_message']);
     }
 
     public function testRoomLeaveRemovesMembership(): void
@@ -703,7 +756,7 @@ final class WebSocketControllerTest extends TestCase
 
         $this->controller->onMessage(1, json_encode(['type' => 'party.join']));
 
-        $this->assertLastPushMatches(1, 'error', ['message' => 'party.join requires a "sessionId" field']);
+        $this->assertLastPushMatches(1, 'error', ['message' => 'party.join requires a "sessionId" field', 'reason' => 'invalid_message']);
     }
 
     public function testPartyJoinWithInvalidUuidSendsError(): void
@@ -715,7 +768,7 @@ final class WebSocketControllerTest extends TestCase
             'sessionId' => 'not-a-uuid',
         ]));
 
-        $this->assertLastPushMatches(1, 'error', ['message' => 'Invalid public identity']);
+        $this->assertLastPushMatches(1, 'error', ['message' => 'Invalid public identity', 'reason' => 'party_not_found']);
     }
 
     /** @return iterable<string, array{MemberRole, string}> */
@@ -754,7 +807,7 @@ final class WebSocketControllerTest extends TestCase
 
         $controller->onMessage(1, json_encode(['type' => 'party.join', 'sessionId' => self::publicId($sessionId)], JSON_THROW_ON_ERROR));
 
-        $this->assertLastPushMatches(1, 'error', ['message' => 'Failed to join party session']);
+        $this->assertLastPushMatches(1, 'error', ['message' => 'Failed to join party session', 'reason' => 'party_join_failed']);
         self::assertSame([], $this->registry->getRoomMembers('party:' . $sessionId));
         $controller->onMessage(1, '{"type":"ping"}');
         $this->assertLastPushMatches(1, 'pong');
@@ -780,7 +833,7 @@ final class WebSocketControllerTest extends TestCase
         $controller->onMessage(1, json_encode(['type' => 'party.join', 'sessionId' => str_repeat('u', 21)], JSON_THROW_ON_ERROR));
 
         [$hidden, $unknown] = $this->allPushedPayloads();
-        self::assertSame(['fd' => 1, 'payload' => ['type' => 'error', 'message' => 'Invalid public identity']], $unknown);
+        self::assertSame(['fd' => 1, 'payload' => ['type' => 'error', 'message' => 'Invalid public identity', 'reason' => 'party_not_found']], $unknown);
         self::assertSame($unknown, $hidden);
         self::assertSame([], $this->registry->getRoomMembers('party:' . $sessionId));
     }
@@ -802,6 +855,39 @@ final class WebSocketControllerTest extends TestCase
         yield 'the user holds no invitation' => [PartyRefusal::NotInvited, 'party_not_invited'];
         yield 'an administrator removed the invitee' => [PartyRefusal::InviteeRemovedByAdministrator, 'party_invitee_removed_by_administrator'];
         yield 'a party runs in the room' => [PartyRefusal::RoomBusy, 'party_room_busy'];
+    }
+
+    /** The reasons the socket's own errors name, as the real-time patterns page documents them. */
+    private const array DOCUMENTED_REASONS = [
+        'rate_limited',
+        'invalid_json',
+        'invalid_message',
+        'not_authenticated',
+        'unknown_message_type',
+        'unknown_room',
+        'party_room_requires_party_join',
+        'room_limit_reached',
+        'party_not_found',
+        'party_operation_refused',
+        'party_join_failed',
+        'party_leave_failed',
+        'party_operation_failed',
+        'party_clock_unavailable',
+        'identity_lookup_unavailable',
+        'transcode_session_not_found',
+        'transcode_position_failed',
+        'playback_refused',
+        'playback_failed',
+    ];
+
+    /** A refusal that names its own code passes it through; every other error names one of these. */
+    public function testEveryReasonTheSocketNamesIsDocumented(): void
+    {
+        $reasons = array_column(WebSocketErrorReason::cases(), 'value');
+        $refusalCodes = array_column(PartyRefusal::cases(), 'value');
+
+        self::assertSame(self::DOCUMENTED_REASONS, $reasons);
+        self::assertSame([], array_intersect($reasons, $refusalCodes));
     }
 
     public function testEveryPartyRefusalHasACaseInTheSocketMappingTests(): void
@@ -855,7 +941,7 @@ final class WebSocketControllerTest extends TestCase
         $this->controller->onMessage(1, json_encode([...$message, 'sessionId' => self::publicId('01900000-0000-7000-8000-000000000002')], JSON_THROW_ON_ERROR));
 
         self::assertSame(
-            [['fd' => 1, 'payload' => ['type' => 'error', 'message' => $refused->getMessage(), 'reason' => 'party_removed_by_administrator']]],
+            [['fd' => 1, 'payload' => ['type' => 'error', 'message' => $refused->getMessage(), 'reason' => 'party_removed_by_administrator', ...self::echoed($message)]]],
             $this->allPushedPayloads(),
         );
     }
@@ -872,19 +958,19 @@ final class WebSocketControllerTest extends TestCase
 
         $controller->onMessage(1, json_encode(['type' => 'party.join', 'sessionId' => self::publicId($sessionId)], JSON_THROW_ON_ERROR));
 
-        self::assertSame([['fd' => 1, 'payload' => ['type' => 'error', 'message' => 'Party operation refused']]], $this->allPushedPayloads());
+        self::assertSame([['fd' => 1, 'payload' => ['type' => 'error', 'message' => 'Party operation refused', 'reason' => 'party_operation_refused']]], $this->allPushedPayloads());
     }
 
-    /** @return iterable<string, array{bool, string}> whether the participation can be read, and what the joiner is told */
+    /** @return iterable<string, array{bool, string, string}> whether the participation can be read, and what the joiner is told and why */
     public static function joinersWhoseParticipationIsNotLiveAfterTheJoin(): iterable
     {
         // A revoke that committed between the join and the room entry: answered as for an unknown party.
-        yield 'the participation has ended' => [true, 'Invalid public identity'];
-        yield 'the participation cannot be read' => [false, 'Identity lookup unavailable'];
+        yield 'the participation has ended' => [true, 'Invalid public identity', 'party_not_found'];
+        yield 'the participation cannot be read' => [false, 'Identity lookup unavailable', 'identity_lookup_unavailable'];
     }
 
     #[DataProvider('joinersWhoseParticipationIsNotLiveAfterTheJoin')]
-    public function testPartyJoinLeavesTheRoomAgainUnlessTheParticipationIsStillLiveAfterEnteringIt(bool $readable, string $message): void
+    public function testPartyJoinLeavesTheRoomAgainUnlessTheParticipationIsStillLiveAfterEnteringIt(bool $readable, string $message, string $reason): void
     {
         $joiner = '01900000-0000-7000-8000-000000000001';
         $member = '01900000-0000-7000-8000-000000000003';
@@ -916,7 +1002,7 @@ final class WebSocketControllerTest extends TestCase
 
         self::assertSame([2], $this->registry->getRoomMembers($room));
         // The joiner is told once and not that it joined, and the member in the room hears nothing.
-        self::assertSame([['fd' => 1, 'payload' => ['type' => 'error', 'message' => $message]]], $this->allPushedPayloads());
+        self::assertSame([['fd' => 1, 'payload' => ['type' => 'error', 'message' => $message, 'reason' => $reason]]], $this->allPushedPayloads());
         $controller->onMessage(1, '{"type":"ping"}');
         $this->assertLastPushMatches(1, 'pong');
     }
@@ -952,7 +1038,10 @@ final class WebSocketControllerTest extends TestCase
         $this->controller->onMessage(1, json_encode([...$message, 'sessionId' => self::publicId($sessionId)], JSON_THROW_ON_ERROR));
 
         $this->assertCount($messageCount + 1, $this->pushedMessages);
-        $this->assertLastPushMatches(1, 'error', ['message' => 'Party operation refused']);
+        self::assertSame(
+            ['type' => 'error', 'message' => 'Party operation refused', 'reason' => 'party_operation_refused', ...self::echoed($message)],
+            $this->lastPushedPayload(),
+        );
         $this->controller->onMessage(1, '{"type":"ping"}');
         $this->assertLastPushMatches(1, 'pong');
     }
@@ -1112,7 +1201,7 @@ final class WebSocketControllerTest extends TestCase
 
         $this->controller->onMessage(1, json_encode(['type' => 'party.join', 'sessionId' => str_repeat('u', 21), 'deviceId' => 42], JSON_THROW_ON_ERROR));
 
-        $this->assertLastPushMatches(1, 'error', ['message' => '"deviceId" must be a string.']);
+        $this->assertLastPushMatches(1, 'error', ['message' => '"deviceId" must be a string.', 'reason' => 'invalid_message']);
     }
 
     /** @return iterable<string, array{array<string, mixed>, string}> the message without the party it names, and what an unknown party answers */
@@ -1149,10 +1238,10 @@ final class WebSocketControllerTest extends TestCase
         $controller->onMessage(1, json_encode([...$message, 'sessionId' => str_repeat('u', 21)], JSON_THROW_ON_ERROR));
 
         // One frame each, to the sender alone: the member in the party's room hears nothing.
-        self::assertSame([
-            ['fd' => 1, 'payload' => ['type' => 'error', 'message' => $answer]],
-            ['fd' => 1, 'payload' => ['type' => 'error', 'message' => $answer]],
-        ], $this->allPushedPayloads());
+        $frame = ['type' => 'error', 'message' => $answer, 'reason' => 'party_not_found', ...self::echoed($message)];
+        self::assertSame([['fd' => 1, 'payload' => $frame], ['fd' => 1, 'payload' => $frame]], $this->allPushedPayloads());
+        [$hidden, $missing] = $this->pushedFrames();
+        self::assertSame($missing, $hidden, 'A non-member hears what an unknown party answers, byte for byte.');
         self::assertSame([2], $this->registry->getRoomMembers($room));
     }
 
@@ -1226,10 +1315,77 @@ final class WebSocketControllerTest extends TestCase
         $controller->onMessage(1, json_encode([...$message, 'sessionId' => self::publicId($sessionId)], JSON_THROW_ON_ERROR));
         $controller->onMessage(1, json_encode([...$message, 'sessionId' => str_repeat('u', 21)], JSON_THROW_ON_ERROR));
 
-        self::assertSame([
-            ['fd' => 1, 'payload' => ['type' => 'error', 'message' => $answer]],
-            ['fd' => 1, 'payload' => ['type' => 'error', 'message' => $answer]],
-        ], $this->allPushedPayloads());
+        $frame = ['type' => 'error', 'message' => $answer, 'reason' => 'invalid_message', ...self::echoed($message)];
+        self::assertSame([['fd' => 1, 'payload' => $frame], ['fd' => 1, 'payload' => $frame]], $this->allPushedPayloads());
+    }
+
+    public function testARequestIdThatIsNoUuidIsNotEchoed(): void
+    {
+        $this->controller->onOpen(1, '01900000-0000-7000-8000-000000000001', 'token-1');
+
+        $this->controller->onMessage(1, json_encode(['type' => 'party.command', 'sessionId' => str_repeat('u', 21), 'requestId' => 'again', 'action' => 'pause'], JSON_THROW_ON_ERROR));
+        self::assertSame(['type' => 'error', 'message' => 'A request ID is a UUID.', 'reason' => 'invalid_message'], $this->lastPushedPayload());
+
+        $this->controller->onMessage(1, json_encode(['type' => 'bogus.type', 'requestId' => 42], JSON_THROW_ON_ERROR));
+        self::assertSame(['type' => 'error', 'message' => 'Unknown message type: "bogus.type"', 'reason' => 'unknown_message_type'], $this->lastPushedPayload());
+    }
+
+    public function testAPartyLeaveThatFailsNamesTheFailure(): void
+    {
+        $this->bus->method('dispatch')->willThrowException(new \RuntimeException('Database unavailable'));
+        $this->controller->onOpen(1, '01900000-0000-7000-8000-000000000001', 'token-1');
+
+        $this->controller->onMessage(1, json_encode(['type' => 'party.leave', 'sessionId' => self::publicId('01900000-0000-7000-8000-000000000002')], JSON_THROW_ON_ERROR));
+
+        self::assertSame(['type' => 'error', 'message' => 'Failed to leave party session', 'reason' => 'party_leave_failed'], $this->lastPushedPayload());
+    }
+
+    public function testAPartyCommandThatFailsNamesTheFailureAndEchoesItsRequestId(): void
+    {
+        $this->bus->method('dispatch')->willThrowException(new \RuntimeException('Database unavailable'));
+        $this->controller->onOpen(1, '01900000-0000-7000-8000-000000000001', 'token-1');
+        $requestId = Uuid::v4()->toString();
+
+        $this->controller->onMessage(1, json_encode(['type' => 'party.command', 'sessionId' => self::publicId('01900000-0000-7000-8000-000000000002'), 'requestId' => $requestId, 'action' => 'pause'], JSON_THROW_ON_ERROR));
+
+        self::assertSame(['type' => 'error', 'message' => 'Party operation failed', 'reason' => 'party_operation_failed', 'requestId' => $requestId], $this->lastPushedPayload());
+    }
+
+    public function testAClockSampleThePartyClockCannotAnswerNamesTheFailure(): void
+    {
+        $parties = $this->createStub(PartySocketInterface::class);
+        $parties->method('time')->willThrowException(new \LogicException('The party clock answered no instant.'));
+        $controller = new WebSocketController($this->registry, $this->pusher, $this->bus, new JsonEncoder(), $this->listeningSessions, $this->identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class), $parties);
+        $controller->onOpen(1, '01900000-0000-7000-8000-000000000001', 'token-1');
+
+        $controller->onMessage(1, '{"type":"party.time","clientTime":1765540800123.5}');
+
+        self::assertSame(['type' => 'error', 'message' => 'Party clock unavailable', 'reason' => 'party_clock_unavailable'], $this->lastPushedPayload());
+    }
+
+    /** @return iterable<string, array{\Throwable, string, string}> what playback coordination throws, and the message and reason the client gets */
+    public static function refusedPlaybackControls(): iterable
+    {
+        yield 'a control for a revision that has advanced' => [
+            new ConflictException('Playback revision conflict.', ['reason' => 'playback_control_stale_revision']),
+            'Playback revision conflict.',
+            'playback_control_stale_revision',
+        ];
+        yield 'a conflict without a reason' => [new ConflictException('A runner control is awaiting acknowledgement.'), 'A runner control is awaiting acknowledgement.', 'playback_refused'];
+        yield 'an invalid control' => [new InvalidInputException('Invalid playback action.'), 'Invalid playback action.', 'playback_refused'];
+        yield 'a failure' => [new \RuntimeException('Database unavailable'), 'Playback coordination failed.', 'playback_failed'];
+    }
+
+    #[DataProvider('refusedPlaybackControls')]
+    public function testARefusedPlaybackControlNamesItsReasonAndEchoesItsRequestId(\Throwable $thrown, string $message, string $reason): void
+    {
+        $this->listeningSessions->method('coordinate')->willThrowException($thrown);
+        $this->controller->onOpen(1, Uuid::v7()->toString(), 'token-1');
+        $requestId = Uuid::v4()->toString();
+
+        $this->controller->onMessage(1, json_encode(['type' => 'session.control', 'requestId' => $requestId, 'expectedRevision' => 3, 'action' => 'pause'], JSON_THROW_ON_ERROR));
+
+        self::assertSame(['type' => 'session.error', 'message' => $message, 'reason' => $reason, 'requestId' => $requestId], $this->lastPushedPayload());
     }
 
     // --- Rate limiting ---
@@ -1246,9 +1402,9 @@ final class WebSocketControllerTest extends TestCase
         $pongCount = array_filter($all, fn(array $m): bool => $m['payload']['type'] === 'pong');
         $this->assertCount(30, $pongCount);
 
-        $this->controller->onMessage(1, json_encode(['type' => 'ping']));
+        $this->controller->onMessage(1, json_encode(['type' => 'party.step', 'requestId' => '0193b3c4-1d2e-7f00-8a00-000000000001']));
 
-        $this->assertLastPushMatches(1, 'error', ['message' => 'Rate limit exceeded']);
+        self::assertSame(['type' => 'error', 'message' => 'Rate limit exceeded', 'reason' => 'rate_limited'], $this->lastPushedPayload());
         // 1 (connected) + 30 (pong) + 1 (rate limit error) = 32
         $this->assertCount(32, $this->pushedMessages);
     }
@@ -1263,7 +1419,7 @@ final class WebSocketControllerTest extends TestCase
 
         $messages = array_column(array_column($this->allPushedPayloads(), 'payload'), 'message');
         self::assertCount(30, array_keys($messages, 'Invalid JSON', true));
-        $this->assertLastPushMatches(1, 'error', ['message' => 'Rate limit exceeded']);
+        self::assertSame(['type' => 'error', 'message' => 'Rate limit exceeded', 'reason' => 'rate_limited'], $this->lastPushedPayload());
     }
 
     public function testSustainedTrafficOverTheRateLimitClosesTheSocketWithPolicyViolation(): void
@@ -1415,7 +1571,7 @@ final class WebSocketControllerTest extends TestCase
         self::assertSame([], $this->pushedMessages, 'A refused connection was told it is connected.');
         $this->assertConnectionMissing(11);
         $this->controller->onMessage(11, '{"type":"ping"}');
-        $this->assertLastPushMatches(11, 'error', ['message' => 'Not authenticated']);
+        $this->assertLastPushMatches(11, 'error', ['message' => 'Not authenticated', 'reason' => 'not_authenticated']);
     }
 
     public function testOnOpenWhenTheConnectionTableIsFullClosesTheConnectionWithoutRegisteringIt(): void
@@ -1441,7 +1597,7 @@ final class WebSocketControllerTest extends TestCase
 
         $controller->onMessage(1, json_encode(['type' => 'party.join', 'sessionId' => self::publicId($sessionId)], JSON_THROW_ON_ERROR));
 
-        $this->assertLastPushMatches(1, 'error', ['message' => 'Room limit reached; try again later']);
+        $this->assertLastPushMatches(1, 'error', ['message' => 'Room limit reached; try again later', 'reason' => 'room_limit_reached']);
         self::assertSame([], $this->registry->getRoomMembers('party:' . $sessionId));
         foreach ($this->allPushedPayloads() as $push) {
             self::assertNotSame('party.joined', $push['payload']['type']);
