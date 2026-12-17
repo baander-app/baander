@@ -53,7 +53,7 @@ for work are in their area sections, marked "owner, 2026-12-16". Waiting on the 
 
 ## Master CI
 
-Run 49857952674 on `7b91099f8` passed every job. Open failures:
+Run 49895830430 on `433ad31e4` passed every job. Open failures:
 
 - `web-runtime-drills` (run 49852262924 on `398d70e8e`): "The health monitor did not
   report PostgreSQL unhealthy while it was stopped." A connect to the stopped
@@ -101,6 +101,12 @@ Seen before and not reproduced:
   threshold." at a host load of about 7.5. It needs a run on a quiet host.
 - "Graceful drain lost committed response" in the registry's HTTP contract, twice, the
   second at a load of 8.6; reruns passed.
+- The website's "1440px /design-system/layout/: nothing moves between first paint and
+  settled load" found a layout shift in run 50043369165 on `0cca7bf50`, a roadmap-only
+  commit; run 50049457896 on `5f0843010` passed it.
+- `useBaanderPlayer.test.ts` "restores a playing cursor in the last second through the
+  landing, without playing from it" (expected 29 to be 'play') failed once in a local
+  run of 127 web test files beside other workers' suites; it passed alone.
 
 ## Security and authentication
 
