@@ -71,6 +71,25 @@ A change to a song's credits drops `credits` from the song's `matched_fields` (`
 
 `UpdateSongHandler` locks the song's row, reads the song through the refreshing finder and saves the edit in one transaction, so a field edit neither restores a `credits` mark a credit change dropped nor drops a mark an apply set meanwhile. It takes one lock and cannot wait in a cycle.
 
+## Member Love
+
+A love is a member's mark on a song, album, artist or movie; Baander Web calls loves Favorites. Each kind of item has the same four routes under `/api/user/{songs,albums,artists,movies}/loved`, all in the `library` scope:
+
+| Method | Path | Answer |
+|--------|------|--------|
+| GET | `…/loved` | The loved items the member can see, newest love first, as a `PaginatedResponse` of the kind's resource; `page` and `limit` (at most 100) page it, and `meta.total` counts only those items |
+| GET | `…/loved/state` | `{data: {<publicId>: bool}}` for the items the member can see among the at most 100 comma-separated public IDs in `songIds`, `albumIds`, `artistIds` or `movieIds` |
+| PUT | `…/loved/{publicId}` | `{data: {<kind>PublicId, favorited: true}}`; a repeated set keeps the first love and its time |
+| DELETE | `…/loved/{publicId}` | `{data: {<kind>PublicId, favorited: false}}`, whether or not a love existed |
+
+Every successful answer carries `Cache-Control: private, no-store`. A set or unset of an item the member cannot see, or that no longer exists, answers 404.
+
+`MemberLove` implements `MemberLoveInterface` for all four kinds. What the member can see is decided by the read scope `LibraryReadScopeProviderInterface::current()` returns, which is unrestricted for an administrator. Songs, albums and artists are looked up through their ports' `findVisibleByPublicIds()` and `findVisibleByUuids()`, and movies through `MovieDiscoveryReadInterface`. An artist is visible through a credit on an album or a song of a library the member reads. Activity's `LovePortInterface` stores the loves. The list reads them in batches of 100 and keeps the visible items, and each controller builds the kind's resources as the kind's catalog list does.
+
+A set reads the visible item, then, in one transaction, locks the item's row through its port's `lockForLove()` and has Activity insert the love. A merge or deletion that holds the row commits first; the lock then finds the row gone, and the set answers 404. When the member's account was deleted while the set waited, Activity raises `LoveMemberGoneException` and the controller answers 401. An unset reads the item as a set does and deletes the love without a lock.
+
+The lock strength differs by kind. An album, artist or movie is locked `FOR KEY SHARE`, which conflicts with the `FOR UPDATE` lock a delete of its row takes. A song is locked `FOR SHARE`, because an album merge holds its songs `FOR NO KEY UPDATE`, which `FOR KEY SHARE` passes. A set that passed it could wait on the member's love that the merge moves to the kept song, while the merge's delete of the duplicate waits on the set's lock: a deadlock. `LoveSetRaceTest` runs the races of a song and an album set with a concurrent set, an album merge and an account deletion on PostgreSQL 18.
+
 ## Infrastructure
 
 See [Infrastructure](catalog-inventory.md#infrastructure).

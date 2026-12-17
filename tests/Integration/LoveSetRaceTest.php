@@ -5,27 +5,37 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Activity\Application\Port\LoveKind;
-use App\Activity\Infrastructure\Doctrine\LoveStore;
+use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Tests\Fixtures\Catalog\AlbumMergeRace;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
+use App\Tests\Fixtures\Catalog\MemberLoveRace;
 use App\Tests\Fixtures\Shared\BlockedLockWait;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
 
 /**
- * A member holds one love of an item, under the primary key (item, member). A set inserts with ON
- * CONFLICT DO NOTHING on that key, so under READ COMMITTED it waits for a transaction that holds an
- * uncommitted love under the key: once that commits, the set stores nothing and the member keeps
- * the committed love and its time; once it rolls back, the set stores its own. The insert's foreign
- * key check of the member waits for an account deletion that holds the member's row, and once it
- * commits the store reports the member gone.
+ * A member's love is set through the member love service. It reads the item the member can see,
+ * then in one transaction locks the item's row, a song FOR SHARE and an album FOR KEY SHARE, and
+ * inserts the love with ON CONFLICT DO NOTHING on the key (item, member), which allows one love per
+ * member and item.
  *
- * Each test holds the competing change uncommitted in the test session while the set runs in a
- * child process through the love store, waits until the child waits for it, then ends the
- * transaction. The tables copy the migrated ones without their triggers; the love's foreign keys
- * to its song and its member are added back.
+ * Under READ COMMITTED the insert waits for a transaction that holds an uncommitted love under the
+ * key: once that commits, the set stores nothing and the member keeps the committed love and its
+ * time; once it rolls back, the set stores its own. The insert's foreign key check of the member
+ * waits for an account deletion that holds the member's row, and once it commits the service
+ * reports the member gone. The row lock waits for an album merge that holds the item, so a set of
+ * the album the merge deletes, or of a song it folds into the target's copy of the same file,
+ * answers not found once the merge commits, and the merge completes. FOR KEY SHARE would not wait
+ * for the merge's FOR NO KEY UPDATE lock of a song, and a set that then waited on the love the
+ * fold moves would hold the lock the merge's delete of the song needs.
+ *
+ * Each test holds the competing change uncommitted in the test session, or holds a merge back in a
+ * child process, while the set runs in another child, waits until the set waits for that session,
+ * then lets it end. The tables copy the migrated ones without their PGroonga indexes or triggers;
+ * the foreign keys the races meet on are added back.
  */
 final class LoveSetRaceTest extends TestCase
 {
@@ -35,8 +45,10 @@ final class LoveSetRaceTest extends TestCase
     private int $writerPid;
     private Connection $observer;
     private string $schema;
+    private string $tag;
+    /** @var array{library: string, target: string, source: string, kept: string, moved: string, duplicate: string, cover: string, coverFile: string} */
+    private array $seed;
     private string $member;
-    private string $song;
     /** @var list<array{process: resource, output: resource, application: string}> */
     private array $children = [];
 
@@ -46,20 +58,17 @@ final class LoveSetRaceTest extends TestCase
             self::markTestSkipped('Set OUTBOX_TEST_DATABASE_URL to a disposable PostgreSQL database.');
         }
 
+        $this->tag = random_bytes(4) |> bin2hex(...);
         $this->schema = 'love_set_race_' . (random_bytes(8) |> bin2hex(...));
         $this->observer = ArtistImportIdentityRace::connect('public');
         self::assertStringStartsWith('18.', (string) $this->observer->fetchOne('SHOW server_version'));
-        // The waiting insert sees the competing commit only under READ COMMITTED.
+        // A waiting lock or insert sees the competing commit only under READ COMMITTED.
         self::assertSame('read committed', $this->observer->fetchOne('SHOW default_transaction_isolation'));
         $this->observer->executeStatement('CREATE SCHEMA ' . $this->schema);
         $this->observer->executeStatement('SET search_path TO ' . $this->schema . ', public');
-        foreach (['users', 'songs', 'song_loves'] as $table) {
-            ArtistImportIdentityRace::copyTableWithoutPgroonga($this->observer, $table);
-        }
-        $this->observer->executeStatement('ALTER TABLE song_loves ADD CONSTRAINT fk_song_loves_song_id FOREIGN KEY (song_id) REFERENCES songs (id) ON DELETE CASCADE');
-        $this->observer->executeStatement('ALTER TABLE song_loves ADD CONSTRAINT fk_song_loves_user_id FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE');
+        AlbumMergeRace::copyTables($this->observer);
+        $this->seed = AlbumMergeRace::seed($this->observer, $this->tag);
         $this->member = AlbumMergeRace::member($this->observer);
-        $this->song = AlbumMergeRace::insertSong($this->observer, (new Uuid())->toString(), 'Something', 'something-' . $this->schema);
 
         $this->writer = ArtistImportIdentityRace::connect($this->schema);
         $this->writerPid = (int) $this->writer->fetchOne('SELECT pg_backend_pid()');
@@ -84,6 +93,11 @@ final class LoveSetRaceTest extends TestCase
             $this->observer->executeStatement('DROP SCHEMA IF EXISTS ' . $this->schema . ' CASCADE');
             $this->observer->close();
         }
+        $coverDirectory = isset($this->tag) ? AlbumMergeRace::storage() . '/images/album/' . $this->tag : null;
+        if ($coverDirectory !== null && is_dir($coverDirectory)) {
+            array_map(unlink(...), glob($coverDirectory . '/*') ?: []);
+            rmdir($coverDirectory);
+        }
     }
 
     public function testASetThatWaitedOnAnUncommittedSetOfTheSameLoveStoresNothingOnceItCommits(): void
@@ -91,12 +105,12 @@ final class LoveSetRaceTest extends TestCase
         $this->writer->beginTransaction();
         $this->firstSet();
 
-        $set = $this->startSet();
+        $set = $this->startSet('song', $this->seed['moved']);
         self::assertSame('transactionid', BlockedLockWait::await($this->observer, $set, $this->writerPid)['waitsOn'], 'The set waits for the other set to end.');
         $this->writer->commit();
 
         self::assertSame(['set' => true], $this->finish($set));
-        self::assertSame([self::FIRST_SET_AT], $this->lovedAt());
+        self::assertSame([[$this->seed['moved'], self::FIRST_SET_AT]], $this->loves('song'));
     }
 
     public function testASetThatWaitedOnASetThatRolledBackStoresItsOwnLove(): void
@@ -104,14 +118,14 @@ final class LoveSetRaceTest extends TestCase
         $this->writer->beginTransaction();
         $this->firstSet();
 
-        $set = $this->startSet();
+        $set = $this->startSet('song', $this->seed['moved']);
         self::assertSame('transactionid', BlockedLockWait::await($this->observer, $set, $this->writerPid)['waitsOn'], 'The set waits for the other set to end.');
         $this->writer->rollBack();
 
         self::assertSame(['set' => true], $this->finish($set));
-        $lovedAt = $this->lovedAt();
-        self::assertCount(1, $lovedAt);
-        self::assertNotSame(self::FIRST_SET_AT, $lovedAt[0], 'The love is the waiting set\'s own.');
+        $loves = $this->loves('song');
+        self::assertCount(1, $loves);
+        self::assertNotSame(self::FIRST_SET_AT, $loves[0][1], 'The love is the waiting set\'s own.');
     }
 
     public function testASetThatWaitedOnTheDeletionOfItsMembersAccountReportsTheMemberGone(): void
@@ -119,35 +133,82 @@ final class LoveSetRaceTest extends TestCase
         $this->writer->beginTransaction();
         self::assertSame(1, $this->writer->executeStatement('DELETE FROM users WHERE id = ?', [$this->member]));
 
-        $set = $this->startSet();
+        $set = $this->startSet('song', $this->seed['moved']);
         self::assertSame('transactionid', BlockedLockWait::await($this->observer, $set, $this->writerPid)['waitsOn'], 'The set\'s check of the member waits for the deletion to end.');
         $this->writer->commit();
 
         self::assertSame(['memberGone' => true], $this->finish($set));
-        self::assertSame([], $this->lovedAt());
+        self::assertSame([], $this->loves('song'));
     }
 
-    /** The test session's set of the member's love of the song, at FIRST_SET_AT. */
+    /**
+     * The merge holds the source album's row FOR UPDATE and deletes it. The set waits at its lock
+     * of the album, before it inserts anything, and finds the album gone once the merge commits.
+     */
+    public function testASetOfTheAlbumAMergeDeletesWaitsAtTheAlbumAndAnswersNotFound(): void
+    {
+        $set = null;
+        $merged = AlbumMergeRace::merge(
+            ArtistImportIdentityRace::entityManager($this->writer),
+            $this->seed['target'],
+            $this->seed['source'],
+            function () use (&$set): void {
+                $set = $this->startSet('album', $this->seed['source']);
+                $waiting = BlockedLockWait::await($this->observer, $set, $this->writerPid);
+                self::assertSame('transactionid', $waiting['waitsOn'], 'The set waits for the merge to end.');
+                self::assertStringStartsWith('SELECT 1 FROM albums', $this->statementOf($waiting['pid']));
+            },
+        );
+
+        self::assertSame(['merged' => $this->seed['target']], $merged);
+        self::assertNotNull($set);
+        self::assertSame(['notFound' => true], $this->finish($set));
+        self::assertSame([], $this->loves('album'));
+    }
+
+    /**
+     * The member loves the source's copy of a song the target holds. The merge locks every song of
+     * both albums FOR NO KEY UPDATE, then waits at a playlist that holds the copy, which the test
+     * session holds. A set of the copy now waits for the merge at its lock of the song. Once the
+     * playlist is free, the merge folds the copy into the target's song, the member's love with
+     * it, deletes the copy and commits; the set finds the copy gone.
+     */
+    public function testASetOfASongAMergeFoldsWaitsForTheMergeWhichCompletesAndAnswersNotFound(): void
+    {
+        AlbumMergeRace::love($this->observer, 'song', $this->member, $this->seed['duplicate'], self::FIRST_SET_AT);
+        $playlist = AlbumMergeRace::playlist($this->observer, $this->member, [$this->seed['duplicate'] => 1]);
+        $this->writer->beginTransaction();
+        $this->writer->executeQuery('SELECT id FROM playlists WHERE id = ? FOR UPDATE', [$playlist])->free();
+
+        $merge = AlbumMergeRace::start($this->schema, 'merge', ['target' => $this->seed['target'], 'source' => $this->seed['source']]);
+        $this->children[] = $merge;
+        $merging = BlockedLockWait::await($this->observer, $merge, $this->writerPid);
+        self::assertStringContainsString('FROM playlists', $this->statementOf($merging['pid']), 'The merge holds the songs and waits at the playlist.');
+        $set = $this->startSet('song', $this->seed['duplicate']);
+        $waiting = BlockedLockWait::await($this->observer, $set, $merging['pid']);
+        self::assertStringStartsWith('SELECT 1 FROM songs', $this->statementOf($waiting['pid']), 'The set waits for the merge at the song.');
+        $this->writer->commit();
+
+        self::assertSame(['merged' => $this->seed['target']], $this->finish($merge));
+        self::assertSame(['notFound' => true], $this->finish($set));
+        self::assertSame([[$this->seed['kept'], self::FIRST_SET_AT]], $this->loves('song'));
+    }
+
+    /** The test session's set of the member's love of the song "Something", at FIRST_SET_AT. */
     private function firstSet(): void
     {
-        $clock = new MockClock(new \DateTimeImmutable(self::FIRST_SET_AT));
-        new LoveStore(ArtistImportIdentityRace::entityManager($this->writer), $clock)
-            ->set(Uuid::fromString($this->member), LoveKind::Song, Uuid::fromString($this->song));
+        MemberLoveRace::service(ArtistImportIdentityRace::entityManager($this->writer), new MockClock(new \DateTimeImmutable(self::FIRST_SET_AT)))
+            ->set(Uuid::fromString($this->member), LoveKind::Song, LibraryReadScope::unrestricted(), PublicId::fromString($this->publicIdOf('song', $this->seed['moved'])), true);
     }
 
-    /** @return array{process: resource, output: resource, application: string} */
-    private function startSet(): array
+    /**
+     * @param 'song'|'album' $kind
+     *
+     * @return array{process: resource, output: resource, application: string}
+     */
+    private function startSet(string $kind, string $item): array
     {
-        $application = 'love_set_' . (random_bytes(6) |> bin2hex(...));
-        $output = tmpfile();
-        self::assertIsResource($output);
-        $process = proc_open(
-            [PHP_BINARY, dirname(__DIR__) . '/Fixtures/Activity/love-set.php', $this->schema, $application, $this->member, $this->song],
-            [0 => ['file', '/dev/null', 'r'], 1 => $output, 2 => $output],
-            $pipes,
-        );
-        self::assertIsResource($process);
-        $child = ['process' => $process, 'output' => $output, 'application' => $application];
+        $child = MemberLoveRace::startSet($this->schema, $this->member, $kind, $this->publicIdOf($kind, $item));
         $this->children[] = $child;
 
         return $child;
@@ -165,12 +226,37 @@ final class LoveSetRaceTest extends TestCase
         return ArtistImportIdentityRace::finish($child, $this->observer);
     }
 
-    /** @return list<string> the time of each love the member holds of the song */
-    private function lovedAt(): array
+    /** @param 'song'|'album' $kind */
+    private function publicIdOf(string $kind, string $id): string
     {
-        return $this->observer->fetchFirstColumn(
-            'SELECT loved_at FROM song_loves WHERE song_id = ? AND user_id = ?',
-            [$this->song, $this->member],
-        ) |> (static fn (array $times): array => array_map(strval(...), $times));
+        return (string) $this->observer->fetchOne(
+            $kind === 'song' ? 'SELECT public_id FROM songs WHERE id = ?' : 'SELECT public_id FROM albums WHERE id = ?',
+            [$id],
+        );
+    }
+
+    /**
+     * @param 'song'|'album' $kind
+     *
+     * @return list<array{string, string}> the item and time of each of the member's loves of the kind
+     */
+    private function loves(string $kind): array
+    {
+        $rows = $this->observer->fetchAllNumeric(
+            $kind === 'song'
+                ? 'SELECT song_id, loved_at FROM song_loves WHERE user_id = ? ORDER BY song_id'
+                : 'SELECT album_id, loved_at FROM album_loves WHERE user_id = ? ORDER BY album_id',
+            [$this->member],
+        );
+
+        return array_map(static fn (array $row): array => [(string) $row[0], (string) $row[1]], $rows);
+    }
+
+    /** The statement the backend runs or waits in. */
+    private function statementOf(int $pid): string
+    {
+        $this->observer->executeQuery('SELECT pg_stat_clear_snapshot()')->free();
+
+        return (string) $this->observer->fetchOne('SELECT query FROM pg_stat_activity WHERE pid = ?', [$pid]);
     }
 }

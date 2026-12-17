@@ -38,6 +38,21 @@ final class ArtistService implements ArtistPortInterface
         return $this->artistRepository->findVisibleByUuid($uuid, $scope);
     }
 
+    public function findVisibleByUuids(array $uuids, LibraryReadScope $scope): array
+    {
+        return $this->artistRepository->findVisibleByUuids($uuids, $scope);
+    }
+
+    public function findVisibleByPublicIds(array $publicIds, LibraryReadScope $scope): array
+    {
+        return $this->artistRepository->findVisibleByPublicIds($publicIds, $scope);
+    }
+
+    public function lockForLove(Uuid $id): bool
+    {
+        return $this->artistRepository->lockForLove($id);
+    }
+
     public function searchVisible(SearchOptions $options, LibraryReadScope $scope): SearchResult
     {
         return $this->artistRepository->searchVisible($options, $scope);

@@ -2885,6 +2885,100 @@ export interface PaginatedResponse {
   meta: PaginatedResponseMeta;
 }
 
+export interface AlbumResource {
+  /**
+     * Public identifier
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  publicId: string;
+  /** Album title */
+  title: string;
+  /** Album type */
+  type: string;
+  /**
+     * Release year
+     * @nullable
+     */
+  year?: number | null;
+  /**
+     * Record label
+     * @nullable
+     */
+  label?: string | null;
+  /**
+     * Barcode
+     * @nullable
+     */
+  barcode?: string | null;
+  /**
+     * Country of release
+     * @nullable
+     */
+  country?: string | null;
+  /**
+     * Release language as stored; usually a language code, but tag readers may store free text
+     * @nullable
+     */
+  language?: string | null;
+  /**
+     * MusicBrainz release group ID
+     * @nullable
+     */
+  mbid?: string | null;
+  /**
+     * MusicBrainz release (edition) the album was matched to; null until a match is applied
+     * @nullable
+     */
+  releaseMbid?: string | null;
+  /** Fields locked from automatic updates */
+  lockedFields: string[];
+  /** Creation timestamp */
+  createdAt: string;
+}
+
+export interface ArtistResource {
+  /**
+     * Public identifier
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  publicId: string;
+  /** Artist name */
+  name: string;
+  /**
+     * Country code
+     * @nullable
+     */
+  country?: string | null;
+  /**
+     * Artist type
+     * @nullable
+     */
+  type?: string | null;
+  /**
+     * Disambiguation text
+     * @nullable
+     */
+  disambiguation?: string | null;
+  /**
+     * Sort name
+     * @nullable
+     */
+  sortName?: string | null;
+  /**
+     * MusicBrainz artist ID
+     * @nullable
+     */
+  mbid?: string | null;
+  /** Fields locked from automatic updates */
+  lockedFields: string[];
+  /** Creation timestamp */
+  createdAt: string;
+}
+
 /**
  * Poster image data
  * @nullable
@@ -3166,6 +3260,83 @@ export interface MovieResource {
   createdAt: string;
   /** Update timestamp */
   updatedAt: string;
+}
+
+export interface SongResource {
+  /**
+     * Public identifier
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  publicId: string;
+  /**
+     * Album public identifier
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  albumId: string;
+  /** Whether the latest scan or ingestion observation marked the source available */
+  available: boolean;
+  /** Song title */
+  title: string;
+  /**
+     * Primary artist name
+     * @nullable
+     */
+  artistName?: string | null;
+  /**
+     * Album title
+     * @nullable
+     */
+  albumName?: string | null;
+  /**
+     * Release language stored on the album, unchanged; usually a language code, but tag readers may store free text
+     * @nullable
+     */
+  albumLanguage?: string | null;
+  /**
+     * Release year
+     * @nullable
+     */
+  year?: number | null;
+  /**
+     * File path; only administrators read it
+     * @nullable
+     */
+  path?: string | null;
+  /**
+     * Duration in seconds
+     * @nullable
+     */
+  length?: number | null;
+  /**
+     * Track number
+     * @nullable
+     */
+  track?: number | null;
+  /**
+     * Disc number
+     * @nullable
+     */
+  disc?: number | null;
+  /**
+     * Bitrate in bps
+     * @nullable
+     */
+  bitrate?: number | null;
+  /** Whether the song is explicit */
+  explicit: boolean;
+  /**
+     * MusicBrainz recording ID
+     * @nullable
+     */
+  mbid?: string | null;
+  /** Fields locked from automatic updates */
+  lockedFields: string[];
+  /** Creation timestamp */
+  createdAt: string;
 }
 
 export interface MovieGroupResource {
@@ -4235,83 +4406,6 @@ export interface SongDeletePreviewResource {
   fileDeletion?: FileDeletionPreviewResource | null;
 }
 
-export interface SongResource {
-  /**
-     * Public identifier
-     * @minLength 21
-     * @maxLength 21
-     * @pattern ^[0-9a-zA-Z_-]{21}$
-     */
-  publicId: string;
-  /**
-     * Album public identifier
-     * @minLength 21
-     * @maxLength 21
-     * @pattern ^[0-9a-zA-Z_-]{21}$
-     */
-  albumId: string;
-  /** Whether the latest scan or ingestion observation marked the source available */
-  available: boolean;
-  /** Song title */
-  title: string;
-  /**
-     * Primary artist name
-     * @nullable
-     */
-  artistName?: string | null;
-  /**
-     * Album title
-     * @nullable
-     */
-  albumName?: string | null;
-  /**
-     * Release language stored on the album, unchanged; usually a language code, but tag readers may store free text
-     * @nullable
-     */
-  albumLanguage?: string | null;
-  /**
-     * Release year
-     * @nullable
-     */
-  year?: number | null;
-  /**
-     * File path; only administrators read it
-     * @nullable
-     */
-  path?: string | null;
-  /**
-     * Duration in seconds
-     * @nullable
-     */
-  length?: number | null;
-  /**
-     * Track number
-     * @nullable
-     */
-  track?: number | null;
-  /**
-     * Disc number
-     * @nullable
-     */
-  disc?: number | null;
-  /**
-     * Bitrate in bps
-     * @nullable
-     */
-  bitrate?: number | null;
-  /** Whether the song is explicit */
-  explicit: boolean;
-  /**
-     * MusicBrainz recording ID
-     * @nullable
-     */
-  mbid?: string | null;
-  /** Fields locked from automatic updates */
-  lockedFields: string[];
-  /** Creation timestamp */
-  createdAt: string;
-}
-
 export type DuplicateGroupResourceAlbumsItem = { [key: string]: unknown };
 
 export interface DuplicateGroupResource {
@@ -4328,100 +4422,6 @@ export interface DuplicateGroupResource {
   albumCount: number;
   /** Album data for each duplicate */
   albums: DuplicateGroupResourceAlbumsItem[];
-}
-
-export interface AlbumResource {
-  /**
-     * Public identifier
-     * @minLength 21
-     * @maxLength 21
-     * @pattern ^[0-9a-zA-Z_-]{21}$
-     */
-  publicId: string;
-  /** Album title */
-  title: string;
-  /** Album type */
-  type: string;
-  /**
-     * Release year
-     * @nullable
-     */
-  year?: number | null;
-  /**
-     * Record label
-     * @nullable
-     */
-  label?: string | null;
-  /**
-     * Barcode
-     * @nullable
-     */
-  barcode?: string | null;
-  /**
-     * Country of release
-     * @nullable
-     */
-  country?: string | null;
-  /**
-     * Release language as stored; usually a language code, but tag readers may store free text
-     * @nullable
-     */
-  language?: string | null;
-  /**
-     * MusicBrainz release group ID
-     * @nullable
-     */
-  mbid?: string | null;
-  /**
-     * MusicBrainz release (edition) the album was matched to; null until a match is applied
-     * @nullable
-     */
-  releaseMbid?: string | null;
-  /** Fields locked from automatic updates */
-  lockedFields: string[];
-  /** Creation timestamp */
-  createdAt: string;
-}
-
-export interface ArtistResource {
-  /**
-     * Public identifier
-     * @minLength 21
-     * @maxLength 21
-     * @pattern ^[0-9a-zA-Z_-]{21}$
-     */
-  publicId: string;
-  /** Artist name */
-  name: string;
-  /**
-     * Country code
-     * @nullable
-     */
-  country?: string | null;
-  /**
-     * Artist type
-     * @nullable
-     */
-  type?: string | null;
-  /**
-     * Disambiguation text
-     * @nullable
-     */
-  disambiguation?: string | null;
-  /**
-     * Sort name
-     * @nullable
-     */
-  sortName?: string | null;
-  /**
-     * MusicBrainz artist ID
-     * @nullable
-     */
-  mbid?: string | null;
-  /** Fields locked from automatic updates */
-  lockedFields: string[];
-  /** Creation timestamp */
-  createdAt: string;
 }
 
 export interface GenreResource {
@@ -8652,6 +8652,98 @@ export interface UserSettingResource {
  */
 export type AcceptLanguageParameter = string;
 
+export type GetLovedAlbumsParams = {
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type GetLovedAlbums200 = PaginatedResponse & {
+  data: AlbumResource[];
+};
+
+export type GetAlbumLoveStateParams = {
+  /**
+   * A comma-separated list of up to 100 album public IDs.
+   * @maxLength 2199
+   */
+  albumIds?: string;
+};
+
+export type GetAlbumLoveState200Data = {[key: string]: boolean};
+
+export type GetAlbumLoveState200 = {
+  data: GetAlbumLoveState200Data;
+};
+
+export type SetAlbumLove200Data = {
+  albumPublicId: string;
+  favorited: boolean;
+};
+
+export type SetAlbumLove200 = {
+  data: SetAlbumLove200Data;
+};
+
+export type DeleteAlbumLove200Data = {
+  albumPublicId: string;
+  favorited: boolean;
+};
+
+export type DeleteAlbumLove200 = {
+  data: DeleteAlbumLove200Data;
+};
+
+export type GetLovedArtistsParams = {
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type GetLovedArtists200 = PaginatedResponse & {
+  data: ArtistResource[];
+};
+
+export type GetArtistLoveStateParams = {
+  /**
+   * A comma-separated list of up to 100 artist public IDs.
+   * @maxLength 2199
+   */
+  artistIds?: string;
+};
+
+export type GetArtistLoveState200Data = {[key: string]: boolean};
+
+export type GetArtistLoveState200 = {
+  data: GetArtistLoveState200Data;
+};
+
+export type SetArtistLove200Data = {
+  artistPublicId: string;
+  favorited: boolean;
+};
+
+export type SetArtistLove200 = {
+  data: SetArtistLove200Data;
+};
+
+export type DeleteArtistLove200Data = {
+  artistPublicId: string;
+  favorited: boolean;
+};
+
+export type DeleteArtistLove200 = {
+  data: DeleteArtistLove200Data;
+};
+
 export type GetLovedMoviesParams = {
   /** @minimum 1 */
   page?: number;
@@ -8696,6 +8788,52 @@ export type DeleteMovieLove200Data = {
 
 export type DeleteMovieLove200 = {
   data: DeleteMovieLove200Data;
+};
+
+export type GetLovedSongsParams = {
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type GetLovedSongs200 = PaginatedResponse & {
+  data: SongResource[];
+};
+
+export type GetSongLoveStateParams = {
+  /**
+   * A comma-separated list of up to 100 song public IDs.
+   * @maxLength 2199
+   */
+  songIds?: string;
+};
+
+export type GetSongLoveState200Data = {[key: string]: boolean};
+
+export type GetSongLoveState200 = {
+  data: GetSongLoveState200Data;
+};
+
+export type SetSongLove200Data = {
+  songPublicId: string;
+  favorited: boolean;
+};
+
+export type SetSongLove200 = {
+  data: SetSongLove200Data;
+};
+
+export type DeleteSongLove200Data = {
+  songPublicId: string;
+  favorited: boolean;
+};
+
+export type DeleteSongLove200 = {
+  data: DeleteSongLove200Data;
 };
 
 export type GetMovieDiscoveryHome200 = {
@@ -14494,6 +14632,768 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
+export const getGetLovedAlbumsUrl = (params?: GetLovedAlbumsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/user/albums/loved?${stringifiedParams}` : `/api/user/albums/loved`
+}
+
+/**
+ * The albums the member loves and can see, newest love first. Baander Web shows them as favorites.
+ * @summary List the member’s loved albums
+ */
+export const getLovedAlbums = async (params?: GetLovedAlbumsParams, options?: Parameters<typeof customInstance>[1]): Promise<GetLovedAlbums200> => {
+
+  return customInstance<GetLovedAlbums200>(getGetLovedAlbumsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetLovedAlbumsQueryKey = (params?: GetLovedAlbumsParams,) => {
+    return [
+    `/api/user/albums/loved`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetLovedAlbumsQueryOptions = <TData = Awaited<ReturnType<typeof getLovedAlbums>>, TError = ErrorType<void>>(params?: GetLovedAlbumsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLovedAlbums>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetLovedAlbumsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getLovedAlbums>>> = ({ signal }) => getLovedAlbums(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getLovedAlbums>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetLovedAlbumsQueryResult = NonNullable<Awaited<ReturnType<typeof getLovedAlbums>>>
+export type GetLovedAlbumsQueryError = ErrorType<void>
+
+
+/**
+ * The albums the member loves and can see, newest love first. Baander Web shows them as favorites.
+ * @summary List the member’s loved albums
+ */
+export function useGetLovedAlbums<TData = Awaited<ReturnType<typeof getLovedAlbums>>, TError = ErrorType<void>>(
+ params: undefined |  GetLovedAlbumsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLovedAlbums>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getLovedAlbums>>,
+          TError,
+          Awaited<ReturnType<typeof getLovedAlbums>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The albums the member loves and can see, newest love first. Baander Web shows them as favorites.
+ * @summary List the member’s loved albums
+ */
+export function useGetLovedAlbums<TData = Awaited<ReturnType<typeof getLovedAlbums>>, TError = ErrorType<void>>(
+ params?: GetLovedAlbumsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLovedAlbums>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getLovedAlbums>>,
+          TError,
+          Awaited<ReturnType<typeof getLovedAlbums>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The albums the member loves and can see, newest love first. Baander Web shows them as favorites.
+ * @summary List the member’s loved albums
+ */
+export function useGetLovedAlbums<TData = Awaited<ReturnType<typeof getLovedAlbums>>, TError = ErrorType<void>>(
+ params?: GetLovedAlbumsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLovedAlbums>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The albums the member loves and can see, newest love first. Baander Web shows them as favorites.
+ * @summary List the member’s loved albums
+ */
+export function useGetLovedAlbums<TData = Awaited<ReturnType<typeof getLovedAlbums>>, TError = ErrorType<void>>(
+ params?: GetLovedAlbumsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLovedAlbums>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetLovedAlbumsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetAlbumLoveStateUrl = (params?: GetAlbumLoveStateParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/user/albums/loved/state?${stringifiedParams}` : `/api/user/albums/loved/state`
+}
+
+/**
+ * @summary Tell which of up to 100 albums the member loves
+ */
+export const getAlbumLoveState = async (params?: GetAlbumLoveStateParams, options?: Parameters<typeof customInstance>[1]): Promise<GetAlbumLoveState200> => {
+
+  return customInstance<GetAlbumLoveState200>(getGetAlbumLoveStateUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAlbumLoveStateQueryKey = (params?: GetAlbumLoveStateParams,) => {
+    return [
+    `/api/user/albums/loved/state`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetAlbumLoveStateQueryOptions = <TData = Awaited<ReturnType<typeof getAlbumLoveState>>, TError = ErrorType<void>>(params?: GetAlbumLoveStateParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAlbumLoveState>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAlbumLoveStateQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAlbumLoveState>>> = ({ signal }) => getAlbumLoveState(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAlbumLoveState>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAlbumLoveStateQueryResult = NonNullable<Awaited<ReturnType<typeof getAlbumLoveState>>>
+export type GetAlbumLoveStateQueryError = ErrorType<void>
+
+
+/** @summary Tell which of up to 100 albums the member loves */
+export function useGetAlbumLoveState<TData = Awaited<ReturnType<typeof getAlbumLoveState>>, TError = ErrorType<void>>(
+ params: undefined |  GetAlbumLoveStateParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAlbumLoveState>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAlbumLoveState>>,
+          TError,
+          Awaited<ReturnType<typeof getAlbumLoveState>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Tell which of up to 100 albums the member loves */
+export function useGetAlbumLoveState<TData = Awaited<ReturnType<typeof getAlbumLoveState>>, TError = ErrorType<void>>(
+ params?: GetAlbumLoveStateParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAlbumLoveState>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAlbumLoveState>>,
+          TError,
+          Awaited<ReturnType<typeof getAlbumLoveState>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Tell which of up to 100 albums the member loves */
+export function useGetAlbumLoveState<TData = Awaited<ReturnType<typeof getAlbumLoveState>>, TError = ErrorType<void>>(
+ params?: GetAlbumLoveStateParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAlbumLoveState>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Tell which of up to 100 albums the member loves */
+export function useGetAlbumLoveState<TData = Awaited<ReturnType<typeof getAlbumLoveState>>, TError = ErrorType<void>>(
+ params?: GetAlbumLoveStateParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAlbumLoveState>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAlbumLoveStateQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSetAlbumLoveUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/user/albums/loved/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * Repeating it keeps the first love and its time.
+ * @summary Love an album
+ */
+export const setAlbumLove = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<SetAlbumLove200> => {
+
+  return customInstance<SetAlbumLove200>(getSetAlbumLoveUrl(publicId),
+  {
+    ...options,
+    method: 'PUT'
+
+
+  }
+);}
+
+
+
+
+
+export const getSetAlbumLoveMutationKey = () => ['setAlbumLove'] as const;
+
+export const getSetAlbumLoveMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setAlbumLove>>, TError,SetAlbumLoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof setAlbumLove>>, TError,SetAlbumLoveMutationVariables, TContext> => {
+
+const mutationKey = getSetAlbumLoveMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setAlbumLove>>, SetAlbumLoveMutationVariables> = (props) => {
+          const {publicId} = props ?? {};
+
+          return  setAlbumLove(publicId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetAlbumLoveMutationResult = NonNullable<Awaited<ReturnType<typeof setAlbumLove>>>
+
+    export type SetAlbumLoveMutationError = ErrorType<void>
+    export type SetAlbumLoveMutationVariables = {publicId: string}
+
+    /**
+ * Repeating it keeps the first love and its time.
+ * @summary Love an album
+ */
+export const useSetAlbumLove = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setAlbumLove>>, TError,SetAlbumLoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setAlbumLove>>,
+        TError,
+        SetAlbumLoveMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetAlbumLoveMutationOptions(options), queryClient);
+    }
+
+export const getDeleteAlbumLoveUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/user/albums/loved/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * It answers alike whether or not the member loved the album.
+ * @summary Remove the member’s love of an album
+ */
+export const deleteAlbumLove = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<DeleteAlbumLove200> => {
+
+  return customInstance<DeleteAlbumLove200>(getDeleteAlbumLoveUrl(publicId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteAlbumLoveMutationKey = () => ['deleteAlbumLove'] as const;
+
+export const getDeleteAlbumLoveMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAlbumLove>>, TError,DeleteAlbumLoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteAlbumLove>>, TError,DeleteAlbumLoveMutationVariables, TContext> => {
+
+const mutationKey = getDeleteAlbumLoveMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteAlbumLove>>, DeleteAlbumLoveMutationVariables> = (props) => {
+          const {publicId} = props ?? {};
+
+          return  deleteAlbumLove(publicId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteAlbumLoveMutationResult = NonNullable<Awaited<ReturnType<typeof deleteAlbumLove>>>
+
+    export type DeleteAlbumLoveMutationError = ErrorType<void>
+    export type DeleteAlbumLoveMutationVariables = {publicId: string}
+
+    /**
+ * It answers alike whether or not the member loved the album.
+ * @summary Remove the member’s love of an album
+ */
+export const useDeleteAlbumLove = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAlbumLove>>, TError,DeleteAlbumLoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteAlbumLove>>,
+        TError,
+        DeleteAlbumLoveMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteAlbumLoveMutationOptions(options), queryClient);
+    }
+
+export const getGetLovedArtistsUrl = (params?: GetLovedArtistsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/user/artists/loved?${stringifiedParams}` : `/api/user/artists/loved`
+}
+
+/**
+ * The artists the member loves and can see, newest love first. Baander Web shows them as favorites.
+ * @summary List the member’s loved artists
+ */
+export const getLovedArtists = async (params?: GetLovedArtistsParams, options?: Parameters<typeof customInstance>[1]): Promise<GetLovedArtists200> => {
+
+  return customInstance<GetLovedArtists200>(getGetLovedArtistsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetLovedArtistsQueryKey = (params?: GetLovedArtistsParams,) => {
+    return [
+    `/api/user/artists/loved`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetLovedArtistsQueryOptions = <TData = Awaited<ReturnType<typeof getLovedArtists>>, TError = ErrorType<void>>(params?: GetLovedArtistsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLovedArtists>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetLovedArtistsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getLovedArtists>>> = ({ signal }) => getLovedArtists(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getLovedArtists>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetLovedArtistsQueryResult = NonNullable<Awaited<ReturnType<typeof getLovedArtists>>>
+export type GetLovedArtistsQueryError = ErrorType<void>
+
+
+/**
+ * The artists the member loves and can see, newest love first. Baander Web shows them as favorites.
+ * @summary List the member’s loved artists
+ */
+export function useGetLovedArtists<TData = Awaited<ReturnType<typeof getLovedArtists>>, TError = ErrorType<void>>(
+ params: undefined |  GetLovedArtistsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLovedArtists>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getLovedArtists>>,
+          TError,
+          Awaited<ReturnType<typeof getLovedArtists>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The artists the member loves and can see, newest love first. Baander Web shows them as favorites.
+ * @summary List the member’s loved artists
+ */
+export function useGetLovedArtists<TData = Awaited<ReturnType<typeof getLovedArtists>>, TError = ErrorType<void>>(
+ params?: GetLovedArtistsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLovedArtists>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getLovedArtists>>,
+          TError,
+          Awaited<ReturnType<typeof getLovedArtists>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The artists the member loves and can see, newest love first. Baander Web shows them as favorites.
+ * @summary List the member’s loved artists
+ */
+export function useGetLovedArtists<TData = Awaited<ReturnType<typeof getLovedArtists>>, TError = ErrorType<void>>(
+ params?: GetLovedArtistsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLovedArtists>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The artists the member loves and can see, newest love first. Baander Web shows them as favorites.
+ * @summary List the member’s loved artists
+ */
+export function useGetLovedArtists<TData = Awaited<ReturnType<typeof getLovedArtists>>, TError = ErrorType<void>>(
+ params?: GetLovedArtistsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLovedArtists>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetLovedArtistsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetArtistLoveStateUrl = (params?: GetArtistLoveStateParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/user/artists/loved/state?${stringifiedParams}` : `/api/user/artists/loved/state`
+}
+
+/**
+ * @summary Tell which of up to 100 artists the member loves
+ */
+export const getArtistLoveState = async (params?: GetArtistLoveStateParams, options?: Parameters<typeof customInstance>[1]): Promise<GetArtistLoveState200> => {
+
+  return customInstance<GetArtistLoveState200>(getGetArtistLoveStateUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetArtistLoveStateQueryKey = (params?: GetArtistLoveStateParams,) => {
+    return [
+    `/api/user/artists/loved/state`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetArtistLoveStateQueryOptions = <TData = Awaited<ReturnType<typeof getArtistLoveState>>, TError = ErrorType<void>>(params?: GetArtistLoveStateParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getArtistLoveState>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetArtistLoveStateQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getArtistLoveState>>> = ({ signal }) => getArtistLoveState(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getArtistLoveState>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetArtistLoveStateQueryResult = NonNullable<Awaited<ReturnType<typeof getArtistLoveState>>>
+export type GetArtistLoveStateQueryError = ErrorType<void>
+
+
+/** @summary Tell which of up to 100 artists the member loves */
+export function useGetArtistLoveState<TData = Awaited<ReturnType<typeof getArtistLoveState>>, TError = ErrorType<void>>(
+ params: undefined |  GetArtistLoveStateParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getArtistLoveState>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getArtistLoveState>>,
+          TError,
+          Awaited<ReturnType<typeof getArtistLoveState>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Tell which of up to 100 artists the member loves */
+export function useGetArtistLoveState<TData = Awaited<ReturnType<typeof getArtistLoveState>>, TError = ErrorType<void>>(
+ params?: GetArtistLoveStateParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getArtistLoveState>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getArtistLoveState>>,
+          TError,
+          Awaited<ReturnType<typeof getArtistLoveState>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Tell which of up to 100 artists the member loves */
+export function useGetArtistLoveState<TData = Awaited<ReturnType<typeof getArtistLoveState>>, TError = ErrorType<void>>(
+ params?: GetArtistLoveStateParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getArtistLoveState>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Tell which of up to 100 artists the member loves */
+export function useGetArtistLoveState<TData = Awaited<ReturnType<typeof getArtistLoveState>>, TError = ErrorType<void>>(
+ params?: GetArtistLoveStateParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getArtistLoveState>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetArtistLoveStateQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSetArtistLoveUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/user/artists/loved/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * Repeating it keeps the first love and its time.
+ * @summary Love an artist
+ */
+export const setArtistLove = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<SetArtistLove200> => {
+
+  return customInstance<SetArtistLove200>(getSetArtistLoveUrl(publicId),
+  {
+    ...options,
+    method: 'PUT'
+
+
+  }
+);}
+
+
+
+
+
+export const getSetArtistLoveMutationKey = () => ['setArtistLove'] as const;
+
+export const getSetArtistLoveMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setArtistLove>>, TError,SetArtistLoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof setArtistLove>>, TError,SetArtistLoveMutationVariables, TContext> => {
+
+const mutationKey = getSetArtistLoveMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setArtistLove>>, SetArtistLoveMutationVariables> = (props) => {
+          const {publicId} = props ?? {};
+
+          return  setArtistLove(publicId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetArtistLoveMutationResult = NonNullable<Awaited<ReturnType<typeof setArtistLove>>>
+
+    export type SetArtistLoveMutationError = ErrorType<void>
+    export type SetArtistLoveMutationVariables = {publicId: string}
+
+    /**
+ * Repeating it keeps the first love and its time.
+ * @summary Love an artist
+ */
+export const useSetArtistLove = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setArtistLove>>, TError,SetArtistLoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setArtistLove>>,
+        TError,
+        SetArtistLoveMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetArtistLoveMutationOptions(options), queryClient);
+    }
+
+export const getDeleteArtistLoveUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/user/artists/loved/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * It answers alike whether or not the member loved the artist.
+ * @summary Remove the member’s love of an artist
+ */
+export const deleteArtistLove = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<DeleteArtistLove200> => {
+
+  return customInstance<DeleteArtistLove200>(getDeleteArtistLoveUrl(publicId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteArtistLoveMutationKey = () => ['deleteArtistLove'] as const;
+
+export const getDeleteArtistLoveMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteArtistLove>>, TError,DeleteArtistLoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteArtistLove>>, TError,DeleteArtistLoveMutationVariables, TContext> => {
+
+const mutationKey = getDeleteArtistLoveMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteArtistLove>>, DeleteArtistLoveMutationVariables> = (props) => {
+          const {publicId} = props ?? {};
+
+          return  deleteArtistLove(publicId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteArtistLoveMutationResult = NonNullable<Awaited<ReturnType<typeof deleteArtistLove>>>
+
+    export type DeleteArtistLoveMutationError = ErrorType<void>
+    export type DeleteArtistLoveMutationVariables = {publicId: string}
+
+    /**
+ * It answers alike whether or not the member loved the artist.
+ * @summary Remove the member’s love of an artist
+ */
+export const useDeleteArtistLove = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteArtistLove>>, TError,DeleteArtistLoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteArtistLove>>,
+        TError,
+        DeleteArtistLoveMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteArtistLoveMutationOptions(options), queryClient);
+    }
+
 export const getGetLovedMoviesUrl = (params?: GetLovedMoviesParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -14852,6 +15752,387 @@ export const useDeleteMovieLove = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getDeleteMovieLoveMutationOptions(options), queryClient);
+    }
+
+export const getGetLovedSongsUrl = (params?: GetLovedSongsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/user/songs/loved?${stringifiedParams}` : `/api/user/songs/loved`
+}
+
+/**
+ * The songs the member loves and can see, newest love first. Baander Web shows them as favorites.
+ * @summary List the member’s loved songs
+ */
+export const getLovedSongs = async (params?: GetLovedSongsParams, options?: Parameters<typeof customInstance>[1]): Promise<GetLovedSongs200> => {
+
+  return customInstance<GetLovedSongs200>(getGetLovedSongsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetLovedSongsQueryKey = (params?: GetLovedSongsParams,) => {
+    return [
+    `/api/user/songs/loved`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetLovedSongsQueryOptions = <TData = Awaited<ReturnType<typeof getLovedSongs>>, TError = ErrorType<void>>(params?: GetLovedSongsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLovedSongs>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetLovedSongsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getLovedSongs>>> = ({ signal }) => getLovedSongs(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getLovedSongs>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetLovedSongsQueryResult = NonNullable<Awaited<ReturnType<typeof getLovedSongs>>>
+export type GetLovedSongsQueryError = ErrorType<void>
+
+
+/**
+ * The songs the member loves and can see, newest love first. Baander Web shows them as favorites.
+ * @summary List the member’s loved songs
+ */
+export function useGetLovedSongs<TData = Awaited<ReturnType<typeof getLovedSongs>>, TError = ErrorType<void>>(
+ params: undefined |  GetLovedSongsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLovedSongs>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getLovedSongs>>,
+          TError,
+          Awaited<ReturnType<typeof getLovedSongs>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The songs the member loves and can see, newest love first. Baander Web shows them as favorites.
+ * @summary List the member’s loved songs
+ */
+export function useGetLovedSongs<TData = Awaited<ReturnType<typeof getLovedSongs>>, TError = ErrorType<void>>(
+ params?: GetLovedSongsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLovedSongs>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getLovedSongs>>,
+          TError,
+          Awaited<ReturnType<typeof getLovedSongs>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The songs the member loves and can see, newest love first. Baander Web shows them as favorites.
+ * @summary List the member’s loved songs
+ */
+export function useGetLovedSongs<TData = Awaited<ReturnType<typeof getLovedSongs>>, TError = ErrorType<void>>(
+ params?: GetLovedSongsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLovedSongs>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The songs the member loves and can see, newest love first. Baander Web shows them as favorites.
+ * @summary List the member’s loved songs
+ */
+export function useGetLovedSongs<TData = Awaited<ReturnType<typeof getLovedSongs>>, TError = ErrorType<void>>(
+ params?: GetLovedSongsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLovedSongs>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetLovedSongsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetSongLoveStateUrl = (params?: GetSongLoveStateParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/user/songs/loved/state?${stringifiedParams}` : `/api/user/songs/loved/state`
+}
+
+/**
+ * @summary Tell which of up to 100 songs the member loves
+ */
+export const getSongLoveState = async (params?: GetSongLoveStateParams, options?: Parameters<typeof customInstance>[1]): Promise<GetSongLoveState200> => {
+
+  return customInstance<GetSongLoveState200>(getGetSongLoveStateUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSongLoveStateQueryKey = (params?: GetSongLoveStateParams,) => {
+    return [
+    `/api/user/songs/loved/state`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetSongLoveStateQueryOptions = <TData = Awaited<ReturnType<typeof getSongLoveState>>, TError = ErrorType<void>>(params?: GetSongLoveStateParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSongLoveState>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSongLoveStateQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSongLoveState>>> = ({ signal }) => getSongLoveState(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSongLoveState>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetSongLoveStateQueryResult = NonNullable<Awaited<ReturnType<typeof getSongLoveState>>>
+export type GetSongLoveStateQueryError = ErrorType<void>
+
+
+/** @summary Tell which of up to 100 songs the member loves */
+export function useGetSongLoveState<TData = Awaited<ReturnType<typeof getSongLoveState>>, TError = ErrorType<void>>(
+ params: undefined |  GetSongLoveStateParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSongLoveState>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSongLoveState>>,
+          TError,
+          Awaited<ReturnType<typeof getSongLoveState>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Tell which of up to 100 songs the member loves */
+export function useGetSongLoveState<TData = Awaited<ReturnType<typeof getSongLoveState>>, TError = ErrorType<void>>(
+ params?: GetSongLoveStateParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSongLoveState>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSongLoveState>>,
+          TError,
+          Awaited<ReturnType<typeof getSongLoveState>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Tell which of up to 100 songs the member loves */
+export function useGetSongLoveState<TData = Awaited<ReturnType<typeof getSongLoveState>>, TError = ErrorType<void>>(
+ params?: GetSongLoveStateParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSongLoveState>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Tell which of up to 100 songs the member loves */
+export function useGetSongLoveState<TData = Awaited<ReturnType<typeof getSongLoveState>>, TError = ErrorType<void>>(
+ params?: GetSongLoveStateParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSongLoveState>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetSongLoveStateQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSetSongLoveUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/user/songs/loved/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * Repeating it keeps the first love and its time.
+ * @summary Love a song
+ */
+export const setSongLove = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<SetSongLove200> => {
+
+  return customInstance<SetSongLove200>(getSetSongLoveUrl(publicId),
+  {
+    ...options,
+    method: 'PUT'
+
+
+  }
+);}
+
+
+
+
+
+export const getSetSongLoveMutationKey = () => ['setSongLove'] as const;
+
+export const getSetSongLoveMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setSongLove>>, TError,SetSongLoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof setSongLove>>, TError,SetSongLoveMutationVariables, TContext> => {
+
+const mutationKey = getSetSongLoveMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setSongLove>>, SetSongLoveMutationVariables> = (props) => {
+          const {publicId} = props ?? {};
+
+          return  setSongLove(publicId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetSongLoveMutationResult = NonNullable<Awaited<ReturnType<typeof setSongLove>>>
+
+    export type SetSongLoveMutationError = ErrorType<void>
+    export type SetSongLoveMutationVariables = {publicId: string}
+
+    /**
+ * Repeating it keeps the first love and its time.
+ * @summary Love a song
+ */
+export const useSetSongLove = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setSongLove>>, TError,SetSongLoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setSongLove>>,
+        TError,
+        SetSongLoveMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetSongLoveMutationOptions(options), queryClient);
+    }
+
+export const getDeleteSongLoveUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/user/songs/loved/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * It answers alike whether or not the member loved the song.
+ * @summary Remove the member’s love of a song
+ */
+export const deleteSongLove = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<DeleteSongLove200> => {
+
+  return customInstance<DeleteSongLove200>(getDeleteSongLoveUrl(publicId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteSongLoveMutationKey = () => ['deleteSongLove'] as const;
+
+export const getDeleteSongLoveMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSongLove>>, TError,DeleteSongLoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteSongLove>>, TError,DeleteSongLoveMutationVariables, TContext> => {
+
+const mutationKey = getDeleteSongLoveMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteSongLove>>, DeleteSongLoveMutationVariables> = (props) => {
+          const {publicId} = props ?? {};
+
+          return  deleteSongLove(publicId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteSongLoveMutationResult = NonNullable<Awaited<ReturnType<typeof deleteSongLove>>>
+
+    export type DeleteSongLoveMutationError = ErrorType<void>
+    export type DeleteSongLoveMutationVariables = {publicId: string}
+
+    /**
+ * It answers alike whether or not the member loved the song.
+ * @summary Remove the member’s love of a song
+ */
+export const useDeleteSongLove = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSongLove>>, TError,DeleteSongLoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteSongLove>>,
+        TError,
+        DeleteSongLoveMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteSongLoveMutationOptions(options), queryClient);
     }
 
 export const getGetMovieDiscoveryHomeUrl = () => {

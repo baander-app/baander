@@ -20,6 +20,31 @@ interface AlbumPortInterface
 
     public function findVisibleByUuid(Uuid $uuid, LibraryReadScope $scope): ?Album;
 
+    /**
+     * @param list<Uuid> $uuids
+     *
+     * @return array<string, Album> the albums among them the scope can read, keyed by UUID string
+     */
+    public function findVisibleByUuids(array $uuids, LibraryReadScope $scope): array;
+
+    /**
+     * @param list<PublicId> $publicIds
+     *
+     * @return array<string, Album> the albums among them the scope can read, keyed by public ID
+     */
+    public function findVisibleByPublicIds(array $publicIds, LibraryReadScope $scope): array;
+
+    /**
+     * Locks the album's row FOR KEY SHARE until the caller's transaction ends, so a member's love of
+     * it can be stored: a merge or deletion of the album, which locks the row FOR UPDATE, commits
+     * before this returns or waits for the caller.
+     *
+     * @return bool false when the album no longer exists
+     *
+     * @throws \LogicException outside a transaction, before locking anything
+     */
+    public function lockForLove(Uuid $id): bool;
+
     public function searchVisible(SearchOptions $options, LibraryReadScope $scope): SearchResult;
 
     public function countVisible(LibraryReadScope $scope): int;

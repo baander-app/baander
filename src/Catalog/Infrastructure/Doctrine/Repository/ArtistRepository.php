@@ -24,6 +24,7 @@ use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Shared\Infrastructure\Doctrine\Repository\PgroongaSearchTrait;
 use App\Shared\Infrastructure\Doctrine\Repository\RefreshedEntityTrait;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
 
@@ -62,6 +63,38 @@ final class ArtistRepository implements ArtistRepositoryInterface
         return $entity === null ? null : $this->toDomain($entity);
     }
 
+    public function findVisibleByUuids(array $uuids, LibraryReadScope $scope): array
+    {
+        $artists = [];
+        foreach ($this->findVisibleIn('id', $uuids, $scope) as $artist) {
+            $artists[$artist->getId()->toString()] = $artist;
+        }
+
+        return $artists;
+    }
+
+    public function findVisibleByPublicIds(array $publicIds, LibraryReadScope $scope): array
+    {
+        $artists = [];
+        foreach ($this->findVisibleIn('publicId', $publicIds, $scope) as $artist) {
+            $artists[$artist->getPublicId()->toString()] = $artist;
+        }
+
+        return $artists;
+    }
+
+    public function lockForLove(Uuid $id): bool
+    {
+        $connection = $this->entityManager->getConnection();
+        // A row lock taken outside a transaction ends with its own statement.
+        if (!$connection->isTransactionActive()) {
+            throw new \LogicException('Lock an artist for a love inside the transaction that stores the love.');
+        }
+
+        // SQL because DQL has no FOR KEY SHARE.
+        return $connection->fetchOne('SELECT 1 FROM artists WHERE id = :id FOR KEY SHARE', ['id' => $id->toString()]) !== false;
+    }
+
     public function countVisible(LibraryReadScope $scope): int
     {
         return (int) $this
@@ -69,6 +102,29 @@ final class ArtistRepository implements ArtistRepositoryInterface
             ->select('COUNT(visible.id)')
             ->getQuery()
             ->getSingleScalarResult();
+    }
+
+    /**
+     * The artists the scope can read among those whose $field is one of $values.
+     *
+     * @param 'id'|'publicId'     $field
+     * @param list<Uuid|PublicId> $values
+     *
+     * @return list<Artist>
+     */
+    private function findVisibleIn(string $field, array $values, LibraryReadScope $scope): array
+    {
+        if ($values === []) {
+            return [];
+        }
+        /** @var list<ArtistEntity> $entities */
+        $entities = $this->visibleQuery($scope)
+            ->andWhere("visible.{$field} IN (:values)")
+            ->setParameter('values', array_map(static fn (Uuid|PublicId $value): string => $value->toString(), $values), ArrayParameterType::STRING)
+            ->getQuery()
+            ->getResult();
+
+        return array_map($this->toDomain(...), $entities);
     }
 
     private function visibleQuery(LibraryReadScope $scope): QueryBuilder

@@ -6,6 +6,7 @@ namespace App\Catalog\Interface\Resource;
 
 use App\Catalog\Domain\Model\Song;
 use App\Shared\Domain\Model\PublicId;
+use App\Shared\Domain\Model\Uuid;
 use App\Shared\Interface\Resource\AbstractResource;
 use OpenApi\Spec as OA;
 
@@ -162,6 +163,21 @@ final class SongResource extends AbstractResource
         return [
             array_map(static fn (array $album): string => $album['title'], $albums),
             array_map(static fn (array $album): ?string => $album['language'], $albums),
+        ];
+    }
+
+    /**
+     * The IDs of the songs and of their albums, which the artist-name and album-title lookups for
+     * collectionWithMeta() take.
+     *
+     * @param list<Song> $songs
+     * @return array{list<Uuid>, list<Uuid>}
+     */
+    public static function lookupIds(array $songs): array
+    {
+        return [
+            array_map(static fn (Song $song): Uuid => $song->getId(), $songs),
+            array_map(static fn (Song $song): Uuid => $song->getAlbumId(), $songs),
         ];
     }
 

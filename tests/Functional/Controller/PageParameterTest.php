@@ -32,6 +32,10 @@ final class PageParameterTest extends TestCase
             'tv series credits' => ['/api/tv/series/' . $unknown . '/credits', false],
             'tv episode credits' => ['/api/tv/episodes/' . $unknown . '/credits', false],
             'favorites' => ['/api/favorites/', false],
+            'loved songs' => ['/api/user/songs/loved', false],
+            'loved albums' => ['/api/user/albums/loved', false],
+            'loved artists' => ['/api/user/artists/loved', false],
+            'loved movies' => ['/api/user/movies/loved', false],
             'failed messages' => ['/api/monitor/transport/failed', true],
         ];
     }

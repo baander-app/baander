@@ -19,6 +19,31 @@ interface ArtistRepositoryInterface extends Searchable
 
     public function findVisibleByUuid(Uuid $uuid, LibraryReadScope $scope): ?Artist;
 
+    /**
+     * @param list<Uuid> $uuids
+     *
+     * @return array<string, Artist> the artists among them the scope can read, keyed by UUID string
+     */
+    public function findVisibleByUuids(array $uuids, LibraryReadScope $scope): array;
+
+    /**
+     * @param list<PublicId> $publicIds
+     *
+     * @return array<string, Artist> the artists among them the scope can read, keyed by public ID
+     */
+    public function findVisibleByPublicIds(array $publicIds, LibraryReadScope $scope): array;
+
+    /**
+     * Locks the artist's row FOR KEY SHARE until the caller's transaction ends, so a member's love of
+     * it can be stored: a merge or deletion of the artist, which locks the row FOR UPDATE, commits
+     * before this returns or waits for the caller.
+     *
+     * @return bool false when the artist no longer exists
+     *
+     * @throws \LogicException outside a transaction, before locking anything
+     */
+    public function lockForLove(Uuid $id): bool;
+
     public function searchVisible(SearchOptions $options, LibraryReadScope $scope): SearchResult;
 
     public function countVisible(LibraryReadScope $scope): int;

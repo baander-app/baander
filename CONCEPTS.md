@@ -424,12 +424,16 @@ A group of movies identified by their provider's collection metadata. In
 Baander Web, a franchise shows the movies the member can access, in release
 order. [Franchise query](src/Catalog/Infrastructure/Doctrine/Query/MemberVideoCatalogReadQuery.php).
 
-### Movie Love
+### Love
 
-A member's love of a movie, stored apart from its play history. Movies Web calls
-the resulting list Favorites and orders it by the time of each love. A member can
-love a movie without starting playback, and removing Love leaves its viewing
-history intact. [Love store](src/Activity/Infrastructure/Doctrine/LoveStore.php).
+A member's mark on a song, album, artist or movie they can see. A member has at
+most one love per item, stored with the time it was set and apart from play
+history: a member can love an item without playing it, and removing a love
+leaves the play history intact. Baander Web calls loves Favorites and lists them
+newest first. A merge moves loves to the surviving item; deleting the item or
+the account deletes them.
+[Member love service](src/Catalog/Infrastructure/MemberLove.php),
+[love store](src/Activity/Infrastructure/Doctrine/LoveStore.php).
 
 ### Personal movie collection
 

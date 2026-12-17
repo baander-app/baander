@@ -6,6 +6,470 @@
         "version": "2.0.0"
     },
     "paths": {
+        "/api/user/albums/loved": {
+            "get": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "List the member\u2019s loved albums",
+                "description": "The albums the member loves and can see, newest love first. Baander Web shows them as favorites.",
+                "operationId": "getLovedAlbums",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 50
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Loved albums",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PaginatedResponse"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/AlbumResource"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "data"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    },
+                    "400": {
+                        "description": "Invalid page or limit"
+                    }
+                }
+            }
+        },
+        "/api/user/albums/loved/state": {
+            "get": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Tell which of up to 100 albums the member loves",
+                "operationId": "getAlbumLoveState",
+                "parameters": [
+                    {
+                        "name": "albumIds",
+                        "in": "query",
+                        "description": "A comma-separated list of up to 100 album public IDs.",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 2199
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Whether the member loves each album they can see, by public ID; the others are absent",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "additionalProperties": {
+                                                "type": "boolean"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid album public IDs"
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    }
+                }
+            }
+        },
+        "/api/user/albums/loved/{publicId}": {
+            "put": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Love an album",
+                "description": "Repeating it keeps the first love and its time.",
+                "operationId": "setAlbumLove",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Album loved",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "albumPublicId": {
+                                                    "type": "string"
+                                                },
+                                                "favorited": {
+                                                    "type": "boolean"
+                                                }
+                                            },
+                                            "required": [
+                                                "albumPublicId",
+                                                "favorited"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    },
+                    "404": {
+                        "description": "Album unavailable"
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Remove the member\u2019s love of an album",
+                "description": "It answers alike whether or not the member loved the album.",
+                "operationId": "deleteAlbumLove",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Album not loved",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "albumPublicId": {
+                                                    "type": "string"
+                                                },
+                                                "favorited": {
+                                                    "type": "boolean"
+                                                }
+                                            },
+                                            "required": [
+                                                "albumPublicId",
+                                                "favorited"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    },
+                    "404": {
+                        "description": "Album unavailable"
+                    }
+                }
+            }
+        },
+        "/api/user/artists/loved": {
+            "get": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "List the member\u2019s loved artists",
+                "description": "The artists the member loves and can see, newest love first. Baander Web shows them as favorites.",
+                "operationId": "getLovedArtists",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 50
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Loved artists",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PaginatedResponse"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/ArtistResource"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "data"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    },
+                    "400": {
+                        "description": "Invalid page or limit"
+                    }
+                }
+            }
+        },
+        "/api/user/artists/loved/state": {
+            "get": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Tell which of up to 100 artists the member loves",
+                "operationId": "getArtistLoveState",
+                "parameters": [
+                    {
+                        "name": "artistIds",
+                        "in": "query",
+                        "description": "A comma-separated list of up to 100 artist public IDs.",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 2199
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Whether the member loves each artist they can see, by public ID; the others are absent",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "additionalProperties": {
+                                                "type": "boolean"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid artist public IDs"
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    }
+                }
+            }
+        },
+        "/api/user/artists/loved/{publicId}": {
+            "put": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Love an artist",
+                "description": "Repeating it keeps the first love and its time.",
+                "operationId": "setArtistLove",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Artist loved",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "artistPublicId": {
+                                                    "type": "string"
+                                                },
+                                                "favorited": {
+                                                    "type": "boolean"
+                                                }
+                                            },
+                                            "required": [
+                                                "artistPublicId",
+                                                "favorited"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    },
+                    "404": {
+                        "description": "Artist unavailable"
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Remove the member\u2019s love of an artist",
+                "description": "It answers alike whether or not the member loved the artist.",
+                "operationId": "deleteArtistLove",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Artist not loved",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "artistPublicId": {
+                                                    "type": "string"
+                                                },
+                                                "favorited": {
+                                                    "type": "boolean"
+                                                }
+                                            },
+                                            "required": [
+                                                "artistPublicId",
+                                                "favorited"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    },
+                    "404": {
+                        "description": "Artist unavailable"
+                    }
+                }
+            }
+        },
         "/api/user/movies/loved": {
             "get": {
                 "tags": [
@@ -231,6 +695,238 @@
                     },
                     "404": {
                         "description": "Movie unavailable"
+                    }
+                }
+            }
+        },
+        "/api/user/songs/loved": {
+            "get": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "List the member\u2019s loved songs",
+                "description": "The songs the member loves and can see, newest love first. Baander Web shows them as favorites.",
+                "operationId": "getLovedSongs",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 50
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Loved songs",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PaginatedResponse"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/SongResource"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "data"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    },
+                    "400": {
+                        "description": "Invalid page or limit"
+                    }
+                }
+            }
+        },
+        "/api/user/songs/loved/state": {
+            "get": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Tell which of up to 100 songs the member loves",
+                "operationId": "getSongLoveState",
+                "parameters": [
+                    {
+                        "name": "songIds",
+                        "in": "query",
+                        "description": "A comma-separated list of up to 100 song public IDs.",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 2199
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Whether the member loves each song they can see, by public ID; the others are absent",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "additionalProperties": {
+                                                "type": "boolean"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid song public IDs"
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    }
+                }
+            }
+        },
+        "/api/user/songs/loved/{publicId}": {
+            "put": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Love a song",
+                "description": "Repeating it keeps the first love and its time.",
+                "operationId": "setSongLove",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Song loved",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "songPublicId": {
+                                                    "type": "string"
+                                                },
+                                                "favorited": {
+                                                    "type": "boolean"
+                                                }
+                                            },
+                                            "required": [
+                                                "songPublicId",
+                                                "favorited"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    },
+                    "404": {
+                        "description": "Song unavailable"
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Remove the member\u2019s love of a song",
+                "description": "It answers alike whether or not the member loved the song.",
+                "operationId": "deleteSongLove",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Song not loved",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "songPublicId": {
+                                                    "type": "string"
+                                                },
+                                                "favorited": {
+                                                    "type": "boolean"
+                                                }
+                                            },
+                                            "required": [
+                                                "songPublicId",
+                                                "favorited"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    },
+                    "404": {
+                        "description": "Song unavailable"
                     }
                 }
             }
@@ -38621,6 +39317,139 @@
                     "meta"
                 ]
             },
+            "AlbumResource": {
+                "type": "object",
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "description": "Public identifier",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "title": {
+                        "type": "string",
+                        "description": "Album title"
+                    },
+                    "type": {
+                        "type": "string",
+                        "description": "Album type"
+                    },
+                    "year": {
+                        "type": "integer",
+                        "description": "Release year",
+                        "nullable": true
+                    },
+                    "label": {
+                        "type": "string",
+                        "description": "Record label",
+                        "nullable": true
+                    },
+                    "barcode": {
+                        "type": "string",
+                        "description": "Barcode",
+                        "nullable": true
+                    },
+                    "country": {
+                        "type": "string",
+                        "description": "Country of release",
+                        "nullable": true
+                    },
+                    "language": {
+                        "type": "string",
+                        "description": "Release language as stored; usually a language code, but tag readers may store free text",
+                        "nullable": true
+                    },
+                    "mbid": {
+                        "type": "string",
+                        "description": "MusicBrainz release group ID",
+                        "nullable": true
+                    },
+                    "releaseMbid": {
+                        "type": "string",
+                        "description": "MusicBrainz release (edition) the album was matched to; null until a match is applied",
+                        "nullable": true
+                    },
+                    "lockedFields": {
+                        "type": "array",
+                        "description": "Fields locked from automatic updates",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Creation timestamp"
+                    }
+                },
+                "required": [
+                    "publicId",
+                    "title",
+                    "type",
+                    "lockedFields",
+                    "createdAt"
+                ]
+            },
+            "ArtistResource": {
+                "type": "object",
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "description": "Public identifier",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "Artist name"
+                    },
+                    "country": {
+                        "type": "string",
+                        "description": "Country code",
+                        "nullable": true
+                    },
+                    "type": {
+                        "type": "string",
+                        "description": "Artist type",
+                        "nullable": true
+                    },
+                    "disambiguation": {
+                        "type": "string",
+                        "description": "Disambiguation text",
+                        "nullable": true
+                    },
+                    "sortName": {
+                        "type": "string",
+                        "description": "Sort name",
+                        "nullable": true
+                    },
+                    "mbid": {
+                        "type": "string",
+                        "description": "MusicBrainz artist ID",
+                        "nullable": true
+                    },
+                    "lockedFields": {
+                        "type": "array",
+                        "description": "Fields locked from automatic updates",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Creation timestamp"
+                    }
+                },
+                "required": [
+                    "publicId",
+                    "name",
+                    "lockedFields",
+                    "createdAt"
+                ]
+            },
             "MovieResource": {
                 "type": "object",
                 "properties": {
@@ -38797,6 +39626,108 @@
                     "videos",
                     "createdAt",
                     "updatedAt"
+                ]
+            },
+            "SongResource": {
+                "type": "object",
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "description": "Public identifier",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "albumId": {
+                        "type": "string",
+                        "description": "Album public identifier",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "available": {
+                        "type": "boolean",
+                        "description": "Whether the latest scan or ingestion observation marked the source available"
+                    },
+                    "title": {
+                        "type": "string",
+                        "description": "Song title"
+                    },
+                    "artistName": {
+                        "type": "string",
+                        "description": "Primary artist name",
+                        "nullable": true
+                    },
+                    "albumName": {
+                        "type": "string",
+                        "description": "Album title",
+                        "nullable": true
+                    },
+                    "albumLanguage": {
+                        "type": "string",
+                        "description": "Release language stored on the album, unchanged; usually a language code, but tag readers may store free text",
+                        "nullable": true
+                    },
+                    "year": {
+                        "type": "integer",
+                        "description": "Release year",
+                        "nullable": true
+                    },
+                    "path": {
+                        "type": "string",
+                        "description": "File path; only administrators read it",
+                        "nullable": true
+                    },
+                    "length": {
+                        "type": "number",
+                        "description": "Duration in seconds",
+                        "nullable": true
+                    },
+                    "track": {
+                        "type": "integer",
+                        "description": "Track number",
+                        "nullable": true
+                    },
+                    "disc": {
+                        "type": "integer",
+                        "description": "Disc number",
+                        "nullable": true
+                    },
+                    "bitrate": {
+                        "type": "integer",
+                        "description": "Bitrate in bps",
+                        "nullable": true
+                    },
+                    "explicit": {
+                        "type": "boolean",
+                        "description": "Whether the song is explicit"
+                    },
+                    "mbid": {
+                        "type": "string",
+                        "description": "MusicBrainz recording ID",
+                        "nullable": true
+                    },
+                    "lockedFields": {
+                        "type": "array",
+                        "description": "Fields locked from automatic updates",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Creation timestamp"
+                    }
+                },
+                "required": [
+                    "publicId",
+                    "albumId",
+                    "available",
+                    "title",
+                    "explicit",
+                    "lockedFields",
+                    "createdAt"
                 ]
             },
             "MovieDiscoveryResource": {
@@ -40650,108 +41581,6 @@
                     "affected"
                 ]
             },
-            "SongResource": {
-                "type": "object",
-                "properties": {
-                    "publicId": {
-                        "type": "string",
-                        "description": "Public identifier",
-                        "minLength": 21,
-                        "maxLength": 21,
-                        "pattern": "^[0-9a-zA-Z_-]{21}$"
-                    },
-                    "albumId": {
-                        "type": "string",
-                        "description": "Album public identifier",
-                        "minLength": 21,
-                        "maxLength": 21,
-                        "pattern": "^[0-9a-zA-Z_-]{21}$"
-                    },
-                    "available": {
-                        "type": "boolean",
-                        "description": "Whether the latest scan or ingestion observation marked the source available"
-                    },
-                    "title": {
-                        "type": "string",
-                        "description": "Song title"
-                    },
-                    "artistName": {
-                        "type": "string",
-                        "description": "Primary artist name",
-                        "nullable": true
-                    },
-                    "albumName": {
-                        "type": "string",
-                        "description": "Album title",
-                        "nullable": true
-                    },
-                    "albumLanguage": {
-                        "type": "string",
-                        "description": "Release language stored on the album, unchanged; usually a language code, but tag readers may store free text",
-                        "nullable": true
-                    },
-                    "year": {
-                        "type": "integer",
-                        "description": "Release year",
-                        "nullable": true
-                    },
-                    "path": {
-                        "type": "string",
-                        "description": "File path; only administrators read it",
-                        "nullable": true
-                    },
-                    "length": {
-                        "type": "number",
-                        "description": "Duration in seconds",
-                        "nullable": true
-                    },
-                    "track": {
-                        "type": "integer",
-                        "description": "Track number",
-                        "nullable": true
-                    },
-                    "disc": {
-                        "type": "integer",
-                        "description": "Disc number",
-                        "nullable": true
-                    },
-                    "bitrate": {
-                        "type": "integer",
-                        "description": "Bitrate in bps",
-                        "nullable": true
-                    },
-                    "explicit": {
-                        "type": "boolean",
-                        "description": "Whether the song is explicit"
-                    },
-                    "mbid": {
-                        "type": "string",
-                        "description": "MusicBrainz recording ID",
-                        "nullable": true
-                    },
-                    "lockedFields": {
-                        "type": "array",
-                        "description": "Fields locked from automatic updates",
-                        "items": {
-                            "type": "string"
-                        }
-                    },
-                    "createdAt": {
-                        "type": "string",
-                        "format": "date-time",
-                        "description": "Creation timestamp"
-                    }
-                },
-                "required": [
-                    "publicId",
-                    "albumId",
-                    "available",
-                    "title",
-                    "explicit",
-                    "lockedFields",
-                    "createdAt"
-                ]
-            },
             "DuplicateGroupResource": {
                 "type": "object",
                 "properties": {
@@ -40786,139 +41615,6 @@
                     "confidence",
                     "albumCount",
                     "albums"
-                ]
-            },
-            "AlbumResource": {
-                "type": "object",
-                "properties": {
-                    "publicId": {
-                        "type": "string",
-                        "description": "Public identifier",
-                        "minLength": 21,
-                        "maxLength": 21,
-                        "pattern": "^[0-9a-zA-Z_-]{21}$"
-                    },
-                    "title": {
-                        "type": "string",
-                        "description": "Album title"
-                    },
-                    "type": {
-                        "type": "string",
-                        "description": "Album type"
-                    },
-                    "year": {
-                        "type": "integer",
-                        "description": "Release year",
-                        "nullable": true
-                    },
-                    "label": {
-                        "type": "string",
-                        "description": "Record label",
-                        "nullable": true
-                    },
-                    "barcode": {
-                        "type": "string",
-                        "description": "Barcode",
-                        "nullable": true
-                    },
-                    "country": {
-                        "type": "string",
-                        "description": "Country of release",
-                        "nullable": true
-                    },
-                    "language": {
-                        "type": "string",
-                        "description": "Release language as stored; usually a language code, but tag readers may store free text",
-                        "nullable": true
-                    },
-                    "mbid": {
-                        "type": "string",
-                        "description": "MusicBrainz release group ID",
-                        "nullable": true
-                    },
-                    "releaseMbid": {
-                        "type": "string",
-                        "description": "MusicBrainz release (edition) the album was matched to; null until a match is applied",
-                        "nullable": true
-                    },
-                    "lockedFields": {
-                        "type": "array",
-                        "description": "Fields locked from automatic updates",
-                        "items": {
-                            "type": "string"
-                        }
-                    },
-                    "createdAt": {
-                        "type": "string",
-                        "format": "date-time",
-                        "description": "Creation timestamp"
-                    }
-                },
-                "required": [
-                    "publicId",
-                    "title",
-                    "type",
-                    "lockedFields",
-                    "createdAt"
-                ]
-            },
-            "ArtistResource": {
-                "type": "object",
-                "properties": {
-                    "publicId": {
-                        "type": "string",
-                        "description": "Public identifier",
-                        "minLength": 21,
-                        "maxLength": 21,
-                        "pattern": "^[0-9a-zA-Z_-]{21}$"
-                    },
-                    "name": {
-                        "type": "string",
-                        "description": "Artist name"
-                    },
-                    "country": {
-                        "type": "string",
-                        "description": "Country code",
-                        "nullable": true
-                    },
-                    "type": {
-                        "type": "string",
-                        "description": "Artist type",
-                        "nullable": true
-                    },
-                    "disambiguation": {
-                        "type": "string",
-                        "description": "Disambiguation text",
-                        "nullable": true
-                    },
-                    "sortName": {
-                        "type": "string",
-                        "description": "Sort name",
-                        "nullable": true
-                    },
-                    "mbid": {
-                        "type": "string",
-                        "description": "MusicBrainz artist ID",
-                        "nullable": true
-                    },
-                    "lockedFields": {
-                        "type": "array",
-                        "description": "Fields locked from automatic updates",
-                        "items": {
-                            "type": "string"
-                        }
-                    },
-                    "createdAt": {
-                        "type": "string",
-                        "format": "date-time",
-                        "description": "Creation timestamp"
-                    }
-                },
-                "required": [
-                    "publicId",
-                    "name",
-                    "lockedFields",
-                    "createdAt"
                 ]
             },
             "GenreResource": {

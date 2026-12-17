@@ -259,7 +259,47 @@ final class SongRepository implements SongRepositoryInterface
 
     public function findVisibleByUuids(array $uuids, LibraryReadScope $scope): array
     {
-        if ($uuids === []) {
+        $result = [];
+        foreach ($this->findVisibleIn('id', $uuids, $scope) as $song) {
+            $result[$song->getId()->toString()] = $song;
+        }
+
+        return $result;
+    }
+
+    public function findVisibleByPublicIds(array $publicIds, LibraryReadScope $scope): array
+    {
+        $result = [];
+        foreach ($this->findVisibleIn('publicId', $publicIds, $scope) as $song) {
+            $result[$song->getPublicId()->toString()] = $song;
+        }
+
+        return $result;
+    }
+
+    public function lockForLove(Uuid $id): bool
+    {
+        $connection = $this->entityManager->getConnection();
+        // A row lock taken outside a transaction ends with its own statement.
+        if (!$connection->isTransactionActive()) {
+            throw new \LogicException('Lock a song for a love inside the transaction that stores the love.');
+        }
+
+        // SQL, so the row is locked without loading the song.
+        return $connection->fetchOne('SELECT 1 FROM songs WHERE id = :id FOR SHARE', ['id' => $id->toString()]) !== false;
+    }
+
+    /**
+     * The songs the scope can read among those whose $field is one of $values.
+     *
+     * @param 'id'|'publicId'     $field
+     * @param list<Uuid|PublicId> $values
+     *
+     * @return list<Song>
+     */
+    private function findVisibleIn(string $field, array $values, LibraryReadScope $scope): array
+    {
+        if ($values === []) {
             return [];
         }
 
@@ -307,14 +347,14 @@ final class SongRepository implements SongRepositoryInterface
         $rows = $this->visibleQuery($scope)
             ->addSelect('read_album')
             ->innerJoin('visible.album', 'read_album')
-            ->andWhere('visible.id IN (:ids)')
-            ->setParameter('ids', $uuids)
+            ->andWhere("visible.{$field} IN (:ids)")
+            ->setParameter('ids', array_map(static fn (Uuid|PublicId $value): string => $value->toString(), $values), ArrayParameterType::STRING)
             ->getQuery()
             ->getArrayResult();
 
         $result = [];
         foreach ($rows as $row) {
-            $song = Song::reconstitute(new SongState(
+            $result[] = Song::reconstitute(new SongState(
                 id: $row['id'],
                 publicId: $row['publicId'],
                 album: $row['album']['id'],
@@ -354,7 +394,6 @@ final class SongRepository implements SongRepositoryInterface
                 matchedFields: $row['matchedFields'],
                 matchCheckedAt: $row['matchCheckedAt'],
             ));
-            $result[$song->getId()->toString()] = $song;
         }
 
         return $result;

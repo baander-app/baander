@@ -100,7 +100,10 @@ final class MutationRouteInventoryTest extends TestCase
             'movie_collection_create', 'movie_collection_rename', 'movie_collection_delete',
             'movie_collection_add_movie', 'movie_collection_remove_movie', 'movie_collection_reorder',
         ],
-        'member movie Love, MemberMovieLoveControllerTest' => ['member_movie_love_set', 'member_movie_love_remove'],
+        'member love, MemberLoveControllerTestCase' => [
+            'member_song_love_set', 'member_song_love_remove', 'member_album_love_set', 'member_album_love_remove',
+            'member_artist_love_set', 'member_artist_love_remove', 'member_movie_love_set', 'member_movie_love_remove',
+        ],
         'activity' => ['activity_play'],
         'download choices, a POST that writes nothing, DownloadChoicesTest' => ['download_choices'],
         'member viewing state, WatchedControllerTest' => ['activity_video_progress', 'activity_watched_update'],

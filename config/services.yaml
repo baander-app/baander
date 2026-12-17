@@ -2050,8 +2050,8 @@ services:
     App\Activity\Application\Port\LovePortInterface:
         alias: App\Activity\Infrastructure\Doctrine\LoveStore
 
-    App\Catalog\Application\Port\MemberMovieLoveInterface:
-        alias: App\Catalog\Infrastructure\MemberMovieLove
+    App\Catalog\Application\Port\MemberLoveInterface:
+        alias: App\Catalog\Infrastructure\MemberLove
 
     App\Activity\Application\Port\MovieActivityWritePortInterface:
         alias: App\Activity\Infrastructure\Doctrine\MovieActivityWrite

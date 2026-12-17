@@ -81,7 +81,7 @@ Each paginated endpoint uses one of three strategies.
 
 The song list accepts a `limit` from 1 to 100, the range the OpenAPI document states; a value outside it answers `400` and is not clamped. To read the whole list, a client follows `meta.next_cursor` while `meta.has_next_page` is true and stops at the first empty page. The web client's `readAllCursorPages()` reads a list this way and stops at a row limit its caller sets; an artist's Play and Shuffle actions set it to 10,000, the most a session queue holds.
 
-**Page-number pagination** is used for the searchable catalog lists (albums, artists, movies, directors, people, TV), favorites and the failed-message list. Pass `page` and `limit` as query parameters. `QueryParameters::page()` reads both and computes the offset.
+**Page-number pagination** is used for the searchable catalog lists (albums, artists, movies, directors, people, TV), favorites, a member's loved songs, albums, artists and movies, and the failed-message list. Pass `page` and `limit` as query parameters. `QueryParameters::page()` reads both and computes the offset.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|

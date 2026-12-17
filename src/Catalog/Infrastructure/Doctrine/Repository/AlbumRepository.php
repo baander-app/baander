@@ -68,6 +68,38 @@ final class AlbumRepository implements AlbumRepositoryInterface
         return $entity === null ? null : $this->toDomain($entity);
     }
 
+    public function findVisibleByUuids(array $uuids, LibraryReadScope $scope): array
+    {
+        $albums = [];
+        foreach ($this->findVisibleIn('id', $uuids, $scope) as $album) {
+            $albums[$album->getId()->toString()] = $album;
+        }
+
+        return $albums;
+    }
+
+    public function findVisibleByPublicIds(array $publicIds, LibraryReadScope $scope): array
+    {
+        $albums = [];
+        foreach ($this->findVisibleIn('publicId', $publicIds, $scope) as $album) {
+            $albums[$album->getPublicId()->toString()] = $album;
+        }
+
+        return $albums;
+    }
+
+    public function lockForLove(Uuid $id): bool
+    {
+        $connection = $this->entityManager->getConnection();
+        // A row lock taken outside a transaction ends with its own statement.
+        if (!$connection->isTransactionActive()) {
+            throw new \LogicException('Lock an album for a love inside the transaction that stores the love.');
+        }
+
+        // SQL because DQL has no FOR KEY SHARE.
+        return $connection->fetchOne('SELECT 1 FROM albums WHERE id = :id FOR KEY SHARE', ['id' => $id->toString()]) !== false;
+    }
+
     public function countVisible(LibraryReadScope $scope): int
     {
         return (int) $this
@@ -75,6 +107,29 @@ final class AlbumRepository implements AlbumRepositoryInterface
             ->select('COUNT(visible.id)')
             ->getQuery()
             ->getSingleScalarResult();
+    }
+
+    /**
+     * The albums the scope can read among those whose $field is one of $values.
+     *
+     * @param 'id'|'publicId'     $field
+     * @param list<Uuid|PublicId> $values
+     *
+     * @return list<Album>
+     */
+    private function findVisibleIn(string $field, array $values, LibraryReadScope $scope): array
+    {
+        if ($values === []) {
+            return [];
+        }
+        /** @var list<AlbumEntity> $entities */
+        $entities = $this->visibleQuery($scope)
+            ->andWhere("visible.{$field} IN (:values)")
+            ->setParameter('values', array_map(static fn (Uuid|PublicId $value): string => $value->toString(), $values), ArrayParameterType::STRING)
+            ->getQuery()
+            ->getResult();
+
+        return array_map($this->toDomain(...), $entities);
     }
 
     private function visibleQuery(LibraryReadScope $scope): QueryBuilder

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\Interface\Resource;
 
+use App\Catalog\Application\Dto\AlbumListEntry;
 use App\Catalog\Domain\Model\Album;
 use App\Media\Domain\Model\Image;
 use App\Shared\Domain\Model\PublicId;
@@ -100,17 +101,20 @@ final class AlbumResource extends AbstractResource
     public static function fromWithCoverAndArtists(Album $album, ?Image $coverImage, array $artists, string $baseUrl = ''): array
     {
         $data = self::from($album);
-
-        if ($coverImage !== null) {
-            $data['coverImage'] = [
-                'url' => $baseUrl . '/api/images/' . $coverImage->getPublicId()->toString() . '/file',
-                'blurhash' => $coverImage->getBlurhash(),
-            ];
-        } else {
-            $data['coverImage'] = null;
-        }
-
+        $data['coverImage'] = self::cover($coverImage?->getPublicId()->toString(), $coverImage?->getBlurhash(), $baseUrl);
         $data['artists'] = $artists;
+
+        return $data;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public static function fromListEntry(AlbumListEntry $entry, string $baseUrl = ''): array
+    {
+        $data = self::from($entry->album);
+        $data['coverImage'] = self::cover($entry->coverPublicId, $entry->coverBlurhash, $baseUrl);
+        $data['artists'] = $entry->artists;
 
         return $data;
     }
@@ -121,5 +125,11 @@ final class AlbumResource extends AbstractResource
     public static function fromWithCover(Album $album, ?Image $coverImage, string $baseUrl = ''): array
     {
         return self::fromWithCoverAndArtists($album, $coverImage, [], $baseUrl);
+    }
+
+    /** @return array{url: string, blurhash: string|null}|null */
+    private static function cover(?string $publicId, ?string $blurhash, string $baseUrl): ?array
+    {
+        return $publicId === null ? null : ['url' => $baseUrl . '/api/images/' . $publicId . '/file', 'blurhash' => $blurhash];
     }
 }
