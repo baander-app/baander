@@ -40,6 +40,15 @@ final readonly class OfflineDownloadRepository implements OfflineDownloadReposit
 
     private const string HELD_UNDER_LEASE = 'd.id = :id AND d.generation = :generation AND d.leaseHolder = :holder AND d.state = :preparing';
 
+    /** Seeds the member's request lock apart from the other member-keyed advisory locks. */
+    private const int REQUEST_LOCK_SEED = 20261217200000;
+
+    /** Seeds the one storage admission lock apart from the other advisory locks. */
+    private const int ADMISSION_LOCK_SEED = 20261217200001;
+
+    /** The conversions admitted to work: queued for a slot, preparing or paused. */
+    private const string ADMITTED = "(state IN ('preparing', 'paused') OR (state = 'queued' AND reason = 'slot'))";
+
     public function __construct(
         private EntityManagerInterface $entityManager,
     ) {
@@ -61,6 +70,128 @@ final readonly class OfflineDownloadRepository implements OfflineDownloadReposit
     public function findById(Uuid $id): ?OfflineDownload
     {
         return $this->findOneBy('id', $id->toString());
+    }
+
+    public function findByRequestId(Uuid $userId, string $requestId): ?OfflineDownload
+    {
+        $row = $this->entityManager->createQuery('SELECT d FROM ' . self::ENTITY . ' d WHERE d.userId = :user AND d.requestId = :request')
+            ->setParameters(['user' => $userId->toString(), 'request' => $requestId])
+            ->getArrayResult()[0] ?? null;
+
+        return $row === null ? null : self::hydrate($row);
+    }
+
+    public function findOwnedBy(Uuid $userId, ?PublicId $devicePublicId = null): array
+    {
+        $query = $this->entityManager->createQuery(
+            'SELECT d FROM ' . self::ENTITY . ' d WHERE d.userId = :user'
+            . ($devicePublicId === null ? '' : ' AND d.devicePublicId = :device')
+            . ' ORDER BY d.createdAt DESC, d.id DESC',
+        )->setParameter('user', $userId->toString());
+        if ($devicePublicId !== null) {
+            $query->setParameter('device', $devicePublicId->toString());
+        }
+
+        return array_map(self::hydrate(...), $query->getArrayResult());
+    }
+
+    public function countActive(Uuid $userId): int
+    {
+        return (int) $this->entityManager->createQuery('SELECT COUNT(d.id) FROM ' . self::ENTITY . ' d WHERE d.userId = :user AND d.state IN (:active)')
+            ->setParameters([
+                'user' => $userId->toString(),
+                'active' => [DownloadState::Queued->value, DownloadState::Preparing->value, DownloadState::Paused->value],
+            ])
+            ->getSingleScalarResult();
+    }
+
+    public function queuePositions(Uuid $userId): array
+    {
+        // SQL: DQL has no window function and reads no JSON field. The inner predicate is the
+        // queue index's, so the ranking reads every waiting download through it.
+        $positions = $this->entityManager->getConnection()->fetchAllKeyValue(
+            'SELECT id, position FROM ('
+            . ' SELECT id, user_id, row_number() OVER ('
+            . "   PARTITION BY reason IS NOT DISTINCT FROM 'storage'"
+            . "   ORDER BY CASE state WHEN 'paused' THEN 0 ELSE 1 END, queued_at, id"
+            . ' ) AS position'
+            . " FROM offline_downloads WHERE state IN ('queued', 'paused') AND selection->>'original' = 'false'"
+            . ' ) waiting WHERE user_id = :user',
+            ['user' => $userId->toString()],
+        );
+
+        return array_map(intval(...), $positions);
+    }
+
+    public function lockRequests(Uuid $userId): void
+    {
+        // SQL because DQL has no advisory lock. An advisory lock rather than the member's download
+        // rows, which do not exist before the first request.
+        $this->entityManager->getConnection()->executeQuery(
+            'SELECT pg_advisory_xact_lock(hashtextextended(:user, ' . self::REQUEST_LOCK_SEED . '))',
+            ['user' => $userId->toString()],
+        );
+    }
+
+    public function lockAdmission(): void
+    {
+        // SQL because DQL has no advisory lock. Not a row lock: the storage in use sums every
+        // download, and admission decides for a row that may not exist yet.
+        $this->entityManager->getConnection()->executeQuery(
+            "SELECT pg_advisory_xact_lock(hashtextextended('offline_downloads.storage', " . self::ADMISSION_LOCK_SEED . '))',
+        );
+    }
+
+    public function storageInUse(): int
+    {
+        // SQL: DQL reads no JSON field.
+        return (int) $this->entityManager->getConnection()->fetchOne(
+            "SELECT COALESCE(SUM(CASE WHEN state IN ('ready', 'fetched') THEN COALESCE(file_bytes, 0) ELSE reserved_bytes END), 0)"
+            . ' FROM offline_downloads'
+            . " WHERE selection->>'original' = 'false' AND (state IN ('ready', 'fetched') OR " . self::ADMITTED . ')',
+        );
+    }
+
+    public function waitsForStorageAhead(OfflineDownload $download): bool
+    {
+        $state = $download->getState();
+
+        // SQL: DQL has no row comparison, which keeps the queue order's tie on the id.
+        return $this->entityManager->getConnection()->fetchOne(
+            "SELECT EXISTS (SELECT 1 FROM offline_downloads WHERE state = 'queued' AND reason = :storage AND (queued_at, id) < (:queuedAt, :id))",
+            ['storage' => QueueReason::Storage->value, 'queuedAt' => $state->queuedAt, 'id' => $state->id->toString()],
+            ['queuedAt' => Types::DATETIMETZ_IMMUTABLE],
+        ) === true;
+    }
+
+    public function lockWaitingForStorage(int $limit): array
+    {
+        // SQL because DQL has no SKIP LOCKED. A download a cancellation or an account departure
+        // holds is about to end, and waiting for it would hold the admission lock.
+        $ids = $this->entityManager->getConnection()->fetchFirstColumn(
+            "SELECT id FROM offline_downloads WHERE state = 'queued' AND reason = :storage"
+            . ' ORDER BY queued_at, id LIMIT :limit FOR UPDATE SKIP LOCKED',
+            ['storage' => QueueReason::Storage->value, 'limit' => max(1, $limit)],
+            ['limit' => ParameterType::INTEGER],
+        );
+        if ($ids === []) {
+            return [];
+        }
+        $rows = $this->entityManager->createQuery('SELECT d FROM ' . self::ENTITY . ' d WHERE d.id IN (:ids) ORDER BY d.queuedAt, d.id')
+            ->setParameter('ids', $ids)
+            ->getArrayResult();
+
+        return array_map(self::hydrate(...), $rows);
+    }
+
+    public function lockOwned(Uuid $userId, PublicId $publicId): ?OfflineDownload
+    {
+        $row = $this->entityManager->createQuery('SELECT d FROM ' . self::ENTITY . ' d WHERE d.publicId = :download AND d.userId = :user')
+            ->setParameters(['download' => $publicId->toString(), 'user' => $userId->toString()])
+            ->setLockMode(LockMode::PESSIMISTIC_WRITE)
+            ->getArrayResult()[0] ?? null;
+
+        return $row === null ? null : self::hydrate($row);
     }
 
     /** @param 'id'|'publicId' $field */
@@ -106,17 +237,22 @@ final readonly class OfflineDownloadRepository implements OfflineDownloadReposit
     {
         $state = $download->getState();
 
-        return $this->change(
-            'UPDATE ' . self::ENTITY . ' d SET d.state = :state, d.stage = :stage, d.reason = :reason, d.updatedAt = CURRENT_TIMESTAMP()'
+        return $this->entityManager->createQuery(
+            'UPDATE ' . self::ENTITY . ' d SET d.state = :state, d.stage = :stage, d.reason = :reason, d.progressPercent = :progress,'
+            . ' d.reservedBytes = :reserved, d.queuedAt = :queuedAt, d.updatedAt = CURRENT_TIMESTAMP()'
             . ' WHERE d.id = :id AND d.generation = :generation',
-            [
+        )
+            ->setParameters([
                 'state' => $state->state->value,
                 'stage' => $state->stage?->value,
                 'reason' => $state->reason?->value,
+                'progress' => $state->progressPercent,
+                'reserved' => $state->reservedBytes,
                 'id' => $state->id->toString(),
                 'generation' => $state->generation,
-            ],
-        );
+            ])
+            ->setParameter('queuedAt', $state->queuedAt, Types::DATETIMETZ_IMMUTABLE)
+            ->execute() === 1;
     }
 
     public function claim(Uuid $downloadId, string $holder, int $leaseSeconds): ?DownloadLease
@@ -185,6 +321,26 @@ final readonly class OfflineDownloadRepository implements OfflineDownloadReposit
             'UPDATE ' . self::ENTITY . ' d SET d.estimate = :estimate, d.reservedBytes = :reserved, d.updatedAt = CURRENT_TIMESTAMP() WHERE ' . self::HELD_UNDER_LEASE,
         )
             ->setParameters(['reserved' => $reservedBytes, ...self::leaseParameters($lease)])
+            ->setParameter('estimate', $estimate->toArray(), Types::JSON)
+            ->execute() === 1;
+    }
+
+    public function releaseForStorage(DownloadLease $lease, EstimateResult $estimate, int $reservedBytes, QueueReason|FailureReason $reason): bool
+    {
+        if ($reason !== QueueReason::Storage && $reason !== FailureReason::ServerStorageFull) {
+            throw new \InvalidArgumentException('A download set aside for its storage waits for storage or fails for it.');
+        }
+
+        return $this->entityManager->createQuery(
+            'UPDATE ' . self::ENTITY . ' d SET d.estimate = :estimate, d.reservedBytes = :reserved, d.state = :state, d.reason = :reason,'
+            . ' d.leaseHolder = NULL, d.leaseExpiresAt = NULL, d.updatedAt = CURRENT_TIMESTAMP() WHERE ' . self::HELD_UNDER_LEASE,
+        )
+            ->setParameters([
+                'reserved' => $reservedBytes,
+                'state' => ($reason instanceof QueueReason ? DownloadState::Queued : DownloadState::Failed)->value,
+                'reason' => $reason->value,
+                ...self::leaseParameters($lease),
+            ])
             ->setParameter('estimate', $estimate->toArray(), Types::JSON)
             ->execute() === 1;
     }

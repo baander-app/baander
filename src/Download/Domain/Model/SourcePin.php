@@ -24,6 +24,12 @@ final readonly class SourcePin
         }
     }
 
+    /** The same file as it stood when pinned: the same content, size and modification time. */
+    public function matches(self $other): bool
+    {
+        return $this->contentHash === $other->contentHash && $this->sizeBytes === $other->sizeBytes && $this->modifiedAt === $other->modifiedAt;
+    }
+
     /** @param array<string, mixed> $stored */
     public static function fromArray(array $stored): self
     {

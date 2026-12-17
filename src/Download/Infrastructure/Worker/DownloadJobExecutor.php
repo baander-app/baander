@@ -6,6 +6,7 @@ namespace App\Download\Infrastructure\Worker;
 
 use App\Download\Application\Port\DownloadSlotInterface;
 use App\Download\Application\Service\DownloadEligibility;
+use App\Download\Application\Service\StorageAdmission;
 use App\Download\Domain\Model\FailureReason;
 use App\Download\Domain\Model\OfflineDownload;
 use App\Download\Domain\Model\PreparationStage;
@@ -46,6 +47,7 @@ final readonly class DownloadJobExecutor
         private OfflineEncodeInterface $encode,
         private DownloadEncodeThreads $threads,
         private DownloadSampling $sampling,
+        private StorageAdmission $admission,
         private LoggerInterface $logger,
         #[Autowire(env: 'CONVERT_STORAGE_PATH')]
         private string $storagePath,
@@ -117,7 +119,7 @@ final readonly class DownloadJobExecutor
         $estimate = $this->sampling->forDownload($download, $video, $directory . '/work/samples', $run, $this->threads->perCommand());
 
         return $estimate !== null
-            && $this->downloads->recordEstimate($run->lease, $estimate, OfflineDownload::reservationFor($estimate->estimatedBytes));
+            && $this->admission->admitMeasured($run->lease, $download, $estimate);
     }
 
     private function request(OfflineDownload $download, Uuid $video, string $directory): OfflineEncodeRequest

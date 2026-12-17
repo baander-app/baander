@@ -244,7 +244,7 @@ final class DownloadAccountDeletionLockTest extends TestCase
     private function download(Uuid $member): OfflineDownload
     {
         $device = PublicId::fromString((string) $this->worker->fetchOne('SELECT public_id FROM devices WHERE user_id = ?', [$member->toString()]));
-        $download = OfflineDownload::request($member, $device, Uuid::v4(), DownloadSelection::original(), new SourcePin('sha256:' . bin2hex(random_bytes(32)), 4096, 1_765_000_000), 'request-' . bin2hex(random_bytes(8)));
+        $download = OfflineDownload::request($member, $device, Uuid::v4(), DownloadSelection::converted('source', 'h264', RateMode::Bitrate, 4_000_000, [1]), new SourcePin('sha256:' . bin2hex(random_bytes(32)), 4096, 1_765_000_000), 'request-' . bin2hex(random_bytes(8)));
         $this->downloads->add($download);
 
         return $download;

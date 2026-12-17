@@ -11,8 +11,11 @@ use App\Download\Domain\Model\DownloadState;
 use App\Download\Domain\Model\EstimateRequest;
 use App\Download\Domain\Model\EstimateResult;
 use App\Download\Domain\Model\EstimateState;
+use App\Download\Domain\Model\FailureReason;
 use App\Download\Domain\Model\OfflineDownload;
+use App\Download\Domain\Model\PauseReason;
 use App\Download\Domain\Model\PreparationStage;
+use App\Download\Domain\Model\QueueReason;
 use App\Download\Domain\Model\RateMode;
 use App\Download\Domain\Model\ScoreBasis;
 use App\Download\Domain\Model\SourcePin;
@@ -54,11 +57,118 @@ final class OfflineDownloadTest extends TestCase
         self::assertNull($download->getStage());
     }
 
-    public function testARequestWaitsForASlot(): void
+    public function testAConversionWaitsForASlot(): void
     {
-        $download = OfflineDownload::request(new Uuid(), new PublicId(), new Uuid(), DownloadSelection::original(), new SourcePin('sha256:' . str_repeat('cd', 32), 4096, 1_765_000_000), 'request');
+        $download = self::conversion();
 
         self::assertSame([DownloadState::Queued, 'slot', 0, 0], [$download->getDownloadState(), $download->getReason()?->value, $download->getProgressPercent(), $download->getGeneration()]);
+    }
+
+    public function testAnOriginalTakesNoSlotAndIsPreparedByItsChecksum(): void
+    {
+        $download = OfflineDownload::request(new Uuid(), new PublicId(), new Uuid(), DownloadSelection::original(), self::pin(), 'request');
+
+        self::assertSame([DownloadState::Preparing, PreparationStage::Checksum, null], [$download->getDownloadState(), $download->getStage(), $download->getReason()]);
+        self::assertSame(0, $download->getReservedBytes());
+    }
+
+    public function testAConversionReservesTwiceItsEstimatedSizeAndWaitsForStorageUntilAdmitted(): void
+    {
+        $download = self::conversion();
+        $download->reserve(1_000_000_000);
+
+        self::assertTrue($download->waitFor(QueueReason::Storage));
+        self::assertFalse($download->waitFor(QueueReason::Storage), 'It already waits for storage.');
+        self::assertSame([QueueReason::Storage, 2_200_000_000], [$download->getReason(), $download->getReservedBytes()]);
+        self::assertTrue($download->waitFor(QueueReason::Slot));
+        self::assertSame([DownloadState::Queued, QueueReason::Slot, 2_200_000_000], [$download->getDownloadState(), $download->getReason(), $download->getReservedBytes()]);
+    }
+
+    public function testOnlyAQueuedDownloadChangesWhatItWaitsFor(): void
+    {
+        $download = self::conversion();
+        $download->getState()->state = DownloadState::Paused;
+        $download->getState()->reason = PauseReason::LivePlayback;
+
+        self::assertFalse($download->waitFor(QueueReason::Storage));
+        self::assertSame([DownloadState::Paused, PauseReason::LivePlayback], [$download->getDownloadState(), $download->getReason()]);
+    }
+
+    public function testAReservationTheStorageLimitCanNeverHoldFailsTheDownload(): void
+    {
+        $download = self::conversion();
+        $download->reserve(1_000_000_000);
+
+        $download->failForStorage();
+
+        self::assertSame([DownloadState::Failed, FailureReason::ServerStorageFull, 2_200_000_000], [$download->getDownloadState(), $download->getReason(), $download->getReservedBytes()]);
+    }
+
+    public function testAnOriginalReservesNothing(): void
+    {
+        $download = OfflineDownload::request(new Uuid(), new PublicId(), new Uuid(), DownloadSelection::original(), self::pin(), 'request');
+
+        $this->expectException(\LogicException::class);
+        $download->reserve(4096);
+    }
+
+    /** @return iterable<string, array{DownloadState, bool}> the state, and whether the member's cancellation changes it */
+    public static function cancellations(): iterable
+    {
+        yield 'queued' => [DownloadState::Queued, true];
+        yield 'preparing' => [DownloadState::Preparing, true];
+        yield 'paused' => [DownloadState::Paused, true];
+        yield 'ready' => [DownloadState::Ready, true];
+        yield 'fetched' => [DownloadState::Fetched, true];
+        yield 'expired' => [DownloadState::Expired, false];
+        yield 'failed' => [DownloadState::Failed, false];
+        yield 'cancelled' => [DownloadState::Cancelled, false];
+        yield 'released' => [DownloadState::Released, false];
+    }
+
+    #[DataProvider('cancellations')]
+    public function testTheMembersCancellationEndsWorkAndThePreparedFileAlike(DownloadState $from, bool $changes): void
+    {
+        $download = self::conversion();
+        $download->getState()->state = $from;
+        $download->getState()->stage = $from === DownloadState::Preparing ? PreparationStage::Video : null;
+        $download->getState()->reason = null;
+
+        self::assertSame($changes, $download->cancel());
+        self::assertSame($changes ? [DownloadState::Cancelled, CancellationReason::Member] : [$from, null], [$download->getDownloadState(), $download->getReason()]);
+        self::assertNull($download->getStage());
+    }
+
+    public function testAFailedDownloadIsQueuedAgainFromTheStartOfTheQueue(): void
+    {
+        $download = self::conversion();
+        $download->getState()->state = DownloadState::Failed;
+        $download->getState()->stage = PreparationStage::Video;
+        $download->getState()->reason = FailureReason::EncodeFailed;
+        $download->getState()->progressPercent = 40;
+        $download->getState()->queuedAt = new DateTimeImmutable('2026-12-01 12:00:00');
+
+        self::assertTrue($download->requeue());
+
+        self::assertSame([DownloadState::Queued, QueueReason::Slot, null, 0], [$download->getDownloadState(), $download->getReason(), $download->getStage(), $download->getProgressPercent()]);
+        self::assertGreaterThan(new DateTimeImmutable('2026-12-17 00:00:00'), $download->getState()->queuedAt, 'It joins the back of the queue.');
+    }
+
+    public function testOnlyAFailedDownloadIsQueuedAgain(): void
+    {
+        $download = self::conversion();
+        $download->getState()->state = DownloadState::Cancelled;
+        $download->getState()->reason = CancellationReason::Member;
+
+        self::assertFalse($download->requeue());
+        self::assertSame(DownloadState::Cancelled, $download->getDownloadState());
+    }
+
+    public function testASourcePinMatchesTheSameFileOnly(): void
+    {
+        self::assertTrue(self::pin()->matches(self::pin()));
+        self::assertFalse(self::pin()->matches(new SourcePin('sha256:' . str_repeat('cd', 32), 4097, 1_765_000_000)));
+        self::assertFalse(self::pin()->matches(new SourcePin('sha256:' . str_repeat('cd', 32), 4096, 1_765_000_001)));
     }
 
     public function testAnEstimateIsCancelledOnlyWhileItRuns(): void
@@ -101,6 +211,16 @@ final class OfflineDownloadTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
 
         new EstimateResult(1_000_000, 6, 'vmaf_v1.0.16_3d0h', 101.0, 88.0, ScoreBasis::Sdr);
+    }
+
+    private static function conversion(): OfflineDownload
+    {
+        return OfflineDownload::request(new Uuid(), new PublicId(), new Uuid(), DownloadSelection::converted('720p', 'h264', RateMode::Bitrate, 4_000_000, [1]), self::pin(), 'request');
+    }
+
+    private static function pin(): SourcePin
+    {
+        return new SourcePin('sha256:' . str_repeat('cd', 32), 4096, 1_765_000_000);
     }
 
     private static function estimateRequest(): EstimateRequest

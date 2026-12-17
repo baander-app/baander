@@ -188,7 +188,7 @@ final class OfflineDownloadPersistenceTest extends TestCase
     private function download(User $member, PublicId $device, string $requestId, ?VideoEntity $video = null): OfflineDownload
     {
         $video ??= $this->video();
-        $download = OfflineDownload::request($member->getId(), $device, $video->getId(), DownloadSelection::original(), new SourcePin('sha256:' . str_repeat('ab', 32), 4096, 1_765_000_000), $requestId);
+        $download = OfflineDownload::request($member->getId(), $device, $video->getId(), DownloadSelection::converted('source', 'h264', RateMode::Bitrate, 4_000_000, [1]), new SourcePin('sha256:' . str_repeat('ab', 32), 4096, 1_765_000_000), $requestId);
         $this->downloads->add($download);
 
         return $download;

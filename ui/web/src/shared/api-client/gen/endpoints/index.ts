@@ -1099,17 +1099,6 @@ export interface DownloadDeviceCapabilities {
   screenClass: DownloadDeviceCapabilitiesScreenClass;
 }
 
-export interface DownloadChoicesRequest {
-  /**
-     * Public ID of the video to download: a movie version, an episode or a disc title
-     * @minLength 21
-     * @maxLength 21
-     * @pattern ^[0-9a-zA-Z_-]{21}$
-     */
-  video: string;
-  device: DownloadDeviceCapabilities;
-}
-
 /**
  * @nullable
  */
@@ -1156,6 +1145,38 @@ export interface DownloadSelectionRequest {
   audioStreams?: number[];
   /** Whether a conversion keeps the source's HDR at 10 bits */
   keepHdr?: boolean;
+}
+
+export interface DownloadCreateRequest {
+  /** The client's UUID for this request. A repeat with the same ID answers the download the first request created, so a client retries a request whose answer it lost without starting a second download. */
+  requestId: string;
+  /**
+     * Public ID of the video to download: a movie version, an episode or a disc title
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  video: string;
+  /**
+     * Public ID of the member's registered device the download is for
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  deviceId: string;
+  device: DownloadDeviceCapabilities;
+  selection: DownloadSelectionRequest;
+}
+
+export interface DownloadChoicesRequest {
+  /**
+     * Public ID of the video to download: a movie version, an episode or a disc title
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  video: string;
+  device: DownloadDeviceCapabilities;
 }
 
 export interface DownloadEstimateRequest {
@@ -5765,6 +5786,201 @@ export interface PairingSessionResource {
   completedAt?: string | null;
   /** Creation timestamp */
   createdAt: string;
+}
+
+export type DownloadResourceState = typeof DownloadResourceState[keyof typeof DownloadResourceState];
+
+
+export const DownloadResourceState = {
+  queued: 'queued',
+  preparing: 'preparing',
+  paused: 'paused',
+  ready: 'ready',
+  fetched: 'fetched',
+  expired: 'expired',
+  failed: 'failed',
+  cancelled: 'cancelled',
+  released: 'released',
+} as const;
+
+/**
+ * The step a preparing or paused download is at, or was at when it failed
+ * @nullable
+ */
+export type DownloadResourceStage = typeof DownloadResourceStage[keyof typeof DownloadResourceStage] | null;
+
+
+export const DownloadResourceStage = {
+  sampling: 'sampling',
+  audio: 'audio',
+  video: 'video',
+  finishing: 'finishing',
+  checksum: 'checksum',
+} as const;
+
+/**
+ * What a queued download waits for, what took a paused one's slot, why one failed, or who cancelled it
+ * @nullable
+ */
+export type DownloadResourceReason = typeof DownloadResourceReason[keyof typeof DownloadResourceReason] | null;
+
+
+export const DownloadResourceReason = {
+  slot: 'slot',
+  storage: 'storage',
+  live_playback: 'live_playback',
+  estimate: 'estimate',
+  source_unavailable: 'source_unavailable',
+  source_changed: 'source_changed',
+  encoder_unavailable: 'encoder_unavailable',
+  server_storage_full: 'server_storage_full',
+  encode_failed: 'encode_failed',
+  run_time_exceeded: 'run_time_exceeded',
+  target_exceeded: 'target_exceeded',
+  member: 'member',
+  permission_revoked: 'permission_revoked',
+  access_revoked: 'access_revoked',
+  account_departed: 'account_departed',
+  admin: 'admin',
+} as const;
+
+/**
+ * @nullable
+ */
+export type DownloadResourceSelectionRateMode = typeof DownloadResourceSelectionRateMode[keyof typeof DownloadResourceSelectionRateMode] | null;
+
+
+export const DownloadResourceSelectionRateMode = {
+  quality: 'quality',
+  bitrate: 'bitrate',
+  size: 'size',
+} as const;
+
+/**
+ * What the download was asked to be
+ */
+export type DownloadResourceSelection = {
+  original: boolean;
+  /** @nullable */
+  resolution: string | null;
+  /** @nullable */
+  videoCodec: string | null;
+  /** @nullable */
+  rateMode: DownloadResourceSelectionRateMode;
+  /** @nullable */
+  rateValue: number | null;
+  audioStreams: number[];
+  keepHdr: boolean;
+};
+
+export type DownloadResourceEstimateBasis = typeof DownloadResourceEstimateBasis[keyof typeof DownloadResourceEstimateBasis];
+
+
+export const DownloadResourceEstimateBasis = {
+  sdr: 'sdr',
+  sdr_approximation: 'sdr_approximation',
+} as const;
+
+/**
+ * The measured estimate of a quality level: one measured for its samples within 30 days when the download was created, or its own samples' once they ran
+ * @nullable
+ */
+export type DownloadResourceEstimate = {
+  estimatedBytes: number;
+  /** The VMAF model that scored the samples */
+  model: string;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  meanScore: number;
+  /**
+     * The 5th percentile of the scored frames
+     * @minimum 0
+     * @maximum 100
+     */
+  lowScore: number;
+  samples: number;
+  basis: DownloadResourceEstimateBasis;
+} | null;
+
+/**
+ * One of the member's offline downloads as the server holds it. A conversion is `queued` until a media worker takes it: `reason` `slot` while it waits for a download slot, `storage` while the download storage limit or the server's free space cannot hold its reservation yet. It is `preparing` through its `stage`s, `paused` while live playback (`live_playback`) or an estimate (`estimate`) holds its slot, and `ready` once its file is on the server. An Original is the source file itself: it takes no slot and is `preparing` at stage `checksum` until it is `ready`. A device's confirmed fetch makes a download `fetched`, and the server removes the file after a grace period, which makes it `expired`. A download ends `failed` or `cancelled` with a `reason`, or `released` when its member can no longer fetch it.
+ */
+export interface DownloadResource {
+  /**
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  id: string;
+  /**
+     * The public ID of the video the download is made from; null once the video is deleted, which leaves a prepared file to its member
+     * @minLength 21
+     * @maxLength 21
+     * @nullable
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  video: string | null;
+  /**
+     * The public ID of the member's device the download is for
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  device: string;
+  state: DownloadResourceState;
+  /**
+     * The step a preparing or paused download is at, or was at when it failed
+     * @nullable
+     */
+  stage: DownloadResourceStage;
+  /**
+     * What a queued download waits for, what took a paused one's slot, why one failed, or who cancelled it
+     * @nullable
+     */
+  reason: DownloadResourceReason;
+  /**
+     * The progress of the stage
+     * @minimum 0
+     * @maximum 100
+     */
+  progressPercent: number;
+  /**
+     * How many downloads a media worker takes before this waiting one, itself included, counting every member's: paused downloads first, then queued ones, each oldest first. A download waiting for storage counts the downloads waiting for storage. It changes as other downloads move, so a client reads the download again while it waits.
+     * @minimum 1
+     * @nullable
+     */
+  queuePosition: number | null;
+  /** What the download was asked to be */
+  selection: DownloadResourceSelection;
+  /**
+     * The measured estimate of a quality level: one measured for its samples within 30 days when the download was created, or its own samples' once they ran
+     * @nullable
+     */
+  estimate: DownloadResourceEstimate;
+  /**
+     * The prepared file's size
+     * @nullable
+     */
+  fileBytes: number | null;
+  /**
+     * The prepared file's SHA-256 in lowercase hex
+     * @nullable
+     */
+  sha256: string | null;
+  createdAt: string;
+  /** When the download joined the queue last; a retry joins it again */
+  queuedAt: string;
+  /** @nullable */
+  readyAt: string | null;
+  /** @nullable */
+  fetchedAt: string | null;
+  /**
+     * When the server removes the file
+     * @nullable
+     */
+  purgeAfter: string | null;
 }
 
 /**
@@ -11451,6 +11667,44 @@ export type PostDiscoveryCompletePairing200Data = {
 
 export type PostDiscoveryCompletePairing200 = {
   data?: PostDiscoveryCompletePairing200Data;
+};
+
+export type PostDownloadCreate200 = {
+  data: DownloadResource;
+};
+
+export type PostDownloadCreate201 = {
+  data: DownloadResource;
+};
+
+export type GetDownloadListParams = {
+  /**
+   * Public ID of one of the caller's devices, to list only its downloads
+   * @minLength 21
+   * @maxLength 21
+   * @pattern ^[0-9a-zA-Z_-]{21}$
+   */
+  device?: string;
+};
+
+export type GetDownloadList200 = {
+  data: DownloadResource[];
+};
+
+export type GetDownloadShow200 = {
+  data: DownloadResource;
+};
+
+export type DeleteDownloadDelete200 = {
+  data: DownloadResource;
+};
+
+export type PostDownloadRetry200 = {
+  data: DownloadResource;
+};
+
+export type PostDownloadRetry201 = {
+  data: DownloadResource;
 };
 
 export type PostDownloadChoices200 = {
@@ -33023,6 +33277,456 @@ export const usePostDiscoveryCompletePairing = <TError = ErrorType<ApiError | Va
         TContext
       > => {
       return useMutation(getPostDiscoveryCompletePairingMutationOptions(options), queryClient);
+    }
+
+export const getPostDownloadCreateUrl = () => {
+
+
+
+
+  return `/api/downloads`
+}
+
+/**
+ * Checks the selection against the choices the video offers the device, pins the source file and queues the download. A conversion reserves 2.2 times its estimated size in the download storage before its first encode: the computed size of the bitrate and size modes, or a quality level's estimate measured within 30 days. A quality level without one measures its samples first, as its `sampling` stage, and reserves from them. A download the storage cannot hold yet waits as `queued` with `reason` `storage`; one whose reservation alone exceeds the storage limit is `failed` with `server_storage_full`. An Original is the source file itself, prepared by its checksum. A repeat of a `requestId` answers the download the first request created, as it stands, with 200.
+ * @summary Start a download of a video to one of the caller's devices
+ */
+export const postDownloadCreate = async (downloadCreateRequest: DownloadCreateRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostDownloadCreate200 | PostDownloadCreate201> => {
+
+  return customInstance<PostDownloadCreate200 | PostDownloadCreate201>(getPostDownloadCreateUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(downloadCreateRequest)
+  }
+);}
+
+
+
+
+
+export const getPostDownloadCreateMutationKey = () => ['postDownloadCreate'] as const;
+
+export const getPostDownloadCreateMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postDownloadCreate>>, TError,PostDownloadCreateMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postDownloadCreate>>, TError,PostDownloadCreateMutationVariables, TContext> => {
+
+const mutationKey = getPostDownloadCreateMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postDownloadCreate>>, PostDownloadCreateMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  postDownloadCreate(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostDownloadCreateMutationResult = NonNullable<Awaited<ReturnType<typeof postDownloadCreate>>>
+    export type PostDownloadCreateMutationBody = BodyType<DownloadCreateRequest>
+    export type PostDownloadCreateMutationError = ErrorType<ApiError>
+    export type PostDownloadCreateMutationVariables = {data: BodyType<DownloadCreateRequest>}
+
+    /**
+ * Checks the selection against the choices the video offers the device, pins the source file and queues the download. A conversion reserves 2.2 times its estimated size in the download storage before its first encode: the computed size of the bitrate and size modes, or a quality level's estimate measured within 30 days. A quality level without one measures its samples first, as its `sampling` stage, and reserves from them. A download the storage cannot hold yet waits as `queued` with `reason` `storage`; one whose reservation alone exceeds the storage limit is `failed` with `server_storage_full`. An Original is the source file itself, prepared by its checksum. A repeat of a `requestId` answers the download the first request created, as it stands, with 200.
+ * @summary Start a download of a video to one of the caller's devices
+ */
+export const usePostDownloadCreate = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postDownloadCreate>>, TError,PostDownloadCreateMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postDownloadCreate>>,
+        TError,
+        PostDownloadCreateMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostDownloadCreateMutationOptions(options), queryClient);
+    }
+
+export const getGetDownloadListUrl = (params?: GetDownloadListParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/downloads?${stringifiedParams}` : `/api/downloads`
+}
+
+/**
+ * Answers the caller's downloads, newest first, each as it stands, to one device or to all of them. Ended downloads stay listed.
+ * @summary List the caller's downloads
+ */
+export const getDownloadList = async (params?: GetDownloadListParams, options?: Parameters<typeof customInstance>[1]): Promise<GetDownloadList200> => {
+
+  return customInstance<GetDownloadList200>(getGetDownloadListUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDownloadListQueryKey = (params?: GetDownloadListParams,) => {
+    return [
+    `/api/downloads`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetDownloadListQueryOptions = <TData = Awaited<ReturnType<typeof getDownloadList>>, TError = ErrorType<ApiError>>(params?: GetDownloadListParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDownloadList>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDownloadListQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDownloadList>>> = ({ signal }) => getDownloadList(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDownloadList>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetDownloadListQueryResult = NonNullable<Awaited<ReturnType<typeof getDownloadList>>>
+export type GetDownloadListQueryError = ErrorType<ApiError>
+
+
+/**
+ * Answers the caller's downloads, newest first, each as it stands, to one device or to all of them. Ended downloads stay listed.
+ * @summary List the caller's downloads
+ */
+export function useGetDownloadList<TData = Awaited<ReturnType<typeof getDownloadList>>, TError = ErrorType<ApiError>>(
+ params: undefined |  GetDownloadListParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDownloadList>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDownloadList>>,
+          TError,
+          Awaited<ReturnType<typeof getDownloadList>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Answers the caller's downloads, newest first, each as it stands, to one device or to all of them. Ended downloads stay listed.
+ * @summary List the caller's downloads
+ */
+export function useGetDownloadList<TData = Awaited<ReturnType<typeof getDownloadList>>, TError = ErrorType<ApiError>>(
+ params?: GetDownloadListParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDownloadList>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDownloadList>>,
+          TError,
+          Awaited<ReturnType<typeof getDownloadList>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Answers the caller's downloads, newest first, each as it stands, to one device or to all of them. Ended downloads stay listed.
+ * @summary List the caller's downloads
+ */
+export function useGetDownloadList<TData = Awaited<ReturnType<typeof getDownloadList>>, TError = ErrorType<ApiError>>(
+ params?: GetDownloadListParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDownloadList>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Answers the caller's downloads, newest first, each as it stands, to one device or to all of them. Ended downloads stay listed.
+ * @summary List the caller's downloads
+ */
+export function useGetDownloadList<TData = Awaited<ReturnType<typeof getDownloadList>>, TError = ErrorType<ApiError>>(
+ params?: GetDownloadListParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDownloadList>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetDownloadListQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetDownloadShowUrl = (download: string,) => {
+
+
+
+
+  return `/api/downloads/${encodeURIComponent(String(download))}`
+}
+
+/**
+ * @summary Read one of the caller's downloads
+ */
+export const getDownloadShow = async (download: string, options?: Parameters<typeof customInstance>[1]): Promise<GetDownloadShow200> => {
+
+  return customInstance<GetDownloadShow200>(getGetDownloadShowUrl(download),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDownloadShowQueryKey = (download: string,) => {
+    return [
+    `/api/downloads/${download}`
+    ] as const;
+    }
+
+
+export const getGetDownloadShowQueryOptions = <TData = Awaited<ReturnType<typeof getDownloadShow>>, TError = ErrorType<ApiError>>(download: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDownloadShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDownloadShowQueryKey(download);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDownloadShow>>> = ({ signal }) => getDownloadShow(download, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: download !== null && download !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDownloadShow>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetDownloadShowQueryResult = NonNullable<Awaited<ReturnType<typeof getDownloadShow>>>
+export type GetDownloadShowQueryError = ErrorType<ApiError>
+
+
+/** @summary Read one of the caller's downloads */
+export function useGetDownloadShow<TData = Awaited<ReturnType<typeof getDownloadShow>>, TError = ErrorType<ApiError>>(
+ download: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDownloadShow>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDownloadShow>>,
+          TError,
+          Awaited<ReturnType<typeof getDownloadShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read one of the caller's downloads */
+export function useGetDownloadShow<TData = Awaited<ReturnType<typeof getDownloadShow>>, TError = ErrorType<ApiError>>(
+ download: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDownloadShow>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDownloadShow>>,
+          TError,
+          Awaited<ReturnType<typeof getDownloadShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read one of the caller's downloads */
+export function useGetDownloadShow<TData = Awaited<ReturnType<typeof getDownloadShow>>, TError = ErrorType<ApiError>>(
+ download: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDownloadShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read one of the caller's downloads */
+export function useGetDownloadShow<TData = Awaited<ReturnType<typeof getDownloadShow>>, TError = ErrorType<ApiError>>(
+ download: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDownloadShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetDownloadShowQueryOptions(download,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getDeleteDownloadDeleteUrl = (download: string,) => {
+
+
+
+
+  return `/api/downloads/${encodeURIComponent(String(download))}`
+}
+
+/**
+ * Cancels a download that is queued, preparing or paused, and stops its media worker; cancels a `ready` or `fetched` one, which frees the server's copy of its file. Either way it ends `cancelled` with `reason` `member`, and the storage it held admits the downloads waiting for storage. A file already on a device stays there. A download that had already ended is answered as it stands.
+ * @summary Delete one of the caller's downloads from the server
+ */
+export const deleteDownloadDelete = async (download: string, options?: Parameters<typeof customInstance>[1]): Promise<DeleteDownloadDelete200> => {
+
+  return customInstance<DeleteDownloadDelete200>(getDeleteDownloadDeleteUrl(download),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteDownloadDeleteMutationKey = () => ['deleteDownloadDelete'] as const;
+
+export const getDeleteDownloadDeleteMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteDownloadDelete>>, TError,DeleteDownloadDeleteMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteDownloadDelete>>, TError,DeleteDownloadDeleteMutationVariables, TContext> => {
+
+const mutationKey = getDeleteDownloadDeleteMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteDownloadDelete>>, DeleteDownloadDeleteMutationVariables> = (props) => {
+          const {download} = props ?? {};
+
+          return  deleteDownloadDelete(download,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteDownloadDeleteMutationResult = NonNullable<Awaited<ReturnType<typeof deleteDownloadDelete>>>
+
+    export type DeleteDownloadDeleteMutationError = ErrorType<ApiError>
+    export type DeleteDownloadDeleteMutationVariables = {download: string}
+
+    /**
+ * Cancels a download that is queued, preparing or paused, and stops its media worker; cancels a `ready` or `fetched` one, which frees the server's copy of its file. Either way it ends `cancelled` with `reason` `member`, and the storage it held admits the downloads waiting for storage. A file already on a device stays there. A download that had already ended is answered as it stands.
+ * @summary Delete one of the caller's downloads from the server
+ */
+export const useDeleteDownloadDelete = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteDownloadDelete>>, TError,DeleteDownloadDeleteMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteDownloadDelete>>,
+        TError,
+        DeleteDownloadDeleteMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteDownloadDeleteMutationOptions(options), queryClient);
+    }
+
+export const getPostDownloadRetryUrl = (download: string,) => {
+
+
+
+
+  return `/api/downloads/${encodeURIComponent(String(download))}/retry`
+}
+
+/**
+ * Queues a failed download again at the back of the queue, within the caller's limit of downloads at once and the storage limit, after the same eligibility checks as a new download. While the source is the file the download was pinned to, the same download is queued and resumes from the work it kept (200). A source that changed since gets a new download of the same selection to the same device, pinned to the file as it is now (201); a repeated retry answers that download (200). The new download is not checked against the device's choices again.
+ * @summary Retry one of the caller's failed downloads
+ */
+export const postDownloadRetry = async (download: string, options?: Parameters<typeof customInstance>[1]): Promise<PostDownloadRetry200 | PostDownloadRetry201> => {
+
+  return customInstance<PostDownloadRetry200 | PostDownloadRetry201>(getPostDownloadRetryUrl(download),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getPostDownloadRetryMutationKey = () => ['postDownloadRetry'] as const;
+
+export const getPostDownloadRetryMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postDownloadRetry>>, TError,PostDownloadRetryMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postDownloadRetry>>, TError,PostDownloadRetryMutationVariables, TContext> => {
+
+const mutationKey = getPostDownloadRetryMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postDownloadRetry>>, PostDownloadRetryMutationVariables> = (props) => {
+          const {download} = props ?? {};
+
+          return  postDownloadRetry(download,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostDownloadRetryMutationResult = NonNullable<Awaited<ReturnType<typeof postDownloadRetry>>>
+
+    export type PostDownloadRetryMutationError = ErrorType<ApiError>
+    export type PostDownloadRetryMutationVariables = {download: string}
+
+    /**
+ * Queues a failed download again at the back of the queue, within the caller's limit of downloads at once and the storage limit, after the same eligibility checks as a new download. While the source is the file the download was pinned to, the same download is queued and resumes from the work it kept (200). A source that changed since gets a new download of the same selection to the same device, pinned to the file as it is now (201); a repeated retry answers that download (200). The new download is not checked against the device's choices again.
+ * @summary Retry one of the caller's failed downloads
+ */
+export const usePostDownloadRetry = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postDownloadRetry>>, TError,PostDownloadRetryMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postDownloadRetry>>,
+        TError,
+        PostDownloadRetryMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostDownloadRetryMutationOptions(options), queryClient);
     }
 
 export const getPostDownloadChoicesUrl = () => {

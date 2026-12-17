@@ -8,11 +8,17 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use DateTimeImmutable;
 use InvalidArgumentException;
+use LogicException;
 
 /**
  * A movie, episode or disc title that the server prepares as one plain media file for one of a
- * member's devices. It waits in the global queue, is prepared on a video slot that live playback
- * does not need, and stays on the server until the device has fetched it.
+ * member's devices. A conversion waits in the global queue, is prepared on a video slot that live
+ * playback does not need, and stays on the server until the device has fetched it. An Original is
+ * the source file itself: it takes no slot and no storage, and is prepared by its checksum.
+ *
+ * A conversion's reservation is 2.2 times its estimated size, set once the size is known. It
+ * counts against the download storage limit while the download is admitted: queued for a slot,
+ * preparing or paused. One waiting for storage holds the reservation it waits for.
  *
  * A work child changes a preparing download only under its lease, which the repository fences by
  * the download's generation; the transitions here are the ones decided outside a lease.
@@ -27,9 +33,10 @@ final class OfflineDownload
     }
 
     /**
-     * Queues a download that waits for a slot.
+     * Queues a conversion that waits for a slot, or starts an Original's checksum.
      *
      * @param string $requestId the client's key for the request, unique per member, so a repeated request finds this download
+     * @param ?EstimateResult $estimate a quality level's measured estimate, when one was fresh for its samples
      *
      * @throws InvalidArgumentException when the request ID is blank
      */
@@ -40,6 +47,7 @@ final class OfflineDownload
         DownloadSelection $selection,
         SourcePin $sourcePin,
         string $requestId,
+        ?EstimateResult $estimate = null,
     ): self {
         if (trim($requestId) === '') {
             throw new InvalidArgumentException('A download request carries the client\'s request ID.');
@@ -52,15 +60,15 @@ final class OfflineDownload
             userId: $userId,
             devicePublicId: $devicePublicId,
             videoId: $videoId,
-            state: DownloadState::Queued,
-            stage: null,
-            reason: QueueReason::Slot,
+            state: $selection->original ? DownloadState::Preparing : DownloadState::Queued,
+            stage: $selection->original ? PreparationStage::Checksum : null,
+            reason: $selection->original ? null : QueueReason::Slot,
             progressPercent: 0,
             selection: $selection,
             encoderPin: null,
             sourcePin: $sourcePin,
             requestId: $requestId,
-            estimate: null,
+            estimate: $estimate,
             generation: 0,
             leaseHolder: null,
             leaseExpiresAt: null,
@@ -94,6 +102,98 @@ final class OfflineDownload
     public static function reconstitute(OfflineDownloadState $state): self
     {
         return new self($state);
+    }
+
+    /**
+     * Sets the reservation of a conversion whose estimated size is now known.
+     *
+     * @throws InvalidArgumentException when the size is not positive
+     * @throws LogicException when the download is an Original, which reserves nothing, or is no longer in work
+     */
+    public function reserve(int $estimatedBytes): void
+    {
+        if ($estimatedBytes < 1) {
+            throw new InvalidArgumentException('An estimated size is positive.');
+        }
+        if ($this->state->selection->original || !$this->state->state->isActive()) {
+            throw new LogicException('Only a conversion in work reserves storage.');
+        }
+        $this->state->reservedBytes = self::reservationFor($estimatedBytes);
+        $this->state->updatedAt = new DateTimeImmutable();
+    }
+
+    /**
+     * A queued download waits for a slot once the storage holds its reservation, and for storage
+     * until then.
+     *
+     * @return bool false when the download is not queued or already waits for that
+     */
+    public function waitFor(QueueReason $reason): bool
+    {
+        if ($this->state->state !== DownloadState::Queued || $this->state->reason === $reason) {
+            return false;
+        }
+        $this->state->reason = $reason;
+        $this->state->updatedAt = new DateTimeImmutable();
+
+        return true;
+    }
+
+    /**
+     * A queued download whose reservation alone exceeds the download storage limit fails. It keeps
+     * the reservation, so a retry after the limit was raised is admitted again.
+     *
+     * @throws LogicException when the download is not queued
+     */
+    public function failForStorage(): void
+    {
+        if ($this->state->state !== DownloadState::Queued) {
+            throw new LogicException('Only a queued download is refused its storage.');
+        }
+        $this->state->state = DownloadState::Failed;
+        $this->state->reason = FailureReason::ServerStorageFull;
+        $this->state->updatedAt = new DateTimeImmutable();
+    }
+
+    /**
+     * The member deletes the download: one in work is cancelled, and so is a prepared file the
+     * server keeps, which frees its storage. A running work child finds its lease gone.
+     *
+     * @return bool false when the download had already ended
+     */
+    public function cancel(): bool
+    {
+        $state = $this->state->state;
+        if (!$state->isActive() && !$state->holdsFile()) {
+            return false;
+        }
+        $this->state->state = DownloadState::Cancelled;
+        $this->state->reason = CancellationReason::Member;
+        $this->state->stage = null;
+        $this->state->updatedAt = new DateTimeImmutable();
+
+        return true;
+    }
+
+    /**
+     * A failed download waits for a slot again at the back of the queue, under the pins it has.
+     *
+     * @return bool false when the download did not fail
+     */
+    public function requeue(): bool
+    {
+        if ($this->state->state !== DownloadState::Failed) {
+            return false;
+        }
+        $now = new DateTimeImmutable();
+        $this->state->state = DownloadState::Queued;
+        $this->state->reason = QueueReason::Slot;
+        $this->state->stage = null;
+        $this->state->progressPercent = 0;
+        $this->state->queuedAt = $now;
+        $this->state->updatedAt = $now;
+
+        return true;
     }
 
     /**
@@ -171,6 +271,12 @@ final class OfflineDownload
     public function getEstimate(): ?EstimateResult
     {
         return $this->state->estimate;
+    }
+
+    /** The reservation a conversion counts against the download storage limit once admitted; 0 before its size is known. */
+    public function getReservedBytes(): int
+    {
+        return $this->state->reservedBytes;
     }
 
     public function getGeneration(): int

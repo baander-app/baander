@@ -105,11 +105,9 @@ final class SystemSettingsControllerTest extends TestCase
             'key',
         );
         sort($unenforcedKeys);
-        // The admin page marks these "Not yet enforced": nothing reads the active download cap, storage or retention yet.
+        // The admin page marks these "Not yet enforced": nothing reads the download retention yet.
         $this->assertSame([
             'download.grace_hours',
-            'download.max_active',
-            'download.storage_limit_gb',
             'download.unfetched_days',
         ], $unenforcedKeys);
     }

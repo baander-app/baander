@@ -15,6 +15,7 @@ use App\Download\Application\Port\DownloadSlotInterface;
 use App\Download\Application\Port\DownloadYieldReason;
 use App\Download\Application\Service\DownloadEligibility;
 use App\Download\Application\Service\EstimateKeys;
+use App\Download\Application\Service\StorageAdmission;
 use App\Download\Domain\Model\DownloadEstimate;
 use App\Download\Domain\Model\DownloadSelection;
 use App\Download\Domain\Model\DownloadState;
@@ -120,7 +121,7 @@ final class DownloadYieldTest extends TestCase
         $sampling = new DownloadSampling($encode, $this->estimates, new EstimateKeys($encode));
         $eligibility = $container->get(DownloadEligibility::class);
         $threads = new DownloadEncodeThreads($container->get(SystemSettingsPortInterface::class), new DeploymentProfile(videoEncoderSlots: 8), cpus: 6);
-        $this->executor = new DownloadJobExecutor($this->downloads, $eligibility, $encode, $threads, $sampling, new NullLogger(), $this->directory . '/storage');
+        $this->executor = new DownloadJobExecutor($this->downloads, $eligibility, $encode, $threads, $sampling, $container->get(StorageAdmission::class), new NullLogger(), $this->directory . '/storage');
         $this->estimator = new DownloadEstimateExecutor($this->estimates, $eligibility, $sampling, $threads, new NullLogger(), $this->directory . '/storage');
     }
 

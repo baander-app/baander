@@ -1150,6 +1150,49 @@ Build, Download domain (U3, U4) and Encode (U6) start at once. Build's U2 starts
 - `composer openapi`
 - `cd ui/web && yarn generate:check`
 
+- As landed: the five routes are `download_create`, `download_list`, `download_show`,
+  `download_delete` and `download_retry`, all under the `library` scope. A create body
+  names the device by its public ID (`deviceId`) beside the capabilities the choices
+  check, and carries the client's `requestId`, a UUID. A refused member gets 403 before
+  the device is checked; a device that is not the member's gets 422 `unknown_device`.
+  `download.max_active` and `download.storage_limit_gb` are enforced, the latter in
+  units of 1024³ bytes.
+- Admission (`StorageAdmission`): a conversion reserves 2.2 × its computed size in the
+  bitrate and size modes. A quality level reserves from a result its samples got within
+  30 days, copied to the row, or reserves nothing until its work child measures it and
+  admits it again through `admitMeasured()`, which replaces the executor's direct
+  `recordEstimate()`. The queue is strict: a download waits for storage while one
+  queued before it does. Usage is the reservations of admitted conversions (queued for
+  a slot, preparing or paused) plus the files of `ready` and `fetched` ones; Originals
+  count for nothing. A reservation over the limit alone fails the download
+  `server_storage_full`, and create still answers 201. Free space is read at
+  `CONVERT_STORAGE_PATH`; a failed read holds nothing back. Downloads waiting for
+  storage are admitted again in a transaction of their own, before a create, a retry or
+  a measured admission and after a cancellation, so no transaction that inserts a
+  download holds another download's row. A completion, a failure and U12's purge do not
+  admit waiting downloads yet; U12 adds that call.
+- An Original starts `preparing` at stage `checksum`, takes no slot and reserves
+  nothing. Nothing advances it until U12's checksum handler.
+- Retry: a failed download whose source pin still holds is queued again as the same
+  row, at the back of the queue (200). A changed source gets a new download of the same
+  selection under the request ID `retry:<public id>` (201; a repeat answers 200). The
+  device's capabilities are not stored, so the new download is not checked against the
+  choices again.
+- Delete cancels a queued, preparing, paused, ready or fetched download under its row
+  lock; a work child stops at its next fenced write (progress, encoder pin or the
+  10-second lease renewal). An ended download is answered as it stands.
+- The list is newest first and unpaginated. `queuePosition` counts every member's
+  waiting downloads, paused first, then by `queued_at`, and a download waiting for
+  storage counts within the storage queue.
+- Left out: subtitles in the create request (the choices name tracks by key, the
+  selection stores stream indexes, and U8's encode carries none), an out-of-space error
+  during an encode (it needs an `OfflineEncodeError` case), and title fields in the
+  resource.
+- Open: `storageInUse()` and the storage-queue queries have no partial index, so they
+  scan `offline_downloads` under the admission lock; the list looks up each distinct
+  video through the Catalog port one at a time. No test runs two writers at once, so
+  the lock order (member, then admission, then rows) is reasoned, not tested.
+
 ### U12. Transfer, fetch confirmation, purge and the sweep's budget
 
 **Goal:** a device fetches a finished file with resume, confirms it, and the server frees the file after the grace period. Neither downloads nor non-unit directories count against the streaming cache budget.

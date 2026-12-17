@@ -5,20 +5,16 @@ declare(strict_types=1);
 namespace App\Download\Application\Service;
 
 use App\Catalog\Application\Dto\VideoSourceMetadata;
-use App\Catalog\Application\Port\VideoPortInterface;
 use App\Download\Application\DTO\DownloadChoiceReason;
 use App\Download\Application\DTO\DownloadDevice;
 use App\Download\Application\DTO\DownloadEstimateAnswer;
 use App\Download\Application\DTO\DownloadRefusal;
+use App\Download\Application\DTO\DownloadSource;
 use App\Download\Application\DTO\RequestedDownloadSelection;
-use App\Download\Application\Port\DownloadSourcePinsInterface;
 use App\Download\Domain\Model\CancellationReason;
 use App\Download\Domain\Model\DownloadEstimate;
 use App\Download\Domain\Model\EstimateRequest;
-use App\Download\Domain\Model\RateMode;
-use App\Download\Domain\Model\SourcePin;
 use App\Download\Domain\Repository\DownloadEstimateRepositoryInterface;
-use App\Media\Application\Port\MediaReadScopeProviderInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
@@ -37,10 +33,7 @@ use InvalidArgumentException;
 final readonly class DownloadEstimator
 {
     public function __construct(
-        private DownloadChoices $choices,
-        private MediaReadScopeProviderInterface $scopes,
-        private VideoPortInterface $videos,
-        private DownloadSourcePinsInterface $pins,
+        private DownloadOffer $offer,
         private EstimateKeys $keys,
         private DownloadEstimateRepositoryInterface $estimates,
         private TransactionPortInterface $transaction,
@@ -55,26 +48,15 @@ final readonly class DownloadEstimator
     public function estimate(Uuid $member, PublicId $video, DownloadDevice $device, string $screenClass, RequestedDownloadSelection $requested): DownloadEstimateAnswer|DownloadRefusal|DownloadChoiceReason
     {
         $selection = $requested->selection();
-        $choices = $this->choices->choices($member, $video, $device);
-        if ($choices instanceof DownloadRefusal) {
-            return $choices;
+        $source = $this->offer->offer($member, $video, $device, $selection);
+        if (!$source instanceof DownloadSource) {
+            return $source;
         }
-        $refusal = $choices->refusalFor($selection);
-        if ($refusal !== null) {
-            return $refusal === DownloadChoiceReason::DownloadsDisabled ? DownloadRefusal::DownloadsDisabled : $refusal;
-        }
-        $source = $this->videos->getSourceMetadata($video, $this->scopes->forUser($member)->getLibraries());
-        $pin = $source === null ? null : $this->pin($source);
-        if ($source === null || $pin === null) {
-            return DownloadRefusal::MediaUnavailable;
-        }
+        $computed = $source->computedBytes($selection);
 
-        return match ($selection->original ? null : $selection->rateMode) {
-            null => DownloadEstimateAnswer::computed($pin->sizeBytes),
-            RateMode::Bitrate => DownloadEstimateAnswer::computed(self::bitrateBytes((int) $selection->rateValue, $source)),
-            RateMode::Size => DownloadEstimateAnswer::computed((int) $selection->rateValue),
-            RateMode::Quality => $this->measured($member, $source, new EstimateRequest($pin, $selection, self::model($screenClass)->value)),
-        };
+        return $computed === null
+            ? $this->measured($member, $source->metadata, new EstimateRequest($source->pin, $selection, self::model($screenClass)->value))
+            : DownloadEstimateAnswer::computed($computed);
     }
 
     /** The member's measured estimate; null for another member's or none. */
@@ -144,16 +126,5 @@ final readonly class DownloadEstimator
         $this->estimates->add($estimate);
 
         return $estimate;
-    }
-
-    /** A disc title's backup pins only its hash and catalogued size, which the encode does not compare. */
-    private function pin(VideoSourceMetadata $source): ?SourcePin
-    {
-        return $source->discTitle === null ? $this->pins->pin($source->hash, $source->filePath) : new SourcePin($source->hash, $source->size, 0);
-    }
-
-    private static function bitrateBytes(int $bitsPerSecond, VideoSourceMetadata $source): int
-    {
-        return (int) ceil($bitsPerSecond * max(0.0, $source->duration ?? 0.0) / 8);
     }
 }

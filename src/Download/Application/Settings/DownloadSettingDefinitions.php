@@ -61,7 +61,6 @@ final class DownloadSettingDefinitions implements SettingDefinitionProviderInter
             group: self::GROUP,
             default: 0,
             min: 0,
-            enforced: false,
         );
 
         yield new SettingDefinition(
@@ -84,7 +83,6 @@ final class DownloadSettingDefinitions implements SettingDefinitionProviderInter
             group: self::GROUP,
             default: 100,
             min: 1,
-            enforced: false,
         );
 
         yield new SettingDefinition(

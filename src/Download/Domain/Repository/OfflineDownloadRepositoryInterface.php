@@ -30,6 +30,67 @@ interface OfflineDownloadRepositoryInterface
 
     public function findById(Uuid $id): ?OfflineDownload;
 
+    public function findByRequestId(Uuid $userId, string $requestId): ?OfflineDownload;
+
+    /**
+     * The member's downloads, newest first, to one device or to all of them.
+     *
+     * @return list<OfflineDownload>
+     */
+    public function findOwnedBy(Uuid $userId, ?PublicId $devicePublicId = null): array;
+
+    /** How many of the member's downloads are queued, preparing or paused. */
+    public function countActive(Uuid $userId): int;
+
+    /**
+     * Each of the member's downloads that waits, with how many downloads a media worker takes
+     * before it, itself included. A download waiting for a slot counts the paused downloads, then
+     * the queued ones that wait for a slot, each in queue order; one waiting for storage counts the
+     * downloads that wait for storage in queue order. An Original never waits.
+     *
+     * @return array<string, int> the position by the download's ID
+     */
+    public function queuePositions(Uuid $userId): array;
+
+    /**
+     * Serializes the member's download requests and retries until the transaction ends: the request
+     * ID lookup, the active count and the insert. Requires an open transaction; taken before any
+     * other download lock.
+     */
+    public function lockRequests(Uuid $userId): void;
+
+    /**
+     * Serializes storage admission across web requests and work children until the transaction
+     * ends. Requires an open transaction; taken after the member's request lock and before any
+     * download row lock.
+     */
+    public function lockAdmission(): void;
+
+    /**
+     * The bytes counted against the download storage limit: the reservations of the conversions
+     * admitted to work, queued for a slot, preparing or paused, and the files of the ready and
+     * fetched ones. An Original's file is the library's and counts for nothing.
+     */
+    public function storageInUse(): int;
+
+    /** Whether a download that waits for storage was queued before this one. */
+    public function waitsForStorageAhead(OfflineDownload $download): bool;
+
+    /**
+     * Locks up to the limit of the downloads that wait for storage FOR UPDATE in queue order,
+     * skipping the ones another transaction holds, and returns them as locked. Requires an open
+     * transaction.
+     *
+     * @return list<OfflineDownload>
+     */
+    public function lockWaitingForStorage(int $limit): array;
+
+    /**
+     * Locks the member's download FOR UPDATE and returns it as locked; null for another member's or
+     * none. Requires an open transaction.
+     */
+    public function lockOwned(Uuid $userId, PublicId $publicId): ?OfflineDownload;
+
     /**
      * The downloads a media worker may claim now, in the order they take slots: preparing ones
      * whose lease lapsed, then paused ones, then queued ones, each in queue order. A download of
@@ -50,8 +111,8 @@ interface OfflineDownloadRepositoryInterface
     public function lockOwnedBy(Uuid $userId): array;
 
     /**
-     * Writes the state, stage and reason the download holds, fenced by the generation it was read
-     * at; meant for a download the caller locked.
+     * Writes the state, stage, reason, progress, reservation and queue time the download holds,
+     * fenced by the generation it was read at; meant for a download the caller locked.
      *
      * @return bool false when a claim came first or the download is gone
      */
@@ -86,6 +147,15 @@ interface OfflineDownloadRepositoryInterface
      * @return bool false as for renew(), and the holder stops
      */
     public function recordEstimate(DownloadLease $lease, EstimateResult $estimate, int $reservedBytes): bool;
+
+    /**
+     * Writes the measured estimate and the reservation it calls for, and ends the lease with the
+     * download waiting for storage, or failed when the reservation alone exceeds the limit. One
+     * statement, so the row's foreign keys are not checked again under its lock.
+     *
+     * @return bool false as for renew()
+     */
+    public function releaseForStorage(DownloadLease $lease, EstimateResult $estimate, int $reservedBytes, QueueReason|FailureReason $reason): bool;
 
     /**
      * Ends the lease with the state the reason belongs to: queued, paused, failed or cancelled.

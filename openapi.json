@@ -15449,6 +15449,427 @@
                 }
             }
         },
+        "/api/downloads": {
+            "post": {
+                "tags": [
+                    "Downloads"
+                ],
+                "summary": "Start a download of a video to one of the caller's devices",
+                "description": "Checks the selection against the choices the video offers the device, pins the source file and queues the download. A conversion reserves 2.2 times its estimated size in the download storage before its first encode: the computed size of the bitrate and size modes, or a quality level's estimate measured within 30 days. A quality level without one measures its samples first, as its `sampling` stage, and reserves from them. A download the storage cannot hold yet waits as `queued` with `reason` `storage`; one whose reservation alone exceeds the storage limit is `failed` with `server_storage_full`. An Original is the source file itself, prepared by its checksum. A repeat of a `requestId` answers the download the first request created, as it stands, with 200.",
+                "operationId": "post_download_create",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/DownloadCreateRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "description": "The download, created; `Location` names its route",
+                        "headers": {
+                            "Location": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/DownloadResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "200": {
+                        "description": "The download an earlier request with the `requestId` created",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/DownloadResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "A capability name is not canonical, a conversion misses a field or names a quality level outside 1 to 5, or the selection names a resolution, codec or audio track the video does not have",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The caller never downloads: a guest account (`error.details.reason` `guest_account`), a disabled one (`account_disabled`) or one whose download permission is off (`downloads_disabled`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The caller's own libraries do not hold the video, or its file cannot be read",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The caller has as many downloads queued, preparing or paused as their limit allows (`error.details.reason` `active_limit`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The request is invalid, `deviceId` is not one of the caller's devices (`error.details.reason` `unknown_device`), or the choices do not offer the selection: `error.details.reason` is the choice's reason",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "get": {
+                "tags": [
+                    "Downloads"
+                ],
+                "summary": "List the caller's downloads",
+                "description": "Answers the caller's downloads, newest first, each as it stands, to one device or to all of them. Ended downloads stay listed.",
+                "operationId": "get_download_list",
+                "parameters": [
+                    {
+                        "name": "device",
+                        "in": "query",
+                        "description": "Public ID of one of the caller's devices, to list only its downloads",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The downloads",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/DownloadResource"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "`device` is not a public ID",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/downloads/{download}": {
+            "get": {
+                "tags": [
+                    "Downloads"
+                ],
+                "summary": "Read one of the caller's downloads",
+                "operationId": "get_download_show",
+                "parameters": [
+                    {
+                        "name": "download",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The download",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/DownloadResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The caller has no download with that ID",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Downloads"
+                ],
+                "summary": "Delete one of the caller's downloads from the server",
+                "description": "Cancels a download that is queued, preparing or paused, and stops its media worker; cancels a `ready` or `fetched` one, which frees the server's copy of its file. Either way it ends `cancelled` with `reason` `member`, and the storage it held admits the downloads waiting for storage. A file already on a device stays there. A download that had already ended is answered as it stands.",
+                "operationId": "delete_download_delete",
+                "parameters": [
+                    {
+                        "name": "download",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The download, cancelled or as it ended",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/DownloadResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The caller has no download with that ID",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/downloads/{download}/retry": {
+            "post": {
+                "tags": [
+                    "Downloads"
+                ],
+                "summary": "Retry one of the caller's failed downloads",
+                "description": "Queues a failed download again at the back of the queue, within the caller's limit of downloads at once and the storage limit, after the same eligibility checks as a new download. While the source is the file the download was pinned to, the same download is queued and resumes from the work it kept (200). A source that changed since gets a new download of the same selection to the same device, pinned to the file as it is now (201); a repeated retry answers that download (200). The new download is not checked against the device's choices again.",
+                "operationId": "post_download_retry",
+                "parameters": [
+                    {
+                        "name": "download",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The download, queued again, or the new download an earlier retry created",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/DownloadResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "201": {
+                        "description": "A new download of the changed source; `Location` names its route",
+                        "headers": {
+                            "Location": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/DownloadResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The caller may no longer download the video: `error.details.reason` is `guest_account`, `account_disabled`, `downloads_disabled` or `media_unavailable`, when the caller's own libraries no longer hold it",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The caller has no download with that ID",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The download did not fail (`error.details.reason` `not_retryable`), its video or file is gone (`source_unavailable`), or the caller has as many downloads queued, preparing or paused as their limit allows (`active_limit`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/downloads/choices": {
             "post": {
                 "tags": [
@@ -36743,6 +37164,43 @@
                     "serverPublicId"
                 ]
             },
+            "DownloadCreateRequest": {
+                "type": "object",
+                "properties": {
+                    "requestId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The client's UUID for this request. A repeat with the same ID answers the download the first request created, so a client retries a request whose answer it lost without starting a second download."
+                    },
+                    "video": {
+                        "type": "string",
+                        "description": "Public ID of the video to download: a movie version, an episode or a disc title",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "deviceId": {
+                        "type": "string",
+                        "description": "Public ID of the member's registered device the download is for",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "device": {
+                        "$ref": "#/components/schemas/DownloadDeviceCapabilities"
+                    },
+                    "selection": {
+                        "$ref": "#/components/schemas/DownloadSelectionRequest"
+                    }
+                },
+                "required": [
+                    "requestId",
+                    "video",
+                    "deviceId",
+                    "device",
+                    "selection"
+                ]
+            },
             "DownloadChoicesRequest": {
                 "type": "object",
                 "properties": {
@@ -43260,6 +43718,244 @@
                     "pairingCode",
                     "method",
                     "createdAt"
+                ]
+            },
+            "DownloadResource": {
+                "type": "object",
+                "description": "One of the member's offline downloads as the server holds it. A conversion is `queued` until a media worker takes it: `reason` `slot` while it waits for a download slot, `storage` while the download storage limit or the server's free space cannot hold its reservation yet. It is `preparing` through its `stage`s, `paused` while live playback (`live_playback`) or an estimate (`estimate`) holds its slot, and `ready` once its file is on the server. An Original is the source file itself: it takes no slot and is `preparing` at stage `checksum` until it is `ready`. A device's confirmed fetch makes a download `fetched`, and the server removes the file after a grace period, which makes it `expired`. A download ends `failed` or `cancelled` with a `reason`, or `released` when its member can no longer fetch it.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "video": {
+                        "type": "string",
+                        "description": "The public ID of the video the download is made from; null once the video is deleted, which leaves a prepared file to its member",
+                        "nullable": true,
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "device": {
+                        "type": "string",
+                        "description": "The public ID of the member's device the download is for",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "state": {
+                        "type": "string",
+                        "enum": [
+                            "queued",
+                            "preparing",
+                            "paused",
+                            "ready",
+                            "fetched",
+                            "expired",
+                            "failed",
+                            "cancelled",
+                            "released"
+                        ]
+                    },
+                    "stage": {
+                        "type": "string",
+                        "description": "The step a preparing or paused download is at, or was at when it failed",
+                        "nullable": true,
+                        "enum": [
+                            "sampling",
+                            "audio",
+                            "video",
+                            "finishing",
+                            "checksum"
+                        ]
+                    },
+                    "reason": {
+                        "type": "string",
+                        "description": "What a queued download waits for, what took a paused one's slot, why one failed, or who cancelled it",
+                        "nullable": true,
+                        "enum": [
+                            "slot",
+                            "storage",
+                            "live_playback",
+                            "estimate",
+                            "source_unavailable",
+                            "source_changed",
+                            "encoder_unavailable",
+                            "server_storage_full",
+                            "encode_failed",
+                            "run_time_exceeded",
+                            "target_exceeded",
+                            "member",
+                            "permission_revoked",
+                            "access_revoked",
+                            "account_departed",
+                            "admin"
+                        ]
+                    },
+                    "progressPercent": {
+                        "type": "integer",
+                        "description": "The progress of the stage",
+                        "minimum": 0,
+                        "maximum": 100
+                    },
+                    "queuePosition": {
+                        "type": "integer",
+                        "description": "How many downloads a media worker takes before this waiting one, itself included, counting every member's: paused downloads first, then queued ones, each oldest first. A download waiting for storage counts the downloads waiting for storage. It changes as other downloads move, so a client reads the download again while it waits.",
+                        "nullable": true,
+                        "minimum": 1
+                    },
+                    "selection": {
+                        "type": "object",
+                        "description": "What the download was asked to be",
+                        "properties": {
+                            "original": {
+                                "type": "boolean"
+                            },
+                            "resolution": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "videoCodec": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "rateMode": {
+                                "type": "string",
+                                "nullable": true,
+                                "enum": [
+                                    "quality",
+                                    "bitrate",
+                                    "size"
+                                ]
+                            },
+                            "rateValue": {
+                                "type": "integer",
+                                "format": "int64",
+                                "nullable": true
+                            },
+                            "audioStreams": {
+                                "type": "array",
+                                "items": {
+                                    "type": "integer"
+                                }
+                            },
+                            "keepHdr": {
+                                "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "original",
+                            "resolution",
+                            "videoCodec",
+                            "rateMode",
+                            "rateValue",
+                            "audioStreams",
+                            "keepHdr"
+                        ]
+                    },
+                    "estimate": {
+                        "type": "object",
+                        "description": "The measured estimate of a quality level: one measured for its samples within 30 days when the download was created, or its own samples' once they ran",
+                        "nullable": true,
+                        "properties": {
+                            "estimatedBytes": {
+                                "type": "integer",
+                                "format": "int64"
+                            },
+                            "model": {
+                                "type": "string",
+                                "description": "The VMAF model that scored the samples"
+                            },
+                            "meanScore": {
+                                "type": "number",
+                                "format": "float",
+                                "minimum": 0,
+                                "maximum": 100
+                            },
+                            "lowScore": {
+                                "type": "number",
+                                "format": "float",
+                                "description": "The 5th percentile of the scored frames",
+                                "minimum": 0,
+                                "maximum": 100
+                            },
+                            "samples": {
+                                "type": "integer"
+                            },
+                            "basis": {
+                                "type": "string",
+                                "enum": [
+                                    "sdr",
+                                    "sdr_approximation"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "estimatedBytes",
+                            "model",
+                            "meanScore",
+                            "lowScore",
+                            "samples",
+                            "basis"
+                        ]
+                    },
+                    "fileBytes": {
+                        "type": "integer",
+                        "format": "int64",
+                        "description": "The prepared file's size",
+                        "nullable": true
+                    },
+                    "sha256": {
+                        "type": "string",
+                        "description": "The prepared file's SHA-256 in lowercase hex",
+                        "nullable": true
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "queuedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When the download joined the queue last; a retry joins it again"
+                    },
+                    "readyAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "fetchedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "purgeAfter": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When the server removes the file",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "id",
+                    "video",
+                    "device",
+                    "state",
+                    "stage",
+                    "reason",
+                    "progressPercent",
+                    "queuePosition",
+                    "selection",
+                    "estimate",
+                    "fileBytes",
+                    "sha256",
+                    "createdAt",
+                    "queuedAt",
+                    "readyAt",
+                    "fetchedAt",
+                    "purgeAfter"
                 ]
             },
             "DownloadChoicesResource": {
