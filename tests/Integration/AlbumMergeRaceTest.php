@@ -7,6 +7,7 @@ namespace App\Tests\Integration;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Catalog\AlbumMergeRace;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
+use App\Tests\Fixtures\Catalog\HandChangeRace;
 use App\Tests\Fixtures\Catalog\MatchApplyRace;
 use App\Tests\Fixtures\Catalog\RetagLockRace;
 use App\Tests\Fixtures\Shared\BlockedLockWait;
@@ -329,6 +330,57 @@ final class AlbumMergeRaceTest extends TestCase
     }
 
     /**
+     * A member's play of a source song names an artist that holds no credit. The test holds an
+     * earlier play of the source, so the merge, holding both albums and their songs, waits to lock
+     * the source's plays. A hand change then credits that artist on a source song: it takes the
+     * artist's row and waits for the song's. Once the test commits, the merge locks the artist's
+     * play, which the hand change has not taken, and commits; the hand change then credits the
+     * artist on the moved song. A hand change that locked the artist's plays with its row would
+     * hold that play while it waited for the song, and the merge would wait for it in turn.
+     */
+    public function testACreditOfAnArtistWithoutCreditsAddedWhileTheMergeHoldsTheSongsWaitsAndBothComplete(): void
+    {
+        $seed = AlbumMergeRace::seed($this->observer, $this->tag);
+        $artist = MatchApplyRace::insertArtist($this->observer, 'Ringo Starr ' . $this->tag);
+        $plays = [
+            AlbumMergeRace::play($this->observer, AlbumMergeRace::member($this->observer), $seed['moved'], $seed['source']),
+            AlbumMergeRace::play($this->observer, AlbumMergeRace::member($this->observer), $seed['moved'], $seed['source']),
+        ];
+        // The merge locks the source's plays in ID order: it reaches the held one first.
+        usort($plays, static fn (string $one, string $other): int => strcmp(Uuid::fromString($one)->toBinary(), Uuid::fromString($other)->toBinary()));
+        [$held, $artistsPlay] = $plays;
+        $this->observer->executeStatement('UPDATE media_activities SET artist_id = ? WHERE id = ?', [$artist, $artistsPlay]);
+        $this->writer->beginTransaction();
+        $this->writer->executeQuery('SELECT id FROM media_activities WHERE id = ? FOR UPDATE', [$held])->free();
+
+        $merge = $this->startChild('merge', ['target' => $seed['target'], 'source' => $seed['source']]);
+        $merging = BlockedLockWait::await($this->observer, $merge, $this->writerPid());
+        self::assertStringStartsWith('SELECT activity.id FROM media_activities activity', $this->statementOf($merging['pid']), 'The merge holds the songs and waits to lock the source\'s plays.');
+        $credit = HandChangeRace::start($this->schema, 'add', [
+            'artist' => $this->publicIdOf('artists', $artist),
+            'target' => 'song',
+            'targetId' => $this->publicIdOf('songs', $seed['moved']),
+            'role' => 'producer',
+        ]);
+        $this->children[] = $credit;
+        $crediting = BlockedLockWait::await($this->observer, $credit, $merging['pid']);
+        self::assertStringContainsString('FROM songs', $this->statementOf($crediting['pid']), 'The hand change holds the artist and waits for the song.');
+        $this->writer->commit();
+
+        self::assertSame(
+            ['merge' => ['merged' => $seed['target']], 'credit' => ['outcome' => 'changed']],
+            ['merge' => $this->finish($merge), 'credit' => $this->finish($credit)],
+        );
+        self::assertSame(
+            ['the artist\'s play' => $seed['target'], 'the artist\'s credits on the moved song' => 1],
+            [
+                'the artist\'s play' => (string) $this->observer->fetchOne('SELECT album_id FROM media_activities WHERE id = ?', [$artistsPlay]),
+                'the artist\'s credits on the moved song' => (int) $this->observer->fetchOne('SELECT count(*) FROM artist_song WHERE artist_id = ? AND song_id = ?', [$artist, $seed['moved']]),
+            ],
+        );
+    }
+
+    /**
      * The test holds a source song's row. The merge waits for it, and by then holds both album
      * rows: the source so that nothing may refer to it anew, the target only against other writers
      * of it. Once the test commits a new title, the merge moves the song with that title, deletes
@@ -483,6 +535,11 @@ final class AlbumMergeRaceTest extends TestCase
         }
 
         return $albums;
+    }
+
+    private function publicIdOf(string $table, string $id): string
+    {
+        return (string) $this->observer->fetchOne(sprintf('SELECT public_id FROM %s WHERE id = ?', $table), [$id]);
     }
 
     /** The statement the session with this process ID runs. */

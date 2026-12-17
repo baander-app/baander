@@ -50,6 +50,21 @@ interface ArtistMergePortInterface
     public function lock(array $artistIds): array;
 
     /**
+     * Locks FOR UPDATE the play history and loves of the artists, which a merge or removal of them
+     * changes: the plays in ID order, then the loves in artist and then member order, the order in
+     * which an account deletion locks a member's. A caller that merges or removes several artists
+     * calls it once for all of them, after lock() and before the first, so a deletion cannot take
+     * one artist's rows of a member between two of them. It is no part of lock(), which writers
+     * that only credit an artist call before they lock a song's row: holding the artist's plays
+     * there, such a writer could wait for an album merge that holds the song and waits for a play.
+     *
+     * @param list<Uuid> $artistIds
+     *
+     * @throws \LogicException outside a transaction
+     */
+    public function lockPlaysAndLoves(array $artistIds): void;
+
+    /**
      * Moves everything of $sourceId to $targetId and deletes $sourceId: credits (a credit the target
      * already holds for the same song or album and role is dropped, and where one artist is primary
      * and the other featured, the target ends primary under the primary credit's name), loves (a

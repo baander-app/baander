@@ -650,6 +650,22 @@ final class ApplyMatchHandlerTest extends TestCase
         self::assertSame(1, $result->songsChanged);
     }
 
+    /**
+     * The apply locks the plays and loves of every artist it merges or removes once, before the
+     * first, as an account deletion locks a member's; the artists it only credits keep theirs.
+     */
+    public function testAnApplyLocksThePlaysAndLovesOfTheArtistsItMergesBeforeTheFirstMerge(): void
+    {
+        [$album, , , $duetArtist] = $this->matchedLongBedWithANewDuet();
+
+        $this->matcherApplyOf($album) |> $this->apply(...);
+
+        self::assertSame(
+            ['lock plays and loves of ' . $duetArtist->getName(), 'merge ' . $duetArtist->getName() . ' into Post Malone'],
+            array_filter($this->calls, static fn (string $call): bool => str_starts_with($call, 'lock plays') || str_starts_with($call, 'merge ')) |> array_values(...),
+        );
+    }
+
     public function testTheRowsOfAMatchOfAMatchedAlbumsNewSongsHoldNeitherTheAlbumsCreditsNorAMergeThatNeedsThem(): void
     {
         [$album, $new] = $this->matchedLongBedWithANewDuet();
@@ -1427,6 +1443,9 @@ final class ApplyMatchHandlerTest extends TestCase
             }
 
             return $credited;
+        });
+        $merges->method('lockPlaysAndLoves')->willReturnCallback(function (array $artistIds): void {
+            $this->calls[] = 'lock plays and loves of ' . implode(', ', array_map(fn (Uuid $id): string => $this->catalogArtist($id)?->getName() ?? $id->toString(), $artistIds));
         });
         $merges->method('merge')->willReturnCallback(function (Uuid $sourceId, Uuid $targetId): ArtistRemoval {
             if ($this->mergeFailure !== null) {

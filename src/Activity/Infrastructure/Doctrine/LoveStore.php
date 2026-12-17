@@ -132,6 +132,23 @@ final readonly class LoveStore implements LovePortInterface
         }
     }
 
+    /**
+     * Locks the loves of the items FOR UPDATE inside the caller's transaction, in item and then
+     * member order, before a merge moves them: the order in which an account deletion locks one
+     * member's loves of a kind (ActivityAccountDeletionLock).
+     *
+     * @param list<Uuid> $items
+     */
+    public function lock(LoveKind $kind, array $items): void
+    {
+        [$table, $column] = self::table($kind);
+        $this->connection()->executeQuery(
+            "SELECT love.{$column} FROM {$table} love WHERE love.{$column} IN (:items) ORDER BY love.{$column}, love.user_id FOR UPDATE",
+            ['items' => array_map(static fn (Uuid $item): string => $item->toString(), $items)],
+            ['items' => ArrayParameterType::STRING],
+        )->free();
+    }
+
     /** @return array{string, string} the kind's table and its item column */
     private static function table(LoveKind $kind): array
     {

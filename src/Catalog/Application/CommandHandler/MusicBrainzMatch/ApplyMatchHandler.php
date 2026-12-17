@@ -614,6 +614,12 @@ final readonly class ApplyMatchHandler
 
         $sources = array_map($plan->artistIdOf(...), $actions);
         $credited = $this->merges->lock($sources);
+        // Every source the loop may merge or remove, before the first: one at a time, an account
+        // deletion could lock a member's plays of a later source between two of them.
+        $uncredited = array_values(array_filter($sources, static fn (Uuid $source): bool => !($credited[$source->toString()] ?? true)));
+        if ($uncredited !== []) {
+            $this->merges->lockPlaysAndLoves($uncredited);
+        }
         $merged = [];
         $removed = [];
         $discard = [];

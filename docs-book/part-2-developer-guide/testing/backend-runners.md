@@ -208,7 +208,11 @@ than individual test files.
 JUnit validation requires every discovered class, method and dataset label
 exactly once. Crashes, missing reports, unexpected identities and configured
 strict failures fail the run. Skipped or incomplete cases remain observed
-identities without suppressing PHPUnit's failure policy. The coordinator pins
+identities without suppressing PHPUnit's failure policy. A test with both `#[Repeat]`
+and a data provider fails this check even when every repetition passes: discovery names
+a repetition `<method>#<dataset> (repetition N of M)`, while the JUnit report names it
+`<method> with data set "<dataset>" (repetition N of M)`. Repeat such a test by running
+PHPUnit in the container directly rather than through the runner. The coordinator pins
 one random seed across lanes; use `--random-seed` to reproduce it. Custom
 configurations preserve relative paths and source filters, but suite-specific
 bootstraps are rejected.

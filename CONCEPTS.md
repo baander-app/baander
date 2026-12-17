@@ -537,8 +537,10 @@ four kinds; a retag takes the identity keys and the rows of the retagged songs. 
 change to an artist's credits takes the album's row for an album credit, the keys of the
 artist's name and ID, the artist's row, and the song's row for a song credit. An album
 merge takes both album rows, the source's for deletion, then the rows of every song of
-both albums, and last the rows of the playlists that hold a duplicate song. An artist
-sync takes only the artist's row. After its locks a writer reads the catalog again and
+both albums, then the plays and loves it changes, and last the rows of the playlists that
+hold a duplicate song. A match apply locks the plays and loves of the artists it merges
+or removes after its song rows, before the first merge. Plays and loves are locked in the
+order an account deletion locks a member's. An artist sync takes only the artist's row. After its locks a writer reads the catalog again and
 acts on what it finds, because another writer may have committed while it waited.
 
 ### Artist sync

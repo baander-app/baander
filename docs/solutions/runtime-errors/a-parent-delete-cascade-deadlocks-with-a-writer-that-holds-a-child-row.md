@@ -3,7 +3,7 @@ title: A parent row's DELETE deadlocks with a writer that holds a child row and 
 date: 2026-12-15
 last_updated: 2026-12-17
 category: runtime-errors
-module: Account deletion (PartyAccountDeparture, TranscodeAccountDeletionLock) against Transcode writers and against catalog merges that move loves (LoveStore)
+module: Account deletion (PartyAccountDeparture, TranscodeAccountDeletionLock, ActivityAccountDeletionLock) against Transcode writers and against catalog merges that move plays and loves (AlbumMergeService, ArtistMergeService, LoveStore)
 problem_type: runtime_error
 component: database
 related_components: [background_job]
@@ -11,12 +11,13 @@ symptoms:
   - "An account deletion fails with SQLSTATE[40P01] deadlock detected while a media worker persists under its ownership of one of the user's transcodes"
   - "The deadlock CONTEXT names a cascade statement, such as DELETE FROM ONLY transcode_runtime_state WHERE $1 OPERATOR(pg_catalog.=) session_id, not a statement the deletion code wrote"
   - "An account deletion fails with 40P01 while the same user opens a disc menu that replaces an open one"
+  - "An account deletion fails with 40P01 while deleting tuple (0,1) in relation media_activities, while an album merge folds a duplicate song or a match apply merges two artists"
   - "In a worker's red run, AlbumMergeRaceTest failed with 'The merge holds no lock on the member's row. Failed asserting that true is false.' when the merge moved loves with an INSERT ... ON CONFLICT DO NOTHING"
 root_cause: concurrency
 resolution_type: code_fix
 severity: high
 framework_version: postgresql 18
-tags: [postgresql, deadlock, 40p01, on-delete-cascade, referential-actions, lock-order, row-locks, account-deletion, transcode, disc-menu, catalog-merge, love, for-key-share, ri-fkey-fk-upd-check-required, insert-on-conflict, savepoint, unique-violation, read-committed]
+tags: [postgresql, deadlock, 40p01, on-delete-cascade, referential-actions, lock-order, row-locks, account-deletion, transcode, disc-menu, catalog-merge, love, for-key-share, ri-fkey-fk-upd-check-required, insert-on-conflict, savepoint, unique-violation, read-committed, trigger-order, oid, media-activities, for-no-key-update, match-apply]
 ---
 
 # A parent row's DELETE deadlocks with a writer that holds a child row and then locks the parent
@@ -37,6 +38,14 @@ song and an artist merge move the source item's loves to the target inside the m
 transaction. A move that deletes the source's loves and inserts them for the target holds the
 deleted rows and then takes `FOR KEY SHARE` on each moved member's row: the child-then-parent order
 above. The merge moves them with an update instead, which takes no lock on the member's row.
+
+Plays meet the deletion through `media_activities`, whose foreign key to `users` also cascades,
+and the order of the cascades makes this case worse. An album merge changes a member's plays in
+several statements, each duplicate song's fold and then the album move, and a match apply merges
+its artists one after another. A deletion that reached the member's rows between two of those
+statements held one row and waited for another. Which table the cascade reaches first differs
+between installations (see Why This Works), so a fix that holds on one database can fail on
+another.
 
 ## Symptoms
 
@@ -76,6 +85,13 @@ Failed asserting that true is false.
 The test makes that assertion before it starts the account deletion, so the run never reached a
 deadlock.
 
+`tests/Integration/AccountDeletionMergeLockTest.php` races both merges against a deletion in both
+cascade orders. On the production code before its fix, on `bd741e7fb`, 10 of its 16 races failed.
+In each, the merge committed and the deletion ended in 40P01, for example with `CONTEXT: while
+deleting tuple (0,1) in relation "media_activities"` while the album merge held a play it had
+folded, and with `while deleting tuple (0,2) in relation "artist_loves"` between two artist merges
+of one match apply, on the order that reaches the loves first.
+
 ## What Didn't Work
 
 - **Reading the cascade as depth first.** In a depth-first reading the DELETE removes a job and
@@ -100,6 +116,18 @@ deadlock.
   first. The red run showed the lock, not the deadlock. When this was written, the Favorites
   context's `AlbumFavoriteMerge` still moved favorites this way, and the ROADMAP's "Artist merges"
   item recorded its lock order as the one that deadlocks with account deletion.
+
+- **Locking a member's plays and loves on the deletion side only.** With
+  `ActivityAccountDeletionLock` alone, 4 of the 16 races above still failed, with 40P01 `while
+  locking tuple ... in relation "media_activities"`. Where the member's play of a song the album
+  move carries had the lower ID, and between two artist merges, the merge held a later play in ID
+  order while the deletion held an earlier one that the merge needed next.
+- **Locking an artist's plays in `ArtistMergePortInterface::lock()`.** That method is also the
+  artist lock of a hand-made credit change, which locks the song's row after it. Holding the plays
+  of an artist without credits there, the change waited for an album merge that held the song and
+  waited for one of those plays. In `AlbumMergeRaceTest` the change ended with `credit_busy` and a
+  deadlock while the merge committed. The lock moved to `lockPlaysAndLoves()`, which only the match
+  apply calls.
 
 ## Solution
 
@@ -159,6 +187,24 @@ other session's time. `move()` makes at most three attempts (`MOVE_ATTEMPTS`), a
 another love of the target committed while the move waited. In the worker's red run with a single
 attempt, the merge failed with 23505.
 
+### The deletion and the merges lock plays and loves in one order
+
+`ActivityAccountDeletionLock` (`src/Activity/Infrastructure/Doctrine/`) is a second
+`AccountDeletionCascadeLockInterface`; `PartyAccountDeparture` takes every implementation through
+`#[AutowireIterator]` and calls each. It locks the user's plays `FOR UPDATE` in ID order, then the
+user's song, album and artist loves, each table in item order, one statement per table. Every merge
+locks the rows it will change in that same order before its first write:
+
+- `AlbumMergeService` calls `AlbumActivityMergePortInterface::lock()` once it holds the songs. It
+  locks the plays of the source album and the plays of either song of a fold whose member played
+  the duplicate, in ID order, then the duplicates' song loves and the source's album loves.
+- A match apply calls `ArtistMergePortInterface::lockPlaysAndLoves()` for every artist it merges
+  or removes, before the first, and `ArtistMergeService::merge()` locks its own source's rows.
+
+With both sides in one order, the deletion waits for the merge at the first row they share and
+holds none that the merge still needs. All 19 tests of `AccountDeletionMergeLockTest` (16 races and
+3 `NOWAIT` coverage tests) then passed, and so did 20 repetitions of each.
+
 ## Why This Works
 
 Two PostgreSQL behaviors make the cascade lock parents before their descendants:
@@ -171,6 +217,13 @@ Two PostgreSQL behaviors make the cascade lock parents before their descendants:
   that statement queues to the end of the outer query. So every direct cascade of `users` runs
   first, in trigger name order, and each takes its rows' locks; only then do the grandchild
   cascades run, such as runtime rows by `session_id` and by `job_id`.
+- The trigger names are `RI_ConstraintTrigger_a_<oid>`, and PostgreSQL fires triggers of one event
+  in the string order of their names, so two child tables are reached in the string order of their
+  triggers' OIDs. On a fresh test database on 2026-12-17, `users` reached `media_activities` (OID
+  20073) before `playlists` (20233) and the love tables (22333 to 22399). Where a later table's OIDs
+  have one digit more than an earlier table's, it sorts first. A fix therefore cannot depend on the
+  order: the deletion locks the children itself in a fixed order, and the race tests recreate the
+  foreign keys in both orders.
 
 A writer that holds a child row and then needs its parent, or any row the cascade reaches earlier,
 waits on the deletion, while the deletion's later cascade waits on the writer's child row. When the
@@ -183,13 +236,17 @@ leaves unchanged, unless the current transaction created the old row. An `INSERT
 exemption. The move's update changes the item column, so the item's key is still checked, against a
 target row the merge has already locked. It leaves `user_id` as it is, so nothing locks the
 member's row. A row this transaction changed before, as the docblock of `LoveStore::move()` puts
-the exception, is checked again.
+the exception, is checked again, and that is how the album merge does lock the member's row: a play
+it folds and then moves to the target album is updated twice, and the second update checks
+`user_id` with `FOR KEY SHARE` on `users`. The deletion therefore holds the user's row only `FOR NO
+KEY UPDATE` (`lockCredentialEpoch()`) while it locks the plays and loves. That mode does not block
+`FOR KEY SHARE`, so the merge's check passes and the deletion waits for the merge at the play.
 
 The worker's race tests showed what that leaves the deletion. After both statements, inside the
 merge's transaction, another session's `SELECT ... FOR UPDATE NOWAIT` on the member's `users` row
 succeeds. A `DELETE` of that row then waits on the merge's transaction ID, at the love rows its
 cascade deletes, and completes after the merge commits, with no 40P01. The deletion holds the
-member's row, and the merge never asks for it.
+member's row, and the love move never asks for it.
 
 ## Prevention
 
@@ -213,6 +270,12 @@ member's row, and the merge never asks for it.
   member's row, and the store then reports the member gone. These tests wait for the blocked
   session through `tests/Fixtures/Shared/BlockedLockWait.php`, which counts a wait only when
   `pg_blocking_pids()` names the session that holds the lock.
+- `AccountDeletionMergeLockTest` adds the foreign keys from `users` in both orders, asserting
+  through `pg_trigger` which one fires first, and races each merge against a deletion; its `NOWAIT`
+  coverage tests show which rows each lock takes. A writer that changes a member's plays or loves in
+  more than one statement locks every row it will change, in the deletion's order, before its first
+  write. A lock that writers which do not move those rows share, such as
+  `ArtistMergePortInterface::lock()`, takes none of them.
 - When writers lock two tables in one interleaved order, lock them one row at a time from one
   ordered read. PostgreSQL refuses `FOR UPDATE` on a `UNION`, so no single statement can.
 

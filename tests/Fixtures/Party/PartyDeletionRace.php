@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Fixtures\Party;
 
+use App\Activity\Infrastructure\Doctrine\ActivityAccountDeletionLock;
 use App\Auth\Application\Command\User\DeleteUserCommand;
 use App\Auth\Application\CommandHandler\User\DeleteUserHandler;
 use App\Auth\Application\Service\SuperAdminContinuity;
@@ -56,10 +57,12 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 /**
  * The production account deletion, party turns and ended-party purge over one disposable schema,
  * shared by PartyDeletionLockOrderTest and the child process it runs (party-deletion.php) as a
- * second PostgreSQL session, by AccountDeletionTranscodeLockTest and by PartyPreviewLockTest. The
- * schema copies the users table, every party table and the Transcode tables a user's deletion
- * reaches, with their indexes, and adds back the foreign keys among them in the order the migrated
- * schema created them, so a deletion's and a purge's cascades fire in the migrated order.
+ * second PostgreSQL session, by AccountDeletionTranscodeLockTest, AccountDeletionMergeLockTest and
+ * PartyPreviewLockTest. The schema copies the users table, every party table and the Transcode
+ * tables a user's deletion reaches, with their indexes, and adds back the foreign keys among them
+ * in the order the migrated schema created them, so a deletion's and a purge's cascades fire in
+ * the migrated order. The play and love tables are copied only by AccountDeletionMergeLockTest;
+ * elsewhere the deletion's lock of them reads the public tables, where the test's users hold no row.
  */
 final class PartyDeletionRace
 {
@@ -165,7 +168,7 @@ final class PartyDeletionRace
             new PartyItemRepository($manager),
             self::timelines($manager, $transaction),
             new PartyRoomRepository($manager),
-            new TranscodeAccountDeletionLock($manager->getConnection()),
+            [new TranscodeAccountDeletionLock($manager->getConnection()), new ActivityAccountDeletionLock($manager->getConnection())],
         );
 
         new DeleteUserHandler(

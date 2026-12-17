@@ -20,6 +20,30 @@ final readonly class AlbumActivityMerge implements AlbumActivityMergePortInterfa
     }
 
     #[\Override]
+    public function lock(Uuid $source, array $folds): void
+    {
+        $duplicates = array_map(static fn (array $fold): string => $fold[0]->toString(), $folds);
+        $kept = array_map(static fn (array $fold): string => $fold[1]->toString(), $folds);
+        // The album move's plays, and each fold's: the plays of either song of every user who
+        // played a duplicate, as foldSong() locks them. SQL, because DQL locks no row with a
+        // subquery's filter.
+        $this->entityManager->getConnection()->executeQuery(
+            <<<'SQL'
+                SELECT activity.id FROM media_activities activity
+                WHERE activity.album_id = :source
+                   OR (activity.song_id IN (:songs)
+                       AND activity.user_id IN (SELECT listener.user_id FROM media_activities listener WHERE listener.song_id IN (:duplicates)))
+                ORDER BY activity.id
+                FOR UPDATE OF activity
+                SQL,
+            ['source' => $source->toString(), 'songs' => [...$duplicates, ...$kept], 'duplicates' => $duplicates],
+            ['songs' => ArrayParameterType::STRING, 'duplicates' => ArrayParameterType::STRING],
+        )->free();
+        $this->loves->lock(LoveKind::Song, array_map(static fn (array $fold): Uuid => $fold[0], $folds));
+        $this->loves->lock(LoveKind::Album, [$source]);
+    }
+
+    #[\Override]
     public function merge(Uuid $source, Uuid $target): void
     {
         // The activity's own updated time stays: nothing the listener did changed.

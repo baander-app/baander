@@ -21,11 +21,11 @@ In this order (2026-12-17; CI run 49895830430 on `433ad31e4` passed every job):
    runs all have a base that contains `a012f55a2`. The replay of 2026-12-16 put the
    saving at 2.6% of check-job minutes, and at 13.9% over the six runs whose base
    already contained it; the plan stops below a tenth.
-2. Finish retiring Favorites for Activity's love (owner, 2026-12-16): the
-   [plan](docs/plans/2026-12-16-2119-feat-retire-favorites-for-love-plan.md)'s last
-   unit, U6, makes album and artist merges and account deletion take a member's rows
-   in one order, so they cannot deadlock; then the feature's review
-   ([catalog](#catalog-library-and-matching)).
+2. Review the retirement of Favorites for Activity's love (owner, 2026-12-16), whose
+   units have all landed (plan:
+   `git show 578f4ec61:docs/plans/2026-12-16-2119-feat-retire-favorites-for-love-plan.md`):
+   a simplification pass and `ce-code-review` over the feature's commits, then its
+   justified findings ([catalog](#catalog-library-and-matching)).
 3. Offline downloads with quality control, as the
    [plan](docs/plans/2026-12-16-2020-feat-offline-downloads-plan.md) lays out. U11
    opens download creation only after the estimates (U10) and after the first-picture
@@ -577,16 +577,14 @@ hardware acceptance is outstanding.
 
 ## Catalog, library and matching
 
-- **Artist merges.** Recommendations and favorites have no foreign key to artists, so
-  rows stored under the source's key that commit after the move keep naming the deleted
-  artist. `AlbumFavoriteMerge` moves favorites in one `DELETE … RETURNING` and
-  `INSERT … ON CONFLICT` statement, whose insert takes a key-share lock on each moved
-  favorite's user while the statement holds that user's deleted rows, the order that
-  deadlocks with account deletion; a delete by ID that waited on a moved favorite
-  deletes nothing. A favorite added for a source artist or album while a merge deletes
-  it is stored under the deleted key, since `FavoriteTargetAccess` reads the target
-  without a lock. The Favorites retirement (Next) moves these paths to love. A pre-merge
-  play write can overwrite the folded count or lose the source album.
+- **Artist merges.** Recommendations have no foreign key to artists, so rows stored
+  under the source's key that commit after the move keep naming the deleted artist. A
+  pre-merge play write can overwrite the folded count or lose the source album. Merges
+  and account deletion now take a member's plays and loves in one order; three cases
+  stay unverified: rows inserted after those lock statements fall outside the locks,
+  the recommendation and `watched_marks` moves take no such order, and an item deletion
+  takes a member's plays in index-scan order while account deletion locks them in ID
+  order.
 - **Library file identity.** `MusicScanner` and `MovieScanner` identify a catalog item
   across libraries by a 64-bit xxh3 of the whole file, over bytes an outside party
   writes; a reviewer reasoned, without running it, that it admits a same-length second
@@ -635,7 +633,7 @@ hardware acceptance is outstanding.
   libraries); the forced-sync rename and wrong-ID path (unreachable today);
   stale-copy album and cover edits; unlocked repair of known songs; stale
   `credits` marks on artist deletion; one failed request ending an import's other
-  matches; dangling favorites after outright deletion; movie deletion gaps.
+  matches; movie deletion gaps.
 - **Refactoring candidates.** The import handler and `PreparedSong`; a shared provider
   User-Agent; duplicated candidate ranking; `nextRequestDueAt()`'s requested-row scan;
   the LRCLIB sleep closure against `SleeperInterface`; the eight-argument
@@ -832,6 +830,9 @@ hardware acceptance is outstanding.
 
 ## Web app and website
 
+- **TV sidebar defaults.** The server's default TV sidebar (`SidebarConfigAdapter`)
+  links `/tv/networks`, `/tv/genres`, `/tv/watchlists` and `/tv/recommended`, which
+  have no route in the web app.
 - **Live updates.** Restore a passing run of the
   [live-updates browser suite](ui/web/tests/e2e/live-updates): seven of fourteen cases
   failed on its last recorded run; the capacity case took 11.51 s for 10,000 captures

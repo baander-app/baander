@@ -14,6 +14,17 @@ use App\Shared\Domain\Model\Uuid;
 interface ArtistActivityMergePortInterface
 {
     /**
+     * Locks, FOR UPDATE, the plays and loves of the artists, which a merge or a deletion of any
+     * of them changes: the plays in ID order, then the loves in artist and then member order. That
+     * is the order in which an account deletion locks a member's plays and loves before it deletes
+     * them, so a transaction that merges or removes several artists, locking them all in one call
+     * before the first, and a deletion never each hold a row the other waits for.
+     *
+     * @param list<Uuid> $artistIds
+     */
+    public function lock(array $artistIds): void;
+
+    /**
      * Points every activity and love of $source at $target, inside the caller's transaction, as
      * statements. Activities are kept per song, so none collide. A member who loves both artists
      * keeps the love of $target and its time, also one stored and committed by another session

@@ -8,6 +8,7 @@ use App\Activity\Application\Port\ArtistActivityMergePortInterface;
 use App\Activity\Application\Port\LoveKind;
 use App\Activity\Infrastructure\Doctrine\Entity\MediaActivityEntity;
 use App\Shared\Domain\Model\Uuid;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -20,6 +21,20 @@ final readonly class ArtistActivityMerge implements ArtistActivityMergePortInter
         private EntityManagerInterface $entityManager,
         private LoveStore $loves,
     ) {
+    }
+
+    #[\Override]
+    public function lock(array $artistIds): void
+    {
+        if ($artistIds === []) {
+            return;
+        }
+        $this->entityManager->getConnection()->executeQuery(
+            'SELECT activity.id FROM media_activities activity WHERE activity.artist_id IN (:artists) ORDER BY activity.id FOR UPDATE',
+            ['artists' => array_map(static fn (Uuid $artist): string => $artist->toString(), $artistIds)],
+            ['artists' => ArrayParameterType::STRING],
+        )->free();
+        $this->loves->lock(LoveKind::Artist, $artistIds);
     }
 
     #[\Override]

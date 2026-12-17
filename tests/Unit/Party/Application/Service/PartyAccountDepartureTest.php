@@ -58,14 +58,15 @@ final class PartyAccountDepartureTest extends TestCase
             $this->createStub(EventDispatcherInterface::class),
             new PartySettings()->hosting(),
         );
-        $departure = new PartyAccountDeparture($sessions, $this->items(), $timelines, $this->rooms(PartyRoom::open($departing, 'Movie night')), $this->cascades());
+        $departure = new PartyAccountDeparture($sessions, $this->items(), $timelines, $this->rooms(PartyRoom::open($departing, 'Movie night')), [$this->cascade('transcode'), $this->cascade('activity')]);
 
         $departure->depart($departing, AccountDepartureReason::AccountDeleted);
 
         self::assertSame([
             'lock the room',
             'lock the parties',
-            'lock the cascade\'s rows',
+            'lock the transcode rows',
+            'lock the activity rows',
             'delete the room',
             'find the live parties',
             'turn on a party hosted by the departing user',
@@ -226,18 +227,19 @@ final class PartyAccountDepartureTest extends TestCase
         };
     }
 
-    private function cascades(): AccountDeletionCascadeLockInterface
+    private function cascade(string $rows): AccountDeletionCascadeLockInterface
     {
-        return new class ($this->record(...)) implements AccountDeletionCascadeLockInterface {
+        return new class ($rows, $this->record(...)) implements AccountDeletionCascadeLockInterface {
             /** @param \Closure(string): void $record */
             public function __construct(
+                private readonly string $rows,
                 private readonly \Closure $record,
             ) {
             }
 
             public function lockFor(Uuid $userId): void
             {
-                ($this->record)('lock the cascade\'s rows');
+                ($this->record)('lock the ' . $this->rows . ' rows');
             }
         };
     }

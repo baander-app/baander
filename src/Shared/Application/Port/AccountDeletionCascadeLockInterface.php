@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Shared\Application\Port;
 
 use App\Shared\Domain\Model\Uuid;
+use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 
 /**
  * Locks the rows of another context that the DELETE of a user's row cascades to, in the order that
@@ -14,10 +15,13 @@ use App\Shared\Domain\Model\Uuid;
  * Locked here first, child before parent, such a writer finishes before the deletion holds the
  * parent.
  *
- * The account deletion's party departure calls it once it holds the user's parties and before it
- * writes: a start locks its party before any of these rows, and the party writes of the deletion
- * reach some of them through their party columns.
+ * The account deletion's party departure calls every implementation, found by this interface's
+ * tag, once it holds the user's parties and before it writes: a start locks its party before any
+ * of these rows, and the party writes of the deletion reach some of them through their party
+ * columns. No writer holds a row of one implementation's context while it waits for a row of
+ * another's, so their order does not matter.
  */
+#[AutoconfigureTag]
 interface AccountDeletionCascadeLockInterface
 {
     /** Requires the open transaction that deletes the user, holding the user's row lock. */

@@ -16,6 +16,7 @@ use App\Shared\Application\Port\AccountDepartureParticipantInterface;
 use App\Shared\Application\Port\AccountDepartureReason;
 use App\Shared\Domain\Model\Uuid;
 use DateTimeImmutable;
+use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 
 /**
  * Takes a deleted or disabled account out of the party it takes part in, as a leave with the
@@ -34,28 +35,30 @@ use DateTimeImmutable;
  *
  * A deletion locks the user's party rooms in ID order, then every party with a row that refers to
  * the user, the rooms' parties among them, in ID order, then the rows of other contexts that the
- * user row's DELETE cascades to (AccountDeletionCascadeLockInterface: the user's transcode runtime
- * rows and disc menu sessions, sessions and jobs), before it writes anything. Those rows come
- * after the parties because a transcode start locks its party before them, and before the writes
- * because deleting the rooms' ended parties sets the party columns of transcode sessions and jobs
- * to null. It deletes the rooms, as their owner's deletion of them: the rooms' ended parties go,
- * and a party running in one plays on without it. It then takes the user out of their live
- * party, and clears the user from the items they added and the parties they host, so the user
- * row's ON DELETE SET NULL actions find no party row to update. A turn on one of these parties
- * waits for the deletion at the party's row, and the ended-party purge passes the locked parties
- * over, so neither holds a row the deletion's cascades reach while it waits on the deletion. A
- * start in one of the rooms locks the owner's row FOR SHARE first, so it does not run beside
- * this, and a turn's FOR KEY SHARE on a room's row, taken to remember an invitee, passes the
- * room's FOR NO KEY UPDATE.
+ * user row's DELETE cascades to (every AccountDeletionCascadeLockInterface: the user's transcode
+ * runtime rows and disc menu sessions, sessions and jobs; the user's plays and loves), before it
+ * writes anything. Those rows come after the parties because a transcode start locks its party
+ * before them, and before the writes because deleting the rooms' ended parties sets the party
+ * columns of transcode sessions and jobs to null. It deletes the rooms, as their owner's deletion
+ * of them: the rooms' ended parties go, and a party running in one plays on without it. It then
+ * takes the user out of their live party, and clears the user from the items they added and the
+ * parties they host, so the user row's ON DELETE SET NULL actions find no party row to update. A
+ * turn on one of these parties waits for the deletion at the party's row, and the ended-party purge
+ * passes the locked parties over, so neither holds a row the deletion's cascades reach while it
+ * waits on the deletion. A start in one of the rooms locks the owner's row FOR SHARE first, so it
+ * does not run beside this, and a turn's FOR KEY SHARE on a room's row, taken to remember an
+ * invitee, passes the room's FOR NO KEY UPDATE.
  */
 final readonly class PartyAccountDeparture implements AccountDepartureParticipantInterface
 {
+    /** @param iterable<AccountDeletionCascadeLockInterface> $cascades */
     public function __construct(
         private SyncedPartySessionRepositoryInterface $sessions,
         private PartyItemRepositoryInterface $items,
         private PartyTimelines $timelines,
         private PartyRoomRepositoryInterface $rooms,
-        private AccountDeletionCascadeLockInterface $cascades,
+        #[AutowireIterator(AccountDeletionCascadeLockInterface::class)]
+        private iterable $cascades,
     ) {
     }
 
@@ -71,7 +74,9 @@ final readonly class PartyAccountDeparture implements AccountDepartureParticipan
     {
         $rooms = $this->lockRoomsOf($userId);
         $this->sessions->lockPartiesOf($userId);
-        $this->cascades->lockFor($userId);
+        foreach ($this->cascades as $cascade) {
+            $cascade->lockFor($userId);
+        }
         foreach ($rooms as $room) {
             $this->rooms->delete($room);
         }

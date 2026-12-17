@@ -16,6 +16,17 @@ use App\Shared\Domain\Model\Uuid;
 interface AlbumActivityMergePortInterface
 {
     /**
+     * Locks, FOR UPDATE, every play and love that merge() of $source and foldSong() of each fold
+     * change: the plays in ID order, then the duplicates' loves, then the source's, each in item
+     * and then member order. That is the order in which an account deletion locks a member's plays
+     * and loves before it deletes them, so a merge and a deletion never each hold a row the other
+     * waits for. Call it once, after the songs' row locks and before the merge's first write.
+     *
+     * @param list<array{Uuid, Uuid}> $folds each duplicate song with the kept song it folds into
+     */
+    public function lock(Uuid $source, array $folds): void;
+
+    /**
      * Points every activity and love of $source at $target. Only the album an activity names
      * changes, and no unique key includes it, so no two activities collide. A member who loves both
      * albums keeps the love of $target and its time, also one stored and committed by another

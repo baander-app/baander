@@ -209,6 +209,26 @@ final class AlbumMergeServiceTest extends TestCase
         );
     }
 
+    /**
+     * The plays and loves the folds and the album move change are locked once the songs are, and
+     * before the first write, as an account deletion locks a member's before it deletes them.
+     */
+    public function testThePlaysAndLovesTheMergeChangesAreLockedAfterTheSongsAndBeforeTheFirstWrite(): void
+    {
+        $this->targetSongs = [$this->song($this->target, 'Come Together', 'come-together')];
+        $this->sourceSongs = [
+            $this->song($this->source, 'Something', 'something'),
+            $this->song($this->source, 'Come Together (Remaster)', 'come-together'),
+        ];
+
+        $this->merge();
+
+        self::assertSame(
+            ['lock songs', 'lock plays and loves of source with Come Together (Remaster) into Come Together', 'move Something'],
+            array_slice($this->calls, array_search('lock songs', $this->calls, true) ?: 0, 3),
+        );
+    }
+
     public function testAMergeWithoutDuplicatesFoldsNothing(): void
     {
         $this->targetSongs = [$this->song($this->target, 'Come Together', 'come-together')];
@@ -294,6 +314,12 @@ final class AlbumMergeServiceTest extends TestCase
     private function activities(): AlbumActivityMergePortInterface
     {
         $activities = $this->createStub(AlbumActivityMergePortInterface::class);
+        $activities->method('lock')->willReturnCallback(function (Uuid $source, array $folds): void {
+            $this->calls[] = sprintf('lock plays and loves of %s with %s', $this->albumNamed($source), implode(', ', array_map(
+                fn (array $fold): string => sprintf('%s into %s', $this->songNamed($fold[0]), $this->songNamed($fold[1])),
+                $folds,
+            )));
+        });
         $activities->method('merge')->willReturnCallback(function (Uuid $source, Uuid $target): void {
             $this->calls[] = sprintf('move plays and loves of %s to %s', $this->albumNamed($source), $this->albumNamed($target));
         });
