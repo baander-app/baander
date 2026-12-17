@@ -18,6 +18,18 @@ display-gamut certification, a complete HDR reference-vector suite, Dolby Vision
 or hardware acceleration. Native colour checks do not establish new HTTP or
 browser playback acceptance.
 
+### HDR metadata
+
+`SegmentEncoderHdrMetadataMediaTest` streams a generated PQ BT.2020 HEVC source
+whose Matroska track and SEI messages both carry HDR10 mastering display and
+content light metadata, with libx264, libx265 and SVT-AV1. A stream tone-mapped
+to BT.709 must carry neither in its sample entry or in any frame of its
+elementary stream. The same command without the tone map must carry both, which
+shows that the source holds the metadata and the probes find it. With FFmpeg
+8.1, zscale drops the metadata from each frame, but the filter graph keeps the
+source's copy as global side data and the encoder writes it; the tone-map chain
+deletes it with the `sidedata` filter.
+
 ### Movie stream selection
 
 `SegmentEncoderSourceSelectionMediaTest` generates a moving movie with distinct

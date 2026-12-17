@@ -222,6 +222,33 @@ final class VideoFilterBuilderTest extends TestCase
         }
     }
 
+    public function testATonemapThatDeletesHdrMetadataDeletesItAfterTheSoftwareToneMapBeforeAnyUpload(): void
+    {
+        $chain = 'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,'
+            . 'sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL';
+        $expected = [
+            'none' => $chain,
+            'nvenc' => 'hwdownload,format=p010le,' . $chain . ',hwupload_cuda',
+            'vaapi' => 'hwdownload,format=nv12,' . $chain . ',hwupload',
+            'qsv' => 'hwdownload,format=nv12,' . $chain . ',hwupload',
+            'amf' => 'hwdownload,format=nv12,' . $chain . ',hwupload',
+            'videotoolbox' => 'hwdownload,format=nv12,' . $chain . ',hwupload',
+        ];
+
+        foreach ($expected as $accelerator => $string) {
+            $builder = VideoFilterBuilder::create(HardwareAccelerator::from($accelerator));
+            $builder->tonemap($this->createHdrProbe(), ToneMapMethod::Hable, deletesHdrMetadata: true);
+            $this->assertSame($string, $builder->build(), $accelerator);
+        }
+    }
+
+    public function testAnHdrPictureKeptWithoutATonemapKeepsItsHdrMetadata(): void
+    {
+        $builder = VideoFilterBuilder::create()->tonemap($this->createHdrProbe(), ToneMapMethod::None, deletesHdrMetadata: true);
+
+        $this->assertSame('', $builder->build());
+    }
+
     public function testVaapiTonemapUsesHybridMode(): void
     {
         $probe = $this->createHdrProbe();

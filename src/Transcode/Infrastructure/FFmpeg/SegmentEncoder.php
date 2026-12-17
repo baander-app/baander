@@ -70,7 +70,7 @@ final class SegmentEncoder
         }
 
         $method = VideoProcessingRules::resolveToneMapMethod($probe, $tier);
-        $builder->tonemap($probe, $method, ColorSpace::bt709());
+        $builder->tonemap($probe, $method, ColorSpace::bt709(), deletesHdrMetadata: true);
         // The source quality keeps the decoded frame and its sample aspect ratio; only an odd frame,
         // which its tier rounds down to even, is scaled.
         $scaled = !$tier->isSource() || $probe->width !== $tier->width || $probe->height !== $tier->height;

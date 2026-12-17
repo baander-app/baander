@@ -676,6 +676,7 @@ Build, Download domain (U3, U4) and Encode (U6) start at once. Build's U2 starts
   - 10-bit `libx265` and `libsvtav1` encodes;
   - the `-dolbyvision` option on both.
 - Publish through `ffmpeg.yaml`, then move the pin.
+- As landed (74c693b57, 1195b4af0): the image change and every gate entry the pinned image already passes are on master. The application image runs the same gate on the pinned image, and Forgejo's tag in `ci.yaml` can move only once someone with Forgejo access confirms its registry holds the build, so four `vmaf_model` lines wait to join the list until both forges' pins name a build with the models. `filter sidedata`, which the streaming and download tone maps use, joins them; the pinned image already passes it.
 
 **Patterns to follow:** the existing builder stages and their checksum lines; `docs/solutions/best-practices/static-ffmpeg-build-silently-drops-components-the-application-uses.md`.
 

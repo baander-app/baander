@@ -12,6 +12,8 @@ use App\Transcode\Domain\ValueObject\VideoProbeResult;
 
 final class VideoFilterBuilder
 {
+    private const string HDR_METADATA_DELETION = 'sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL';
+
     /** @var list<string> */
     private array $filters = [];
 
@@ -60,7 +62,13 @@ final class VideoFilterBuilder
         return $this;
     }
 
-    public function tonemap(VideoProbeResult $probe, ToneMapMethod $method, ?ColorSpace $targetSpace = null): self
+    /**
+     * @param bool $deletesHdrMetadata whether the tone-mapped picture loses the source's HDR10 mastering display
+     *                                 and content light metadata. zscale drops it from each frame, but the filter
+     *                                 graph keeps the source's copy as global side data, which the encoder writes
+     *                                 into the sample entry and the bitstream; the sidedata filter deletes both.
+     */
+    public function tonemap(VideoProbeResult $probe, ToneMapMethod $method, ?ColorSpace $targetSpace = null, bool $deletesHdrMetadata = false): self
     {
         if ($probe->colorSpace === null || !$probe->colorSpace->isHdr()) {
             return $this;
@@ -71,33 +79,29 @@ final class VideoFilterBuilder
         }
 
         $target = $targetSpace ?? ColorSpace::bt709();
-
-        // Hardware: hybrid mode — hwdownload → SW tonemap → hwupload. The build has no tonemap_cuda,
-        // so NVENC takes this chain too; its HDR frames are 10-bit, which hwdownload must name as p010le.
-        if ($this->accelerator !== HardwareAccelerator::None) {
-            $this->filters[] = $this->accelerator === HardwareAccelerator::Nvenc
-                ? 'hwdownload,format=p010le'
-                : 'hwdownload,format=nv12';
-            $this->filters[] = sprintf(
-                'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=%s,%s,zscale=t=%s:m=%s:r=tv,format=yuv420p',
-                $target->primaries,
-                $method->ffmpegParam(),
-                $target->transfer,
-                $target->matrix,
-            );
-            $this->filters[] = $this->accelerator === HardwareAccelerator::Nvenc ? 'hwupload_cuda' : 'hwupload';
-
-            return $this;
-        }
-
-        // Software: existing chain unchanged
-        $this->filters[] = sprintf(
+        $chain = sprintf(
             'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=%s,%s,zscale=t=%s:m=%s:r=tv,format=yuv420p',
             $target->primaries,
             $method->ffmpegParam(),
             $target->transfer,
             $target->matrix,
         );
+        if ($deletesHdrMetadata) {
+            $chain .= ',' . self::HDR_METADATA_DELETION;
+        }
+        if ($this->accelerator === HardwareAccelerator::None) {
+            $this->filters[] = $chain;
+
+            return $this;
+        }
+
+        // Hardware: hybrid mode — hwdownload → SW tonemap → hwupload. The build has no tonemap_cuda,
+        // so NVENC takes this chain too; its HDR frames are 10-bit, which hwdownload must name as p010le.
+        $this->filters[] = $this->accelerator === HardwareAccelerator::Nvenc
+            ? 'hwdownload,format=p010le'
+            : 'hwdownload,format=nv12';
+        $this->filters[] = $chain;
+        $this->filters[] = $this->accelerator === HardwareAccelerator::Nvenc ? 'hwupload_cuda' : 'hwupload';
 
         return $this;
     }
