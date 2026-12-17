@@ -116,11 +116,12 @@ dd if=/dev/zero of="$WORK/damaged.aac" bs=1 seek=$(( $(stat -c %s "$WORK/tone.aa
 "$FFMPEG" -hide_banner -v error -y -c:a:0 libbac -i "$WORK/damaged.aac" -f null - || fail "libbac aborted on a damaged ADTS frame"
 step "damaged ADTS frame decoded with concealment"
 
-# Each model scores a test pattern against a copy softened by a 2x down- and
+# Each model the capability list names, or libvmaf's default built-in model when
+# it names none, scores a test pattern against a copy softened by a 2x down- and
 # upscale, so a working model reports a score below the identical-pair maximum.
 if [ -n "${SMOKE_CAPABILITIES:-}" ]; then
   models=$(awk '$1 == "vmaf_model" { print $2 }' "$SMOKE_CAPABILITIES")
-  [ -n "$models" ] || fail "$SMOKE_CAPABILITIES lists no vmaf_model"
+  models=${models:-vmaf_v0.6.1}
   for model in $models; do
     log="$WORK/vmaf-$model.log"
     "$FFMPEG" -hide_banner -nostdin -nostats -v info -f lavfi -i "testsrc2=size=640x360:rate=24:duration=1" \
