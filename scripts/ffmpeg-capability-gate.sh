@@ -33,7 +33,8 @@ input_protocols=$("$FFMPEG" -hide_banner -protocols | awk '$1 == "Input:" { inpu
 
 # A model is looked up by version when the filter initialises, so scoring two
 # frames against themselves fails for a model the build left out. The frames are
-# 360 lines high: the chroma SpEED feature of the v1 models rejects small frames.
+# 360 lines high: FFmpeg 8.1 crashes when a v1 model's SpEED feature scores
+# frames under its floor, 266 lines for 5d0h and 160 for 3d0h and 1d5h_2160.
 scores_with_vmaf_model() {
   local log="$WORK/vmaf-$1.log"
   "$FFMPEG" -hide_banner -nostdin -nostats -v info -f lavfi -i testsrc2=size=640x360:rate=25:duration=0.08 \

@@ -29,9 +29,10 @@ decoder libfdk_aac
 encoder aac
 decoder aac
 # Filters the video filter builder emits for software, VAAPI, QSV and NVENC
-# work.
+# work; sidedata deletes a tone-mapped stream's HDR10 metadata.
 filter zscale
 filter tonemap
+filter sidedata
 filter tonemap_vaapi
 filter hwupload
 filter hwdownload
@@ -69,6 +70,10 @@ muxer framecrc
 # explicitly, in chunks that the concat demuxer joins into one MP4 together with
 # mov_text subtitles and the chapters of an FFmpeg metadata file.
 filter libvmaf
+vmaf_model vmaf_v1.0.16_5d0h
+vmaf_model vmaf_v1.0.16_3d0h
+vmaf_model vmaf_v1.0.16_1d5h_2160
+vmaf_model vmaf_v0.6.1
 encode_10bit libx265
 encode_10bit libsvtav1
 encoder_option libx265 dolbyvision
