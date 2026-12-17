@@ -35,7 +35,7 @@ FROM node:24.22.2-trixie-slim@sha256:0820eaa85e07d0490446dd01d14707e17e6108a3698
 # newer Debian version reopens which library the images should ship instead
 # of silently answering it.
 # -----------------------------------------------------------------------------
-FROM php:8.5.13-zts-trixie@sha256:67cc0f9b705a1c9f2352162be2d0cf6e5c05028f12fd62e89d1b069429426055 AS php-base
+FROM php:8.5.14-zts-trixie@sha256:84b4f663b01778bee5dab2e248b7dc6f76a1ba5dfa1d9fe2bf56d7f2f6573fbf AS php-base
 
 FROM php-base AS builder-libbluray
 

@@ -51,7 +51,7 @@ php scripts/build-application.php --target dev --tag baander:local
 ```
 
 1. `Settings → PHP`: add a CLI interpreter from **Docker**, image `baander:local`.
-2. Set the PHP executable to `/usr/local/bin/php`. The interpreter reports PHP 8.5.13.
+2. Set the PHP executable to `/usr/local/bin/php`. The interpreter reports PHP 8.5.14.
 3. Map the project root to `/var/www/html`, the application root that
    [`application-layout.json`](../../../packages/baander-configuration/resources/application-layout.json)
    gives the image, so paths match the preview's.

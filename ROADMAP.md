@@ -54,6 +54,14 @@ for work are in their area sections, marked "owner, 2026-12-16". Waiting on the 
 
 Run 49895830430 on `433ad31e4` passed every job. Open failures:
 
+- `static-checks`, step "Dependency checks": `check:php-dependencies:local` reports
+  `runtime-agreement` from the move to PHP 8.5.14 on, because
+  `docker/nginx/Dockerfile.test` still installs Alpine v3.24's `php85` 8.5.13-r0;
+  the Alpine v3.24 community index read on 2026-12-17 had no 8.5.14 package. Every
+  other PHP declaration is on 8.5.14. When Alpine publishes `8.5.14-r0` it removes
+  `8.5.13-r0`, and the proxy test image stops building. The owner chose (2026-12-17)
+  to take that image's PHP from the official `php` Alpine image instead, which
+  publishes on release day.
 - `web-runtime-drills` (run 49852262924 on `398d70e8e`): "The health monitor did not
   report PostgreSQL unhealthy while it was stopped." A connect to the stopped
   container's address hung worker 0 for up to about 135 s; `e32931ec7` bounds it at 10 s
