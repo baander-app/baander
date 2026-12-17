@@ -1,19 +1,24 @@
 #!/usr/bin/env bash
 # Checks an FFmpeg binary for the selected hardware capabilities, codecs, filters,
-# bitstream filters, muxers, demuxers and input protocols, and checks that its
-# shared objects resolve.
+# bitstream filters, muxers, demuxers, input protocols, VMAF models and encoder
+# abilities, and checks that its shared objects resolve.
 #
 #   ffmpeg-capability-gate.sh <ffmpeg-binary> <expected-capabilities.txt>
 #
 # The expected file lists one capability per line: `hwaccel <name>`,
 # `encoder <name>`, `decoder <name>`, `filter <name>`, `bsf <name>`, `muxer <name>`,
-# `demuxer <name>` or `input_protocol <name>`.
+# `demuxer <name>`, `input_protocol <name>`, `vmaf_model <version>` (libvmaf loads
+# the built-in model and scores with it), `encode_10bit <encoder>` (the encoder
+# writes 10-bit 4:2:0 video) or `encoder_option <encoder> <option>` (the encoder
+# lists the private option).
 # ffprobe is expected beside ffmpeg.
 set -euo pipefail
 
 FFMPEG=${1:?ffmpeg binary}
 EXPECTED=${2:?expected capabilities file}
 FFPROBE="$(dirname "$FFMPEG")/ffprobe"
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
 
 missing=0
 hwaccels=$("$FFMPEG" -hide_banner -hwaccels | tail -n +2)
@@ -24,9 +29,31 @@ bsfs=$("$FFMPEG" -hide_banner -bsfs | tail -n +2)
 muxers=$("$FFMPEG" -hide_banner -muxers | awk '$1 ~ /E/ { print $2 }' | tr ',' '\n')
 demuxers=$("$FFMPEG" -hide_banner -demuxers | awk '$1 ~ /D/ { print $2 }' | tr ',' '\n')
 input_protocols=$("$FFMPEG" -hide_banner -protocols | awk '$1 == "Input:" { input = 1; next } $1 == "Output:" { input = 0 } input { print $1 }')
+
+# A model is looked up by version when the filter initialises, so scoring two
+# frames against themselves fails for a model the build left out. The frames are
+# 360 lines high: the chroma SpEED feature of the v1 models rejects small frames.
+scores_with_vmaf_model() {
+  local log="$WORK/vmaf-$1.log"
+  "$FFMPEG" -hide_banner -nostdin -nostats -v info -f lavfi -i testsrc2=size=640x360:rate=25:duration=0.08 \
+    -lavfi "split[main][reference];[main][reference]libvmaf=model=version=$1" -f null - >"$log" 2>&1 \
+    && grep -q 'VMAF score: ' "$log" \
+    || { tail -n 5 "$log" >&2; return 1; }
+}
+
+# The encoder library decides the bit depths it accepts at its own build time;
+# ffprobe reads back the pixel format the encoder wrote.
+encodes_10bit() {
+  local output="$WORK/$1.mkv" log="$WORK/$1.log"
+  "$FFMPEG" -hide_banner -nostdin -v error -y -f lavfi -i testsrc2=size=320x240:rate=25:duration=0.2 \
+    -pix_fmt yuv420p10le -c:v "$1" "$output" >"$log" 2>&1 \
+    && [ "$("$FFPROBE" -v error -select_streams v:0 -show_entries stream=pix_fmt -of csv=p=0 "$output")" = yuv420p10le ] \
+    || { tail -n 5 "$log" >&2; return 1; }
+}
+
 # Here-strings, not `echo | grep -q`: grep -q exits at its first match, and under
 # pipefail the writer's SIGPIPE (141) would read as a missing capability.
-while read -r kind name; do
+while read -r kind name option; do
   case "$kind" in
     ''|'#'*) continue ;;
     hwaccel) grep -qx "$name" <<<"$hwaccels" || { echo "gate: missing hwaccel $name" >&2; missing=1; } ;;
@@ -37,6 +64,11 @@ while read -r kind name; do
     muxer) grep -qx "$name" <<<"$muxers" || { echo "gate: missing muxer $name" >&2; missing=1; } ;;
     demuxer) grep -qx "$name" <<<"$demuxers" || { echo "gate: missing demuxer $name" >&2; missing=1; } ;;
     input_protocol) grep -qx "$name" <<<"$input_protocols" || { echo "gate: missing input protocol $name" >&2; missing=1; } ;;
+    vmaf_model) scores_with_vmaf_model "$name" || { echo "gate: missing VMAF model $name" >&2; missing=1; } ;;
+    encode_10bit) encodes_10bit "$name" || { echo "gate: $name cannot encode 10-bit video" >&2; missing=1; } ;;
+    encoder_option)
+      help=$("$FFMPEG" -hide_banner -h "encoder=$name" </dev/null)
+      grep -qE "^ +-${option} " <<<"$help" || { echo "gate: missing option -$option of encoder $name" >&2; missing=1; } ;;
     *) echo "gate: unknown entry '$kind $name' in $EXPECTED" >&2; exit 2 ;;
   esac
 done < "$EXPECTED"
@@ -56,4 +88,4 @@ if [ "$missing" != 0 ]; then
   echo "gate: FAIL" >&2
   exit 1
 fi
-echo "gate: OK ($(grep -c -E '^(hwaccel|encoder|decoder|filter|bsf|muxer|demuxer|input_protocol) ' "$EXPECTED") capabilities present, shared objects resolved)"
+echo "gate: OK ($(grep -c -E '^(hwaccel|encoder|decoder|filter|bsf|muxer|demuxer|input_protocol|vmaf_model|encode_10bit|encoder_option) ' "$EXPECTED") capabilities present, shared objects resolved)"

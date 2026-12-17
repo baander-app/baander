@@ -59,3 +59,18 @@ demuxer aiff
 # the noise bitstream filter into the framecrc muxer.
 bsf noise
 muxer framecrc
+# Offline downloads: the quality estimate scores sample encodes with the VMAF v1
+# model for the screen's viewing distance (v0.6.1 for comparison). Video is
+# encoded as 10-bit HEVC or AV1 with the encoder's Dolby Vision RPU coding set
+# explicitly, in chunks that the concat demuxer joins into one MP4 together with
+# mov_text subtitles and the chapters of an FFmpeg metadata file.
+filter libvmaf
+encode_10bit libx265
+encode_10bit libsvtav1
+encoder_option libx265 dolbyvision
+encoder_option libsvtav1 dolbyvision
+encoder mov_text
+muxer mp4
+muxer ffmetadata
+demuxer ffmetadata
+demuxer concat

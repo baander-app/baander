@@ -543,11 +543,15 @@ the application image only when that digest is updated. On Forgejo, `ci.yaml` se
 publishes there, by the commit tag of the build the digest names. Move the tag
 together with the digest. A developer host sets the same variable to a local build. The
 FFmpeg image carries Bånder Audio Core from `packages/baander-audio-core`, fdk-aac and FFmpeg's built-in
-AAC codec, enables VAAPI, NVENC and QSV explicitly, and proves itself at build time:
-a smoke encodes and decodes with Bånder Audio Core, and `scripts/ffmpeg-capability-gate.sh`
-checks that the binary lists every accelerator, hardware encoder and AAC
-implementation the application can select, and that its shared objects resolve. The
-same gate runs when the application image is built.
+AAC codec, libvmaf with its built-in models, enables VAAPI, NVENC and QSV explicitly,
+and proves itself at build time: a smoke encodes and decodes with Bånder Audio Core
+and scores a test pattern with each VMAF model the capability list names, and
+`scripts/ffmpeg-capability-gate.sh` checks that the binary lists every accelerator,
+hardware encoder, AAC implementation, filter and container the application can select,
+that each listed VMAF model scores, that each listed encoder writes 10-bit video and
+offers each listed option, and that its shared objects resolve. The same gate runs
+on the pinned image when the application image is built, so an entry the pinned
+image lacks lands in the same commit as the digest of a build that has it.
 
 A cold FFmpeg build takes about an hour and a half on GitHub, and every push to
 `master` that changes one of the workflow's paths starts one. When such a change

@@ -147,14 +147,24 @@ RUN curl -fsSL "https://sourceforge.net/projects/twolame/files/twolame/0.4.0/two
     && make -j"$(nproc)" \
     && make install
 
-# --- libvmaf 3.0.0 ---
+# --- libvmaf 3.2.1 ---
+# meson compiles the built-in models only when it finds xxd, and leaves them out
+# without an error otherwise; the base image has no xxd. The config.h check turns
+# a missing xxd into a stage failure instead of a library that loads no model.
 FROM lib-builder AS libvmaf-builder
+RUN set -xe \
+    && DEBIAN_FRONTEND=noninteractive apt-get update -qq \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -yqq -o=Dpkg::Use-Pty=0 xxd \
+    && rm -rf /var/lib/apt/lists/* \
+    && apt-get clean
 WORKDIR /build
-RUN curl -fsSL https://github.com/Netflix/vmaf/archive/refs/tags/v3.0.0.tar.gz -o vmaf.tar.gz \
-    && echo '7178c4833639e6b989ecae73131d02f70735fdb3fc2c7d84bc36c9c3461d93b1  vmaf.tar.gz' | sha256sum -c - \
+RUN curl -fsSL https://github.com/Netflix/vmaf/archive/refs/tags/v3.2.1.tar.gz -o vmaf.tar.gz \
+    && echo '5df7386911bc15fd1ca783132528748d219768ae4fc5f8e0b61184f041648092  vmaf.tar.gz' | sha256sum -c - \
     && mkdir vmaf && tar xzf vmaf.tar.gz -C vmaf --strip-components 1 \
     && cd vmaf/libvmaf \
     && meson setup build --prefix=/dist --buildtype=release --default-library=static --libdir=/dist/lib \
+        -Dbuilt_in_models=true \
+    && grep -qx '#define VMAF_BUILT_IN_MODELS 1' build/src/config.h \
     && meson compile -C build \
     && meson install -C build
 
@@ -244,7 +254,6 @@ COPY --from=bac-builder        /dist/usr/src/ffmpeg-build-script/workspace/ /usr
 # patch checked before it is applied so that drift fails the build.
 COPY docker/ffmpeg/bac /usr/src/bac
 COPY docker/ffmpeg/disc/ffmpeg-8.1-explicit-bluray-playlist.patch /usr/src/ffmpeg-disc-playlist.patch
-COPY docker/ffmpeg/smoke.sh /usr/src/smoke.sh
 
 FROM ffmpeg-prepared AS ffmpeg-final
 RUN set -xe \
@@ -290,10 +299,13 @@ RUN set -xe \
     && make -j"$(nproc)" \
     && make install
 
-# The smoke runs in its own layer so that a change to it does not rebuild FFmpeg.
+# The smoke and the list it reads are copied after the build, so that a change to
+# them does not rebuild FFmpeg.
+COPY docker/ffmpeg/smoke.sh docker/ffmpeg/expected-capabilities.txt /usr/src/smoke/
 RUN set -xe \
     && WORKSPACE=/usr/src/ffmpeg-build-script/workspace \
-    && SMOKE_EXPECT_FDK=1 bash /usr/src/smoke.sh "$WORKSPACE/bin/ffmpeg" "$WORKSPACE/bin/ffprobe" /tmp/smoke
+    && SMOKE_EXPECT_FDK=1 SMOKE_CAPABILITIES=/usr/src/smoke/expected-capabilities.txt \
+       bash /usr/src/smoke/smoke.sh "$WORKSPACE/bin/ffmpeg" "$WORKSPACE/bin/ffprobe" /tmp/smoke
 
 # ============================================================
 # Runtime image

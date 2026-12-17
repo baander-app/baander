@@ -6,6 +6,8 @@
 #
 # SMOKE_EXPECT_FDK=1 also requires the libfdk_aac encoder and decoder (the image build).
 # SMOKE_EXPECT_MAJOR (default 8.1) is the FFmpeg release the patch targets.
+# SMOKE_CAPABILITIES names a capability gate list; every `vmaf_model` it lists
+# scores a generated pair (the image build).
 set -euo pipefail
 
 FFMPEG=${1:?ffmpeg binary}
@@ -113,5 +115,22 @@ cp "$WORK/tone.aac" "$WORK/damaged.aac"
 dd if=/dev/zero of="$WORK/damaged.aac" bs=1 seek=$(( $(stat -c %s "$WORK/tone.aac") / 2 + 10 )) count=50 conv=notrunc status=none
 "$FFMPEG" -hide_banner -v error -y -c:a:0 libbac -i "$WORK/damaged.aac" -f null - || fail "libbac aborted on a damaged ADTS frame"
 step "damaged ADTS frame decoded with concealment"
+
+# Each model scores a test pattern against a copy softened by a 2x down- and
+# upscale, so a working model reports a score below the identical-pair maximum.
+if [ -n "${SMOKE_CAPABILITIES:-}" ]; then
+  models=$(awk '$1 == "vmaf_model" { print $2 }' "$SMOKE_CAPABILITIES")
+  [ -n "$models" ] || fail "$SMOKE_CAPABILITIES lists no vmaf_model"
+  for model in $models; do
+    log="$WORK/vmaf-$model.log"
+    "$FFMPEG" -hide_banner -nostdin -nostats -v info -f lavfi -i "testsrc2=size=640x360:rate=24:duration=1" \
+      -lavfi "split[source][reference];[source]scale=320:180,scale=640:360[main];[main][reference]libvmaf=model=version=$model" \
+      -f null - >"$log" 2>&1 || { tail -n 5 "$log" >&2; fail "VMAF $model did not score"; }
+    score=$(awk '/VMAF score: / { print $NF }' "$log")
+    awk -v score="$score" 'BEGIN { exit !(score ~ /^[0-9]+(\.[0-9]+)?$/ && score > 0 && score < 100) }' \
+      || fail "VMAF $model scored '$score', expected a score between 0 and 100"
+    step "VMAF $model: $score"
+  done
+fi
 
 echo "smoke: OK"
