@@ -30,6 +30,44 @@ shows that the source holds the metadata and the probes find it. With FFmpeg
 source's copy as global side data and the encoder writes it; the tone-map chain
 deletes it with the `sidedata` filter.
 
+### VAAPI tone map
+
+`VaapiToneMapStreamTest` streams two generated 10-bit PQ BT.2020 sources that
+carry HDR10 metadata through the VAAPI stream command on the host's render node.
+The GPU decodes the HEVC Main 10 source to P010 surfaces. Mesa radeonsi on an
+RDNA4 GPU does not decode the H.264 High 10 source, so there the decoder hands
+over software frames and the chain uploads them. Each stream, at the source frame
+and scaled by `scale_vaapi`, must come out as H.264 at the tier's size with BT.709
+tags and no mastering display or content light metadata.
+
+The tone map runs in software, so the chain downloads each picture before it and
+uploads the result. A second case hashes both pictures. The downloaded picture
+must equal the source's software decode in P010; a chain that uploads a software
+frame as NV12 fails here, because the tone map then gets only 8 bits. The
+uploaded picture must equal the software encode's tone-mapped picture, repacked as
+NV12.
+
+No suite holds the test: the backend runner fails a lane on a skipped test, and
+its containers get no GPU. Run it by hand in the CI image, with the render node
+and the group that owns it:
+
+```sh
+docker run --rm --device /dev/dri/renderD128 --group-add "$(stat -c %g /dev/dri/renderD128)" \
+  -v "$PWD:/var/www/html" -w /var/www/html --entrypoint php baander-ci:local \
+  vendor/bin/phpunit tests/Fixtures/Transcode/VaapiToneMapStreamTest.php
+```
+
+The test skips when the render node is missing or the user cannot open it, and
+when the node's driver cannot encode H.264.
+
+`VideoFilterBuilderToneMapMediaTest` makes the uploaded-picture comparison
+without a GPU, so the unit suite runs it. For the NVENC, VAAPI, QSV and AMF
+chains, it runs the filters between the download and the upload on a 10-bit PQ or
+HLG picture and compares their output with the software chain's. zscale does not
+output NV12, so a chain that ends in NV12 directly leaves the conversion of the
+tone-mapped RGB picture to an auto-inserted swscale, which clips values above 1.0
+that zscale keeps. Such a chain fails the test.
+
 ### Movie stream selection
 
 `SegmentEncoderSourceSelectionMediaTest` generates a moving movie with distinct

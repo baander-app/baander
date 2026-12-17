@@ -5,27 +5,26 @@ declare(strict_types=1);
 namespace App\Tests\Fixtures\Transcode;
 
 use App\Shared\Application\DTO\DeploymentProfile;
-use App\Transcode\Application\DTO\MediaTrack;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Domain\ValueObject\EncoderProfile;
 use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
-use App\Transcode\Infrastructure\FFmpeg\FFprobeArguments;
+use App\Transcode\Infrastructure\FFmpeg\FFmpegArguments;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
-use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
-use App\Transcode\Infrastructure\Packaging\PublishedPresentationReader;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Process\Process;
 
 /**
- * Streams a generated 10-bit PQ BT.2020 HEVC source that carries HDR10 mastering display and content
- * light metadata through the VAAPI streaming argv on the host's render node: the GPU decodes it, the
- * filter chain downloads the surface, tone-maps it to BT.709 in software and uploads it, and
- * h264_vaapi encodes it. No suite holds it, because the backend runner fails on a skipped test and
- * its containers get no GPU. It runs by hand in the CI or worker image, with the render node and the
- * group that owns it:
+ * Streams generated 10-bit PQ BT.2020 sources that carry HDR10 mastering display and content light
+ * metadata through the VAAPI streaming argv on the host's render node: the chain downloads the decoded
+ * picture, tone-maps it to BT.709 in software and uploads it, and h264_vaapi encodes it. One source is
+ * HEVC Main 10, which the GPU decodes to P010 surfaces. The other is H.264 High 10, which Mesa
+ * radeonsi on an RDNA4 GPU does not decode, so there the decoder hands the chain software frames,
+ * which the chain uploads before the tone map downloads them again. No suite holds it, because the
+ * backend runner fails on a skipped test and its containers get no GPU. It runs by hand in the CI or
+ * worker image, with the render node and the group that owns it:
  *
  *     docker run --rm --device /dev/dri/renderD128 --group-add "$(stat -c %g /dev/dri/renderD128)" \
  *       -v "$PWD:/var/www/html" -w /var/www/html --entrypoint php IMAGE \
@@ -36,15 +35,17 @@ use Symfony\Component\Process\Process;
  */
 final class VaapiToneMapStreamTest extends TestCase
 {
+    use StreamsHdrSources;
+
     private const string RENDER_NODE = '/dev/dri/renderD128';
 
     private const string ENCODER = 'h264_vaapi';
 
-    private const string MASTERING_DISPLAY = 'G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1)';
-
-    private const array HDR_METADATA = ['Mastering display metadata', 'Content light level metadata'];
-
-    private string $directory;
+    /** The second encode's codec options for each source codec. */
+    private const array SOURCES = [
+        'HEVC Main 10' => self::X265_HDR10,
+        'H.264 High 10' => ['-pix_fmt', 'yuv420p10le', '-c:v', 'libx264', '-profile:v', 'high10', '-preset', 'ultrafast'],
+    ];
 
     protected function setUp(): void
     {
@@ -70,14 +71,13 @@ final class VaapiToneMapStreamTest extends TestCase
         new Filesystem()->remove($this->directory);
     }
 
-    #[DataProvider('tiers')]
-    public function testAStreamToneMappedToBt709OnTheGpuEncodesWithoutHdrMetadata(?QualityTier $tier): void
+    #[DataProvider('streams')]
+    public function testAStreamToneMappedToBt709OnTheGpuEncodesWithoutHdrMetadata(string $codec, ?QualityTier $tier): void
     {
-        $source = $this->source();
+        $source = $this->source($codec);
         $probe = $this->libraryProbe($source);
         $tier ??= QualityTier::source($probe->width, $probe->height);
-        $profile = EncoderProfile::fromEncoderName(self::ENCODER, self::RENDER_NODE)->withDecoderForSource($probe->videoCodec);
-        $encoder = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), $profile);
+        $encoder = self::encoder($probe);
         $filters = $encoder->buildVideoFilters($probe, $tier);
         self::assertStringContainsString('tonemap=', $filters);
 
@@ -87,105 +87,78 @@ final class VaapiToneMapStreamTest extends TestCase
         self::assertSame(['h264', $tier->width, $tier->height], [$stream['codec_name'], $stream['width'], $stream['height']]);
         self::assertSame(['bt709', 'bt709', 'bt709'], [$stream['color_primaries'], $stream['color_transfer'], $stream['color_space']]);
         self::assertSame([], self::hdrMetadata($stream['side_data_list'] ?? []), 'The sample entry carries no HDR metadata.');
-        self::assertSame([], $this->elementaryStreamHdrMetadata($published), 'No frame carries HDR metadata.');
+        self::assertSame([], $this->elementaryStreamHdrMetadata($published, 'h264'), 'No frame carries HDR metadata.');
     }
 
-    /** @return iterable<string, array{?QualityTier}> */
-    public static function tiers(): iterable
+    /** @return iterable<string, array{string, ?QualityTier}> */
+    public static function streams(): iterable
     {
-        yield 'source frame' => [null];
-        yield 'scaled on the GPU' => [QualityTier::p360()];
+        foreach (array_keys(self::SOURCES) as $codec) {
+            yield $codec . ' at the source frame' => [$codec, null];
+            yield $codec . ' scaled on the GPU' => [$codec, QualityTier::p360()];
+        }
     }
 
     /**
-     * One second of 10-bit PQ BT.2020 HEVC at 1280x720 in Matroska, which the GPU decodes to P010
-     * surfaces. x265 writes the metadata as SEI messages, and the second encode, fed frames that carry
-     * it, also writes it into the track.
+     * The picture the chain's tone map downloads is the source's 10-bit decode bit for bit, and the
+     * picture it uploads is the software encode's, repacked as NV12, whether the GPU decoded the source
+     * or handed the chain software frames.
      */
-    private function source(): string
+    #[DataProvider('sources')]
+    public function testTheToneMapTakesTheDecodedPictureAtFullDepthAndUploadsTheSoftwareEncodesPicture(string $codec): void
     {
-        $parameters = sprintf('log-level=error:hdr10=1:master-display=%s:max-cll=1000,400', self::MASTERING_DISPLAY);
-        $encode = ['-pix_fmt', 'yuv420p10le', '-c:v', 'libx265', '-preset', 'ultrafast', '-x265-params', $parameters];
-        $first = $this->directory . '/first.mkv';
-        $this->runMedia(['/usr/bin/ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-y',
-            '-f', 'lavfi', '-i', 'testsrc2=s=1280x720:r=24:d=1',
-            '-vf', 'setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc:range=tv',
-            ...$encode, $first]);
-        $source = $this->directory . '/source.mkv';
-        $this->runMedia(['/usr/bin/ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-y', '-i', $first, ...$encode, $source]);
-        $track = $this->probe($source, ['-show_streams'])['streams'][0];
-        self::assertSame(self::HDR_METADATA, self::hdrMetadata($track['side_data_list'] ?? []), 'The source track carries HDR metadata.');
-
-        return $source;
-    }
-
-    private function libraryProbe(string $source): VideoProbeResult
-    {
-        $probe = VideoProbeResult::fromProbeOutput(json_decode($this->runMedia(FFprobeArguments::video(VideoSourceInput::file($source))), true, 512, JSON_THROW_ON_ERROR));
-        self::assertTrue($probe->isHdr());
+        $source = $this->source($codec);
+        $probe = $this->libraryProbe($source);
         self::assertSame('yuv420p10le', $probe->pixFmt);
+        $tier = QualityTier::source($probe->width, $probe->height);
+        $filters = self::encoder($probe)->buildVideoFilters($probe, $tier);
+        $download = strstr($filters, ',zscale=', true);
+        self::assertIsString($download, 'The chain tone-maps in software.');
+        self::assertStringEndsWith(',hwupload', $filters, 'The chain uploads the tone-mapped picture last.');
+        $software = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), EncoderProfile::software('libx264'))
+            ->buildVideoFilters($probe, $tier);
 
-        return $probe;
+        $device = ['-init_hw_device', 'vaapi=' . self::RENDER_NODE . ':' . self::RENDER_NODE, '-filter_hw_device', self::RENDER_NODE,
+            ...FFmpegArguments::input(self::profile($probe))];
+        self::assertSame($this->pictureHash($source, [], 'format=p010le'), $this->pictureHash($source, $device, $download));
+        self::assertSame(
+            $this->pictureHash($source, [], $software . ',format=nv12'),
+            $this->pictureHash($source, $device, substr($filters, 0, -strlen(',hwupload'))),
+        );
     }
 
-    /** Runs the streaming command and returns its video's initialization and first media segment as one file. */
-    private function stream(SegmentEncoder $encoder, string $source, QualityTier $tier, string $filters): string
+    /** @return iterable<string, array{string}> */
+    public static function sources(): iterable
     {
-        $output = $this->directory . '/output';
-        mkdir($output);
-        $this->runMedia($encoder->buildStreamArgs(VideoSourceInput::file($source), $tier, $filters, $output, hasAudio: false));
-        $video = new PublishedPresentationReader()->read($output)?->track(MediaTrack::Video);
-        self::assertNotNull($video);
-        self::assertNotEmpty($video->segments);
-        $published = $this->directory . '/published.mp4';
-        file_put_contents($published, file_get_contents($output . '/' . $video->initFile) . file_get_contents($output . '/' . $video->segments[0]->file));
+        foreach (array_keys(self::SOURCES) as $codec) {
+            yield $codec => [$codec];
+        }
+    }
 
-        return $published;
+    /** One second of the codec's 10-bit PQ BT.2020 video at 1280x720. */
+    private function source(string $codec): string
+    {
+        return $this->hdrSource('1280x720', self::SOURCES[$codec]);
     }
 
     /**
-     * The HDR metadata that the frames of the file's H.264 bitstream carry, read from the elementary
-     * stream alone so that no container metadata reaches the decoder.
+     * The MD5 of every decoded and filtered frame.
      *
-     * @return list<string>
+     * @param list<string> $input the options before the input
      */
-    private function elementaryStreamHdrMetadata(string $path): array
+    private function pictureHash(string $source, array $input, string $filters): string
     {
-        $elementary = $path . '.h264';
-        $this->runMedia(['/usr/bin/ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-y', '-i', $path, '-map', '0:v:0', '-c', 'copy', '-f', 'h264', $elementary]);
-        $frames = $this->probe($elementary, ['-f', 'h264', '-show_frames'])['frames'] ?? [];
-        self::assertNotEmpty($frames);
-
-        return array_merge(...array_map(static fn (array $frame): array => $frame['side_data_list'] ?? [], $frames))
-            |> self::hdrMetadata(...);
+        return $this->runMedia(['/usr/bin/ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', ...$input,
+            '-i', $source, '-vf', $filters, '-f', 'md5', '-']);
     }
 
-    /**
-     * @param list<array<string, mixed>> $sideData
-     * @return list<string> the HDR metadata types among the side data, in the order of HDR_METADATA
-     */
-    private static function hdrMetadata(array $sideData): array
+    private static function encoder(VideoProbeResult $probe): SegmentEncoder
     {
-        return array_intersect(self::HDR_METADATA, array_column($sideData, 'side_data_type')) |> array_values(...);
+        return new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), self::profile($probe));
     }
 
-    /**
-     * @param list<string> $arguments the options before the file
-     * @return array<string, mixed>
-     */
-    private function probe(string $path, array $arguments): array
+    private static function profile(VideoProbeResult $probe): EncoderProfile
     {
-        return json_decode($this->runMedia(['/usr/bin/ffprobe', '-v', 'error', '-of', 'json', ...$arguments, $path]), true, 512, JSON_THROW_ON_ERROR);
-    }
-
-    /** @param list<string> $arguments */
-    private function runMedia(array $arguments): string
-    {
-        $process = new Process($arguments);
-        $process->setTimeout(60);
-        $process->run();
-        self::assertTrue($process->isSuccessful(), $process->getOutput() . $process->getErrorOutput());
-
-        return $process->getOutput();
+        return EncoderProfile::fromEncoderName(self::ENCODER, self::RENDER_NODE)->withDecoderForSource($probe->videoCodec);
     }
 }

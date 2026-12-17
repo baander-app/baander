@@ -20,6 +20,9 @@ final class VideoFilterBuilder
     /** @var list<string> */
     private array $filters = [];
 
+    /** The format in which the tone map downloads the decoded surface; null without a tone map that does. */
+    private ?string $toneMapDownload = null;
+
     private function __construct(
         private readonly HardwareAccelerator $accelerator,
     ) {
@@ -84,27 +87,33 @@ final class VideoFilterBuilder
         // The tone map runs in software; the build has no tonemap_cuda. Frames that stay on the device, as
         // CUDA, VAAPI and QSV frames do and AMF's, which decodes and scales through VAAPI, are downloaded and
         // the picture is uploaded again. A VideoToolbox decode sets no hwaccel output format, so its frames
-        // reach the filters in memory. VAAPI encoders fail on a planar 4:2:0 surface (Mesa radeonsi: invalid
-        // VASurfaceID) and QSV frames have no planar 4:2:0 format, so those families upload NV12.
-        [$download, $pictureFormat, $upload] = match ($this->accelerator) {
-            HardwareAccelerator::None, HardwareAccelerator::VideoToolbox => [null, 'yuv420p', null],
-            HardwareAccelerator::Nvenc => [self::surfaceFormat($probe), 'yuv420p', 'hwupload_cuda'],
+        // reach the filters in memory. zscale converts the tone-mapped RGB picture to planar 4:2:0 in every
+        // chain. VAAPI encoders fail on a planar 4:2:0 surface (Mesa radeonsi: invalid VASurfaceID) and QSV
+        // frames have no planar 4:2:0 format, so those families repack the picture as NV12 and upload that.
+        // zscale does not output NV12: ending in it directly hands the RGB picture to an auto-inserted
+        // swscale, which clips values above 1.0 that zscale keeps.
+        [$download, $repack, $upload] = match ($this->accelerator) {
+            HardwareAccelerator::None, HardwareAccelerator::VideoToolbox => [null, null, null],
+            HardwareAccelerator::Nvenc => [self::surfaceFormat($probe), null, 'hwupload_cuda'],
             HardwareAccelerator::Vaapi, HardwareAccelerator::Qsv, HardwareAccelerator::Amf => [self::surfaceFormat($probe), 'nv12', 'hwupload'],
         };
         $target = $targetSpace ?? ColorSpace::bt709();
         $chain = sprintf(
-            'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=%s,%s,zscale=t=%s:m=%s:r=tv,format=%s',
+            'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=%s,%s,zscale=t=%s:m=%s:r=tv,format=yuv420p',
             $target->primaries,
             $method->ffmpegParam(),
             $target->transfer,
             $target->matrix,
-            $pictureFormat,
         );
+        if ($repack !== null) {
+            $chain .= ',format=' . $repack;
+        }
         if ($deletesHdrMetadata) {
             $chain .= ',' . self::HDR_METADATA_DELETION;
         }
         if ($download !== null) {
             $this->filters[] = 'hwdownload,format=' . $download;
+            $this->toneMapDownload = $download;
         }
         $this->filters[] = $chain;
         if ($upload !== null) {
@@ -125,6 +134,16 @@ final class VideoFilterBuilder
         }
 
         return $this;
+    }
+
+    /**
+     * The format in which a chain that leads with hwupload uploads a software frame: the one its tone map
+     * downloads, so the frame reaches the tone map at the source's depth, and NV12 without such a tone
+     * map, the format VAAPI encoders take.
+     */
+    public function uploadFormat(): string
+    {
+        return $this->toneMapDownload ?? 'nv12';
     }
 
     /**

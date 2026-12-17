@@ -58,6 +58,32 @@ final class SegmentEncoderVaapiChainTest extends TestCase
         );
     }
 
+    /** @return iterable<string, array{string, ?string, string}> */
+    public static function uploadFormats(): iterable
+    {
+        yield 'a 10-bit PQ source, tone-mapped' => ['yuv420p10le', 'smpte2084', 'format=p010le|vaapi,hwupload,hwdownload,format=p010le,'];
+        yield 'a 10-bit HLG source, tone-mapped' => ['yuv420p10le', 'arib-std-b67', 'format=p010le|vaapi,hwupload,hwdownload,format=p010le,'];
+        yield 'an 8-bit PQ source, tone-mapped' => ['yuv420p', 'smpte2084', 'format=nv12|vaapi,hwupload,hwdownload,format=nv12,'];
+        yield 'a 10-bit SDR source' => ['yuv420p10le', null, 'format=nv12|vaapi,hwupload,scale_vaapi=1280:720'];
+    }
+
+    /**
+     * A software frame is uploaded in the format the tone map downloads, so a 10-bit picture reaches the
+     * tone map at full depth; without a tone map it is uploaded as NV12.
+     */
+    #[DataProvider('uploadFormats')]
+    public function testASoftwareFrameIsUploadedInTheFormatTheToneMapDownloads(string $pixelFormat, ?string $transfer, string $lead): void
+    {
+        $stream = ['codec_type' => 'video', 'width' => 1920, 'height' => 1080, 'pix_fmt' => $pixelFormat];
+        if ($transfer !== null) {
+            $stream += ['color_primaries' => 'bt2020', 'color_transfer' => $transfer, 'color_space' => 'bt2020nc'];
+        }
+
+        $filters = $this->vaapi()->buildVideoFilters(VideoProbeResult::fromProbeOutput(['streams' => [$stream]]), QualityTier::p720());
+
+        self::assertStringStartsWith($lead, $filters);
+    }
+
     /** @return iterable<string, array{int, int, QualityTier}> */
     public static function framesThatChangeShape(): iterable
     {

@@ -211,9 +211,9 @@ final class VideoFilterBuilderTest extends TestCase
         $toneMap = 'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv';
         $expected = [
             'none' => $toneMap . ',format=yuv420p',
-            'vaapi' => 'hwdownload,format=p010le,' . $toneMap . ',format=nv12,hwupload',
-            'qsv' => 'hwdownload,format=p010le,' . $toneMap . ',format=nv12,hwupload',
-            'amf' => 'hwdownload,format=p010le,' . $toneMap . ',format=nv12,hwupload',
+            'vaapi' => 'hwdownload,format=p010le,' . $toneMap . ',format=yuv420p,format=nv12,hwupload',
+            'qsv' => 'hwdownload,format=p010le,' . $toneMap . ',format=yuv420p,format=nv12,hwupload',
+            'amf' => 'hwdownload,format=p010le,' . $toneMap . ',format=yuv420p,format=nv12,hwupload',
             'videotoolbox' => $toneMap . ',format=yuv420p',
         ];
 
@@ -249,7 +249,7 @@ final class VideoFilterBuilderTest extends TestCase
         $toneMap = 'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv';
         $deletion = 'sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL';
         $yuv420p = $toneMap . ',format=yuv420p,' . $deletion;
-        $nv12 = 'hwdownload,format=p010le,' . $toneMap . ',format=nv12,' . $deletion . ',hwupload';
+        $nv12 = 'hwdownload,format=p010le,' . $toneMap . ',format=yuv420p,format=nv12,' . $deletion . ',hwupload';
         $expected = [
             'none' => $yuv420p,
             'nvenc' => 'hwdownload,format=p010le,' . $yuv420p . ',hwupload_cuda',

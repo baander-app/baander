@@ -20,8 +20,8 @@ final class SegmentEncoder
 {
     private const float SEGMENT_DURATION = 6.0; // seconds per CMAF segment
     private const int X265_POOL_THREADS = 6;
-    /** Leads a VAAPI chain: a decoded surface passes, a software frame is uploaded as NV12. */
-    private const string VAAPI_UPLOAD = 'format=nv12|vaapi,hwupload';
+    /** Leads a VAAPI chain: a decoded surface passes, a software frame is uploaded in the format given. */
+    private const string VAAPI_UPLOAD = 'format=%s|vaapi,hwupload';
 
     public function __construct(
         private readonly MediaExecutionPolicy $executionPolicy,
@@ -87,11 +87,12 @@ final class SegmentEncoder
         }
 
         // A VAAPI encoder and its filters take only VAAPI surfaces, and the decoder hands over software
-        // frames when the device cannot decode the source's codec, such as MPEG-2 on RDNA4. hwupload
-        // uploads those and passes surfaces through, so the chain leads with it, also when it is
-        // otherwise empty, as a source quality encode's is. The encoders refuse a planar 4:2:0 surface,
-        // so a software frame is converted to NV12 first.
-        $chain = [self::VAAPI_UPLOAD, $filters, $scaled ? self::displayShapeKept($probe, $tier) : ''];
+        // frames when the device cannot decode the source, such as MPEG-2 or H.264 High 10 on RDNA4.
+        // hwupload uploads those and passes surfaces through, so the chain leads with it, also when it
+        // is otherwise empty, as a source quality encode's is. The encoders refuse a planar 4:2:0
+        // surface, so a software frame is converted to NV12 first, or to P010 when a tone map downloads
+        // a 10-bit picture again, which an NV12 upload would cut to 8 bits.
+        $chain = [sprintf(self::VAAPI_UPLOAD, $builder->uploadFormat()), $filters, $scaled ? self::displayShapeKept($probe, $tier) : ''];
 
         return implode(',', array_filter($chain, static fn (string $filter): bool => $filter !== ''));
     }
