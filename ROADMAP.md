@@ -878,14 +878,13 @@ hardware acceptance is outstanding.
   fails with the side panel closed. Destination rename does not change the registered
   browser name. Admin: a clipped AAC select, seven cells in six columns, overprecise job
   durations, and library types offered without scanners.
-- **Website.** The next baander.app deploy needs the screenshot check for diagrams:
-  website block ids seed the Mermaid renderer and changed with xxh128. SVG marks inside
-  `<img>` are unchecked in Firefox and Safari. The package inventory page waits for a
-  per-package snapshot refreshed with the shipped images and a rule for Debian
-  copyright-text license declarations. Hero text, search description and social-card
-  paraphrases are synchronized by hand with no comparison test. Korean typography
-  samples need native-speaker review. Some layout shifts stay unexplained, and diagram
-  pages and Firefox are outside the shift measurements. First paint is unmeasured.
+- **Website.** SVG marks inside `<img>` are unchecked in Firefox and Safari. The package
+  inventory page waits for a per-package snapshot refreshed with the shipped images and
+  a rule for Debian copyright-text license declarations. Hero text, search description
+  and social-card paraphrases are synchronized by hand with no comparison test. Korean
+  typography samples need native-speaker review. Some layout shifts stay unexplained,
+  and diagram pages and Firefox are outside the shift measurements. First paint is
+  unmeasured.
 - **Feature-page copy.** Describe radio subscriptions; link the radio and account
   entries to documents that support their full claims; move or replace the fourth
   equalizer slide's device-profile claim. Documentation mismatches: video device
