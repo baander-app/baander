@@ -4,9 +4,14 @@ declare(strict_types=1);
 
 namespace App\Download\Domain\Repository;
 
+use App\Download\Domain\Model\CancellationReason;
 use App\Download\Domain\Model\DownloadLease;
+use App\Download\Domain\Model\EncoderPin;
+use App\Download\Domain\Model\FailureReason;
 use App\Download\Domain\Model\OfflineDownload;
+use App\Download\Domain\Model\PauseReason;
 use App\Download\Domain\Model\PreparationStage;
+use App\Download\Domain\Model\QueueReason;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 
@@ -21,6 +26,18 @@ interface OfflineDownloadRepositoryInterface
     public function add(OfflineDownload $download): void;
 
     public function findByPublicId(PublicId $publicId): ?OfflineDownload;
+
+    public function findById(Uuid $id): ?OfflineDownload;
+
+    /**
+     * The downloads a media worker may claim now, in the order they take slots: preparing ones
+     * whose lease lapsed, then paused ones, then queued ones, each in queue order. A download of
+     * the source file needs no encode, and one queued for storage waits for storage, so neither is
+     * listed.
+     *
+     * @return list<Uuid>
+     */
+    public function claimable(int $limit): array;
 
     /**
      * Locks every download of the member FOR UPDATE in ID order and returns them as locked. Requires
@@ -58,4 +75,22 @@ interface OfflineDownloadRepositoryInterface
 
     /** @return bool false as for renew(), and the holder stops */
     public function recordProgress(DownloadLease $lease, PreparationStage $stage, int $percent): bool;
+
+    /** @return bool false as for renew(), and the holder stops */
+    public function pinEncoder(DownloadLease $lease, EncoderPin $pin): bool;
+
+    /**
+     * Ends the lease with the state the reason belongs to: queued, paused, failed or cancelled.
+     * The stage and progress stay, so a resume shows where the download was.
+     *
+     * @return bool false as for renew()
+     */
+    public function release(DownloadLease $lease, QueueReason|PauseReason|FailureReason|CancellationReason $reason): bool;
+
+    /**
+     * Ends the lease with the file prepared: the download becomes ready with its size and SHA-256.
+     *
+     * @return bool false as for renew()
+     */
+    public function complete(DownloadLease $lease, int $fileBytes, string $sha256): bool;
 }

@@ -49,6 +49,7 @@ final readonly class DoctrineMediaSlotRecord implements MediaSlotRecordInterface
 
     public function sync(array $holders): bool
     {
+        $ownTransaction = !$this->connection->isTransactionActive();
         try {
             $this->connection->transactional(function (Connection $connection) use ($holders): void {
                 $connection->executeStatement('DELETE FROM media_slot_holders WHERE ' . self::THIS_LAUNCH, $this->launch());
@@ -60,7 +61,13 @@ final readonly class DoctrineMediaSlotRecord implements MediaSlotRecordInterface
             if (str_starts_with($error->getSQLState() ?? '', self::CONSTRAINT_VIOLATION_CLASS)) {
                 throw $error;
             }
-            $this->logger->warning('The media slot record was not written; the next step retries it.', ['exception' => $error]);
+            $this->logger->warning('The media slot record was not written; the runner retries it.', ['exception' => $error]);
+            // DBAL raises the nesting level before it sends BEGIN and keeps it when BEGIN fails, so
+            // every later write would fail at SAVEPOINT; a new connection starts at level zero. A
+            // caller's own transaction stays the caller's.
+            if ($ownTransaction) {
+                $this->connection->close();
+            }
 
             return false;
         }

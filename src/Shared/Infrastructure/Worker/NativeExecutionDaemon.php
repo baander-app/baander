@@ -11,7 +11,10 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
 #[Exclude]
 final class NativeExecutionDaemon
 {
-    /** Commands yield CPU to the unit's supervisor, lease helper, consumers and this daemon. */
+    /**
+     * Commands yield CPU to the unit's supervisor, lease helper, consumers and this daemon; a
+     * background command asks for NativeMediaCommand::BACKGROUND_NICENESS instead.
+     */
     public const int COMMAND_NICENESS = 10;
 
     /** @var array<string, NativeExecutionAttempt> */
@@ -232,7 +235,7 @@ final class NativeExecutionDaemon
         $operation = $request['operation'] ?? null;
         $allowed = ['id', 'namespace', 'bootId', 'epoch', 'clientId', 'generation', 'operation', 'deploymentProfile', 'limits'];
         $allowed = match ($operation) {
-            'submit' => [...$allowed, 'argv', 'timeout', 'attempt'],
+            'submit' => [...$allowed, 'argv', 'timeout', 'attempt', 'niceness'],
             'inspect', 'release' => [...$allowed, 'token', 'attempt'],
             'signal' => [...$allowed, 'token', 'attempt', 'signal'],
             'handshake' => $allowed,
@@ -334,7 +337,8 @@ final class NativeExecutionDaemon
             }
         }
         $argv = NativeMediaCommand::admit($argv);
-        $fingerprint = hash('xxh3', json_encode([$argv, (float) $timeout], JSON_THROW_ON_ERROR));
+        $niceness = NativeMediaCommand::niceness($request['niceness'] ?? null);
+        $fingerprint = hash('xxh3', json_encode([$argv, (float) $timeout, $niceness], JSON_THROW_ON_ERROR));
         if ($existing !== null) {
             if ($existing->fingerprint !== $fingerprint) {
                 throw new NativeExecutionException('A native attempt cannot be reused for a different command.');
@@ -350,7 +354,7 @@ final class NativeExecutionDaemon
         if ($active >= $this->deploymentProfile->nativeCommandLimit() || count($this->attempts) >= $this->deploymentProfile->nativeResultLimit()) {
             throw new NativeExecutionException('Native command or result capacity is exhausted.', false);
         }
-        $process = @proc_open([...self::launcher(), ...$argv], [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+        $process = @proc_open([...self::launcher($niceness), ...$argv], [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes, null, ['PATH' => '/usr/bin:/bin', 'LANG' => 'C', 'LC_ALL' => 'C'], ['bypass_shell' => true]);
         if ($process === false) {
             $this->poisoned = true;
@@ -463,7 +467,7 @@ final class NativeExecutionDaemon
     }
 
     /**
-     * The command starts in its own session at a lower CPU priority and with the media work
+     * The command starts in its own session at the given niceness and with the media work
      * out-of-memory score, so host memory pressure kills it before this daemon. Each launcher
      * step replaces itself with the next one, as does the disc runtime's confine step that a
      * disc command adds: setsid is not a group leader, so the command keeps the launched PID
@@ -471,9 +475,9 @@ final class NativeExecutionDaemon
      *
      * @return list<string>
      */
-    public static function launcher(): array
+    public static function launcher(int $niceness = self::COMMAND_NICENESS): array
     {
-        return ['/usr/bin/setsid', '/usr/bin/nice', '-n', (string) self::COMMAND_NICENESS,
+        return ['/usr/bin/setsid', '/usr/bin/nice', '-n', (string) $niceness,
             '/usr/bin/choom', '-n', (string) OutOfMemoryKillOrder::MEDIA_WORK, '--'];
     }
 

@@ -3,12 +3,14 @@
 
 declare(strict_types=1);
 
+use App\Download\Application\Port\DownloadWorkSourceInterface;
 use App\Kernel;
 use App\QoL\Infrastructure\Worker\WorkerQoLLifecycle;
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Worker\NativeExecutionClient;
 use App\Shared\Infrastructure\Worker\NativeExecutionClientInterface;
+use App\Shared\Infrastructure\Worker\NativeMediaCommand;
 use App\Shared\Infrastructure\Worker\OutOfMemoryKillOrder;
 use App\Transcode\Application\DTO\AudioRenditionInput;
 use App\Transcode\Application\DTO\MediaOperation;
@@ -25,6 +27,7 @@ use App\Transcode\Infrastructure\FFmpeg\WorkerEncoderCapabilitiesSnapshotStore;
 use App\Transcode\Infrastructure\Transcode\AudioRenditionExecutor;
 use App\Transcode\Infrastructure\DiscMenu\DiscMenuFailure;
 use App\Transcode\Infrastructure\Worker\ChannelDiscMenuSlot;
+use App\Transcode\Infrastructure\Worker\ChannelDownloadSlot;
 use App\Transcode\Infrastructure\Worker\DoctrineMediaWorkerAuthority;
 use App\Transcode\Infrastructure\Worker\MediaWorkerEnvironment;
 use App\Transcode\Infrastructure\Worker\MediaWorkerRunner;
@@ -59,13 +62,13 @@ try {
     $profile = DeploymentProfile::fromEnvironment();
     $executionPolicy = new MediaExecutionPolicy($profile);
     $arguments = $_SERVER['argv'] ?? [];
-    if (PHP_SAPI !== 'cli' || count($arguments) !== 3 || !in_array($arguments[1], ['video', 'audio', 'disc-menu'], true)) {
+    if (PHP_SAPI !== 'cli' || count($arguments) !== 3 || !in_array($arguments[1], ['video', 'audio', 'disc-menu', 'download'], true)) {
         throw new RuntimeException('Media job requires private manager admission.');
     }
     $identity = MediaWorkerEnvironment::identity();
     $kind = $arguments[1];
     $key = $arguments[2];
-    if ($kind === 'video' || $kind === 'disc-menu') {
+    if ($kind === 'video' || $kind === 'disc-menu' || $kind === 'download') {
         $jobId = Uuid::fromString($key);
     } elseif (preg_match(AudioRenditionInput::KEY_PATTERN, $key) !== 1) {
         throw new RuntimeException('Media job requires a canonical runtime key.');
@@ -95,7 +98,7 @@ try {
     ) {
         throw new RuntimeException('Media job requires a native client launch fence.');
     }
-    $native = NativeExecutionClient::fromEnvironment($clientId, $generation);
+    $native = NativeExecutionClient::fromEnvironment($clientId, $generation, $kind === 'download' ? NativeMediaCommand::BACKGROUND_NICENESS : null);
     if (($native->handshake()['ready'] ?? null) !== true) {
         throw new RuntimeException('Native execution peer is not ready.');
     }
@@ -129,6 +132,19 @@ try {
             $authorityCheck->inFlight = false;
         }
     };
+    // One child per slot launch: the slot and its launch generation make the token unique.
+    $workerToken = implode(':', [
+        $identity->namespace,
+        $identity->bootId,
+        $identity->launchGeneration,
+        $identity->leaseEpoch,
+        $clientId,
+        $generation,
+    ]);
+    // Only the media worker runner hands a child its slot channel, and it says so.
+    $slotChannel = static fn (string $mode): mixed => getenv(MediaWorkerRunner::SLOT_CHANNEL_ENVIRONMENT) === (string) MediaWorkerRunner::SLOT_CHANNEL_DESCRIPTOR
+        ? @fopen('php://fd/' . MediaWorkerRunner::SLOT_CHANNEL_DESCRIPTOR, $mode)
+        : false;
     if (!$stopRequested()) {
         $authority->assertActive();
         if ($kind === 'video') {
@@ -185,25 +201,13 @@ try {
             if (!$sessions instanceof DiscMenuSessionStoreInterface) {
                 throw new RuntimeException('Media disc menu runtime is not configured.');
             }
-            // One child per slot launch: the slot and its launch generation make the token unique.
-            $workerToken = implode(':', [
-                $identity->namespace,
-                $identity->bootId,
-                $identity->launchGeneration,
-                $identity->leaseEpoch,
-                $clientId,
-                $generation,
-            ]);
             $claim = $sessions->claim($jobId, $workerToken, DiscMenuSessionRun::LEASE_SECONDS);
             if ($claim !== null) {
                 $executor = $container->get('worker.media.disc_menu_executor');
                 if (!$executor instanceof DiscMenuExecutor) {
                     throw new RuntimeException('Media disc menu executor is not configured.');
                 }
-                // Only the media worker runner hands a child its slot channel, and it says so.
-                $channel = getenv(MediaWorkerRunner::SLOT_CHANNEL_ENVIRONMENT) === (string) MediaWorkerRunner::SLOT_CHANNEL_DESCRIPTOR
-                    ? @fopen('php://fd/' . MediaWorkerRunner::SLOT_CHANNEL_DESCRIPTOR, 'r+')
-                    : false;
+                $channel = $slotChannel('r+');
                 // A granted slot is validated like a launch slot before native work runs on it.
                 $adopt = static function (string $grantedId, int $grantedGeneration) use ($profile, $container): void {
                     if (!in_array($grantedId, $profile->mediaClientIds('video'), true)) {
@@ -222,6 +226,26 @@ try {
                     $container->set(NativeExecutionClientInterface::class, $granted);
                 };
                 $executor->run($claim, $stopRequested, is_resource($channel) ? new ChannelDiscMenuSlot($channel, $adopt) : null);
+            }
+        } elseif ($kind === 'download') {
+            $downloads = $container->get('worker.media.download_work');
+            if (!$downloads instanceof DownloadWorkSourceInterface) {
+                throw new RuntimeException('Media download work is not configured.');
+            }
+            // A remux deployment's runner admits no download; one that reaches a child leaves its row queued.
+            if ($executionPolicy->permits(MediaOperation::VideoEncode)) {
+                $snapshots = $container->get('worker.media.encoder_snapshot_store');
+                if (!$snapshots instanceof WorkerEncoderCapabilitiesSnapshotStore) {
+                    throw new RuntimeException('Media encoder snapshot store is not configured.');
+                }
+                if ($snapshots->read()?->workerIdentity !== $identity->bootId . ':' . $identity->launchGeneration) {
+                    throw new RuntimeException('Media job requires current worker encoder capabilities.');
+                }
+                $channel = $slotChannel('r');
+                if (!is_resource($channel)) {
+                    throw new RuntimeException('Media download work requires its slot channel.');
+                }
+                $downloads->run($key, $workerToken, new ChannelDownloadSlot($channel), $stopRequested);
             }
         } else {
             $runtime = $container->get('worker.media.audio_runtime');

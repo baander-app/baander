@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Download\Application\Service;
 use App\Auth\Application\DTO\CurrentUserAuthority;
 use App\Auth\Application\Port\CurrentUserAuthorityReader;
 use App\Auth\Application\Port\GuestAccountsInterface;
+use App\Catalog\Application\Port\VideoPortInterface;
 use App\Download\Application\DTO\DownloadRefusal;
 use App\Download\Application\Service\DownloadEligibility;
 use App\Download\Application\Settings\DownloadSettingDefinitions;
@@ -109,7 +110,7 @@ final class DownloadEligibilityTest extends TestCase
         $access = $this->createStub(PlaybackMediaAccessInterface::class);
         $access->method('assertVideoAccess')->willReturnCallback($this->checkAccess(...));
 
-        return new DownloadEligibility($authorities, $guests, $settings, $access);
+        return new DownloadEligibility($authorities, $guests, $settings, $access, $this->createStub(VideoPortInterface::class));
     }
 
     private function permission(string $user, string $key): UserSettingView

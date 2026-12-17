@@ -19,8 +19,10 @@ use App\Shared\Domain\Model\Uuid;
 use App\Tests\Functional\Auth\SetsUpGuests;
 use App\Tests\Functional\TestCase;
 use App\Transcode\Application\DTO\DownloadEncoder;
+use App\Transcode\Application\DTO\OfflineEncodeRequest;
 use App\Transcode\Application\DTO\QualifiedDownloadEncoders;
 use App\Transcode\Application\Port\OfflineEncodeInterface;
+use App\Transcode\Application\Port\OfflineEncodeMonitorInterface;
 use App\Transcode\Domain\ValueObject\HardwareAccelerator;
 use DateTimeImmutable;
 use Symfony\Component\Filesystem\Filesystem;
@@ -47,6 +49,11 @@ final class DownloadChoicesTest extends TestCase
                     new DownloadEncoder('libx265', 'hevc', HardwareAccelerator::None, '', [8 => $everyMode, 10 => $everyMode]),
                     new DownloadEncoder('libsvtav1', 'av1', HardwareAccelerator::None, '', [8 => $everyMode, 10 => $everyMode]),
                 ]);
+            }
+
+            public function encode(OfflineEncodeRequest $request, OfflineEncodeMonitorInterface $monitor): ?int
+            {
+                throw new \LogicException('The choices encode nothing.');
             }
         });
     }

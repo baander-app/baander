@@ -1,0 +1,163 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Download\Infrastructure\Worker;
+
+use App\Download\Application\DTO\DownloadRefusal;
+use App\Download\Application\Port\DownloadSlotInterface;
+use App\Download\Application\Service\DownloadEligibility;
+use App\Download\Domain\Model\CancellationReason;
+use App\Download\Domain\Model\FailureReason;
+use App\Download\Domain\Model\OfflineDownload;
+use App\Download\Domain\Model\PreparationStage;
+use App\Download\Domain\Repository\OfflineDownloadRepositoryInterface;
+use App\Shared\Domain\Model\Uuid;
+use App\Transcode\Application\DTO\DownloadRateMode;
+use App\Transcode\Application\DTO\OfflineEncodeError;
+use App\Transcode\Application\DTO\OfflineEncodeRequest;
+use App\Transcode\Application\Exception\OfflineEncodeFailedException;
+use App\Transcode\Application\Port\OfflineEncodeInterface;
+use Closure;
+use Psr\Log\LoggerInterface;
+use RuntimeException;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\Filesystem\Filesystem;
+
+/**
+ * Prepares one download in a media child: it claims the row under a new lease generation, checks the
+ * member's eligibility, encodes the file, hashes it in pieces and makes the row ready. A run whose
+ * slot is taken back or whose worker stops ends its running command, keeps its closed chunks and
+ * audio tracks, and leaves the row paused or queued under its lease. Its work and its file live under
+ * the download's directory in the convert storage.
+ */
+final readonly class DownloadJobExecutor
+{
+    /** The file's name in the download's directory. */
+    public const string FILE = 'file.mp4';
+
+    private const int CHECKSUM_PIECE_BYTES = 8 << 20;
+
+    public function __construct(
+        private OfflineDownloadRepositoryInterface $downloads,
+        private DownloadEligibility $eligibility,
+        private OfflineEncodeInterface $encode,
+        private LoggerInterface $logger,
+        #[Autowire(env: 'CONVERT_STORAGE_PATH')]
+        private string $storagePath,
+    ) {
+    }
+
+    /** @param Closure(): bool $stopRequested */
+    public function run(Uuid $downloadId, string $holder, DownloadSlotInterface $slot, Closure $stopRequested): void
+    {
+        $lease = $this->downloads->claim($downloadId, $holder, DownloadRun::LEASE_SECONDS);
+        $download = $lease === null ? null : $this->downloads->findById($downloadId);
+        if ($lease === null || $download === null) {
+            return;
+        }
+        $video = $download->getVideoId();
+        $refusal = $video === null ? null : $this->eligibility->refusalForVideoId($download->getUserId(), $video);
+        $ending = match (true) {
+            $video === null => FailureReason::SourceUnavailable,
+            $refusal !== null => self::cancellation($refusal),
+            default => null,
+        };
+        if ($ending !== null) {
+            $this->downloads->release($lease, $ending);
+
+            return;
+        }
+        $directory = $this->directory($download);
+        $run = new DownloadRun($this->downloads, $lease, $download->getState()->encoderPin, $directory . '/work', $slot, $stopRequested);
+        try {
+            $bytes = $this->encode->encode($this->request($download, $video, $directory), $run);
+            $sha256 = $bytes === null ? null : $this->checksum($directory . '/' . self::FILE, $run);
+        } catch (OfflineEncodeFailedException $failure) {
+            $this->logger->warning('A download failed to encode.', ['download' => $download->getPublicId()->toString(), 'reason' => $failure->error->value, 'exception' => $failure]);
+            $this->downloads->release($lease, FailureReason::from($failure->error->value));
+
+            return;
+        }
+        if ($bytes === null || $sha256 === null) {
+            $deferral = $run->deferral();
+            if ($deferral !== null) {
+                $this->downloads->release($lease, $deferral);
+            }
+
+            return;
+        }
+        if ($this->downloads->complete($lease, $bytes, $sha256)) {
+            new Filesystem()->remove($directory . '/work');
+        }
+    }
+
+    public function directory(OfflineDownload $download): string
+    {
+        return $this->storagePath . '/downloads/' . $download->getPublicId()->toString();
+    }
+
+    private function request(OfflineDownload $download, Uuid $video, string $directory): OfflineEncodeRequest
+    {
+        $selection = $download->getSelection();
+        $source = $download->getState()->sourcePin;
+        if ($selection->original || $selection->rateMode === null) {
+            throw new RuntimeException('A download of the source file needs no encode.');
+        }
+
+        return new OfflineEncodeRequest(
+            $video,
+            $source->contentHash,
+            $source->sizeBytes,
+            $source->modifiedAt,
+            (string) $selection->resolution,
+            (string) $selection->videoCodec,
+            DownloadRateMode::from($selection->rateMode->value),
+            (int) $selection->rateValue,
+            $selection->audioStreams,
+            $selection->subtitleStreams,
+            $selection->burnInSubtitleStream,
+            $selection->keepHdr,
+            $download->getState()->encoderPin?->encoder,
+            $directory . '/work',
+            $directory . '/' . self::FILE,
+        );
+    }
+
+    /**
+     * The file's SHA-256, read in pieces so the run answers its slot between them; null when the run
+     * stopped, which hashes the file again on resume.
+     */
+    private function checksum(string $path, DownloadRun $run): ?string
+    {
+        $run->record(PreparationStage::Checksum, 0);
+        $size = (int) filesize($path);
+        $file = fopen($path, 'rb') ?: throw new OfflineEncodeFailedException(OfflineEncodeError::EncodeFailed, 'The joined file could not be read.');
+        try {
+            $hash = hash_init('sha256');
+            $read = 0;
+            while (!feof($file)) {
+                if (!$run->proceed()) {
+                    return null;
+                }
+                $piece = (string) fread($file, self::CHECKSUM_PIECE_BYTES);
+                hash_update($hash, $piece);
+                $read += strlen($piece);
+                $run->record(PreparationStage::Checksum, $size === 0 ? 100 : intdiv(100 * $read, $size));
+            }
+
+            return hash_final($hash);
+        } finally {
+            fclose($file);
+        }
+    }
+
+    private static function cancellation(DownloadRefusal $refusal): CancellationReason
+    {
+        return match ($refusal) {
+            DownloadRefusal::AccountDisabled => CancellationReason::AccountDeparted,
+            DownloadRefusal::GuestAccount, DownloadRefusal::DownloadsDisabled => CancellationReason::PermissionRevoked,
+            DownloadRefusal::MediaUnavailable => CancellationReason::AccessRevoked,
+        };
+    }
+}

@@ -1056,11 +1056,12 @@ deptrac:
         - type: classLike
           value: '^App\\Transcode\\Application\\Port\\Outro\\(RawCreditFrame|RawCreditFramesPort|CreditFrameExtractionException)$'
 
-    # Download reads the media workers' download encoders through this contract.
+    # Download reads the media workers' download encoders and has a download child encode its file
+    # through this contract.
     - name: 'Transcode Offline Encode Contract'
       collectors:
         - type: classLike
-          value: '^App\\Transcode\\Application\\(Port\\OfflineEncodeInterface|DTO\\(DownloadEncoder|DownloadRateMode|QualifiedDownloadEncoders))$'
+          value: '^App\\Transcode\\Application\\(Port\\OfflineEncode(Monitor)?Interface|DTO\\(DownloadEncoder|DownloadRateMode|QualifiedDownloadEncoders|OfflineEncode(Request|Stage|Error))|Exception\\OfflineEncodeFailedException)$'
 
     - name: 'Transcode Application'
       collectors:
@@ -1090,7 +1091,7 @@ deptrac:
             - type: classLike
               value: '^App\\Transcode\\Application\\Port\\DiscProbePortInterface$'
             - type: classLike
-              value: '^App\\Transcode\\Application\\(Port\\OfflineEncodeInterface|DTO\\(DownloadEncoder|DownloadRateMode|QualifiedDownloadEncoders))$'
+              value: '^App\\Transcode\\Application\\(Port\\OfflineEncode(Monitor)?Interface|DTO\\(DownloadEncoder|DownloadRateMode|QualifiedDownloadEncoders|OfflineEncode(Request|Stage|Error))|Exception\\OfflineEncodeFailedException)$'
 
     - name: 'Transcode Infrastructure'
       collectors:
@@ -1219,7 +1220,7 @@ deptrac:
     - name: 'Download Work Source Contract'
       collectors:
         - type: classLike
-          value: '^App\\Download\\Application\\Port\\DownloadWorkSourceInterface$'
+          value: '^App\\Download\\Application\\Port\\Download(WorkSourceInterface|SlotInterface|WorkItem|YieldReason)$'
 
     - name: 'Download Application'
       collectors:
@@ -1229,7 +1230,7 @@ deptrac:
               value: '^App\\Download\\Application\\'
           must_not:
             - type: classLike
-              value: '^App\\Download\\Application\\Port\\DownloadWorkSourceInterface$'
+              value: '^App\\Download\\Application\\Port\\Download(WorkSourceInterface|SlotInterface|WorkItem|YieldReason)$'
 
     - name: 'Download Infrastructure'
       collectors:
@@ -2335,6 +2336,7 @@ deptrac:
       - 'Shared Domain'
     'Transcode Offline Encode Contract':
       - 'Transcode Domain'
+      - 'Shared Domain'
     'Transcode Application':
       - 'Party Playback Grant Contract'
       - 'Transcode Party Playback Contract'
@@ -2375,6 +2377,7 @@ deptrac:
       - 'QoL Stream Admission Contract'
       - 'QoL Allowed Tiers Contract'
       - 'Transcode Offline Encode Contract'
+      - 'Download Work Source Contract'
       - 'Shared Application'
       - 'Transcode Domain'
       - 'Transcode Application'
@@ -2503,6 +2506,7 @@ deptrac:
       - 'Download Domain'
       - 'Download Application'
       - 'Download Work Source Contract'
+      - 'Transcode Offline Encode Contract'
       - 'Shared Domain'
       - 'Shared Application'
       - 'Shared Infrastructure'

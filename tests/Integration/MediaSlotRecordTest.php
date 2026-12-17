@@ -150,6 +150,22 @@ final class MediaSlotRecordTest extends TestCase
         self::assertSame(PreparationStage::AwaitingVideoSlot, $this->stage($profile, $this->admit(Uuid::generate())), 'The audio copy fills the second copy slot.');
     }
 
+    /**
+     * The worker takes a download's slot back for a start, so the slot counts as free: a start
+     * neither waits for it nor ends another member's silent session to get one.
+     */
+    public function testADownloadChildOnTheLastVideoSlotLeavesTheSlotFreeAndEndsNoSilentSession(): void
+    {
+        $profile = self::videoSlots(2);
+        $silent = $this->admit(Uuid::generate(), 'accepted');
+        $this->hold($this->worker, $this->video($silent, 'media-video-0'), $this->downloadChild('media-video-1'));
+
+        self::assertSame(1, $this->store($profile)->occupiedVideoSlots());
+        self::assertFalse($this->share($profile)->everyVideoSlotOccupied([]));
+        $this->share($profile, sessionsPerUser: 2)->makeRoom(Uuid::generate(), $this->videoRow(), Uuid::generate()->toString());
+        self::assertSame('active', $this->connection->fetchOne('SELECT state FROM transcode_sessions WHERE id = ?', [$silent->getId()->toString()]));
+    }
+
     public function testATranscodeDeploymentsAudioChildrenTakeNoVideoSlot(): void
     {
         $profile = new DeploymentProfile(videoEncoderSlots: 1, audioEncoderSlots: 1);
@@ -427,6 +443,11 @@ final class MediaSlotRecordTest extends TestCase
         return new MediaSlotHolder('disc-menu', $menu->toString(), null, $client, $client === null ? null : 1, self::now());
     }
 
+    private function downloadChild(string $client): MediaSlotHolder
+    {
+        return new MediaSlotHolder('download', Uuid::generate()->toString(), null, $client, 1, self::now());
+    }
+
     private function audioChild(string $key, string $client): MediaSlotHolder
     {
         return new MediaSlotHolder('audio', $key, null, $client, 1, self::now());
@@ -539,13 +560,16 @@ final class MediaSlotRecordTest extends TestCase
         return new TranscodeSessionShareStore($this->connection, $profile);
     }
 
-    private function share(DeploymentProfile $profile): TranscodeSessionShare
+    private function share(DeploymentProfile $profile, int $sessionsPerUser = 0): TranscodeSessionShare
     {
+        $settings = $this->createStub(SystemSettingsPortInterface::class);
+        $settings->method('get')->willReturn($sessionsPerUser);
+
         return new TranscodeSessionShare(
             $this->store($profile),
             $this->runtime,
             self::transaction($this->connection),
-            $this->createStub(SystemSettingsPortInterface::class),
+            $settings,
             $profile,
             new NativeClock(),
         );

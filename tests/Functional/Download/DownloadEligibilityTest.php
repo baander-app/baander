@@ -8,6 +8,7 @@ use App\Auth\Application\Command\User\DisableUserCommand;
 use App\Auth\Application\Port\CurrentUserAuthorityReader;
 use App\Auth\Application\Port\GuestAccountsInterface;
 use App\Auth\Domain\Model\GuestAccountExpiry;
+use App\Catalog\Application\Port\VideoPortInterface;
 use App\Catalog\Infrastructure\Doctrine\Entity\VideoEntity;
 use App\Download\Application\DTO\DownloadRefusal;
 use App\Download\Application\Service\DownloadEligibility;
@@ -135,6 +136,7 @@ final class DownloadEligibilityTest extends TestCase
             $container->get(GuestAccountsInterface::class),
             $container->get(UserSettingsContractInterface::class),
             $container->get(PlaybackMediaAccessInterface::class),
+            $container->get(VideoPortInterface::class),
         );
     }
 

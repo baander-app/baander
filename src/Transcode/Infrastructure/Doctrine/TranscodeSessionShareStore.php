@@ -77,7 +77,8 @@ final readonly class TranscodeSessionShareStore implements TranscodeSessionShare
 
     /**
      * The children a start can make room in. No session holds an audio copy, so ending a session
-     * frees none of the shared copy slots audio copies fill under remux.
+     * frees none of the shared copy slots audio copies fill under remux. A download child is in
+     * neither list: its slot counts as free, because the worker takes it back when live work waits.
      */
     private const string ROOM_MAKING_KINDS = "('video', 'disc-menu')";
 

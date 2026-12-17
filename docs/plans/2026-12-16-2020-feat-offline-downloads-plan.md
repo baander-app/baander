@@ -963,6 +963,8 @@ Build, Download domain (U3, U4) and Encode (U6) start at once. Build's U2 starts
 - `php scripts/test.php run functional tests/Integration/DownloadYieldTest.php`
 - In the preview (`make preview-up`), a loop of 50 live starts against a running download, with the distribution of yield-to-claim latency and of time to first picture. Both are recorded in the commit message.
 
+- As landed (U8's commit records the distributions): taking a slot back meets its bound, pending row to claim p95 1420 ms over 50 starts with downloads on all eight video slots. Time to first picture trips the stop condition: p50 5056 ms there, 4880 ms with downloads on seven slots and the start on the free eighth, against 2904 ms (sd 170) with no download. The cost is CPU contention, not the yield, so U11 does not open download creation until a remedy brings the slot-taken-back and free-slot paths within run-to-run variation, or the owner decides. The first remedy to measure caps each download encode's threads: at niceness 19 a thread weighs 15 against a live thread's 110 at niceness 10, so eight x264 downloads at their default thread count outweigh one live encode. Also left by U8: U9's rate control is not wired into the encode (a constant rate per chunk stands in), audio file bytes and packet counts are not probed, no retry count persists across a resume, `OfflineEncodeError` has no case for `DownloadJoinError::TargetExceeded`, and the encode carries no subtitles, tags or cover art and uses software encoders only.
+
 ### U9. Rate control and the budget loop
 
 **Goal:** downloads hit their average rate within 5% and stay under their target size by at most 2%, and the quality mode maps named levels per encoder.

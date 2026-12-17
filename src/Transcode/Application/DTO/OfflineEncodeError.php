@@ -1,0 +1,17 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Transcode\Application\DTO;
+
+/** Why a download's encode failed. The values are the download's stable failure codes. */
+enum OfflineEncodeError: string
+{
+    case SourceUnavailable = 'source_unavailable';
+    case SourceChanged = 'source_changed';
+    /** No qualified encoder covers the codec, bit depth and rate mode any more. */
+    case EncoderUnavailable = 'encoder_unavailable';
+    case EncodeFailed = 'encode_failed';
+    /** A command reached the native daemon's run time limit. */
+    case RunTimeExceeded = 'run_time_exceeded';
+}

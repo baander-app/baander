@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Transcode\Infrastructure\Worker;
 
+use App\Download\Application\Port\DownloadWorkSourceInterface;
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Application\DTO\MediaSlotBounds;
 use App\Shared\Domain\Model\Uuid;
@@ -531,7 +532,7 @@ final class MediaWorkerRunnerDiscMenuTest extends TestCase
         }
         $deadline = microtime(true) + 5;
         $settledFrom = null;
-        new MediaWorkerRunner($video, $audio, $menus, $this->createStub(MediaWorkerAuthorityInterface::class), $this->record, $profile, $this->directory . '/child.php')->run(
+        new MediaWorkerRunner($video, $audio, $menus, $this->createStub(DownloadWorkSourceInterface::class), $this->createStub(MediaWorkerAuthorityInterface::class), $this->record, $profile, $this->directory . '/child.php')->run(
             function () use ($onPoll, $expectedLaunches, $deadline, $settleUntil, &$settledFrom): bool {
                 $onPoll?->__invoke();
                 if (count($this->launches()) >= $expectedLaunches && ($settleUntil?->__invoke() ?? true)) {

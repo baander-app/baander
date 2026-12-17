@@ -159,7 +159,8 @@ final readonly class TranscodeSessionShare
 
     /**
      * Whether work other than the given sessions occupies every video slot: the slot wait of a start
-     * whose sessions no worker accepted.
+     * whose sessions no worker accepted. Download work occupies none, since the worker takes its
+     * slots back for a start.
      *
      * @param list<Uuid> $unaccepted the start's sessions no worker accepted
      */

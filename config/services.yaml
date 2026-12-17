@@ -1813,6 +1813,10 @@ services:
     App\Transcode\Application\Port\OfflineEncodeInterface:
         alias: App\Transcode\Infrastructure\FFmpeg\Download\OfflineEncodeAdapter
 
+    worker.media.download_work:
+        alias: App\Download\Application\Port\DownloadWorkSourceInterface
+        public: true
+
     worker.media.video_runtime:
         alias: App\Transcode\Application\Port\TranscodeExecutionOwnershipPort
         public: true

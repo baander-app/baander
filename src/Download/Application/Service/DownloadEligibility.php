@@ -6,6 +6,7 @@ namespace App\Download\Application\Service;
 
 use App\Auth\Application\Port\CurrentUserAuthorityReader;
 use App\Auth\Application\Port\GuestAccountsInterface;
+use App\Catalog\Application\Port\VideoPortInterface;
 use App\Download\Application\DTO\DownloadRefusal;
 use App\Download\Application\Settings\DownloadSettingDefinitions;
 use App\Media\Application\Port\PlaybackMediaAccessInterface;
@@ -21,6 +22,7 @@ final readonly class DownloadEligibility
         private GuestAccountsInterface $guests,
         private UserSettingsContractInterface $settings,
         private PlaybackMediaAccessInterface $access,
+        private VideoPortInterface $videos,
     ) {
     }
 
@@ -36,6 +38,14 @@ final readonly class DownloadEligibility
             !$this->ownLibrariesHold($member, $video) => DownloadRefusal::MediaUnavailable,
             default => null,
         };
+    }
+
+    /** As refusal(), for a video by its ID; a video gone from the catalog is unavailable. */
+    public function refusalForVideoId(Uuid $member, Uuid $video): ?DownloadRefusal
+    {
+        $publicId = $this->videos->findByUuid($video)?->getPublicId();
+
+        return $publicId === null ? DownloadRefusal::MediaUnavailable : $this->refusal($member, $publicId);
     }
 
     private function permitted(Uuid $member): bool

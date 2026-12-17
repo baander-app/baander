@@ -32,7 +32,8 @@ interface TranscodeSessionSharePort
      * executions, encodes and copies, and of disc menus on a slot, whether or not their work still
      * runs, until the worker reaps them; the video slots the worker withholds for its children
      * without one; and, without a child yet, video executions that wait for a slot within their
-     * admission deadline and disc menu runtimes that wait for one while their player reads.
+     * admission deadline and disc menu runtimes that wait for one while their player reads. A
+     * download child's slot is free: the worker takes it back for the live work that needs it.
      */
     public function occupiedVideoSlots(): int;
 

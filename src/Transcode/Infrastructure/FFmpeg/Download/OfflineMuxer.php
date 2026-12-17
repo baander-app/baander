@@ -40,16 +40,17 @@ final readonly class OfflineMuxer
     /**
      * The frame count an MP4 chunk's index states and the hash of its global header.
      *
+     * @param null|callable(): bool $continue asked while ffprobe runs; false stops it, and the read fails
      * @return array{frames: int, extradata: string}
      */
-    public function chunkHeader(string $path): array
+    public function chunkHeader(string $path, ?callable $continue = null): array
     {
         $result = ProcessExecutor::exec([
             $this->ffprobePath, '-v', 'error', '-select_streams', 'v:0',
             '-show_entries', 'stream=nb_frames,extradata_hash', '-show_data_hash', 'SHA256',
             '-of', 'default=noprint_wrappers=1',
             ...FFmpegArguments::inputClause($path, FFmpegInputKind::DownloadChunk),
-        ], 60);
+        ], 60, $continue);
         if ($result['code'] !== 0
             || preg_match('/^nb_frames=(\d+)$/m', $result['output'], $frames) !== 1
             || preg_match('/^extradata_hash=(\S+)$/m', $result['output'], $extradata) !== 1
@@ -67,6 +68,7 @@ final readonly class OfflineMuxer
      * @param list<array{start: float, end: float, title: string}> $chapters on the source's timeline
      * @param array<string, string> $tags by name from TAGS
      * @param ?string $cover the poster's JPEG, PNG or WebP file
+     * @param null|callable(): bool $continue asked while each command runs; false stops it, and the join fails
      */
     public function join(
         ChunkManifest $manifest,
@@ -77,11 +79,12 @@ final readonly class OfflineMuxer
         array $tags,
         ?string $cover,
         string $output,
+        ?callable $continue = null,
     ): void {
         if (array_diff_key($tags, array_flip(self::TAGS)) !== []) {
             throw new InvalidArgumentException('A download carries only the tags ' . implode(', ', self::TAGS) . '.');
         }
-        $this->verifyChunks($manifest);
+        $this->verifyChunks($manifest, $continue);
         $directory = dirname($manifest->chunkPath(0));
         $list = $directory . '/chunks.ffconcat';
         $lines = array_map(static fn (Chunk $chunk): string => 'file ' . basename($manifest->chunkPath($chunk->index)), $manifest->plan->chunks);
@@ -92,22 +95,22 @@ final readonly class OfflineMuxer
             throw new DownloadJoinFailure(DownloadJoinError::JoinFailed, 'the join\'s lists could not be written');
         }
         $temporary = $output . '.part';
-        $result = ProcessExecutor::exec($this->command($list, $metadata, $codec, $audio, $subtitles, $tags, $cover, $temporary), self::TIMEOUT_SECONDS);
+        $result = ProcessExecutor::exec($this->command($list, $metadata, $codec, $audio, $subtitles, $tags, $cover, $temporary), self::TIMEOUT_SECONDS, $continue);
         if ($result['code'] !== 0) {
             @unlink($temporary);
             throw new DownloadJoinFailure(DownloadJoinError::JoinFailed, trim($result['error']));
         }
-        $this->verifyOutput($temporary, $manifest->plan->frames(), count($audio));
+        $this->verifyOutput($temporary, $manifest->plan->frames(), count($audio), $continue);
         if (!@rename($temporary, $output)) {
             throw new DownloadJoinFailure(DownloadJoinError::JoinFailed, 'the joined file could not take its name');
         }
     }
 
-    private function verifyChunks(ChunkManifest $manifest): void
+    private function verifyChunks(ChunkManifest $manifest, ?callable $continue): void
     {
         $first = null;
         foreach ($manifest->plan->chunks as $chunk) {
-            $header = $this->chunkHeader($manifest->chunkPath($chunk->index));
+            $header = $this->chunkHeader($manifest->chunkPath($chunk->index), $continue);
             if ($header['frames'] !== $chunk->frames) {
                 throw DownloadJoinFailure::chunkFrames($chunk, $header['frames']);
             }
@@ -201,13 +204,13 @@ final readonly class OfflineMuxer
         return $metadata;
     }
 
-    private function verifyOutput(string $path, int $frames, int $audioTracks): void
+    private function verifyOutput(string $path, int $frames, int $audioTracks, ?callable $continue): void
     {
         $result = ProcessExecutor::exec([
             $this->ffprobePath, '-v', 'error', '-count_packets',
             '-show_entries', 'stream=codec_type,nb_read_packets,duration:stream_disposition=attached_pic', '-of', 'json',
             ...FFmpegArguments::inputClause($path, FFmpegInputKind::DownloadChunk),
-        ], self::TIMEOUT_SECONDS);
+        ], self::TIMEOUT_SECONDS, $continue);
         if ($result['code'] !== 0 || trim($result['error']) !== '') {
             @unlink($path);
             throw new DownloadJoinFailure(DownloadJoinError::OutputUnreadable, trim($result['error']));

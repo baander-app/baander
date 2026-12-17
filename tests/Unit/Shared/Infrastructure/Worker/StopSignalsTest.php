@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Shared\Infrastructure\Worker;
 
+use App\Download\Application\Port\DownloadWorkSourceInterface;
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Infrastructure\Worker\StopSignals;
 use App\Tests\Unit\Transcode\Infrastructure\Worker\InMemoryMediaSlotRecord;
@@ -100,7 +101,7 @@ final class StopSignalsTest extends TestCase
         $media = new MediaWorkerRunner(
             $this->createStub(TranscodeExecutionOwnershipPort::class),
             $this->createStub(AudioRenditionRuntimePort::class),
-            $this->createStub(DiscMenuSessionStoreInterface::class),
+            $this->createStub(DiscMenuSessionStoreInterface::class), $this->createStub(DownloadWorkSourceInterface::class),
             $this->createStub(MediaWorkerAuthorityInterface::class),
             new InMemoryMediaSlotRecord(),
             new DeploymentProfile(videoEncoderSlots: 0, audioEncoderSlots: 1),

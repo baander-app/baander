@@ -261,6 +261,55 @@ final class NativeExecutionDaemonTest extends TestCase
         }
     }
 
+    public function testABackgroundCommandRunsAtTheLowestPriorityBesideALiveOne(): void
+    {
+        if (!is_readable('/proc/self/stat')) {
+            self::markTestSkipped('Requires Linux process priority observations.');
+        }
+        $daemonPid = proc_get_status($this->daemon)['pid'];
+        $background = new NativeExecutionClient($this->directory . '/native.sock', 'baander.app:workers', str_repeat('a', 32), 1, 'media-video-1', 1, new DeploymentProfile(), NativeMediaCommand::BACKGROUND_NICENESS);
+        $command = static fn (int $rate): array => ['ffmpeg', '-nostdin', '-threads', '1', '-filter_threads', '1',
+            '-re', '-f', 'lavfi', '-i', 'anullsrc=r=' . $rate . ':cl=mono', '-threads', '1', '-f', 'null', '-'];
+        $backgroundHandle = $background->submit($command(8000), 20);
+        $liveHandle = $this->client->submit($command(16000), 20);
+        try {
+            $niceness = [];
+            $deadline = microtime(true) + 3;
+            do {
+                foreach (glob('/proc/[0-9]*/stat') ?: [] as $path) {
+                    $pid = (int) (dirname($path) |> basename(...));
+                    $process = $this->processObservation($pid);
+                    $arguments = (string) @file_get_contents('/proc/' . $pid . '/cmdline');
+                    // The launcher steps execute in place; the priority holds once the process is FFmpeg.
+                    $program = trim((string) @file_get_contents('/proc/' . $pid . '/comm'));
+                    if ($process !== null && $process['parent'] === $daemonPid && $program === 'ffmpeg' && preg_match('/anullsrc=r=(\d+)/', $arguments, $rate) === 1) {
+                        $niceness[$rate[1]] = $this->niceness($pid);
+                    }
+                }
+                usleep(10_000);
+            } while (count($niceness) < 2 && microtime(true) < $deadline);
+            ksort($niceness);
+            self::assertSame([8000 => NativeMediaCommand::BACKGROUND_NICENESS, 16000 => NativeExecutionDaemon::COMMAND_NICENESS], $niceness, 'The background command runs at 19 and the live one keeps 10.');
+        } finally {
+            $background->signal($backgroundHandle, 'stop');
+            $this->client->signal($liveHandle, 'stop');
+        }
+    }
+
+    public function testNoPriorityOtherThanTheBackgroundOneIsAccepted(): void
+    {
+        $raised = new NativeExecutionClient($this->directory . '/native.sock', 'baander.app:workers', str_repeat('a', 32), 1, 'media-video-1', 1, new DeploymentProfile(), 0);
+
+        try {
+            $raised->submit(['ffmpeg', '-version'], 5);
+            self::fail('A command at another priority was admitted.');
+        } catch (NativeExecutionException $refusal) {
+            self::assertSame('Unsupported native command priority.', $refusal->getMessage());
+            self::assertFalse($refusal->uncertain);
+        }
+        self::assertTrue($this->client->handshake()['ready'], 'The refusal leaves the daemon serving.');
+    }
+
     private function niceness(int $pid): int
     {
         $stat = (string) file_get_contents('/proc/' . $pid . '/stat');

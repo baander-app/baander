@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Shared\Infrastructure\Worker;
 
+use App\Download\Application\Port\DownloadWorkSourceInterface;
 use App\Scheduler\Application\DTO\SchedulerOccurrenceDispatchClaim;
 use App\Scheduler\Application\Port\SchedulerOccurrenceDispatchStoreInterface;
 use App\Scheduler\Application\Port\SchedulerOccurrenceMaterializerInterface;
@@ -621,7 +622,7 @@ final class CooperativeLoopHostTest extends TestCase
         $media = new MediaWorkerRunner(
             $video,
             $audio,
-            $this->createStub(DiscMenuSessionStoreInterface::class),
+            $this->createStub(DiscMenuSessionStoreInterface::class), $this->createStub(DownloadWorkSourceInterface::class),
             $this->createStub(MediaWorkerAuthorityInterface::class),
             new InMemoryMediaSlotRecord(),
             new DeploymentProfile(videoEncoderSlots: 0, audioEncoderSlots: $audioSlots),

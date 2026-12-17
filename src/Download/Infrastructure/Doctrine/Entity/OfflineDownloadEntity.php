@@ -23,6 +23,7 @@ use Doctrine\ORM\Mapping as ORM;
 // The predicates are written as PostgreSQL reports them.
 #[ORM\Index(name: 'idx_offline_downloads_state_queued_at_id', columns: ['state', 'queued_at', 'id'], options: ['where' => "(state = ANY (ARRAY['queued'::text, 'paused'::text]))"])]
 #[ORM\Index(name: 'idx_offline_downloads_purge_after', columns: ['purge_after'], options: ['where' => '(purge_after IS NOT NULL)'])]
+#[ORM\Index(name: 'idx_offline_downloads_lease_expires_at', columns: ['lease_expires_at'], options: ['where' => "(state = 'preparing'::text)"])]
 class OfflineDownloadEntity
 {
     #[ORM\Id]

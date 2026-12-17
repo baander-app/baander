@@ -18,6 +18,12 @@ final class NativeMediaCommand
 {
     public const string CONFINEMENT_LAUNCHER = '/usr/bin/baander-disc-menu';
 
+    /**
+     * The niceness of a background command, such as a download's encode: the lowest CPU priority,
+     * beneath the daemon's own niceness for live commands. No client can raise a command's priority.
+     */
+    public const int BACKGROUND_NICENESS = 19;
+
     /** The launcher's limit on read paths and on write directories. */
     private const int CONFINED_PATHS = 8;
 
@@ -36,6 +42,19 @@ final class NativeMediaCommand
         }
 
         return $argv;
+    }
+
+    /**
+     * The niceness a submission asks for: the daemon's own niceness when it names none, or the
+     * background niceness.
+     */
+    public static function niceness(mixed $requested): int
+    {
+        return match ($requested) {
+            null => NativeExecutionDaemon::COMMAND_NICENESS,
+            self::BACKGROUND_NICENESS => self::BACKGROUND_NICENESS,
+            default => throw new NativeExecutionException('Unsupported native command priority.', false),
+        };
     }
 
     /**

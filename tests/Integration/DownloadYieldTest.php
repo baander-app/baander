@@ -1,0 +1,453 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Integration;
+
+use App\Auth\Domain\Model\User;
+use App\Catalog\Application\Port\VideoPortInterface;
+use App\Catalog\Domain\Model\VideoPlacement;
+use App\Catalog\Infrastructure\Doctrine\Entity\MovieEntity;
+use App\Catalog\Infrastructure\Doctrine\Entity\MovieVideoEntity;
+use App\Catalog\Infrastructure\Doctrine\Entity\VideoEntity;
+use App\Catalog\Infrastructure\Doctrine\Entity\VideoPlacementEntity;
+use App\Download\Application\Port\DownloadSlotInterface;
+use App\Download\Application\Port\DownloadYieldReason;
+use App\Download\Application\Service\DownloadEligibility;
+use App\Download\Domain\Model\DownloadSelection;
+use App\Download\Domain\Model\DownloadState;
+use App\Download\Domain\Model\OfflineDownload;
+use App\Download\Domain\Model\PreparationStage;
+use App\Download\Domain\Model\RateMode;
+use App\Download\Domain\Model\SourcePin;
+use App\Download\Domain\Repository\OfflineDownloadRepositoryInterface;
+use App\Download\Infrastructure\Worker\DownloadJobExecutor;
+use App\Library\Application\Port\LibraryAccessPortInterface;
+use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
+use App\Library\Infrastructure\Doctrine\Entity\LibraryFileIndexEntity;
+use App\Shared\Application\DTO\DeploymentProfile;
+use App\Shared\Application\Port\SystemSettingsPortInterface;
+use App\Shared\Domain\Model\PublicId;
+use App\Shared\Domain\Model\Uuid;
+use App\Shared\Infrastructure\Worker\NativeExecutionClient;
+use App\Shared\Infrastructure\Worker\NativeExecutionClientInterface;
+use App\Shared\Infrastructure\Worker\NativeExecutionHandle;
+use App\Shared\Infrastructure\Worker\NativeMediaCommand;
+use App\Tests\Functional\TestCase;
+use App\Transcode\Application\DTO\DownloadEncoder;
+use App\Transcode\Application\DTO\QualifiedDownloadEncoders;
+use App\Transcode\Domain\ValueObject\EncoderProfile;
+use App\Transcode\Domain\ValueObject\HardwareAccelerator;
+use App\Transcode\Infrastructure\FFmpeg\AacImplementationProbe;
+use App\Transcode\Infrastructure\FFmpeg\Download\ChunkPlanner;
+use App\Transcode\Infrastructure\FFmpeg\Download\DownloadCommandBuilder;
+use App\Transcode\Infrastructure\FFmpeg\Download\HdrSideDataProbe;
+use App\Transcode\Infrastructure\FFmpeg\Download\OfflineDownloadEncode;
+use App\Transcode\Infrastructure\FFmpeg\Download\OfflineEncodeAdapter;
+use App\Transcode\Infrastructure\FFmpeg\Download\OfflineMuxer;
+use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
+use App\Transcode\Infrastructure\FFmpeg\WorkerEncoderCapabilitiesSnapshotStore;
+use Closure;
+use DateTimeImmutable;
+use Doctrine\DBAL\Connection;
+use Psr\Log\NullLogger;
+use Symfony\Component\Filesystem\Filesystem;
+
+/**
+ * A download child's run against the real native daemon and the image's FFmpeg: its slot taken back
+ * during the audio, a chunk, the join and the checksum, its worker stopped, and its resumes. The
+ * slot here yields once the child submitted the step's command to the daemon, or once the row shows
+ * the checksum stage.
+ */
+final class DownloadYieldTest extends TestCase
+{
+    private const string SLOT = 'media-video-0';
+    private const string NAMESPACE = 'baander.app:workers';
+
+    private string $directory;
+    /** @var resource|null */
+    private $daemon = null;
+    private int $generation = 0;
+    /** The arguments of the last command the download child submitted, joined by spaces. */
+    private string $submitted = '';
+    private Connection $connection;
+    private OfflineDownloadRepositoryInterface $downloads;
+    private DownloadJobExecutor $executor;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        if (!extension_loaded('posix') || !is_readable('/proc/self/stat')) {
+            self::markTestSkipped('Requires the native CI image with ext-posix and Linux process observations.');
+        }
+        $this->directory = sys_get_temp_dir() . '/baander-download-yield-' . (random_bytes(8) |> bin2hex(...));
+        mkdir($this->directory . '/library', 0700, true);
+        $this->startDaemon();
+        $this->connection = self::getContainer()->get(Connection::class);
+        $this->downloads = self::getContainer()->get(OfflineDownloadRepositoryInterface::class);
+        $snapshots = new WorkerEncoderCapabilitiesSnapshotStore($this->directory . '/capabilities.json');
+        $modes = ['quality' => 'crf', 'bitrate' => 'vbr', 'size' => 'vbr'];
+        $snapshots->publish(EncoderProfile::software(), 1.0, 'worker-baander', new QualifiedDownloadEncoders(str_repeat('f', 32), [
+            new DownloadEncoder('libx264', 'h264', HardwareAccelerator::None, '', [8 => $modes]),
+        ]));
+        $container = self::getContainer();
+        $encode = new OfflineDownloadEncode(
+            $container->get(VideoPortInterface::class),
+            $container->get(SystemSettingsPortInterface::class),
+            new AacImplementationProbe('/usr/bin/ffmpeg'),
+            new ChunkPlanner(chunkSeconds: 2.0, tailChunkSeconds: 1.0),
+            new DownloadCommandBuilder(),
+            new OfflineMuxer(),
+            new HdrSideDataProbe(),
+        );
+        $this->executor = new DownloadJobExecutor(
+            $this->downloads,
+            $container->get(DownloadEligibility::class),
+            new OfflineEncodeAdapter($snapshots, $encode),
+            new NullLogger(),
+            $this->directory . '/storage',
+        );
+    }
+
+    protected function tearDown(): void
+    {
+        ProcessExecutor::configureNativeExecution(null);
+        if (is_resource($this->daemon)) {
+            proc_terminate($this->daemon);
+            $deadline = microtime(true) + 2;
+            while (proc_get_status($this->daemon)['running'] && microtime(true) < $deadline) {
+                usleep(10_000);
+            }
+            proc_terminate($this->daemon, SIGKILL);
+            proc_close($this->daemon);
+        }
+        if (isset($this->directory)) {
+            new Filesystem()->remove($this->directory);
+        }
+        parent::tearDown();
+    }
+
+    public function testAYieldAtEachStepPausesTheDownloadOnceItsCommandExitedAndTheResumesMakeOneValidFile(): void
+    {
+        $download = $this->download();
+        $work = $this->directory . '/storage/downloads/' . $download->getPublicId()->toString() . '/work';
+        $steps = [
+            'audio' => $this->runs('-c:a'),
+            'a chunk' => $this->runs('chunk-00001.mp4.part'),
+            'the join' => $this->runs('chunks.ffconcat'),
+            'the checksum' => fn (): bool => $this->downloads->findById($download->getId())?->getStage() === PreparationStage::Checksum,
+        ];
+        $firstChunk = null;
+        foreach ($steps as $step => $when) {
+            $this->runDownload($download, $when);
+
+            self::assertSame([DownloadState::Paused, 'live_playback'], $this->stateOf($download), 'A yield during ' . $step . ' pauses the download.');
+            self::assertSame([], $this->daemonChildren(), 'The command of ' . $step . ' exited before the child let go.');
+            $this->assertTheNextLiveChildRunsOnTheSlot();
+            if ($step === 'a chunk') {
+                self::assertFileExists($work . '/chunk-00000.mp4', 'The chunk closed before the yield is kept.');
+                self::assertFileDoesNotExist($work . '/chunk-00001.mp4.part');
+                $firstChunk = fileinode($work . '/chunk-00000.mp4');
+            }
+            if ($step === 'the join') {
+                self::assertSame($firstChunk, fileinode($work . '/chunk-00000.mp4'), 'A resume encodes no closed chunk again.');
+            }
+        }
+
+        $this->runDownload($download, static fn (): bool => false);
+
+        $ready = $this->downloads->findById($download->getId());
+        $file = $this->directory . '/storage/downloads/' . $download->getPublicId()->toString() . '/' . DownloadJobExecutor::FILE;
+        self::assertSame(DownloadState::Ready, $ready?->getDownloadState());
+        self::assertSame(hash_file('sha256', $file), $ready->getState()->sha256);
+        self::assertSame(filesize($file), $ready->getState()->fileBytes);
+        self::assertSame([['video', 200], ['audio', null]], $this->streams($file), 'One file with every frame and the audio track.');
+        self::assertDirectoryDoesNotExist($work, 'The ready download keeps only its file.');
+    }
+
+    public function testAStoppingWorkerQueuesTheDownloadAndTheNextWorkerFinishesItFromTheClosedChunks(): void
+    {
+        // Twenty chunks: the child asks about the worker's stop once a second, so the stop stays asked once it came.
+        $download = $this->download(seconds: 40);
+        $work = $this->directory . '/storage/downloads/' . $download->getPublicId()->toString() . '/work';
+        $stopping = static fn (): bool => is_file($work . '/chunk-00001.mp4');
+
+        $this->runDownload($download, static fn (): bool => false, $stopping);
+
+        self::assertSame([DownloadState::Queued, 'slot'], $this->stateOf($download));
+        self::assertSame([], $this->daemonChildren());
+        $this->assertTheNextLiveChildRunsOnTheSlot();
+
+        $this->runDownload($download, static fn (): bool => false);
+
+        self::assertSame([DownloadState::Ready, null], $this->stateOf($download));
+    }
+
+    public function testTheClaimableDownloadsAreLapsedThenPausedThenQueuedOnesInQueueOrder(): void
+    {
+        $member = $this->member();
+        $queuedFirst = $this->download($member);
+        $paused = $this->download($member);
+        $lapsed = $this->download($member);
+        $held = $this->download($member);
+        $storage = $this->download($member);
+        $original = $this->download($member, DownloadSelection::original());
+        $this->connection->executeStatement("UPDATE offline_downloads SET state = 'paused', reason = 'live_playback' WHERE id = ?", [$paused->getId()->toString()]);
+        $this->connection->executeStatement("UPDATE offline_downloads SET state = 'preparing', reason = NULL, lease_holder = 'gone', lease_expires_at = CURRENT_TIMESTAMP - interval '1 second' WHERE id = ?", [$lapsed->getId()->toString()]);
+        $this->connection->executeStatement("UPDATE offline_downloads SET state = 'preparing', reason = NULL, lease_holder = 'live', lease_expires_at = CURRENT_TIMESTAMP + interval '1 minute' WHERE id = ?", [$held->getId()->toString()]);
+        $this->connection->executeStatement("UPDATE offline_downloads SET reason = 'storage' WHERE id = ?", [$storage->getId()->toString()]);
+
+        $claimable = array_map(static fn (Uuid $id): string => $id->toString(), $this->downloads->claimable(10));
+
+        self::assertSame([$lapsed->getId()->toString(), $paused->getId()->toString(), $queuedFirst->getId()->toString()], $claimable);
+        self::assertNotContains($original->getId()->toString(), $claimable);
+    }
+
+    /**
+     * Runs the download in this process as its media child would, on the next generation of the slot.
+     *
+     * @param Closure(): bool $yieldWhen
+     * @param ?Closure(): bool $stopWhen
+     */
+    private function runDownload(OfflineDownload $download, Closure $yieldWhen, ?Closure $stopWhen = null): void
+    {
+        $this->submitted = '';
+        ProcessExecutor::configureNativeExecution($this->recording($this->client(NativeMediaCommand::BACKGROUND_NICENESS)));
+        $slot = new class ($yieldWhen) implements DownloadSlotInterface {
+            private ?DownloadYieldReason $reason = null;
+
+            /** @param Closure(): bool $when */
+            public function __construct(private readonly Closure $when)
+            {
+            }
+
+            public function yieldReason(): ?DownloadYieldReason
+            {
+                return $this->reason ??= ($this->when)() ? DownloadYieldReason::LivePlayback : null;
+            }
+        };
+        try {
+            $this->executor->run($download->getId(), 'media-child-' . $this->generation, $slot, $stopWhen ?? static fn (): bool => false);
+        } finally {
+            ProcessExecutor::configureNativeExecution(null);
+        }
+    }
+
+    private function assertTheNextLiveChildRunsOnTheSlot(): void
+    {
+        $live = $this->client();
+        self::assertTrue($live->handshake()['ready'] ?? false, 'The daemon still admits work.');
+        $handle = $live->submit(['ffmpeg', '-version'], 10);
+        $deadline = microtime(true) + 5;
+        do {
+            $result = $live->inspect($handle);
+            usleep(10_000);
+        } while ($result['state'] !== 'exited' && microtime(true) < $deadline);
+        self::assertSame(0, $result['exitCode']);
+        self::assertTrue($live->release($handle));
+    }
+
+    /** @return Closure(): bool true once the child submitted a command whose arguments hold the marker */
+    private function runs(string $marker): Closure
+    {
+        return fn (): bool => str_contains($this->submitted, $marker);
+    }
+
+    /** The client, keeping the arguments of each command it submits. */
+    private function recording(NativeExecutionClient $client): NativeExecutionClientInterface
+    {
+        $record = function (array $argv): void {
+            $this->submitted = implode(' ', $argv);
+        };
+
+        return new readonly class ($client, $record) implements NativeExecutionClientInterface {
+            /** @param Closure(list<string>): void $record */
+            public function __construct(private NativeExecutionClient $client, private Closure $record)
+            {
+            }
+
+            public function handshake(): array
+            {
+                return $this->client->handshake();
+            }
+
+            public function submit(array $argv, float $executionTimeoutSeconds = 600, ?int $attempt = null): NativeExecutionHandle
+            {
+                $handle = $this->client->submit($argv, $executionTimeoutSeconds, $attempt);
+                ($this->record)($argv);
+
+                return $handle;
+            }
+
+            public function inspect(NativeExecutionHandle $handle): array
+            {
+                return $this->client->inspect($handle);
+            }
+
+            public function signal(NativeExecutionHandle $handle, string $signal): array
+            {
+                return $this->client->signal($handle, $signal);
+            }
+
+            public function release(NativeExecutionHandle $handle): bool
+            {
+                return $this->client->release($handle);
+            }
+        };
+    }
+
+    /** @return list<string> the argument lines of the daemon's running children */
+    private function daemonChildren(): array
+    {
+        $daemon = proc_get_status($this->daemon)['pid'];
+        $children = [];
+        foreach (glob('/proc/[0-9]*/stat') ?: [] as $path) {
+            $stat = (string) @file_get_contents($path);
+            $fields = explode(' ', substr($stat, (int) strrpos($stat, ')') + 2));
+            $arguments = (string) @file_get_contents(dirname($path) . '/cmdline');
+            if (($fields[1] ?? null) === (string) $daemon && $fields[0] !== 'Z' && $arguments !== '') {
+                $children[] = str_replace("\0", ' ', $arguments);
+            }
+        }
+
+        return $children;
+    }
+
+    /** A native client for the slot under its next generation, as each new child of the slot is. */
+    private function client(?int $niceness = null): NativeExecutionClient
+    {
+        return new NativeExecutionClient($this->directory . '/native.sock', self::NAMESPACE, str_repeat('a', 32), 1, self::SLOT, ++$this->generation, new DeploymentProfile(), $niceness);
+    }
+
+    /** @return array{DownloadState, ?string} */
+    private function stateOf(OfflineDownload $download): array
+    {
+        $row = $this->connection->fetchAssociative('SELECT state, reason FROM offline_downloads WHERE id = ?', [$download->getId()->toString()]);
+        self::assertIsArray($row);
+
+        return [DownloadState::from($row['state']), $row['reason']];
+    }
+
+    /** @return list<array{string, ?int}> each stream's type and, for the video, its frame count */
+    private function streams(string $file): array
+    {
+        $result = ProcessExecutor::exec(['/usr/bin/ffprobe', '-v', 'error', '-count_frames', '-show_entries', 'stream=codec_type,nb_read_frames', '-of', 'json', $file], 60);
+        self::assertSame(0, $result['code'], $result['error']);
+        $streams = json_decode($result['output'], true, flags: JSON_THROW_ON_ERROR)['streams'];
+
+        return array_map(static fn (array $stream): array => [$stream['codec_type'], $stream['codec_type'] === 'video' ? (int) $stream['nb_read_frames'] : null], $streams);
+    }
+
+    private function download(?User $member = null, ?DownloadSelection $selection = null, int $seconds = 8): OfflineDownload
+    {
+        $member ??= $this->member();
+        [$video, $path] = $this->source($seconds);
+        $download = OfflineDownload::request(
+            $member->getId(),
+            $this->device($member),
+            $video->getId(),
+            $selection ?? DownloadSelection::converted('source', 'h264', RateMode::Bitrate, 400_000, [1]),
+            new SourcePin($video->getHash(), (int) filesize($path), (int) filemtime($path)),
+            Uuid::generate()->toString(),
+        );
+        $this->downloads->add($download);
+
+        return $download;
+    }
+
+    private ?LibraryEntity $library = null;
+
+    private function member(): User
+    {
+        $member = $this->createTestUser();
+        self::getContainer()->get(LibraryAccessPortInterface::class)->grant($member->getId(), $this->library()->getId());
+
+        return $member;
+    }
+
+    private function library(): LibraryEntity
+    {
+        if ($this->library === null) {
+            $this->library = new LibraryEntity('Downloads', 'downloads-' . (random_bytes(8) |> bin2hex(...)), $this->directory . '/library', 'movie', 'local');
+            $this->entityManager->persist($this->library);
+            $this->entityManager->flush();
+        }
+
+        return $this->library;
+    }
+
+    /**
+     * A film with a keyframe each second and an AAC track, in the members' library.
+     *
+     * @return array{VideoEntity, string}
+     */
+    private function source(int $seconds): array
+    {
+        $library = $this->library();
+        $relativePath = (random_bytes(4) |> bin2hex(...)) . '-film.mkv';
+        $path = $library->getPath() . '/' . $relativePath;
+        $result = ProcessExecutor::exec([
+            '/usr/bin/ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-y',
+            '-f', 'lavfi', '-i', 'testsrc2=s=320x240:r=25:d=' . $seconds, '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:d=' . $seconds,
+            '-c:v', 'libx264', '-g', '25', '-keyint_min', '25', '-sc_threshold', '0', '-pix_fmt', 'yuv420p',
+            '-c:a', 'aac', '-b:a', '96k', $path,
+        ], 120);
+        self::assertSame(0, $result['code'], $result['error']);
+        $hash = random_bytes(8) |> bin2hex(...);
+        $video = new VideoEntity(new PublicId(), $path, $hash);
+        $video->setDuration($seconds);
+        $video->setWidth(320);
+        $video->setHeight(240);
+        $video->setProbe([
+            'containerFormat' => 'matroska,webm',
+            'videoCodec' => 'h264',
+            'videoStreamIndex' => 0,
+            'width' => 320,
+            'height' => 240,
+            'duration' => (float) $seconds,
+            'pixFmt' => 'yuv420p',
+            'audioStreams' => [['streamIndex' => 1, 'codec' => 'aac', 'channels' => 1, 'language' => 'eng', 'title' => 'Tone', 'isDefault' => true]],
+            'subtitleStreams' => [],
+        ]);
+        $movie = new MovieEntity(new PublicId(), $library, 'Download yield film');
+        $placement = VideoPlacement::create($library->getId(), $video->getId(), $relativePath, [], movieId: $movie->getId());
+        $entity = new VideoPlacementEntity($library, $video, $placement->getState());
+        $entity->movie = $movie;
+        $index = new LibraryFileIndexEntity(Uuid::v7(), $library->getId(), $path, $hash, (int) filesize($path), 'mkv', time(), new DateTimeImmutable());
+        foreach ([$video, $movie, new MovieVideoEntity($movie, $video), $entity, $index] as $persisted) {
+            $this->entityManager->persist($persisted);
+        }
+        $this->entityManager->flush();
+
+        return [$video, $path];
+    }
+
+    private function device(User $member): PublicId
+    {
+        $device = new PublicId();
+        $this->connection->insert('devices', [
+            'id' => Uuid::v7()->toString(),
+            'public_id' => $device->toString(),
+            'user_id' => $member->getId()->toString(),
+            'device_id' => Uuid::v4()->toString(),
+            'created_at' => '2026-12-17 12:00:00+00',
+        ]);
+
+        return $device;
+    }
+
+    private function startDaemon(): void
+    {
+        $environment = [...getenv(), 'BAANDER_NATIVE_SOCKET' => $this->directory . '/native.sock',
+            'BAANDER_WORKER_NAMESPACE' => self::NAMESPACE, 'BAANDER_WORKER_BOOT_ID' => str_repeat('a', 32), 'BAANDER_WORKER_LEASE_EPOCH' => '1'];
+        $daemon = proc_open([PHP_BINARY, dirname(__DIR__, 2) . '/bin/worker-native.php'],
+            [0 => ['file', '/dev/null', 'r'], 1 => ['file', $this->directory . '/daemon.log', 'a'], 2 => ['file', $this->directory . '/daemon.log', 'a']], $pipes, null, $environment);
+        self::assertIsResource($daemon);
+        $this->daemon = $daemon;
+        $deadline = microtime(true) + 2;
+        while (!file_exists($this->directory . '/native.sock') && microtime(true) < $deadline && proc_get_status($daemon)['running']) {
+            usleep(10_000);
+        }
+        self::assertFileExists($this->directory . '/native.sock', (string) @file_get_contents($this->directory . '/daemon.log'));
+    }
+}

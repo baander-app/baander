@@ -49,8 +49,9 @@ final readonly class ChunkPlanner
      * @param ?float $sourceTimestampOrigin the verified start of the source's video timestamps; without it,
      *                                      times count from the container's start, as FFmpeg's seek does
      * @param string $workDirectory where the packet index is written; ffprobe's standard output is bounded
+     * @param null|callable(): bool $continue asked while ffprobe runs; false stops it, and the plan fails
      */
-    public function plan(VideoSourceInput $source, ?float $sourceTimestampOrigin, string $workDirectory): ChunkPlan
+    public function plan(VideoSourceInput $source, ?float $sourceTimestampOrigin, string $workDirectory, ?callable $continue = null): ChunkPlan
     {
         $index = $workDirectory . '/packets.txt';
         $command = [
@@ -59,7 +60,7 @@ final readonly class ChunkPlanner
             '-of', 'compact', '-o', $index,
             ...FFmpegArguments::videoSourceClause($source),
         ];
-        $result = ProcessExecutor::exec(DiscInputConfinement::command($command, $source, [$workDirectory]), self::TIMEOUT_SECONDS);
+        $result = ProcessExecutor::exec(DiscInputConfinement::command($command, $source, [$workDirectory]), self::TIMEOUT_SECONDS, $continue);
         if ($result['code'] !== 0) {
             throw new RuntimeException('The source\'s packets could not be read: ' . trim($result['error']));
         }

@@ -22,6 +22,7 @@ final class NativeExecutionClient implements NativeExecutionClientInterface
         private readonly string $clientId,
         private readonly int $clientGeneration,
         private readonly DeploymentProfile $deploymentProfile,
+        private readonly ?int $niceness = null,
     ) {
         if ($namespace === '' || preg_match('/^[a-f0-9]{32}$/D', $bootId) !== 1
             || $leaseEpoch < 1 || preg_match('/^[A-Za-z0-9_.:-]{1,128}$/D', $clientId) !== 1 || $clientGeneration < 1
@@ -30,7 +31,8 @@ final class NativeExecutionClient implements NativeExecutionClientInterface
         }
     }
 
-    public static function fromEnvironment(string $clientId, int $generation = 1): self
+    /** @param ?int $niceness the priority this client's commands run at, or null for the daemon's own */
+    public static function fromEnvironment(string $clientId, int $generation = 1, ?int $niceness = null): self
     {
         return new self(
             getenv(EnvironmentVariable::BAANDER_NATIVE_SOCKET) ?: '',
@@ -40,6 +42,7 @@ final class NativeExecutionClient implements NativeExecutionClientInterface
             $clientId,
             $generation,
             DeploymentProfile::fromEnvironment(),
+            $niceness,
         );
     }
 
@@ -54,7 +57,8 @@ final class NativeExecutionClient implements NativeExecutionClientInterface
     {
         $attempt ??= $this->nextAttempt + 1;
         $this->nextAttempt = max($this->nextAttempt, $attempt);
-        $reply = $this->request('submit', ['argv' => $argv, 'timeout' => $executionTimeoutSeconds, 'attempt' => $attempt]);
+        $submission = ['argv' => $argv, 'timeout' => $executionTimeoutSeconds, 'attempt' => $attempt];
+        $reply = $this->request('submit', $this->niceness === null ? $submission : [...$submission, 'niceness' => $this->niceness]);
         if (!is_string($reply['token'] ?? null)) {
             throw new NativeExecutionException('Native submission returned no handle.');
         }

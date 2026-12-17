@@ -21,6 +21,8 @@ use App\Download\Infrastructure\Doctrine\Entity\OfflineDownloadEntity;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use Doctrine\DBAL\LockMode;
+use Doctrine\DBAL\ParameterType;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 
@@ -52,11 +54,41 @@ final readonly class OfflineDownloadRepository implements OfflineDownloadReposit
 
     public function findByPublicId(PublicId $publicId): ?OfflineDownload
     {
-        $row = $this->entityManager->createQuery('SELECT d FROM ' . self::ENTITY . ' d WHERE d.publicId = :publicId')
-            ->setParameter('publicId', $publicId->toString())
+        return $this->findOneBy('publicId', $publicId->toString());
+    }
+
+    public function findById(Uuid $id): ?OfflineDownload
+    {
+        return $this->findOneBy('id', $id->toString());
+    }
+
+    /** @param 'id'|'publicId' $field */
+    private function findOneBy(string $field, string $value): ?OfflineDownload
+    {
+        $row = $this->entityManager->createQuery('SELECT d FROM ' . self::ENTITY . ' d WHERE d.' . $field . ' = :value')
+            ->setParameter('value', $value)
             ->getArrayResult()[0] ?? null;
 
         return $row === null ? null : self::hydrate($row);
+    }
+
+    public function claimable(int $limit): array
+    {
+        // SQL: DQL reads no JSON field. The predicates are those of the partial indexes on the
+        // queue and on preparing leases, so each arm reads its index. No row lock: the media worker
+        // reads outside a transaction, and claim()'s fenced update decides between two claimants.
+        $ids = $this->entityManager->getConnection()->fetchFirstColumn(
+            "SELECT id FROM offline_downloads"
+            . " WHERE (state IN ('queued', 'paused') OR (state = 'preparing' AND lease_expires_at <= clock_timestamp()))"
+            . " AND NOT (state = 'queued' AND reason IS NOT DISTINCT FROM :storage)"
+            . " AND selection->>'original' = 'false'"
+            . " ORDER BY CASE state WHEN 'preparing' THEN 0 WHEN 'paused' THEN 1 ELSE 2 END, queued_at, id"
+            . ' LIMIT :limit',
+            ['storage' => QueueReason::Storage->value, 'limit' => max(1, $limit)],
+            ['limit' => ParameterType::INTEGER],
+        );
+
+        return array_map(Uuid::fromString(...), $ids);
     }
 
     public function lockOwnedBy(Uuid $userId): array
@@ -129,6 +161,45 @@ final readonly class OfflineDownloadRepository implements OfflineDownloadReposit
         return $this->change(
             'UPDATE ' . self::ENTITY . ' d SET d.stage = :stage, d.progressPercent = :percent, d.updatedAt = CURRENT_TIMESTAMP() WHERE ' . self::HELD_UNDER_LEASE,
             ['stage' => $stage->value, 'percent' => $percent, ...self::leaseParameters($lease)],
+        );
+    }
+
+    public function pinEncoder(DownloadLease $lease, EncoderPin $pin): bool
+    {
+        return $this->entityManager->createQuery(
+            'UPDATE ' . self::ENTITY . ' d SET d.encoderPin = :pin, d.updatedAt = CURRENT_TIMESTAMP() WHERE ' . self::HELD_UNDER_LEASE,
+        )
+            ->setParameters(self::leaseParameters($lease))
+            ->setParameter('pin', $pin->toArray(), Types::JSON)
+            ->execute() === 1;
+    }
+
+    public function release(DownloadLease $lease, QueueReason|PauseReason|FailureReason|CancellationReason $reason): bool
+    {
+        $state = match (true) {
+            $reason instanceof QueueReason => DownloadState::Queued,
+            $reason instanceof PauseReason => DownloadState::Paused,
+            $reason instanceof FailureReason => DownloadState::Failed,
+            $reason instanceof CancellationReason => DownloadState::Cancelled,
+        };
+
+        return $this->change(
+            'UPDATE ' . self::ENTITY . ' d SET d.state = :state, d.reason = :reason, d.leaseHolder = NULL, d.leaseExpiresAt = NULL, d.updatedAt = CURRENT_TIMESTAMP()'
+            . ' WHERE ' . self::HELD_UNDER_LEASE,
+            ['state' => $state->value, 'reason' => $reason->value, ...self::leaseParameters($lease)],
+        );
+    }
+
+    public function complete(DownloadLease $lease, int $fileBytes, string $sha256): bool
+    {
+        if ($fileBytes < 1 || preg_match('/\A[0-9a-f]{64}\z/D', $sha256) !== 1) {
+            throw new \InvalidArgumentException('A ready download has a file and its SHA-256 in lowercase hex.');
+        }
+
+        return $this->change(
+            'UPDATE ' . self::ENTITY . ' d SET d.state = :ready, d.stage = NULL, d.reason = NULL, d.progressPercent = 100, d.fileBytes = :bytes, d.sha256 = :sha256,'
+            . ' d.readyAt = CURRENT_TIMESTAMP(), d.leaseHolder = NULL, d.leaseExpiresAt = NULL, d.updatedAt = CURRENT_TIMESTAMP() WHERE ' . self::HELD_UNDER_LEASE,
+            ['ready' => DownloadState::Ready->value, 'bytes' => $fileBytes, 'sha256' => $sha256, ...self::leaseParameters($lease)],
         );
     }
 

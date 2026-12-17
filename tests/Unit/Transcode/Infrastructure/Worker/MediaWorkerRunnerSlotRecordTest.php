@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Transcode\Infrastructure\Worker;
 
+use App\Download\Application\Port\DownloadWorkSourceInterface;
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Domain\Model\Uuid;
 use App\Transcode\Application\DTO\AudioRenditionInput;
@@ -15,10 +16,18 @@ use App\Transcode\Application\Port\AudioRenditionRuntimePort;
 use App\Transcode\Application\Port\DiscMenuSessionStoreInterface;
 use App\Transcode\Application\Port\TranscodeExecutionOwnershipPort;
 use App\Transcode\Domain\ValueObject\AudioProfile;
+use App\Transcode\Application\DTO\MediaWorkerIdentity;
+use App\Transcode\Infrastructure\Worker\DoctrineMediaSlotRecord;
+use App\Transcode\Infrastructure\Worker\MediaSlotRecordInterface;
 use App\Transcode\Infrastructure\Worker\MediaWorkerAuthorityInterface;
 use App\Transcode\Infrastructure\Worker\MediaWorkerRunner;
 use Closure;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Driver\AbstractException;
+use Doctrine\DBAL\Exception\ConnectionException;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LogLevel;
+use Symfony\Component\ErrorHandler\BufferingLogger;
 use Symfony\Component\Filesystem\Filesystem;
 
 /**
@@ -85,15 +94,19 @@ final class MediaWorkerRunnerSlotRecordTest extends TestCase
         self::assertSame([], $this->record->write(count($this->record->writes) - 1), 'The drained worker holds no slot.');
     }
 
-    public function testAWriteTheDatabaseDidNotTakeIsRetriedByTheNextStep(): void
+    public function testAWriteTheDatabaseDidNotTakeIsRetriedOnceTheRetryIntervalPassed(): void
     {
         $job = self::videoJob();
-        $runner = $this->runner(new DeploymentProfile(videoEncoderSlots: 1, audioEncoderSlots: 0), [$job]);
+        $runner = $this->runner(new DeploymentProfile(videoEncoderSlots: 1, audioEncoderSlots: 0), [$job], retrySeconds: 0.3);
         $this->record->answers = [false];
 
         try {
             $runner->prepare();
             $this->stepUntil($runner, fn (): bool => $this->launches() !== []);
+            $runner->step(static fn (): bool => false);
+            $runner->step(static fn (): bool => false);
+            self::assertCount(1, $this->record->writes, 'No retry within the interval.');
+            usleep(350_000);
             $runner->step(static fn (): bool => false);
             $runner->step(static fn (): bool => false);
         } finally {
@@ -103,6 +116,38 @@ final class MediaWorkerRunnerSlotRecordTest extends TestCase
         self::assertCount(3, $this->record->writes, 'The refused write, its retry and the drained set.');
         self::assertSame($this->record->write(0), $this->record->write(1));
         self::assertSame([], $this->record->write(2));
+    }
+
+    /**
+     * A connection whose writes keep failing while the worker's authority holds: each try logs one
+     * warning and closes the connection, which resets a transaction nesting level that a failed
+     * BEGIN left raised, and the runner tries once per retry interval instead of on every step.
+     */
+    public function testARecordWhoseWritesKeepFailingIsTriedOncePerIntervalWithOneWarningATry(): void
+    {
+        $connection = $this->createMock(Connection::class);
+        $connection->method('isTransactionActive')->willReturn(false);
+        // Two tries in 1.5 s of steps, and the drain's one.
+        $connection->expects(self::exactly(3))->method('transactional')->willThrowException(
+            new ConnectionException(new class ('server closed the connection unexpectedly', '08006') extends AbstractException {}, null),
+        );
+        $connection->expects(self::exactly(3))->method('close');
+        $logger = new BufferingLogger();
+        $record = new DoctrineMediaSlotRecord($connection, new MediaWorkerIdentity('baander.app:workers', str_repeat('a', 32), 'media', 1), $logger);
+        $runner = $this->runner(new DeploymentProfile(videoEncoderSlots: 1, audioEncoderSlots: 0), [self::videoJob()], record: $record);
+
+        try {
+            $runner->prepare();
+            $this->stepUntil($runner, fn (): bool => $this->launches() !== []);
+            $until = microtime(true) + 1.5;
+            while (microtime(true) < $until) {
+                $runner->step(static fn (): bool => false);
+                usleep((int) (MediaWorkerRunner::REAP_INTERVAL_SECONDS * 1e6));
+            }
+            self::assertSame([LogLevel::WARNING, LogLevel::WARNING], array_column($logger->cleanLogs(), 0), 'One warning for each of the two tries in 1.5 s.');
+        } finally {
+            $runner->drain();
+        }
     }
 
     public function testAConstraintViolationOfTheRecordStopsTheStep(): void
@@ -158,7 +203,7 @@ final class MediaWorkerRunnerSlotRecordTest extends TestCase
         $video = $this->createMock(TranscodeExecutionOwnershipPort::class);
         $video->expects(self::never())->method('pending');
         $audio = $this->createStub(AudioRenditionRuntimePort::class);
-        $runner = new MediaWorkerRunner($video, $audio, $this->createStub(DiscMenuSessionStoreInterface::class), $this->createStub(MediaWorkerAuthorityInterface::class), $this->record, new DeploymentProfile());
+        $runner = new MediaWorkerRunner($video, $audio, $this->createStub(DiscMenuSessionStoreInterface::class), $this->createStub(DownloadWorkSourceInterface::class), $this->createStub(MediaWorkerAuthorityInterface::class), $this->record, new DeploymentProfile());
 
         $this->expectExceptionMessage('database refused the delete');
         $runner->run(static fn (): bool => false, static function (): void {
@@ -170,7 +215,14 @@ final class MediaWorkerRunnerSlotRecordTest extends TestCase
      * @param list<TranscodeRuntimeSnapshot> $videos pending until their child launched
      * @param list<AudioRenditionInput>      $tracks pending until their child launched
      */
-    private function runner(DeploymentProfile $profile, array $videos, array $tracks = [], ?MediaWorkerAuthorityInterface $authority = null): MediaWorkerRunner
+    private function runner(
+        DeploymentProfile $profile,
+        array $videos,
+        array $tracks = [],
+        ?MediaWorkerAuthorityInterface $authority = null,
+        ?MediaSlotRecordInterface $record = null,
+        float $retrySeconds = 1.0,
+    ): MediaWorkerRunner
     {
         $video = $this->createStub(TranscodeExecutionOwnershipPort::class);
         $video->method('pending')->willReturnCallback(fn (int $limit): array => $limit === 1 ? [] : array_values(array_filter(
@@ -186,11 +238,12 @@ final class MediaWorkerRunnerSlotRecordTest extends TestCase
         return new MediaWorkerRunner(
             $video,
             $audio,
-            $this->createStub(DiscMenuSessionStoreInterface::class),
+            $this->createStub(DiscMenuSessionStoreInterface::class), $this->createStub(DownloadWorkSourceInterface::class),
             $authority ?? $this->createStub(MediaWorkerAuthorityInterface::class),
-            $this->record,
+            $record ?? $this->record,
             $profile,
             $this->directory . '/child.php',
+            authorityCadenceSeconds: $retrySeconds,
         );
     }
 

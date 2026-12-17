@@ -10,7 +10,7 @@ use Doctrine\ORM\Mapping as ORM;
 /**
  * The schema of media_slot_holders, which the media worker writes with SQL and the session share
  * store reads; nothing loads it. chk_media_slot_holders_holder_kind allows the kinds the worker
- * launches: video, audio and disc-menu.
+ * launches: video, audio, disc-menu and download.
  */
 #[ORM\Entity(readOnly: true)]
 #[ORM\Table(name: 'media_slot_holders')]
