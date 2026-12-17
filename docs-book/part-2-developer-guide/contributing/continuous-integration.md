@@ -550,13 +550,19 @@ the application image only when that digest is updated. On Forgejo, `ci.yaml` se
 publishes there, by the commit tag of the build the digest names. Move the tag
 together with the digest. A developer host sets the same variable to a local build. The
 FFmpeg image carries Bånder Audio Core from `packages/baander-audio-core`, fdk-aac and FFmpeg's built-in
-AAC codec, libvmaf with its built-in models, enables VAAPI, NVENC and QSV explicitly,
-and proves itself at build time: a smoke encodes and decodes with Bånder Audio Core
-and scores a test pattern with each VMAF model the capability list names, and
+AAC codec, libvmaf with its built-in models and libplacebo, and enables VAAPI, NVENC
+and QSV explicitly. Beside the binaries it carries the Vulkan loader, Mesa's Vulkan
+drivers and two Dolby Vision clips, profile 5 and profile 8.1, which the builder makes
+with dovi_tool from one generated PQ BT.2020 picture. The image proves itself at
+build time. A smoke encodes and decodes with Bånder Audio Core and scores a test
+pattern with each VMAF model the capability list names. On lavapipe, Mesa's CPU
+Vulkan driver, it tone-maps the picture to BT.709 with libplacebo and reshapes the
+profile 5 clip, which must match the picture above 40 dB PSNR.
 `scripts/ffmpeg-capability-gate.sh` checks that the binary lists every accelerator,
 hardware encoder, AAC implementation, filter and container the application can select,
 that each listed VMAF model scores, that each listed encoder writes 10-bit video and
-offers each listed option, and that its shared objects resolve. The same gate runs
+offers each listed option, that each listed Vulkan device opens, and that its shared
+objects resolve. The same gate runs
 on the pinned image when the application image is built, so an entry the pinned
 image lacks lands in the same commit as the digest of a build that has it.
 

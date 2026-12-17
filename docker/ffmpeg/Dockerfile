@@ -219,6 +219,38 @@ RUN cmake -S /build/baander-audio-core -B /build/baander-audio-core-build -G Nin
     && PKG_CONFIG_PATH=/dist/usr/src/ffmpeg-build-script/workspace/lib/pkgconfig \
        PKG_CONFIG_SYSROOT_DIR=/dist pkg-config --static --libs bac
 
+# --- libplacebo v7.387.0 (the libplacebo filter; depends on the build script's glslang) ---
+# Built on the build script's stage, against the glslang it installed, from the sources
+# and submodules the manifest pre-seeds. FFmpeg loads the Vulkan loader with dlopen and
+# hands libplacebo its vkGetInstanceProcAddr, so the library links no loader
+# (vk-proc-addr). dovi builds the Dolby Vision reshaping shader. meson lists the static
+# glslang archives in libplacebo.pc by path, which FFmpeg's configure places ahead of
+# the test object, where they resolve nothing. As -l flags they follow -lplacebo, with
+# SPIRV-Tools-opt moved ahead of the SPIRV-Tools it calls.
+FROM ffmpeg-base AS libplacebo-builder
+WORKDIR /build
+RUN --network=none set -xe \
+    && export LIBRARY_PATH=/usr/src/ffmpeg-build-script/workspace/lib \
+              CPATH=/usr/src/ffmpeg-build-script/workspace/include \
+    && PACKAGES=/usr/src/ffmpeg-build-script/packages \
+    && mkdir libplacebo \
+    && tar -xzf "$PACKAGES/libplacebo-7.387.0.tar.gz" -C libplacebo --strip-components 1 \
+    && for module in Vulkan-Headers:vulkan-headers fast_float:fast-float jinja:jinja markupsafe:markupsafe; do \
+         mkdir -p "libplacebo/3rdparty/${module%%:*}" \
+         && tar -xzf "$PACKAGES/libplacebo-7.387.0-${module#*:}.tar.gz" -C "libplacebo/3rdparty/${module%%:*}" --strip-components 1 \
+         || exit 1; \
+       done \
+    && cd libplacebo \
+    && meson setup build --prefix=/dist --buildtype=release --default-library=static --prefer-static --libdir=/dist/lib \
+        -Dvulkan=enabled -Dvk-proc-addr=disabled -Dglslang=enabled -Dshaderc=disabled -Ddovi=enabled \
+        -Dlibdovi=disabled -Dlcms=disabled -Dopengl=disabled -Dd3d11=disabled -Dxxhash=disabled \
+        -Dunwind=disabled -Ddemos=false -Dtests=false \
+    && meson compile -C build \
+    && meson install -C build \
+    && sed -i -E -e 's#[^ ]*/lib([^ /]+)\.a#-l\1#g' \
+        -e 's#-lSPIRV-Tools -lSPIRV-Tools-opt#-lSPIRV-Tools-opt -lSPIRV-Tools#' /dist/lib/pkgconfig/libplacebo.pc \
+    && grep -- '^Libs: .*-lSPIRV-Tools-opt -lSPIRV-Tools$' /dist/lib/pkgconfig/libplacebo.pc
+
 # ============================================================
 # FFmpeg final: merge all library artifacts and rebuild
 # ============================================================
@@ -248,6 +280,7 @@ COPY --from=libvmaf-builder    /dist/ /usr/src/ffmpeg-build-script/workspace/
 COPY --from=libaribb24-builder /dist/ /usr/src/ffmpeg-build-script/workspace/
 COPY --from=nvcodec-builder    /dist/ /usr/src/ffmpeg-build-script/workspace/
 COPY --from=libvpl-builder     /dist/ /usr/src/ffmpeg-build-script/workspace/
+COPY --from=libplacebo-builder /dist/ /usr/src/ffmpeg-build-script/workspace/
 COPY --from=bac-builder        /dist/usr/src/ffmpeg-build-script/workspace/ /usr/src/ffmpeg-build-script/workspace/
 
 # The Bånder Audio Core wrapper: sources copied into the FFmpeg tree, the registration
@@ -294,17 +327,39 @@ RUN set -xe \
         --enable-libspeex \
         --enable-libtwolame \
         --enable-libvmaf \
+        --enable-libplacebo \
         --enable-librist \
         --enable-libaribb24" \
     && make -j"$(nproc)" \
     && make install
 
-# The smoke and the list it reads are copied after the build, so that a change to
-# them does not rebuild FFmpeg.
+# The smoke, its lists and the clips are copied after the build, so that a change to
+# them does not rebuild FFmpeg. The Vulkan loader and lavapipe let the smoke run
+# libplacebo without a GPU.
+COPY docker/ffmpeg/vulkan-runtime-packages.txt /usr/src/smoke/
+RUN set -xe \
+    && DEBIAN_FRONTEND=noninteractive apt-get update -qq \
+    && grep -v '^#' /usr/src/smoke/vulkan-runtime-packages.txt \
+       | DEBIAN_FRONTEND=noninteractive xargs apt-get install -yqq -o=Dpkg::Use-Pty=0 --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* \
+    && apt-get clean
+
+# The Dolby Vision known-answer clips (profiles 5 and 8.1) and their reference picture,
+# which the runtime image ships for the smoke, worker qualification and the media tests.
+# dovi_tool stays in this stage.
+COPY docker/ffmpeg/dolby-vision /usr/src/dolby-vision
+RUN --network=none set -xe \
+    && mkdir /tmp/dovi_tool \
+    && tar -xzf /usr/src/ffmpeg-build-script/packages/dovi_tool-2.3.4-x86_64-unknown-linux-musl.tar.gz -C /tmp/dovi_tool \
+    && bash /usr/src/dolby-vision/make-clips.sh \
+       /usr/src/ffmpeg-build-script/workspace/bin/ffmpeg /tmp/dovi_tool/dovi_tool /opt/baander/dolby-vision \
+    && rm -rf /tmp/dovi_tool
+
 COPY docker/ffmpeg/smoke.sh docker/ffmpeg/expected-capabilities.txt /usr/src/smoke/
 RUN set -xe \
     && WORKSPACE=/usr/src/ffmpeg-build-script/workspace \
     && SMOKE_EXPECT_FDK=1 SMOKE_CAPABILITIES=/usr/src/smoke/expected-capabilities.txt \
+       SMOKE_VULKAN_DEVICE=llvmpipe SMOKE_DOLBY_VISION=/opt/baander/dolby-vision \
        bash /usr/src/smoke/smoke.sh "$WORKSPACE/bin/ffmpeg" "$WORKSPACE/bin/ffprobe" /tmp/smoke
 
 # ============================================================
@@ -314,16 +369,19 @@ FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af6
 
 # The binaries link Debian's shared libva, libdrm and the libraries behind
 # the builder's -dev packages; the list is what ldd on the built binaries
-# reports, and the gate proves it resolves.
-COPY docker/ffmpeg/runtime-packages.txt docker/ffmpeg/expected-capabilities.txt /opt/baander/
+# reports, and the gate proves it resolves. The Vulkan list adds what FFmpeg
+# loads with dlopen.
+COPY docker/ffmpeg/runtime-packages.txt docker/ffmpeg/vulkan-runtime-packages.txt docker/ffmpeg/expected-capabilities.txt /opt/baander/
 COPY docker/ffmpeg/disc/expected-capabilities.txt /opt/baander/ffmpeg-disc-capabilities.txt
 COPY scripts/ffmpeg-capability-gate.sh /usr/local/bin/ffmpeg-capability-gate
 COPY --from=ffmpeg-final /usr/src/ffmpeg-build-script/workspace/bin/ffmpeg /usr/local/bin/ffmpeg
 COPY --from=ffmpeg-final /usr/src/ffmpeg-build-script/workspace/bin/ffprobe /usr/local/bin/ffprobe
+COPY --from=ffmpeg-final /opt/baander/dolby-vision/ /opt/baander/dolby-vision/
 
 RUN set -xe \
     && DEBIAN_FRONTEND=noninteractive apt-get update -qq \
-    && grep -v '^#' /opt/baander/runtime-packages.txt | xargs apt-get install -yqq --no-install-recommends \
+    && grep -hv '^#' /opt/baander/runtime-packages.txt /opt/baander/vulkan-runtime-packages.txt \
+       | xargs apt-get install -yqq --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
     && chmod +x /usr/local/bin/ffmpeg /usr/local/bin/ffprobe /usr/local/bin/ffmpeg-capability-gate \
     && ffmpeg-capability-gate /usr/local/bin/ffmpeg /opt/baander/expected-capabilities.txt \

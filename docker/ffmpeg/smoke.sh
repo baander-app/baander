@@ -8,6 +8,10 @@
 # SMOKE_EXPECT_MAJOR (default 8.1) is the FFmpeg release the patch targets.
 # SMOKE_CAPABILITIES names a capability gate list; every `vmaf_model` it lists
 # scores a generated pair (the image build).
+# SMOKE_VULKAN_DEVICE names a Vulkan device (llvmpipe for lavapipe) on which libplacebo
+# tone-maps a PQ BT.2020 picture to BT.709 and reshapes a Dolby Vision profile 5 clip,
+# both from SMOKE_DOLBY_VISION, the directory of make-clips.sh's output (the image
+# build).
 set -euo pipefail
 
 FFMPEG=${1:?ffmpeg binary}
@@ -132,6 +136,56 @@ if [ -n "${SMOKE_CAPABILITIES:-}" ]; then
       || fail "VMAF $model scored '$score', expected a score between 0 and 100"
     step "VMAF $model: $score"
   done
+fi
+
+# libplacebo runs on a Vulkan device that FFmpeg creates: the library links no Vulkan
+# loader and takes FFmpeg's. The profile 5 clip is the reference picture converted to
+# IPT-PQ-c2 with identity reshaping, so applying its RPU must give the picture back;
+# without the RPU it scores about 20 dB.
+if [ -n "${SMOKE_VULKAN_DEVICE:-}" ]; then
+  clips=${SMOKE_DOLBY_VISION:?SMOKE_DOLBY_VISION names the directory of the profile 5 clip}
+  device=(-init_hw_device "vulkan=pl:$SMOKE_VULKAN_DEVICE" -filter_hw_device pl)
+
+  # Prints the colour tags of the frames showinfo logged, and fails unless the named
+  # device ran the filter and every frame of the clip came out.
+  shown_tags() {
+    local log=$1 label=$2
+    grep -q "Device [0-9]* selected: .*$SMOKE_VULKAN_DEVICE" "$log" || fail "$label: FFmpeg did not select the Vulkan device $SMOKE_VULKAN_DEVICE"
+    [ "$(grep -c 'Parsed_showinfo.* n: *[0-9]* pts:' "$log")" = 8 ] || fail "$label: expected 8 frames"
+    grep -o 'color_range:[a-z0-9]* color_space:[a-z0-9]* color_primaries:[a-z0-9]* color_trc:[a-z0-9]*' "$log" | sort -u
+  }
+
+  # The configuration record's profile and base-layer compatibility, as the probe reads them.
+  for clip in profile5:5,0 profile8.1:8,1; do
+    record=$("$FFPROBE" -v error -select_streams v:0 \
+      -show_entries stream_side_data=dv_profile,dv_bl_signal_compatibility_id -of csv=p=0 "$clips/${clip%%:*}.mp4")
+    [ "$record" = "${clip#*:}" ] || fail "${clip%%:*}.mp4 has the DOVI configuration '$record', expected '${clip#*:}'"
+  done
+  step "DOVI configuration records: profile 5 with compatibility 0, profile 8 with compatibility 1"
+
+  log="$WORK/libplacebo-tonemap.log"
+  "$FFMPEG" -hide_banner -nostdin -nostats -v verbose "${device[@]}" -i "$clips/reference.mkv" \
+    -vf "libplacebo=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:format=yuv420p,showinfo" \
+    -f null - >"$log" 2>&1 || { tail -n 5 "$log" >&2; fail "libplacebo tone mapping failed"; }
+  tags=$(shown_tags "$log" "tone map")
+  [ "$tags" = "color_range:tv color_space:bt709 color_primaries:bt709 color_trc:bt709" ] \
+    || fail "the tone-mapped frames are tagged '$tags', expected limited-range BT.709"
+  # A flat picture means the device rendered nothing; the gradients spread the luma.
+  luma_stdev=$(sed -n 's/.*Parsed_showinfo.* stdev:\[\([0-9.]*\) .*/\1/p' "$log" | head -1)
+  awk -v stdev="$luma_stdev" 'BEGIN { exit !(stdev > 10) }' || fail "the tone-mapped luma is flat (stdev '$luma_stdev')"
+  step "libplacebo tone map on $SMOKE_VULKAN_DEVICE: PQ BT.2020 to BT.709, luma stdev $luma_stdev"
+
+  log="$WORK/libplacebo-profile5.log"
+  "$FFMPEG" -hide_banner -nostdin -nostats -v verbose "${device[@]}" -i "$clips/profile5.mp4" -i "$clips/reference.mkv" \
+    -lavfi "[0:v]libplacebo=apply_dolbyvision=1:colorspace=bt2020nc:color_primaries=bt2020:color_trc=smpte2084:range=tv:format=yuv420p10le,showinfo[reshaped];[reshaped][1:v]psnr" \
+    -f null - >"$log" 2>&1 || { tail -n 5 "$log" >&2; fail "libplacebo Dolby Vision reshaping failed"; }
+  tags=$(shown_tags "$log" "profile 5")
+  [ "$tags" = "color_range:tv color_space:bt2020nc color_primaries:bt2020 color_trc:smpte2084" ] \
+    || fail "the reshaped frames are tagged '$tags', expected limited-range BT.2020 PQ"
+  ! grep -q 'Parsed_showinfo.*side data - Dolby Vision' "$log" || fail "Dolby Vision side data left on the reshaped frames"
+  psnr=$(sed -n 's/.*Parsed_psnr.* average:\([0-9.]*\) .*/\1/p' "$log")
+  awk -v psnr="$psnr" 'BEGIN { exit !(psnr > 40) }' || fail "the reshaped clip scores '$psnr' dB PSNR against the original picture, expected above 40"
+  step "libplacebo Dolby Vision profile 5 reshape on $SMOKE_VULKAN_DEVICE: BT.2020 PQ, no Dolby Vision side data, PSNR $psnr dB"
 fi
 
 echo "smoke: OK"

@@ -207,14 +207,16 @@ ARG TARGETPLATFORM
 
 # The project's FFmpeg build replaces Debian's package at the path the native
 # execution daemon allows; its shared-library needs come from the list the
-# static image derived from the built binaries.
+# static image derived from the built binaries, and the Vulkan list adds the
+# loader and Mesa's drivers that FFmpeg loads with dlopen for libplacebo.
 ARG FFMPEG_IMAGE
 RUN test "$FFMPEG_IMAGE" != scratch || { echo 'FFMPEG_IMAGE is required. Use php scripts/build-application.php, which fills it from the tooling image catalog.' >&2; exit 1; }
 COPY --from=ffmpeg-dist /usr/local/bin/ffmpeg /usr/local/bin/ffprobe /usr/bin/
 COPY docker/ffmpeg/runtime-packages.txt /opt/baander/ffmpeg-runtime-packages.txt
+COPY docker/ffmpeg/vulkan-runtime-packages.txt /opt/baander/ffmpeg-vulkan-runtime-packages.txt
 RUN set -xe && \
     DEBIAN_FRONTEND=noninteractive apt-get update -qq && \
-    grep -v '^#' /opt/baander/ffmpeg-runtime-packages.txt | DEBIAN_FRONTEND=noninteractive xargs apt-get install -yqq -o=Dpkg::Use-Pty=0 && \
+    grep -hv '^#' /opt/baander/ffmpeg-runtime-packages.txt /opt/baander/ffmpeg-vulkan-runtime-packages.txt | DEBIAN_FRONTEND=noninteractive xargs apt-get install -yqq -o=Dpkg::Use-Pty=0 && \
     rm -rf /var/lib/apt/lists/*
 
 # The Blu-ray library is the project's rebuild of Debian's 1.3.4 source

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks an FFmpeg binary for the selected hardware capabilities, codecs, filters,
-# bitstream filters, muxers, demuxers, input protocols, VMAF models and encoder
-# abilities, and checks that its shared objects resolve.
+# bitstream filters, muxers, demuxers, input protocols, VMAF models, encoder
+# abilities and Vulkan devices, and checks that its shared objects resolve.
 #
 #   ffmpeg-capability-gate.sh <ffmpeg-binary> <expected-capabilities.txt>
 #
@@ -9,8 +9,9 @@
 # `encoder <name>`, `decoder <name>`, `filter <name>`, `bsf <name>`, `muxer <name>`,
 # `demuxer <name>`, `input_protocol <name>`, `vmaf_model <version>` (libvmaf loads
 # the built-in model and scores with it), `encode_10bit <encoder>` (the encoder
-# writes 10-bit 4:2:0 video) or `encoder_option <encoder> <option>` (the encoder
-# lists the private option).
+# writes 10-bit 4:2:0 video), `encoder_option <encoder> <option>` (the encoder
+# lists the private option) or `vulkan_device <name>` (FFmpeg creates a Vulkan
+# device whose name contains <name>).
 # ffprobe is expected beside ffmpeg.
 set -euo pipefail
 
@@ -51,6 +52,16 @@ encodes_10bit() {
     || { tail -n 5 "$log" >&2; return 1; }
 }
 
+# FFmpeg loads the Vulkan loader with dlopen and the loader loads the driver, so
+# ldd shows neither; creating the device proves that both resolve.
+creates_vulkan_device() {
+  local log="$WORK/vulkan-$1.log"
+  "$FFMPEG" -hide_banner -nostdin -v verbose -init_hw_device "vulkan=gate:$1" \
+    -f lavfi -i nullsrc=size=16x16:duration=0.04 -f null - >"$log" 2>&1 \
+    && grep -q "Device [0-9]* selected: .*$1" "$log" \
+    || { tail -n 5 "$log" >&2; return 1; }
+}
+
 # Here-strings, not `echo | grep -q`: grep -q exits at its first match, and under
 # pipefail the writer's SIGPIPE (141) would read as a missing capability.
 while read -r kind name option; do
@@ -69,6 +80,7 @@ while read -r kind name option; do
     encoder_option)
       help=$("$FFMPEG" -hide_banner -h "encoder=$name" </dev/null)
       grep -qE "^ +-${option} " <<<"$help" || { echo "gate: missing option -$option of encoder $name" >&2; missing=1; } ;;
+    vulkan_device) creates_vulkan_device "$name" || { echo "gate: no Vulkan device $name" >&2; missing=1; } ;;
     *) echo "gate: unknown entry '$kind $name' in $EXPECTED" >&2; exit 2 ;;
   esac
 done < "$EXPECTED"
@@ -88,4 +100,4 @@ if [ "$missing" != 0 ]; then
   echo "gate: FAIL" >&2
   exit 1
 fi
-echo "gate: OK ($(grep -c -E '^(hwaccel|encoder|decoder|filter|bsf|muxer|demuxer|input_protocol|vmaf_model|encode_10bit|encoder_option) ' "$EXPECTED") capabilities present, shared objects resolved)"
+echo "gate: OK ($(grep -c -E '^(hwaccel|encoder|decoder|filter|bsf|muxer|demuxer|input_protocol|vmaf_model|encode_10bit|encoder_option|vulkan_device) ' "$EXPECTED") capabilities present, shared objects resolved)"

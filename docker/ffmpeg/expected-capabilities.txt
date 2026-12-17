@@ -78,3 +78,6 @@ muxer mp4
 muxer ffmetadata
 demuxer ffmetadata
 demuxer concat
+# Offline downloads: libplacebo tone-maps and reshapes Dolby Vision profile 5 on a
+# Vulkan device; lavapipe, Mesa's CPU driver, is the one every worker has.
+vulkan_device llvmpipe

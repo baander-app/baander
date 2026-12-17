@@ -1,0 +1,7 @@
+# The Khronos Vulkan loader and Mesa's Vulkan drivers: lavapipe on the CPU, RADV for
+# AMD and ANV for Intel GPUs. FFmpeg loads libvulkan.so.1 with dlopen when a command
+# creates a Vulkan device, and the loader loads the driver, so ldd reports neither and
+# runtime-packages.txt does not hold them. The `vulkan_device` gate entry proves that
+# they resolve.
+libvulkan1
+mesa-vulkan-drivers

@@ -1,5 +1,6 @@
 # Every source ffmpeg-build-script v1.59 builds from in this image, in the order the
-# script uses them. fetch-sources.sh places each file in the script's packages
+# script uses them, followed by the inputs of the Dockerfile's libplacebo stage and
+# Dolby Vision clip. fetch-sources.sh places each file in the script's packages
 # directory before the script runs, and the patched script refuses to download a
 # file that is missing here.
 #
@@ -80,3 +81,15 @@ AMF-1.5.0.tar.gz sha256:bf80ee4a77a731c5a2351b4dd74f524a18806a70099ba66a8058d91a
 OpenCL-Headers-2025.07.22.tar.gz sha256:98f0a3ea26b4aec051e533cb1750db2998ab8e82eda97269ed6efe66ec94a240 https://github.com/KhronosGroup/OpenCL-Headers/archive/refs/tags/v2025.07.22.tar.gz
 OpenCL-ICD-Loader-2025.07.22.tar.gz sha256:dff7a0b11ad5b63a669358e3476e3dc889a4a361674e5b69b267b944d0794142 https://github.com/KhronosGroup/OpenCL-ICD-Loader/archive/refs/tags/v2025.07.22.tar.gz
 FFmpeg-release-8.1.tar.gz sha256:dd308201bb1239a1b73185f80c6b4121f4efdfa424a009ce544fd00bf736bb2e https://github.com/FFmpeg/FFmpeg/archive/refs/tags/n8.1.tar.gz
+
+# libplacebo and the submodules its tag pins: Vulkan-Headers for vk.xml, fast_float,
+# and jinja with markupsafe for the code generators. glad serves only the OpenGL
+# backend, which the stage disables.
+libplacebo-7.387.0.tar.gz git:275f7dea27924cdd34ab2e6c20e448b6bc4fab65 https://code.videolan.org/videolan/libplacebo.git
+libplacebo-7.387.0-vulkan-headers.tar.gz git:74d8a6cb930c68ef617b202c3ff3c59d919e086b https://github.com/KhronosGroup/Vulkan-Headers.git
+libplacebo-7.387.0-fast-float.tar.gz git:97b54ca9e75f5303507699d27c6b4f4efe4641a1 https://github.com/fastfloat/fast_float.git
+libplacebo-7.387.0-jinja.tar.gz git:15206881c006c79667fe5154fe80c01c65410679 https://github.com/pallets/jinja.git
+libplacebo-7.387.0-markupsafe.tar.gz git:297fc8e356e6836a62087949245d09a28e9f1b13 https://github.com/pallets/markupsafe.git
+# The release build of dovi_tool, which writes and injects the RPU of the Dolby Vision
+# profile 5 clip in the builder. No release image carries it.
+dovi_tool-2.3.4-x86_64-unknown-linux-musl.tar.gz sha256:1844258e13c26607b32224bf1fa82b595d3b35949f5467405fda560daad32b3f https://github.com/quietvoid/dovi_tool/releases/download/2.3.4/dovi_tool-2.3.4-x86_64-unknown-linux-musl.tar.gz
