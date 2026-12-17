@@ -53,6 +53,60 @@ describe('context-panel-store', () => {
     })
   })
 
+  describe('focusRequest', () => {
+    const focusRequest = () => useContextPanelStore.getState().focusRequest
+
+    it('stays unchanged when the panel opens without focus', () => {
+      useContextPanelStore.setState({ isOpen: false })
+      const before = focusRequest()
+
+      useContextPanelStore.getState().setSelectedItem({ type: 'artist', publicId: 'artist-1' }, { focus: false })
+      useContextPanelStore.getState().setOpen(false)
+      useContextPanelStore.getState().selectItemKeepingTab({ type: 'song', publicId: 'song-1' }, { focus: false })
+
+      expect(useContextPanelStore.getState()).toMatchObject({
+        selectedItem: { type: 'song', publicId: 'song-1' },
+        isOpen: true,
+      })
+      expect(focusRequest()).toBe(before)
+    })
+
+    it('is raised by every other open, also one that changes nothing else', () => {
+      useContextPanelStore.setState({ isOpen: false })
+      const opens = [
+        () => useContextPanelStore.getState().setSelectedItem({ type: 'album', publicId: 'album-1' }),
+        () => useContextPanelStore.getState().setSelectedItem({ type: 'album', publicId: 'album-1' }),
+        () => useContextPanelStore.getState().selectItemKeepingTab({ type: 'album', publicId: 'album-1' }),
+        () => useContextPanelStore.getState().setActiveTab('queue'),
+        () => useContextPanelStore.getState().setActiveTab('queue'),
+        () => useContextPanelStore.getState().setOpen(true),
+        () => useContextPanelStore.getState().openParty(),
+      ]
+
+      for (const open of opens) {
+        const before = focusRequest()
+        open()
+        expect(focusRequest()).toBe(before + 1)
+      }
+    })
+
+    it('is not raised when the panel closes', () => {
+      const before = focusRequest()
+
+      useContextPanelStore.getState().setOpen(false)
+      useContextPanelStore.getState().closeParty()
+
+      expect(focusRequest()).toBe(before)
+    })
+
+    it('is kept out of local storage', () => {
+      useContextPanelStore.getState().setActiveTab('lyrics')
+      useContextPanelStore.getState().setMode('compact')
+
+      expect(localStorage.getItem('baander-context-panel')).not.toContain('focusRequest')
+    })
+  })
+
   describe('persist', () => {
     it('persists mode to localStorage', () => {
       useContextPanelStore.getState().setMode('compact')

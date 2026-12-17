@@ -133,7 +133,7 @@ export function ArtistDetailPage() {
   // Select this artist in context panel
   useEffect(() => {
     if (publicId) {
-      setSelectedItem({ type: 'artist', publicId })
+      setSelectedItem({ type: 'artist', publicId }, { focus: false })
     }
   }, [publicId, setSelectedItem])
 

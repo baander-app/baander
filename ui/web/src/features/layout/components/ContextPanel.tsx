@@ -203,11 +203,15 @@ function isSavedTab(value: string): value is ContextPanelTab {
 export function ContextPanel() {
   const { t } = useTranslation()
   const closeRef = useRef<HTMLButtonElement>(null)
+  const panelRef = useRef<HTMLElement>(null)
   const hasCurrentTrack = usePlayerStore((s) => Boolean(s.currentTrack))
   const hasRadioStation = useRadioStore((s) => Boolean(s.activeStation))
   const mode = useContextPanelStore((s) => s.mode)
   const activeTab = useContextPanelStore((s) => s.activeTab)
   const isOpen = useContextPanelStore((s) => s.isOpen)
+  const focusRequest = useContextPanelStore((s) => s.focusRequest)
+  const handledFocusRequest = useRef(focusRequest)
+  const returnFocusTo = useRef<Element | null>(null)
   const setOpen = useContextPanelStore((s) => s.setOpen)
   const width = useContextPanelStore((s) => s.width)
   const setActiveTab = useContextPanelStore((s) => s.setActiveTab)
@@ -227,13 +231,23 @@ export function ContextPanel() {
     return () => narrow.removeEventListener('change', closeWhenConstrained)
   }, [setOpen])
 
+  // On a narrow screen the panel covers the page, so an open the user asked for moves focus to the
+  // close button, and closing the panel returns it. An open without a focus request leaves focus
+  // where it is: an open notification pane closes when focus leaves it.
   useEffect(() => {
-    if (!isOpen || !window.matchMedia(NARROW_LAYOUT_QUERY).matches) return
-    const previousFocus = document.activeElement
+    if (focusRequest === handledFocusRequest.current) return
+    handledFocusRequest.current = focusRequest
+    const narrow = window.matchMedia(NARROW_LAYOUT_QUERY).matches
+    if (!isOpen || !narrow || panelRef.current?.contains(document.activeElement)) return
+    returnFocusTo.current = document.activeElement
     closeRef.current?.focus()
-    return () => {
-      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus()
-    }
+  }, [focusRequest, isOpen])
+
+  useEffect(() => {
+    if (isOpen) return
+    const target = returnFocusTo.current
+    returnFocusTo.current = null
+    if (target instanceof HTMLElement && target.isConnected) target.focus()
   }, [isOpen])
 
   const maxAvailable = useMaxAvailableWidth()
@@ -245,7 +259,7 @@ export function ContextPanel() {
   const panelWidth = mode === 'compact' ? 280 : Math.min(width, effectiveMax)
 
   return (
-    <PanelAside style={{ width: panelWidth }} onKeyDown={(event) => {
+    <PanelAside ref={panelRef} style={{ width: panelWidth }} onKeyDown={(event) => {
       if (event.key === 'Escape') { event.stopPropagation(); setOpen(false) }
     }}>
       {mode !== 'compact' && <ResizeHandle width={width} onWidthChange={(w) => setWidth(Math.min(w, effectiveMax))} />}

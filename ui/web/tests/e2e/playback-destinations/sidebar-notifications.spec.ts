@@ -6,8 +6,8 @@ import { expectContained, expectNoPageOverflow, expectReadable } from '../stylin
 
 /**
  * Signs a fresh fixture user in. On a shared account, a listening session left from earlier can
- * deliver its track after the pane has opened, and on a narrow screen the context panel then
- * opens over the pane and takes its focus.
+ * deliver its track while the pane is open, and on a narrow screen the context panel then opens
+ * over the pane and its screenshots; `narrow-playing-panel.spec.ts` covers that case.
  */
 async function withFixtureUser(page: Page, run: () => Promise<void>) {
   await withFixtureRun(async (manifest) => {

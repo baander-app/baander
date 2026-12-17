@@ -59,6 +59,16 @@ describe('selecting the playing track', () => {
     })
   })
 
+  it.each([true, false])('opens the panel without asking for focus when the saved layout read is %s', (read) => {
+    useContextPanelStore.setState({ layoutPreferencesRead: read, isOpen: false })
+    const before = useContextPanelStore.getState().focusRequest
+    renderHook(() => useContextPanelSelection(), { wrapper })
+
+    act(() => usePlayerStore.setState({ currentTrack: playing('song-1') }))
+
+    expect(useContextPanelStore.getState()).toMatchObject({ isOpen: true, focusRequest: before })
+  })
+
   it('keeps the tab of a panel whose saved layout has not been read yet', () => {
     useContextPanelStore.setState({ layoutPreferencesRead: false, activeTab: 'queue' })
     renderHook(() => useContextPanelSelection(), { wrapper })

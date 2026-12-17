@@ -58,9 +58,9 @@ export function useContextPanelSelection() {
     if (!currentTrackId || userSelectedRef.current) return
     const item = { type: 'song' as const, publicId: currentTrackId }
     if (useContextPanelStore.getState().layoutPreferencesRead) {
-      setSelectedItem(item)
+      setSelectedItem(item, { focus: false })
     } else {
-      selectItemKeepingTab(item)
+      selectItemKeepingTab(item, { focus: false })
     }
   }, [currentTrackId, setSelectedItem, selectItemKeepingTab])
 }

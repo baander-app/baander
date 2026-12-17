@@ -232,12 +232,15 @@ describe('ArtistDetailPage', () => {
     expect(mockGetSongIndex).toHaveBeenCalledWith({ artistId: 'artist-1', limit: 100 })
   })
 
-  it('sets context panel selected item on mount', () => {
+  it('sets context panel selected item on mount without asking for focus', () => {
     render(<SCTypedThemeProvider theme={testTheme}><ArtistDetailPage /></SCTypedThemeProvider>)
-    expect(mockSetSelectedItem).toHaveBeenCalledWith({
-      type: 'artist',
-      publicId: 'artist-1',
-    })
+    expect(mockSetSelectedItem).toHaveBeenCalledWith(
+      {
+        type: 'artist',
+        publicId: 'artist-1',
+      },
+      { focus: false },
+    )
   })
 
   it('shows empty discography message', () => {
