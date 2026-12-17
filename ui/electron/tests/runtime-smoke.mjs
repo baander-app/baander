@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, resolve, extname, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
 
 const desktop = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const webRequire = createRequire(resolve(desktop, '../web/package.json'));
@@ -26,9 +27,30 @@ try {
   assert.ok(assets.some(name => /^geist-latin-wght-normal-.+\.woff2$/.test(name)), 'the renderer bundles Geist');
   assert.ok(assets.some(name => /^geist-mono-latin-wght-normal-.+\.woff2$/.test(name)), 'the renderer bundles Geist Mono');
   assert.deepEqual(assets.filter(name => /^(inter|jetbrains-mono|kanit|pretendard)-/i.test(name)), [], 'the renderer bundles no replaced font');
+  // A downloaded file with two audio tracks: a 440 Hz tone in English and a 2 kHz tone in Danish.
+  const downloads = resolve(scratch, 'downloads');
+  const twoTracks = resolve(downloads, 'two-tracks.mp4');
+  await mkdir(downloads);
+  await promisify(execFile)('ffmpeg', [
+    '-v', 'error',
+    '-f', 'lavfi', '-i', 'testsrc2=size=160x90:rate=24:duration=6',
+    '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=6',
+    '-f', 'lavfi', '-i', 'sine=frequency=2000:sample_rate=48000:duration=6',
+    '-map', '0:v', '-map', '1:a', '-map', '2:a',
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '64k',
+    '-metadata:s:a:0', 'language=eng', '-metadata:s:a:1', 'language=dan',
+    '-disposition:a:0', 'default', '-disposition:a:1', '0',
+    '-movflags', '+faststart', twoTracks,
+  ]);
+  const twoTracksBytes = await readFile(twoTracks);
   let apiCalls = 0;
   api = createServer((request, response) => {
     apiCalls++;
+    if (request.url === '/two-tracks.mp4') {
+      response.setHeader('Content-Type', 'video/mp4');
+      response.end(twoTracksBytes);
+      return;
+    }
     response.setHeader('Content-Type', 'application/json');
     response.end(JSON.stringify({ smoke: true }));
   });
@@ -57,9 +79,20 @@ try {
     define: { 'import.meta.env': JSON.stringify({ BASE_URL: builtBase }) },
   })).outputFiles[0].text;
   const uiUrl = `http://127.0.0.1:${ui.address().port}`;
+  // The shipped main process serves no download yet, so the harness serves the fixture through the same handler.
+  const mediaProtocol = resolve(scratch, 'media-protocol.mjs');
+  await webRequire('esbuild').build({
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    external: ['electron'],
+    entryPoints: [resolve(desktop, 'src/main/protocols/baander-media.ts')],
+    outfile: mediaProtocol,
+  });
   const entry = resolve(scratch, 'main.mjs');
   await writeFile(entry, `
-import { app, dialog, session } from 'electron';
+import { app, dialog, protocol, session } from 'electron';
+import { createMediaHandler } from ${JSON.stringify(pathToFileURL(mediaProtocol).href)};
 const fail = error => { console.error(error); app.exit(1); };
 process.on('unhandledRejection', fail);
 process.on('uncaughtException', fail);
@@ -72,6 +105,16 @@ app.whenReady().then(() => session.defaultSession.webRequest.onBeforeRequest((de
   const network = url.protocol === 'http:' || url.protocol === 'https:';
   callback({ cancel: network && !${JSON.stringify([apiUrl, uiUrl])}.includes(url.origin) });
 }));
+globalThis.serveSmokeDownload = (downloadId, file) => {
+  const handler = createMediaHandler({ fileFor: async id => (id === downloadId ? file : undefined) });
+  globalThis.smokeMediaStatuses = [];
+  protocol.unhandle('baander-media');
+  protocol.handle('baander-media', async request => {
+    const response = await handler(request);
+    globalThis.smokeMediaStatuses.push(response.status);
+    return response;
+  });
+};
 await import(${JSON.stringify(pathToFileURL(resolve(desktop, 'dist/main/index.js')).href)});
 `);
 
@@ -180,6 +223,78 @@ await import(${JSON.stringify(pathToFileURL(resolve(desktop, 'dist/main/index.js
     ]);
   }
 
+  async function expectHardwareAcceleration(enabled) {
+    const runtime = await application.evaluate(({ app }) => ({
+      disableGpu: app.commandLine.hasSwitch('disable-gpu'),
+      enabled: app.isHardwareAccelerationEnabled(),
+    }));
+    assert.equal(runtime.enabled, enabled);
+    // Electron adds the switch itself when the setting turns acceleration off.
+    if (enabled) assert.equal(runtime.disableGpu, false, 'no start flag turns the GPU off');
+  }
+
+  async function exerciseOfflineMedia(page) {
+    const downloadId = 'SmokeTwoAudioTracks01';
+    await application.evaluate((_electron, file) => globalThis.serveSmokeDownload(...file), [downloadId, { folder: downloads, path: twoTracks }]);
+    // A loaded page keeps the scheme handlers it started with; the reload picks up the fixture's.
+    await page.reload();
+    await page.locator('input[type=email]').waitFor();
+    const scheme = await page.evaluate(async url => {
+      const video = document.createElement('video');
+      video.muted = true;
+      video.src = url;
+      await new Promise((resolveLoad, reject) => {
+        video.onloadedmetadata = resolveLoad;
+        video.onerror = () => reject(new Error(`media error ${video.error?.code}: ${video.error?.message}`));
+      });
+      await video.play();
+      await new Promise(resolvePlay => setTimeout(resolvePlay, 300));
+      video.pause();
+      return {
+        languages: [...video.audioTracks].map(track => track.language),
+        played: video.currentTime > 0,
+      };
+    }, `baander-media://download/${downloadId}`);
+    assert.deepEqual(scheme, { languages: ['eng', 'dan'], played: true });
+    assert.ok((await application.evaluate(() => globalThis.smokeMediaStatuses)).includes(206), 'the media element reads the file in ranges');
+
+    // Media from another origin reaches Web Audio as silence, so the audible check plays the same bytes from a blob.
+    const switched = await page.evaluate(async url => {
+      const video = document.createElement('video');
+      video.src = URL.createObjectURL(await (await fetch(url)).blob());
+      await new Promise((resolveLoad, reject) => {
+        video.onloadedmetadata = resolveLoad;
+        video.onerror = () => reject(new Error(`media error ${video.error?.code}`));
+      });
+      const context = new AudioContext();
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 4096;
+      analyser.smoothingTimeConstant = 0;
+      context.createMediaElementSource(video).connect(analyser);
+      const bins = new Float32Array(analyser.frequencyBinCount);
+      const loudest = async () => {
+        await new Promise(resolveWait => setTimeout(resolveWait, 700));
+        analyser.getFloatFrequencyData(bins);
+        const level = hertz => bins[Math.round(hertz / (context.sampleRate / analyser.fftSize))];
+        return level(440) > level(2000) ? 440 : 2000;
+      };
+      let changes = 0;
+      video.audioTracks.onchange = () => changes++;
+      try {
+        await video.play();
+        const before = await loudest();
+        video.audioTracks[1].enabled = true;
+        video.audioTracks[0].enabled = false;
+        const after = await loudest();
+        return { before, after, changes, enabled: [...video.audioTracks].map(track => track.enabled) };
+      } finally {
+        video.pause();
+        await context.close();
+      }
+    }, `${apiUrl}/two-tracks.mp4`);
+    assert.deepEqual(switched, { before: 440, after: 2000, changes: 1, enabled: [false, true] });
+  }
+
   async function expectSandboxedWindows() {
     const sandboxed = await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()
       .map(window => window.webContents.getLastWebPreferences()?.sandbox));
@@ -238,15 +353,18 @@ await import(${JSON.stringify(pathToFileURL(resolve(desktop, 'dist/main/index.js
     return page;
   }
 
-  async function exercise(page) {
+  async function exercise(page, accelerated = true) {
     await page.locator('input[type=email]').waitFor();
     await expectLoadedFonts(page, ['Geist Variable']);
     await expectSandboxedWindows();
+    await expectHardwareAcceleration(accelerated);
+    assert.equal(await page.evaluate(() => window.BaanderElectron.config.getHardwareAcceleration()), accelerated);
     assert.match(
       await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content'),
       new RegExp(`connect-src [^;]* ${apiUrl.replaceAll('.', '\\.')} `),
     );
     await expectDspAssetsLoad(page);
+    await exerciseOfflineMedia(page);
     if (page.url().startsWith('file:')) assert.match(page.url(), /index\.html#\/login/);
     assert.equal(await page.evaluate(() => window.BaanderElectron.config.getServerUrl()), apiUrl);
     assert.equal(await page.evaluate(server => fetch(`${server}/smoke`).then(r => r.json()).then(r => r.smoke), apiUrl), true);
@@ -274,10 +392,16 @@ await import(${JSON.stringify(pathToFileURL(resolve(desktop, 'dist/main/index.js
     application = undefined;
     page = await launch(mode, true);
     await exercise(page);
+    assert.equal(await page.evaluate(() => window.BaanderElectron.config.setHardwareAcceleration(false)), true);
+    await expectHardwareAcceleration(true);
+    await application.close();
+    application = undefined;
+    page = await launch(mode, true);
+    await exercise(page, false);
     await application.close();
     application = undefined;
     await exerciseStartupFailure(mode);
-    console.log(`${mode}: literal discovery metadata/selection, Geist in both windows, setup handoff, configured startup, sandboxed windows, content policy, the web client's DSP loader, API access, reload, blocked navigation/popup, titlebar controls and the startup error view passed`);
+    console.log(`${mode}: literal discovery metadata/selection, Geist in both windows, setup handoff, configured startup, sandboxed windows, no disable-gpu switch, hardware acceleration off at the start after the setting turns it off, content policy, the web client's DSP loader, two-track playback from baander-media: in ranges with an audible track switch, API access, reload, blocked navigation/popup, titlebar controls and the startup error view passed`);
   }
   assert.ok(apiCalls >= 4);
 } finally {

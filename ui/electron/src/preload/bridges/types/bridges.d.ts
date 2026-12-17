@@ -25,6 +25,8 @@ export type BaanderElectronAPI = {
     clearUser: (username: string) => Promise<boolean>;
     finishSetup: () => Promise<boolean>;
     openSetup: () => Promise<boolean>;
+    getHardwareAcceleration: () => Promise<boolean>;
+    setHardwareAcceleration: (enabled: boolean) => Promise<boolean>;
   };
   discovery: DiscoveryBridge;
 };

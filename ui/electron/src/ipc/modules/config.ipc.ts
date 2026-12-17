@@ -107,4 +107,17 @@ export function registerConfigIpc(ctx: IpcContext) {
     }
     return false;
   });
+
+  handleTrusted('baander:config:get-hardware-acceleration', () => {
+    return mainProcessImpl?.getHardwareAcceleration() ?? true;
+  });
+
+  handleTrusted('baander:config:set-hardware-acceleration', (_e, enabled: unknown) => {
+    if (typeof enabled !== 'boolean') throw new Error('Invalid hardware acceleration setting');
+    if (mainProcessImpl) {
+      mainProcessImpl.setHardwareAcceleration(enabled);
+      return true;
+    }
+    return false;
+  });
 }

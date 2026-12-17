@@ -20,6 +20,9 @@ interface BaanderElectron {
     openSetup: () => Promise<boolean>;
     getThemeMood: () => Promise<string>;
     setThemeMood: (mood: string) => Promise<boolean>;
+    getHardwareAcceleration: () => Promise<boolean>;
+    /** Stores the setting; Chromium applies it at the next start of the app. */
+    setHardwareAcceleration: (enabled: boolean) => Promise<boolean>;
   };
 }
 

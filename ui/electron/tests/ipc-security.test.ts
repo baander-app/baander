@@ -7,6 +7,7 @@ import { createRendererTrust, registerTrustedWindow } from '../src/main/security
 const handlers = new Map<string, Function>();
 const effects: unknown[][] = [];
 let server = ''; let main: any;
+let hardwareAcceleration = true;
 const discovery = Object.assign(new EventEmitter(), { startScan: () => effects.push(['scan']), stopScan: () => effects.push(['stop']), getServers: () => [], isScanningActive: () => false });
 const exposed = new Map<string, any>();
 mock.module('electron', { exports: {
@@ -16,7 +17,7 @@ mock.module('electron', { exports: {
   contextBridge: { exposeInMainWorld: (name: string, api: unknown) => exposed.set(name, api) },
   ipcRenderer: { invoke: async (...args: unknown[]) => args, on() {}, removeListener() {}, removeAllListeners() {} },
 } });
-mock.module('../src/shared/config-store.ts', { exports: { initMainProcessImpl: () => ({ getServerUrl: () => { effects.push(['read']); return server; }, setServerUrl: (v: string) => { effects.push(['write', v]); server = v; }, getThemeMood: () => 'dark', setThemeMood: (v: string) => effects.push(['mood', v]) }) } });
+mock.module('../src/shared/config-store.ts', { exports: { initMainProcessImpl: () => ({ getServerUrl: () => { effects.push(['read']); return server; }, setServerUrl: (v: string) => { effects.push(['write', v]); server = v; }, getThemeMood: () => 'dark', setThemeMood: (v: string) => effects.push(['mood', v]), getHardwareAcceleration: () => hardwareAcceleration, setHardwareAcceleration: (v: boolean) => { effects.push(['hardware-acceleration', v]); hardwareAcceleration = v; } }) } });
 mock.module('../src/shared/credentials.ts', { exports: Object.fromEntries(['setUser', 'clearUser'].map(name => [name, (...args: unknown[]) => { effects.push([name, ...args]); return true; }])) });
 mock.module('../src/main/security/cors-shim.ts', { exports: { installOrUpdateCorsShim: (...args: unknown[]) => effects.push(['cors', ...args]) } });
 mock.module('../src/main/windows/main-window.ts', { exports: { getMainWindow: () => main, createMainWindow: () => main } });
@@ -73,6 +74,21 @@ test('a server URL is stored as its origin, so trailing text cannot reach the co
   assert.deepEqual(effects, [['write', 'https://api.baander.app'], ['cors', 'https://api.baander.app', 'http://baander.app:5175']]);
   assert.equal(await invoke('config:get-server-url', event), 'https://api.baander.app');
 });
+test('the hardware acceleration setting stores only a boolean, for the next start', async () => {
+  const { event } = fixture();
+  assert.equal(await invoke('config:get-hardware-acceleration', event), true);
+  for (const value of [false, true]) {
+    effects.length = 0;
+    assert.equal(await invoke('config:set-hardware-acceleration', event, value), true);
+    assert.deepEqual(effects, [['hardware-acceleration', value]]);
+    assert.equal(await invoke('config:get-hardware-acceleration', event), value);
+  }
+  for (const value of ['false', 0, 1, null, undefined, {}]) {
+    effects.length = 0;
+    await assert.rejects(async () => invoke('config:set-hardware-acceleration', event, value), /invalid/i);
+    assert.deepEqual(effects, []);
+  }
+});
 test('keyring stores and clears credentials and rejects invalid arguments before service calls', async () => {
   const { event } = fixture(); effects.length = 0;
   await invoke('config:set-user', event, 'user@baander.app', ''); await invoke('config:clear-user', event, 'user@baander.app');
@@ -86,9 +102,11 @@ test('no channel returns a stored credential to page script', async () => {
   assert.deepEqual(Object.keys(config).sort(), [
     'clearUser',
     'finishSetup',
+    'getHardwareAcceleration',
     'getServerUrl',
     'getThemeMood',
     'openSetup',
+    'setHardwareAcceleration',
     'setServerUrl',
     'setThemeMood',
     'setUser',

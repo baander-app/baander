@@ -39,6 +39,12 @@ contextBridge.exposeInMainWorld('BaanderElectron', {
     setThemeMood: async (mood: string): Promise<boolean> => {
       return ipcRenderer.invoke('baander:config:set-theme-mood', mood);
     },
+    getHardwareAcceleration: async (): Promise<boolean> => {
+      return ipcRenderer.invoke('baander:config:get-hardware-acceleration');
+    },
+    setHardwareAcceleration: async (enabled: boolean): Promise<boolean> => {
+      return ipcRenderer.invoke('baander:config:set-hardware-acceleration', enabled);
+    },
   },
   discovery: discoveryBridge,
 });

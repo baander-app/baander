@@ -1,4 +1,4 @@
-import { app, protocol } from 'electron';
+import { app, protocol, type CustomScheme } from 'electron';
 import * as path from 'node:path';
 import { dirname } from 'node:path';
 import * as url from 'node:url';
@@ -7,24 +7,20 @@ import * as fs from 'node:fs';
 import * as crypto from 'node:crypto';
 import { isDev } from '../../shared/env';
 
-// Register the custom scheme as privileged before the app is ready
-// This allows the Fetch API to use this protocol
-protocol.registerSchemesAsPrivileged([
-  {
-    scheme: 'baander',
-    privileges: {
-      standard: true,
-      secure: true,
-      supportFetchAPI: true,
-      corsEnabled: true,
-    },
-  },
-]);
-
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 const PROTOCOL = 'baander';
+
+export const wasmScheme: CustomScheme = {
+  scheme: PROTOCOL,
+  privileges: {
+    standard: true,
+    secure: true,
+    supportFetchAPI: true,
+    corsEnabled: true,
+  },
+};
 
 // Load expected hashes at build time
 let expectedHashes: Record<string, string> = {};

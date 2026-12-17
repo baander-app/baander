@@ -9,6 +9,7 @@ import { Link } from 'react-router-dom';
 import { PasskeyManagement } from '../components/PasskeyManagement';
 import { AccountManagement } from '../components/AccountManagement';
 import { AppearanceSection } from '../components/AppearanceSection';
+import { DesktopAppSection } from '../components/DesktopAppSection';
 import { AutoSkipIntroSetting } from '../components/AutoSkipIntroSetting';
 import { SubtitleDefaults } from '../components/SubtitleDefaults';
 import { EpisodeAutoplaySetting } from '../components/EpisodeAutoplaySetting';
@@ -166,6 +167,8 @@ export function SettingsPage() {
 
           {/* Appearance Section */}
           <AppearanceSection />
+
+          <DesktopAppSection />
 
           {/* Account Section */}
           <Section>

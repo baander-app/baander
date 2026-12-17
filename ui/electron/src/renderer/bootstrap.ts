@@ -48,7 +48,7 @@ export function contentSecurityPolicy(serverUrl: string, isDevServer: boolean): 
     directive('img-src', "'self'", 'data:', 'blob:', 'https:', ...dev, api),
     directive('connect-src', "'self'", 'blob:', 'https:', ...dev, api, 'baander:'),
     directive('font-src', "'self'", 'data:', ...dev),
-    directive('media-src', "'self'", 'blob:', ...dev, api),
+    directive('media-src', "'self'", 'blob:', ...dev, api, 'baander-media:'),
     directive('worker-src', "'self'", 'blob:', 'baander:'),
     directive('object-src', "'none'"),
     directive('frame-src', "'none'"),

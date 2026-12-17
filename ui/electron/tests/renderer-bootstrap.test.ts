@@ -95,6 +95,7 @@ test('the policy names only the origin of a stored server URL', () => {
 
   assert.deepEqual(policy.get('script-src'), ["'self'", "'unsafe-eval'", 'blob:']);
   assert.deepEqual(policy.get('connect-src'), ["'self'", 'blob:', 'https:', 'https://api.baander.app', 'baander:']);
+  assert.deepEqual(policy.get('media-src'), ["'self'", 'blob:', 'https://api.baander.app', 'baander-media:']);
   const hosts = [...policy.values()].flat().filter((source) => source.includes('//'));
   assert.deepEqual(new Set(hosts), new Set(['https://api.baander.app']));
   assert.equal([...policy.values()].flat().includes('*'), false);

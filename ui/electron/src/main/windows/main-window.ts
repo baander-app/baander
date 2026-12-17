@@ -114,6 +114,8 @@ export function createMainWindow(onLoaded?: (window: BrowserWindow) => void) {
       nodeIntegration: false,
       sandbox: true,
       backgroundThrottling: false,
+      // Exposes HTMLMediaElement.audioTracks, so the offline player can switch between a file's audio tracks.
+      enableBlinkFeatures: 'AudioVideoTracks',
     },
   });
 

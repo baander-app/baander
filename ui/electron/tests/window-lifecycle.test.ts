@@ -9,6 +9,7 @@ const windows: FakeWindow[] = [];
 let configured = '';
 let registrationCount = 0;
 let devToolsOpened = 0;
+const cliFlags: unknown[] = [];
 class FakeWindow extends EventEmitter {
   destroyed = false; visible = false; maximized = false; minimized = false;
   sent: unknown[][] = []; loading = true;
@@ -50,15 +51,15 @@ mock.module('electron', { exports: {
   ipcMain: { handle: (channel: string, callback: Function) => { registrationCount++; assert.equal(handlers.has(channel), false); handlers.set(channel, callback); } },
   session: { defaultSession: { setPermissionRequestHandler() {}, setPermissionCheckHandler() {} } },
 } });
-mock.module('../src/shared/config-store.ts', { exports: { getThemeMoodSync: () => 'dark', getServerUrlSync: () => configured, initMainProcessImpl: () => ({ getServerUrl: () => configured }) } });
+mock.module('../src/shared/config-store.ts', { exports: { getThemeMoodSync: () => 'dark', getServerUrlSync: () => configured, getHardwareAccelerationSync: () => false, initMainProcessImpl: () => ({ getServerUrl: () => configured }) } });
 mock.module('../src/shared/credentials.ts', { exports: { setUser() {}, clearUser() {} } });
 mock.module('../src/main/security/cors-shim.ts', { exports: { installOrUpdateCorsShim() {} } });
 mock.module('../src/main/log.ts', { exports: { mainLog: { error: () => assert.fail('Unexpected load failure'), log() {} } } });
-mock.module('../src/main/flags.ts', { exports: { setCliFlags() {} } });
+mock.module('../src/main/flags.ts', { exports: { setCliFlags: (options: unknown) => cliFlags.push(options) } });
 mock.module('../src/main/menu/index.ts', { exports: { setupApplicationMenu() {} } });
 mock.module('../src/main/menu/i18n.ts', { exports: { createMenuTranslator: () => () => '' } });
 mock.module('../src/main/menu/tray.ts', { exports: { destroyTray() {}, setupTray() {} } });
-mock.module('../src/main/protocols/resource-protocol.ts', { exports: { registerWasmProtocol() {} } });
+mock.module('../src/main/protocols/index.ts', { exports: { registerPrivilegedSchemes() {}, registerWasmProtocol() {}, registerMediaProtocol() {} } });
 mock.module('../src/main/services/deep-link.service.ts', { exports: { DeepLinkService: class { initializeProtocol() {} setupEventListeners() {} } } });
 const discovery = Object.assign(new EventEmitter(), { startScan() {}, stopScan() {}, getServers: () => [], isScanningActive: () => false });
 mock.module('../src/main/services/discovery.service.ts', { exports: { getDiscoveryService: () => discovery } });
@@ -72,6 +73,7 @@ async function invoke(channel: string, window: FakeWindow) {
 test('fresh setup and configured startup share controls, listeners and live media targets', async () => {
   await import('../src/main/index.ts?first-run');
   await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(cliFlags, [{ hardwareAcceleration: false }], 'the stored hardware acceleration setting reaches the start flags');
   const config = getConfigWindow() as unknown as FakeWindow; assert.ok(config); config.finishLoad();
   assert.equal(getMainWindow(), null);
   shortcuts.get('MediaPlayPause')!(); assert.deepEqual(config.sent, []);
@@ -122,6 +124,9 @@ test('main windows run sandboxed, and DevTools open only in an unpackaged build'
     assert.equal(window.options.webPreferences.sandbox, true);
     assert.equal(window.options.webPreferences.contextIsolation, true);
     assert.equal(window.options.webPreferences.nodeIntegration, false);
+  }
+  for (const window of mainWindows) {
+    assert.equal(window.options.webPreferences.enableBlinkFeatures, 'AudioVideoTracks', 'the player can choose among audio tracks');
   }
   unpackaged.close();
 });

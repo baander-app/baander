@@ -1,8 +1,13 @@
 import { app } from 'electron';
 
-export const setCliFlags = (): void => {
+export type StartOptions = {
+  hardwareAcceleration: boolean;
+};
+
+export const setCliFlags = ({ hardwareAcceleration }: StartOptions): void => {
+  if (!hardwareAcceleration) app.disableHardwareAcceleration();
+
   const flags: Record<string, string | null> = {
-    'disable-gpu': null,
     'enable-font-antialiasing': null,
     'font-render-hinting': 'none',
     'high-dpi-support': '1',

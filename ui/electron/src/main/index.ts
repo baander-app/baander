@@ -7,25 +7,28 @@ import { registerIpc } from '../ipc';
 import { setupApplicationMenu } from './menu';
 import { createMenuTranslator } from './menu/i18n';
 import { destroyTray, setupTray } from './menu/tray';
-import { getServerUrlSync, initMainProcessImpl } from '../shared/config-store';
+import { getHardwareAccelerationSync, getServerUrlSync, initMainProcessImpl } from '../shared/config-store';
 import { createRequire } from 'node:module';
 import { DeepLinkService } from './services/deep-link.service';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { setCliFlags } from './flags';
-import { registerWasmProtocol } from './protocols/resource-protocol';
+import { registerMediaProtocol, registerPrivilegedSchemes, registerWasmProtocol, type DownloadFiles } from './protocols';
 
 if (process.platform === 'win32') {
   process.env.FONTCONFIG_FILE = path.join(import.meta.url, 'fonts.conf');
 }
 
-setCliFlags();
-
 // Initialize the config store for the main process
 // @ts-ignore
 initMainProcessImpl(app, fs, path);
 
+setCliFlags({ hardwareAcceleration: getHardwareAccelerationSync() });
+registerPrivilegedSchemes();
+
 const require = createRequire(import.meta.url);
+
+const NO_STORED_DOWNLOADS: DownloadFiles = { fileFor: async () => undefined };
 
 // Initialize deep link service
 const deepLinkService = new DeepLinkService(getServerUrlSync);
@@ -47,6 +50,7 @@ app.whenReady().then(async () => {
   hardenSecurity();
   // Register custom protocol for serving WASM files (before creating windows)
   registerWasmProtocol();
+  registerMediaProtocol(NO_STORED_DOWNLOADS);
 
   const primary = screen.getPrimaryDisplay();
   if (primary.scaleFactor !== 1) {

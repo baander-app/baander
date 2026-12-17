@@ -157,12 +157,15 @@ yarn test              # node --import tsx --experimental-test-module-mocks --te
 ```
 
 It covers the preload bridges, IPC validation and renderer trust, window
-options (every window sandboxed, DevTools opened only in an unpackaged build), the
-renderer's startup (the server origin in the content policy, and an error view
-instead of the web client when no valid server is stored), the discovery and
-deep-link services, DSP asset regeneration and the native AAC codec service
-(decoding, encoding in every profile including xHE-AAC with its loudness
-metadata, and the loudness meter). The codec tests use the compiled
+options (every window sandboxed, DevTools opened only in an unpackaged build),
+the start flags (no `disable-gpu` switch, and acceleration off when the hardware
+acceleration setting is off), the renderer's startup (the server origin in the
+content policy, and an error view instead of the web client when no valid server
+is stored), the `baander-media:` scheme handler (byte ranges, and refusal of any
+URL that names no single download id and of any stored path outside its
+downloads folder), the discovery and deep-link services, DSP asset regeneration
+and the native AAC codec service (decoding, encoding in every profile including
+xHE-AAC with its loudness metadata, and the loudness meter). The codec tests use the compiled
 `@baander/audio-core` binding from `node_modules` or from a build in the codec
 directory, and skip the binding-dependent cases when neither exists. Without
 `tsx` the service test also runs under Node's own type stripping (`node
@@ -173,11 +176,12 @@ modules without extensions.
 The runtime smoke test starts a loopback API server and a loopback server for
 the renderer files, then launches the built app in real Electron under Xvfb
 twice: once loading the renderer from `file://`, once from that server in the
-development server's place. It needs `Xvfb`, the Electron binary that the
-`electron` package's install script downloads, and Playwright and esbuild from
-`ui/web/node_modules`. CI does not run it yet, so run it locally after a change
-to the windows, the preload, the renderer startup, the command-line switches or
-the web client's DSP loader:
+development server's place. It needs `Xvfb`, FFmpeg with libx264 to generate
+its media fixture, the Electron binary that the `electron` package's install
+script downloads, and Playwright and esbuild from `ui/web/node_modules`. CI does
+not run it yet, so run it locally after a change to the windows, the preload, the
+renderer startup, the command-line switches, the `baander-media:` scheme or the
+web client's DSP loader:
 
 ```bash
 cd ui/electron
@@ -192,6 +196,16 @@ WebAssembly modules and audio worklets from the renderer's directory without a
 file-access switch. It also checks API access, blocked navigation and popups,
 the title bar controls, and that a stored value that is not a server URL shows
 the startup error view, whose button reopens setup.
+
+For the video runtime it checks that no start flag turns the GPU off, and that
+the start after the hardware acceleration setting is turned off runs without
+acceleration. It then generates an MP4 with two AAC tracks, a 440 Hz tone in
+English and a 2 kHz tone in Danish. The shipped main process serves no download
+yet, so the test serves the fixture through the scheme's own handler: the main
+window plays it from `baander-media:`, the handler answers the media element's
+range request with 206, and the page sees both audio tracks. Web Audio receives
+media from another origin as silence, so the same bytes then play from a blob
+URL, where switching the audio track moves the loudest tone from 440 Hz to 2 kHz.
 
 The codec itself has CTest suites and a binding smoke test:
 

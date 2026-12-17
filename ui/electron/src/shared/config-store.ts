@@ -5,6 +5,7 @@
 type ConfigShape = {
   serverUrl?: string;
   themeMood?: string;
+  hardwareAcceleration?: boolean;
 };
 
 // Safely detect if we're in a renderer process with Electron APIs
@@ -66,6 +67,16 @@ export function initMainProcessImpl(
       setThemeMood: (mood: string): void => {
         const config = _mainProcessImpl.loadConfig();
         config.themeMood = mood;
+        _mainProcessImpl.saveConfig(config);
+      },
+
+      // Chromium reads this only at startup, so a change applies at the next start.
+      getHardwareAcceleration: (): boolean => {
+        return _mainProcessImpl.loadConfig().hardwareAcceleration !== false;
+      },
+      setHardwareAcceleration: (enabled: boolean): void => {
+        const config = _mainProcessImpl.loadConfig();
+        config.hardwareAcceleration = enabled;
         _mainProcessImpl.saveConfig(config);
       },
     };
@@ -161,5 +172,9 @@ export function getThemeMoodSync(): string {
     return _mainProcessImpl.getThemeMood();
   }
   return 'dark';
+}
+
+export function getHardwareAccelerationSync(): boolean {
+  return _mainProcessImpl?.getHardwareAcceleration() ?? true;
 }
 
