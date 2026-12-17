@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Transcode\Infrastructure\FFmpeg;
 
+use App\Transcode\Application\DTO\DownloadEncoder;
+use App\Transcode\Application\DTO\DownloadRateMode;
+use App\Transcode\Application\DTO\QualifiedDownloadEncoders;
 use App\Transcode\Domain\ValueObject\EncoderProfile;
+use App\Transcode\Domain\ValueObject\HardwareAccelerator;
 use App\Transcode\Infrastructure\FFmpeg\WorkerEncoderCapabilitiesSnapshotStore;
 use PHPUnit\Framework\TestCase;
 
@@ -68,6 +72,51 @@ final class WorkerEncoderCapabilitiesSnapshotStoreTest extends TestCase
         $published['observedAt'] = time() - 86401;
         file_put_contents($this->path, json_encode($published, JSON_THROW_ON_ERROR));
         self::assertSame($published['observedAt'], $store->read()?->observedAt);
+    }
+
+    public function testTheDownloadEncodersRoundTripBesideTheLiveProfile(): void
+    {
+        $download = new QualifiedDownloadEncoders(str_repeat('a', 32), [
+            new DownloadEncoder('libx264', 'h264', HardwareAccelerator::None, '', [8 => ['quality' => 'crf', 'bitrate' => 'vbr', 'size' => 'vbr']]),
+            new DownloadEncoder('hevc_vaapi', 'hevc', HardwareAccelerator::Vaapi, '/dev/dri/renderD128', [8 => ['bitrate' => 'vbr', 'size' => 'vbr'], 10 => ['quality' => 'qvbr']]),
+        ]);
+        $store = new WorkerEncoderCapabilitiesSnapshotStore($this->path);
+        $store->publish(EncoderProfile::software('libx264'), 1.0, 'worker-baander', $download);
+
+        $snapshot = $store->read();
+
+        self::assertNotNull($snapshot);
+        self::assertSame('libx264', $snapshot->profile->encoder);
+        self::assertNotNull($snapshot->download);
+        self::assertEquals($download, $snapshot->download);
+        self::assertTrue($snapshot->download->encoders[1]->covers(10, DownloadRateMode::Quality));
+        self::assertFalse($snapshot->download->encoders[1]->covers(10, DownloadRateMode::Bitrate));
+    }
+
+    public function testTheLiveSnapshotReadsTheSameWithoutOrWithAnUnreadableDownloadSection(): void
+    {
+        $store = new WorkerEncoderCapabilitiesSnapshotStore($this->path);
+        $store->publish(EncoderProfile::fromEncoderName('hevc_vaapi', '/dev/dri/renderD128'), 1.25, 'worker-baander');
+        $published = json_decode((string) file_get_contents($this->path), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame(['version', 'observedAt', 'workerIdentity', 'profile', 'bitrateMultiplier'], array_keys($published));
+        $live = $store->read();
+        self::assertNotNull($live);
+        self::assertNull($live->download);
+
+        $unreadable = [
+            ['ffmpegBuild' => 'not-a-digest', 'encoders' => []],
+            ['ffmpegBuild' => str_repeat('a', 32), 'encoders' => [['encoder' => 'libx264', 'codec' => 'h264', 'accelerator' => 'none', 'device' => '', 'controls' => [12 => ['quality' => 'crf']]]]],
+            ['ffmpegBuild' => str_repeat('a', 32), 'encoders' => [['encoder' => 'libx264', 'codec' => 'h264', 'accelerator' => 'none', 'device' => '', 'controls' => [8 => ['fastest' => 'crf']]]]],
+            'download',
+        ];
+        foreach ($unreadable as $download) {
+            file_put_contents($this->path, json_encode([...$published, 'download' => $download], JSON_THROW_ON_ERROR));
+            $snapshot = $store->read();
+            self::assertNotNull($snapshot);
+            self::assertSame($live->profile->jsonSerialize(), $snapshot->profile->jsonSerialize());
+            self::assertSame([$live->bitrateMultiplier, $live->workerIdentity, $live->observedAt], [$snapshot->bitrateMultiplier, $snapshot->workerIdentity, $snapshot->observedAt]);
+            self::assertNull($snapshot->download);
+        }
     }
 
     public function testMalformedIncompleteAndFutureDatedEvidenceIsUnavailable(): void

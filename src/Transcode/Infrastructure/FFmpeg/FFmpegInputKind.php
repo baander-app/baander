@@ -24,6 +24,10 @@ enum FFmpegInputKind
     case DiscMenuCells;
     /** A concat list of the BDAV transport stream play items a Blu-ray menu runtime captured. */
     case DiscMenuTransportCells;
+    /** An MP4 a download encode wrote: one of its chunks, or the file the chunks joined into. */
+    case DownloadChunk;
+    /** A concat list of a download encode's chunks, which names each chunk relative to the list. */
+    case DownloadChunkList;
 
     /** The comma-separated demuxers FFmpeg may pick, or null for a forced `lavfi` input. */
     public function formatWhitelist(): ?string
@@ -37,6 +41,8 @@ enum FFmpegInputKind
             self::GeneratedSource => null,
             self::DiscMenuCells => 'concat,mpeg',
             self::DiscMenuTransportCells => 'concat,mpegts',
+            self::DownloadChunk => 'mov',
+            self::DownloadChunkList => 'concat,mov',
         };
     }
 

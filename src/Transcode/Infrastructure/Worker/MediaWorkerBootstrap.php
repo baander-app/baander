@@ -8,6 +8,7 @@ use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Infrastructure\Worker\NativeExecutionClient;
 use App\Shared\Infrastructure\Worker\NativeExecutionClientInterface;
 use App\Transcode\Application\DTO\MediaWorkerIdentity;
+use App\Transcode\Infrastructure\FFmpeg\Download\DownloadEncoderQualification;
 use App\Transcode\Infrastructure\FFmpeg\HardwareCapabilitiesProber;
 use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
 use App\Transcode\Infrastructure\FFmpeg\WorkerEncoderCapabilitiesSnapshotStore;
@@ -20,8 +21,9 @@ use Symfony\Component\HttpKernel\KernelInterface;
 /**
  * The start-up every process that runs the media loop shares once its entry point has checked
  * its admission: the native execution peer's handshake, the deployment authority check, the
- * kernel boot over the inherited configuration and, with video slots, the encoder snapshot. It
- * also writes the process's lifecycle events, the only lines on its standard output.
+ * kernel boot over the inherited configuration and, with video slots, the encoder snapshot with the
+ * encoders qualified for downloads. It also writes the process's lifecycle events, the only lines on
+ * its standard output.
  */
 #[Exclude]
 final class MediaWorkerBootstrap
@@ -102,11 +104,16 @@ final class MediaWorkerBootstrap
             throw new \RuntimeException('Media hardware prober is not configured.');
         }
         $profile = $prober->probeForWorker();
+        $downloads = $container->get('worker.media.download_encoder_qualification');
+        if (!$downloads instanceof DownloadEncoderQualification) {
+            throw new \RuntimeException('Media download encoder qualification is not configured.');
+        }
+        $downloadEncoders = $downloads->qualify();
         $authority->assertActive();
         $snapshots = $container->get('worker.media.encoder_snapshot_store');
         if (!$snapshots instanceof WorkerEncoderCapabilitiesSnapshotStore) {
             throw new \RuntimeException('Media encoder snapshot store is not configured.');
         }
-        $snapshots->publish($profile, $prober->getBitrateMultiplier(), $this->identity->bootId . ':' . $this->identity->launchGeneration);
+        $snapshots->publish($profile, $prober->getBitrateMultiplier(), $this->identity->bootId . ':' . $this->identity->launchGeneration, $downloadEncoders);
     }
 }

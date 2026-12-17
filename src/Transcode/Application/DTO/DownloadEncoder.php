@@ -1,0 +1,93 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Transcode\Application\DTO;
+
+use App\Transcode\Domain\ValueObject\HardwareAccelerator;
+
+/**
+ * An encoder the media worker qualified for downloads, with the rate control that passed for each
+ * bit depth and rate mode it covers.
+ */
+final readonly class DownloadEncoder
+{
+    public const array CODECS = ['h264', 'hevc', 'av1'];
+
+    public const array BIT_DEPTHS = [8, 10];
+
+    /**
+     * @param string $encoder the FFmpeg encoder name
+     * @param string $codec one of CODECS
+     * @param string $device the device node a hardware encoder opens, empty for software and NVENC
+     * @param array<int, array<string, string>> $controls by bit depth, the rate control that passed for each rate
+     *        mode value: `crf`, `cq`, `icq` or `qvbr` for the quality mode, `vbr` for the bitrate and size modes
+     */
+    public function __construct(
+        public string $encoder,
+        public string $codec,
+        public HardwareAccelerator $accelerator,
+        public string $device,
+        public array $controls,
+    ) {
+    }
+
+    public function covers(int $bitDepth, DownloadRateMode $mode): bool
+    {
+        return isset($this->controls[$bitDepth][$mode->value]);
+    }
+
+    /** @return array{encoder: string, codec: string, accelerator: string, device: string, controls: array<int, array<string, string>>} */
+    public function jsonSerialize(): array
+    {
+        return [
+            'encoder' => $this->encoder,
+            'codec' => $this->codec,
+            'accelerator' => $this->accelerator->value,
+            'device' => $this->device,
+            'controls' => $this->controls,
+        ];
+    }
+
+    /** Null when a field is missing or holds a value no qualification writes. */
+    public static function fromArray(mixed $data): ?self
+    {
+        if (!is_array($data)
+            || !is_string($data['encoder'] ?? null) || preg_match('/\A[a-z0-9_]+\z/D', $data['encoder']) !== 1
+            || !in_array($data['codec'] ?? null, self::CODECS, true)
+            || !is_string($data['accelerator'] ?? null) || !is_string($data['device'] ?? null)
+            || !is_array($data['controls'] ?? null)
+        ) {
+            return null;
+        }
+        $accelerator = HardwareAccelerator::tryFrom($data['accelerator']);
+        $controls = self::controls($data['controls']);
+
+        return $accelerator === null || $controls === null
+            ? null
+            : new self($data['encoder'], $data['codec'], $accelerator, $data['device'], $controls);
+    }
+
+    /**
+     * @param array<mixed> $data
+     * @return array<int, array<string, string>>|null
+     */
+    private static function controls(array $data): ?array
+    {
+        foreach ($data as $bitDepth => $byMode) {
+            if (!in_array($bitDepth, self::BIT_DEPTHS, true) || !is_array($byMode)) {
+                return null;
+            }
+            foreach ($byMode as $mode => $control) {
+                if (!is_string($mode) || DownloadRateMode::tryFrom($mode) === null
+                    || !is_string($control) || preg_match('/\A[a-z]+\z/D', $control) !== 1
+                ) {
+                    return null;
+                }
+            }
+        }
+
+        /** @var array<int, array<string, string>> $data */
+        return $data;
+    }
+}

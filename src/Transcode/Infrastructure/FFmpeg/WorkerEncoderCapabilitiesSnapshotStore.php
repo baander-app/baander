@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Transcode\Infrastructure\FFmpeg;
 
+use App\Transcode\Application\DTO\QualifiedDownloadEncoders;
 use App\Transcode\Domain\ValueObject\EncoderProfile;
 use JsonException;
 use RuntimeException;
@@ -16,7 +17,7 @@ final readonly class WorkerEncoderCapabilitiesSnapshotStore
     {
     }
 
-    public function publish(EncoderProfile $profile, float $bitrateMultiplier, string $workerIdentity): void
+    public function publish(EncoderProfile $profile, float $bitrateMultiplier, string $workerIdentity, ?QualifiedDownloadEncoders $download = null): void
     {
         $directory = dirname($this->snapshotPath);
         if (!is_dir($directory) && !mkdir($directory, 0755, true) && !is_dir($directory)) {
@@ -29,6 +30,7 @@ final readonly class WorkerEncoderCapabilitiesSnapshotStore
             'workerIdentity' => $workerIdentity,
             'profile' => $profile->jsonSerialize(),
             'bitrateMultiplier' => $bitrateMultiplier,
+            ...($download === null ? [] : ['download' => $download->jsonSerialize()]),
         ], JSON_THROW_ON_ERROR);
         try {
             if (file_put_contents($temporary, $json) === false || !rename($temporary, $this->snapshotPath)) {
@@ -75,6 +77,7 @@ final readonly class WorkerEncoderCapabilitiesSnapshotStore
                 (float) $data['bitrateMultiplier'],
                 $data['workerIdentity'],
                 $data['observedAt'],
+                QualifiedDownloadEncoders::fromArray($data['download'] ?? null),
             );
         } catch (JsonException|ValueError) {
             return null;

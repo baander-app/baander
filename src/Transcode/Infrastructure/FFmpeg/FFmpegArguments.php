@@ -98,10 +98,13 @@ final class FFmpegArguments
             throw new \InvalidArgumentException('A disc title opens through videoSourceClause(), which selects the title.');
         }
 
-        // The list names its cells by absolute path, which the concat demuxer's safe mode refuses.
-        $options = in_array($kind, [FFmpegInputKind::DiscMenuCells, FFmpegInputKind::DiscMenuTransportCells], true)
-            ? ['-f', 'concat', '-safe', '0']
-            : [];
+        // A disc menu's list names its cells by absolute path, which the concat demuxer's safe mode
+        // refuses; a download's list names its chunks relative to itself.
+        $options = match ($kind) {
+            FFmpegInputKind::DiscMenuCells, FFmpegInputKind::DiscMenuTransportCells => ['-f', 'concat', '-safe', '0'],
+            FFmpegInputKind::DownloadChunkList => ['-f', 'concat'],
+            default => [],
+        };
 
         return $kind->formatWhitelist() === null
             ? ['-f', 'lavfi', '-i', $input]

@@ -1789,6 +1789,19 @@ services:
         alias: App\Transcode\Infrastructure\FFmpeg\WorkerEncoderCapabilitiesSnapshotStore
         public: true
 
+    App\Transcode\Infrastructure\FFmpeg\Download\DownloadEncoderQualification:
+        arguments:
+            $ffmpegPath: '%env(FFMPEG_PATH)%'
+            $ffprobePath: '%env(FFPROBE_PATH)%'
+            $qualificationDirectory: '%env(CONVERT_STORAGE_PATH)%/encoder-qualification'
+
+    worker.media.download_encoder_qualification:
+        alias: App\Transcode\Infrastructure\FFmpeg\Download\DownloadEncoderQualification
+        public: true
+
+    App\Transcode\Application\Port\OfflineEncodeInterface:
+        alias: App\Transcode\Infrastructure\FFmpeg\Download\OfflineEncodeAdapter
+
     worker.media.video_runtime:
         alias: App\Transcode\Application\Port\TranscodeExecutionOwnershipPort
         public: true
