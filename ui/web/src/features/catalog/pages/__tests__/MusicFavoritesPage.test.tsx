@@ -138,6 +138,28 @@ describe('MusicFavoritesPage', () => {
     expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled()
   })
 
+  it('moves to the last page when the page the address names is past it', async () => {
+    serve('/api/user/albums/loved', 3, [], 2, 96)
+    serve('/api/user/albums/loved', 2, [
+      { publicId: 'albumLowTide000000049', title: 'Low Tide', coverImage: null, artists: [{ name: 'The Quays', role: null }] },
+    ], 2, 96)
+    show('/music/favorites?tab=albums&page=3')
+
+    expect(await screen.findByText('Low Tide by The Quays')).toBeInTheDocument()
+    expect(screen.getByRole('status', { name: 'Location' })).toHaveTextContent('/music/favorites?tab=albums&page=2')
+    expect(screen.getByRole('navigation', { name: 'Favorite albums pages' })).toHaveTextContent('2 / 2')
+  })
+
+  it('asks for the whole page when the address names a fractional one', async () => {
+    serve('/api/user/albums/loved', 2, [
+      { publicId: 'albumLowTide000000049', title: 'Low Tide', coverImage: null, artists: [{ name: 'The Quays', role: null }] },
+    ], 3, 97)
+    show('/music/favorites?tab=albums&page=2.5')
+
+    expect(await screen.findByText('Low Tide by The Quays')).toBeInTheDocument()
+    expect(requested()).toEqual([`/api/user/albums/loved?page=2&limit=${LIMIT}`])
+  })
+
   it('says a tab could not load and loads it again on Retry', async () => {
     api.onGet(`/api/user/songs/loved?page=1&limit=${LIMIT}`).replyOnce(500)
     serve('/api/user/songs/loved', 1, [])

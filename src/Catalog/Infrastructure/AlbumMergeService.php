@@ -112,7 +112,7 @@ final readonly class AlbumMergeService implements AlbumMergePortInterface
 
         // Before the first write: the folds and the album move change a member's plays and loves in
         // several statements, which an account deletion would otherwise lock between them.
-        $this->activities->lock($sourceAlbumId, self::songIds($duplicates));
+        $this->activities->lock($sourceAlbumId, self::folds($duplicates));
         $this->moveSongs($moved, $targetAlbumId);
         $this->foldDuplicates($duplicates);
         $this->removeDuplicates($duplicates, $sourceAlbumId);
@@ -192,7 +192,7 @@ final readonly class AlbumMergeService implements AlbumMergePortInterface
         if ($duplicates === []) {
             return;
         }
-        $this->playlists->foldSongs(self::songIds($duplicates));
+        $this->playlists->foldSongs(self::folds($duplicates));
         foreach ($duplicates as [$duplicate, $kept]) {
             $this->lyrics->foldSong($duplicate->getId(), $kept->getId());
             $this->activities->foldSong($duplicate->getId(), $kept->getId());
@@ -204,7 +204,7 @@ final readonly class AlbumMergeService implements AlbumMergePortInterface
      *
      * @return list<array{Uuid, Uuid}> the IDs of each duplicate and the song it duplicates
      */
-    private static function songIds(array $duplicates): array
+    private static function folds(array $duplicates): array
     {
         return array_map(static fn (array $duplicate): array => [$duplicate[0]->getId(), $duplicate[1]->getId()], $duplicates);
     }

@@ -21,12 +21,7 @@ In this order (2026-12-17; CI run 49895830430 on `433ad31e4` passed every job):
    runs all have a base that contains `a012f55a2`. The replay of 2026-12-16 put the
    saving at 2.6% of check-job minutes, and at 13.9% over the six runs whose base
    already contained it; the plan stops below a tenth.
-2. Review the retirement of Favorites for Activity's love (owner, 2026-12-16), whose
-   units have all landed (plan:
-   `git show 578f4ec61:docs/plans/2026-12-16-2119-feat-retire-favorites-for-love-plan.md`):
-   a simplification pass and `ce-code-review` over the feature's commits, then its
-   justified findings ([catalog](#catalog-library-and-matching)).
-3. Offline downloads with quality control, as the
+2. Offline downloads with quality control, as the
    [plan](docs/plans/2026-12-16-2020-feat-offline-downloads-plan.md) lays out. U11
    opens download creation only after the estimates (U10) and after the first-picture
    gap U8 measured closes: with downloads on every video slot, a live start's first
@@ -583,8 +578,11 @@ hardware acceptance is outstanding.
   and account deletion now take a member's plays and loves in one order; three cases
   stay unverified: rows inserted after those lock statements fall outside the locks,
   the recommendation and `watched_marks` moves take no such order, and an item deletion
-  takes a member's plays in index-scan order while account deletion locks them in ID
-  order.
+  takes a member's plays and loves in index-scan order while account deletion locks
+  them in ID order. An album deletion removes its songs in one cascading statement, so
+  whether it locks a love before a play depends on the order of the referential-action
+  triggers. No race test sets an artist's love against an artist merge or deletion;
+  `LoveSetRaceTest` covers the album case, which takes the same lock.
 - **Library file identity.** `MusicScanner` and `MovieScanner` identify a catalog item
   across libraries by a 64-bit xxh3 of the whole file, over bytes an outside party
   writes; a reviewer reasoned, without running it, that it admits a same-length second
@@ -830,6 +828,10 @@ hardware acceptance is outstanding.
 
 ## Web app and website
 
+- **Movie Favorites pages.** When the address names a page past the last one, as after
+  removing the only favorite on the last page, `MemberMoviesPage` shows its empty-list
+  text instead of moving to the last page; it also passes a fractional `?page=` to the
+  API unrounded. Music Favorites handles both.
 - **TV sidebar defaults.** The server's default TV sidebar (`SidebarConfigAdapter`)
   links `/tv/networks`, `/tv/genres`, `/tv/watchlists` and `/tv/recommended`, which
   have no route in the web app.

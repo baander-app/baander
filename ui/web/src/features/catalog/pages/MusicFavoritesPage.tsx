@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Navigate, useSearchParams } from 'react-router-dom'
 import styled from 'styled-components'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import {
@@ -114,6 +114,7 @@ interface FavoritesListProps {
 }
 
 function FavoritesList({ label, loading, failed, retry, meta, emptyText, onPage, children }: FavoritesListProps) {
+  const [search] = useSearchParams()
   if (loading) {
     return <Skeleton role="status" aria-label={`Loading favorite ${label}`} style={{ width: '100%', height: '12rem' }} />
   }
@@ -127,6 +128,11 @@ function FavoritesList({ label, loading, failed, retry, meta, emptyText, onPage,
   }
   if (meta === undefined || meta.total === 0) {
     return <Muted>{emptyText}</Muted>
+  }
+  if (meta.current_page > meta.last_page) {
+    const params = new URLSearchParams(search)
+    params.set('page', String(meta.last_page))
+    return <Navigate to={{ search: params.toString() }} replace />
   }
   return (
     <>
@@ -236,7 +242,7 @@ function FavoriteArtists({ page, onPage }: FavoritesTabProps) {
 export function MusicFavoritesPage() {
   const [search, setSearch] = useSearchParams()
   const tab = favoritesTab(search.get('tab'))
-  const page = Math.max(1, Number(search.get('page')) || 1)
+  const page = Math.max(1, Math.trunc(Number(search.get('page'))) || 1)
   const showPage = (next: number) => setSearch({ tab, page: String(next) })
 
   return (
