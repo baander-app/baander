@@ -1,10 +1,13 @@
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { test as base, expect, type Page } from '@playwright/test';
+import { test as base, expect, type Browser, type Page } from '@playwright/test';
 
 // A reader who follows a link sees every layout shift between the first paint and the settled page
 // as a jump. These checks load pages the way a slow visitor does, so work the scripts and fonts do
-// after the first paint cannot hide behind a fast local server, and they allow no shift at all.
+// after the first paint cannot hide behind a fast local server, and they allow no shift at all. On a
+// slow connection the first paint can also land while the page itself is still arriving, so the
+// settled-load check splits every page's HTML and paints it part-way through.
 
 const test = base.extend<{ localRequests: void }>({
   localRequests: [async ({ context, baseURL }, use) => {
@@ -49,7 +52,8 @@ declare global {
 
 // The specs cannot read the site's data files, so the built sitemap says which feature and design
 // system pages exist.
-const sitemap = readFileSync(fileURLToPath(new URL('../../../var/website/sitemap.xml', import.meta.url)), 'utf8');
+const site = fileURLToPath(new URL('../../../var/website', import.meta.url));
+const sitemap = readFileSync(`${site}/sitemap.xml`, 'utf8');
 const featurePages = [...sitemap.matchAll(/<loc>https:\/\/baander\.app(\/features\/[^<]+)<\/loc>/g)].map((match) => match[1]);
 const designSystemPages = [...sitemap.matchAll(/<loc>https:\/\/baander\.app(\/design-system\/[^<]*)<\/loc>/g)].map((match) => match[1]);
 
@@ -104,6 +108,81 @@ async function loadSlowly(page: Page, path: string, holdFonts = false): Promise<
   await page.waitForTimeout(500);
 }
 
+// The blocks a paint can show part of, by the names of their start tags in the page source.
+const textBlocks = ['p', 'li', 'tr', 'h1', 'h2', 'h3', 'h4', 'dt', 'dd', 'summary', 'figcaption', 'blockquote', 'pre'];
+
+// Where the settled-load check splits a page's HTML, as a byte offset: in the middle of the text of
+// the last block the viewport shows after the page's last render-blocking marker, so the first paint
+// shows that block cut short and every block above it whole. The browser paints nothing before that
+// marker has parsed, so a page whose blocks after it all lie below the viewport is split right after
+// the marker. The source is matched to the rendered page by counting the blocks' start tags.
+async function splitOffset(browser: Browser, baseURL: string, path: string, viewport: { width: number; height: number }): Promise<number> {
+  const context = await browser.newContext({ baseURL, viewport, javaScriptEnabled: false, ignoreHTTPSErrors: true });
+  try {
+    const page = await context.newPage();
+    await page.goto(path);
+    await page.evaluate(() => document.fonts.ready);
+    const layout = await page.evaluate((selector) => {
+      const markers = [...document.querySelectorAll('link[rel="expect"][blocking~="render"]')]
+        .map((link) => document.getElementById(link.getAttribute('href')!.slice(1)))
+        .filter((element) => element !== null);
+      const marker = markers.reduce((last, element) => last.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING ? element : last);
+      const blocks = [...document.querySelectorAll(selector)]
+        .filter((element) => marker.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING);
+      const shown = blocks.map((element) => {
+        const box = element.getBoundingClientRect();
+        return box.height > 0 && box.top < innerHeight && box.bottom > 0;
+      });
+      return { marker: marker.id, tags: blocks.map((element) => element.localName), last: shown.lastIndexOf(true) };
+    }, textBlocks.join(', '));
+    // Read as latin1, one character per byte, so string positions are byte offsets.
+    const html = readFileSync(`${site}${path}index.html`, 'latin1');
+    const markerAt = html.indexOf(`id="${layout.marker}"`);
+    const starts = [...html.slice(markerAt).matchAll(new RegExp(`<(${textBlocks.join('|')})(?=[\\s>])`, 'g'))]
+      .map((match) => ({ tag: match[1], at: markerAt + match.index }));
+    expect(starts.map(({ tag }) => tag), `The source of ${path} must hold the blocks the page renders`).toEqual(layout.tags);
+    if (layout.last < 0) {
+      return html.indexOf('>', html.indexOf('</', markerAt)) + 1;
+    }
+    const { tag, at } = starts[layout.last];
+    const open = html.indexOf('>', at) + 1;
+    const close = html.indexOf(`</${tag}>`, open);
+    const spaces: number[] = [];
+    let inTag = false;
+    for (let index = open; index < close; index++) {
+      if (html[index] === '<' || html[index] === '>') inTag = html[index] === '<';
+      else if (!inTag && html[index] === ' ') spaces.push(index + 1);
+    }
+    return spaces.length > 0 ? spaces[Math.floor(spaces.length / 2)] : open;
+  } finally {
+    await context.close();
+  }
+}
+
+// The disposable server sends the bytes before the offset at once and holds the rest until the page
+// reports its first contentful paint, so the paint always lands while the page is still arriving.
+async function splitAtFirstPaint(page: Page, url: string, offset: number): Promise<void> {
+  const id = randomUUID();
+  await page.route(url, (route) => route.continue({
+    headers: { ...route.request().headers(), 'x-baander-split-at': String(offset), 'x-baander-split-id': id },
+  }));
+  await page.addInitScript((id) => {
+    new PerformanceObserver((list, observer) => {
+      if (list.getEntriesByName('first-contentful-paint').length === 0) return;
+      observer.disconnect();
+      fetch(`/__split-release?id=${id}`).catch((error: unknown) => console.error('The rest of the page could not be released', error));
+    }).observe({ type: 'paint', buffered: true });
+  }, id);
+}
+
+async function expectPaintedMidway(page: Page): Promise<void> {
+  const { firstPaint, complete } = await page.evaluate(() => ({
+    firstPaint: performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? Infinity,
+    complete: (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming).responseEnd,
+  }));
+  expect(firstPaint, 'The first paint must land while the page is still arriving').toBeLessThan(complete);
+}
+
 function describeShifts(shifts: RecordedShift[]): string {
   return shifts.map((shift) => `t=${shift.time}ms value=${shift.value.toFixed(4)}: ${shift.sources.join(' | ')}`).join('\n');
 }
@@ -129,11 +208,13 @@ async function expectNoLineShift(page: Page): Promise<void> {
 
 for (const viewport of viewports) {
   for (const path of pages) {
-    test(`${viewport.width}px ${path}: nothing moves between first paint and settled load`, async ({ page }) => {
+    test(`${viewport.width}px ${path}: nothing moves between first paint and settled load`, async ({ page, browser, baseURL }) => {
       await page.setViewportSize(viewport);
       await recordLayoutShifts(page);
+      await splitAtFirstPaint(page, new URL(path, baseURL).href, await splitOffset(browser, baseURL!, path, viewport));
       await loadSlowly(page, path);
       await expectNoShift(page);
+      await expectPaintedMidway(page);
     });
 
     test(`${viewport.width}px ${path}: nothing moves when the fonts arrive after first paint`, async ({ page }) => {

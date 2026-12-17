@@ -1,5 +1,6 @@
 <?php declare(strict_types=1);
 $feature = $data['feature'];
+$openingEnd = 'opening-end';
 include __DIR__ . '/head.php';
 include __DIR__ . '/header.php';
 ?>
@@ -26,6 +27,7 @@ include __DIR__ . '/header.php';
     include __DIR__ . '/feature-figure.php';
     ?>
   </section>
+  <span id="opening-end" hidden></span>
 
   <?php
   // Sections with a figure beside the text take turns: text left first, then text right.

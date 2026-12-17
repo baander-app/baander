@@ -1,4 +1,5 @@
 <?php declare(strict_types=1);
+$openingEnd = 'opening-end';
 include __DIR__ . '/head.php';
 include __DIR__ . '/header.php';
 ?>
@@ -25,6 +26,7 @@ include __DIR__ . '/header.php';
       <figcaption><a href="/features/library/">Music browsing and playback</a> · Captured in Bånder with sample music</figcaption>
     </figure>
   </section>
+  <span id="opening-end" hidden></span>
 
   <section class="home-section eq-carousel" aria-labelledby="equalizer-title" data-carousel>
     <div class="section-intro carousel-intro">

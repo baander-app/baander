@@ -201,9 +201,11 @@ code, kbd, samp, pre { font-family: var(--font-mono); }
 .chapter-group a { display: block; padding: 8px 16px; border-left: 2px solid transparent; color: var(--color-muted-foreground); text-decoration: none; overflow-wrap: anywhere; }
 .chapter-group a:hover { color: var(--color-foreground); background: var(--color-highlight); }
 .chapter-group a[aria-current="page"] { color: var(--color-accent-text); border-left-color: var(--color-accent-text); background: var(--color-card); }
-.chapter-fold summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 16px; border-left: 2px solid transparent; color: var(--color-muted-foreground); cursor: pointer; list-style: none; }
+/* The chevron sits level with the first line, not the middle of the label: a paint that lands while a
+   long label still arrives shows one line, and a centred chevron would drop when the label wraps. */
+.chapter-fold summary { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 8px 16px; border-left: 2px solid transparent; color: var(--color-muted-foreground); cursor: pointer; list-style: none; }
 .chapter-fold summary::-webkit-details-marker { display: none; }
-.chapter-fold summary::after { content: ""; width: 7px; height: 7px; flex: none; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform var(--duration-fast) ease-out; }
+.chapter-fold summary::after { content: ""; width: 7px; height: 7px; flex: none; margin-top: calc((1lh - 7px) / 2); border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform var(--duration-fast) ease-out; }
 .chapter-fold details[open] > summary { color: var(--color-foreground); }
 .chapter-fold details[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
 .chapter-fold summary:hover { color: var(--color-foreground); background: var(--color-highlight); }

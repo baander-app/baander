@@ -1,5 +1,6 @@
 <?php declare(strict_types=1);
 $features = $data['features'];
+$openingEnd = 'opening-end';
 include __DIR__ . '/head.php';
 include __DIR__ . '/header.php';
 ?>
@@ -14,7 +15,7 @@ include __DIR__ . '/header.php';
     </div>
   </section>
 
-  <?php foreach ($features['groups'] as $group): ?>
+  <?php foreach ($features['groups'] as $index => $group): ?>
     <?php $title = $group['id'] . '-title'; ?>
     <section id="<?= $escape($group['id']) ?>" class="home-section feature-columns" aria-labelledby="<?= $escape($title) ?>">
       <div class="section-intro">
@@ -27,6 +28,10 @@ include __DIR__ . '/header.php';
         <?php endforeach; ?>
       </div>
     </section>
+    <?php if ($index === array_key_first($features['groups'])): ?>
+      <?php // The first group's cards align to its introduction's baseline and share the opening view. ?>
+      <span id="opening-end" hidden></span>
+    <?php endif; ?>
   <?php endforeach; ?>
 
   <?php if ($features['more'] !== []): ?>

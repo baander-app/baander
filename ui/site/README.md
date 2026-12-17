@@ -201,6 +201,16 @@ differs in width by 2.5 % or more. A sentence that just fills its line, or a sho
 link label in the medium weight, can do that. Reword the text; do not change the
 CSS.
 
+Its settled-load check also splits each page's HTML. The test server sends the
+page up to the middle of the last block on the first screen, waits for the first
+paint, then sends the rest, and nothing may move when it arrives. The first paint
+lays out only the text received so far, so centred, balanced or baseline-aligned
+text can move then, and so can a table sized by its rows or a grid column sized to
+its content. Unlike the font comparison, a failure here is fixed in the templates
+and CSS. Hold the first paint for such text with a render-blocking marker after it:
+`feature.php` sets `$openingEnd` and follows its hero with the `opening-end` span.
+Give a table or grid column fixed widths, as `design-system.css` does.
+
 ## Pictures
 
 `ui/site/scripts/capture/capture.mjs` takes every picture of the application on

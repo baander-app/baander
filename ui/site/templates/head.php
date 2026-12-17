@@ -38,6 +38,12 @@ $image = $site['origin'] . SearchMetadata::SOCIAL_IMAGE;
   <!-- Hold the first paint until the whole header has parsed: its menu markup is long, and a paint
        part-way through it would show the header controls before the last of them arrives. -->
   <link rel="expect" href="#header-end" blocking="render">
+  <?php if (isset($openingEnd)): ?>
+    <!-- A page whose opening view centres, balances or baseline-aligns its text holds the first paint
+         until that view has parsed too: a paint part-way through it lays the lines out from the text
+         received so far and moves them when the rest arrives. -->
+    <link rel="expect" href="#<?= $escape($openingEnd) ?>" blocking="render">
+  <?php endif; ?>
   <link rel="stylesheet" href="/assets/site/theme.css">
   <link rel="stylesheet" href="/assets/site/site.css">
   <?php if (isset($page['stylesheet'])): ?>

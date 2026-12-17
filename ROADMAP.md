@@ -104,9 +104,6 @@ Seen before and not reproduced:
   threshold." at a host load of about 7.5. It needs a run on a quiet host.
 - "Graceful drain lost committed response" in the registry's HTTP contract, twice, the
   second at a load of 8.6; reruns passed.
-- The website's "1440px /design-system/layout/: nothing moves between first paint and
-  settled load" found a layout shift in run 50043369165 on `0cca7bf50`, a roadmap-only
-  commit; run 50049457896 on `5f0843010` passed it.
 - `useBaanderPlayer.test.ts` "restores a playing cursor in the last second through the
   landing, without playing from it" (expected 29 to be 'play') failed once in a local
   run of 127 web test files beside other workers' suites; it passed alone.
@@ -890,9 +887,12 @@ hardware acceptance is outstanding.
   inventory page waits for a per-package snapshot refreshed with the shipped images and
   a rule for Debian copyright-text license declarations. Hero text, search description
   and social-card paraphrases are synchronized by hand with no comparison test. Korean
-  typography samples need native-speaker review. Some layout shifts stay unexplained,
-  and diagram pages and Firefox are outside the shift measurements. First paint is
-  unmeasured.
+  typography samples need native-speaker review. The shift measurements, including the
+  check that splits each page's HTML, cover Chromium at 1440 and 390 pixels only, not
+  diagram pages, Firefox or WebKit. First paint is unmeasured. Locally, the fonts test
+  fails when Docker adds or removes a network interface during a page load: Chromium
+  aborts the font requests with `net::ERR_NETWORK_CHANGED`, and the site suite does not
+  retry the load as `ui/web/tests/e2e/auth/passkey-fixtures.ts` does.
 - **Feature-page copy.** Describe radio subscriptions; link the radio and account
   entries to documents that support their full claims; move or replace the fourth
   equalizer slide's device-profile claim. Documentation mismatches: video device

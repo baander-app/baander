@@ -14,6 +14,11 @@
 .ds-table { position: relative; max-width: 100%; margin-bottom: 24px; overflow-x: auto; overscroll-behavior-x: contain; }
 .ds-table:focus-visible { outline-offset: 2px; }
 .manual-article .ds-table table { display: table; width: 100%; margin: 0; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+/* Every value table takes its column widths from this stylesheet, not from its rows: a paint that
+   lands while the page still streams in sees only the rows parsed so far, and automatic table layout
+   would widen columns as the rest arrive. Columns of tokens and values get fixed widths that clear
+   their longest entry in Geist and in the fallback faces; prose columns share what remains, and a
+   minimum table width keeps them wider than their longest word, so a narrow screen scrolls instead. */
 .ds-table th, .ds-table td { padding: 8px 12px; border-bottom: 1px solid var(--color-border); text-align: left; vertical-align: top; }
 .ds-table thead th { color: var(--color-muted-foreground); font-size: 12px; font-weight: 600; white-space: nowrap; }
 
@@ -42,8 +47,9 @@
 .ds-color-table tbody th[scope="row"] { font-weight: 400; white-space: nowrap; }
 .ds-color-table tbody tr:not(:last-child) > * { border-bottom-color: transparent; }
 .ds-color-table tbody tr:not(:last-child) > th[scope="rowgroup"] { border-bottom-color: var(--color-border); }
-/* Each foreground stands alone beside its label, so no value lands at the end of a wrapped line. */
-.ds-color-foregrounds { display: grid; grid-template-columns: max-content max-content; gap: 4px 16px; margin: 0 0 24px; }
+/* Each foreground stands alone beside its label, so no value lands at the end of a wrapped line. The
+   label column has a set width, so the values keep their place when the longer label arrives. */
+.ds-color-foregrounds { display: grid; grid-template-columns: 96px max-content; gap: 4px 16px; margin: 0 0 24px; }
 .ds-color-foregrounds dt { color: var(--color-muted-foreground); }
 .ds-color-foregrounds dd { margin: 0; }
 .ds-color-detail { display: block; margin-top: 4px; color: var(--color-muted-foreground); font-size: 13px; font-weight: 400; line-height: 1.45; }
@@ -55,6 +61,10 @@
 .ds-accents-default { margin-left: 4px; color: var(--color-muted-foreground); font-size: 12px; font-weight: 400; }
 .ds-accents-table tbody th .ds-value { display: block; margin-top: 4px; font-weight: 400; }
 .ds-accents-table td { white-space: nowrap; }
+.manual-article .ds-accents-table table { table-layout: fixed; width: 760px; }
+.ds-accents-table thead th:nth-child(1) { width: 108px; }
+.ds-accents-table thead th:nth-child(2) { width: 204px; }
+.ds-accents-table thead th:nth-child(n + 3) { width: 224px; }
 .ds-accents-measure { display: block; margin-top: 4px; color: var(--color-muted-foreground); font-size: 13px; }
 .ds-accents-measure .ds-swatch { width: 12px; height: 12px; margin: 0 4px 0 2px; vertical-align: -1px; }
 .ds-accents-ratio { color: var(--color-foreground); font-weight: 600; }
@@ -71,8 +81,17 @@
 .ds-type-roles thead th:nth-child(4), .ds-type-roles thead th:nth-child(6) { width: 92px; }
 .ds-type-roles thead th:nth-child(5) { width: 156px; }
 .ds-type-roles thead th:nth-child(7) { width: 184px; }
-.manual-article .ds-layout-scale table { min-width: 480px; }
-.manual-article .ds-motion-tokens table { min-width: 560px; }
+.manual-article .ds-layout-scale table { table-layout: fixed; min-width: 536px; }
+.ds-layout-scale thead th:nth-child(1) { width: 128px; }
+.ds-layout-scale thead th:nth-child(2) { width: 88px; }
+.ds-layout-scale thead th:nth-child(3) { width: 64px; }
+.ds-layout-scale thead th:nth-child(4) { width: 96px; }
+.manual-article .ds-motion-transitions table { table-layout: fixed; min-width: 416px; }
+.ds-motion-transitions thead th:nth-child(2) { width: 104px; }
+.ds-motion-transitions thead th:nth-child(3) { width: 128px; }
+.manual-article .ds-motion-tokens table { table-layout: fixed; min-width: 560px; }
+.ds-motion-tokens thead th:nth-child(1) { width: 180px; }
+.ds-motion-tokens thead th:nth-child(2) { width: 88px; }
 .ds-type-roles tbody th, .ds-layout-scale tbody th, .ds-motion-tokens tbody th { white-space: nowrap; overflow-wrap: normal; }
 .ds-motion-users code { overflow-wrap: anywhere; }
 .ds-motion-users p { margin: 0 0 8px; }
@@ -124,7 +143,9 @@
 .ds-logo-figure figcaption { margin-top: 8px; color: var(--color-muted-foreground); font-size: 14px; }
 
 /* Four columns fit the article on desktop and scroll inside their region on phones. */
-.manual-article .ds-website-table table { min-width: 640px; }
+.manual-article .ds-website-table table { table-layout: fixed; min-width: 640px; }
+.ds-website-table thead th:nth-child(1) { width: 128px; }
+.ds-website-table thead th:nth-child(4) { width: 224px; }
 .manual-article .ds-website-table th, .manual-article .ds-website-table td { min-width: 0; padding: 10px 8px; background: none; overflow-wrap: normal; }
 .manual-article .ds-website-table thead th { padding-top: 0; }
 .manual-article .ds-website-table code { padding: 0; background: none; font-size: 12px; }
