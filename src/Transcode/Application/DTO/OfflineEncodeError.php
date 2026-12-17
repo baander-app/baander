@@ -14,4 +14,6 @@ enum OfflineEncodeError: string
     case EncodeFailed = 'encode_failed';
     /** A command reached the native daemon's run time limit. */
     case RunTimeExceeded = 'run_time_exceeded';
+    /** A size-mode file stays over its target after its last chunk was encoded again, or the target leaves no room for video. */
+    case TargetExceeded = 'target_exceeded';
 }

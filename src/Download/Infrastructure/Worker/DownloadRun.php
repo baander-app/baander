@@ -29,8 +29,8 @@ use Symfony\Component\Filesystem\Filesystem;
 final class DownloadRun implements OfflineEncodeMonitorInterface
 {
     public const int LEASE_SECONDS = 30;
-    private const float RENEW_SECONDS = 10.0;
-    private const float STOP_CHECK_SECONDS = 1.0;
+    public const float RENEW_SECONDS = 10.0;
+    public const float STOP_CHECK_SECONDS = 1.0;
 
     private PauseReason|QueueReason|null $deferral = null;
     private bool $lost = false;
@@ -98,6 +98,7 @@ final class DownloadRun implements OfflineEncodeMonitorInterface
     public function progress(OfflineEncodeStage $stage, int $percent): void
     {
         $preparation = match ($stage) {
+            OfflineEncodeStage::Sampling => PreparationStage::Sampling,
             OfflineEncodeStage::Audio => PreparationStage::Audio,
             OfflineEncodeStage::Video => PreparationStage::Video,
             OfflineEncodeStage::Finishing => PreparationStage::Finishing,

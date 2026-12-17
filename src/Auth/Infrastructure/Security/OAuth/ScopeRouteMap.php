@@ -220,6 +220,8 @@ final class ScopeRouteMap
         'lyrics_song_lyrics' => [self::LIBRARY],
         'stream_delivery' => [self::LIBRARY],
         'download_choices' => [self::LIBRARY],
+        'download_estimate_create' => [self::LIBRARY],
+        'download_estimate_show' => [self::LIBRARY],
         'image_show' => [self::LIBRARY],
         'image_file' => [self::LIBRARY],
         'image_blurhash' => [self::LIBRARY],

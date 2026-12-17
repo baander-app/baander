@@ -9,9 +9,10 @@ use RuntimeException;
 
 /**
  * The chunk plan of a download and a record of each closed chunk, kept in its work directory: the
- * chunk's start, frame count and bytes, the encoder parameter hash it was encoded under and its
- * global header's hash. A resume reads which chunks remain, and the bytes already spent, from it
- * alone.
+ * chunk's start, frame count and bytes, the encoder parameter hash it was encoded under, its global
+ * header's hash and the average rate it was encoded at, if any; and how many times the last chunk
+ * was encoded again to bring the file under its target size. A resume reads which chunks remain,
+ * the bytes already spent and the retries already made from it alone.
  *
  * A chunk is encoded to a temporary name and renamed when it closes, so a chunk whose encode was
  * stopped leaves no file under its own name. The manifest is replaced by rename on every change.
@@ -21,12 +22,13 @@ final class ChunkManifest
     private const string FILE = 'chunks.json';
 
     /**
-     * @param array<int, array{start: int, frames: int, bytes: int, encoder: string, extradata: string}> $closed by chunk index
+     * @param array<int, array{start: int, frames: int, bytes: int, encoder: string, extradata: string, bitrate?: ?int}> $closed by chunk index
      */
     private function __construct(
         private readonly string $workDirectory,
         public readonly ChunkPlan $plan,
         private array $closed,
+        private int $retries = 0,
     ) {
     }
 
@@ -46,10 +48,10 @@ final class ChunkManifest
             return null;
         }
         try {
-            /** @var array{plan: list<array{index: int, start: int, frames: int}>, closed: array<int, array{start: int, frames: int, bytes: int, encoder: string, extradata: string}>} $data */
+            /** @var array{plan: list<array{index: int, start: int, frames: int}>, closed: array<int, array{start: int, frames: int, bytes: int, encoder: string, extradata: string, bitrate?: ?int}>, retries?: int} $data */
             $data = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
 
-            return new self($workDirectory, ChunkPlan::fromArray($data['plan']), $data['closed']);
+            return new self($workDirectory, ChunkPlan::fromArray($data['plan']), $data['closed'], $data['retries'] ?? 0);
         } catch (JsonException|\TypeError|\InvalidArgumentException) {
             return null;
         }
@@ -91,12 +93,32 @@ final class ChunkManifest
         return $bytes;
     }
 
+    /** The bytes a closed chunk holds; zero for one not closed. */
+    public function chunkBytes(int $index): int
+    {
+        return $this->closed[$index]['bytes'] ?? 0;
+    }
+
+    /** The average rate a closed chunk was encoded at, in bits per second; null for a constant-quality chunk or one not closed. */
+    public function chunkBitrate(int $index): ?int
+    {
+        return $this->closed[$index]['bitrate'] ?? null;
+    }
+
+    /** How many times the last chunk was encoded again to bring the file under its target size. */
+    public function retries(): int
+    {
+        return $this->retries;
+    }
+
     /**
      * Renames a chunk's finished temporary file to the chunk's name and records it.
      *
      * @param array{frames: int, extradata: string} $header what the temporary file's global header and index hold
+     * @param ?int $bitrate the average rate the chunk was encoded at, in bits per second
+     * @param bool $retry whether the chunk replaces the closed last chunk to bring the file under its target size
      */
-    public function close(Chunk $chunk, string $encoderHash, array $header): void
+    public function close(Chunk $chunk, string $encoderHash, array $header, ?int $bitrate = null, bool $retry = false): void
     {
         $temporary = $this->temporaryPath($chunk->index);
         if ($header['frames'] !== $chunk->frames) {
@@ -112,7 +134,9 @@ final class ChunkManifest
             'bytes' => $bytes,
             'encoder' => $encoderHash,
             'extradata' => $header['extradata'],
+            'bitrate' => $bitrate,
         ];
+        $this->retries += $retry ? 1 : 0;
         $this->save();
     }
 
@@ -127,7 +151,7 @@ final class ChunkManifest
     {
         $path = $this->workDirectory . '/' . self::FILE;
         $temporary = $path . '.' . bin2hex(random_bytes(6)) . '.tmp';
-        $json = json_encode(['plan' => $this->plan->jsonSerialize(), 'closed' => $this->closed], JSON_THROW_ON_ERROR);
+        $json = json_encode(['plan' => $this->plan->jsonSerialize(), 'closed' => $this->closed, 'retries' => $this->retries], JSON_THROW_ON_ERROR);
         if (@file_put_contents($temporary, $json) === false || !@rename($temporary, $path)) {
             @unlink($temporary);
             throw new RuntimeException('The chunk manifest could not be written in ' . $this->workDirectory);

@@ -1021,6 +1021,19 @@ Planned. A named set of [offline download](#offline-download) choices that a mem
 saves for one device, such as "1080p HEVC, high quality", and starts a download
 from in one action. One preset per device can be its default.
 
+### Download estimate
+
+The size an [offline download](#offline-download) selection is expected to take, and
+for a quality level its picture quality, known before the member starts the download.
+For the original file, a bitrate or a target size, the size is computed at once. A
+quality level is measured: the server encodes 6 to 12 short samples spread across the
+title on a [media job slot](#media-job-slot) that live playback does not need, and
+scores them with the VMAF model for the device's screen class. A result for the same
+samples and model answers again for 30 days. A member measures one estimate at a time.
+A download created without an estimate measures one in its sampling stage, and a
+download reserves 2.2 times its estimate in storage.
+*Avoid: preview, which names a playable sample of a video.*
+
 ### Published presentation
 
 The closed video and audio fragments recorded by one generation's atomic native

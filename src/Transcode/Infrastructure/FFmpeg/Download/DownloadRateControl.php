@@ -74,7 +74,7 @@ final readonly class DownloadRateControl
         }
         $frames = $plan->frames();
         $this->targetBytes = $mode === DownloadRateMode::Bitrate ? (int) round($target * $frames / $frameRate / 8) : $target;
-        $index = array_sum(array_map(static fn (array $track): int => self::INDEX_BYTES_PER_RUN * min($frames, $track['frames']), $audio));
+        $index = self::indexBytes($frames, $audio);
         $audioBytes = array_sum(array_column($audio, 'bytes'));
         $this->videoBudget = (int) round($this->targetBytes * (1 - self::MARGIN)) - $audioBytes - $otherBytes - $index;
         if ($this->videoBudget < 1) {
@@ -82,6 +82,16 @@ final readonly class DownloadRateControl
         }
         $this->floor = (int) round(self::FLOOR * $this->videoBudget * 8 * $frameRate / $frames);
         $this->ceiling = (int) round(self::CEILING * $this->targetBytes * 8 * $frameRate / $frames);
+    }
+
+    /**
+     * What the joined file's index adds beside the chunks' and audio files' own bytes.
+     *
+     * @param list<array{bytes: int, frames: int}> $audio each audio track's file size and packet count
+     */
+    public static function indexBytes(int $videoFrames, array $audio): int
+    {
+        return array_sum(array_map(static fn (array $track): int => self::INDEX_BYTES_PER_RUN * min($videoFrames, $track['frames']), $audio));
     }
 
     public function targetBytes(): int

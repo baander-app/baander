@@ -75,6 +75,11 @@ final readonly class DownloadVideo
         return [$even($displayWidth * $scale), $even($height * $scale)];
     }
 
+    public function withPeakBitrate(int $peakBitrate): self
+    {
+        return clone($this, ['peakBitrate' => $peakBitrate]);
+    }
+
     /** The codec level every chunk's encoder pins: the lowest that holds the frame, the frame rate and the peak rate. */
     public function level(): int
     {

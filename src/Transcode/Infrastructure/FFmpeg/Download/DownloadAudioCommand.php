@@ -73,7 +73,7 @@ final readonly class DownloadAudioCommand
             ...($copy ? ['-c:a', 'copy', '-t', $end] : [
                 '-c:a', $this->aacImplementation->encoderName(),
                 ...($track->channels > 2 ? ['-ac', '6'] : []),
-                '-b:a', (string) ($track->channels > 2 ? 384_000 : 192_000),
+                '-b:a', (string) self::aacBitrate($track->channels),
                 '-af', SourceInputClauses::chain([
                     $inputs->audioFilters,
                     sprintf('aresample=first_pts=0,apad=packet_size=1024:whole_dur=%1$s,atrim=end=%1$s', $end),
@@ -84,5 +84,10 @@ final readonly class DownloadAudioCommand
         ];
 
         return DiscInputConfinement::command($command, $source, [dirname($output)]);
+    }
+
+    public static function aacBitrate(int $channels): int
+    {
+        return $channels > 2 ? 384_000 : 192_000;
     }
 }

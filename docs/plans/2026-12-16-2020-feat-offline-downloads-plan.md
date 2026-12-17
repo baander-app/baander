@@ -1053,6 +1053,26 @@ Build, Download domain (U3, U4) and Encode (U6) start at once. Build's U2 starts
 - `php scripts/test.php run functional tests/Functional/Download/DownloadEstimateTest.php`
 - `composer openapi`
 
+- As landed: a 22-minute episode takes 6 samples, a 2-hour film 10 and a 4-hour cut 12;
+  samples hold whole GOPs, so a short title with coarse GOPs gets fewer than 6, and the
+  5th percentile is pooled over every scored frame. VMAF pairs frames by timestamp, so
+  both inputs are retimed with `settb=1/25,setpts=N`: `setpts=PTS-STARTPTS` mispaired
+  one frame in five when a Matroska source (millisecond time base) met an MP4 sample,
+  and those frames scored about 45. Sample records keep `JSON_PRESERVE_ZERO_FRACTION`,
+  so a score of 100.0 reads back as a float. The sampling stage scores with the desktop
+  model (3d0h) and takes a fresh cached result for its sample key under any model. The
+  retry count stays in the chunk manifest, not the database. The reservation of
+  2.2 × the estimate is written without U11's admission check. The index cache lives
+  under `downloads/sources/` without expiry and estimate samples under
+  `downloads/estimates/<id>`, both for U12's purge. Answering an ended estimate with
+  another member's result stamps its `updated_at`, which extends its freshness.
+  Subtitles and burn-in are not in estimate requests. A disc title's source pin holds
+  its hash and size only. Open: a Matroska source's copied AAC track with no known rate
+  is priced at the 192 kb/s conversion rate (measured +25.4% on a test file, all of it
+  audio; the fix is per-stream audio byte totals in the source pass); two cold-cache
+  estimates of one source both run ffprobe; and a quality download without an estimate
+  reads its source twice, for the sample index and for the chunk plan.
+
 ### U11. Download requests and lifecycle
 
 **Goal:** a member starts, lists, monitors, cancels and retries downloads through the API, within their caps and the storage limit.

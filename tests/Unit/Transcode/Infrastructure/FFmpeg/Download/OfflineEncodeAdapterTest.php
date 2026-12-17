@@ -17,6 +17,9 @@ use App\Transcode\Infrastructure\FFmpeg\Download\HdrSideDataProbe;
 use App\Transcode\Infrastructure\FFmpeg\Download\OfflineDownloadEncode;
 use App\Transcode\Infrastructure\FFmpeg\Download\OfflineEncodeAdapter;
 use App\Transcode\Infrastructure\FFmpeg\Download\OfflineMuxer;
+use App\Transcode\Infrastructure\FFmpeg\Download\SampleEncoder;
+use App\Transcode\Infrastructure\FFmpeg\Download\SourceVideoBytes;
+use App\Transcode\Infrastructure\FFmpeg\Download\VmafScorer;
 use App\Transcode\Infrastructure\FFmpeg\WorkerEncoderCapabilitiesSnapshotStore;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
@@ -46,6 +49,7 @@ final class OfflineEncodeAdapterTest extends TestCase
             new DownloadCommandBuilder(),
             new OfflineMuxer(),
             new HdrSideDataProbe(),
+            new SampleEncoder(new SourceVideoBytes(), new DownloadCommandBuilder(), new OfflineMuxer(), new VmafScorer()),
         ));
         self::assertNull($adapter->qualifiedDownloadEncoders());
 
@@ -57,5 +61,7 @@ final class OfflineEncodeAdapterTest extends TestCase
         ]);
         $store->publish(EncoderProfile::software(), 1.0, 'worker-baander', $download);
         self::assertEquals($download, $adapter->qualifiedDownloadEncoders());
+        self::assertSame('libsvtav1 ' . str_repeat('b', 32) . ' software', $adapter->sampleIdentity('av1', true), 'Samples are told apart by encoder, build and tone-mapping path.');
+        self::assertNull($adapter->sampleIdentity('av1', false), 'No qualified encoder makes 8-bit AV1 here.');
     }
 }

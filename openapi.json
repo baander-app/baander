@@ -15434,6 +15434,184 @@
                 }
             }
         },
+        "/api/downloads/estimates": {
+            "post": {
+                "tags": [
+                    "Downloads"
+                ],
+                "summary": "Estimate a download's size and quality",
+                "description": "Estimates a selection the choices offer the device. The Original, the bitrate mode and the size mode answer 200 at once with a computed size. A quality level answers 202 with an estimate a media worker measures by sample encodes in a download slot, scored with the VMAF model for the device's screen class; read it on its own route until it is `ready`. A selection whose samples and model were measured within 30 days answers 200 with that result. The member's other waiting or running estimate is cancelled. A quality-level download created without an estimate measures its samples first, as its `sampling` stage.",
+                "operationId": "post_download_estimate_create",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/DownloadEstimateRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The estimate, ready",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/DownloadEstimateResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "202": {
+                        "description": "The measured estimate, waiting for a download slot or running; `Location` names its route",
+                        "headers": {
+                            "Location": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/DownloadEstimateResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "A capability name is not canonical, a conversion misses a field or names a quality level outside 1 to 5, or the selection names a resolution, codec or audio track the video does not have",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The caller never downloads: a guest account (`error.details.reason` `guest_account`), a disabled one (`account_disabled`) or one whose download permission is off (`downloads_disabled`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The caller's own libraries do not hold the video, or its file cannot be read",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The request is invalid, or the choices do not offer the selection: `error.details.reason` is the choice's reason",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/downloads/estimates/{estimate}": {
+            "get": {
+                "tags": [
+                    "Downloads"
+                ],
+                "summary": "Read a measured download estimate",
+                "description": "Answers one of the caller's measured estimates as it stands: waiting with its queue position, running with its progress, or ended.",
+                "operationId": "get_download_estimate_show",
+                "parameters": [
+                    {
+                        "name": "estimate",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The estimate",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/DownloadEstimateResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The caller has no estimate with that ID",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/admin/users/{userId}/libraries": {
             "get": {
                 "tags": [
@@ -36432,6 +36610,29 @@
                     "device"
                 ]
             },
+            "DownloadEstimateRequest": {
+                "type": "object",
+                "properties": {
+                    "video": {
+                        "type": "string",
+                        "description": "Public ID of the video to download: a movie version, an episode or a disc title",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "device": {
+                        "$ref": "#/components/schemas/DownloadDeviceCapabilities"
+                    },
+                    "selection": {
+                        "$ref": "#/components/schemas/DownloadSelectionRequest"
+                    }
+                },
+                "required": [
+                    "video",
+                    "device",
+                    "selection"
+                ]
+            },
             "CreateLibraryRequest": {
                 "type": "object",
                 "properties": {
@@ -43263,6 +43464,121 @@
                     "subtitleTracks"
                 ]
             },
+            "DownloadEstimateResource": {
+                "type": "object",
+                "description": "A download's estimated size. The Original, the bitrate mode and the size mode are computed at once and carry no `id`. A quality level is measured by sample encodes on a media worker: `queued` while it waits for a download slot, at `queuePosition`; `running` with `progressPercent`; then `ready` with the size and the VMAF scores of its samples, or `failed` or `cancelled` with a `reason`. A newer estimate request by the same member cancels a pending one (`reason` `member`). VMAF scores of different models do not compare.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "description": "The measured estimate's public ID, which its own route reads; null for a computed size",
+                        "nullable": true,
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "state": {
+                        "type": "string",
+                        "enum": [
+                            "queued",
+                            "running",
+                            "ready",
+                            "failed",
+                            "cancelled"
+                        ]
+                    },
+                    "estimatedBytes": {
+                        "type": "integer",
+                        "format": "int64",
+                        "description": "The predicted file size; the target for the size mode, which the file does not exceed by more than 2%",
+                        "nullable": true
+                    },
+                    "quality": {
+                        "type": "object",
+                        "description": "The perceptual quality the measured samples scored, frame by frame",
+                        "nullable": true,
+                        "properties": {
+                            "model": {
+                                "type": "string",
+                                "description": "The VMAF model, picked by the device's screen class",
+                                "enum": [
+                                    "vmaf_v1.0.16_5d0h",
+                                    "vmaf_v1.0.16_3d0h",
+                                    "vmaf_v1.0.16_1d5h_2160"
+                                ]
+                            },
+                            "meanScore": {
+                                "type": "number",
+                                "format": "float",
+                                "minimum": 0,
+                                "maximum": 100
+                            },
+                            "lowScore": {
+                                "type": "number",
+                                "format": "float",
+                                "description": "The 5th percentile of the scored frames",
+                                "minimum": 0,
+                                "maximum": 100
+                            },
+                            "samples": {
+                                "type": "integer"
+                            },
+                            "basis": {
+                                "type": "string",
+                                "description": "`sdr`: the SDR file against its source, an HDR source tone-mapped as the download tone-maps it. `sdr_approximation`: an HDR file and its source, both tone-mapped to SDR the same way, since the models are trained on SDR",
+                                "enum": [
+                                    "sdr",
+                                    "sdr_approximation"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "model",
+                            "meanScore",
+                            "lowScore",
+                            "samples",
+                            "basis"
+                        ]
+                    },
+                    "queuePosition": {
+                        "type": "integer",
+                        "description": "How many estimates a media worker takes before this queued one, itself included",
+                        "nullable": true,
+                        "minimum": 1
+                    },
+                    "progressPercent": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100
+                    },
+                    "reason": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "source_unavailable",
+                            "source_changed",
+                            "encoder_unavailable",
+                            "server_storage_full",
+                            "encode_failed",
+                            "run_time_exceeded",
+                            "target_exceeded",
+                            "member",
+                            "account_departed",
+                            "permission_revoked",
+                            "access_revoked",
+                            "admin"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "state",
+                    "estimatedBytes",
+                    "quality",
+                    "queuePosition",
+                    "progressPercent",
+                    "reason"
+                ]
+            },
             "LibraryAccessResource": {
                 "type": "object",
                 "properties": {
@@ -47163,6 +47479,59 @@
                     "containers",
                     "screenClass"
                 ]
+            },
+            "DownloadSelectionRequest": {
+                "type": "object",
+                "description": "A download's video and audio: the source file untouched (`original`), or a conversion to a resolution and codec at one rate. The resolution, the codec and the tracks are those the choices list for the video, the tracks by stream index.",
+                "properties": {
+                    "original": {
+                        "type": "boolean",
+                        "description": "The source file, byte for byte, with every track; the other fields are then ignored",
+                        "default": false
+                    },
+                    "resolution": {
+                        "type": "string",
+                        "description": "A resolution `id` of the choices",
+                        "nullable": true,
+                        "maxLength": 16
+                    },
+                    "videoCodec": {
+                        "type": "string",
+                        "description": "A `codec` of the choices",
+                        "nullable": true,
+                        "maxLength": 16
+                    },
+                    "rateMode": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "quality",
+                            "bitrate",
+                            "size"
+                        ]
+                    },
+                    "rateValue": {
+                        "type": "integer",
+                        "format": "int64",
+                        "description": "The quality level from 1 (lowest) to 5 (highest), the average bitrate in bits per second, or the file size in bytes",
+                        "nullable": true,
+                        "minimum": 1
+                    },
+                    "audioStreams": {
+                        "type": "array",
+                        "description": "The audio tracks a conversion carries, the first one the default",
+                        "items": {
+                            "type": "integer",
+                            "minimum": 0
+                        },
+                        "maxItems": 32
+                    },
+                    "keepHdr": {
+                        "type": "boolean",
+                        "description": "Whether a conversion keeps the source's HDR at 10 bits",
+                        "default": false
+                    }
+                }
             },
             "PartyMediaReference": {
                 "type": "object",

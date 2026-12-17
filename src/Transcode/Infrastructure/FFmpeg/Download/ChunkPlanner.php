@@ -65,7 +65,7 @@ final readonly class ChunkPlanner
             throw new RuntimeException('The source\'s packets could not be read: ' . trim($result['error']));
         }
         try {
-            $entries = $source->isDvdTitle() ? self::dvdEntries($source) : null;
+            $entries = self::entries($source);
 
             return $this->fromPacketIndex(new SplFileObject($index), $sourceTimestampOrigin, $entries);
         } finally {
@@ -171,7 +171,7 @@ final readonly class ChunkPlanner
      * @param ?list<int> $entries
      * @return non-empty-list<array{int, int}>
      */
-    private static function starts(array $keyframes, ?array $entries): array
+    public static function starts(array $keyframes, ?array $entries): array
     {
         if ($entries === null) {
             return array_map(static fn (int $keyframe): array => [$keyframe, $keyframe], $keyframes);
@@ -189,8 +189,18 @@ final readonly class ChunkPlanner
     }
 
     /**
-     * Timestamps in a time base as microseconds from an origin, those before it left out. Floored to
-     * the microsecond, a keyframe's time never passes its frame, which a seek to it keeps.
+     * A timestamp in a time base as microseconds from an origin. Floored to the microsecond, a
+     * keyframe's time never passes its frame, which a seek to it keeps.
+     *
+     * @param array{int, int} $timeBase
+     */
+    public static function microsecond(int $timestamp, array $timeBase, int $origin): int
+    {
+        return intdiv($timestamp * $timeBase[0] * 1_000_000, $timeBase[1]) - $origin;
+    }
+
+    /**
+     * Timestamps in a time base as microseconds from an origin, those before it left out.
      *
      * @param list<int> $timestamps
      * @param array{int, int} $timeBase
@@ -200,7 +210,7 @@ final readonly class ChunkPlanner
     {
         $times = [];
         foreach ($timestamps as $timestamp) {
-            $time = intdiv($timestamp * $timeBase[0] * 1_000_000, $timeBase[1]) - $origin;
+            $time = self::microsecond($timestamp, $timeBase, $origin);
             if ($time >= 0) {
                 $times[] = $time;
             }
@@ -209,9 +219,18 @@ final readonly class ChunkPlanner
         return $times;
     }
 
-    /** @return list<int> a DVD title's chapter starts and entry point starts, in microseconds */
-    private static function dvdEntries(VideoSourceInput $source): array
+    /**
+     * The positions a chunk of the source may start at besides its keyframes: a DVD title's chapter
+     * starts and entry point starts, in microseconds; null for any other source, which starts at any
+     * keyframe.
+     *
+     * @return ?list<int>
+     */
+    public static function entries(VideoSourceInput $source): ?array
     {
+        if (!$source->isDvdTitle()) {
+            return null;
+        }
         $entries = [
             ...$source->chapterStarts,
             ...array_column($source->entryPoints, 'start'),

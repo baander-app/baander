@@ -69,6 +69,25 @@ final class ChunkManifestTest extends TestCase
         self::assertSame([0, 1, 2], self::indexes($manifest->remaining('abc')));
     }
 
+    public function testAResumeReadsTheLastChunksRateAndTheRetriesMadeToBringTheFileUnderItsTarget(): void
+    {
+        $manifest = ChunkManifest::create($this->work, self::plan());
+        $last = $manifest->plan->chunks[2];
+        file_put_contents($manifest->temporaryPath(2), 'first encode of the last chunk');
+        $manifest->close($last, 'abc', ['frames' => $last->frames, 'extradata' => 'SHA256:00'], 900_000);
+        file_put_contents($manifest->temporaryPath(2), 'second');
+        $manifest->close($last, 'abc', ['frames' => $last->frames, 'extradata' => 'SHA256:00'], 600_000, retry: true);
+
+        $resumed = ChunkManifest::load($this->work);
+
+        self::assertNotNull($resumed);
+        self::assertSame(1, $resumed->retries());
+        self::assertSame(600_000, $resumed->chunkBitrate(2));
+        self::assertSame(strlen('second'), $resumed->chunkBytes(2));
+        self::assertNull($resumed->chunkBitrate(0), 'A chunk not closed has no rate.');
+        self::assertSame(0, $resumed->chunkBytes(0));
+    }
+
     public function testAWorkDirectoryWithoutAReadableManifestHasNone(): void
     {
         self::assertNull(ChunkManifest::load($this->work));

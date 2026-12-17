@@ -70,6 +70,10 @@ class OfflineDownloadEntity
     #[ORM\Column(type: 'text')]
     private string $requestId;
 
+    /** @var ?array<string, mixed> */
+    #[ORM\Column(type: 'json', nullable: true, options: ['jsonb' => true])]
+    private ?array $estimate;
+
     #[ORM\Column(type: 'integer')]
     private int $generation;
 
@@ -124,6 +128,7 @@ class OfflineDownloadEntity
         $this->encoderPin = $state->encoderPin?->toArray();
         $this->sourcePin = $state->sourcePin->toArray();
         $this->requestId = $state->requestId;
+        $this->estimate = $state->estimate?->toArray();
         $this->generation = $state->generation;
         $this->leaseHolder = $state->leaseHolder;
         $this->leaseExpiresAt = $state->leaseExpiresAt;

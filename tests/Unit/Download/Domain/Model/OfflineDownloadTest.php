@@ -8,12 +8,17 @@ use App\Download\Domain\Model\CancellationReason;
 use App\Download\Domain\Model\DownloadEstimate;
 use App\Download\Domain\Model\DownloadSelection;
 use App\Download\Domain\Model\DownloadState;
+use App\Download\Domain\Model\EstimateRequest;
+use App\Download\Domain\Model\EstimateResult;
 use App\Download\Domain\Model\EstimateState;
 use App\Download\Domain\Model\OfflineDownload;
 use App\Download\Domain\Model\PreparationStage;
+use App\Download\Domain\Model\RateMode;
+use App\Download\Domain\Model\ScoreBasis;
 use App\Download\Domain\Model\SourcePin;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -58,8 +63,8 @@ final class OfflineDownloadTest extends TestCase
 
     public function testAnEstimateIsCancelledOnlyWhileItRuns(): void
     {
-        $queued = DownloadEstimate::request(new Uuid(), 'cache-key');
-        $finished = DownloadEstimate::request(new Uuid(), 'cache-key');
+        $queued = DownloadEstimate::request(new Uuid(), new Uuid(), 'sample-key', 'cache-key', self::estimateRequest());
+        $finished = DownloadEstimate::request(new Uuid(), new Uuid(), 'sample-key', 'cache-key', self::estimateRequest());
         $finished->getState()->state = EstimateState::Ready;
 
         self::assertTrue($queued->cancel(CancellationReason::Member));
@@ -67,5 +72,43 @@ final class OfflineDownloadTest extends TestCase
         self::assertFalse($finished->cancel(CancellationReason::Member));
         self::assertSame([EstimateState::Cancelled, CancellationReason::Member], [$queued->getEstimateState(), $queued->getReason()]);
         self::assertSame(EstimateState::Ready, $finished->getEstimateState());
+    }
+
+    public function testAnEndedEstimateIsMeasuredAgainUnlessItsResultIsStillFresh(): void
+    {
+        $now = new DateTimeImmutable();
+        $failed = DownloadEstimate::request(new Uuid(), new Uuid(), 'sample-key', 'cache-key', self::estimateRequest());
+        $failed->getState()->state = EstimateState::Failed;
+        $fresh = DownloadEstimate::measured(new Uuid(), new Uuid(), 'sample-key', 'cache-key', self::estimateRequest(), new EstimateResult(1_000_000, 6, 'vmaf_v1.0.16_3d0h', 93.5, 88.0, ScoreBasis::Sdr));
+        $stale = DownloadEstimate::measured(new Uuid(), new Uuid(), 'sample-key', 'cache-key', self::estimateRequest(), new EstimateResult(1_000_000, 6, 'vmaf_v1.0.16_3d0h', 93.5, 88.0, ScoreBasis::Sdr));
+        $stale->getState()->updatedAt = $now->modify('-31 days');
+
+        self::assertFalse(DownloadEstimate::request(new Uuid(), new Uuid(), 'sample-key', 'cache-key', self::estimateRequest())->requeue($now), 'A waiting estimate is already measured next.');
+        self::assertTrue($failed->requeue($now));
+        self::assertFalse($fresh->requeue($now));
+        self::assertTrue($stale->requeue($now));
+        self::assertSame([EstimateState::Queued, null, 0], [$stale->getEstimateState(), $stale->getResult(), $stale->getProgressPercent()]);
+    }
+
+    public function testADownloadReservesItsEstimatedSizeTwiceOverWithRoomToSpare(): void
+    {
+        self::assertSame(2_200_000_000, OfflineDownload::reservationFor(1_000_000_000));
+        self::assertSame(3, OfflineDownload::reservationFor(1));
+    }
+
+    public function testAnEstimateResultScoresWithinTheModelsRange(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        new EstimateResult(1_000_000, 6, 'vmaf_v1.0.16_3d0h', 101.0, 88.0, ScoreBasis::Sdr);
+    }
+
+    private static function estimateRequest(): EstimateRequest
+    {
+        return new EstimateRequest(
+            new SourcePin('sha256:' . str_repeat('ef', 32), 4096, 1_765_000_000),
+            DownloadSelection::converted('720p', 'h264', RateMode::Quality, 3, [1]),
+            'vmaf_v1.0.16_3d0h',
+        );
     }
 }

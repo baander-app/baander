@@ -62,6 +62,25 @@ final readonly class OfflineMuxer
     }
 
     /**
+     * The packets an audio track's MP4 file holds, from its index.
+     *
+     * @param null|callable(): bool $continue asked while ffprobe runs; false stops it, and the read fails
+     */
+    public function audioPackets(string $path, ?callable $continue = null): int
+    {
+        $result = ProcessExecutor::exec([
+            $this->ffprobePath, '-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=nb_frames',
+            '-of', 'default=noprint_wrappers=1',
+            ...FFmpegArguments::inputClause($path, FFmpegInputKind::DownloadChunk),
+        ], 60, $continue);
+        if ($result['code'] !== 0 || preg_match('/^nb_frames=(\d+)$/m', $result['output'], $packets) !== 1) {
+            throw new DownloadJoinFailure(DownloadJoinError::ChunkMissing, sprintf('%s could not be read: %s', basename($path), trim($result['error'])));
+        }
+
+        return (int) $packets[1];
+    }
+
+    /**
      * @param string $codec the video codec: `h264`, `hevc` or `av1`
      * @param list<MuxTrack> $audio the audio tracks' MP4 files, the primary track first
      * @param list<MuxTrack> $subtitles the text subtitle tracks' WebVTT files, at most one of them the default

@@ -22,10 +22,10 @@ In this order (2026-12-17; CI run 49895830430 on `433ad31e4` passed every job):
    saving at 2.6% of check-job minutes, and at 13.9% over the six runs whose base
    already contained it; the plan stops below a tenth.
 2. Offline downloads with quality control, as the
-   [plan](docs/plans/2026-12-16-2020-feat-offline-downloads-plan.md) lays out. U11
-   opens download creation after the estimates (U10), and after downloads pause while a
-   live start waits for its first picture and one quiet measurement shows only the
-   accepted slot-yield cost remains (owner, 2026-12-17).
+   [plan](docs/plans/2026-12-16-2020-feat-offline-downloads-plan.md) lays out. Next:
+   downloads pause while a live start waits for its first picture (owner, 2026-12-17);
+   U11 opens download creation once one quiet measurement shows only the accepted
+   slot-yield cost remains. U22's code half follows the estimates.
 
 After these, take work from the area sections. [Owner decisions](#owner-decisions)
 names what waits on the owner.

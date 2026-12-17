@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Download\Application\DTO;
 
+use App\Download\Domain\Model\DownloadSelection;
 use App\Shared\Domain\Model\PublicId;
+use InvalidArgumentException;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
 /**
@@ -32,5 +34,28 @@ final readonly class DownloadChoiceList
         public array $audioTracks,
         public array $subtitleTracks,
     ) {
+    }
+
+    /**
+     * Why the list does not offer the selection's video and audio, or null when it does. The
+     * resolution's reason comes first, then the codec's, then its rate mode's, each with the HDR
+     * kept when the selection keeps it.
+     *
+     * @throws InvalidArgumentException when the selection names a resolution, codec or audio track the list does not hold
+     */
+    public function refusalFor(DownloadSelection $selection): ?DownloadChoiceReason
+    {
+        if ($selection->original) {
+            return $this->original;
+        }
+        $resolution = array_find($this->resolutions, static fn (array $choice): bool => $choice['id'] === $selection->resolution);
+        $codec = array_find($this->codecs, static fn (array $choice): bool => $choice['codec'] === $selection->videoCodec);
+        $tracks = array_column($this->audioTracks, 'streamIndex');
+        if ($resolution === null || $codec === null || array_diff($selection->audioStreams, $tracks) !== []) {
+            throw new InvalidArgumentException('The selection names a resolution, codec or audio track the video does not offer.');
+        }
+        $video = $selection->keepHdr ? $codec['hdr'] : $codec;
+
+        return $resolution['reason'] ?? $video['reason'] ?? $video['rateModes'][$selection->rateMode?->value] ?? null;
     }
 }

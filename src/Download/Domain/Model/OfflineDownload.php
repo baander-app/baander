@@ -19,6 +19,8 @@ use InvalidArgumentException;
  */
 final class OfflineDownload
 {
+    private const float RESERVATION_FACTOR = 2.2;
+
     private function __construct(
         private OfflineDownloadState $state,
     ) {
@@ -58,6 +60,7 @@ final class OfflineDownload
             encoderPin: null,
             sourcePin: $sourcePin,
             requestId: $requestId,
+            estimate: null,
             generation: 0,
             leaseHolder: null,
             leaseExpiresAt: null,
@@ -72,6 +75,15 @@ final class OfflineDownload
             createdAt: $now,
             updatedAt: $now,
         ));
+    }
+
+    /**
+     * The storage a download reserves before its first audio or video encode, for its estimated size:
+     * the file, and the chunks it holds until the join.
+     */
+    public static function reservationFor(int $estimatedBytes): int
+    {
+        return (int) ceil(self::RESERVATION_FACTOR * $estimatedBytes);
     }
 
     /**
@@ -154,6 +166,11 @@ final class OfflineDownload
     public function getSelection(): DownloadSelection
     {
         return $this->state->selection;
+    }
+
+    public function getEstimate(): ?EstimateResult
+    {
+        return $this->state->estimate;
     }
 
     public function getGeneration(): int

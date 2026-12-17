@@ -1111,6 +1111,66 @@ export interface DownloadChoicesRequest {
 }
 
 /**
+ * @nullable
+ */
+export type DownloadSelectionRequestRateMode = typeof DownloadSelectionRequestRateMode[keyof typeof DownloadSelectionRequestRateMode] | null;
+
+
+export const DownloadSelectionRequestRateMode = {
+  quality: 'quality',
+  bitrate: 'bitrate',
+  size: 'size',
+} as const;
+
+/**
+ * A download's video and audio: the source file untouched (`original`), or a conversion to a resolution and codec at one rate. The resolution, the codec and the tracks are those the choices list for the video, the tracks by stream index.
+ */
+export interface DownloadSelectionRequest {
+  /** The source file, byte for byte, with every track; the other fields are then ignored */
+  original?: boolean;
+  /**
+     * A resolution `id` of the choices
+     * @maxLength 16
+     * @nullable
+     */
+  resolution?: string | null;
+  /**
+     * A `codec` of the choices
+     * @maxLength 16
+     * @nullable
+     */
+  videoCodec?: string | null;
+  /** @nullable */
+  rateMode?: DownloadSelectionRequestRateMode;
+  /**
+     * The quality level from 1 (lowest) to 5 (highest), the average bitrate in bits per second, or the file size in bytes
+     * @minimum 1
+     * @nullable
+     */
+  rateValue?: number | null;
+  /**
+     * The audio tracks a conversion carries, the first one the default
+     * @maxItems 32
+     * @items.minimum 0
+     */
+  audioStreams?: number[];
+  /** Whether a conversion keeps the source's HDR at 10 bits */
+  keepHdr?: boolean;
+}
+
+export interface DownloadEstimateRequest {
+  /**
+     * Public ID of the video to download: a movie version, an episode or a disc title
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  video: string;
+  device: DownloadDeviceCapabilities;
+  selection: DownloadSelectionRequest;
+}
+
+/**
  * Library type
  */
 export type CreateLibraryRequestType = typeof CreateLibraryRequestType[keyof typeof CreateLibraryRequestType];
@@ -5980,6 +6040,122 @@ export interface DownloadChoicesResource {
   audioTracks: DownloadChoicesResourceAudioTracksItem[];
   /** How a converted download carries each subtitle track: a text track as a soft track, an image track only burned in (`reason` `image_subtitle`) */
   subtitleTracks: DownloadChoicesResourceSubtitleTracksItem[];
+}
+
+export type DownloadEstimateResourceState = typeof DownloadEstimateResourceState[keyof typeof DownloadEstimateResourceState];
+
+
+export const DownloadEstimateResourceState = {
+  queued: 'queued',
+  running: 'running',
+  ready: 'ready',
+  failed: 'failed',
+  cancelled: 'cancelled',
+} as const;
+
+/**
+ * The VMAF model, picked by the device's screen class
+ */
+export type DownloadEstimateResourceQualityModel = typeof DownloadEstimateResourceQualityModel[keyof typeof DownloadEstimateResourceQualityModel];
+
+
+export const DownloadEstimateResourceQualityModel = {
+  vmaf_v1016_5d0h: 'vmaf_v1.0.16_5d0h',
+  vmaf_v1016_3d0h: 'vmaf_v1.0.16_3d0h',
+  vmaf_v1016_1d5h_2160: 'vmaf_v1.0.16_1d5h_2160',
+} as const;
+
+/**
+ * `sdr`: the SDR file against its source, an HDR source tone-mapped as the download tone-maps it. `sdr_approximation`: an HDR file and its source, both tone-mapped to SDR the same way, since the models are trained on SDR
+ */
+export type DownloadEstimateResourceQualityBasis = typeof DownloadEstimateResourceQualityBasis[keyof typeof DownloadEstimateResourceQualityBasis];
+
+
+export const DownloadEstimateResourceQualityBasis = {
+  sdr: 'sdr',
+  sdr_approximation: 'sdr_approximation',
+} as const;
+
+/**
+ * The perceptual quality the measured samples scored, frame by frame
+ * @nullable
+ */
+export type DownloadEstimateResourceQuality = {
+  /** The VMAF model, picked by the device's screen class */
+  model: DownloadEstimateResourceQualityModel;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  meanScore: number;
+  /**
+     * The 5th percentile of the scored frames
+     * @minimum 0
+     * @maximum 100
+     */
+  lowScore: number;
+  samples: number;
+  /** `sdr`: the SDR file against its source, an HDR source tone-mapped as the download tone-maps it. `sdr_approximation`: an HDR file and its source, both tone-mapped to SDR the same way, since the models are trained on SDR */
+  basis: DownloadEstimateResourceQualityBasis;
+} | null;
+
+/**
+ * @nullable
+ */
+export type DownloadEstimateResourceReason = typeof DownloadEstimateResourceReason[keyof typeof DownloadEstimateResourceReason] | null;
+
+
+export const DownloadEstimateResourceReason = {
+  source_unavailable: 'source_unavailable',
+  source_changed: 'source_changed',
+  encoder_unavailable: 'encoder_unavailable',
+  server_storage_full: 'server_storage_full',
+  encode_failed: 'encode_failed',
+  run_time_exceeded: 'run_time_exceeded',
+  target_exceeded: 'target_exceeded',
+  member: 'member',
+  account_departed: 'account_departed',
+  permission_revoked: 'permission_revoked',
+  access_revoked: 'access_revoked',
+  admin: 'admin',
+} as const;
+
+/**
+ * A download's estimated size. The Original, the bitrate mode and the size mode are computed at once and carry no `id`. A quality level is measured by sample encodes on a media worker: `queued` while it waits for a download slot, at `queuePosition`; `running` with `progressPercent`; then `ready` with the size and the VMAF scores of its samples, or `failed` or `cancelled` with a `reason`. A newer estimate request by the same member cancels a pending one (`reason` `member`). VMAF scores of different models do not compare.
+ */
+export interface DownloadEstimateResource {
+  /**
+     * The measured estimate's public ID, which its own route reads; null for a computed size
+     * @minLength 21
+     * @maxLength 21
+     * @nullable
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  id: string | null;
+  state: DownloadEstimateResourceState;
+  /**
+     * The predicted file size; the target for the size mode, which the file does not exceed by more than 2%
+     * @nullable
+     */
+  estimatedBytes: number | null;
+  /**
+     * The perceptual quality the measured samples scored, frame by frame
+     * @nullable
+     */
+  quality: DownloadEstimateResourceQuality;
+  /**
+     * How many estimates a media worker takes before this queued one, itself included
+     * @minimum 1
+     * @nullable
+     */
+  queuePosition: number | null;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  progressPercent: number;
+  /** @nullable */
+  reason: DownloadEstimateResourceReason;
 }
 
 /**
@@ -11190,6 +11366,18 @@ export type PostDiscoveryCompletePairing200 = {
 
 export type PostDownloadChoices200 = {
   data: DownloadChoicesResource;
+};
+
+export type PostDownloadEstimateCreate200 = {
+  data: DownloadEstimateResource;
+};
+
+export type PostDownloadEstimateCreate202 = {
+  data: DownloadEstimateResource;
+};
+
+export type GetDownloadEstimateShow200 = {
+  data: DownloadEstimateResource;
 };
 
 export type GetAdminUserLibrariesIndex200 = {
@@ -32837,6 +33025,196 @@ export const usePostDownloadChoices = <TError = ErrorType<ApiError>,
       > => {
       return useMutation(getPostDownloadChoicesMutationOptions(options), queryClient);
     }
+
+export const getPostDownloadEstimateCreateUrl = () => {
+
+
+
+
+  return `/api/downloads/estimates`
+}
+
+/**
+ * Estimates a selection the choices offer the device. The Original, the bitrate mode and the size mode answer 200 at once with a computed size. A quality level answers 202 with an estimate a media worker measures by sample encodes in a download slot, scored with the VMAF model for the device's screen class; read it on its own route until it is `ready`. A selection whose samples and model were measured within 30 days answers 200 with that result. The member's other waiting or running estimate is cancelled. A quality-level download created without an estimate measures its samples first, as its `sampling` stage.
+ * @summary Estimate a download's size and quality
+ */
+export const postDownloadEstimateCreate = async (downloadEstimateRequest: DownloadEstimateRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostDownloadEstimateCreate200 | PostDownloadEstimateCreate202> => {
+
+  return customInstance<PostDownloadEstimateCreate200 | PostDownloadEstimateCreate202>(getPostDownloadEstimateCreateUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(downloadEstimateRequest)
+  }
+);}
+
+
+
+
+
+export const getPostDownloadEstimateCreateMutationKey = () => ['postDownloadEstimateCreate'] as const;
+
+export const getPostDownloadEstimateCreateMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postDownloadEstimateCreate>>, TError,PostDownloadEstimateCreateMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postDownloadEstimateCreate>>, TError,PostDownloadEstimateCreateMutationVariables, TContext> => {
+
+const mutationKey = getPostDownloadEstimateCreateMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postDownloadEstimateCreate>>, PostDownloadEstimateCreateMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  postDownloadEstimateCreate(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostDownloadEstimateCreateMutationResult = NonNullable<Awaited<ReturnType<typeof postDownloadEstimateCreate>>>
+    export type PostDownloadEstimateCreateMutationBody = BodyType<DownloadEstimateRequest>
+    export type PostDownloadEstimateCreateMutationError = ErrorType<ApiError>
+    export type PostDownloadEstimateCreateMutationVariables = {data: BodyType<DownloadEstimateRequest>}
+
+    /**
+ * Estimates a selection the choices offer the device. The Original, the bitrate mode and the size mode answer 200 at once with a computed size. A quality level answers 202 with an estimate a media worker measures by sample encodes in a download slot, scored with the VMAF model for the device's screen class; read it on its own route until it is `ready`. A selection whose samples and model were measured within 30 days answers 200 with that result. The member's other waiting or running estimate is cancelled. A quality-level download created without an estimate measures its samples first, as its `sampling` stage.
+ * @summary Estimate a download's size and quality
+ */
+export const usePostDownloadEstimateCreate = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postDownloadEstimateCreate>>, TError,PostDownloadEstimateCreateMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postDownloadEstimateCreate>>,
+        TError,
+        PostDownloadEstimateCreateMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostDownloadEstimateCreateMutationOptions(options), queryClient);
+    }
+
+export const getGetDownloadEstimateShowUrl = (estimate: string,) => {
+
+
+
+
+  return `/api/downloads/estimates/${encodeURIComponent(String(estimate))}`
+}
+
+/**
+ * Answers one of the caller's measured estimates as it stands: waiting with its queue position, running with its progress, or ended.
+ * @summary Read a measured download estimate
+ */
+export const getDownloadEstimateShow = async (estimate: string, options?: Parameters<typeof customInstance>[1]): Promise<GetDownloadEstimateShow200> => {
+
+  return customInstance<GetDownloadEstimateShow200>(getGetDownloadEstimateShowUrl(estimate),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDownloadEstimateShowQueryKey = (estimate: string,) => {
+    return [
+    `/api/downloads/estimates/${estimate}`
+    ] as const;
+    }
+
+
+export const getGetDownloadEstimateShowQueryOptions = <TData = Awaited<ReturnType<typeof getDownloadEstimateShow>>, TError = ErrorType<ApiError>>(estimate: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDownloadEstimateShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDownloadEstimateShowQueryKey(estimate);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDownloadEstimateShow>>> = ({ signal }) => getDownloadEstimateShow(estimate, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: estimate !== null && estimate !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDownloadEstimateShow>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetDownloadEstimateShowQueryResult = NonNullable<Awaited<ReturnType<typeof getDownloadEstimateShow>>>
+export type GetDownloadEstimateShowQueryError = ErrorType<ApiError>
+
+
+/**
+ * Answers one of the caller's measured estimates as it stands: waiting with its queue position, running with its progress, or ended.
+ * @summary Read a measured download estimate
+ */
+export function useGetDownloadEstimateShow<TData = Awaited<ReturnType<typeof getDownloadEstimateShow>>, TError = ErrorType<ApiError>>(
+ estimate: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDownloadEstimateShow>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDownloadEstimateShow>>,
+          TError,
+          Awaited<ReturnType<typeof getDownloadEstimateShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Answers one of the caller's measured estimates as it stands: waiting with its queue position, running with its progress, or ended.
+ * @summary Read a measured download estimate
+ */
+export function useGetDownloadEstimateShow<TData = Awaited<ReturnType<typeof getDownloadEstimateShow>>, TError = ErrorType<ApiError>>(
+ estimate: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDownloadEstimateShow>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDownloadEstimateShow>>,
+          TError,
+          Awaited<ReturnType<typeof getDownloadEstimateShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Answers one of the caller's measured estimates as it stands: waiting with its queue position, running with its progress, or ended.
+ * @summary Read a measured download estimate
+ */
+export function useGetDownloadEstimateShow<TData = Awaited<ReturnType<typeof getDownloadEstimateShow>>, TError = ErrorType<ApiError>>(
+ estimate: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDownloadEstimateShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Answers one of the caller's measured estimates as it stands: waiting with its queue position, running with its progress, or ended.
+ * @summary Read a measured download estimate
+ */
+export function useGetDownloadEstimateShow<TData = Awaited<ReturnType<typeof getDownloadEstimateShow>>, TError = ErrorType<ApiError>>(
+ estimate: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDownloadEstimateShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetDownloadEstimateShowQueryOptions(estimate,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetAdminUserLibrariesIndexUrl = (userId: string,) => {
 

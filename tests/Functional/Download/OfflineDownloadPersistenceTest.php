@@ -12,6 +12,7 @@ use App\Download\Domain\Model\DownloadEstimate;
 use App\Download\Domain\Model\DownloadPreset;
 use App\Download\Domain\Model\DownloadSelection;
 use App\Download\Domain\Model\DownloadState;
+use App\Download\Domain\Model\EstimateRequest;
 use App\Download\Domain\Model\EstimateState;
 use App\Download\Domain\Model\OfflineDownload;
 use App\Download\Domain\Model\PreparationStage;
@@ -141,7 +142,11 @@ final class OfflineDownloadPersistenceTest extends TestCase
         $cancelled = $this->download($member, $device, 'cancelled');
         $cancelled->withdraw(CancellationReason::Member);
         $this->downloads->save($cancelled);
-        $estimate = DownloadEstimate::request($member->getId(), 'estimate');
+        $estimate = DownloadEstimate::request($member->getId(), $this->video()->getId(), 'sample', 'estimate', new EstimateRequest(
+            new SourcePin('sha256:' . str_repeat('ab', 32), 4096, 1_765_000_000),
+            DownloadSelection::converted('720p', 'h264', RateMode::Quality, 3, [1]),
+            'vmaf_v1.0.16_3d0h',
+        ));
         self::getContainer()->get(DownloadEstimateRepositoryInterface::class)->add($estimate);
         $other = $this->createTestUser();
         $theirs = $this->download($other, $this->device($other), 'queued');

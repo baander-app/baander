@@ -14,9 +14,9 @@ use Closure;
 interface DownloadWorkSourceInterface
 {
     /**
-     * The work items a child may claim now, in the order they take free slots: a download whose
-     * worker stopped without giving it back, then paused downloads, then queued ones, each oldest
-     * first.
+     * The work items a child may claim now, in the order they take free slots: estimates oldest
+     * first, then a download whose worker stopped without giving it back, then paused downloads,
+     * then queued ones, each oldest first.
      *
      * @return list<DownloadWorkItem>
      */

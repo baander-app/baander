@@ -15,7 +15,10 @@ use DateTimeImmutable;
  */
 final class OfflineDownloadState
 {
-    /** @param ?Uuid $videoId null once the source video is deleted; a prepared file outlives it */
+    /**
+     * @param ?Uuid $videoId null once the source video is deleted; a prepared file outlives it
+     * @param ?EstimateResult $estimate the measured estimate of a quality-level download, once its samples ran
+     */
     public function __construct(
         public readonly Uuid $id,
         public readonly PublicId $publicId,
@@ -30,6 +33,7 @@ final class OfflineDownloadState
         public ?EncoderPin $encoderPin,
         public readonly SourcePin $sourcePin,
         public readonly string $requestId,
+        public ?EstimateResult $estimate,
         public int $generation,
         public ?string $leaseHolder,
         public ?DateTimeImmutable $leaseExpiresAt,

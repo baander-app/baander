@@ -9,6 +9,7 @@ use App\Download\Domain\Model\DownloadLease;
 use App\Download\Domain\Model\DownloadSelection;
 use App\Download\Domain\Model\DownloadState;
 use App\Download\Domain\Model\EncoderPin;
+use App\Download\Domain\Model\EstimateResult;
 use App\Download\Domain\Model\FailureReason;
 use App\Download\Domain\Model\OfflineDownload;
 use App\Download\Domain\Model\OfflineDownloadState;
@@ -174,6 +175,20 @@ final readonly class OfflineDownloadRepository implements OfflineDownloadReposit
             ->execute() === 1;
     }
 
+    public function recordEstimate(DownloadLease $lease, EstimateResult $estimate, int $reservedBytes): bool
+    {
+        if ($reservedBytes < 0) {
+            throw new \InvalidArgumentException('A reservation is not negative.');
+        }
+
+        return $this->entityManager->createQuery(
+            'UPDATE ' . self::ENTITY . ' d SET d.estimate = :estimate, d.reservedBytes = :reserved, d.updatedAt = CURRENT_TIMESTAMP() WHERE ' . self::HELD_UNDER_LEASE,
+        )
+            ->setParameters(['reserved' => $reservedBytes, ...self::leaseParameters($lease)])
+            ->setParameter('estimate', $estimate->toArray(), Types::JSON)
+            ->execute() === 1;
+    }
+
     public function release(DownloadLease $lease, QueueReason|PauseReason|FailureReason|CancellationReason $reason): bool
     {
         $state = match (true) {
@@ -243,6 +258,7 @@ final readonly class OfflineDownloadRepository implements OfflineDownloadReposit
             encoderPin: $row['encoderPin'] === null ? null : EncoderPin::fromArray($row['encoderPin']),
             sourcePin: SourcePin::fromArray($row['sourcePin']),
             requestId: $row['requestId'],
+            estimate: $row['estimate'] === null ? null : EstimateResult::fromArray($row['estimate']),
             generation: $row['generation'],
             leaseHolder: $row['leaseHolder'],
             leaseExpiresAt: $row['leaseExpiresAt'],

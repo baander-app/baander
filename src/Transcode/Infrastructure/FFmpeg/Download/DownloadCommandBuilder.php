@@ -87,14 +87,9 @@ final readonly class DownloadCommandBuilder
                 $filters[] = 'setsar=1';
             }
         }
-        if ($probe->colorSpace?->isHdr() === true && !$video->hdr) {
-            $tier = $video->tier ?? QualityTier::source($probe->width, $probe->height);
-            // A BT.709 picture carries no HDR10 metadata. zscale drops it from each frame, but the filter
-            // graph keeps the source's copy as global side data, which the encoder writes into the sample
-            // entry and the bitstream unless the tone map deletes it.
-            $filters[] = VideoFilterBuilder::create()
-                ->tonemap($probe, VideoProcessingRules::resolveToneMapMethod($probe, $tier), ColorSpace::bt709(), deletesHdrMetadata: true)
-                ->build();
+        $toneMap = self::toneMap($video);
+        if ($toneMap !== null && !$video->hdr) {
+            $filters[] = $toneMap;
         }
         $tenBit = $video->bitDepth === 10;
         $filters[] = $video->encoder->accelerator === HardwareAccelerator::Vaapi
@@ -102,6 +97,26 @@ final readonly class DownloadCommandBuilder
             : ($tenBit ? 'format=yuv420p10le' : 'format=yuv420p');
 
         return $filters;
+    }
+
+    /**
+     * The software tone map that takes the download's HDR source to BT.709 when the encode does not
+     * keep its HDR, the method chosen as for the source's tier; null for an SDR source.
+     */
+    public static function toneMap(DownloadVideo $video): ?string
+    {
+        $probe = $video->probe;
+        if ($probe->colorSpace?->isHdr() !== true) {
+            return null;
+        }
+        $tier = $video->tier ?? QualityTier::source($probe->width, $probe->height);
+
+        // A BT.709 picture carries no HDR10 metadata. zscale drops it from each frame, but the filter
+        // graph keeps the source's copy as global side data, which the encoder writes into the sample
+        // entry and the bitstream unless the tone map deletes it.
+        return VideoFilterBuilder::create()
+            ->tonemap($probe, VideoProcessingRules::resolveToneMapMethod($probe, $tier), ColorSpace::bt709(), deletesHdrMetadata: true)
+            ->build();
     }
 
     /** @return list<string> */

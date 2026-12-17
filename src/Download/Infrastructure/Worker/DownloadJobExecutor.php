@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace App\Download\Infrastructure\Worker;
 
-use App\Download\Application\DTO\DownloadRefusal;
 use App\Download\Application\Port\DownloadSlotInterface;
 use App\Download\Application\Service\DownloadEligibility;
-use App\Download\Domain\Model\CancellationReason;
 use App\Download\Domain\Model\FailureReason;
 use App\Download\Domain\Model\OfflineDownload;
 use App\Download\Domain\Model\PreparationStage;
+use App\Download\Domain\Model\RateMode;
 use App\Download\Domain\Repository\OfflineDownloadRepositoryInterface;
 use App\Shared\Domain\Model\Uuid;
 use App\Transcode\Application\DTO\DownloadRateMode;
@@ -26,7 +25,8 @@ use Symfony\Component\Filesystem\Filesystem;
 
 /**
  * Prepares one download in a media child: it claims the row under a new lease generation, checks the
- * member's eligibility, encodes the file, hashes it in pieces and makes the row ready. A run whose
+ * member's eligibility, measures a quality-level download that has no estimate by its samples and
+ * reserves its storage from the result, encodes the file, hashes it in pieces and makes the row ready. A run whose
  * slot is taken back or whose worker stops ends its running command, keeps its closed chunks and
  * audio tracks, and leaves the row paused or queued under its lease. Its work and its file live under
  * the download's directory in the convert storage.
@@ -43,6 +43,7 @@ final readonly class DownloadJobExecutor
         private DownloadEligibility $eligibility,
         private OfflineEncodeInterface $encode,
         private DownloadEncodeThreads $threads,
+        private DownloadSampling $sampling,
         private LoggerInterface $logger,
         #[Autowire(env: 'CONVERT_STORAGE_PATH')]
         private string $storagePath,
@@ -61,7 +62,7 @@ final readonly class DownloadJobExecutor
         $refusal = $video === null ? null : $this->eligibility->refusalForVideoId($download->getUserId(), $video);
         $ending = match (true) {
             $video === null => FailureReason::SourceUnavailable,
-            $refusal !== null => self::cancellation($refusal),
+            $refusal !== null => $refusal->cancellation(),
             default => null,
         };
         if ($ending !== null) {
@@ -72,7 +73,9 @@ final readonly class DownloadJobExecutor
         $directory = $this->directory($download);
         $run = new DownloadRun($this->downloads, $lease, $download->getState()->encoderPin, $directory . '/work', $slot, $stopRequested);
         try {
-            $bytes = $this->encode->encode($this->request($download, $video, $directory), $run);
+            $bytes = $this->estimated($download, $video, $directory, $run)
+                ? $this->encode->encode($this->request($download, $video, $directory), $run)
+                : null;
             $sha256 = $bytes === null ? null : $this->checksum($directory . '/' . self::FILE, $run);
         } catch (OfflineEncodeFailedException $failure) {
             $this->logger->warning('A download failed to encode.', ['download' => $download->getPublicId()->toString(), 'reason' => $failure->error->value, 'exception' => $failure]);
@@ -96,6 +99,23 @@ final readonly class DownloadJobExecutor
     public function directory(OfflineDownload $download): string
     {
         return $this->storagePath . '/downloads/' . $download->getPublicId()->toString();
+    }
+
+    /**
+     * A quality-level download without an estimate takes one from its samples, writes it to the row and
+     * reserves storage from it before its first encode.
+     *
+     * @return bool false when the run stopped or lost its lease
+     */
+    private function estimated(OfflineDownload $download, Uuid $video, string $directory, DownloadRun $run): bool
+    {
+        if ($download->getSelection()->rateMode !== RateMode::Quality || $download->getEstimate() !== null) {
+            return true;
+        }
+        $estimate = $this->sampling->forDownload($download, $video, $directory . '/work/samples', $run, $this->threads->perCommand());
+
+        return $estimate !== null
+            && $this->downloads->recordEstimate($run->lease, $estimate, OfflineDownload::reservationFor($estimate->estimatedBytes));
     }
 
     private function request(OfflineDownload $download, Uuid $video, string $directory): OfflineEncodeRequest
@@ -152,14 +172,5 @@ final readonly class DownloadJobExecutor
         } finally {
             fclose($file);
         }
-    }
-
-    private static function cancellation(DownloadRefusal $refusal): CancellationReason
-    {
-        return match ($refusal) {
-            DownloadRefusal::AccountDisabled => CancellationReason::AccountDeparted,
-            DownloadRefusal::GuestAccount, DownloadRefusal::DownloadsDisabled => CancellationReason::PermissionRevoked,
-            DownloadRefusal::MediaUnavailable => CancellationReason::AccessRevoked,
-        };
     }
 }

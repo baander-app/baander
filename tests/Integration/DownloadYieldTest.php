@@ -14,15 +14,23 @@ use App\Catalog\Infrastructure\Doctrine\Entity\VideoPlacementEntity;
 use App\Download\Application\Port\DownloadSlotInterface;
 use App\Download\Application\Port\DownloadYieldReason;
 use App\Download\Application\Service\DownloadEligibility;
+use App\Download\Application\Service\EstimateKeys;
+use App\Download\Domain\Model\DownloadEstimate;
 use App\Download\Domain\Model\DownloadSelection;
 use App\Download\Domain\Model\DownloadState;
+use App\Download\Domain\Model\EstimateRequest;
+use App\Download\Domain\Model\EstimateState;
 use App\Download\Domain\Model\OfflineDownload;
 use App\Download\Domain\Model\PreparationStage;
 use App\Download\Domain\Model\RateMode;
+use App\Download\Domain\Model\ScoreBasis;
 use App\Download\Domain\Model\SourcePin;
+use App\Download\Domain\Repository\DownloadEstimateRepositoryInterface;
 use App\Download\Domain\Repository\OfflineDownloadRepositoryInterface;
 use App\Download\Infrastructure\Worker\DownloadEncodeThreads;
+use App\Download\Infrastructure\Worker\DownloadEstimateExecutor;
 use App\Download\Infrastructure\Worker\DownloadJobExecutor;
+use App\Download\Infrastructure\Worker\DownloadSampling;
 use App\Library\Application\Port\LibraryAccessPortInterface;
 use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
 use App\Library\Infrastructure\Doctrine\Entity\LibraryFileIndexEntity;
@@ -46,6 +54,9 @@ use App\Transcode\Infrastructure\FFmpeg\Download\HdrSideDataProbe;
 use App\Transcode\Infrastructure\FFmpeg\Download\OfflineDownloadEncode;
 use App\Transcode\Infrastructure\FFmpeg\Download\OfflineEncodeAdapter;
 use App\Transcode\Infrastructure\FFmpeg\Download\OfflineMuxer;
+use App\Transcode\Infrastructure\FFmpeg\Download\SampleEncoder;
+use App\Transcode\Infrastructure\FFmpeg\Download\SourceVideoBytes;
+use App\Transcode\Infrastructure\FFmpeg\Download\VmafScorer;
 use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
 use App\Transcode\Infrastructure\FFmpeg\WorkerEncoderCapabilitiesSnapshotStore;
 use Closure;
@@ -73,7 +84,9 @@ final class DownloadYieldTest extends TestCase
     private string $submitted = '';
     private Connection $connection;
     private OfflineDownloadRepositoryInterface $downloads;
+    private DownloadEstimateRepositoryInterface $estimates;
     private DownloadJobExecutor $executor;
+    private DownloadEstimateExecutor $estimator;
 
     protected function setUp(): void
     {
@@ -92,7 +105,8 @@ final class DownloadYieldTest extends TestCase
             new DownloadEncoder('libx264', 'h264', HardwareAccelerator::None, '', [8 => $modes]),
         ]));
         $container = self::getContainer();
-        $encode = new OfflineDownloadEncode(
+        $this->estimates = $container->get(DownloadEstimateRepositoryInterface::class);
+        $encode = new OfflineEncodeAdapter($snapshots, new OfflineDownloadEncode(
             $container->get(VideoPortInterface::class),
             $container->get(SystemSettingsPortInterface::class),
             new AacImplementationProbe('/usr/bin/ffmpeg'),
@@ -100,15 +114,13 @@ final class DownloadYieldTest extends TestCase
             new DownloadCommandBuilder(),
             new OfflineMuxer(),
             new HdrSideDataProbe(),
-        );
-        $this->executor = new DownloadJobExecutor(
-            $this->downloads,
-            $container->get(DownloadEligibility::class),
-            new OfflineEncodeAdapter($snapshots, $encode),
-            new DownloadEncodeThreads($container->get(SystemSettingsPortInterface::class), new DeploymentProfile(videoEncoderSlots: 8), cpus: 6),
-            new NullLogger(),
-            $this->directory . '/storage',
-        );
+            new SampleEncoder(new SourceVideoBytes(cacheDirectory: $this->directory . '/storage/downloads/sources'), new DownloadCommandBuilder(), new OfflineMuxer(), new VmafScorer()),
+        ));
+        $sampling = new DownloadSampling($encode, $this->estimates, new EstimateKeys($encode));
+        $eligibility = $container->get(DownloadEligibility::class);
+        $threads = new DownloadEncodeThreads($container->get(SystemSettingsPortInterface::class), new DeploymentProfile(videoEncoderSlots: 8), cpus: 6);
+        $this->executor = new DownloadJobExecutor($this->downloads, $eligibility, $encode, $threads, $sampling, new NullLogger(), $this->directory . '/storage');
+        $this->estimator = new DownloadEstimateExecutor($this->estimates, $eligibility, $sampling, $threads, new NullLogger(), $this->directory . '/storage');
     }
 
     protected function tearDown(): void
@@ -206,13 +218,85 @@ final class DownloadYieldTest extends TestCase
         self::assertNotContains($original->getId()->toString(), $claimable);
     }
 
+    public function testAnEstimateYieldsToLivePlaybackAndCompletesLaterWithAllItsSamples(): void
+    {
+        $member = $this->member();
+        [$video, $path] = $this->source(12);
+        $estimate = DownloadEstimate::request($member->getId(), $video->getId(), 'sample-key', 'cache-key', new EstimateRequest(
+            new SourcePin($video->getHash(), (int) filesize($path), (int) filemtime($path)),
+            self::qualityLevel(),
+            'vmaf_v1.0.16_3d0h',
+        ));
+        $this->estimates->add($estimate);
+        $samples = $this->directory . '/storage/downloads/estimates/' . $estimate->getPublicId()->toString();
+
+        $this->runDownload($estimate, $this->runs('sample-01.mp4'));
+
+        $yielded = $this->estimates->findById($estimate->getId());
+        self::assertSame([EstimateState::Queued, null], [$yielded?->getEstimateState(), $yielded?->getReason()]);
+        self::assertSame([0], array_keys(self::sampleRecords($samples)), 'The sample finished before the yield is kept.');
+        self::assertSame([], $this->daemonChildren());
+        $this->assertTheNextLiveChildRunsOnTheSlot();
+
+        $this->runDownload($estimate, static fn (): bool => false);
+
+        $ready = $this->estimates->findById($estimate->getId());
+        self::assertSame(EstimateState::Ready, $ready?->getEstimateState());
+        self::assertSame([6, 'vmaf_v1.0.16_3d0h', ScoreBasis::Sdr], [$ready->getResult()?->samples, $ready->getResult()->model, $ready->getResult()->basis]);
+        self::assertGreaterThan(80.0, $ready->getResult()->meanScore);
+        self::assertDirectoryDoesNotExist($samples, 'A measured estimate keeps no samples.');
+    }
+
+    public function testAQualityDownloadWithoutAnEstimateMeasuresItsSamplesThenReservesTwiceItsSizeAndAMarginBeforeItsAudio(): void
+    {
+        // Converted audio: Matroska gives a copied AAC track no rate, and the estimate then prices it at the conversion rate.
+        $download = $this->download(selection: self::qualityLevel(), seconds: 12, audioCodec: 'ac3');
+        $directory = $this->directory . '/storage/downloads/' . $download->getPublicId()->toString();
+
+        $this->runDownload($download, $this->runs('sample-01.mp4'));
+
+        self::assertSame([DownloadState::Paused, 'live_playback'], $this->stateOf($download));
+        self::assertSame(PreparationStage::Sampling, $this->downloads->findById($download->getId())?->getStage());
+        self::assertSame([0], array_keys(self::sampleRecords($directory . '/work/samples')), 'A yield during sampling keeps the finished sample.');
+
+        $this->runDownload($download, $this->runs('-c:a'));
+
+        $sampled = $this->downloads->findById($download->getId());
+        $estimate = $sampled?->getEstimate();
+        self::assertNotNull($estimate);
+        self::assertSame([6, 'vmaf_v1.0.16_3d0h'], [$estimate->samples, $estimate->model]);
+        self::assertSame([PreparationStage::Audio, OfflineDownload::reservationFor($estimate->estimatedBytes)], [$sampled->getStage(), $sampled->getState()->reservedBytes]);
+        $kept = $this->connection->fetchOne("SELECT result FROM download_estimates WHERE user_id = ? AND state = 'ready'", [$download->getUserId()->toString()]);
+        self::assertEquals($estimate->toArray(), json_decode((string) $kept, true), 'The measured estimate is kept for the member\'s next request; jsonb orders its keys.');
+
+        $this->runDownload($download, static fn (): bool => false);
+
+        $ready = $this->downloads->findById($download->getId());
+        self::assertSame(DownloadState::Ready, $ready?->getDownloadState());
+        self::assertEqualsWithDelta(1.0, $estimate->estimatedBytes / $ready->getState()->fileBytes, 0.25, sprintf('Estimated %d bytes for a file of %d.', $estimate->estimatedBytes, $ready->getState()->fileBytes));
+    }
+
+    private static function qualityLevel(): DownloadSelection
+    {
+        return DownloadSelection::converted('source', 'h264', RateMode::Quality, 3, [1]);
+    }
+
+    /** @return array<int, mixed> the sample records the directory keeps, by sample */
+    private static function sampleRecords(string $directory): array
+    {
+        $records = json_decode((string) @file_get_contents($directory . '/samples.json'), true);
+
+        return is_array($records) ? $records['samples'] : [];
+    }
+
     /**
-     * Runs the download in this process as its media child would, on the next generation of the slot.
+     * Runs the download or the estimate in this process as its media child would, on the next
+     * generation of the slot.
      *
      * @param Closure(): bool $yieldWhen
      * @param ?Closure(): bool $stopWhen
      */
-    private function runDownload(OfflineDownload $download, Closure $yieldWhen, ?Closure $stopWhen = null): void
+    private function runDownload(OfflineDownload|DownloadEstimate $download, Closure $yieldWhen, ?Closure $stopWhen = null): void
     {
         $this->submitted = '';
         ProcessExecutor::configureNativeExecution($this->recording($this->client(NativeMediaCommand::BACKGROUND_NICENESS)));
@@ -230,7 +314,8 @@ final class DownloadYieldTest extends TestCase
             }
         };
         try {
-            $this->executor->run($download->getId(), 'media-child-' . $this->generation, $slot, $stopWhen ?? static fn (): bool => false);
+            $executor = $download instanceof DownloadEstimate ? $this->estimator : $this->executor;
+            $executor->run($download->getId(), 'media-child-' . $this->generation, $slot, $stopWhen ?? static fn (): bool => false);
         } finally {
             ProcessExecutor::configureNativeExecution(null);
         }
@@ -341,10 +426,10 @@ final class DownloadYieldTest extends TestCase
         return array_map(static fn (array $stream): array => [$stream['codec_type'], $stream['codec_type'] === 'video' ? (int) $stream['nb_read_frames'] : null], $streams);
     }
 
-    private function download(?User $member = null, ?DownloadSelection $selection = null, int $seconds = 8): OfflineDownload
+    private function download(?User $member = null, ?DownloadSelection $selection = null, int $seconds = 8, string $audioCodec = 'aac'): OfflineDownload
     {
         $member ??= $this->member();
-        [$video, $path] = $this->source($seconds);
+        [$video, $path] = $this->source($seconds, $audioCodec);
         $download = OfflineDownload::request(
             $member->getId(),
             $this->device($member),
@@ -380,11 +465,11 @@ final class DownloadYieldTest extends TestCase
     }
 
     /**
-     * A film with a keyframe each second and an AAC track, in the members' library.
+     * A film with a keyframe each second and one audio track, AAC unless named, in the members' library.
      *
      * @return array{VideoEntity, string}
      */
-    private function source(int $seconds): array
+    private function source(int $seconds, string $audioCodec = 'aac'): array
     {
         $library = $this->library();
         $relativePath = (random_bytes(4) |> bin2hex(...)) . '-film.mkv';
@@ -393,7 +478,7 @@ final class DownloadYieldTest extends TestCase
             '/usr/bin/ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-y',
             '-f', 'lavfi', '-i', 'testsrc2=s=320x240:r=25:d=' . $seconds, '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:d=' . $seconds,
             '-c:v', 'libx264', '-g', '25', '-keyint_min', '25', '-sc_threshold', '0', '-pix_fmt', 'yuv420p',
-            '-c:a', 'aac', '-b:a', '96k', $path,
+            '-c:a', $audioCodec, '-b:a', '96k', $path,
         ], 120);
         self::assertSame(0, $result['code'], $result['error']);
         $hash = random_bytes(8) |> bin2hex(...);
@@ -409,7 +494,7 @@ final class DownloadYieldTest extends TestCase
             'height' => 240,
             'duration' => (float) $seconds,
             'pixFmt' => 'yuv420p',
-            'audioStreams' => [['streamIndex' => 1, 'codec' => 'aac', 'channels' => 1, 'language' => 'eng', 'title' => 'Tone', 'isDefault' => true]],
+            'audioStreams' => [['streamIndex' => 1, 'codec' => $audioCodec, 'channels' => 1, 'language' => 'eng', 'title' => 'Tone', 'isDefault' => true]],
             'subtitleStreams' => [],
         ]);
         $movie = new MovieEntity(new PublicId(), $library, 'Download yield film');

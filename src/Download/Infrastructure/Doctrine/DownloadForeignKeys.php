@@ -30,6 +30,8 @@ final class DownloadForeignKeys implements ForeignKeyDeclarationProviderInterfac
         }
         // A prepared file outlives its source, so its owner can still fetch it.
         yield new ForeignKeyDeclaration('fk_offline_downloads_video_id', 'offline_downloads', 'video_id', 'videos', 'id', 'SET NULL');
+        // An estimate measures its source; without it, the estimate answers nothing.
+        yield new ForeignKeyDeclaration('fk_download_estimates_video_id', 'download_estimates', 'video_id', 'videos', 'id', 'CASCADE');
     }
 
     public function postGenerateSchema(GenerateSchemaEventArgs $event): void

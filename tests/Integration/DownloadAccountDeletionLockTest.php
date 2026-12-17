@@ -7,8 +7,10 @@ namespace App\Tests\Integration;
 use App\Download\Domain\Model\DownloadEstimate;
 use App\Download\Domain\Model\DownloadLease;
 use App\Download\Domain\Model\DownloadSelection;
+use App\Download\Domain\Model\EstimateRequest;
 use App\Download\Domain\Model\OfflineDownload;
 use App\Download\Domain\Model\PreparationStage;
+use App\Download\Domain\Model\RateMode;
 use App\Download\Domain\Model\SourcePin;
 use App\Download\Infrastructure\Doctrine\DownloadEstimateRepository;
 use App\Download\Infrastructure\Doctrine\OfflineDownloadRepository;
@@ -108,7 +110,7 @@ final class DownloadAccountDeletionLockTest extends TestCase
         if ($then === 'renewal') {
             self::assertTrue($this->downloads->renew($lease, 60));
         } else {
-            new DownloadEstimateRepository($this->manager)->add(DownloadEstimate::request($member['id'], 'measured-' . $this->schema));
+            new DownloadEstimateRepository($this->manager)->add(DownloadEstimate::request($member['id'], Uuid::v4(), 'sample', 'measured-' . $this->schema, self::estimateRequest()));
         }
         $this->worker->commit();
 
@@ -250,7 +252,7 @@ final class DownloadAccountDeletionLockTest extends TestCase
 
     private function estimate(Uuid $member): DownloadEstimate
     {
-        $estimate = DownloadEstimate::request($member, 'cache-' . bin2hex(random_bytes(8)));
+        $estimate = DownloadEstimate::request($member, Uuid::v4(), 'sample', 'cache-' . bin2hex(random_bytes(8)), self::estimateRequest());
         new DownloadEstimateRepository($this->manager)->add($estimate);
 
         return $estimate;
@@ -335,5 +337,14 @@ final class DownloadAccountDeletionLockTest extends TestCase
         self::assertIsArray($decoded);
 
         return $decoded;
+    }
+
+    private static function estimateRequest(): EstimateRequest
+    {
+        return new EstimateRequest(
+            new SourcePin('sha256:' . str_repeat('ef', 32), 4096, 1_765_000_000),
+            DownloadSelection::converted('720p', 'h264', RateMode::Quality, 3, [1]),
+            'vmaf_v1.0.16_3d0h',
+        );
     }
 }

@@ -7,6 +7,7 @@ namespace App\Download\Domain\Repository;
 use App\Download\Domain\Model\CancellationReason;
 use App\Download\Domain\Model\DownloadLease;
 use App\Download\Domain\Model\EncoderPin;
+use App\Download\Domain\Model\EstimateResult;
 use App\Download\Domain\Model\FailureReason;
 use App\Download\Domain\Model\OfflineDownload;
 use App\Download\Domain\Model\PauseReason;
@@ -78,6 +79,13 @@ interface OfflineDownloadRepositoryInterface
 
     /** @return bool false as for renew(), and the holder stops */
     public function pinEncoder(DownloadLease $lease, EncoderPin $pin): bool;
+
+    /**
+     * Writes the measured estimate onto the download and reserves its storage.
+     *
+     * @return bool false as for renew(), and the holder stops
+     */
+    public function recordEstimate(DownloadLease $lease, EstimateResult $estimate, int $reservedBytes): bool;
 
     /**
      * Ends the lease with the state the reason belongs to: queued, paused, failed or cancelled.
