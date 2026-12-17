@@ -11,8 +11,6 @@ File storage, audio streaming, and image handling. Provides the abstraction laye
 - **Streaming** — `StreamService` implements `StreamPortInterface`, serves audio track streams. Currently looks up `SongRepositoryInterface` from Catalog directly (layer violation).
 - **Images** — `Image` aggregate represents a stored image with BlurHash support. Images attach to albums, artists, and playlists.
 
-The `ImageConverter` and `BlurHashGenerator` handle image processing at upload time.
-
 ## Ports
 
 | Port | Purpose |

@@ -35,7 +35,7 @@ The Media context handles media file operations: image storage (album art, artis
 | `DeliveryDecisionPortInterface` | Chooses compatible playback delivery (`Original`, `Copy`, `Cached`, `Encoded`, `Incompatible`) for video and audio tracks | `DeliveryDecisionService` |
 | `PlaybackMediaAccessInterface` | Asserts that a user has library access to a track or video (`Media Playback Access Contract`) | `PlaybackMediaAccess` |
 | `MediaReadScopeProviderInterface` | Builds the `MediaReadScope` for a user UUID or the current authenticated principal | `MediaReadScopeProvider` |
-| `ImageConversionPortInterface` | Converts images to WebP and responsive WebP size presets | `GdImageConverter` |
+| `ImageConversionPortInterface` | Converts images to WebP and responsive WebP size presets | `ImageConversionAdapter` |
 | `ImageDerivativePortInterface` | Generates locked, atomic WebP derivatives in storage | `ImageDerivativeGenerator` |
 | `MediaAdminPortInterface` | Image storage statistics, missing-file dry-run checks, and pruning dispatch for admin endpoints and CLI commands | `MediaAdminService` |
 
@@ -96,9 +96,8 @@ A completed audio rendition goes out as `audio/ogg` for Opus, `audio/aac` for AA
 | `MediaReadScopeProvider` | Implements `MediaReadScopeProviderInterface` using Auth's `AuthenticatedUserIdentityInterface` and Library's `LibraryReadScopeProviderInterface`. |
 | `MediaAdminService` | Implements `MediaAdminPortInterface` for storage stats, missing-image checks, and pruning job dispatch. |
 | `BlurHashGenerator` | Generates a compact BlurHash string from an image. Used by the frontend to render a low-fidelity placeholder while the full image loads. |
-| `GdImageConverter` | Implements `ImageConversionPortInterface` using GD to publish WebP files and responsive presets (`thumb`, `small`, `medium`, `large`) atomically. |
-| `ImageDerivativeGenerator` | Implements `ImageDerivativePortInterface` with file locking (`flock`) around `GdImageConverter`. |
-| `ImageConverter` | Legacy GD image converter (`@deprecated` in favor of `ImageConversionPortInterface` via `GdImageConverter`). |
+| `ImageConversionAdapter` | Implements `ImageConversionPortInterface` by delegating to the image-processing package's `GdImageConverter`, which uses GD to publish WebP files and responsive presets (`thumb`, `small`, `medium`, `large`) atomically. |
+| `ImageDerivativeGenerator` | Implements `ImageDerivativePortInterface` with file locking (`flock`) around `ImageConversionPortInterface`. |
 | `MediaMessagePayloadCodec` | Encodes `GenerateImageDerivativeCommand` and `PruneMissingImagesCommand` for the `async` transport and job monitor. |
 | `ImageEntity` | Doctrine ORM entity for the `images` table. |
 | `PruneMissingImagesCommand` | Console command (`app:image:prune-missing`) that removes image records whose backing files no longer exist in storage, or lists them with `--dry-run`. |
