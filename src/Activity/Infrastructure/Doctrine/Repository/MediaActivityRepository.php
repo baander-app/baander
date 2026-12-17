@@ -117,24 +117,6 @@ final class MediaActivityRepository implements MediaActivityRepositoryInterface
     /**
      * @return MediaActivity[]
      */
-    public function findLoved(Uuid $userId): array
-    {
-        $entities = $this->entityManager
-            ->getRepository(MediaActivityEntity::class)
-            ->createQueryBuilder('a')
-            ->where('a.user = :userId')
-            ->andWhere('a.love = true')
-            ->setParameter('userId', $userId)
-            ->orderBy('a.updatedAt', 'DESC')
-            ->getQuery()
-            ->getResult();
-
-        return array_map(fn (MediaActivityEntity $entity) => $this->toDomain($entity), $entities);
-    }
-
-    /**
-     * @return MediaActivity[]
-     */
     public function getRecentlyPlayed(Uuid $userId, int $limit = 20): array
     {
         $entities = $this->entityManager
@@ -197,7 +179,6 @@ final class MediaActivityRepository implements MediaActivityRepositoryInterface
             $entity->getArtist()?->getId(),
             $entity->getMovie()?->getId(),
             $entity->getPlayCount() ?? 0,
-            $entity->isLove(),
             $entity->getLastPlayedAt(),
             $entity->getLastPlatform(),
             $entity->getLastPlayer(),
@@ -243,7 +224,6 @@ final class MediaActivityRepository implements MediaActivityRepositoryInterface
     private function syncToEntity(MediaActivity $activity, MediaActivityEntity $entity): void
     {
         $entity->setActivityType($activity->getActivityType());
-        $entity->setLove($activity->isLove());
 
         // Sync play count by incrementing the entity to match
         if ($activity->getPlayCount() > ($entity->getPlayCount() ?? 0)) {

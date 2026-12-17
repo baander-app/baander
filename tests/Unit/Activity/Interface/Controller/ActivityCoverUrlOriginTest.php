@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Activity\Interface\Controller;
 
 use App\Activity\Application\Port\ActivityIdentityProjectionPortInterface;
 use App\Activity\Application\Port\ActivityPortInterface;
+use App\Activity\Application\Port\LovePortInterface;
 use App\Activity\Domain\Model\MediaActivity;
 use App\Activity\Infrastructure\ActivityEnrichmentService;
 use App\Activity\Interface\Controller\ActivityController;
@@ -112,6 +113,7 @@ final class ActivityCoverUrlOriginTest extends TestCase
             identities: $this->identities(),
             availability: $this->createStub(SongAvailabilityPortInterface::class),
             libraryScopes: $scopes,
+            loves: $this->createStub(LovePortInterface::class),
         );
     }
 

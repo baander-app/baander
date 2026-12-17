@@ -7,6 +7,8 @@ namespace App\Activity\Infrastructure;
 use App\Activity\Domain\Model\MediaActivity;
 use App\Activity\Application\DTO\ActivityView;
 use App\Activity\Application\Port\ActivityIdentityProjectionPortInterface;
+use App\Activity\Application\Port\LoveKind;
+use App\Activity\Application\Port\LovePortInterface;
 use App\Activity\Interface\Resource\ActivityResource;
 use App\Catalog\Application\Port\AlbumPortInterface;
 use App\Catalog\Application\Port\MoviePortInterface;
@@ -33,6 +35,7 @@ final class ActivityEnrichmentService
         private readonly ActivityIdentityProjectionPortInterface $identities,
         private readonly SongAvailabilityPortInterface $availability,
         private readonly LibraryReadScopeProviderInterface $libraryScopes,
+        private readonly LovePortInterface $loves,
     ) {
     }
 
@@ -127,6 +130,7 @@ final class ActivityEnrichmentService
         }
 
         $availability = $songs === [] ? [] : $this->availability->forSongs(array_values($songs));
+        $loved = $this->loved($activities);
 
         // Build enriched response
         $enriched = array_map(
@@ -140,6 +144,7 @@ final class ActivityEnrichmentService
                         ? null
                         : ($artists[$activity->getArtistId()->toString()] ?? null),
                     $activity->getMovieId() === null ? null : ($movies[$activity->getMovieId()->toString()] ?? null)?->getPublicId(),
+                    self::isLoved($activity, $loved),
                 ),
                 $songs,
                 $albums,
@@ -167,6 +172,48 @@ final class ActivityEnrichmentService
         }
 
         return $enriched;
+    }
+
+    /**
+     * The songs and movies of the activities that their members love, one lookup per member and
+     * kind. A love counts whether or not its item lies inside the viewer's current library access.
+     *
+     * @param MediaActivity[] $activities
+     *
+     * @return array<string, true> keyed by member UUID and item UUID
+     */
+    private function loved(array $activities): array
+    {
+        $items = [];
+        foreach ($activities as $activity) {
+            $member = $activity->getUserId()->toString();
+            $items[$member] ??= ['songs' => [], 'movies' => []];
+            if ($activity->getSongId() !== null) {
+                $items[$member]['songs'][$activity->getSongId()->toString()] = $activity->getSongId();
+            }
+            if ($activity->getMovieId() !== null) {
+                $items[$member]['movies'][$activity->getMovieId()->toString()] = $activity->getMovieId();
+            }
+        }
+        $loved = [];
+        foreach ($items as $member => ['songs' => $songs, 'movies' => $movies]) {
+            foreach ([[LoveKind::Song, $songs], [LoveKind::Movie, $movies]] as [$kind, $ids]) {
+                foreach ($this->loves->lovedAmong(Uuid::fromString($member), $kind, array_values($ids)) as $id) {
+                    $loved[$member . ':' . $id->toString()] = true;
+                }
+            }
+        }
+
+        return $loved;
+    }
+
+    /** @param array<string, true> $loved keyed by member UUID and item UUID */
+    private static function isLoved(MediaActivity $activity, array $loved): bool
+    {
+        return array_any(
+            [$activity->getSongId(), $activity->getMovieId()],
+            static fn (?Uuid $item): bool => $item !== null && isset($loved[$activity->getUserId()->toString() . ':' . $item->toString()]),
+        );
     }
 
     /**

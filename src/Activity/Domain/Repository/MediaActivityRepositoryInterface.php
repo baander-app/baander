@@ -37,13 +37,6 @@ interface MediaActivityRepositoryInterface
     public function findForMovie(Uuid $userId, Uuid $movieId): ?MediaActivity;
 
     /**
-     * Find loved items for a user.
-     *
-     * @return MediaActivity[]
-     */
-    public function findLoved(Uuid $userId): array;
-
-    /**
      * Get recently played items for a user.
      *
      * @return MediaActivity[]

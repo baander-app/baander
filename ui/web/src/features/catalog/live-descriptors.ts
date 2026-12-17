@@ -83,8 +83,7 @@ export const catalogLiveDescriptors: readonly LiveQueryDescriptor[] = [
       keyStartsWith(key, '/api/user/recent') ||
       keyStartsWith(key, '/api/user/movies/recent') ||
       keyStartsWith(key, '/api/user/movies/loved') ||
-      keyStartsWith(key, '/api/user/movies/loved/state') ||
-      keyStartsWith(key, '/api/activity/loved')
+      keyStartsWith(key, '/api/user/movies/loved/state')
   },
   {
     family: 'recommendations',

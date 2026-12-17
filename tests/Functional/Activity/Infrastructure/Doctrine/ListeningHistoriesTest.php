@@ -82,7 +82,7 @@ final class ListeningHistoriesTest extends TestCase
         return $movie->getId();
     }
 
-    /** Stores the member's activity; a positive count records plays, zero a row without one. */
+    /** Stores the member's activity; a positive count records plays, zero a skip. */
     private function activity(Uuid $member, int $plays, ?Uuid $song = null, ?Uuid $movie = null): void
     {
         $this->entityManager->getConnection()->executeStatement(
@@ -91,7 +91,7 @@ final class ListeningHistoriesTest extends TestCase
                 Uuid::v7()->toString(),
                 (new PublicId())->toString(),
                 $member->toString(),
-                $plays > 0 ? 'play' : 'love',
+                $plays > 0 ? 'play' : 'skip',
                 $song?->toString(),
                 $movie?->toString(),
                 $plays,

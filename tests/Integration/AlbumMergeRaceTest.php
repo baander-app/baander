@@ -219,7 +219,7 @@ final class AlbumMergeRaceTest extends TestCase
         $listener = (new Uuid())->toString();
         $playlist = AlbumMergeRace::playlist($this->observer, $listener, [$seed['duplicate'] => 0, $seed['kept'] => 1]);
         AlbumMergeRace::lyrics($this->observer, $seed['duplicate'], 'Here come old flat-top');
-        AlbumMergeRace::play($this->observer, $listener, $seed['duplicate'], $seed['source'], love: true);
+        AlbumMergeRace::play($this->observer, $listener, $seed['duplicate'], $seed['source']);
         AlbumMergeRace::play($this->observer, $listener, $seed['kept'], $seed['target'], count: 2);
         AlbumMergeRace::songFavorite($this->observer, $listener, $seed['duplicate']);
         $before = $this->holdingsOf($listener, $playlist, $seed['duplicate'], $seed['kept']);
@@ -302,7 +302,7 @@ final class AlbumMergeRaceTest extends TestCase
     {
         $seed = AlbumMergeRace::seed($this->observer, $this->tag);
         $listener = (new Uuid())->toString();
-        AlbumMergeRace::play($this->observer, $listener, $seed['duplicate'], $seed['source'], count: 3, love: true);
+        AlbumMergeRace::play($this->observer, $listener, $seed['duplicate'], $seed['source'], count: 3);
         $keptPlay = AlbumMergeRace::play($this->observer, $listener, $seed['kept'], $seed['target'], count: 2, lastPlayedAt: '2026-11-01 08:00:00+00');
         $this->writer->beginTransaction();
         $this->writer->executeStatement(
@@ -318,10 +318,10 @@ final class AlbumMergeRaceTest extends TestCase
 
         self::assertSame(['merged' => $seed['target']], $this->finish($merge));
         self::assertSame(
-            [[$keptPlay, $seed['kept'], 6, true, '2026-11-15 12:00:00.5+00', 'ios', 'Baander']],
+            [[$keptPlay, $seed['kept'], 6, '2026-11-15 12:00:00.5+00', 'ios', 'Baander']],
             array_map(
-                static fn (array $row): array => [(string) $row[0], (string) $row[1], (int) $row[2], (bool) $row[3], (string) $row[4], (string) $row[5], (string) $row[6]],
-                $this->observer->fetchAllNumeric('SELECT id, song_id, play_count, love, last_played_at, last_platform, last_player FROM media_activities WHERE user_id = ?', [$listener]),
+                static fn (array $row): array => [(string) $row[0], (string) $row[1], (int) $row[2], (string) $row[3], (string) $row[4], (string) $row[5]],
+                $this->observer->fetchAllNumeric('SELECT id, song_id, play_count, last_played_at, last_platform, last_player FROM media_activities WHERE user_id = ?', [$listener]),
             ),
         );
     }
@@ -553,7 +553,7 @@ final class AlbumMergeRaceTest extends TestCase
             'version' => (int) $this->observer->fetchOne('SELECT persistence_version FROM playlists WHERE id = ?', [$playlistId]),
             'entries' => $this->entriesOf($playlistId),
             'lyrics' => $this->observer->fetchAllNumeric('SELECT id, song_id, plain_lyrics FROM lyrics ORDER BY id'),
-            'plays' => $this->observer->fetchAllNumeric('SELECT id, song_id, album_id, play_count, love FROM media_activities WHERE user_id = ? ORDER BY id', [$userId]),
+            'plays' => $this->observer->fetchAllNumeric('SELECT id, song_id, album_id, play_count FROM media_activities WHERE user_id = ? ORDER BY id', [$userId]),
             'favorites' => $this->observer->fetchAllNumeric(
                 "SELECT id, entity_public_id FROM user_favorites WHERE user_id = ? AND entity_type = 'song' AND entity_public_id IN (SELECT public_id FROM songs WHERE id IN (?, ?)) ORDER BY id",
                 [$userId, ...$songIds],

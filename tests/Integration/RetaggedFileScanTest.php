@@ -336,7 +336,7 @@ final class RetaggedFileScanTest extends KernelTestCase
         );
         $activityId = Uuid::v7()->toString();
         $this->connection()->executeStatement(
-            "INSERT INTO media_activities (id, public_id, user_id, activity_type, song_id, play_count, love, created_at, updated_at) VALUES (?, ?, ?, 'play', ?, 3, false, clock_timestamp(), clock_timestamp())",
+            "INSERT INTO media_activities (id, public_id, user_id, activity_type, song_id, play_count, created_at, updated_at) VALUES (?, ?, ?, 'play', ?, 3, clock_timestamp(), clock_timestamp())",
             [$activityId, (new PublicId())->toString(), $userId, $songId],
         );
 

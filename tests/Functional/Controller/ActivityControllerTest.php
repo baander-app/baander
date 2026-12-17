@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Controller;
 
+use App\Activity\Application\Port\LoveKind;
+use App\Activity\Application\Port\LovePortInterface;
 use App\Auth\Domain\Model\User;
 use App\Library\Application\Port\LibraryAccessPortInterface;
 use App\Shared\Domain\Model\PublicId;
@@ -68,31 +70,31 @@ final class ActivityControllerTest extends TestCase
         $this->assertIsArray($data['data']);
     }
 
-    public function testLovedRequiresAuth(): void
-    {
-        $response = $this->anonymousRequest('GET', '/api/activity/loved');
-
-        $this->assertJsonResponse($response, 401);
-    }
-
-    public function testRecordPlayAndToggleLove(): void
+    /** Love moved to the per-type love endpoints; the play-history toggle and list are gone. */
+    public function testTheRetiredLoveRoutesDoNotRoute(): void
     {
         $user = $this->createTestUser();
         $songId = $this->createSongFixture($user);
+        $play = $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/activity/play', $user, ['songId' => $songId]), 201, 'data');
 
-        // Record a play
-        $playResponse = $this->authenticatedRequest('POST', '/api/activity/play', $user, [
-            'songId' => $songId,
-            'platform' => 'web',
-            'player' => 'browser',
-        ]);
-        $playData = json_decode($playResponse->getContent(), true, 512, JSON_THROW_ON_ERROR);
-        $publicId = $playData['data']['publicId'];
+        $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/activity/love/' . $play['data']['publicId'], $user), 404);
+        $this->assertJsonResponse($this->authenticatedRequest('GET', '/api/activity/loved', $user), 404);
+    }
 
-        // Toggle love
-        $loveResponse = $this->authenticatedRequest('POST', '/api/activity/love/' . $publicId, $user);
-        $loveData = $this->assertJsonResponse($loveResponse, 200, 'data');
-        $this->assertTrue($loveData['data']['love']);
+    /** A history row reports whether the member loves its song, which the love store holds. */
+    public function testAHistoryRowReportsTheLoveOfItsSong(): void
+    {
+        $user = $this->createTestUser();
+        $songPublicId = $this->createSongFixture($user);
+        $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/activity/play', $user, ['songId' => $songPublicId]), 201);
+        $song = Uuid::fromString((string) $this->entityManager->getConnection()->fetchOne('SELECT id FROM songs WHERE public_id = ?', [$songPublicId]));
+        $loves = static::getContainer()->get(LovePortInterface::class);
+
+        $loves->set($user->getId(), LoveKind::Song, $song);
+        self::assertSame([true], $this->lovedFlags($user));
+
+        $loves->unset($user->getId(), LoveKind::Song, $song);
+        self::assertSame([false], $this->lovedFlags($user));
     }
 
     public function testInternalMediaUuidCannotRecordActivity(): void
@@ -111,6 +113,12 @@ final class ActivityControllerTest extends TestCase
         $publicId = $this->createSongFixture($owner);
 
         $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/activity/play', $intruder, ['songId' => $publicId]), 404);
+    }
+
+    /** @return list<bool> the love flag of each of the user's history rows */
+    private function lovedFlags(User $user): array
+    {
+        return array_column($this->assertJsonResponse($this->authenticatedRequest('GET', '/api/activity/history', $user), 200, 'data')['data'], 'love');
     }
 
     /**

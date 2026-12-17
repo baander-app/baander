@@ -16,6 +16,8 @@ final readonly class ActivityView
         public ?PublicId $albumId,
         public ?PublicId $artistId,
         public ?PublicId $movieId,
+        /** Whether the member loves the activity's song or movie. */
+        public bool $loved,
     ) {
     }
 }

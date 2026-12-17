@@ -3,14 +3,11 @@
 
 # Activity
 
-User activity tracking — play history and love/favorite toggles. Feeds data into Recommendation.
+User activity tracking: play history and members' loves of songs, albums, artists and movies. Feeds data into Recommendation.
 
 ## Concepts
 
-The `MediaActivity` aggregate records a user's interaction with a media item. Two operations via CQRS:
-
-- **RecordPlay** — logs a play event for a song, movie, or video
-- **ToggleLove** — adds or removes a "loved" status on a media item
+The `MediaActivity` aggregate records a user's plays and skips of a media item; `RecordPlay` logs a play of a song, movie or video through CQRS. Loves are not activities: `LoveStore` keeps each member's loves in one table per kind behind `LovePortInterface`, and each history row reports whether the member loves its song or movie.
 
 The aggregate is deliberately simple — it's a log table with Doctrine FKs to both Auth (`UserEntity`) and Catalog (`SongEntity`, `AlbumEntity`, etc.) for query-time joins.
 
@@ -18,7 +15,8 @@ The aggregate is deliberately simple — it's a log table with Doctrine FKs to b
 
 | Port | Purpose |
 |------|---------|
-| `ActivityPortInterface` | Record plays, toggle love, query history |
+| `ActivityPortInterface` | Record plays, query history |
+| `LovePortInterface` | Set, unset, look up and page a member's loves of songs, albums, artists and movies |
 | `ArtistActivityMergePortInterface` | Lets Catalog's artist merge point a merged artist's activities at the artist it merges into |
 | `AlbumActivityMergePortInterface` | Lets Catalog's album merge point the merged album's activities at the target, and fold each user's plays of a duplicate song into one row of the kept song |
 

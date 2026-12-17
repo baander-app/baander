@@ -34,6 +34,12 @@ interface MovieDiscoveryReadInterface
     public function moviesByPublicIds(array $ids, LibraryReadScope $scope, ?Uuid $memberId): array;
 
     /**
+     * @param list<Uuid> $ids
+     * @return list<MovieRow> the visible movies among $ids, in the order of $ids
+     */
+    public function moviesByIds(array $ids, LibraryReadScope $scope, ?Uuid $memberId): array;
+
+    /**
      * @param list<string> $publicIds
      * @return array<string,?string> Posters keyed by public ID, including visible titles without a poster.
      */

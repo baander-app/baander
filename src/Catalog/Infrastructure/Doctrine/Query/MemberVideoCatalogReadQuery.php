@@ -167,28 +167,12 @@ final readonly class MemberVideoCatalogReadQuery implements MemberVideoCatalogRe
      */
     public function moviesByPublicIds(array $ids, LibraryReadScope $scope, ?Uuid $memberId): array
     {
-        $result = [];
-        foreach (array_chunk($ids, self::BATCH_SIZE) as $batch) {
-            $orderedIds = array_map(static fn (PublicId $id): string => $id->toString(), $batch);
-            $query = $this->movieQuery($scope, SearchOptions::create(''))
-                ->andWhere('s.public_id IN (:requested_movies)')
-                ->setParameter('requested_movies', $orderedIds, ArrayParameterType::STRING);
-            /** @var list<RawMovie> $rows */
-            $rows = $query->fetchAllAssociative();
-            $visible = $this->visibleIds('movie', $rows);
-            $rows = array_values(array_filter($rows, static fn (array $row): bool => isset($visible[$row['id']])));
-            $projected = [];
-            foreach ($this->movieRows($rows, $scope, $memberId) as $movie) {
-                $projected[$movie['movie']->getPublicId()->toString()] = $movie;
-            }
-            foreach ($orderedIds as $id) {
-                if (isset($projected[$id])) {
-                    $result[] = $projected[$id];
-                }
-            }
-        }
+        return $this->moviesIn('public_id', array_map(static fn (PublicId $id): string => $id->toString(), $ids), $scope, $memberId);
+    }
 
-        return $result;
+    public function moviesByIds(array $ids, LibraryReadScope $scope, ?Uuid $memberId): array
+    {
+        return $this->moviesIn('id', array_map(static fn (Uuid $id): string => $id->toString(), $ids), $scope, $memberId);
     }
 
     public function visibleMoviePosters(array $publicIds, LibraryReadScope $scope): array
@@ -490,6 +474,39 @@ final readonly class MemberVideoCatalogReadQuery implements MemberVideoCatalogRe
         );
 
         yield from $batches;
+    }
+
+    /**
+     * The visible movies among those whose $column is one of $ids, in the order of $ids.
+     *
+     * @param 'id'|'public_id' $column
+     * @param list<string>     $ids
+     *
+     * @return list<MovieRow>
+     */
+    private function moviesIn(string $column, array $ids, LibraryReadScope $scope, ?Uuid $memberId): array
+    {
+        $result = [];
+        foreach (array_chunk($ids, self::BATCH_SIZE) as $batch) {
+            $query = $this->movieQuery($scope, SearchOptions::create(''))
+                ->andWhere("s.{$column} IN (:requested_movies)")
+                ->setParameter('requested_movies', $batch, ArrayParameterType::STRING);
+            /** @var list<RawMovie> $rows */
+            $rows = $query->fetchAllAssociative();
+            $visible = $this->visibleIds('movie', $rows);
+            $rows = array_values(array_filter($rows, static fn (array $row): bool => isset($visible[$row['id']])));
+            $projected = [];
+            foreach ($this->movieRows($rows, $scope, $memberId) as $movie) {
+                $projected[($column === 'id' ? $movie['movie']->getId() : $movie['movie']->getPublicId())->toString()] = $movie;
+            }
+            foreach ($batch as $id) {
+                if (isset($projected[$id])) {
+                    $result[] = $projected[$id];
+                }
+            }
+        }
+
+        return $result;
     }
 
     /**

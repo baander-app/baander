@@ -58,9 +58,6 @@ class MediaActivityEntity
     #[ORM\Column(type: 'integer', nullable: true)]
     private ?int $playCount = null;
 
-    #[ORM\Column(type: 'boolean', options: ['default' => false])]
-    private bool $love = false;
-
     #[ORM\Column(type: 'datetime_immutable', nullable: true)]
     private ?\DateTimeImmutable $lastPlayedAt = null;
 
@@ -168,17 +165,6 @@ class MediaActivityEntity
     {
         $this->playCount = ($this->playCount ?? 0) + $count;
         $this->lastPlayedAt = new \DateTimeImmutable();
-        $this->updatedAt = new \DateTimeImmutable();
-    }
-
-    public function isLove(): bool
-    {
-        return $this->love;
-    }
-
-    public function setLove(bool $love): void
-    {
-        $this->love = $love;
         $this->updatedAt = new \DateTimeImmutable();
     }
 

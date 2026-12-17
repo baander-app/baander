@@ -629,10 +629,10 @@ final class AlbumMergeTest extends TestCase
 
     /**
      * A playlist holds the source's copy of "Song 1" at position 0 and the target's song at
-     * position 3. A user played the copy three times, last on the web, and loved it, and the
-     * target's song twice, earlier, on the app. After the merge the playlist holds the target's
-     * song once, at position 3, and the user has one play row of it, the target song's own: five
-     * plays, the copy's last-played time with its platform and player, and the loved flag.
+     * position 3. A user played the copy three times, last on the web, and the target's song twice,
+     * earlier, on the app. After the merge the playlist holds the target's song once, at position
+     * 3, and the user has one play row of it, the target song's own: five plays and the copy's
+     * last-played time with its platform and player.
      */
     public function testAMergeFoldsTheCopysPlaylistEntryAndPlaysIntoTheTargetsSong(): void
     {
@@ -643,14 +643,14 @@ final class AlbumMergeTest extends TestCase
         $duplicate = $this->createSongFixture($source, 'fold-copy.mp3', 'fold-shared', 'Song 1 Duplicate');
         $listener = $this->createTestUser()->getId();
         $playlist = $this->createPlaylistFixture($listener, [$duplicate->toString() => 0, $kept->toString() => 3]);
-        $this->createPlayFixture($listener, $duplicate, $source, count: 3, love: true, lastPlayedAt: '2026-11-10 20:00:00.5+00', platform: 'web', player: 'Firefox');
-        $keptPlay = $this->createPlayFixture($listener, $kept, $target, count: 2, love: false, lastPlayedAt: '2026-11-01 08:00:00.25+00', platform: 'ios', player: 'Baander');
+        $this->createPlayFixture($listener, $duplicate, $source, count: 3, lastPlayedAt: '2026-11-10 20:00:00.5+00', platform: 'web', player: 'Firefox');
+        $keptPlay = $this->createPlayFixture($listener, $kept, $target, count: 2, lastPlayedAt: '2026-11-01 08:00:00.25+00', platform: 'ios', player: 'Baander');
 
         static::getContainer()->get(AlbumMergePortInterface::class)->mergeAlbums($target, $source);
 
         $this->assertSame([$kept->toString() => 3], $this->entriesOf($playlist));
         $this->assertSame(
-            [[$keptPlay->toString(), $kept->toString(), $target->toString(), 5, true, '2026-11-10 20:00:00.5+00', 'web', 'Firefox']],
+            [[$keptPlay->toString(), $kept->toString(), $target->toString(), 5, '2026-11-10 20:00:00.5+00', 'web', 'Firefox']],
             $this->playsOf($listener),
         );
     }
@@ -961,15 +961,14 @@ final class AlbumMergeTest extends TestCase
         Uuid $songId,
         Uuid $albumId,
         int $count = 3,
-        bool $love = false,
         ?string $lastPlayedAt = null,
         ?string $platform = null,
         ?string $player = null,
     ): Uuid {
         $playId = Uuid::v7();
         $this->entityManager->getConnection()->executeStatement(
-            "INSERT INTO media_activities (id, public_id, user_id, activity_type, song_id, album_id, play_count, love, last_played_at, last_platform, last_player, created_at, updated_at) VALUES (?, ?, ?, 'play', ?, ?, ?, ?, coalesce(?::timestamptz, clock_timestamp()), ?, ?, clock_timestamp(), clock_timestamp())",
-            [$playId->toString(), (new PublicId())->toString(), $userId->toString(), $songId->toString(), $albumId->toString(), $count, $love ? 'true' : 'false', $lastPlayedAt, $platform, $player],
+            "INSERT INTO media_activities (id, public_id, user_id, activity_type, song_id, album_id, play_count, last_played_at, last_platform, last_player, created_at, updated_at) VALUES (?, ?, ?, 'play', ?, ?, ?, coalesce(?::timestamptz, clock_timestamp()), ?, ?, clock_timestamp(), clock_timestamp())",
+            [$playId->toString(), (new PublicId())->toString(), $userId->toString(), $songId->toString(), $albumId->toString(), $count, $lastPlayedAt, $platform, $player],
         );
 
         return $playId;
@@ -1035,15 +1034,15 @@ final class AlbumMergeTest extends TestCase
     }
 
     /**
-     * @return list<array{string, string, ?string, int, bool, string, ?string, ?string}> ID, song, album, play count, loved flag,
-     *                                                                                  last played time, platform and player of each of the user's plays
+     * @return list<array{string, string, ?string, int, string, ?string, ?string}> ID, song, album, play count, last played time,
+     *                                                                            platform and player of each of the user's plays
      */
     private function playsOf(Uuid $userId): array
     {
         return array_map(
-            static fn (array $row): array => [(string) $row[0], (string) $row[1], $row[2] === null ? null : (string) $row[2], (int) $row[3], (bool) $row[4], (string) $row[5], $row[6] === null ? null : (string) $row[6], $row[7] === null ? null : (string) $row[7]],
+            static fn (array $row): array => [(string) $row[0], (string) $row[1], $row[2] === null ? null : (string) $row[2], (int) $row[3], (string) $row[4], $row[5] === null ? null : (string) $row[5], $row[6] === null ? null : (string) $row[6]],
             $this->entityManager->getConnection()->fetchAllNumeric(
-                'SELECT id, song_id, album_id, play_count, love, last_played_at, last_platform, last_player FROM media_activities WHERE user_id = ? ORDER BY id',
+                'SELECT id, song_id, album_id, play_count, last_played_at, last_platform, last_player FROM media_activities WHERE user_id = ? ORDER BY id',
                 [$userId->toString()],
             ),
         );

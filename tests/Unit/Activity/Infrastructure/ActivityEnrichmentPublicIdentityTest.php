@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Activity\Infrastructure;
 
 use App\Activity\Application\Port\ActivityIdentityProjectionPortInterface;
+use App\Activity\Application\Port\LoveKind;
+use App\Activity\Application\Port\LovePortInterface;
 use App\Activity\Domain\Model\MediaActivity;
 use App\Activity\Infrastructure\ActivityEnrichmentService;
 use App\Catalog\Application\Port\AlbumPortInterface;
@@ -231,6 +233,41 @@ final class ActivityEnrichmentPublicIdentityTest extends TestCase
         }
     }
 
+    /**
+     * Whether a row's song or movie is loved comes from the member's loves, looked up once per
+     * kind for the whole page, also for an item outside the current library access.
+     */
+    public function testEachRowReportsWhetherItsMemberLovesItsSongOrMovie(): void
+    {
+        $member = new Uuid();
+        [$lovedSong, $otherSong, $lovedMovie] = [new Uuid(), new Uuid(), new Uuid()];
+        $activities = [
+            MediaActivity::create($member, 'play', $lovedSong),
+            MediaActivity::create($member, 'play', $otherSong),
+            MediaActivity::create($member, 'play', $lovedSong),
+            MediaActivity::create($member, 'play', movieId: $lovedMovie),
+        ];
+        $lookups = [];
+        $loves = $this->createStub(LovePortInterface::class);
+        $loves->method('lovedAmong')->willReturnCallback(
+            static function (Uuid $who, LoveKind $kind, array $items) use (&$lookups, $lovedSong, $lovedMovie): array {
+                $lookups[] = [$who->toString(), $kind, array_map(static fn (Uuid $item): string => $item->toString(), $items)];
+
+                return $kind === LoveKind::Song ? [$lovedSong] : [$lovedMovie];
+            },
+        );
+        $identities = $this->createStub(ActivityIdentityProjectionPortInterface::class);
+        $identities->method('userPublicId')->willReturn(new PublicId());
+
+        $output = $this->service(scope: LibraryReadScope::none(), identities: $identities, loves: $loves)->enrich($activities, 'https://baander.app');
+
+        self::assertSame([true, false, true, true], array_column($output, 'love'));
+        self::assertSame([
+            [$member->toString(), LoveKind::Song, [$lovedSong->toString(), $otherSong->toString()]],
+            [$member->toString(), LoveKind::Movie, [$lovedMovie->toString()]],
+        ], $lookups);
+    }
+
     private function service(
         LibraryReadScope $scope,
         ?SongPortInterface $songs = null,
@@ -239,6 +276,7 @@ final class ActivityEnrichmentPublicIdentityTest extends TestCase
         ?MoviePortInterface $movies = null,
         ?ActivityIdentityProjectionPortInterface $identities = null,
         ?SongAvailabilityPortInterface $availability = null,
+        ?LovePortInterface $loves = null,
     ): ActivityEnrichmentService {
         $scopes = $this->createStub(LibraryReadScopeProviderInterface::class);
         $scopes->method('current')->willReturn($scope);
@@ -251,6 +289,7 @@ final class ActivityEnrichmentPublicIdentityTest extends TestCase
             $identities ?? $this->createStub(ActivityIdentityProjectionPortInterface::class),
             $availability ?? $this->createStub(SongAvailabilityPortInterface::class),
             $scopes,
+            $loves ?? $this->createStub(LovePortInterface::class),
         );
     }
 

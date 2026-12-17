@@ -430,7 +430,7 @@ final class ArtistMergeTest extends KernelTestCase
     {
         $id = (new Uuid())->toString();
         $this->connection()->executeStatement(
-            "INSERT INTO media_activities (id, public_id, user_id, activity_type, song_id, album_id, artist_id, play_count, love, created_at, updated_at) VALUES (?, ?, ?, 'play', ?, ?, ?, 3, false, clock_timestamp(), clock_timestamp())",
+            "INSERT INTO media_activities (id, public_id, user_id, activity_type, song_id, album_id, artist_id, play_count, created_at, updated_at) VALUES (?, ?, ?, 'play', ?, ?, ?, 3, clock_timestamp(), clock_timestamp())",
             [$id, (new PublicId())->toString(), $userId, $songId, $this->albumId, $artistId],
         );
 

@@ -154,7 +154,7 @@ graph TD
 
 | Attribute | Detail |
 |-----------|--------|
-| **Responsibility** | User activity tracking. Records play events and love/favorite toggles on songs. Feeds data into Recommendation. |
+| **Responsibility** | User activity tracking. Records play events and members' loves of songs, albums, artists and movies. Feeds data into Recommendation. |
 | **Namespace** | `App\Activity` |
 | **Aggregates** | `MediaActivity` |
 | **Repositories** | `MediaActivityRepositoryInterface` |

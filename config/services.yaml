@@ -2036,9 +2036,6 @@ services:
     App\Recommendation\Application\Port\RecommendationPublicIdentityInterface:
         alias: App\Recommendation\Infrastructure\Projection\RecommendationPublicIdentity
 
-    App\Activity\Application\Port\MovieLovePortInterface:
-        alias: App\Activity\Infrastructure\Doctrine\MovieLove
-
     App\Activity\Application\Port\LovePortInterface:
         alias: App\Activity\Infrastructure\Doctrine\LoveStore
 

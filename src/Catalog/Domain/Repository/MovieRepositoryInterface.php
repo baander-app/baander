@@ -61,6 +61,16 @@ interface MovieRepositoryInterface extends Searchable
      */
     public function lockForImport(array $ids): void;
 
+    /**
+     * Locks the movie's row FOR KEY SHARE until the caller's transaction ends. A write that refers
+     * to the movie does not wait; a deletion or a change of its key does.
+     *
+     * @return bool false when the movie no longer exists
+     *
+     * @throws \LogicException outside a transaction, before locking anything
+     */
+    public function lockForLove(Uuid $id): bool;
+
     public function findByPublicId(PublicId $publicId): ?Movie;
 
     /**

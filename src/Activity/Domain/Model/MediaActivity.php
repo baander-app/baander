@@ -21,7 +21,6 @@ final class MediaActivity
         private ?Uuid $artistId,
         private ?Uuid $movieId,
         private int $playCount,
-        private bool $love,
         private ?DateTimeImmutable $lastPlayedAt,
         private ?string $lastPlatform,
         private ?string $lastPlayer,
@@ -41,7 +40,7 @@ final class MediaActivity
         ?Uuid $artistId = null,
         ?Uuid $movieId = null,
     ): self {
-        $validTypes = ['play', 'love', 'skip'];
+        $validTypes = ['play', 'skip'];
 
         if (!in_array($activityType, $validTypes, true)) {
             throw new InvalidArgumentException(
@@ -59,7 +58,6 @@ final class MediaActivity
             $artistId,
             $movieId,
             0,
-            false,
             null,
             null,
             null,
@@ -83,7 +81,6 @@ final class MediaActivity
         ?Uuid $artistId,
         ?Uuid $movieId,
         int $playCount,
-        bool $love,
         ?DateTimeImmutable $lastPlayedAt,
         ?string $lastPlatform,
         ?string $lastPlayer,
@@ -100,7 +97,6 @@ final class MediaActivity
             $artistId,
             $movieId,
             $playCount,
-            $love,
             $lastPlayedAt,
             $lastPlatform,
             $lastPlayer,
@@ -118,24 +114,6 @@ final class MediaActivity
         $this->lastPlayedAt = new DateTimeImmutable();
         $this->lastPlatform = $platform;
         $this->lastPlayer = $player;
-        $this->updatedAt = new DateTimeImmutable();
-    }
-
-    /**
-     * Toggle the love flag.
-     */
-    public function toggleLove(): void
-    {
-        $this->love = !$this->love;
-        $this->updatedAt = new DateTimeImmutable();
-    }
-
-    /**
-     * Set the love flag to an explicit value.
-     */
-    public function setLove(bool $love): void
-    {
-        $this->love = $love;
         $this->updatedAt = new DateTimeImmutable();
     }
 
@@ -182,11 +160,6 @@ final class MediaActivity
     public function getPlayCount(): int
     {
         return $this->playCount;
-    }
-
-    public function isLove(): bool
-    {
-        return $this->love;
     }
 
     public function getLastPlayedAt(): ?DateTimeImmutable

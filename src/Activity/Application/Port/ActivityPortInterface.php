@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Activity\Application\Port;
 
 use App\Activity\Domain\Model\MediaActivity;
-use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 
 interface ActivityPortInterface
@@ -13,8 +12,6 @@ interface ActivityPortInterface
     public function save(MediaActivity $activity): void;
 
     public function findByUuid(Uuid $uuid): ?MediaActivity;
-
-    public function findByPublicId(PublicId $publicId): ?MediaActivity;
 
     /**
      * Find a user's played activities, ordered by last played then UUID descending.
@@ -35,13 +32,6 @@ interface ActivityPortInterface
      * Find a user's activity for a specific movie.
      */
     public function findForMovie(Uuid $userId, Uuid $movieId): ?MediaActivity;
-
-    /**
-     * Find loved items for a user.
-     *
-     * @return MediaActivity[]
-     */
-    public function findLoved(Uuid $userId): array;
 
     /**
      * Get recently played items for a user.

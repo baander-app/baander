@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Activity\Interface\Controller;
 
 use App\Activity\Application\Port\ActivityIdentityProjectionPortInterface;
 use App\Activity\Application\Port\ActivityPortInterface;
+use App\Activity\Application\Port\LovePortInterface;
 use App\Activity\Infrastructure\ActivityEnrichmentService;
 use App\Activity\Interface\Controller\UserRecentController;
 use App\Catalog\Application\Port\AlbumPortInterface;
@@ -38,6 +39,7 @@ final class RecentIdentityTest extends TestCase
             $this->users(),
             $this->createStub(SongAvailabilityPortInterface::class),
             $this->createStub(LibraryReadScopeProviderInterface::class),
+            $this->createStub(LovePortInterface::class),
         );
         $controller = new UserRecentController($security, $activities, $enrichment, new PublicOrigins('https://baander.app'));
         $controller->setTranslator(new Translator('en'));

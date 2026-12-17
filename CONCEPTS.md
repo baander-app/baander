@@ -426,9 +426,10 @@ order. [Franchise query](src/Catalog/Infrastructure/Doctrine/Query/MemberVideoCa
 
 ### Movie Love
 
-A member's Love flag on a movie activity. Movies Web calls the resulting list
-Favorites. A member can love a movie without starting playback, and removing Love
-leaves its viewing history intact. [Movie Love](src/Activity/Infrastructure/Doctrine/MovieLove.php).
+A member's love of a movie, stored apart from its play history. Movies Web calls
+the resulting list Favorites and orders it by the time of each love. A member can
+love a movie without starting playback, and removing Love leaves its viewing
+history intact. [Love store](src/Activity/Infrastructure/Doctrine/LoveStore.php).
 
 ### Personal movie collection
 

@@ -4,21 +4,21 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
-use App\Activity\Infrastructure\Doctrine\Query\MovieHistoryReadQuery;
 use App\Activity\Application\Command\RecordPlayCommand;
-use App\Activity\Application\Command\ToggleLoveCommand;
 use App\Activity\Application\CommandHandler\RecordPlayHandler;
-use App\Activity\Application\CommandHandler\ToggleLoveHandler;
+use App\Activity\Application\Exception\LoveMemberGoneException;
+use App\Activity\Infrastructure\Doctrine\LoveStore;
+use App\Activity\Infrastructure\Doctrine\MovieActivityWrite;
+use App\Activity\Infrastructure\Doctrine\Query\MovieHistoryReadQuery;
+use App\Activity\Infrastructure\Doctrine\Repository\MediaActivityRepository;
 use App\Catalog\Application\Port\MovieDiscoveryReadInterface;
 use App\Catalog\Domain\Model\Movie;
+use App\Catalog\Infrastructure\Doctrine\Repository\MovieRepository;
 use App\Catalog\Infrastructure\MemberMovieHistory;
-use App\Activity\Infrastructure\Doctrine\MovieLove;
-use App\Activity\Infrastructure\Doctrine\MovieActivityWrite;
-use App\Activity\Infrastructure\Doctrine\Repository\MediaActivityRepository;
 use App\Catalog\Infrastructure\MemberMovieLove;
-use App\Shared\Application\Port\TransactionPortInterface;
-use Doctrine\ORM\EntityManagerInterface;
+use App\Catalog\Infrastructure\MovieService;
 use App\Shared\Application\Exception\NotFoundException;
+use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\SearchOptions;
 use App\Shared\Domain\Model\Uuid;
@@ -27,14 +27,21 @@ use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DriverException;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Clock\MockClock;
 
-
+/**
+ * A member's movie favorites and movie history on PostgreSQL. A favorite is a love of the movie,
+ * stored apart from play history: loving a movie writes no play, and a play changes no love. A
+ * set locks the movie's row before it stores the love, so a deletion of the movie that holds the
+ * row first makes the set answer not found.
+ */
 final class MemberMovieFeaturesPersistenceTest extends TestCase
 {
     private Connection $connection;
     private string $schema;
     private Uuid $member;
     private Uuid $other;
+    private MockClock $clock;
     /** @var array<string,Movie> */
     private array $movies = [];
     /** @var array<string,bool> */
@@ -49,9 +56,12 @@ final class MemberMovieFeaturesPersistenceTest extends TestCase
         $this->connection = ArtistImportIdentityRace::connect('public');
         $this->connection->executeStatement('CREATE SCHEMA ' . $this->schema);
         $this->connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
-        foreach (['users', 'movies', 'media_activities'] as $table) {
+        foreach (['users', 'movies', 'media_activities', 'movie_loves'] as $table) {
             ArtistImportIdentityRace::copyTableWithoutPgroonga($this->connection, $table);
         }
+        $this->connection->executeStatement('ALTER TABLE movie_loves ADD CONSTRAINT fk_movie_loves_movie_id FOREIGN KEY (movie_id) REFERENCES movies (id) ON DELETE CASCADE');
+        $this->connection->executeStatement('ALTER TABLE movie_loves ADD CONSTRAINT fk_movie_loves_user_id FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE');
+        $this->clock = new MockClock(new \DateTimeImmutable('2026-12-01 18:00:00.000001+00:00'));
         $this->member = Uuid::v7();
         $this->other = Uuid::v7();
         foreach ([$this->member, $this->other] as $member) {
@@ -75,27 +85,26 @@ final class MemberMovieFeaturesPersistenceTest extends TestCase
         }
     }
 
-    public function testLoveIsIdempotentOwnedAndPreservesHistory(): void
+    public function testALoveIsIdempotentOwnedByItsMemberAndWritesNoPlay(): void
     {
         $movie = $this->movie('Friday movie');
         $favorites = $this->favorites();
         $scope = LibraryReadScope::unrestricted();
 
         $favorites->set($this->member, $scope, $movie->getPublicId(), true);
+        $this->clock->modify('+1 hour');
         $favorites->set($this->member, $scope, $movie->getPublicId(), true);
-        self::assertSame(1, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM media_activities WHERE love = TRUE'));
+        self::assertSame([[$movie->getId()->toString(), $this->member->toString(), '2026-12-01 18:00:00.000001+00']], $this->loves());
         self::assertSame([$movie->getPublicId()->toString() => true], $favorites->state($this->member, $scope, [$movie->getPublicId()]));
         self::assertSame([$movie->getPublicId()->toString() => false], $favorites->state($this->other, $scope, [$movie->getPublicId()]));
         self::assertSame(0, $favorites->movies($this->other, $scope, SearchOptions::create(''))->getTotal());
 
         $favorites->set($this->member, $scope, $movie->getPublicId(), false);
-        self::assertSame(1, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM media_activities'));
-        self::assertSame(0, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM media_activities WHERE love = TRUE'));
-        self::assertNull($this->connection->fetchOne('SELECT last_played_at FROM media_activities'));
-
+        self::assertSame([], $this->loves());
+        self::assertSame(0, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM media_activities'));
     }
 
-    public function testLoveBeforeFirstPlayPreservesLoveAndCreatesHistoryOnlyOnPlayback(): void
+    public function testALoveBeforeTheFirstPlayLeavesHistoryToThePlayAndAnUnsetLeavesThePlay(): void
     {
         $movie = $this->movie('Loved before playing');
         $favorites = $this->favorites();
@@ -106,48 +115,38 @@ final class MemberMovieFeaturesPersistenceTest extends TestCase
 
         $manager = ArtistImportIdentityRace::entityManager($this->connection);
         $repository = new MediaActivityRepository($manager);
-        $handler = new RecordPlayHandler($repository, $this->writes($manager));
-        $played = $handler(new RecordPlayCommand($this->member, movieId: $movie->getId(), platform: 'web', player: 'browser'));
-        self::assertSame(1, $played->getPlayCount());
-        self::assertTrue($played->isLove());
-        self::assertSame(1, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM media_activities'));
+        $played = new RecordPlayHandler($repository, new MovieActivityWrite($manager, $this->transaction($this->connection)))(
+            new RecordPlayCommand($this->member, movieId: $movie->getId(), platform: 'web', player: 'browser'),
+        );
+        self::assertSame(['play', 1], [$played->getActivityType(), $played->getPlayCount()]);
         self::assertSame(1, $history->recent($this->member, $scope, SearchOptions::create(''))->getTotal());
 
         $favorites->set($this->member, $scope, $movie->getPublicId(), false);
         $reloaded = $repository->findByUuid($played->getId());
         self::assertNotNull($reloaded);
-        self::assertFalse($reloaded->isLove());
         self::assertSame(1, $reloaded->getPlayCount());
         self::assertNotNull($reloaded->getLastPlayedAt());
-        $toggle = new ToggleLoveHandler($repository, $this->writes($manager));
-        self::assertTrue($toggle(new ToggleLoveCommand($played->getId()))->isLove());
-        self::assertSame([$movie->getPublicId()->toString() => true], $favorites->state($this->member, $scope, [$movie->getPublicId()]));
+        self::assertSame([$movie->getPublicId()->toString() => false], $favorites->state($this->member, $scope, [$movie->getPublicId()]));
     }
 
-    public function testExistingMovieLoveAndPlaybackMetadataSurviveExplicitWritesAndRetries(): void
+    public function testFavoritesFollowTheTimeOfEachLoveAndLoveLeavesPlayMetadataAsItWas(): void
     {
-        $movie = $this->movie('Existing loved movie');
-        $other = $this->movie('New loved movie');
-        $this->activity($this->member, $movie, '2026-11-01T18:00:00+00:00');
-        $this->connection->executeStatement(
-            'UPDATE media_activities SET love = TRUE, play_count = 7 WHERE movie_id = :movie',
-            ['movie' => $movie->getId()->toString()],
-        );
+        $played = $this->movie('Played seven times');
+        $other = $this->movie('Never played');
+        $this->activity($this->member, $played, '2026-11-01T18:00:00+00:00', plays: 7);
         $scope = LibraryReadScope::unrestricted();
         $favorites = $this->favorites();
+        $favorites->set($this->member, $scope, $played->getPublicId(), true);
+        $this->clock->modify('+1 second');
         $favorites->set($this->member, $scope, $other->getPublicId(), true);
-        $favorites->set($this->member, $scope, $movie->getPublicId(), true);
-        $rows = $favorites->movies($this->member, $scope, SearchOptions::create(''))->getItems();
-        self::assertSame([$other, $movie], array_column($rows, 'movie'));
-        self::assertSame(2, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM media_activities'));
-        $favorites->set($this->member, $scope, $movie->getPublicId(), false);
-        $row = $this->connection->fetchAssociative(
-            'SELECT play_count, last_played_at, love FROM media_activities WHERE movie_id = :movie',
-            ['movie' => $movie->getId()->toString()],
+
+        self::assertSame([$other, $played], array_column($favorites->movies($this->member, $scope, SearchOptions::create(''))->getItems(), 'movie'));
+        $favorites->set($this->member, $scope, $played->getPublicId(), false);
+        self::assertSame(
+            [7, '2026-11-01 18:00:00+00'],
+            $this->connection->fetchNumeric('SELECT play_count, last_played_at FROM media_activities WHERE movie_id = ?', [$played->getId()->toString()]),
         );
-        self::assertSame(7, $row['play_count']);
-        self::assertSame('2026-11-01 18:00:00+00', $row['last_played_at']);
-        self::assertFalse($row['love']);
+        self::assertSame(1, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM media_activities'));
     }
 
     public function testUnavailableFavoriteDoesNotConsumeAPageOrExposeState(): void
@@ -184,7 +183,7 @@ final class MemberMovieFeaturesPersistenceTest extends TestCase
         self::assertSame(0, $favorites->movies($this->member, $scope, SearchOptions::create(''))->getTotal());
     }
 
-    public function testConcurrentDuplicateFavoriteRetryKeepsOneMembership(): void
+    public function testASetWaitsForAnUncommittedLoveOfTheSameMovieAndKeepsOneLove(): void
     {
         $movie = $this->movie('Concurrent favorite');
         $scope = LibraryReadScope::unrestricted();
@@ -196,14 +195,14 @@ final class MemberMovieFeaturesPersistenceTest extends TestCase
             $this->favorites()->set($this->member, $scope, $movie->getPublicId(), true);
             try {
                 $otherFavorites->set($this->member, $scope, $movie->getPublicId(), true);
-                self::fail('The duplicate insert must wait for the first membership transaction.');
+                self::fail('The second set must wait for the first set\'s transaction.');
             } catch (DriverException $error) {
                 self::assertSame('55P03', $error->getSQLState());
-                self::assertSame(0, (int) $otherConnection->fetchOne('SELECT COUNT(*) FROM media_activities WHERE love = TRUE'));
+                self::assertSame(0, (int) $otherConnection->fetchOne('SELECT COUNT(*) FROM movie_loves'));
             }
             $this->connection->commit();
             $otherFavorites->set($this->member, $scope, $movie->getPublicId(), true);
-            self::assertSame(1, (int) $otherConnection->fetchOne('SELECT COUNT(*) FROM media_activities WHERE love = TRUE'));
+            self::assertSame(1, (int) $otherConnection->fetchOne('SELECT COUNT(*) FROM movie_loves'));
         } finally {
             if ($this->connection->isTransactionActive()) {
                 $this->connection->rollBack();
@@ -212,36 +211,51 @@ final class MemberMovieFeaturesPersistenceTest extends TestCase
         }
     }
 
-    public function testConcurrentFirstPlayAndLoveShareTheMovieWriteLock(): void
+    /**
+     * A deletion locks the movie's row FOR UPDATE before it deletes it. A set waits for that lock
+     * before it stores anything, rather than storing a love whose check of the movie then waits.
+     */
+    public function testASetWaitsAtTheMoviesRowWhileADeletionHoldsIt(): void
     {
-        $movie = $this->movie('Concurrent movie play');
-        $manager = ArtistImportIdentityRace::entityManager($this->connection);
-        $handler = new RecordPlayHandler(new MediaActivityRepository($manager), $this->writes($manager));
+        $movie = $this->movie('Being deleted');
         $other = ArtistImportIdentityRace::connect($this->schema);
         $other->executeStatement("SET lock_timeout TO '50ms'");
-        $loved = $this->favorites($other);
-        $scope = LibraryReadScope::unrestricted();
         $this->connection->beginTransaction();
         try {
-            $handler(new RecordPlayCommand($this->member, movieId: $movie->getId()));
+            $this->connection->executeQuery('SELECT id FROM movies WHERE id = ? FOR UPDATE', [$movie->getId()->toString()])->free();
             try {
-                $loved->set($this->member, $scope, $movie->getPublicId(), true);
-                self::fail('Love must wait until the first play has committed.');
+                $this->favorites($other)->set($this->member, LibraryReadScope::unrestricted(), $movie->getPublicId(), true);
+                self::fail('The set must wait for the transaction that holds the movie.');
             } catch (DriverException $error) {
                 self::assertSame('55P03', $error->getSQLState());
+                self::assertStringContainsString('FROM movies', (string) $error->getQuery()?->getSQL());
             }
-            $this->connection->commit();
-            $loved->set($this->member, $scope, $movie->getPublicId(), true);
-            $row = $other->fetchAssociative('SELECT play_count, love FROM media_activities');
-            self::assertSame(1, $row['play_count']);
-            self::assertTrue($row['love']);
-            self::assertSame(1, (int) $other->fetchOne('SELECT COUNT(*) FROM media_activities'));
         } finally {
-            if ($this->connection->isTransactionActive()) {
-                $this->connection->rollBack();
-            }
+            $this->connection->rollBack();
             $other->close();
         }
+    }
+
+    public function testASetOfAMovieDeletedAfterItWasFoundAnswersNotFound(): void
+    {
+        $movie = $this->movie('Deleted meanwhile');
+        $this->connection->delete('movies', ['id' => $movie->getId()->toString()]);
+
+        try {
+            $this->favorites()->set($this->member, LibraryReadScope::unrestricted(), $movie->getPublicId(), true);
+            self::fail('A set of a movie that no longer exists must answer not found.');
+        } catch (NotFoundException) {
+            self::assertSame([], $this->loves());
+        }
+    }
+
+    public function testASetForAMemberWhoseAccountIsGoneReportsTheMemberGone(): void
+    {
+        $movie = $this->movie('Loved by a deleted account');
+        $this->connection->delete('users', ['id' => $this->member->toString()]);
+
+        $this->expectException(LoveMemberGoneException::class);
+        $this->favorites()->set($this->member, LibraryReadScope::unrestricted(), $movie->getPublicId(), true);
     }
 
     public function testMovieHistorySurvivesMoreThanOneHundredNewerMusicActivities(): void
@@ -280,32 +294,36 @@ final class MemberMovieFeaturesPersistenceTest extends TestCase
 
     private function favorites(?Connection $connection = null): MemberMovieLove
     {
-        $manager = ArtistImportIdentityRace::entityManager($connection ?? $this->connection);
-        return new MemberMovieLove(new MovieLove($manager, new MediaActivityRepository($manager), $this->writes($manager)), $this->discovery());
+        $connection ??= $this->connection;
+        $manager = ArtistImportIdentityRace::entityManager($connection);
+
+        return new MemberMovieLove(
+            new LoveStore($manager, $this->clock),
+            $this->discovery(),
+            new MovieService(new MovieRepository($manager)),
+            $this->transaction($connection),
+        );
     }
 
-    private function writes(EntityManagerInterface $manager): MovieActivityWrite
+    private function transaction(Connection $connection): TransactionPortInterface
     {
-        $transaction = new class ($manager) implements TransactionPortInterface {
-            public function __construct(private EntityManagerInterface $manager)
+        return new class ($connection) implements TransactionPortInterface {
+            public function __construct(private Connection $connection)
             {
             }
 
             public function run(callable $operation): mixed
             {
-                return $this->manager->getConnection()->transactional(static fn (): mixed => $operation());
+                return $this->connection->transactional(static fn (): mixed => $operation());
             }
         };
-        return new MovieActivityWrite($manager, $transaction);
     }
 
     private function discovery(): MovieDiscoveryReadInterface
     {
-        $discovery = $this->createStub(MovieDiscoveryReadInterface::class);
-        $discovery->method('moviesByPublicIds')->willReturnCallback(function (array $ids): array {
+        $rows = function (array $keys): array {
             $rows = [];
-            foreach ($ids as $id) {
-                $key = $id->toString();
+            foreach ($keys as $key) {
                 if (!($this->visible[$key] ?? false)) {
                     continue;
                 }
@@ -322,9 +340,27 @@ final class MemberMovieFeaturesPersistenceTest extends TestCase
             }
 
             return $rows;
+        };
+        $discovery = $this->createStub(MovieDiscoveryReadInterface::class);
+        $discovery->method('moviesByPublicIds')->willReturnCallback(
+            static fn (array $ids): array => $rows(array_map(static fn (PublicId $id): string => $id->toString(), $ids)),
+        );
+        $discovery->method('moviesByIds')->willReturnCallback(function (array $ids) use ($rows): array {
+            $publicIds = [];
+            foreach ($this->movies as $publicId => $movie) {
+                $publicIds[$movie->getId()->toString()] = $publicId;
+            }
+
+            return $rows(array_map(static fn (Uuid $id): string => $publicIds[$id->toString()], $ids));
         });
 
         return $discovery;
+    }
+
+    /** @return list<list<mixed>> each love's movie, member and time, oldest first */
+    private function loves(): array
+    {
+        return $this->connection->fetchAllNumeric('SELECT movie_id, user_id, loved_at FROM movie_loves ORDER BY loved_at');
     }
 
     private function movie(string $title): Movie
@@ -344,7 +380,7 @@ final class MemberMovieFeaturesPersistenceTest extends TestCase
         return $movie;
     }
 
-    private function activity(Uuid $member, ?Movie $movie, string $playedAt): void
+    private function activity(Uuid $member, ?Movie $movie, string $playedAt, int $plays = 1): void
     {
         $this->connection->insert('media_activities', [
             'id' => Uuid::v7()->toString(),
@@ -352,6 +388,7 @@ final class MemberMovieFeaturesPersistenceTest extends TestCase
             'user_id' => $member->toString(),
             'activity_type' => 'play',
             'movie_id' => $movie?->getId()->toString(),
+            'play_count' => $plays,
             'last_played_at' => $playedAt,
             'created_at' => $playedAt,
             'updated_at' => $playedAt,

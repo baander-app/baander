@@ -34,7 +34,6 @@ final class ActivityResourceTest extends TestCase
             artistId: null,
             movieId: null,
             playCount: 10,
-            love: true,
             lastPlayedAt: $lastPlayedAt,
             lastPlatform: 'mobile',
             lastPlayer: 'spotify',
@@ -42,7 +41,7 @@ final class ActivityResourceTest extends TestCase
             updatedAt: $updatedAt,
         );
 
-        $result = $this->map($activity);
+        $result = $this->map($activity, loved: true);
 
         $this->assertArrayNotHasKey('uuid', $result);
         $this->assertSame($publicId->toString(), $result['publicId']);
@@ -72,7 +71,6 @@ final class ActivityResourceTest extends TestCase
             artistId: null,
             movieId: null,
             playCount: 0,
-            love: false,
             lastPlayedAt: null,
             lastPlatform: null,
             lastPlayer: null,
@@ -110,7 +108,6 @@ final class ActivityResourceTest extends TestCase
             artistId: $artistId,
             movieId: $movieId,
             playCount: 5,
-            love: false,
             lastPlayedAt: null,
             lastPlatform: 'desktop',
             lastPlayer: 'vlc',
@@ -129,33 +126,6 @@ final class ActivityResourceTest extends TestCase
         $this->assertSame('vlc', $result['lastPlayer']);
     }
 
-    public function testFromWithLoveActivityType(): void
-    {
-        $activity = MediaActivity::reconstitute(
-            id: Uuid::v4(),
-            publicId: PublicId::fromString(str_repeat('d', 21)),
-            userId: Uuid::v4(),
-            activityType: 'love',
-            songId: null,
-            albumId: null,
-            artistId: Uuid::v4(),
-            movieId: null,
-            playCount: 0,
-            love: true,
-            lastPlayedAt: null,
-            lastPlatform: null,
-            lastPlayer: null,
-            createdAt: new DateTimeImmutable(),
-            updatedAt: new DateTimeImmutable(),
-        );
-
-        $result = $this->map($activity);
-
-        $this->assertSame('love', $result['activityType']);
-        $this->assertTrue($result['love']);
-        $this->assertNotNull($result['artistId']);
-    }
-
     public function testCollectionTransformsMultipleActivities(): void
     {
         $activity1 = MediaActivity::reconstitute(
@@ -168,7 +138,6 @@ final class ActivityResourceTest extends TestCase
             artistId: null,
             movieId: null,
             playCount: 1,
-            love: false,
             lastPlayedAt: null,
             lastPlatform: null,
             lastPlayer: null,
@@ -186,7 +155,6 @@ final class ActivityResourceTest extends TestCase
             artistId: null,
             movieId: null,
             playCount: 0,
-            love: true,
             lastPlayedAt: null,
             lastPlatform: null,
             lastPlayer: null,
@@ -194,7 +162,7 @@ final class ActivityResourceTest extends TestCase
             updatedAt: new DateTimeImmutable(),
         );
 
-        $result = ActivityResource::collection([$this->view($activity1), $this->view($activity2)]);
+        $result = ActivityResource::collection([$this->view($activity1, loved: false), $this->view($activity2, loved: true)]);
 
         $this->assertCount(2, $result);
         $this->assertSame('play', $result[0]['activityType']);
@@ -203,9 +171,9 @@ final class ActivityResourceTest extends TestCase
         $this->assertTrue($result[1]['love']);
     }
     /** @return array<string, mixed> */
-    private function map(MediaActivity $activity): array
+    private function map(MediaActivity $activity, bool $loved = false): array
     {
-        $result = ActivityResource::from($this->view($activity));
+        $result = ActivityResource::from($this->view($activity, $loved));
         $json = json_encode($result, JSON_THROW_ON_ERROR);
         foreach ([$activity->getId(), $activity->getUserId(), $activity->getSongId(), $activity->getAlbumId(), $activity->getArtistId(), $activity->getMovieId()] as $id) {
             if ($id !== null) {
@@ -216,7 +184,7 @@ final class ActivityResourceTest extends TestCase
         return $result;
     }
 
-    private function view(MediaActivity $activity): ActivityView
+    private function view(MediaActivity $activity, bool $loved): ActivityView
     {
         return new ActivityView(
             $activity,
@@ -225,6 +193,7 @@ final class ActivityResourceTest extends TestCase
             $activity->getAlbumId() === null ? null : PublicId::fromString(str_repeat('l', 21)),
             $activity->getArtistId() === null ? null : PublicId::fromString(str_repeat('r', 21)),
             $activity->getMovieId() === null ? null : PublicId::fromString(str_repeat('m', 21)),
+            $loved,
         );
     }
 

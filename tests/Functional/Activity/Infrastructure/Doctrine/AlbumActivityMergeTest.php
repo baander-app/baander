@@ -39,28 +39,25 @@ final class AlbumActivityMergeTest extends TestCase
 
     /**
      * Every play of the source names the target afterwards, also two rows one user holds for one
-     * song, which no key forbids; its song, counts, loved flag and times stay. A play of another
-     * album is left as it was.
+     * song, which no key forbids; its song, counts and times stay. A play of another album is left
+     * as it was.
      */
     public function testEveryPlayOfTheSourceNamesTheTargetAndKeepsEverythingElse(): void
     {
         $listener = $this->createTestUser()->getId();
         $plays = [
-            $this->play($listener, $this->song, $this->source, love: true),
-            $this->play($listener, $this->song, $this->source, love: false),
-            $this->play($this->createTestUser()->getId(), $this->song, $this->source, love: false),
+            $this->play($listener, $this->song, $this->source),
+            $this->play($listener, $this->song, $this->source),
+            $this->play($this->createTestUser()->getId(), $this->song, $this->source),
         ];
-        $otherPlay = $this->play($listener, $this->otherSong, $this->other, love: true);
+        $otherPlay = $this->play($listener, $this->otherSong, $this->other);
 
         $this->merge();
 
-        foreach ($plays as $index => $play) {
-            $this->assertSame(
-                [$this->song->toString(), $this->target->toString(), 3, $index === 0, self::PLAYED_AT, self::UPDATED_AT],
-                $this->playRow($play),
-            );
+        foreach ($plays as $play) {
+            $this->assertSame([$this->song->toString(), $this->target->toString(), 3, self::PLAYED_AT, self::UPDATED_AT], $this->playRow($play));
         }
-        $this->assertSame([$this->otherSong->toString(), $this->other->toString(), 3, true, self::PLAYED_AT, self::UPDATED_AT], $this->playRow($otherPlay));
+        $this->assertSame([$this->otherSong->toString(), $this->other->toString(), 3, self::PLAYED_AT, self::UPDATED_AT], $this->playRow($otherPlay));
     }
 
     /**
@@ -70,8 +67,8 @@ final class AlbumActivityMergeTest extends TestCase
     public function testThePlaysTheManagerHoldsOfTheSourceLeaveIt(): void
     {
         $listener = $this->createTestUser()->getId();
-        $play = $this->play($listener, $this->song, $this->source, love: false);
-        $otherPlay = $this->entityManager->find(MediaActivityEntity::class, $this->play($listener, $this->otherSong, $this->other, love: false));
+        $play = $this->play($listener, $this->song, $this->source);
+        $otherPlay = $this->entityManager->find(MediaActivityEntity::class, $this->play($listener, $this->otherSong, $this->other));
         self::assertSame($this->source->toString(), $this->entityManager->find(MediaActivityEntity::class, $play)?->getAlbum()?->getId()->toString());
         self::assertInstanceOf(MediaActivityEntity::class, $otherPlay);
 
@@ -84,31 +81,31 @@ final class AlbumActivityMergeTest extends TestCase
     }
 
     /**
-     * A user played the source's copy of a target song three times, last on the web, and loved it,
-     * and the target's song twice, earlier, on the app. Afterwards the user has one play row of the
-     * target's song, that song's own row: five plays, the copy's last-played time with its platform
-     * and player, loved, and changed when the copy's row last was. Its album stays the one it named.
+     * A user played the source's copy of a target song three times, last on the web, and the target's
+     * song twice, earlier, on the app. Afterwards the user has one play row of the target's song,
+     * that song's own row: five plays, the copy's last-played time with its platform and player, and
+     * changed when the copy's row last was. Its album stays the one it named.
      */
     public function testOneUsersPlaysOfBothSongsBecomeOneRowOfTheKeptSongWithTheCountsAddedAndTheLatestPlay(): void
     {
         [$kept, $duplicate] = $this->copiedSong();
         $listener = $this->createTestUser()->getId();
-        $this->songPlay($listener, $duplicate, $this->source, count: 3, love: true, lastPlayedAt: '2026-11-10 20:00:00.5+00', platform: 'web', player: 'Firefox');
-        $keptPlay = $this->songPlay($listener, $kept, $this->target, count: 2, love: false, lastPlayedAt: '2026-11-01 08:00:00.25+00', platform: 'ios', player: 'Baander');
+        $this->songPlay($listener, $duplicate, $this->source, count: 3, lastPlayedAt: '2026-11-10 20:00:00.5+00', platform: 'web', player: 'Firefox');
+        $keptPlay = $this->songPlay($listener, $kept, $this->target, count: 2, lastPlayedAt: '2026-11-01 08:00:00.25+00', platform: 'ios', player: 'Baander');
         $publicId = $this->publicIdOf($keptPlay);
 
         $this->foldSong($duplicate, $kept);
 
         $this->assertSame(
-            [[$keptPlay->toString(), $kept->toString(), $this->target->toString(), 5, true, '2026-11-10 20:00:00.5+00', 'web', 'Firefox', '2026-11-10 20:00:00.5+00']],
+            [[$keptPlay->toString(), $kept->toString(), $this->target->toString(), 5, '2026-11-10 20:00:00.5+00', 'web', 'Firefox', '2026-11-10 20:00:00.5+00']],
             $this->playsOf($listener),
         );
         $this->assertSame($publicId, $this->publicIdOf($keptPlay));
     }
 
     /**
-     * A user who only played the copy keeps that row, its public ID and its loved flag, now naming
-     * the target's song. A user who holds two rows of the copy ends with one, the older, with the
+     * A user who only played the copy keeps that row and its public ID, now naming the target's
+     * song. A user who holds two rows of the copy ends with one, the older, with the
      * plays of both. A user who played only the target's song, in two rows, and a play of another
      * song are left as they were.
      */
@@ -116,29 +113,29 @@ final class AlbumActivityMergeTest extends TestCase
     {
         [$kept, $duplicate] = $this->copiedSong();
         $copyFan = $this->createTestUser()->getId();
-        $copyPlay = $this->songPlay($copyFan, $duplicate, $this->source, count: 3, love: true, lastPlayedAt: '2026-11-10 20:00:00.5+00', platform: 'web', player: 'Firefox');
+        $copyPlay = $this->songPlay($copyFan, $duplicate, $this->source, count: 3, lastPlayedAt: '2026-11-10 20:00:00.5+00', platform: 'web', player: 'Firefox');
         $publicId = $this->publicIdOf($copyPlay);
-        $otherPlay = $this->play($copyFan, $this->otherSong, $this->other, love: false);
+        $otherPlay = $this->play($copyFan, $this->otherSong, $this->other);
         $twice = $this->createTestUser()->getId();
-        $older = $this->songPlay($twice, $duplicate, $this->source, count: 3, love: false, lastPlayedAt: '2026-11-03 07:00:00+00', platform: 'web', player: 'Firefox');
-        $this->songPlay($twice, $duplicate, $this->source, count: 4, love: false, lastPlayedAt: '2026-11-04 07:00:00+00', platform: 'android', player: 'Baander');
+        $older = $this->songPlay($twice, $duplicate, $this->source, count: 3, lastPlayedAt: '2026-11-03 07:00:00+00', platform: 'web', player: 'Firefox');
+        $this->songPlay($twice, $duplicate, $this->source, count: 4, lastPlayedAt: '2026-11-04 07:00:00+00', platform: 'android', player: 'Baander');
         $keptFan = $this->createTestUser()->getId();
-        $this->songPlay($keptFan, $kept, $this->target, count: 1, love: false, lastPlayedAt: '2026-11-05 07:00:00+00', platform: 'web', player: 'Firefox');
-        $this->songPlay($keptFan, $kept, $this->target, count: 2, love: false, lastPlayedAt: '2026-11-06 07:00:00+00', platform: 'web', player: 'Firefox');
+        $this->songPlay($keptFan, $kept, $this->target, count: 1, lastPlayedAt: '2026-11-05 07:00:00+00', platform: 'web', player: 'Firefox');
+        $this->songPlay($keptFan, $kept, $this->target, count: 2, lastPlayedAt: '2026-11-06 07:00:00+00', platform: 'web', player: 'Firefox');
         $keptFanBefore = $this->playsOf($keptFan);
 
         $this->foldSong($duplicate, $kept);
 
         $this->assertSame(
             [
-                [$copyPlay->toString(), $kept->toString(), $this->source->toString(), 3, true, '2026-11-10 20:00:00.5+00', 'web', 'Firefox', '2026-11-10 20:00:00.5+00'],
-                [$otherPlay->toString(), $this->otherSong->toString(), $this->other->toString(), 3, false, self::PLAYED_AT, null, null, self::UPDATED_AT],
+                [$copyPlay->toString(), $kept->toString(), $this->source->toString(), 3, '2026-11-10 20:00:00.5+00', 'web', 'Firefox', '2026-11-10 20:00:00.5+00'],
+                [$otherPlay->toString(), $this->otherSong->toString(), $this->other->toString(), 3, self::PLAYED_AT, null, null, self::UPDATED_AT],
             ],
             $this->playsOf($copyFan),
         );
         $this->assertSame($publicId, $this->publicIdOf($copyPlay));
         $this->assertSame(
-            [[$older->toString(), $kept->toString(), $this->source->toString(), 7, false, '2026-11-04 07:00:00+00', 'android', 'Baander', '2026-11-04 07:00:00+00']],
+            [[$older->toString(), $kept->toString(), $this->source->toString(), 7, '2026-11-04 07:00:00+00', 'android', 'Baander', '2026-11-04 07:00:00+00']],
             $this->playsOf($twice),
         );
         $this->assertCount(2, $keptFanBefore);
@@ -154,8 +151,8 @@ final class AlbumActivityMergeTest extends TestCase
     {
         [$kept, $duplicate] = $this->copiedSong();
         $listener = $this->createTestUser()->getId();
-        $copyPlay = $this->songPlay($listener, $duplicate, $this->source, count: 3, love: true, lastPlayedAt: '2026-11-10 20:00:00.5+00', platform: 'web', player: 'Firefox');
-        $keptPlay = $this->songPlay($listener, $kept, $this->target, count: 2, love: false, lastPlayedAt: '2026-11-01 08:00:00.25+00', platform: 'ios', player: 'Baander');
+        $copyPlay = $this->songPlay($listener, $duplicate, $this->source, count: 3, lastPlayedAt: '2026-11-10 20:00:00.5+00', platform: 'web', player: 'Firefox');
+        $keptPlay = $this->songPlay($listener, $kept, $this->target, count: 2, lastPlayedAt: '2026-11-01 08:00:00.25+00', platform: 'ios', player: 'Baander');
         self::assertSame($duplicate->toString(), $this->entityManager->find(MediaActivityEntity::class, $copyPlay)?->getSong()?->getId()->toString());
         self::assertSame(2, $this->entityManager->find(MediaActivityEntity::class, $keptPlay)?->getPlayCount());
 
@@ -165,7 +162,7 @@ final class AlbumActivityMergeTest extends TestCase
         $this->assertSame(5, $this->entityManager->find(MediaActivityEntity::class, $keptPlay)?->getPlayCount());
         $this->entityManager->flush();
         $this->assertSame(
-            [[$keptPlay->toString(), $kept->toString(), $this->target->toString(), 5, true, '2026-11-10 20:00:00.5+00', 'web', 'Firefox', '2026-11-10 20:00:00.5+00']],
+            [[$keptPlay->toString(), $kept->toString(), $this->target->toString(), 5, '2026-11-10 20:00:00.5+00', 'web', 'Firefox', '2026-11-10 20:00:00.5+00']],
             $this->playsOf($listener),
         );
     }
@@ -266,20 +263,20 @@ final class AlbumActivityMergeTest extends TestCase
      * Stores the user's plays of the song on the album, as the player records them: $count plays,
      * the last at $lastPlayedAt from $platform and $player, which is also when the row last changed.
      */
-    private function songPlay(Uuid $userId, Uuid $song, Uuid $album, int $count, bool $love, string $lastPlayedAt, string $platform, string $player): Uuid
+    private function songPlay(Uuid $userId, Uuid $song, Uuid $album, int $count, string $lastPlayedAt, string $platform, string $player): Uuid
     {
         $id = Uuid::v7();
         $this->entityManager->getConnection()->executeStatement(
-            "INSERT INTO media_activities (id, public_id, user_id, activity_type, song_id, album_id, play_count, love, last_played_at, last_platform, last_player, created_at, updated_at) VALUES (?, ?, ?, 'play', ?, ?, ?, ?, ?, ?, ?, clock_timestamp(), ?)",
-            [$id->toString(), (new PublicId())->toString(), $userId->toString(), $song->toString(), $album->toString(), $count, $love ? 'true' : 'false', $lastPlayedAt, $platform, $player, $lastPlayedAt],
+            "INSERT INTO media_activities (id, public_id, user_id, activity_type, song_id, album_id, play_count, last_played_at, last_platform, last_player, created_at, updated_at) VALUES (?, ?, ?, 'play', ?, ?, ?, ?, ?, ?, clock_timestamp(), ?)",
+            [$id->toString(), (new PublicId())->toString(), $userId->toString(), $song->toString(), $album->toString(), $count, $lastPlayedAt, $platform, $player, $lastPlayedAt],
         );
 
         return $id;
     }
 
     /**
-     * @return list<array{string, ?string, ?string, int, bool, ?string, ?string, ?string, string}> ID, song, album, play count, loved flag,
-     *                                                                                            last played time, platform, player and updated time of each of the user's plays
+     * @return list<array{string, ?string, ?string, int, ?string, ?string, ?string, string}> ID, song, album, play count, last played
+     *                                                                                      time, platform, player and updated time of each of the user's plays
      */
     private function playsOf(Uuid $userId): array
     {
@@ -289,14 +286,13 @@ final class AlbumActivityMergeTest extends TestCase
                 $row[1] === null ? null : (string) $row[1],
                 $row[2] === null ? null : (string) $row[2],
                 (int) $row[3],
-                (bool) $row[4],
+                $row[4] === null ? null : (string) $row[4],
                 $row[5] === null ? null : (string) $row[5],
                 $row[6] === null ? null : (string) $row[6],
-                $row[7] === null ? null : (string) $row[7],
-                (string) $row[8],
+                (string) $row[7],
             ],
             $this->entityManager->getConnection()->fetchAllNumeric(
-                'SELECT id, song_id, album_id, play_count, love, last_played_at, last_platform, last_player, updated_at FROM media_activities WHERE user_id = ? ORDER BY id',
+                'SELECT id, song_id, album_id, play_count, last_played_at, last_platform, last_player, updated_at FROM media_activities WHERE user_id = ? ORDER BY id',
                 [$userId->toString()],
             ),
         );
@@ -341,26 +337,26 @@ final class AlbumActivityMergeTest extends TestCase
     }
 
     /** Stores the user's three plays of the song on the album, as the player records them. */
-    private function play(Uuid $userId, Uuid $song, Uuid $album, bool $love): Uuid
+    private function play(Uuid $userId, Uuid $song, Uuid $album): Uuid
     {
         $id = Uuid::v7();
         $this->entityManager->getConnection()->executeStatement(
-            "INSERT INTO media_activities (id, public_id, user_id, activity_type, song_id, album_id, play_count, love, last_played_at, created_at, updated_at) VALUES (?, ?, ?, 'play', ?, ?, 3, ?, ?, ?, ?)",
-            [$id->toString(), (new PublicId())->toString(), $userId->toString(), $song->toString(), $album->toString(), $love ? 'true' : 'false', self::PLAYED_AT, self::PLAYED_AT, self::UPDATED_AT],
+            "INSERT INTO media_activities (id, public_id, user_id, activity_type, song_id, album_id, play_count, last_played_at, created_at, updated_at) VALUES (?, ?, ?, 'play', ?, ?, 3, ?, ?, ?)",
+            [$id->toString(), (new PublicId())->toString(), $userId->toString(), $song->toString(), $album->toString(), self::PLAYED_AT, self::PLAYED_AT, self::UPDATED_AT],
         );
 
         return $id;
     }
 
-    /** @return array{string, string, int, bool, string, string} song, album, play count, loved flag, last played and updated time */
+    /** @return array{string, string, int, string, string} song, album, play count, last played and updated time */
     private function playRow(Uuid $playId): array
     {
         $row = $this->entityManager->getConnection()->fetchNumeric(
-            'SELECT song_id, album_id, play_count, love, last_played_at, updated_at FROM media_activities WHERE id = ?',
+            'SELECT song_id, album_id, play_count, last_played_at, updated_at FROM media_activities WHERE id = ?',
             [$playId->toString()],
         );
         self::assertIsArray($row);
 
-        return [(string) $row[0], (string) $row[1], (int) $row[2], (bool) $row[3], (string) $row[4], (string) $row[5]];
+        return [(string) $row[0], (string) $row[1], (int) $row[2], (string) $row[3], (string) $row[4]];
     }
 }

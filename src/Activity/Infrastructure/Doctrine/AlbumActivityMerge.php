@@ -57,13 +57,12 @@ final readonly class AlbumActivityMerge implements AlbumActivityMergePortInterfa
 
         if ($plays !== []) {
             // Per user, the row that stays is the oldest of the kept song, else of the duplicate, and
-            // it takes the sum of the counts, the latest last play with its platform and player, the
-            // loved flag of any row and the latest change; the user's other rows go. The created time
-            // stays the row's own.
+            // it takes the sum of the counts, the latest last play with its platform and player and the
+            // latest change; the user's other rows go. The created time stays the row's own.
             $connection->executeStatement(
                 <<<'SQL'
                     WITH plays AS (
-                        SELECT id, user_id, play_count, love, last_played_at, last_platform, last_player, updated_at,
+                        SELECT id, user_id, play_count, last_played_at, last_platform, last_player, updated_at,
                             row_number() OVER (PARTITION BY user_id ORDER BY song_id = :kept DESC, created_at, id) AS place
                         FROM media_activities
                         WHERE id IN (:plays)
@@ -74,7 +73,7 @@ final readonly class AlbumActivityMerge implements AlbumActivityMergePortInterfa
                         ORDER BY user_id, last_played_at DESC NULLS LAST, id
                     ),
                     totals AS (
-                        SELECT user_id, sum(play_count) AS play_count, bool_or(love) AS love, max(updated_at) AS updated_at
+                        SELECT user_id, sum(play_count) AS play_count, max(updated_at) AS updated_at
                         FROM plays
                         GROUP BY user_id
                     ),
@@ -82,7 +81,7 @@ final readonly class AlbumActivityMerge implements AlbumActivityMergePortInterfa
                         DELETE FROM media_activities WHERE id IN (SELECT id FROM plays WHERE place > 1)
                     )
                     UPDATE media_activities activity
-                    SET song_id = :kept, play_count = totals.play_count, love = totals.love,
+                    SET song_id = :kept, play_count = totals.play_count,
                         last_played_at = latest.last_played_at, last_platform = latest.last_platform, last_player = latest.last_player,
                         updated_at = totals.updated_at
                     FROM plays survivor

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\Interface\Controller;
 
+use App\Activity\Application\Exception\LoveMemberGoneException;
 use App\Auth\Application\Port\AuthenticatedUserIdentityInterface;
 use App\Catalog\Interface\Resource\MovieResource;
 use App\Catalog\Application\Port\MemberMovieLoveInterface;
@@ -145,7 +146,12 @@ final readonly class MemberMovieLoveController
     private function change(string $publicId, bool $favorited): JsonResponse
     {
         $movie = PublicId::fromString($publicId);
-        $this->favorites->set($this->member(), $this->scopes->current(), $movie, $favorited);
+        try {
+            $this->favorites->set($this->member(), $this->scopes->current(), $movie, $favorited);
+        } catch (LoveMemberGoneException) {
+            // The account was deleted after this request was authenticated.
+            throw new UnauthorizedHttpException('Bearer');
+        }
 
         return $this->privateResponse($this->successResponse(['moviePublicId' => $publicId, 'favorited' => $favorited]));
     }

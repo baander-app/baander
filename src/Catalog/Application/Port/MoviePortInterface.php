@@ -29,6 +29,17 @@ interface MoviePortInterface
     public function findByUuid(Uuid $uuid): ?Movie;
 
     /**
+     * Locks the movie's row FOR KEY SHARE until the caller's transaction ends, so a member's love of
+     * it can be stored: a deletion of the movie waits for the transaction, and one that holds the
+     * row first commits before this returns.
+     *
+     * @return bool false when the movie no longer exists
+     *
+     * @throws \LogicException outside a transaction, before locking anything
+     */
+    public function lockForLove(Uuid $id): bool;
+
+    /**
      * @return Movie[]
      */
     public function findByLibrary(Uuid $libraryId): array;

@@ -195,12 +195,12 @@ final class AlbumMergeRace
      * Stores the user's plays of the song on the album, as the player records them: $count plays,
      * the last at $lastPlayedAt from the web player. Returns the activity's ID.
      */
-    public static function play(Connection $connection, string $user, string $song, string $album, int $count = 3, bool $love = false, string $lastPlayedAt = '2026-11-02 21:15:00.254321+00'): string
+    public static function play(Connection $connection, string $user, string $song, string $album, int $count = 3, string $lastPlayedAt = '2026-11-02 21:15:00.254321+00'): string
     {
         $id = (new Uuid())->toString();
         $connection->executeStatement(
-            "INSERT INTO media_activities (id, public_id, user_id, activity_type, song_id, album_id, play_count, love, last_played_at, last_platform, last_player, created_at, updated_at) VALUES (?, ?, ?, 'play', ?, ?, ?, ?, ?, 'web', 'Firefox', now(), now())",
-            [$id, (new PublicId())->toString(), $user, $song, $album, $count, $love ? 'true' : 'false', $lastPlayedAt],
+            "INSERT INTO media_activities (id, public_id, user_id, activity_type, song_id, album_id, play_count, last_played_at, last_platform, last_player, created_at, updated_at) VALUES (?, ?, ?, 'play', ?, ?, ?, ?, 'web', 'Firefox', now(), now())",
+            [$id, (new PublicId())->toString(), $user, $song, $album, $count, $lastPlayedAt],
         );
 
         return $id;

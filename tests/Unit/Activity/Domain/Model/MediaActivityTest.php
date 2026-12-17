@@ -43,23 +43,18 @@ final class MediaActivityTest extends TestCase
         $this->assertNull($activity->getArtistId());
         $this->assertNull($activity->getMovieId());
         $this->assertSame(0, $activity->getPlayCount());
-        $this->assertFalse($activity->isLove());
         $this->assertNull($activity->getLastPlayedAt());
         $this->assertNull($activity->getLastPlatform());
         $this->assertNull($activity->getLastPlayer());
     }
 
-    public function testCreateLoveActivity(): void
+    /** A member's love of an item is no activity: the love store holds it. */
+    public function testCreateRefusesALove(): void
     {
-        $activity = MediaActivity::create(
-            userId: $this->userId,
-            activityType: 'love',
-            artistId: $this->artistId,
-        );
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Invalid activity type "love"');
 
-        $this->assertSame('love', $activity->getActivityType());
-        $this->assertNull($activity->getSongId());
-        $this->assertTrue($activity->getArtistId()->equals($this->artistId));
+        MediaActivity::create(userId: $this->userId, activityType: 'love', artistId: $this->artistId);
     }
 
     public function testCreateSkipActivity(): void
@@ -182,50 +177,6 @@ final class MediaActivityTest extends TestCase
         $this->assertNull($activity->getLastPlayer());
     }
 
-    public function testToggleLoveFromFalse(): void
-    {
-        $activity = MediaActivity::create(userId: $this->userId, activityType: 'play');
-
-        $this->assertFalse($activity->isLove());
-
-        $activity->toggleLove();
-
-        $this->assertTrue($activity->isLove());
-    }
-
-    public function testToggleLoveFromTrue(): void
-    {
-        $activity = MediaActivity::create(userId: $this->userId, activityType: 'play');
-        $activity->toggleLove();
-
-        $activity->toggleLove();
-
-        $this->assertFalse($activity->isLove());
-    }
-
-    public function testSetLove(): void
-    {
-        $activity = MediaActivity::create(userId: $this->userId, activityType: 'play');
-
-        $activity->setLove(true);
-
-        $this->assertTrue($activity->isLove());
-
-        $activity->setLove(false);
-
-        $this->assertFalse($activity->isLove());
-    }
-
-    public function testSetLoveUpdatesTimestamp(): void
-    {
-        $activity = MediaActivity::create(userId: $this->userId, activityType: 'play');
-        $before = $activity->getUpdatedAt();
-
-        $activity->setLove(true);
-
-        $this->assertGreaterThan($before, $activity->getUpdatedAt());
-    }
-
     public function testReconstituteRestoresAllFields(): void
     {
         $id = Uuid::v4();
@@ -244,7 +195,6 @@ final class MediaActivityTest extends TestCase
             artistId: $this->artistId,
             movieId: null,
             playCount: 42,
-            love: true,
             lastPlayedAt: $lastPlayedAt,
             lastPlatform: 'desktop',
             lastPlayer: 'vlc',
@@ -261,7 +211,6 @@ final class MediaActivityTest extends TestCase
         $this->assertTrue($activity->getArtistId()->equals($this->artistId));
         $this->assertNull($activity->getMovieId());
         $this->assertSame(42, $activity->getPlayCount());
-        $this->assertTrue($activity->isLove());
         $this->assertEquals($lastPlayedAt, $activity->getLastPlayedAt());
         $this->assertSame('desktop', $activity->getLastPlatform());
         $this->assertSame('vlc', $activity->getLastPlayer());
@@ -281,7 +230,6 @@ final class MediaActivityTest extends TestCase
             artistId: null,
             movieId: null,
             playCount: 0,
-            love: false,
             lastPlayedAt: null,
             lastPlatform: null,
             lastPlayer: null,
@@ -291,7 +239,6 @@ final class MediaActivityTest extends TestCase
 
         $this->assertSame('skip', $activity->getActivityType());
         $this->assertSame(0, $activity->getPlayCount());
-        $this->assertFalse($activity->isLove());
         $this->assertNull($activity->getLastPlayedAt());
     }
 }

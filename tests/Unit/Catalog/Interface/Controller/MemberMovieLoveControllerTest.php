@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Catalog\Interface\Controller;
 
+use App\Activity\Application\Exception\LoveMemberGoneException;
 use App\Auth\Application\Port\AuthenticatedUserIdentityInterface;
 use App\Catalog\Application\Port\MemberMovieLoveInterface;
 use App\Catalog\Interface\Controller\MemberMovieLoveController;
@@ -117,6 +118,18 @@ final class MemberMovieLoveControllerTest extends TestCase
         $this->expectException(UnauthorizedHttpException::class);
         $movie = new PublicId()->toString();
         $loved ? $controller->set($movie) : $controller->remove($movie);
+    }
+
+    /** A set that waited for its member's account deletion answers as for a deleted account. */
+    public function testALoveOfAMemberWhoseAccountWasDeletedMeanwhileRequiresAuthentication(): void
+    {
+        $member = Uuid::v7();
+        $favorites = $this->createStub(MemberMovieLoveInterface::class);
+        $favorites->method('set')->willThrowException(new LoveMemberGoneException());
+        $controller = $this->controller($favorites, $member, LibraryReadScope::none());
+
+        $this->expectException(UnauthorizedHttpException::class);
+        $controller->set(new PublicId()->toString());
     }
 
     /** @return iterable<string,array{bool}> */

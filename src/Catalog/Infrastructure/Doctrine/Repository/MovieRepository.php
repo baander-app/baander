@@ -238,6 +238,18 @@ final class MovieRepository implements MovieRepositoryInterface
         )->free();
     }
 
+    public function lockForLove(Uuid $id): bool
+    {
+        $connection = $this->entityManager->getConnection();
+        // A row lock taken outside a transaction ends with its own statement.
+        if (!$connection->isTransactionActive()) {
+            throw new \LogicException('Lock a movie for a love inside the transaction that stores the love.');
+        }
+
+        // SQL because DQL has no FOR KEY SHARE.
+        return $connection->fetchOne('SELECT 1 FROM movies WHERE id = :id FOR KEY SHARE', ['id' => $id->toString()]) !== false;
+    }
+
     public function findByPublicId(PublicId $publicId): ?Movie
     {
         $entity = $this->entityManager

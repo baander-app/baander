@@ -46,7 +46,6 @@ describe('movie Love actions', () => {
       defaultOptions: { queries: { retry: false, staleTime: Infinity } },
     })
     client.setQueryData(['/api/user/movies/loved', { page: 1, limit: 24 }, 1], { data: [] })
-    client.setQueryData(['/api/activity/loved'], { data: [] })
     client.setQueryData(['/api/activity/history'], { data: [] })
 
     function Wrapper({ children }: PropsWithChildren) {
@@ -77,7 +76,6 @@ describe('movie Love actions', () => {
     })
     expect(put).toHaveBeenCalledWith('/api/user/movies/loved/movie')
     expect(client.getQueryState(['/api/user/movies/loved', { page: 1, limit: 24 }, 1])?.isInvalidated).toBe(true)
-    expect(client.getQueryState(['/api/activity/loved'])?.isInvalidated).toBe(true)
     expect(client.getQueryState(['/api/activity/history'])?.isInvalidated).toBe(true)
 
     act(() => hook.result.current.actions.find(action => action.label === 'Remove from Favorites')?.run())

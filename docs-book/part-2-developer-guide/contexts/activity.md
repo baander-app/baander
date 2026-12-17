@@ -6,7 +6,7 @@ The Activity context tracks user listening and viewing history — what users pl
 
 | Model | Kind | Purpose |
 |-------|------|---------|
-| `MediaActivity` | Aggregate root | Per-user, per-item activity record (`activityType` in `['play', 'love', 'skip']`, `songId`, `albumId`, `artistId`, `movieId`, `playCount`, `love`, `lastPlayedAt`, `lastPlatform`, `lastPlayer`) |
+| `MediaActivity` | Aggregate root | Per-user, per-item activity record (`activityType` in `['play', 'skip']`, `songId`, `albumId`, `artistId`, `movieId`, `playCount`, `lastPlayedAt`, `lastPlatform`, `lastPlayer`). Loves are not activities: `LovePortInterface` stores them in the love tables |
 
 No value objects.
 
@@ -15,7 +15,6 @@ No value objects.
 | Command | Handler | Purpose |
 |---------|---------|---------|
 | `RecordPlayCommand` | `RecordPlayHandler` | Records a play event |
-| `ToggleLoveCommand` | `ToggleLoveHandler` | Toggles the loved/favorite state on a play |
 | `RecordPartyHistoryCommand` | `RecordPartyHistoryHandler` | Writes a party item that played to its end into the history of the members who followed it, each with `party.count_in_history` on and the item in one of their own libraries: marks a video's episodes or movie watched and clears their resume positions, or records a play of a song through `RecordPlayCommand`. `PartyHistoryListener` dispatches it when the outbox relay replays Party's `PartyItemCompleted` ([Party History](party.md#party-history)) |
 
 ## Ports
@@ -26,7 +25,7 @@ No value objects.
 | `ActivityAnalyticsPortInterface` | Summary, top tracks, top artists, and user engagement metrics over a date range (`ActivityAnalyticsRepository`) |
 | `ActivityIdentityProjectionPortInterface` | Resolves library read scopes (`LibraryReadScope`) and user and artist `PublicId` values from UUIDs (`ActivityIdentityProjection`) |
 | `ArtistActivityMergePortInterface` | Published contract for Catalog's artist merge (the `Activity Artist Merge Contract` Deptrac layer): points a merged artist's activities and loves at the artist it merges into; a member who loves both keeps the target's love and its time (`ArtistActivityMerge`) |
-| `AlbumActivityMergePortInterface` | Published contract for Catalog's album merge (the `Activity Album Merge Contract` Deptrac layer): points every activity and love of the merged album at the target, and folds the plays of a duplicate song into the kept song, leaving each user one row with the play counts added, the latest last-played time with its platform and player, and loved when any row was. The duplicate's loves become loves of the kept song; a member who loves both keeps the kept song's love and its time (`AlbumActivityMerge`) |
+| `AlbumActivityMergePortInterface` | Published contract for Catalog's album merge (the `Activity Album Merge Contract` Deptrac layer): points every activity and love of the merged album at the target, and folds the plays of a duplicate song into the kept song, leaving each user one row with the play counts added and the latest last-played time with its platform and player. The duplicate's loves become loves of the kept song; a member who loves both keeps the kept song's love and its time (`AlbumActivityMerge`) |
 | `LovePortInterface` | Published contract for a member's loves of songs, albums, artists and movies (the `Activity Love Contract` Deptrac layer, with `LoveKind` and `LoveMemberGoneException`): sets and unsets a love, tells which of a list of items the member loves, and pages the member's loves of one kind, newest first. A set requires the caller to hold the item's row lock (`FOR SHARE` on a song, `FOR KEY SHARE` on an album, artist or movie); it raises `NotFoundException` when the item no longer exists and `LoveMemberGoneException` when the member's account was deleted (`LoveStore`) |
 
 ## API Endpoints
@@ -35,10 +34,8 @@ All endpoints are prefixed with `/api` and served by `ActivityController`, `User
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET | `/api/activity/history` | List play history (offset-paginated with `limit` and `offset`) |
-| GET | `/api/activity/loved` | List loved/favorited items |
+| GET | `/api/activity/history` | List play history (offset-paginated with `limit` and `offset`); each row's `love` says whether the member loves the row's song or movie; `ActivityEnrichmentService` reads it through `LovePortInterface` |
 | POST | `/api/activity/play` | Record a play (`PlayActivityRequest` → `RecordPlayCommand`); answers `204` without recording a song that is the current item of a party the caller takes part in |
-| POST | `/api/activity/love/{publicId}` | Toggle the loved flag on an activity (`ToggleLoveCommand`) |
 | GET | `/api/user/recent` | List recently played items (`UserRecentController`; optional `limit` and `mediaType`) |
 | GET | `/api/admin/activity/summary` | Play, track, artist, and listening-time summary (`ActivityAdminController`, `ROLE_ADMIN`; CLI: `app:activity:summary`) |
 | GET | `/api/admin/activity/top-tracks` | Top tracks by play count (`ActivityAdminController`, `ROLE_ADMIN`; CLI: `app:activity:top-tracks`) |

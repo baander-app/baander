@@ -545,6 +545,8 @@ export const catalogLiveCoverage = [
     audiences: ['user', 'library'],
     sourceTables: [
       'media_activities',
+      'song_loves',
+      'movie_loves',
       'albums',
       'artists',
       'songs',

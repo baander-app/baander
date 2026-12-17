@@ -167,11 +167,6 @@ deptrac:
         - type: classLike
           value: '^App\\Activity\\Application\\Port\\MovieHistoryReadInterface$'
 
-    - name: 'Activity Movie Love Contract'
-      collectors:
-        - type: classLike
-          value: '^App\\Activity\\Application\\Port\\MovieLovePortInterface$'
-
     - name: 'Activity Love Contract'
       collectors:
         - type: classLike
@@ -186,8 +181,6 @@ deptrac:
           must_not:
             - type: classLike
               value: '^App\\Activity\\Application\\Port\\MovieHistoryReadInterface$'
-            - type: classLike
-              value: '^App\\Activity\\Application\\Port\\MovieLovePortInterface$'
             - type: classLike
               value: '^App\\Activity\\Application\\(Port\\(LovePortInterface|LoveKind)|Exception\\LoveMemberGoneException)$'
             - type: classLike
@@ -1598,8 +1591,6 @@ deptrac:
       - 'Shared Domain'
     'Activity Movie History Contract':
       - 'Shared Domain'
-    'Activity Movie Love Contract':
-      - 'Shared Domain'
     'Activity Love Contract':
       - 'Shared Domain'
       - 'Shared Application'
@@ -1619,7 +1610,6 @@ deptrac:
     'Activity Infrastructure':
       - 'Party Item Completed Event Contract'
       - 'Activity Movie History Contract'
-      - 'Activity Movie Love Contract'
       - 'Activity Love Contract'
       - 'Activity Episode Advance Contract'
       - 'Catalog Watchable Title Contract'
@@ -1768,6 +1758,7 @@ deptrac:
       - 'Catalog Application'
       - 'Shared Domain'
     'Catalog Application':
+      - 'Activity Love Contract'
       - 'Catalog Disc Title Contract'
       - 'Library Intro Settings Contract'
       - 'Catalog Video Refresh Contract'
@@ -1829,7 +1820,6 @@ deptrac:
       - 'Catalog Playable Media Contract'
       - 'Catalog Movie Discovery Contract'
       - 'Activity Movie History Contract'
-      - 'Activity Movie Love Contract'
       - 'Activity Love Contract'
       - 'Transcode Probe Contract'
       - 'Catalog Member Viewing Contract'
@@ -1883,6 +1873,7 @@ deptrac:
       - 'Shared Domain'
       - 'Shared Interface'
     'Catalog Interface':
+      - 'Activity Love Contract'
       - 'Party Playback Grant Contract'
       - 'Catalog Movie Discovery Contract'
       - 'Catalog Movie Resource Contract'

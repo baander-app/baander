@@ -112,7 +112,7 @@ final class ActivityResource extends AbstractResource
             'artistId' => $view->artistId?->toString(),
             'movieId' => $view->movieId?->toString(),
             'playCount' => $source->getPlayCount(),
-            'love' => $source->isLove(),
+            'love' => $view->loved,
             'lastPlayedAt' => $source->getLastPlayedAt()?->format(\DateTimeInterface::ATOM),
             'lastPlatform' => $source->getLastPlatform(),
             'lastPlayer' => $source->getLastPlayer(),
