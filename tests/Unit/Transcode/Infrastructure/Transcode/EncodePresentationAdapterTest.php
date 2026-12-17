@@ -62,6 +62,19 @@ final class EncodePresentationAdapterTest extends TestCase
         self::assertNotSame($first->canonicalKey(), $adapter->select($command('client-two'))->canonicalKey());
     }
 
+    public function testAHardwareWorkersBitrateMultiplierReachesThePresentationIdentity(): void
+    {
+        $video = $this->video();
+        $snapshots = new WorkerEncoderCapabilitiesSnapshotStore($this->snapshotPath);
+        $command = new CreateTranscodeSessionCommand(Uuid::generate(), $video->getId(), QualityTier::p720(), AudioProfile::streamingStereo());
+        $select = function (float $multiplier) use ($snapshots, $video, $command): string {
+            $snapshots->publish(EncoderProfile::fromEncoderName('hevc_nvenc'), $multiplier, 'worker');
+            return $this->adapter($video, $snapshots)->select($command)->canonicalKey();
+        };
+
+        self::assertNotSame($select(1.0), $select(1.5), 'The scaled rates are an encoding input');
+    }
+
     public function testUnavailableAudioSelectionIsRejectedBeforeAdmission(): void
     {
         $video = $this->video();

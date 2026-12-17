@@ -626,8 +626,10 @@ image before any drill pulls it.
 
 A refused login, a failed copy, a copy that holds another digest, or a copy that a job
 cannot read leaves the image on Docker Hub without failing the job; the step prints a
-GitHub warning with the reason. Forgejo skips both steps and keeps pulling from Docker
-Hub. The catalog in
+GitHub warning with the reason. A call that runs out of time counts as failed: the Docker
+Hub login has 60 seconds, and each registry call of `ci-image-mirror.php`, the copy
+included, has the tooling configuration's `process` budget of 120 seconds. Forgejo skips
+both steps and keeps pulling from Docker Hub. The catalog in
 `packages/baander-configuration/resources/tooling-defaults.json` keeps the Docker Hub
 references, so local runs need no GHCR login and the
 [image digest drift](#dependency-advisories) check keeps comparing the upstream tags.

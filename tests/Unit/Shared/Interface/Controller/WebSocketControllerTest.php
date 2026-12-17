@@ -294,6 +294,21 @@ final class WebSocketControllerTest extends TestCase
         );
     }
 
+    public function testTranscodePositionWithASessionIdThatIsNotAPublicIdIsAnInvalidMessage(): void
+    {
+        $this->identities->method('transcodeSessionId')->willReturn(Uuid::generate());
+        $bus = $this->createMock(MessageBusInterface::class);
+        $bus->expects(self::never())->method('dispatch');
+        $controller = new WebSocketController($this->registry, $this->pusher, $bus, new JsonEncoder(), $this->listeningSessions, $this->identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class), $this->partySocket($bus));
+        $controller->onOpen(1, Uuid::generate()->toString(), 'token-1');
+        $requestId = Uuid::v4()->toString();
+        $controller->onMessage(1, json_encode(['type' => 'transcode.position', 'sessionId' => 'not-a-public-id', 'position' => 12.5, 'requestId' => $requestId], JSON_THROW_ON_ERROR));
+        self::assertSame(
+            ['type' => 'error', 'message' => 'Invalid sessionId format', 'reason' => 'invalid_message', 'requestId' => $requestId],
+            $this->lastPushedPayload(),
+        );
+    }
+
     public function testIdentityReadOutageRefusesMutationAndKeepsTheSocketResponsive(): void
     {
         $wellFormed = [

@@ -15,6 +15,7 @@ use App\Transcode\Domain\ValueObject\HardwareAccelerator;
 use App\Transcode\Infrastructure\FFmpeg\FFmpegArguments;
 use App\Transcode\Infrastructure\FFmpeg\HardwareCapabilitiesProber;
 use App\Transcode\Infrastructure\FFmpeg\HardwareEncoderUnavailable;
+use App\Transcode\Infrastructure\FFmpeg\InvalidBitrateMultiplier;
 use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
 use App\Transcode\Infrastructure\FFmpeg\SoftwareEncoderUnavailable;
 use App\Transcode\Infrastructure\Worker\MediaWorkerFailure;
@@ -617,21 +618,24 @@ final class HardwareCapabilitiesProberTest extends TestCase
     }
 
     #[DataProvider('invalidBitrateMultipliers')]
-    public function testABitrateMultiplierThatIsNotAFiniteNumberAboveZeroStopsTheWorkerAtStart(float $multiplier): void
+    public function testABitrateMultiplierThatIsNotAFiniteNumberAboveZeroStopsTheWorkerAtStartWithAReasonThatNamesIt(float $multiplier, string $shown): void
     {
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('HW_BITRATE_MULTIPLIER');
-
-        TestableHardwareCapabilitiesProber::create(logger: $this->logger, bitrateMultiplier: $multiplier);
+        try {
+            TestableHardwareCapabilitiesProber::create(logger: $this->logger, bitrateMultiplier: $multiplier);
+            self::fail('Startup accepted the bitrate multiplier ' . $shown . '.');
+        } catch (InvalidBitrateMultiplier $error) {
+            self::assertSame('HW_BITRATE_MULTIPLIER must be a finite number above 0, not ' . $shown . '.', $error->getMessage());
+            self::assertSame(['reason' => 'invalid_bitrate_multiplier', 'detail' => $error->getMessage()], MediaWorkerFailure::reason($error));
+        }
     }
 
-    /** @return iterable<string, array{float}> */
+    /** @return iterable<string, array{float, string}> */
     public static function invalidBitrateMultipliers(): iterable
     {
-        yield 'zero' => [0.0];
-        yield 'negative' => [-1.0];
-        yield 'not a number' => [NAN];
-        yield 'infinite' => [INF];
+        yield 'zero' => [0.0, '0'];
+        yield 'negative' => [-1.0, '-1'];
+        yield 'not a number' => [NAN, 'NAN'];
+        yield 'infinite' => [INF, 'INF'];
     }
 
     //

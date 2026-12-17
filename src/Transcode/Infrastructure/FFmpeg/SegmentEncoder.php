@@ -42,7 +42,7 @@ final class SegmentEncoder
     public static function assertBitrateMultiplier(float $multiplier): void
     {
         if (!is_finite($multiplier) || $multiplier <= 0.0) {
-            throw new \InvalidArgumentException('HW_BITRATE_MULTIPLIER must be a finite number above 0.');
+            throw new InvalidBitrateMultiplier($multiplier);
         }
     }
 

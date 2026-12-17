@@ -11,6 +11,8 @@ use Baander\Process\Execution\ExecutionContext;
 use Baander\Process\Execution\SignalScope;
 use Baander\Process\Runtime\Requirements;
 
+// CI appends `select`'s standard output to $GITHUB_ENV, where a PHP message would fail the step.
+ini_set('display_errors', 'stderr');
 require __DIR__ . '/bootstrap.php';
 
 const USAGE = <<<'USAGE'

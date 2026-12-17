@@ -95,13 +95,13 @@ A frame echoes the `requestId` of the message it answers when that message decod
 |----------|-------|-----------|
 | `rate_limited` | More than 30 messages in one second | `Rate limit exceeded` |
 | `invalid_json` | The frame is not JSON | `Invalid JSON` |
-| `invalid_message` | No `type` or an empty one; a missing or malformed field, such as `sessionId` or `room`; a party message, live subscription or transcode position that fails validation, including a malformed request ID | The field's own text, such as `party.join requires a "sessionId" field` |
+| `invalid_message` | No `type` or an empty one; a field that is missing, empty or not a string, such as `sessionId` or `room`; a `transcode.position` whose `sessionId` is not a public ID; a party message, live subscription or transcode position that fails validation, including a malformed request ID | The field's own text, such as `party.join requires a "sessionId" field` or `Invalid sessionId format` |
 | `not_authenticated` | The connection has no user | `Not authenticated` |
 | `unknown_message_type` | No message has that `type` | `Unknown message type: "{type}"` |
 | `unknown_room` | `room.join` for any room but a party's | `Unknown room` |
 | `party_room_requires_party_join` | `room.join` for a party's room | `Party rooms are joined with party.join` |
 | `room_limit_reached` | The registry's room membership table is full | `Room limit reached; try again later` |
-| `party_not_found` | The party does not exist, or the sender has no member row in it | `Invalid public identity` |
+| `party_not_found` | The party does not exist, the sender has no member row in it, or `sessionId` is not a public ID | `Invalid public identity` |
 | `party_operation_refused` | A party handler refused without naming a code | `Party operation refused` |
 | `party_join_failed` | A `party.join` failed | `Failed to join party session` |
 | `party_leave_failed` | A `party.leave` failed | `Failed to leave party session` |

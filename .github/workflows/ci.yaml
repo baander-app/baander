@@ -146,7 +146,8 @@ jobs:
                 # digest, and every check job then selects the copies. The Docker Hub login
                 # goes into a temporary Docker configuration that keeps the GHCR login and is
                 # removed when the step ends, so no later step can read the token. A refused
-                # login or a failed copy leaves the drills on Docker Hub with a warning.
+                # login or a failed copy leaves the drills on Docker Hub with a warning, and so
+                # does a login or copy that outlasts its time limit.
                 if: github.server_url == 'https://github.com' && env.HAS_DOCKERHUB == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
                 env:
                     DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}
@@ -156,10 +157,10 @@ jobs:
                     trap 'rm -rf "$mirror_config"' EXIT
                     cp -R "${DOCKER_CONFIG:-$HOME/.docker}/." "$mirror_config"
                     export DOCKER_CONFIG="$mirror_config"
-                    if printf '%s\n' "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin; then
+                    if printf '%s\n' "$DOCKERHUB_TOKEN" | timeout --kill-after=10 60 docker login -u "$DOCKERHUB_USERNAME" --password-stdin; then
                         php scripts/ci-image-mirror.php copy "$REGISTRY/${IMAGE_NAME%/*}"
                     else
-                        echo "::warning::Docker Hub refused the login; the drills pull their images from Docker Hub."
+                        echo "::warning::The Docker Hub login failed; the drills pull their images from Docker Hub."
                     fi
 
             -   name: Resolve PostgreSQL image

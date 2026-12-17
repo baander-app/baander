@@ -17,7 +17,8 @@ use Baander\Process\Execution\CommandExecutor;
  * A copy keeps its source's tag and digest under a flat repository name, `mirror-` and the source's
  * path with its slashes as dashes. Only a copy at the source's digest holds the pinned content, so a
  * new copy's digest is read back through its tag. A copy that is missing, unreadable or holds another
- * digest leaves its image on the source with a warning, so a mirror problem never fails a job.
+ * digest leaves its image on the source with a warning, so a mirror problem never fails a job. Every
+ * registry call, the copy included, ends at the timeout, so a stalled transfer gets that warning too.
  */
 final readonly class DrillImageMirror
 {
@@ -100,7 +101,7 @@ final readonly class DrillImageMirror
                     $lines[] = $mirror . ' is already copied.';
                     continue;
                 }
-                $this->docker->run(['buildx', 'imagetools', 'create', '--tag', $tag, $source]);
+                $this->docker->run(['buildx', 'imagetools', 'create', '--tag', $tag, $source], timeout: $this->timeout);
                 $copied = $this->digest($tag);
                 if ($copied !== $digest) {
                     throw new \RuntimeException($tag . ' holds ' . $copied . ', not the source digest ' . $digest);

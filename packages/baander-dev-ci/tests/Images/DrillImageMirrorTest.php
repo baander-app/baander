@@ -178,6 +178,19 @@ final class DrillImageMirrorTest extends TestCase
         self::assertCount(4, $warnings);
     }
 
+    public function testACopyThatOutlastsItsTimeoutWarnsAndTheOtherImagesAreCopied(): void
+    {
+        file_put_contents($this->work . '/create-stalls', self::REDIS);
+        $warnings = [];
+
+        $lines = $this->subject(timeout: 3)->copy(self::collect($warnings));
+
+        self::assertCount(3, $lines);
+        self::assertCount(1, $warnings);
+        self::assertStringContainsString(self::REDIS, $warnings[0]);
+        self::assertStringContainsString('timed out', $warnings[0]);
+    }
+
     public function testTheScriptExitsZeroWithWarningsAndWritesOnlyEnvironmentLinesToStandardOutput(): void
     {
         $this->registry([
@@ -213,7 +226,19 @@ final class DrillImageMirrorTest extends TestCase
         self::assertSame(2, $this->script(['publish', self::REGISTRY])->exitCode);
     }
 
-    private function subject(): DrillImageMirror
+    public function testPhpMessagesGoToStandardErrorSoTheyCannotReachTheEnvironmentFile(): void
+    {
+        $this->registry([$this->mirror(self::CLI) => self::digest(self::CLI)]);
+        file_put_contents($this->work . '/notice.php', "<?php register_shutdown_function(static fn() => trigger_error('PHP notice probe', E_USER_WARNING));\n");
+
+        $select = $this->script(['select', self::REGISTRY], php: ['-d', 'display_errors=1', '-d', 'error_reporting=-1', '-d', 'auto_prepend_file=' . $this->work . '/notice.php']);
+
+        self::assertSame(0, $select->exitCode, $select->stderr);
+        self::assertSame('BAANDER_TEST_DOCKER_CLI_IMAGE=' . $this->mirror(self::CLI) . "\n", $select->stdout);
+        self::assertStringContainsString('PHP notice probe', $select->stderr);
+    }
+
+    private function subject(float $timeout = 30): DrillImageMirror
     {
         return new DrillImageMirror(
             new Client($this->executor, new Target($this->work . '/docker', 'unix:///fixture.sock', 'fixture', null, null), []),
@@ -224,18 +249,19 @@ final class DrillImageMirrorTest extends TestCase
                 'BAANDER_TEST_MAILPIT_IMAGE' => self::MAIL,
                 'BAANDER_CI_PROXY_BASE_CONTEXT' => self::PROXY,
             ],
-            30,
+            $timeout,
         );
     }
 
     /**
      * @param list<string> $arguments
      * @param array<string, string> $environment
+     * @param list<string> $php the PHP binary's own options
      */
-    private function script(array $arguments, array $environment = []): ProcessResult
+    private function script(array $arguments, array $environment = [], array $php = []): ProcessResult
     {
         return $this->executor->run(new ProcessSpec(
-            argv: [PHP_BINARY, dirname(__DIR__, 4) . '/scripts/ci-image-mirror.php', ...$arguments],
+            argv: [PHP_BINARY, ...$php, dirname(__DIR__, 4) . '/scripts/ci-image-mirror.php', ...$arguments],
             cwd: $this->work,
             environment: [
                 'PATH' => (string) getenv('PATH'),
@@ -316,6 +342,9 @@ final class DrillImageMirrorTest extends TestCase
             exit(0);
         }
         if (array_slice($arguments, 0, 4) === ['buildx', 'imagetools', 'create', '--tag'] && count($arguments) === 6) {
+            if (is_file(__DIR__ . '/create-stalls') && file_get_contents(__DIR__ . '/create-stalls') === $arguments[5]) {
+                sleep(20);
+            }
             if (is_file(__DIR__ . '/create-fails')) {
                 fwrite(STDERR, "ERROR: failed to copy: 429 Too Many Requests\n");
                 exit(1);

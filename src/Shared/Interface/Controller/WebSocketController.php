@@ -749,7 +749,15 @@ final class WebSocketController extends AbstractWebSocketController
         }
 
         try {
-            $session = $this->identities->transcodeSessionId(PublicId::fromString($sessionId), Uuid::fromString($userId));
+            $sessionPublicId = PublicId::fromString($sessionId);
+        } catch (InvalidArgumentException) {
+            $this->pushError($fd, WebSocketErrorReason::InvalidMessage, 'Invalid sessionId format', $payload);
+
+            return;
+        }
+
+        try {
+            $session = $this->identities->transcodeSessionId($sessionPublicId, Uuid::fromString($userId));
             if ($session === null) {
                 throw new InvalidArgumentException('Session not found.');
             }

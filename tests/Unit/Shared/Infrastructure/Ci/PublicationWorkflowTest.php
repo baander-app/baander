@@ -39,6 +39,7 @@ final class PublicationWorkflowTest extends TestCase
     private const string MIRROR_COPY = "Mirror the drills' Docker Hub images";
     private const string MIRROR_SELECTION = 'Select mirrored drill images';
     private const string HAS_DOCKERHUB = "\${{ secrets.DOCKERHUB_TOKEN != '' && (vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME) != '' }}";
+    private const string DOCKERHUB_LOGIN = 'timeout --kill-after=10 60 docker login';
     private const array HEAD_OF_MASTER = ['steps' => ['head' => ['outputs' => ['current' => 'true']]]];
     /** The ci.yaml jobs that test the build job's images. */
     private const array IMAGE_CONSUMERS = [
@@ -879,7 +880,18 @@ SH;
         self::assertGreaterThan(array_search('Login to Container Registry', $names, true), array_search(self::MIRROR_COPY, $names, true));
         self::assertGreaterThan(array_search('Prepare standalone PHP tooling', $names, true), array_search(self::MIRROR_COPY, $names, true));
         self::assertSame(['DOCKERHUB_USERNAME' => '${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}', 'DOCKERHUB_TOKEN' => '${{ secrets.DOCKERHUB_TOKEN }}'], $copy['env']);
+        // The job's HAS_DOCKERHUB reads only whether the token is set; outside it, only the copy step names the token.
+        /** @param array<array-key, mixed> $section */
+        $outsideTheTokenTest = static function (array $section, string $nested): string {
+            unset($section[$nested]);
+            if (($section['env']['HAS_DOCKERHUB'] ?? null) === self::HAS_DOCKERHUB) {
+                unset($section['env']['HAS_DOCKERHUB']);
+            }
+            return Yaml::dump($section, 99);
+        };
+        self::assertStringNotContainsString('DOCKERHUB_TOKEN', $outsideTheTokenTest($workflow, 'jobs'), 'The workflow names the Docker Hub token outside its jobs');
         foreach ($workflow['jobs'] as $jobName => $job) {
+            self::assertStringNotContainsString('DOCKERHUB_TOKEN', $outsideTheTokenTest($job, 'steps'), $jobName . ' names the Docker Hub token outside its steps');
             foreach ($job['steps'] as $step) {
                 if ($step !== $copy) {
                     self::assertStringNotContainsString('DOCKERHUB_TOKEN', Yaml::dump($step, 99), $jobName . ' ' . ($step['name'] ?? 'step') . ' names the Docker Hub token');
@@ -906,6 +918,7 @@ SH;
         file_put_contents($tools . '/docker', <<<'SH'
             #!/bin/sh
             echo "docker $* $DOCKER_CONFIG" >> "$CALL_LOG"
+            [ -z "$LOGIN_STALLS" ] || exec sleep 30
             [ "$1" = login ] && [ "$(cat)" = dockerhub-token ] && [ -z "$LOGIN_REFUSED" ] || exit 1
             echo '{"auths":{"ghcr.io":{"auth":"registry"},"docker.io":{"auth":"dockerhub"}}}' > "$DOCKER_CONFIG/config.json"
             SH);
@@ -913,14 +926,22 @@ SH;
         chmod($tools . '/docker', 0755);
         chmod($tools . '/php', 0755);
         $github = self::context(self::GITHUB);
-        foreach (['' => true, '1' => false] as $refused => $copied) {
-            $log = $this->directory . '/mirror-calls-' . ($copied ? 'copied' : 'refused');
-            $process = new Process(['/bin/sh', '-e', '-c', self::interpolate($copy['run'], $github)], $this->directory, [
+        self::assertStringContainsString(self::DOCKERHUB_LOGIN, $copy['run'], 'A login that stalls ends, so the step warns instead of holding the job');
+        foreach (['copied' => ['', ''], 'refused' => ['1', ''], 'stalled' => ['', '1']] as $case => [$refused, $stalls]) {
+            $copied = $case === 'copied';
+            $log = $this->directory . '/mirror-calls-' . $case;
+            $run = self::interpolate($copy['run'], $github);
+            if ($stalls !== '') {
+                // A one-second limit keeps the stalled case short.
+                $run = str_replace(self::DOCKERHUB_LOGIN, 'timeout --kill-after=1 1 docker login', $run);
+            }
+            $process = new Process(['/bin/sh', '-e', '-c', $run], $this->directory, [
                 'PATH' => $tools . ':' . getenv('PATH'),
                 'HOME' => $home,
                 'DOCKER_CONFIG' => false,
                 'CALL_LOG' => $log,
                 'LOGIN_REFUSED' => $refused,
+                'LOGIN_STALLS' => $stalls,
                 'DOCKERHUB_USERNAME' => 'baander',
                 'DOCKERHUB_TOKEN' => 'dockerhub-token',
                 'REGISTRY' => self::interpolate($workflow['env']['REGISTRY'], $github),
@@ -941,8 +962,8 @@ SH;
                 );
                 self::assertCount(2, $calls);
             } else {
-                self::assertCount(1, $calls, 'A refused login copies nothing');
-                self::assertStringContainsString('::warning::', $process->getOutput());
+                self::assertCount(1, $calls, 'A refused or stalled login copies nothing: ' . $case);
+                self::assertStringContainsString('::warning::', $process->getOutput(), $case);
             }
         }
     }
