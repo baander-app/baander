@@ -251,6 +251,21 @@ RUN --network=none set -xe \
         -e 's#-lSPIRV-Tools -lSPIRV-Tools-opt#-lSPIRV-Tools-opt -lSPIRV-Tools#' /dist/lib/pkgconfig/libplacebo.pc \
     && grep -- '^Libs: .*-lSPIRV-Tools-opt -lSPIRV-Tools$' /dist/lib/pkgconfig/libplacebo.pc
 
+# --- Dolby Vision pictures (PHP from the application image's base, by the same digest) ---
+# The RPUs, written by dovi_tool from the build script's packages, and the raw pictures
+# the clips are made from: the profile 5 picture is converted with the matrices its RPU
+# declares. PHP stays in this stage, and ffmpeg-final copies /pictures after its compile,
+# so a change here does not rebuild FFmpeg. php-dependencies.json declares this FROM, so
+# check:php-dependencies fails when its PHP version and the application's differ.
+FROM php:8.5.14-zts-trixie@sha256:84b4f663b01778bee5dab2e248b7dc6f76a1ba5dfa1d9fe2bf56d7f2f6573fbf AS dolby-vision-pictures
+COPY --from=ffmpeg-base /usr/src/ffmpeg-build-script/packages/dovi_tool-2.3.4-x86_64-unknown-linux-musl.tar.gz /tmp/
+COPY docker/ffmpeg/dolby-vision /usr/src/dolby-vision
+RUN --network=none set -xe \
+    && mkdir /tmp/dovi_tool \
+    && tar -xzf /tmp/dovi_tool-2.3.4-x86_64-unknown-linux-musl.tar.gz -C /tmp/dovi_tool \
+    && bash /usr/src/dolby-vision/make-clips.sh pictures /tmp/dovi_tool/dovi_tool /pictures \
+    && rm -rf /tmp/dovi_tool
+
 # ============================================================
 # FFmpeg final: merge all library artifacts and rebuild
 # ============================================================
@@ -345,14 +360,16 @@ RUN set -xe \
     && apt-get clean
 
 # The Dolby Vision known-answer clips (profiles 5 and 8.1) and their reference picture,
-# which the runtime image ships for the smoke, worker qualification and the media tests.
-# dovi_tool stays in this stage.
+# which the runtime image ships for the smoke, worker qualification and the media tests,
+# made from the dolby-vision-pictures stage's RPUs and pictures. dovi_tool stays in the
+# builder stages.
 COPY docker/ffmpeg/dolby-vision /usr/src/dolby-vision
+COPY --from=dolby-vision-pictures /pictures /usr/src/dolby-vision-pictures
 RUN --network=none set -xe \
     && mkdir /tmp/dovi_tool \
     && tar -xzf /usr/src/ffmpeg-build-script/packages/dovi_tool-2.3.4-x86_64-unknown-linux-musl.tar.gz -C /tmp/dovi_tool \
-    && bash /usr/src/dolby-vision/make-clips.sh \
-       /usr/src/ffmpeg-build-script/workspace/bin/ffmpeg /tmp/dovi_tool/dovi_tool /opt/baander/dolby-vision \
+    && bash /usr/src/dolby-vision/make-clips.sh clips /usr/src/ffmpeg-build-script/workspace/bin/ffmpeg \
+       /tmp/dovi_tool/dovi_tool /usr/src/dolby-vision-pictures /opt/baander/dolby-vision \
     && rm -rf /tmp/dovi_tool
 
 COPY docker/ffmpeg/smoke.sh docker/ffmpeg/expected-capabilities.txt /usr/src/smoke/

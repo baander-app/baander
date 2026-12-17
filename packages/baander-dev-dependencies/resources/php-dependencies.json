@@ -253,6 +253,10 @@
                 {
                     "path": "docker/nginx/Dockerfile.test",
                     "kind": "php-image"
+                },
+                {
+                    "path": "docker/ffmpeg/Dockerfile",
+                    "kind": "php-image"
                 }
             ]
         },

@@ -65,10 +65,6 @@ the commit that wrote this entry fixed the two-command harness's readiness wait,
 seven new migrations and `ApplicationBuildContractTest`'s match on the FFmpeg package
 list; no GitHub run has checked them yet. Open failures:
 
-- `PythonBoundaryTest` fails `tooling-runner-image` and `tooling-regressions`: the
-  FFmpeg image build runs `docker/ffmpeg/dolby-vision/profile5-picture.py` (from
-  `6cfffb451`). A PHP port writes byte-identical pictures; it waits on a PHP build
-  stage in `docker/ffmpeg/Dockerfile`.
 - A fresh media worker answers live starts 503 until it has qualified the download
   encoders, about 10.6 s in CI and locally: `MediaWorkerBootstrap` qualifies them
   before it publishes the live encoder snapshot. `worker-chromium` and
