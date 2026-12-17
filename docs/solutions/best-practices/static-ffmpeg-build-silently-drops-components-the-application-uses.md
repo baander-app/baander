@@ -17,7 +17,7 @@ resolution_type: config_change
 severity: high
 framework_version: ffmpeg 8.1 (markus-perl ffmpeg-build-script v1.59), libvmaf 3.2.1
 related_components: [background_job, testing_framework]
-tags: [ffmpeg, static-build, dash-demuxer, libxml2, cuda-filters, capability-gate, libvmaf, copy-presentation]
+tags: [ffmpeg, static-build, dash-demuxer, libxml2, cuda-filters, capability-gate, libvmaf, copy-presentation, libplacebo, vulkan, dlopen]
 ---
 
 # The static FFmpeg build silently drops components the application uses
@@ -35,6 +35,12 @@ libvmaf 3.0.0 and listed the `libvmaf` filter, but the filter could load no
 model, so the planned quality estimate for offline downloads, which scores
 sample encodes with VMAF, would have had nothing to score with.
 
+Libraries that FFmpeg opens with `dlopen` escape `ldd` altogether. The
+`libplacebo` filter runs on a Vulkan device, and FFmpeg opens the Vulkan loader
+only when a command creates one; the loader then opens Mesa's driver. A runtime
+package list derived from `ldd` therefore leaves both out, and the gate's check
+that the binary's shared objects resolve passes on an image without them.
+
 ## Symptoms
 
 - `tests/Integration/VideoCopyPresentationTest.php` failed in both cases, video
@@ -47,6 +53,11 @@ sample encodes with VMAF, would have had nothing to score with.
   Debian's FFmpeg 7.1.
 - On the libvmaf 3.0.0 image, `libvmaf=model=version=vmaf_v0.6.1` logged
   `libvmaf WARNING no such built-in model: "vmaf_v0.6.1"`.
+- In a local build of the FFmpeg image at commit 6cfffb451, with `libvulkan.so.1`
+  deleted inside a throwaway container, `ldd /usr/local/bin/ffmpeg` reported no
+  missing library and `ffmpeg -filters` still listed `libplacebo`, but
+  `-init_hw_device vulkan=gate:llvmpipe` failed with
+  `Unable to open the libvulkan library!`.
 
 ## What Didn't Work
 
@@ -137,6 +148,14 @@ sample encodes with VMAF, would have had nothing to score with.
    When the list names none, the smoke scores libvmaf's default model,
    `vmaf_v0.6.1` (commit 1195b4af0), so an image without models fails its own
    build even before the `vmaf_model` entries land.
+7. **List and gate what FFmpeg opens with `dlopen`.**
+   `docker/ffmpeg/vulkan-runtime-packages.txt` holds `libvulkan1` and
+   `mesa-vulkan-drivers`, apart from the list `ldd` produced. The FFmpeg image's final and runtime stages and the application
+   image's base stage install it. The gate learned
+   `vulkan_device <name>`: it creates a device with
+   `-init_hw_device vulkan=gate:<name>` and requires FFmpeg's log to report a
+   selected device whose name contains `<name>`. The expected list names
+   `vulkan_device llvmpipe`, lavapipe, Mesa's CPU driver.
 
 ## Why This Works
 
@@ -180,6 +199,17 @@ and 266 columns for `5d0h`, and 160 for the other two. Commit 74c693b57 records
 measurements on the libvmaf 3.2.1 build that agree: `5d0h` crashed below 266
 lines, and the other two below 160.
 
+`ldd` lists the libraries a binary names as dependencies, and FFmpeg names no
+Vulkan library. When a command asks for a Vulkan device, FFmpeg 8.1's
+`libavutil/hwcontext_vulkan.c` tries `libvulkan.so.1`, then `libvulkan.so`, with
+`dlopen`, and fails with `Unable to open the libvulkan library!` when neither
+opens. The loader then opens Mesa's driver. Nothing is opened before that
+request, so only creating a device proves that both packages are installed.
+libbluray opens libaacs and libbdplus by name in the same way: `ldd` on the
+image's `libbluray.so.2` names neither, `runtime-packages.txt` lists `libaacs0`
+and `libbdplus0` anyway, and `scripts/disc-library-gate.sh` requires both
+installed.
+
 ## Prevention
 
 - When the FFmpeg binary changes source (distribution package, static build,
@@ -197,8 +227,11 @@ lines, and the other two below 160.
 - Enable every feature the application needs with `--enable-<feature>`, so that
   FFmpeg's configure fails when a dependency is missing. An explicit `cuda_llvm`
   without `clang` stops with "requested but not found", and `--enable-libxml2`
-  without the library stops with "libxml-2.0 not found using pkg-config". Left
-  alone, configure drops a missing autodetected feature such as `cuda_llvm`
+  without the library stops with "libxml-2.0 not found using pkg-config". The
+  same message also appears when pkg-config finds the package and configure's
+  test link fails, as it did for
+  [libplacebo's static build](ffmpeg-configure-rejects-a-static-library-whose-pc-file-names-archives-by-path.md).
+  Left alone, configure drops a missing autodetected feature such as `cuda_llvm`
   silently, and it never turns on a library such as libxml2. A library's own
   build option does not always work that way: libvmaf's `built_in_models` stays
   `true` without xxd. For such an option, check the generated configuration
@@ -212,12 +245,18 @@ lines, and the other two below 160.
   floor.
 - Keep the runtime package list derived from `ldd` on the built binaries, and let
   the gate's `ldd` check fail the build rather than a container at startup.
+  `ldd` sees only what the binary links. A library it opens with `dlopen`, such
+  as the Vulkan loader and its drivers, needs its own package entry and a gate
+  entry that uses it, the way `vulkan_device` creates a device.
 - A helper failure that reads only `Media helper failed.` means the command wrote
   nothing to stderr. Commands that run with `-v quiet` need their arguments and
   input checked by hand.
 
 ## Related Issues
 
+- [FFmpeg's configure rejects a static library whose .pc file names archives by path](ffmpeg-configure-rejects-a-static-library-whose-pc-file-names-archives-by-path.md):
+  a component configure refuses with a misleading message, where this doc covers
+  components the build leaves out without one.
 - [FFmpeg major upgrades break -shortest and guessed frame rates](ffmpeg-major-upgrades-break-shortest-and-guessed-frame-rates.md):
   behaviour changes between FFmpeg versions; this doc covers components missing
   from a build.

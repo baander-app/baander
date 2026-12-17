@@ -1405,9 +1405,10 @@ covered even when the runs between them were cancelled or failed.
 
 The build-time check that an FFmpeg binary has every accelerator, codec, filter,
 container, input protocol and VMAF model the application can select, and that
-every shared library it loads resolves. It reads most of them from the binary's
+every shared library it links resolves. It reads most of them from the binary's
 own listings and proves by use what a listing cannot show, such as a model the
-library holds or the bit depth an encoder writes. It runs where the binary is built
+library holds, the bit depth an encoder writes, or a Vulkan device, whose loader
+and driver the binary opens only at runtime. It runs where the binary is built
 and again where the application image adopts it, so a component lost to a changed
 build fails the image build instead of a transcode. It checks only the capabilities
 listed for it, so new media features add their components to that list, and an

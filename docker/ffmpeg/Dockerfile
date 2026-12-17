@@ -369,8 +369,9 @@ FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af6
 
 # The binaries link Debian's shared libva, libdrm and the libraries behind
 # the builder's -dev packages; the list is what ldd on the built binaries
-# reports, and the gate proves it resolves. The Vulkan list adds what FFmpeg
-# loads with dlopen.
+# reports, plus libaacs0 and libbdplus0, which libbluray opens with dlopen,
+# and the gate proves the linked ones resolve. The Vulkan list adds what
+# FFmpeg loads with dlopen.
 COPY docker/ffmpeg/runtime-packages.txt docker/ffmpeg/vulkan-runtime-packages.txt docker/ffmpeg/expected-capabilities.txt /opt/baander/
 COPY docker/ffmpeg/disc/expected-capabilities.txt /opt/baander/ffmpeg-disc-capabilities.txt
 COPY scripts/ffmpeg-capability-gate.sh /usr/local/bin/ffmpeg-capability-gate
