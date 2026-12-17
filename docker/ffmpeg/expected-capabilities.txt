@@ -55,6 +55,10 @@ demuxer ogg
 demuxer wav
 demuxer aac
 demuxer aiff
+# A download's join reads its subtitles as WebVTT and its cover art through the
+# image file demuxer.
+demuxer webvtt
+demuxer image2
 # The keyframe listing of a copied video stream sends its key packets through
 # the noise bitstream filter into the framecrc muxer.
 bsf noise

@@ -28,6 +28,12 @@ enum FFmpegInputKind
     case DownloadChunk;
     /** A concat list of a download encode's chunks, which names each chunk relative to the list. */
     case DownloadChunkList;
+    /** A text subtitle track a download carries, extracted to WebVTT. */
+    case DownloadSubtitle;
+    /** The chapters a download carries, as an FFmpeg metadata file. */
+    case DownloadMetadata;
+    /** The poster a download carries as its cover art, one JPEG, PNG or WebP file. */
+    case DownloadCover;
 
     /** The comma-separated demuxers FFmpeg may pick, or null for a forced `lavfi` input. */
     public function formatWhitelist(): ?string
@@ -43,6 +49,9 @@ enum FFmpegInputKind
             self::DiscMenuTransportCells => 'concat,mpegts',
             self::DownloadChunk => 'mov',
             self::DownloadChunkList => 'concat,mov',
+            self::DownloadSubtitle => 'webvtt',
+            self::DownloadMetadata => 'ffmetadata',
+            self::DownloadCover => 'image2',
         };
     }
 

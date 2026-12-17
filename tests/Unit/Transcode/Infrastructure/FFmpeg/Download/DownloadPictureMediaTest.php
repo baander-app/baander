@@ -1,0 +1,67 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Transcode\Infrastructure\FFmpeg\Download;
+
+use App\Transcode\Domain\ValueObject\QualityTier;
+use App\Transcode\Infrastructure\FFmpeg\Download\ChunkManifest;
+use App\Transcode\Infrastructure\FFmpeg\Download\ChunkRate;
+use App\Transcode\Infrastructure\FFmpeg\Download\DownloadCommandBuilder;
+use App\Transcode\Infrastructure\FFmpeg\Download\OfflineMuxer;
+use PHPUnit\Framework\TestCase;
+
+/** A download's picture rules on generated sources: deinterlacing, kept frame rates and square pixels. */
+final class DownloadPictureMediaTest extends TestCase
+{
+    use DownloadMedia;
+
+    public function testAnInterlacedSourceIsDeinterlacedFrameForFrame(): void
+    {
+        $source = $this->work . '/interlaced.mkv';
+        self::ffmpeg([
+            '-f', 'lavfi', '-i', 'testsrc2=s=720x576:r=50:d=1', '-vf', 'interlace=scan=tff,setfield=tff',
+            '-c:v', 'libx264', '-flags', '+ildct+ilme', '-pix_fmt', 'yuv420p', $source,
+        ]);
+        $video = $this->video($source, 'libx264');
+
+        self::assertTrue($video->probe->isInterlaced);
+        $command = new DownloadCommandBuilder()->chunk($video, $this->encode($video)->plan->chunks[0], ChunkRate::quality(23.0), $this->work . '/chunk.mp4');
+        self::assertStringContainsString('bwdif=mode=send_frame', $command[array_search('-vf', $command, true) + 1]);
+        $stream = self::probe($this->join('h264'), ['-count_frames', '-show_streams'])['streams'][0];
+        self::assertSame(['progressive', '25/1', '25'], [$stream['field_order'], $stream['r_frame_rate'], $stream['nb_read_frames']]);
+    }
+
+    public function testAFiftyFrameSourceKeepsFiftyFrames(): void
+    {
+        $source = $this->work . '/fifty.mkv';
+        self::ffmpeg(['-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=50:d=1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', $source]);
+        $this->encode($this->video($source, 'libx264', tier: QualityTier::p720()));
+
+        $stream = self::probe($this->join('h264'), ['-count_frames', '-show_streams'])['streams'][0];
+        self::assertSame(['50/1', '50', 640, 360], [$stream['r_frame_rate'], $stream['nb_read_frames'], $stream['width'], $stream['height']]);
+    }
+
+    public function testAnAnamorphicDvdFrameComesOutWithSquarePixelsAtItsDisplayAspect(): void
+    {
+        $source = $this->work . '/anamorphic.mkv';
+        self::ffmpeg([
+            '-f', 'lavfi', '-i', 'testsrc2=s=720x480:r=30000/1001:d=1', '-vf', 'setsar=32/27',
+            '-c:v', 'mpeg2video', '-q:v', '4', $source,
+        ]);
+        $this->encode($this->video($source, 'libx264', tier: QualityTier::p1080()));
+
+        $stream = self::probe($this->join('h264'))['streams'][0];
+        self::assertSame([854, 480, '1:1'], [$stream['width'], $stream['height'], $stream['sample_aspect_ratio']]);
+    }
+
+    private function join(string $codec): string
+    {
+        $output = $this->work . '/download.mp4';
+        $manifest = ChunkManifest::load($this->work);
+        self::assertNotNull($manifest);
+        new OfflineMuxer()->join($manifest, $codec, [], [], [], [], null, $output);
+
+        return $output;
+    }
+}

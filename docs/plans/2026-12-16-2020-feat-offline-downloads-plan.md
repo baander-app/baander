@@ -581,7 +581,7 @@ A `yield` at any step stops the running command once the daemon confirms it exit
 - Batch eight's record of media worker slots can carry the holder's kind, or accept it from U8. Its design does not exist yet.
 - The native daemon can kill a client's running command within about 1 s (`NativeExecutionDaemon.php:285-287`). U8 measures this.
 - FFmpeg 8.1's concat demuxer joins zero-based MP4 chunks from separate processes into one file without gaps for libx264, libx265 and libsvtav1. External research showed this on host FFmpeg 8.1.3, not on `ffmpeg-baander-static`. U7's media tests confirm it for the pinned image and add the hardware families where CI has the hardware.
-- Upgrading libvmaf to 3.2.x restores the built-in models and adds the v1 models. Why 3.0.0's built-in models fail in this build is not known (a meson default or a missing build tool). U1 finds out.
+- Upgrading libvmaf to 3.2.x restores the built-in models and adds the v1 models. Why 3.0.0's built-in models fail in this build is not known (a meson default or a missing build tool). U1 finds out. U1 found it: libvmaf's meson build skips the models without an error when it finds no xxd, which the builder lacked (74c693b57; the record is `docs/solutions/best-practices/static-ffmpeg-build-silently-drops-components-the-application-uses.md`).
 - Chromium in the shipped Electron switches audio tracks in a local MP4 with `AudioVideoTracks` enabled. A Linux probe showed this; Windows and macOS are unverified.
 - Windows' and macOS' own players open the MP4 with its tracks and chapters. Only the Linux host was available to planning.
 - A user-scope integer setting with 0 meaning unlimited fits `SettingDefinition`'s min and max rules (`src/Shared/Domain/Model/Setting/SettingDefinition.php:68-75`).
@@ -905,7 +905,7 @@ Build, Download domain (U3, U4) and Encode (U6) start at once. Build's U2 starts
 - A chunk whose extradata differs fails the join with a named error.
 - Covers AE1's file half: an HDR10 2160p source at 1080p with HDR kept yields a 10-bit HEVC Main10 file with `colr` and `mdcv`/`clli` boxes. An HLG source keeps HLG.
 - Covers AE2: the same source with HDR off yields 8-bit BT.709.
-- A Dolby Vision 8.1 fixture encodes without an RPU.
+- A Dolby Vision 8.1 fixture encodes without an RPU. As landed, this holds at unit level only: FFmpeg cannot write an RPU-carrying fixture, and the media check moves to U22, whose builder generates Dolby Vision clips with dovi_tool.
 - An interlaced fixture is deinterlaced. A 50 fps source keeps 50 fps.
 - An anamorphic DVD-like fixture comes out with square pixels at its display aspect.
 - An SRT and an ASS track come out as `mov_text`. Chapters, title, date, show and episode tags, the cover art, the `hvc1` tag and `moov` before `mdat` are all present.
@@ -1008,6 +1008,7 @@ Build, Download domain (U3, U4) and Encode (U6) start at once. Build's U2 starts
 - The answer carries the predicted bytes, the model name, the mean and 5th-percentile scores, the sample count, and the basis of the score.
 - When the server is busy, the answer says the estimate is waiting for a free slot, with its position.
 - HDR-kept output is scored on copies tone-mapped by the software chain, with the same settings on both, until U22 moves the scoring to libplacebo. The answer labels both an SDR approximation (Owner Decision 10).
+- The scorer never hands libvmaf frames below a model's minimum: FFmpeg 8.1 crashes (exit 139, "SpEED: image too small") instead of failing when `vmaf_v1.0.16_5d0h` scores fewer than 266 lines or `_3d0h` and `_1d5h_2160` fewer than 160 (measured by U1; widths were tested only for 5d0h). It scales both inputs up to the floor, or refuses the sample, and a test proves it.
 
 **Patterns to follow:** U8's executor; `HardwareCapabilitiesProber`'s PSNR read (`:418-432`) for parsing filter output.
 

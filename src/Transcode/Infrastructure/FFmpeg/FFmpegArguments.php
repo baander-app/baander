@@ -99,10 +99,13 @@ final class FFmpegArguments
         }
 
         // A disc menu's list names its cells by absolute path, which the concat demuxer's safe mode
-        // refuses; a download's list names its chunks relative to itself.
+        // refuses; a download's list names its chunks relative to itself. The image file demuxer
+        // reads one picture and takes its codec from the file's extension.
         $options = match ($kind) {
             FFmpegInputKind::DiscMenuCells, FFmpegInputKind::DiscMenuTransportCells => ['-f', 'concat', '-safe', '0'],
             FFmpegInputKind::DownloadChunkList => ['-f', 'concat'],
+            FFmpegInputKind::DownloadMetadata => ['-f', 'ffmetadata'],
+            FFmpegInputKind::DownloadCover => ['-f', 'image2'],
             default => [],
         };
 

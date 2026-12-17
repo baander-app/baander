@@ -1,0 +1,136 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Transcode\Infrastructure\FFmpeg\Download;
+
+use JsonException;
+use RuntimeException;
+
+/**
+ * The chunk plan of a download and a record of each closed chunk, kept in its work directory: the
+ * chunk's start, frame count and bytes, the encoder parameter hash it was encoded under and its
+ * global header's hash. A resume reads which chunks remain, and the bytes already spent, from it
+ * alone.
+ *
+ * A chunk is encoded to a temporary name and renamed when it closes, so a chunk whose encode was
+ * stopped leaves no file under its own name. The manifest is replaced by rename on every change.
+ */
+final class ChunkManifest
+{
+    private const string FILE = 'chunks.json';
+
+    /**
+     * @param array<int, array{start: int, frames: int, bytes: int, encoder: string, extradata: string}> $closed by chunk index
+     */
+    private function __construct(
+        private readonly string $workDirectory,
+        public readonly ChunkPlan $plan,
+        private array $closed,
+    ) {
+    }
+
+    public static function create(string $workDirectory, ChunkPlan $plan): self
+    {
+        $manifest = new self($workDirectory, $plan, []);
+        $manifest->save();
+
+        return $manifest;
+    }
+
+    /** The work directory's manifest, or null when it has none or cannot read it. */
+    public static function load(string $workDirectory): ?self
+    {
+        $json = @file_get_contents($workDirectory . '/' . self::FILE);
+        if ($json === false) {
+            return null;
+        }
+        try {
+            /** @var array{plan: list<array{index: int, start: int, frames: int}>, closed: array<int, array{start: int, frames: int, bytes: int, encoder: string, extradata: string}>} $data */
+            $data = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+
+            return new self($workDirectory, ChunkPlan::fromArray($data['plan']), $data['closed']);
+        } catch (JsonException|\TypeError|\InvalidArgumentException) {
+            return null;
+        }
+    }
+
+    public function chunkPath(int $index): string
+    {
+        return sprintf('%s/chunk-%05d.mp4', $this->workDirectory, $index);
+    }
+
+    /** Where a chunk's encode writes before the chunk closes. */
+    public function temporaryPath(int $index): string
+    {
+        return $this->chunkPath($index) . '.part';
+    }
+
+    /**
+     * The chunks still to encode under an encoder parameter hash: those not closed under it, or whose
+     * file no longer holds the bytes recorded.
+     *
+     * @return list<Chunk>
+     */
+    public function remaining(string $encoderHash): array
+    {
+        return array_values(array_filter(
+            $this->plan->chunks,
+            fn (Chunk $chunk): bool => !$this->holds($chunk->index, $encoderHash),
+        ));
+    }
+
+    /** The bytes of the chunks closed under an encoder parameter hash. */
+    public function closedBytes(string $encoderHash): int
+    {
+        $bytes = 0;
+        foreach ($this->plan->chunks as $chunk) {
+            $bytes += $this->holds($chunk->index, $encoderHash) ? $this->closed[$chunk->index]['bytes'] : 0;
+        }
+
+        return $bytes;
+    }
+
+    /**
+     * Renames a chunk's finished temporary file to the chunk's name and records it.
+     *
+     * @param array{frames: int, extradata: string} $header what the temporary file's global header and index hold
+     */
+    public function close(Chunk $chunk, string $encoderHash, array $header): void
+    {
+        $temporary = $this->temporaryPath($chunk->index);
+        if ($header['frames'] !== $chunk->frames) {
+            throw DownloadJoinFailure::chunkFrames($chunk, $header['frames']);
+        }
+        $bytes = @filesize($temporary);
+        if ($bytes === false || !@rename($temporary, $this->chunkPath($chunk->index))) {
+            throw new DownloadJoinFailure(DownloadJoinError::ChunkMissing, sprintf('chunk %d could not be closed', $chunk->index));
+        }
+        $this->closed[$chunk->index] = [
+            'start' => $chunk->start,
+            'frames' => $chunk->frames,
+            'bytes' => $bytes,
+            'encoder' => $encoderHash,
+            'extradata' => $header['extradata'],
+        ];
+        $this->save();
+    }
+
+    private function holds(int $index, string $encoderHash): bool
+    {
+        $record = $this->closed[$index] ?? null;
+
+        return $record !== null && $record['encoder'] === $encoderHash && @filesize($this->chunkPath($index)) === $record['bytes'];
+    }
+
+    private function save(): void
+    {
+        $path = $this->workDirectory . '/' . self::FILE;
+        $temporary = $path . '.' . bin2hex(random_bytes(6)) . '.tmp';
+        $json = json_encode(['plan' => $this->plan->jsonSerialize(), 'closed' => $this->closed], JSON_THROW_ON_ERROR);
+        if (@file_put_contents($temporary, $json) === false || !@rename($temporary, $path)) {
+            @unlink($temporary);
+            throw new RuntimeException('The chunk manifest could not be written in ' . $this->workDirectory);
+        }
+    }
+}
