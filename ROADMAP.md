@@ -59,13 +59,23 @@ Run 49857952674 on `7b91099f8` passed every job. Open failures:
   report PostgreSQL unhealthy while it was stopped." A connect to the stopped
   container's address hung worker 0 for up to about 135 s; `e32931ec7` bounds it at 10 s
   and sizes the wait to one bounded connect. The hold never occurred in 24 local runs,
-  so only CI runs without the failure confirm the fix.
+  so only CI runs without the failure confirm the fix; runs 49895830430 and
+  50025639622, both on `433ad31e4`, passed `web-runtime-drills`.
 - `PartyDeletionLockOrderTest::testTwoDeletionsWhoseUsersQueuedTheItemsPlayingInEachOthersPartiesBothCommit`
   (run 49822643091 on `b5820dcdd`, lane `stack-1`): the first deletion waited on a
   relation lock where the test expects the invitation row it holds, and both deletions
   committed. An autovacuum truncation of a table the test's schema does not copy,
   which resolves to `public`, would explain it; not verified. The test's probe now
   names a wait on no row with its relation, requested mode and blocking sessions.
+- `FavoriteAddRaceTest::testAnAddThatWaitedOnAnUncommittedAddOfTheSameFavoriteAnswersWithItOnceItCommits`
+  (scheduled run 50025639622 on `433ad31e4`, backend shard 3, lane `stack-1`): the
+  waiting add was seen on a `relation` lock where the test expects the other add's
+  `transactionid`. `RetagLockRace::awaitLockWait` returns the child's first ungranted
+  lock, whoever holds it, so the same autovacuum explanation as above would fit; not
+  verified. The test goes when Favorites is retired; the other callers of that helper
+  keep the weakness, and the love and merge race tests use
+  `tests/Fixtures/Shared/BlockedLockWait`, which waits on the holding session's pid
+  and names the actual blockers.
 
 Seen before and not reproduced:
 
