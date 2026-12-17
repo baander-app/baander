@@ -6,6 +6,7 @@ namespace App\Activity\Infrastructure;
 
 use App\Activity\Domain\Model\MediaActivity;
 use App\Activity\Application\DTO\ActivityView;
+use App\Activity\Application\DTO\StaleAlbumPlays;
 use App\Activity\Application\Port\ActivityIdentityProjectionPortInterface;
 use App\Activity\Application\Port\LoveKind;
 use App\Activity\Application\Port\LovePortInterface;
@@ -172,6 +173,56 @@ final class ActivityEnrichmentService
         }
 
         return $enriched;
+    }
+
+    /**
+     * Names the albums of a member's summed plays in the shape of a recent item. An album outside
+     * the viewer's current library access is left out. The item's public ID is the album's.
+     *
+     * @param StaleAlbumPlays[] $plays
+     * @return list<array<string, mixed>>
+     */
+    public function enrichAlbumPlays(array $plays, string $baseUrl): array
+    {
+        $scope = $this->libraryScopes->current();
+        $albums = array_filter(
+            array_map(static fn (StaleAlbumPlays $play): Uuid => $play->albumId, $plays)
+                |> $this->albumService->findByUuids(...),
+            static fn (object $album): bool => $scope->allows($album->getLibraryId()),
+        );
+        $coverIds = array_values($albums)
+            |> (static fn (array $list): array => array_map(static fn (object $album): ?Uuid => $album->getCoverImageId(), $list))
+            |> array_filter(...);
+        $images = $coverIds === [] ? [] : $this->imageService->findByUuids(array_values($coverIds));
+        $artists = $albums === []
+            ? []
+            : array_map(static fn (object $album): Uuid => $album->getId(), array_values($albums))
+                |> $this->albumService->getArtistNamesForAlbums(...);
+
+        $items = [];
+        foreach ($plays as $play) {
+            $album = $albums[$play->albumId->toString()] ?? null;
+            if ($album === null) {
+                continue;
+            }
+            $image = $album->getCoverImageId() === null ? null : ($images[$album->getCoverImageId()->toString()] ?? null);
+            $items[] = [
+                'publicId' => $album->getPublicId()->toString(),
+                'activityType' => 'play',
+                'songAvailable' => false,
+                'albumTitle' => $album->getTitle(),
+                'albumPublicId' => $album->getPublicId()->toString(),
+                'artistName' => ($artists[$album->getId()->toString()] ?? [])[0]['name'] ?? null,
+                'coverImage' => $image === null ? null : [
+                    'url' => $baseUrl . '/api/images/' . $image->getPublicId()->toString() . '/file',
+                    'blurhash' => $image->getBlurhash(),
+                ],
+                'lastPlayedAt' => $play->lastPlayedAt->format(\DateTimeInterface::ATOM),
+                'playCount' => $play->playCount,
+            ];
+        }
+
+        return $items;
     }
 
     /**

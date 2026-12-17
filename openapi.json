@@ -3334,6 +3334,46 @@
                 }
             }
         },
+        "/api/user/albums/not-played": {
+            "get": {
+                "tags": [
+                    "User"
+                ],
+                "summary": "Get albums not played in a while",
+                "description": "Albums whose newest song play is more than 90 days old, most played first, at most 20. Each item has the shape of a recent item; its publicId is the album's, its playCount sums the plays of the album's songs and its lastPlayedAt is the newest of them. Albums outside the user's libraries are left out.",
+                "operationId": "get_user_albums_not_played",
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/RecentItemResource"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/activity/videos/{publicId}/progress": {
             "post": {
                 "tags": [

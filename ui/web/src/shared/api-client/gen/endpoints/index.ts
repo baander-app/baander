@@ -9797,6 +9797,10 @@ export type GetUserRecent200 = {
   data?: RecentItemResource[];
 };
 
+export type GetUserAlbumsNotPlayed200 = {
+  data?: RecentItemResource[];
+};
+
 export type PostActivityVideoProgress200 = {
   data?: VideoProgressResource;
 };
@@ -20093,6 +20097,120 @@ export function useGetUserRecent<TData = Awaited<ReturnType<typeof getUserRecent
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetUserRecentQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetUserAlbumsNotPlayedUrl = () => {
+
+
+
+
+  return `/api/user/albums/not-played`
+}
+
+/**
+ * Albums whose newest song play is more than 90 days old, most played first, at most 20. Each item has the shape of a recent item; its publicId is the album's, its playCount sums the plays of the album's songs and its lastPlayedAt is the newest of them. Albums outside the user's libraries are left out.
+ * @summary Get albums not played in a while
+ */
+export const getUserAlbumsNotPlayed = async ( options?: Parameters<typeof customInstance>[1]): Promise<GetUserAlbumsNotPlayed200> => {
+
+  return customInstance<GetUserAlbumsNotPlayed200>(getGetUserAlbumsNotPlayedUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetUserAlbumsNotPlayedQueryKey = () => {
+    return [
+    `/api/user/albums/not-played`
+    ] as const;
+    }
+
+
+export const getGetUserAlbumsNotPlayedQueryOptions = <TData = Awaited<ReturnType<typeof getUserAlbumsNotPlayed>>, TError = ErrorType<ApiError>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUserAlbumsNotPlayed>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetUserAlbumsNotPlayedQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getUserAlbumsNotPlayed>>> = ({ signal }) => getUserAlbumsNotPlayed({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getUserAlbumsNotPlayed>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetUserAlbumsNotPlayedQueryResult = NonNullable<Awaited<ReturnType<typeof getUserAlbumsNotPlayed>>>
+export type GetUserAlbumsNotPlayedQueryError = ErrorType<ApiError>
+
+
+/**
+ * Albums whose newest song play is more than 90 days old, most played first, at most 20. Each item has the shape of a recent item; its publicId is the album's, its playCount sums the plays of the album's songs and its lastPlayedAt is the newest of them. Albums outside the user's libraries are left out.
+ * @summary Get albums not played in a while
+ */
+export function useGetUserAlbumsNotPlayed<TData = Awaited<ReturnType<typeof getUserAlbumsNotPlayed>>, TError = ErrorType<ApiError>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUserAlbumsNotPlayed>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getUserAlbumsNotPlayed>>,
+          TError,
+          Awaited<ReturnType<typeof getUserAlbumsNotPlayed>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Albums whose newest song play is more than 90 days old, most played first, at most 20. Each item has the shape of a recent item; its publicId is the album's, its playCount sums the plays of the album's songs and its lastPlayedAt is the newest of them. Albums outside the user's libraries are left out.
+ * @summary Get albums not played in a while
+ */
+export function useGetUserAlbumsNotPlayed<TData = Awaited<ReturnType<typeof getUserAlbumsNotPlayed>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUserAlbumsNotPlayed>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getUserAlbumsNotPlayed>>,
+          TError,
+          Awaited<ReturnType<typeof getUserAlbumsNotPlayed>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Albums whose newest song play is more than 90 days old, most played first, at most 20. Each item has the shape of a recent item; its publicId is the album's, its playCount sums the plays of the album's songs and its lastPlayedAt is the newest of them. Albums outside the user's libraries are left out.
+ * @summary Get albums not played in a while
+ */
+export function useGetUserAlbumsNotPlayed<TData = Awaited<ReturnType<typeof getUserAlbumsNotPlayed>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUserAlbumsNotPlayed>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Albums whose newest song play is more than 90 days old, most played first, at most 20. Each item has the shape of a recent item; its publicId is the album's, its playCount sums the plays of the album's songs and its lastPlayedAt is the newest of them. Albums outside the user's libraries are left out.
+ * @summary Get albums not played in a while
+ */
+export function useGetUserAlbumsNotPlayed<TData = Awaited<ReturnType<typeof getUserAlbumsNotPlayed>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUserAlbumsNotPlayed>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetUserAlbumsNotPlayedQueryOptions(options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

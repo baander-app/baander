@@ -177,6 +177,7 @@ final class ScopeRouteMap
         'member_artist_love_remove' => [self::LIBRARY],
         'member_movie_recent' => [self::LIBRARY],
         'user_recent' => [self::LIBRARY],
+        'user_albums_not_played' => [self::LIBRARY],
         'member_continue_watching' => [self::LIBRARY],
         'member_up_next' => [self::LIBRARY],
         'album_index' => [self::LIBRARY],
