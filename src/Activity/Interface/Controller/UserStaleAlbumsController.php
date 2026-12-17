@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Activity\Interface\Controller;
 
+use App\Activity\Application\Port\AlbumPlaysViewPortInterface;
 use App\Activity\Application\Port\StaleAlbumsReadInterface;
-use App\Activity\Infrastructure\ActivityEnrichmentService;
 use App\Activity\Interface\Resource\RecentItemResource;
 use App\Auth\Application\Port\AuthenticatedUserIdentityInterface;
 use App\Shared\Application\Http\PublicOrigins;
@@ -31,7 +31,7 @@ final class UserStaleAlbumsController
     public function __construct(
         private readonly Security $security,
         private readonly StaleAlbumsReadInterface $staleAlbums,
-        private readonly ActivityEnrichmentService $enrichmentService,
+        private readonly AlbumPlaysViewPortInterface $albumPlays,
         private readonly PublicOrigins $publicOrigins,
         private readonly ClockInterface $clock,
     ) {
@@ -84,7 +84,7 @@ final class UserStaleAlbumsController
             $this->clock->now()->modify('-' . self::NOT_PLAYED_DAYS . ' days'),
             self::LIMIT,
         );
-        $items = $this->enrichmentService->enrichAlbumPlays($plays, $this->publicOrigins->forRequest($request));
+        $items = $this->albumPlays->enrichAlbumPlays($plays, $this->publicOrigins->forRequest($request));
 
         return $this->successResponse(array_map(RecentItemResource::from(...), $items));
     }

@@ -8,6 +8,7 @@ use App\Activity\Domain\Model\MediaActivity;
 use App\Activity\Application\DTO\ActivityView;
 use App\Activity\Application\DTO\StaleAlbumPlays;
 use App\Activity\Application\Port\ActivityIdentityProjectionPortInterface;
+use App\Activity\Application\Port\AlbumPlaysViewPortInterface;
 use App\Activity\Application\Port\LoveKind;
 use App\Activity\Application\Port\LovePortInterface;
 use App\Activity\Interface\Resource\ActivityResource;
@@ -26,7 +27,7 @@ use App\Shared\Domain\Model\Uuid;
  * album or movie lies outside it keeps its own fields, while that item's identifier, title,
  * cover and poster stay null and the song counts as unavailable.
  */
-final class ActivityEnrichmentService
+final class ActivityEnrichmentService implements AlbumPlaysViewPortInterface
 {
     public function __construct(
         private readonly SongPortInterface $songService,
@@ -175,13 +176,7 @@ final class ActivityEnrichmentService
         return $enriched;
     }
 
-    /**
-     * Names the albums of a member's summed plays in the shape of a recent item. An album outside
-     * the viewer's current library access is left out. The item's public ID is the album's.
-     *
-     * @param StaleAlbumPlays[] $plays
-     * @return list<array<string, mixed>>
-     */
+    #[\Override]
     public function enrichAlbumPlays(array $plays, string $baseUrl): array
     {
         $scope = $this->libraryScopes->current();

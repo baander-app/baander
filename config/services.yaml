@@ -1022,6 +1022,8 @@ services:
         alias: App\Activity\Infrastructure\Doctrine\Query\MovieHistoryReadQuery
     App\Activity\Application\Port\StaleAlbumsReadInterface:
         alias: App\Activity\Infrastructure\Doctrine\Query\StaleAlbumsReadQuery
+    App\Activity\Application\Port\AlbumPlaysViewPortInterface:
+        alias: App\Activity\Infrastructure\ActivityEnrichmentService
     App\Activity\Application\Port\ActivityAnalyticsPortInterface:
         alias: App\Activity\Infrastructure\Doctrine\Repository\ActivityAnalyticsRepository
 
