@@ -35,8 +35,9 @@ In this order (2026-12-16; CI run 49857952674 on `7b91099f8` passed every job):
    album and artist love, per-type set and unset endpoints like movies', the stored
    favorites copied into love, and the web's music Favorites wired to the new API
    ([catalog](#catalog-library-and-matching)).
-4. Offline downloads with quality control, being planned from the
-   [requirements](docs/plans/2026-12-16-2020-feat-offline-downloads-plan.md).
+4. Offline downloads with quality control, as the
+   [plan](docs/plans/2026-12-16-2020-feat-offline-downloads-plan.md) lays out; its
+   encoder, job and admission units wait for batch eight.
 
 After these, take work from the area sections. [Owner decisions](#owner-decisions)
 names what waits on the owner.
