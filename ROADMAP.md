@@ -53,6 +53,12 @@ for work are in their area sections, marked "owner, 2026-12-16". Waiting on the 
   `moby/buildkit`, `debian`) and Forgejo's own pulls get `ghcr.io` copies too. Batch
   eight copies only the drills' images; none of the others has failed on the limit.
 - Review the feature pages' pictures at [baander.app/features](https://baander.app/features/).
+- Review the five answers the audio decoding defaults plan took under the autonomy
+  instruction (2026-12-17), each option (a) in its Open Questions: the next request
+  reopens a refused rendition; the encoder's front-centre 7.1 mode stays; fdk-aac's
+  channel cap is lifted by a backport to FFmpeg n8.1 instead of FFmpeg 9; `aac_latm`
+  sources decode through FFmpeg's decoder under `libfdk_aac`; and Bånder's fdk-aac patch
+  names configuration 7 `7.1`.
 - Review two choices offline downloads U22 took under the autonomy instruction
   (2026-12-17): the library probe records a source's Dolby Vision profile, which
   reverses KTD5's "library probe unchanged", because a profile 5 stream carries no PQ
@@ -1024,27 +1030,15 @@ limits and follow-ups, not authorization to resume old work.
   the rename.
 - **Decoding defaults** (owner, 2026-12-17: the
   [decision note](docs/verification/audio-decoding-defaults.md)'s recommended options).
-  Implement the three, which need a plan:
-  - A source whose codec ffprobe cannot name is probed once more, then refused with
-    Bånder's message (option D).
-  - Bånder Audio Core reports each output channel's speaker, `libbac` builds the exact
-    7- and 8-channel layout and always overrides FFmpeg's guess, configuration 7 is
-    named `7.1`, and the 8-channel downmix is keyed on the layout instead of the count
-    (option D; an FFmpeg image rebuild).
-  - `libbac` trims the MPEG Surround decoder delay (1,521 samples) at a decoder start
-    and after every flush, and drains it at the end of the stream (option E).
-
-  The note's measurements also found four defects beside them:
-  - The offline download audio path (`DownloadAudioCommand`) never forces the selected
-    decoder.
-  - `aac_latm` sources never get the selected implementation, and forcing `libbac` on
-    one decodes it to silence with exit 0.
-  - The 8-channel stereo `pan` names only FL, FC, SL, BL and LFE and their right-hand
-    partners, so once the decoder labels its channels correctly the FLC/FRC and
-    TFL/TFR pairs drop out of stereo output.
-  - In the image's build, `libfdk_aac` folds every 8-channel stream it decodes to 5.1,
-    and four of the PCE streams fail with "aacDecoder_DecodeFrame() failed: 5" or
-    "failed: 4004".
+  The [plan](docs/plans/2026-12-17-1938-feat-audio-decoding-defaults-plan.md) implements
+  the three decisions and three defects the note's measurements found beside them: the
+  offline download audio path never forces the selected decoder, `aac_latm` sources
+  never get the selected implementation (forcing `libbac` decodes them to silence), and
+  the 8-channel stereo `pan` drops the FLC/FRC and TFL/TFR pairs. It also lifts
+  `libfdk_aac`'s fold of 8-channel streams to 5.1 by backporting six upstream FFmpeg
+  commits, and makes 5.1 output configuration 6, which fdk-aac decodes. Open beside
+  it: under the `ffmpeg` setting, an AAC rendition of a source that is neither stereo nor
+  5.1 (6.1, for example) still carries a PCE that fdk-aac refuses with error 5.
 - **Equalizer profiles** ([plan](docs/plans/2026-11-29-1700-feat-equalizer-profiles-and-output-assignments-plan.md)):
   acceptance waits on the coverage run and the live-updates suite under
   [Tests and CI](#tests-and-ci) and [Web app and website](#web-app-and-website).
