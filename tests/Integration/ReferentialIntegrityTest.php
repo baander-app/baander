@@ -68,6 +68,7 @@ final class ReferentialIntegrityTest extends TestCase
         'oauth_refresh_tokens.chain_id' => 'token chain identifier with no chain table',
         'oauth_refresh_tokens.token_id' => 'the SHA-256 hash of the token\'s own OAuth identifier',
         'oauth_token_metadata.session_id' => 'client-reported session identifier',
+        'offline_downloads.request_id' => 'client-generated request identity scoped to its member, which a repeated download request carries',
         'pairing_sessions.server_public_id' => 'copy of server_instances.public_id; server_id carries the foreign key',
         'party_command_receipts.request_id' => 'caller-generated command replay identity scoped to its party',
         'party_participants.audio_profile_id' => 'identifier within the video\'s probe data',
@@ -179,6 +180,15 @@ final class ReferentialIntegrityTest extends TestCase
         'fk_song_loves_user_id' => 'CASCADE',
     ];
 
+    private const DOWNLOAD_RULES = [
+        'fk_download_estimates_user_id' => 'CASCADE',
+        'fk_download_presets_device_public_id_user_id' => 'CASCADE',
+        'fk_download_presets_user_id' => 'CASCADE',
+        'fk_offline_downloads_device_public_id_user_id' => 'CASCADE',
+        'fk_offline_downloads_user_id' => 'CASCADE',
+        'fk_offline_downloads_video_id' => 'SET NULL',
+    ];
+
     public function testEveryReferenceColumnHasAForeignKeyOrADocumentedReason(): void
     {
         $columns = $this->manager->getConnection()->fetchAllKeyValue(<<<'SQL'
@@ -235,7 +245,7 @@ final class ReferentialIntegrityTest extends TestCase
 
     public function testForeignKeysChosenByTheAuditHaveTheirDeleteRules(): void
     {
-        $expected = [...self::RULES, ...self::OAUTH_RULES, ...self::PARTY_MEDIA_RULES, ...self::PARTY_PLAYBACK_RULES, ...self::PASSWORD_RESET_RULES, ...self::EMAIL_VERIFICATION_RULES, ...self::LOVE_RULES];
+        $expected = [...self::RULES, ...self::OAUTH_RULES, ...self::PARTY_MEDIA_RULES, ...self::PARTY_PLAYBACK_RULES, ...self::PASSWORD_RESET_RULES, ...self::EMAIL_VERIFICATION_RULES, ...self::LOVE_RULES, ...self::DOWNLOAD_RULES];
         ksort($expected);
         $rules = $this->manager->getConnection()->fetchAllKeyValue(<<<'SQL'
             SELECT conname, CASE confdeltype WHEN 'c' THEN 'CASCADE' WHEN 'n' THEN 'SET NULL'

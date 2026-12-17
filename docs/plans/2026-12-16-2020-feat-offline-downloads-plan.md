@@ -779,7 +779,7 @@ Build, Download domain (U3, U4) and Encode (U6) start at once. Build's U2 starts
   - a partial index on `(state, queued_at, id)` for queued and paused rows;
   - a partial index on `purge_after`.
 - Names follow `docs-book/part-2-developer-guide/development/database-naming.md`: `fk_offline_downloads_user_id`, `idx_offline_downloads_state_queued_at_id`, `chk_offline_downloads_state` and so on.
-- The migration sets `SET LOCAL lock_timeout` and installs the capture triggers with `query_live_capture_row`.
+- The migration sets `SET LOCAL lock_timeout`. As landed, it installs no capture triggers: the web live-coverage census requires a client consumer for every live family, and none reads downloads before U18. The `downloads` family, its triggers (in a new migration) and its coverage descriptor move to U18.
 - Departure follows KTD13's lock order.
 
 **Execution note:** the postgres specialist's profile applies. Audit against `.agents/skills/postgres-remediation/SKILL.md`.
@@ -1280,6 +1280,7 @@ Every handler validates its input, per the existing IPC security test.
 
 **Files:**
 - `ui/web/src/features/downloads/` (capability probe, `DownloadDialog`, `PresetPicker`, `DownloadsPage`, hooks on the generated client, the `downloads` live subscription)
+- the `downloads` live family, moved here from U4: `LiveFamily`, `ui/web/src/shared/live/protocol.ts`, `protocol.json`, a migration with `query_live_capture_row` triggers on `offline_downloads` (state, stage, reason, progress and file bytes; no hint for a lease renewal) and `download_estimates`, both reclassified as captured in `capture-sources.json`, and a `LIVE_COVERAGE` descriptor
 - `ui/web/src/features/movies/hooks/use-movie-item-actions.ts`, `ui/web/src/features/tv/pages/TVDetailPage.tsx`, and the disc title's action surface
 
 **Approach:**

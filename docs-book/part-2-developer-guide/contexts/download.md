@@ -1,6 +1,6 @@
 # Download
 
-The Download context is the home of offline downloads, in which a member takes a movie, an episode or a disc title onto a device as one plain media file. So far it holds the download settings and two services: `DownloadEligibility` decides whether a member may download a video, and `DownloadChoices` lists the choices a download of a video to a device offers.
+The Download context is the home of offline downloads, in which a member takes a movie, an episode or a disc title onto a device as one plain media file. So far it holds the download settings and two services: `DownloadEligibility` decides whether a member may download a video, and `DownloadChoices` lists the choices a download of a video to a device offers. It also stores downloads, size estimates and presets, each in its own table behind a repository.
 
 ## Settings
 
@@ -57,6 +57,34 @@ The answer also lists the tracks, which carry what a converted download does wit
 
 Media's `OriginalPlayabilityInterface` judges the Original with the compatibility check delivery uses for the original file: the container, the video and the default audio track. The library probe records no Dolby Vision configuration, and the web server runs no media process, so `DownloadChoices` passes the profile as unknown and the profile 5 rule does not yet apply to a real source.
 
+## Persistence
+
+Three tables hold the context's rows. Each row belongs to one member, and deleting the member deletes it.
+
+| Table | Aggregate | Repository | Keys beyond the member |
+|-------|-----------|------------|------------------------|
+| `offline_downloads` | `OfflineDownload` | `OfflineDownloadRepository` | The device, by `(device_public_id, user_id)`, so the device must be the member's own; forgetting the device deletes its downloads. The source video, set to null when the video is deleted, so a prepared file stays for its owner. One download per member and `request_id`. |
+| `download_estimates` | `DownloadEstimate` | `DownloadEstimateRepository` | One estimate per member and `cache_key`. |
+| `download_presets` | `DownloadPreset` | `DownloadPresetRepository` | The device, as for a download. A name is unique on its device, and a device has one default preset at most. |
+
+`DownloadForeignKeys` declares the foreign keys into Auth's, Session's and Catalog's tables for schema comparison. A `ForeignKeyDeclaration` describes a single-column key, so `DownloadForeignKeys` adds the two composite device keys in its own `postGenerateSchema` listener.
+
+A download's `state` is one of `queued`, `preparing`, `paused`, `ready`, `fetched`, `expired`, `failed`, `cancelled` and `released`. Its `reason` column holds the code of a queued, paused, failed or cancelled download. The repositories read rows as plain arrays, insert through the unit of work and detach the entity, and make every later change with one DQL update whose predicate is its guard. Those updates take `updated_at` and a lease's expiry from the database clock.
+
+A work child prepares a download under a lease: a holder name, an expiry and the download's `generation`. `claim()` takes a queued or paused download, or a preparing one whose lease has lapsed, and raises its `generation` by one. `renew()` and `recordProgress()` change the row only while it is preparing under the holder's generation, so a holder whose download was claimed again writes nothing. `save()` writes the state, stage and reason only while the row still has the generation the aggregate was read at.
+
+## Account Departure
+
+`DownloadAccountDeparture` takes part in a member's deletion and disable as an `AccountDepartureParticipantInterface`. It runs after Auth has locked the user's row `FOR NO KEY UPDATE`. It locks the member's downloads, then their estimates, `FOR UPDATE` in ID order. On a disable it cancels the downloads and estimates still in work with the reason `account_departed`, and releases ready and fetched downloads. On a deletion it writes nothing and leaves the rows to the foreign key cascade.
+
+The locks come before the `DELETE` of the user row, because the cascade deletes that row before the rows that refer to it. A writer can hold a download row and then need `FOR KEY SHARE` on the user's row in two ways: it inserts a row that refers to the member, or it updates the download row a second time in its transaction, and PostgreSQL checks the foreign keys of a row that its own transaction changed even when the key columns stay the same. Without the early locks, the deletion would wait on the writer's download row while the writer waited on the deleted user row: a deadlock. With them, the deletion waits for the writer while it holds the user's row only `FOR NO KEY UPDATE`, which `FOR KEY SHARE` does not conflict with. A writer that holds both a download and an estimate locks the download first. Presets have no work writer, so the cascade deletes them without locks of their own. `DownloadAccountDeletionLockTest` runs a deletion and a work child in both orders.
+
+Forgetting a device cascades into its downloads with no early locks. A writer that updates a download row a second time in one transaction takes `FOR KEY SHARE` on the device row, which the device's `DELETE` holds while its cascade waits on the download row. Download writers therefore update a download row at most once per transaction.
+
+## Live Updates
+
+The download tables are not captured yet. No client view reads `offline_downloads` or `download_estimates` so far, so their live family and capture triggers arrive with the first view that does. `tests/Fixtures/LiveUpdates/capture-sources.json` lists all three tables as excluded, `download_presets` included.
+
 ## Cross-Context Dependencies
 
 | Direction | Context | Relationship |
@@ -67,6 +95,7 @@ Media's `OriginalPlayabilityInterface` judges the Original with the compatibilit
 | Depends on | QoL | `DownloadChoices` reads the qualified tiers through `AllowedQualityTiersPortInterface` |
 | Depends on | UserPreference | `DownloadEligibility` reads `download.allowed` and `DownloadChoices` reads `download.max_quality`, both through `UserSettingsContractInterface` |
 | Depends on | Transcode | `DownloadSettingDefinitions` takes the ladder's tier names for `download.max_quality` from `RequestedQuality::TIERS`; `DownloadChoices` reads the media workers' download encoders through `OfflineEncodeInterface` |
-| Depends on | Shared | `DownloadSettingDefinitions` implements `SettingDefinitionProviderInterface`; `DownloadChoices` reads `download.slots` through `SystemSettingsPortInterface` |
+| Depends on | Shared | `DownloadSettingDefinitions` implements `SettingDefinitionProviderInterface`; `DownloadChoices` reads `download.slots` through `SystemSettingsPortInterface`; `DownloadAccountDeparture` implements `AccountDepartureParticipantInterface`, which Auth's delete and disable handlers call |
+| References | Auth, Session, Catalog | Foreign keys from the download tables to `users`, `devices` and `videos` |
 
 `deptrac.yaml` also lets Download Application use Session's `DeviceOwnershipInterface`, and it gives `DownloadWorkSourceInterface`, the contract through which the media worker will take download work, a layer of its own.

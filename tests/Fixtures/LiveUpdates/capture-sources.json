@@ -446,6 +446,48 @@
     },
     {
       "parent": "users",
+      "child": "offline_downloads",
+      "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "devices",
+      "child": "offline_downloads",
+      "foreign_key": "device_public_id,user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "videos",
+      "child": "offline_downloads",
+      "foreign_key": "video_id",
+      "action": "SET NULL",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "users",
+      "child": "download_estimates",
+      "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "users",
+      "child": "download_presets",
+      "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "devices",
+      "child": "download_presets",
+      "foreign_key": "device_public_id,user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "users",
       "child": "eq_output_assignments",
       "foreign_key": "user_id",
       "action": "CASCADE",
@@ -1723,6 +1765,24 @@
       "mapping": "src/Catalog/Infrastructure/Doctrine/Entity/EpisodePersonCreditEntity.php",
       "classification": "excluded",
       "reason": "Episode cast, guest and crew credits; the library-scoped TV and People views refresh them by 30-second visible sampling and catalog hints, without capture."
+    },
+    {
+      "table": "offline_downloads",
+      "mapping": "src/Download/Infrastructure/Doctrine/Entity/OfflineDownloadEntity.php",
+      "classification": "excluded",
+      "reason": "A member's offline downloads; no client view reads them yet, so their live family and capture triggers arrive with the first one."
+    },
+    {
+      "table": "download_estimates",
+      "mapping": "src/Download/Infrastructure/Doctrine/Entity/DownloadEstimateEntity.php",
+      "classification": "excluded",
+      "reason": "A member's download size estimates; no client view reads them yet, so their live family and capture triggers arrive with the first one."
+    },
+    {
+      "table": "download_presets",
+      "mapping": "src/Download/Infrastructure/Doctrine/Entity/DownloadPresetEntity.php",
+      "classification": "excluded",
+      "reason": "A member's saved download choices per device; only that member's own requests change them, and the download sheet reads them when it opens."
     },
     {
       "table": "eq_output_assignments",
