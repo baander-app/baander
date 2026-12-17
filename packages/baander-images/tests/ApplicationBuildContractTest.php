@@ -84,9 +84,12 @@ final class ApplicationBuildContractTest extends TestCase
         $base = $stages['base']['body'];
         self::assertStringContainsString('COPY --from=builder-libbluray', $base, 'base takes the rebuilt libbluray packages from the builder');
         self::assertSame(1, preg_match('/apt-get install[^&]*libbluray2_\*\.deb/', $base, $rebuiltInstall, PREG_OFFSET_CAPTURE), 'base installs exactly one copied libbluray2 package');
-        $runtimePackages = strpos($base, 'ffmpeg-runtime-packages.txt |');
-        self::assertNotFalse($runtimePackages, 'base installs the FFmpeg runtime packages from the list');
-        self::assertGreaterThan($runtimePackages, $rebuiltInstall[0][1], 'base installs the rebuilt libbluray2 after the FFmpeg runtime packages');
+        self::assertSame(
+            1,
+            preg_match('/grep [^|\n]*ffmpeg-runtime-packages\.txt[^|\n]*\|[^\n]*apt-get install/', $base, $runtimeInstall, PREG_OFFSET_CAPTURE),
+            'base installs the FFmpeg runtime packages from the list',
+        );
+        self::assertGreaterThan($runtimeInstall[0][1], $rebuiltInstall[0][1], 'base installs the rebuilt libbluray2 after the FFmpeg runtime packages');
 
         self::assertSame(1, preg_match('/apt-get install[^&]*libbluray-dev_\*\.deb/', $stages['builder-disc-probe']['body']), 'builder-disc-probe compiles against the rebuilt libbluray-dev');
 

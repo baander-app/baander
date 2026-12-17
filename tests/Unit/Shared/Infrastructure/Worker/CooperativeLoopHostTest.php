@@ -573,17 +573,16 @@ final class CooperativeLoopHostTest extends TestCase
             'outbox-relay' => $this->timed(new OutboxRelayLoop($this->outboxRelayPass(static fn (): bool => true)), $timings['outbox-relay']),
         ];
         $deadline = hrtime(true) / 1e9 + 20;
-        // The scheduler steps at its one-second cadence; run long enough for a second pass.
-        $startedAt = hrtime(true) / 1e9;
 
-        new CooperativeLoopHost($loops, PHP_INT_MAX)->run(function () use ($children, $deadline, $startedAt): bool {
-            $now = hrtime(true) / 1e9;
-            $done = count($this->exitTimes()) >= $children && count($this->pendingAt) > $children && $now - $startedAt >= 1.1;
+        // The scheduler's next pass is due one second after its previous pass ended, so a slow
+        // first pass on a loaded host moves the second past any fixed run time; run until it comes.
+        new CooperativeLoopHost($loops, PHP_INT_MAX)->run(function () use ($children, $deadline, &$timings): bool {
+            $done = count($this->exitTimes()) >= $children && count($this->pendingAt) > $children && count($timings['scheduler']) >= 2;
 
-            return $done || $now >= $deadline;
+            return $done || hrtime(true) / 1e9 >= $deadline;
         });
 
-        self::assertLessThan($deadline, hrtime(true) / 1e9, 'The media children did not all finish in time.');
+        self::assertLessThan($deadline, hrtime(true) / 1e9, 'The media children or the second scheduler pass did not finish in time.');
 
         return $timings;
     }

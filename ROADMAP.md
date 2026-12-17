@@ -12,7 +12,7 @@ verification.
 
 ## Next
 
-In this order (2026-12-17; CI run 49895830430 on `433ad31e4` passed every job):
+In this order (2026-12-17; [Master CI](#master-ci) names the jobs that fail on master):
 
 1. U11 of the
    [test runner consolidation](docs/plans/2026-12-15-1157-refactor-test-runner-consolidation-plan.md),
@@ -58,7 +58,21 @@ for work are in their area sections, marked "owner, 2026-12-16". Waiting on the 
 
 ## Master CI
 
-Run 49895830430 on `433ad31e4` passed every job. Open failures:
+Run 49895830430 on `433ad31e4` passed every job; run 50103551933 on `ee35f5c32` failed
+seven. Since then `9cbabd0e8` added the Favorites fixture to the pool-safe SQL scan, and
+the commit that wrote this entry fixed the two-command harness's readiness wait,
+`CooperativeLoopHostTest`'s fixed 1.1 s stop, `InitialSchemaMigrationTest`'s list of
+seven new migrations and `ApplicationBuildContractTest`'s match on the FFmpeg package
+list; no GitHub run has checked them yet. Open failures:
+
+- `PythonBoundaryTest` fails `tooling-runner-image` and `tooling-regressions`: the
+  FFmpeg image build runs `docker/ffmpeg/dolby-vision/profile5-picture.py` (from
+  `6cfffb451`). A PHP port writes byte-identical pictures; it waits on a PHP build
+  stage in `docker/ffmpeg/Dockerfile`.
+- A fresh media worker answers live starts 503 until it has qualified the download
+  encoders, about 10.6 s in CI and locally: `MediaWorkerBootstrap` qualifies them
+  before it publishes the live encoder snapshot. `worker-chromium` and
+  `worker-firefox` failed on it; their harness now waits for `worker_media_ready`.
 
 - `web-runtime-drills` (run 49852262924 on `398d70e8e`): "The health monitor did not
   report PostgreSQL unhealthy while it was stopped." A connect to the stopped

@@ -114,7 +114,7 @@ final class InitialSchemaMigrationTest extends TestCase
         );
         $factory = $this->factory();
         $factory->getMetadataStorage()->ensureInitialized();
-        self::assertCount(95, $factory->getMigrationRepository()->getMigrations());
+        self::assertCount(102, $factory->getMigrationRepository()->getMigrations());
         self::assertSame(0, $this->migrate($factory));
         self::assertSame([
             'DoctrineMigrations\\Version20261017000000',
@@ -212,8 +212,15 @@ final class InitialSchemaMigrationTest extends TestCase
             'DoctrineMigrations\\Version20261213050000',
             'DoctrineMigrations\\Version20261213060000',
             'DoctrineMigrations\\Version20261214123000',
+            'DoctrineMigrations\\Version20261217120000',
+            'DoctrineMigrations\\Version20261217130000',
+            'DoctrineMigrations\\Version20261217150000',
+            'DoctrineMigrations\\Version20261217160000',
+            'DoctrineMigrations\\Version20261217170000',
+            'DoctrineMigrations\\Version20261217180000',
+            'DoctrineMigrations\\Version20261217190000',
         ], $this->connection->fetchFirstColumn('SELECT version FROM doctrine_migration_versions ORDER BY version'));
-        self::assertSame(133, (int) $this->connection->fetchOne("SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'doctrine_migration_versions'"));
+        self::assertSame(140, (int) $this->connection->fetchOne("SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'doctrine_migration_versions'"));
         foreach ([
             'video_placements',
             'video_placement_episode',
@@ -241,7 +248,7 @@ final class InitialSchemaMigrationTest extends TestCase
         self::assertSame($history, $this->connection->fetchAllAssociative('SELECT * FROM doctrine_migration_versions'));
 
         $failure = $this->refused($this->factory(), '0');
-        self::assertStringContainsString('Splitting consolidated user settings would discard preference changes.', $failure);
+        self::assertStringContainsString('Favorites are loves now, and user_favorites is gone.', $failure);
         self::assertSame($catalog, $this->catalog('public'));
         self::assertSame($seeds, $this->connection->fetchAllAssociative('SELECT * FROM scheduled_jobs ORDER BY id'));
         self::assertSame($history, $this->connection->fetchAllAssociative('SELECT * FROM doctrine_migration_versions'));
@@ -858,7 +865,8 @@ SQL, [$jobs[0], $runtimeSession, $desired, str_repeat('a', 32)]);
 
     public function testRollingBackTheCacheSweepScheduleRemovesOnlyItsSeed(): void
     {
-        self::assertSame(0, $this->migrate($this->factory()));
+        // The love, play-history, download and Favorites migrations after this version cannot be reversed.
+        self::assertSame(0, $this->migrate($this->factory(), 'DoctrineMigrations\\Version20261214123000'));
         $seeds = $this->connection->fetchAllAssociative('SELECT * FROM scheduled_jobs ORDER BY id');
         $sweep = '01a23840-8197-7059-95b0-8e961a61be72';
         // The guest expiry and party purge jobs' migrations come later, so the rollback reverses them as well.

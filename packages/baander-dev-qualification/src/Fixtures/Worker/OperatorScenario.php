@@ -173,6 +173,7 @@ final readonly class OperatorScenario
         try {
             $this->qualification->awaitCheck('ready');
             $this->qualification->awaitCheck('ready', $this->qualification->state->workerName);
+            $this->awaitMediaReady();
             $this->qualification->operator('readiness', 0);
         } catch (\Throwable $failure) {
             foreach (['control' => $this->qualification->state->controlName, 'execution' => $this->qualification->state->workerName] as $unit => $container) {
@@ -193,6 +194,28 @@ final readonly class OperatorScenario
             }
             throw $failure;
         }
+    }
+
+    /**
+     * Deployment readiness proves the roles run, not that media accepts work: the media role
+     * publishes its encoder snapshot, which every live start reads, only after its encoder probe
+     * and download encoder qualification, and announces worker_media_ready after that.
+     */
+    private function awaitMediaReady(): void
+    {
+        $s = $this->qualification->state;
+        $worker = DrillProfile::resolve($this->qualification->root, $this->qualification->configuration->environment)->mediaWorker();
+        $check = ['exec', $s->controlName, 'php', '-d', 'memory_limit=64M', 'tests/Fixtures/Worker/worker-command-check.php', 'ready', $s->namespace, $s->boot];
+        $deadline = hrtime(true) / 1e9 + 60;
+        do {
+            $roles = $this->qualification->docker($check, false);
+            $logs = $this->qualification->docker(['logs', $s->controlName], false);
+            if ($roles->exitCode === 0 && Command::mediaReady($roles->stdout, $logs->stdout . $logs->stderr, $s->namespace, $s->boot, $worker)) {
+                return;
+            }
+            $this->qualification->commands->pause(0.2);
+        } while (hrtime(true) / 1e9 < $deadline);
+        throw new \RuntimeException('The media worker did not announce worker_media_ready within 60 seconds.');
     }
 
     /** @param non-empty-list<string> $hook the checkpoint hook's command, before the drill's identities */
