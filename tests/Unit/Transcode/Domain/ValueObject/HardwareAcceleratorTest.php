@@ -32,17 +32,6 @@ final class HardwareAcceleratorTest extends TestCase
         $this->assertFalse(HardwareAccelerator::None->requiresDevicePath());
     }
 
-    public function testOnlyNvencSupportsHardwareTonemap(): void
-    {
-        foreach (HardwareAccelerator::cases() as $case) {
-            $this->assertSame(
-                $case === HardwareAccelerator::Nvenc,
-                $case->supportsHardwareTonemap(),
-                sprintf('%s tonemap assertion failed', $case->value),
-            );
-        }
-    }
-
     public function testHevcEncoderNames(): void
     {
         $this->assertSame('libx265', HardwareAccelerator::None->hevcEncoder());

@@ -70,7 +70,6 @@ final readonly class HardwareTranscodeDiagnostics implements HardwareTranscodeDi
                 $case->hevcEncoder(),
                 $case->h264Encoder(),
                 $case->ffmpegHwaccelMethod() ?: '(none)',
-                $case->supportsHardwareTonemap() ? 'Yes' : 'No',
                 $case->requiresDevicePath() ? 'Yes' : 'No',
             ];
         }

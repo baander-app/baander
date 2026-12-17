@@ -103,14 +103,15 @@ final class TranscodeCommandSnapshotTest extends TestCase
         $this->assertStringContainsString('scale_cuda', $filters);
     }
 
-    public function testNvencHdrTonemapUsesHardware(): void
+    public function testNvencHdrTonemapUsesHybridSoftwareChain(): void
     {
         $probe = $this->createHdrProbe();
         $filters = $this->buildVideoFilters(HardwareAccelerator::Nvenc, $probe);
 
-        $this->assertStringContainsString('tonemap_cuda', $filters);
-        $this->assertStringNotContainsString('hwdownload', $filters);
-        $this->assertStringNotContainsString('zscale', $filters);
+        $this->assertStringNotContainsString('tonemap_cuda', $filters);
+        $this->assertStringContainsString('hwdownload,format=p010le', $filters);
+        $this->assertStringContainsString('zscale', $filters);
+        $this->assertStringContainsString('hwupload_cuda,scale_cuda', $filters);
     }
 
     public function testVaapiHdrTonemapUsesHybridMode(): void

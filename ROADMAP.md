@@ -537,7 +537,8 @@ qualified the Cinema matrix in Chromium 156 and Firefox 157
   1080p libx264 encodes; operators using software video must lower the slots.
 - Not run: the 8-video/12-audio worker load proof (it needs a live deployment) and
   the hardware NVENC, QSV and AMF checks; NVIDIA runtime acceptance of the
-  device-request shape is untested. NVENC HDR emits the unavailable `tonemap_cuda`.
+  device-request shape is untested. NVENC HDR tone-maps through the hybrid software
+  chain (download, software tonemap, `hwupload_cuda`), unrun on NVIDIA hardware.
 - Execution ownership renews on the application pool (up to a 120-second wait) against
   a 15-second lease, so a long transaction can outlast it. The control pool's
   one-second authority timeout is unproven above 8 + 12 slots.

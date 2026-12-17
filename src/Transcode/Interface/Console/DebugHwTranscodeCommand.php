@@ -101,7 +101,7 @@ final class DebugHwTranscodeCommand extends Command
         // --- HardwareAccelerator reference table ---
         $io->section('Hardware Accelerator Reference');
         $io->table(
-            ['Accelerator', 'HEVC Encoder', 'H264 Encoder', 'HWAccel Method', 'HW Tonemap', 'Needs Device'],
+            ['Accelerator', 'HEVC Encoder', 'H264 Encoder', 'HWAccel Method', 'Needs Device'],
             TerminalText::literalRows($report->acceleratorReference),
         );
 

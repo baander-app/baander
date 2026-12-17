@@ -72,27 +72,12 @@ final class VideoFilterBuilder
 
         $target = $targetSpace ?? ColorSpace::bt709();
 
-        // NVIDIA: full hardware tonemap
-        if ($this->accelerator->supportsHardwareTonemap()) {
-            // Extract tonemap value: ffmpegParam() returns 'tonemap=tonemap=hable:desat=0'
-            // We need the part after the first 'tonemap=': 'tonemap=hable:desat=0'
-            $param = $method->ffmpegParam();
-            $prefix = 'tonemap=';
-            $prefixLen = strlen($prefix);
-            if (str_starts_with($param, $prefix)) {
-                $tonemapValue = substr($param, $prefixLen);
-            } else {
-                // Fallback: use the raw param as-is for forward compatibility
-                $tonemapValue = $param;
-            }
-            $this->filters[] = sprintf('tonemap_cuda=%s', $tonemapValue);
-
-            return $this;
-        }
-
-        // Other hardware: hybrid mode — hwdownload → SW tonemap → hwupload
+        // Hardware: hybrid mode — hwdownload → SW tonemap → hwupload. The build has no tonemap_cuda,
+        // so NVENC takes this chain too; its HDR frames are 10-bit, which hwdownload must name as p010le.
         if ($this->accelerator !== HardwareAccelerator::None) {
-            $this->filters[] = 'hwdownload,format=nv12';
+            $this->filters[] = $this->accelerator === HardwareAccelerator::Nvenc
+                ? 'hwdownload,format=p010le'
+                : 'hwdownload,format=nv12';
             $this->filters[] = sprintf(
                 'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=%s,%s,zscale=t=%s:m=%s:r=tv,format=yuv420p',
                 $target->primaries,
@@ -100,7 +85,7 @@ final class VideoFilterBuilder
                 $target->transfer,
                 $target->matrix,
             );
-            $this->filters[] = 'hwupload';
+            $this->filters[] = $this->accelerator === HardwareAccelerator::Nvenc ? 'hwupload_cuda' : 'hwupload';
 
             return $this;
         }

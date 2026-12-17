@@ -34,7 +34,7 @@ final class HardwareTranscodeDiagnosticsTest extends TestCase
         self::assertStringContainsString(' -b:v 20000000 -maxrate 30000000 -bufsize 40000000', $report->sampleCommands['4K']);
         self::assertStringContainsString(' -x265-params "pools=6:frame-threads=2:log-level=error:', $report->sampleCommands['720p'], 'the stream command bounds the pools');
         self::assertStringEndsWith(' -b:v 2800000 -maxrate 4200000 -bufsize 5600000 -an -f null -', $report->sampleCommands['720p']);
-        self::assertSame(['none', 'libx265', 'libx264', '(none)', 'No', 'No'], $report->acceleratorReference[0]);
+        self::assertSame(['none', 'libx265', 'libx264', '(none)', 'No'], $report->acceleratorReference[0]);
         self::assertCount(6, $report->acceleratorReference);
     }
 

@@ -182,15 +182,44 @@ final class VideoFilterBuilderTest extends TestCase
         $this->assertSame('deinterlace_vaapi', $builder->build());
     }
 
-    public function testNvencTonemapUsesHardware(): void
+    public function testNvencTonemapUsesHybridSoftwareChain(): void
     {
         $probe = $this->createHdrProbe();
         $builder = VideoFilterBuilder::create(HardwareAccelerator::Nvenc);
         $builder->tonemap($probe, ToneMapMethod::Hable);
-        $result = $builder->build();
-        $this->assertStringContainsString('tonemap_cuda', $result);
-        $this->assertStringNotContainsString('zscale', $result);
-        $this->assertStringNotContainsString('hwdownload', $result);
+
+        $this->assertSame(
+            'hwdownload,format=p010le,'
+            . 'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,'
+            . 'hwupload_cuda',
+            $builder->build(),
+        );
+    }
+
+    public function testNvencSdrFilterIsUnchanged(): void
+    {
+        $builder = VideoFilterBuilder::create(HardwareAccelerator::Nvenc);
+        $builder->deinterlace();
+        $builder->tonemap($this->createHdrProbe(ColorSpace::bt709(), 'yuv420p'), ToneMapMethod::Hable);
+        $builder->scale(QualityTier::p720());
+
+        $this->assertSame('yadif_cuda,scale_cuda=1280:720', $builder->build());
+    }
+
+    public function testNonNvencTonemapStringsArePinned(): void
+    {
+        $chain = 'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p';
+        $expected = [
+            'none' => $chain,
+            'vaapi' => 'hwdownload,format=nv12,' . $chain . ',hwupload',
+            'qsv' => 'hwdownload,format=nv12,' . $chain . ',hwupload',
+        ];
+
+        foreach ($expected as $accelerator => $string) {
+            $builder = VideoFilterBuilder::create(HardwareAccelerator::from($accelerator));
+            $builder->tonemap($this->createHdrProbe(), ToneMapMethod::Hable);
+            $this->assertSame($string, $builder->build(), $accelerator);
+        }
     }
 
     public function testVaapiTonemapUsesHybridMode(): void
@@ -230,16 +259,16 @@ final class VideoFilterBuilderTest extends TestCase
         $this->assertStringContainsString('hwupload', $builder->build());
     }
 
-    private function createHdrProbe(): VideoProbeResult
+    private function createHdrProbe(?ColorSpace $colorSpace = null, string $pixFmt = 'yuv420p10le'): VideoProbeResult
     {
         return new VideoProbeResult(
             duration: 120.0,
             width: 3840,
             height: 2160,
             framerate: 24.0,
-            colorSpace: ColorSpace::bt2020Pq(),
+            colorSpace: $colorSpace ?? ColorSpace::bt2020Pq(),
             colorRange: null,
-            pixFmt: 'yuv420p10le',
+            pixFmt: $pixFmt,
             videoBitrate: 20_000_000,
             videoCodec: 'hevc',
             audioChannels: 6,

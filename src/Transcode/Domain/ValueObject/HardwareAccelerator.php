@@ -64,15 +64,6 @@ enum HardwareAccelerator: string
     }
 
     /**
-     * Whether this accelerator supports hardware tonemapping.
-     * Only NVIDIA has a usable tonemap_cuda filter.
-     */
-    public function supportsHardwareTonemap(): bool
-    {
-        return $this === self::Nvenc;
-    }
-
-    /**
      * HEVC encoder name for this accelerator.
      */
     public function hevcEncoder(): string
