@@ -260,6 +260,12 @@ writes take the shared form first (`liveClaimKindForImport()`), then read the
 claim in a separate statement so its READ COMMITTED snapshot postdates the lock.
 Verified by the two-session import/delete tests in the same file.
 
+To move child rows of `users` to another parent, as `LoveStore::move()` moves a merge's
+loves, delete the source rows that collide on the key and update the parent column in a
+savepoint retried on 23505. An insert's foreign-key check would take `FOR KEY SHARE` on
+each user's row while the statement holds their deleted rows
+([the learning](../../../../docs/solutions/runtime-errors/a-parent-delete-cascade-deadlocks-with-a-writer-that-holds-a-child-row.md)).
+
 The four playback coordination tables are the worked example of rows that the unit
 of work inserts and guarded statements change.
 [PlaybackStore](../../../../src/Session/Infrastructure/Doctrine/PlaybackStore.php)
