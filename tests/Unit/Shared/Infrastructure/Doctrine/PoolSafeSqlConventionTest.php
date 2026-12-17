@@ -27,6 +27,7 @@ final class PoolSafeSqlConventionTest extends TestCase
         'tests/Fixtures/LiveUpdates/ScanFixture.php',
         'tests/Fixtures/Playback/tv-fixture.php',
         'tests/Fixtures/Playback/video-fixture.php',
+        'ui/web/tests/e2e/catalog/favorites-fixture.php',
         'ui/web/tests/e2e/movies/movies-fixture.php',
     ];
 
@@ -41,6 +42,7 @@ final class PoolSafeSqlConventionTest extends TestCase
         'tests/Fixtures/LiveUpdates/capacity-fixture.php' => 1,
         'tests/Fixtures/Playback/tv-fixture.php' => 1,
         'tests/Fixtures/Playback/video-fixture.php' => 1,
+        'ui/web/tests/e2e/catalog/favorites-fixture.php' => 1,
         'ui/web/tests/e2e/movies/movies-fixture.php' => 1,
     ];
 
