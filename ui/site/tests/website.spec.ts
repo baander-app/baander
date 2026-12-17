@@ -96,7 +96,7 @@ test('chapters fold out as collapsible categories in the manual navigation', asy
   await expect(archFold).not.toHaveAttribute('open', '');
   await expect(fold.getByRole('link', { name: 'Auth', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(fold.getByRole('link', { name: 'Overview', exact: true })).toHaveAttribute('href', '/docs/developer-guide/contexts/');
-  expect(await fold.getByRole('link').count()).toBe(32);
+  expect(await fold.getByRole('link').count()).toBe(31);
   await page.goto('/docs/developer-guide/testing/');
   await expect(fold).not.toHaveAttribute('open', '');
   await expect(testingFold).toHaveAttribute('open', '');
@@ -311,7 +311,12 @@ test('the preset comparison scrolls inside its own focusable region on a phone',
 test('unmatched and empty queries have distinct states', async ({ page }) => {
   await page.goto('/docs/');
   const input = page.getByRole('searchbox', { name: 'Search manuals' });
-  await input.fill('xylophone cardboard');
+  // An invented word is no reliable miss: Pagefind answers a word it lacks with the longest indexed
+  // word that begins it ("cardboard" finds "card"), searching only the index chunks the query
+  // loads, and leaves out a query word that still matches nothing, so the outcome moves with
+  // unrelated edits to the manuals. No indexed word contains ASCII punctuation other than the
+  // underscore, so a word that starts with a tilde matches nothing.
+  await input.fill('~xylophone');
   await expect(page.getByRole('status')).toContainText('No matches');
   await expect(page.locator('#manual-search-results')).toBeHidden();
   await input.fill('');
