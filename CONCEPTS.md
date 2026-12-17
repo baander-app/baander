@@ -901,6 +901,12 @@ The 10-foot mode's list of the members signed in on that box. Choosing one makes
 
 Several members chosen on the **who's-listening picker** for a movie or series. Progress, watched marks and Up Next update for each of them, and the track choices of the member who started playback apply. Music is not shared this way.
 
+The starter is the member whose send started the current item, or the member picked first when the remote starts it. The TV shows the starter's library and rows, and names any member who cannot see a title and so gets no credit for it.
+
+### TV device client
+
+The built-in OAuth device client a 10-foot box signs in through. Each member approves the box on a phone or the web app, and the box holds a **delegated token** for that member, limited to the library, playlist, preferences and live-socket scopes. It never holds first-party authority.
+
 ## Notifications
 
 ### Push subscription
