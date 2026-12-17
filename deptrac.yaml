@@ -49,6 +49,7 @@ deptrac:
         Transcode: ['Transcode Party Playback Contract', 'Transcode Credit Frames Contract', 'Transcode Quality Contract', 'Transcode Fingerprint Contract', 'Transcode Timeline Preview Contract', 'Transcode Playback Access Contract', 'Transcode Audio Rendition Contract', 'Transcode Delivery Contract', 'Transcode Probe Contract', 'Transcode Domain', 'Transcode Application', 'Transcode Infrastructure', 'Transcode Resources', 'Transcode Interface']
         UserPreference: ['UserPreference Settings Contract', 'UserPreference Domain', 'UserPreference Application', 'UserPreference Infrastructure', 'UserPreference Resources', 'UserPreference Interface']
         Discovery: ['Discovery Domain', 'Discovery Application', 'Discovery Infrastructure', 'Discovery Resources', 'Discovery Interface']
+        Download: ['Download Work Source Contract', 'Download Domain', 'Download Application', 'Download Infrastructure', 'Download Resources', 'Download Interface']
         Favorites: ['Favorites Artist Merge Contract', 'Favorites Album Merge Contract', 'Favorites Domain', 'Favorites Application', 'Favorites Infrastructure', 'Favorites Resources', 'Favorites Interface']
         Radio: ['Radio Domain', 'Radio Application', 'Radio Infrastructure', 'Radio Resources', 'Radio Interface']
         Scheduler: ['Scheduler Schedulable Contract', 'Scheduler Domain', 'Scheduler Application', 'Scheduler Infrastructure', 'Scheduler Resources', 'Scheduler Interface']
@@ -1196,6 +1197,51 @@ deptrac:
           must_not:
             - type: classLike
               value: '^App\\Discovery\\Interface\\Resource\\'
+
+    # =============================================
+    # Download bounded context
+    # =============================================
+    - name: 'Download Domain'
+      collectors:
+        - type: classLike
+          value: '^App\\Download\\Domain\\'
+
+    # The media worker takes download work through this contract, without reaching into the rest
+    # of Download Application.
+    - name: 'Download Work Source Contract'
+      collectors:
+        - type: classLike
+          value: '^App\\Download\\Application\\Port\\DownloadWorkSourceInterface$'
+
+    - name: 'Download Application'
+      collectors:
+        - type: bool
+          must:
+            - type: classLike
+              value: '^App\\Download\\Application\\'
+          must_not:
+            - type: classLike
+              value: '^App\\Download\\Application\\Port\\DownloadWorkSourceInterface$'
+
+    - name: 'Download Infrastructure'
+      collectors:
+        - type: classLike
+          value: '^App\\Download\\Infrastructure\\'
+
+    - name: 'Download Resources'
+      collectors:
+        - type: classLike
+          value: '^App\\Download\\Interface\\Resource\\'
+
+    - name: 'Download Interface'
+      collectors:
+        - type: bool
+          must:
+            - type: classLike
+              value: '^App\\Download\\Interface\\'
+          must_not:
+            - type: classLike
+              value: '^App\\Download\\Interface\\Resource\\'
 
     # =============================================
     # Favorites bounded context
@@ -2463,6 +2509,48 @@ deptrac:
       - 'Discovery Resources'
       - 'Discovery Application'
       - 'Discovery Domain'
+      - 'Shared Domain'
+      - 'Shared Application'
+      - 'Shared Interface'
+
+    # --- Download ---
+    'Download Work Source Contract':
+      - Core
+      - 'Shared Domain'
+    'Download Domain':
+      - Core
+      - 'Shared Domain'
+    'Download Application':
+      - Core
+      - 'Download Domain'
+      - 'Download Work Source Contract'
+      - 'Auth Guest Account Contract'
+      - 'Auth Live Authority Contract'
+      - 'Media Playback Access Contract'
+      - 'Session Device Ownership Contract'
+      - 'Transcode Quality Contract'
+      - 'UserPreference Settings Contract'
+      - 'Shared Domain'
+      - 'Shared Application'
+    'Download Infrastructure':
+      - Core
+      - 'Download Domain'
+      - 'Download Application'
+      - 'Download Work Source Contract'
+      - 'Shared Domain'
+      - 'Shared Application'
+      - 'Shared Infrastructure'
+    'Download Resources':
+      - Core
+      - 'Download Application'
+      - 'Download Domain'
+      - 'Shared Domain'
+      - 'Shared Application'
+      - 'Shared Interface'
+    'Download Interface':
+      - Core
+      - 'Download Resources'
+      - 'Download Application'
       - 'Shared Domain'
       - 'Shared Application'
       - 'Shared Interface'

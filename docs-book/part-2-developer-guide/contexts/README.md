@@ -13,6 +13,7 @@ start with the [Architecture Overview](../architecture/overview.md).
 | [Catalog](catalog.md) | Artists, albums, songs, movies, videos, and genres |
 | [Command](command.md) | CLI utilities (OpenAPI export, documentation generation, dev setup, OAuth key generation) |
 | [Discovery](discovery.md) | LAN server discovery and device pairing |
+| [Download](download.md) | Offline downloads: the download settings and who may download |
 | [Favorites](favorites.md) | User favorites (songs, artists, albums) |
 | [Filesystem](filesystem.md) | Local/read-only filesystem abstractions, MIME detection, and inotify file watching |
 | [Library](library.md) | Media library management and file scanning |

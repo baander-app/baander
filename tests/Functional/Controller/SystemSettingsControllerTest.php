@@ -104,7 +104,16 @@ final class SystemSettingsControllerTest extends TestCase
             array_filter($definitions, static fn (array $definition): bool => $definition['enforced'] !== true),
             'key',
         );
-        $this->assertSame([], $unenforcedKeys);
+        sort($unenforcedKeys);
+        // The admin page marks these "Not yet enforced": nothing reads the download caps, capacity or retention yet.
+        $this->assertSame([
+            'download.grace_hours',
+            'download.max_active',
+            'download.max_quality',
+            'download.slots',
+            'download.storage_limit_gb',
+            'download.unfetched_days',
+        ], $unenforcedKeys);
     }
 
     public function testPatchStoresTypedValuesAndReturnsTheSettings(): void
