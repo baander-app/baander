@@ -1352,6 +1352,58 @@ Build, Download domain (U3, U4) and Encode (U6) start at once. Build's U2 starts
 
 **Verification:** `cd ui/electron && yarn tsc && yarn test && yarn test:smoke`.
 
+- As landed (7eade5fd8): the start flags no longer pass `disable-gpu`. A "Desktop app"
+  section in Settings, shown only in the desktop app, turns hardware acceleration off.
+  The value lives in `config.json`, defaults to on, and takes effect at the next start
+  through `app.disableHardwareAcceleration()`. The main window enables
+  `AudioVideoTracks`, the content policy allows `media-src baander-media:`, and both
+  privileged schemes register in one `registerSchemesAsPrivileged` call.
+- The scheme serves `baander-media://download/<public id>`. The id must match
+  `PublicId`'s 21-character pattern. `DownloadFiles.fileFor(id)` names a folder and a
+  file. The file's real path, with symlinks resolved, must lie inside the folder's
+  real path, and the file must be a regular file. Anything else answers 404, and a URL
+  that names no single id is refused before the lookup. A single range answers 206, a
+  start past the end 416, and only GET is served. U17 implements
+  `fileFor`, which returns `{ folder, path }`, both absolute. Until then
+  `NO_STORED_DOWNLOADS` resolves no id. In the web client, `createMediaElementSource`
+  runs only on the music player's two `Audio` elements (`use-audio-playback.ts`), so
+  the video player U19 reuses sends no audio through Web Audio. While that holds,
+  playing from the scheme needs no CORS privilege.
+- The smoke test plays a two-AAC-track fixture from the scheme with a 206 answer and
+  sees both `audioTracks`. Switching tracks moves the loudest tone from 440 Hz to
+  2 kHz. That check plays from a blob URL, because Web Audio receives media from
+  another origin as silence.
+- A follow-up corrects the smoke harness. With `ozone-platform-hint=auto`, Chromium
+  chose Wayland whenever `WAYLAND_DISPLAY` and `XDG_SESSION_TYPE=wayland` were set. On
+  the build host the windows therefore opened on the developer's session, with a
+  2133x1200 primary display, instead of Xvfb's 1280x800. On Xvfb itself Chromium has
+  no GPU, and `app.isHardwareAccelerationEnabled()` is false with the setting on, so
+  the old check failed there (`false !== true`). The harness now drops both variables,
+  asserts the Xvfb screen size, and tells the two starts apart by the `disable-gpu`
+  switch that `app.disableHardwareAcceleration()` adds. A build whose start skips that
+  call fails with "the setting turns the GPU off".
+- Decoding, measured on 2026-12-17 on the build host. The run used the installed
+  Electron 45.4.1 (Chrome 156.0.8078.100); `yarn.lock` pins 45.7.0. It ran in a
+  Wayland session with the RX 9070 XT (PCI 1002:7550), Mesa 26.2.8, libva 2.24 on the DRM
+  render node and `radeonsi_drv_video.so`. The shipped start flags and scheme handler
+  served a bare hidden window, not the built app.
+  - Five 1080p fixtures played from the scheme through `VaapiVideoDecoder`, with
+    `kIsPlatformVideoDecoder` true: H.264, HEVC Main, HEVC Main 10 PQ with HDR10
+    metadata, HEVC Main 10 HLG and AV1 10-bit PQ. The GPU process's amdgpu `fdinfo`
+    counted 70 to 115 ms on its `enc` engine per 2 s of playback. With acceleration
+    off, the GPU process still held two DRM clients, and the engine counted nothing.
+  - With acceleration off, H.264 decoded in `FFmpegVideoDecoder`, AV1 in
+    `Dav1dVideoDecoder`, and every HEVC file failed with media error 4. Turning the
+    setting off therefore stops HEVC playback, including HEVC downloads; the
+    setting's description does not say so. On Xvfb, Chromium falls back to software,
+    and HEVC fails the same way.
+  - `decodingInfo` reported HEVC Main and Main 10 supported and power-efficient, with
+    PQ at 1080p and 2160p and with HLG. It reported Dolby Vision `dvh1.05.06`
+    unsupported. The AV1 HDR result constrains U18's probe.
+  - Not verified: HDR output, because `(dynamic-range: high)` was false and the
+    screen reported 24-bit colour; 2160p playback; X11 sessions; Windows and macOS;
+    Electron 45.7.0.
+
 ### U17. Desktop download service
 
 **Goal:** the main process keeps the device identity, the manifest and the files, transfers with resume, verifies, and reads tracks and chapters for the offline player.
@@ -1409,6 +1461,7 @@ Every handler validates its input, per the existing IPC security test.
 
 **Approach:**
 - KTD19 and KTD14. Everything renders only when `window.BaanderElectron?.downloads` exists, so the web app gets no download UI.
+- KTD19's probe sends the full AV1 codec string for each transfer function: colour fields `09.16.09` for PQ (`av01.0.08M.10.0.110.09.16.09.0`) and `09.18.09` for HLG. The short `av01.0.08M.10` defaults its colour fields to BT.709, and `decodingInfo` then reports PQ and HLG unsupported. The BT.709 reading is inferred: a full string whose transfer is PQ, asked for HLG, is refused too, and so is the reverse. Evidence from 2026-12-17, Electron 45.4.1 (Chrome 156.0.8078.100) on the build host's RX 9070 XT: the short string answered `supported: false` with `pq` and with `hlg`, and the full PQ and HLG strings answered `supported: true` and `powerEfficient: true`. A 10-bit PQ AV1 file played through `VaapiVideoDecoder`. HEVC does not have this problem: `hvc1.2.4.L120.B0` answers PQ and HLG supported without colour fields. The record is `docs/solutions/best-practices/decodinginfo-reports-av1-hdr-only-with-the-full-codec-string.md`.
 - Each unavailable option shows its reason.
 - The quality mode's estimate has four states in the dialog: waiting for a slot with its position, measuring, measured with size and score, and failed with a retry. Start stays disabled in the quality mode until the estimate is measured, since R7 puts the size before the start; only the preset path of Owner Decision 5 starts without it. Changing a choice requests a new estimate, which replaces the pending one (KTD9). Closing the dialog leaves the run to finish into the cache. The dialog warns when the estimate exceeds free space.
 - Each item gets "Download…", which opens the dialog, and, when the device has a default preset, "Download with <preset name>", the one-action start of R9. The dialog's preset picker saves, renames, deletes and marks the default, and shows a name conflict inline.
@@ -1434,6 +1487,7 @@ Every handler validates its input, per the existing IPC security test.
 
 **Test scenarios:**
 - Covers AE3 in the UI: AV1 is shown disabled with "this device cannot play AV1".
+- The probe's AV1 PQ and HLG queries carry the full codec string, with transfer 16 and 18.
 - Covers AE1's dialog half: a quality-mode estimate shows size and score.
 - The download controls do not render in a browser without the bridge.
 - Saving a preset and starting from it sends the preset id. A 409 opens the dialog with reasons.

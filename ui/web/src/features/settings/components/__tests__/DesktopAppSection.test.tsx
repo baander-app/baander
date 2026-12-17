@@ -31,6 +31,7 @@ describe('desktop app settings', () => {
     const control = screen.getByRole('switch', { name: 'Hardware acceleration' })
     await waitFor(() => expect(control).toBeChecked())
     expect(control).toHaveAccessibleDescription(/next time Bånder starts/)
+    expect(control).toHaveAccessibleDescription(/HEVC video, downloads included, plays only with it on/)
 
     fireEvent.click(control)
 

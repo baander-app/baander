@@ -12,9 +12,10 @@ const desktop = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const webRequire = createRequire(resolve(desktop, '../web/package.json'));
 const { _electron: electron, expect } = webRequire('@playwright/test');
 const scratch = await mkdtemp(resolve(tmpdir(), 'baander-desktop-smoke-'));
+const screenSize = { width: 1280, height: 800 };
 let display, application, api, ui;
 try {
-  display = spawn('Xvfb', ['-displayfd', '1', '-screen', '0', '1280x800x24', '-nolisten', 'tcp'], {
+  display = spawn('Xvfb', ['-displayfd', '1', '-screen', '0', `${screenSize.width}x${screenSize.height}x24`, '-nolisten', 'tcp'], {
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const displayNumber = await new Promise((resolveDisplay, reject) => {
@@ -223,14 +224,17 @@ await import(${JSON.stringify(pathToFileURL(resolve(desktop, 'dist/main/index.js
     ]);
   }
 
+  // Xvfb offers Chromium no GPU, so it runs unaccelerated either way. app.disableHardwareAcceleration()
+  // adds the disable-gpu switch, which tells the two starts apart.
   async function expectHardwareAcceleration(enabled) {
-    const runtime = await application.evaluate(({ app }) => ({
+    const runtime = await application.evaluate(({ app, screen }) => ({
       disableGpu: app.commandLine.hasSwitch('disable-gpu'),
-      enabled: app.isHardwareAccelerationEnabled(),
+      accelerated: app.isHardwareAccelerationEnabled(),
+      screen: screen.getPrimaryDisplay().size,
     }));
-    assert.equal(runtime.enabled, enabled);
-    // Electron adds the switch itself when the setting turns acceleration off.
-    if (enabled) assert.equal(runtime.disableGpu, false, 'no start flag turns the GPU off');
+    assert.deepEqual(runtime.screen, screenSize, 'the app runs on the Xvfb screen');
+    assert.equal(runtime.disableGpu, !enabled, enabled ? 'no start flag turns the GPU off' : 'the setting turns the GPU off');
+    if (!enabled) assert.equal(runtime.accelerated, false);
   }
 
   async function exerciseOfflineMedia(page) {
@@ -302,15 +306,20 @@ await import(${JSON.stringify(pathToFileURL(resolve(desktop, 'dist/main/index.js
     assert.deepEqual(sandboxed.filter(value => value !== true), [], 'every application window runs sandboxed');
   }
 
+  // Chromium prefers Wayland to DISPLAY when the session advertises it, which would open the windows on the
+  // developer's desktop, so the session variables stay out.
+  async function launchApp(userData, mode) {
+    const env = { ...process.env, DISPLAY: `:${displayNumber}`, BAANDER_SMOKE_DATA: userData };
+    for (const name of ['ELECTRON_RUN_AS_NODE', 'VITE_DEV_SERVER_URL', 'WAYLAND_DISPLAY', 'XDG_SESSION_TYPE']) delete env[name];
+    if (mode === 'development') env.VITE_DEV_SERVER_URL = uiUrl;
+    application = await electron.launch({ executablePath: resolve(desktop, 'node_modules/electron/dist/electron'), args: ['--no-sandbox', entry], env, timeout: 30000 });
+  }
+
   async function exerciseStartupFailure(mode) {
     const userData = resolve(scratch, `${mode}-broken`);
     await mkdir(userData, { recursive: true });
     await writeFile(resolve(userData, 'config.json'), JSON.stringify({ serverUrl: 'not a server url' }));
-    const env = { ...process.env, DISPLAY: `:${displayNumber}`, BAANDER_SMOKE_DATA: userData };
-    delete env.ELECTRON_RUN_AS_NODE;
-    delete env.VITE_DEV_SERVER_URL;
-    if (mode === 'development') env.VITE_DEV_SERVER_URL = uiUrl;
-    application = await electron.launch({ executablePath: resolve(desktop, 'node_modules/electron/dist/electron'), args: ['--no-sandbox', entry], env, timeout: 30000 });
+    await launchApp(userData, mode);
     const page = await appPage(true);
     const alert = page.getByRole('alert');
     await expect(alert.getByRole('heading', { name: 'Bånder could not start' })).toBeVisible();
@@ -325,12 +334,7 @@ await import(${JSON.stringify(pathToFileURL(resolve(desktop, 'dist/main/index.js
   }
 
   async function launch(mode, configured) {
-    const userData = resolve(scratch, mode);
-    const env = { ...process.env, DISPLAY: `:${displayNumber}`, BAANDER_SMOKE_DATA: userData };
-    delete env.ELECTRON_RUN_AS_NODE;
-    delete env.VITE_DEV_SERVER_URL;
-    if (mode === 'development') env.VITE_DEV_SERVER_URL = uiUrl;
-    application = await electron.launch({ executablePath: resolve(desktop, 'node_modules/electron/dist/electron'), args: ['--no-sandbox', entry], env, timeout: 30000 });
+    await launchApp(resolve(scratch, mode), mode);
     const page = await appPage(configured);
     await page.waitForFunction(() => Boolean(window.BaanderElectron?.config), null, { timeout: 10000 });
     if (!configured) {
@@ -401,7 +405,7 @@ await import(${JSON.stringify(pathToFileURL(resolve(desktop, 'dist/main/index.js
     await application.close();
     application = undefined;
     await exerciseStartupFailure(mode);
-    console.log(`${mode}: literal discovery metadata/selection, Geist in both windows, setup handoff, configured startup, sandboxed windows, no disable-gpu switch, hardware acceleration off at the start after the setting turns it off, content policy, the web client's DSP loader, two-track playback from baander-media: in ranges with an audible track switch, API access, reload, blocked navigation/popup, titlebar controls and the startup error view passed`);
+    console.log(`${mode}: literal discovery metadata/selection, Geist in both windows, setup handoff, configured startup on the Xvfb screen, sandboxed windows, no disable-gpu switch, hardware acceleration off at the start after the setting turns it off, content policy, the web client's DSP loader, two-track playback from baander-media: in ranges with an audible track switch, API access, reload, blocked navigation/popup, titlebar controls and the startup error view passed`);
   }
   assert.ok(apiCalls >= 4);
 } finally {

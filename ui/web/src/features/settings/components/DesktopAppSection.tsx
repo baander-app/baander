@@ -78,7 +78,8 @@ function HardwareAccelerationSetting({ config }: { config: DesktopConfig }) {
           <Label id={labelId}>Hardware acceleration</Label>
           <Description id={descriptionId}>
             Decode video and draw the window on the graphics card. Turn it off if video shows artefacts or
-            the app crashes. A change applies the next time Bånder starts.
+            the app crashes. HEVC video, downloads included, plays only with it on. A change applies the
+            next time Bånder starts.
           </Description>
         </div>
         <Switch

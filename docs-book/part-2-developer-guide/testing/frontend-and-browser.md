@@ -176,7 +176,10 @@ modules without extensions.
 The runtime smoke test starts a loopback API server and a loopback server for
 the renderer files, then launches the built app in real Electron under Xvfb
 twice: once loading the renderer from `file://`, once from that server in the
-development server's place. It needs `Xvfb`, FFmpeg with libx264 to generate
+development server's place. It removes `WAYLAND_DISPLAY` and `XDG_SESSION_TYPE`
+from Electron's environment, because Chromium would otherwise open the windows on a
+Wayland desktop instead of Xvfb. Xvfb gives Chromium no GPU, so the test cannot
+check hardware decoding such as HEVC. It needs `Xvfb`, FFmpeg with libx264 to generate
 its media fixture, the Electron binary that the `electron` package's install
 script downloads, and Playwright and esbuild from `ui/web/node_modules`. CI does
 not run it yet, so run it locally after a change to the windows, the preload, the
