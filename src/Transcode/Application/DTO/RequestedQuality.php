@@ -38,6 +38,15 @@ final readonly class RequestedQuality
         return new self($tier->name, $tier->width, $tier->height);
     }
 
+    /**
+     * The name of the ladder tier a frame of this size is held to, as the quality policy holds the
+     * source quality: the smallest tier whose pixel count covers the frame's.
+     */
+    public static function referenceTier(int $width, int $height): string
+    {
+        return QualityTier::reference($width, $height)->name;
+    }
+
     public function isSource(): bool
     {
         return $this->id === self::SOURCE;

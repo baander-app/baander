@@ -1008,6 +1008,108 @@ export interface CompletePairingRequest {
   serverPublicId: string;
 }
 
+/**
+ * The kind of screen the download is watched on, which chooses the perceptual model of a quality estimate
+ */
+export type DownloadDeviceCapabilitiesScreenClass = typeof DownloadDeviceCapabilitiesScreenClass[keyof typeof DownloadDeviceCapabilitiesScreenClass];
+
+
+export const DownloadDeviceCapabilitiesScreenClass = {
+  phone: 'phone',
+  tablet: 'tablet',
+  laptop: 'laptop',
+  desktop: 'desktop',
+  tv_1080p: 'tv_1080p',
+  tv_2160p: 'tv_2160p',
+} as const;
+
+export interface DownloadDeviceCapabilities {
+  /**
+     * The containers the device plays a file in, as Media delivery names them, such as `mp4` or `matroska`
+     * @minItems 1
+     * @maxItems 32
+     * @items.maxLength 32
+     */
+  containers: string[];
+  /**
+     * The video codecs the device decodes at 8 bits, such as `h264`, `hevc` and `av1`
+     * @maxItems 32
+     * @items.maxLength 32
+     */
+  videoCodecs?: string[];
+  /**
+     * The audio codecs the device decodes, such as `aac`, `ac3` and `eac3`
+     * @maxItems 32
+     * @items.maxLength 32
+     */
+  audioCodecs?: string[];
+  /**
+     * @exclusiveMinimum 0
+     * @nullable
+     */
+  maxWidth?: number | null;
+  /**
+     * @exclusiveMinimum 0
+     * @nullable
+     */
+  maxHeight?: number | null;
+  /**
+     * @exclusiveMinimum 0
+     * @nullable
+     */
+  maxAudioChannels?: number | null;
+  /**
+     * @minimum 8
+     * @maximum 16
+     */
+  maxBitDepth?: number;
+  /**
+     * @maxItems 32
+     * @items.maxLength 32
+     */
+  pixelFormats?: string[];
+  /**
+     * The video codecs the device decodes at 10 bits
+     * @maxItems 32
+     * @items.maxLength 32
+     */
+  tenBitVideoCodecs?: string[];
+  /**
+     * The video codecs the device decodes at 10 bits with the PQ transfer function (HDR10)
+     * @maxItems 32
+     * @items.maxLength 32
+     */
+  pqVideoCodecs?: string[];
+  /**
+     * The video codecs the device decodes at 10 bits with the HLG transfer function
+     * @maxItems 32
+     * @items.maxLength 32
+     */
+  hlgVideoCodecs?: string[];
+  /**
+     * The Dolby Vision profiles the device decodes
+     * @maxItems 32
+     * @items.minimum 0
+     * @items.maximum 20
+     */
+  dolbyVisionProfiles?: number[];
+  /** Whether the device's display shows HDR */
+  hdrDisplay?: boolean;
+  /** The kind of screen the download is watched on, which chooses the perceptual model of a quality estimate */
+  screenClass: DownloadDeviceCapabilitiesScreenClass;
+}
+
+export interface DownloadChoicesRequest {
+  /**
+     * Public ID of the video to download: a movie version, an episode or a disc title
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  video: string;
+  device: DownloadDeviceCapabilities;
+}
+
 export type AddFavoriteRequestEntityType = typeof AddFavoriteRequestEntityType[keyof typeof AddFavoriteRequestEntityType];
 
 
@@ -5622,6 +5724,281 @@ export interface PairingSessionResource {
   completedAt?: string | null;
   /** Creation timestamp */
   createdAt: string;
+}
+
+/**
+ * @nullable
+ */
+export type DownloadChoicesResourceOriginalReason = typeof DownloadChoicesResourceOriginalReason[keyof typeof DownloadChoicesResourceOriginalReason] | null;
+
+
+export const DownloadChoicesResourceOriginalReason = {
+  above_source: 'above_source',
+  server_cannot_encode: 'server_cannot_encode',
+  device_cannot_decode: 'device_cannot_decode',
+  quality_policy: 'quality_policy',
+  user_cap: 'user_cap',
+  disc_title: 'disc_title',
+  dolby_vision_profile: 'dolby_vision_profile',
+  downloads_disabled: 'downloads_disabled',
+  no_download_slots: 'no_download_slots',
+} as const;
+
+/**
+ * The source file downloaded byte for byte, with every track it holds
+ */
+export type DownloadChoicesResourceOriginal = {
+  available: boolean;
+  /** @nullable */
+  reason: DownloadChoicesResourceOriginalReason;
+};
+
+export type DownloadChoicesResourceResolutionsItemId = typeof DownloadChoicesResourceResolutionsItemId[keyof typeof DownloadChoicesResourceResolutionsItemId];
+
+
+export const DownloadChoicesResourceResolutionsItemId = {
+  source: 'source',
+  '360p': '360p',
+  '480p': '480p',
+  '720p': '720p',
+  '1080p': '1080p',
+  '1440p': '1440p',
+  '4K': '4K',
+  '6K': '6K',
+  '8K': '8K',
+  '10K': '10K',
+  '12K': '12K',
+} as const;
+
+/**
+ * @nullable
+ */
+export type DownloadChoicesResourceResolutionsItemReason = typeof DownloadChoicesResourceResolutionsItemReason[keyof typeof DownloadChoicesResourceResolutionsItemReason] | null;
+
+
+export const DownloadChoicesResourceResolutionsItemReason = {
+  above_source: 'above_source',
+  server_cannot_encode: 'server_cannot_encode',
+  device_cannot_decode: 'device_cannot_decode',
+  quality_policy: 'quality_policy',
+  user_cap: 'user_cap',
+  disc_title: 'disc_title',
+  dolby_vision_profile: 'dolby_vision_profile',
+  downloads_disabled: 'downloads_disabled',
+  no_download_slots: 'no_download_slots',
+} as const;
+
+export type DownloadChoicesResourceResolutionsItem = {
+  id: DownloadChoicesResourceResolutionsItemId;
+  width: number;
+  height: number;
+  available: boolean;
+  /** @nullable */
+  reason: DownloadChoicesResourceResolutionsItemReason;
+};
+
+export type DownloadChoicesResourceCodecsItemCodec = typeof DownloadChoicesResourceCodecsItemCodec[keyof typeof DownloadChoicesResourceCodecsItemCodec];
+
+
+export const DownloadChoicesResourceCodecsItemCodec = {
+  h264: 'h264',
+  hevc: 'hevc',
+  av1: 'av1',
+} as const;
+
+/**
+ * @nullable
+ */
+export type DownloadChoicesResourceCodecsItemReason = typeof DownloadChoicesResourceCodecsItemReason[keyof typeof DownloadChoicesResourceCodecsItemReason] | null;
+
+
+export const DownloadChoicesResourceCodecsItemReason = {
+  above_source: 'above_source',
+  server_cannot_encode: 'server_cannot_encode',
+  device_cannot_decode: 'device_cannot_decode',
+  quality_policy: 'quality_policy',
+  user_cap: 'user_cap',
+  disc_title: 'disc_title',
+  dolby_vision_profile: 'dolby_vision_profile',
+  downloads_disabled: 'downloads_disabled',
+  no_download_slots: 'no_download_slots',
+} as const;
+
+export type DownloadChoicesResourceCodecsItemRateModesItemMode = typeof DownloadChoicesResourceCodecsItemRateModesItemMode[keyof typeof DownloadChoicesResourceCodecsItemRateModesItemMode];
+
+
+export const DownloadChoicesResourceCodecsItemRateModesItemMode = {
+  quality: 'quality',
+  bitrate: 'bitrate',
+  size: 'size',
+} as const;
+
+/**
+ * @nullable
+ */
+export type DownloadChoicesResourceCodecsItemRateModesItemReason = typeof DownloadChoicesResourceCodecsItemRateModesItemReason[keyof typeof DownloadChoicesResourceCodecsItemRateModesItemReason] | null;
+
+
+export const DownloadChoicesResourceCodecsItemRateModesItemReason = {
+  above_source: 'above_source',
+  server_cannot_encode: 'server_cannot_encode',
+  device_cannot_decode: 'device_cannot_decode',
+  quality_policy: 'quality_policy',
+  user_cap: 'user_cap',
+  disc_title: 'disc_title',
+  dolby_vision_profile: 'dolby_vision_profile',
+  downloads_disabled: 'downloads_disabled',
+  no_download_slots: 'no_download_slots',
+} as const;
+
+export type DownloadChoicesResourceCodecsItemRateModesItem = {
+  mode: DownloadChoicesResourceCodecsItemRateModesItemMode;
+  available: boolean;
+  /** @nullable */
+  reason: DownloadChoicesResourceCodecsItemRateModesItemReason;
+};
+
+/**
+ * @nullable
+ */
+export type DownloadChoicesResourceCodecsItemHdrReason = typeof DownloadChoicesResourceCodecsItemHdrReason[keyof typeof DownloadChoicesResourceCodecsItemHdrReason] | null;
+
+
+export const DownloadChoicesResourceCodecsItemHdrReason = {
+  above_source: 'above_source',
+  server_cannot_encode: 'server_cannot_encode',
+  device_cannot_decode: 'device_cannot_decode',
+  quality_policy: 'quality_policy',
+  user_cap: 'user_cap',
+  disc_title: 'disc_title',
+  dolby_vision_profile: 'dolby_vision_profile',
+  downloads_disabled: 'downloads_disabled',
+  no_download_slots: 'no_download_slots',
+} as const;
+
+export type DownloadChoicesResourceCodecsItemHdrRateModesItemMode = typeof DownloadChoicesResourceCodecsItemHdrRateModesItemMode[keyof typeof DownloadChoicesResourceCodecsItemHdrRateModesItemMode];
+
+
+export const DownloadChoicesResourceCodecsItemHdrRateModesItemMode = {
+  quality: 'quality',
+  bitrate: 'bitrate',
+  size: 'size',
+} as const;
+
+/**
+ * @nullable
+ */
+export type DownloadChoicesResourceCodecsItemHdrRateModesItemReason = typeof DownloadChoicesResourceCodecsItemHdrRateModesItemReason[keyof typeof DownloadChoicesResourceCodecsItemHdrRateModesItemReason] | null;
+
+
+export const DownloadChoicesResourceCodecsItemHdrRateModesItemReason = {
+  above_source: 'above_source',
+  server_cannot_encode: 'server_cannot_encode',
+  device_cannot_decode: 'device_cannot_decode',
+  quality_policy: 'quality_policy',
+  user_cap: 'user_cap',
+  disc_title: 'disc_title',
+  dolby_vision_profile: 'dolby_vision_profile',
+  downloads_disabled: 'downloads_disabled',
+  no_download_slots: 'no_download_slots',
+} as const;
+
+export type DownloadChoicesResourceCodecsItemHdrRateModesItem = {
+  mode: DownloadChoicesResourceCodecsItemHdrRateModesItemMode;
+  available: boolean;
+  /** @nullable */
+  reason: DownloadChoicesResourceCodecsItemHdrRateModesItemReason;
+};
+
+export type DownloadChoicesResourceCodecsItemHdr = {
+  available: boolean;
+  /** @nullable */
+  reason: DownloadChoicesResourceCodecsItemHdrReason;
+  rateModes: DownloadChoicesResourceCodecsItemHdrRateModesItem[];
+};
+
+export type DownloadChoicesResourceCodecsItem = {
+  codec: DownloadChoicesResourceCodecsItemCodec;
+  available: boolean;
+  /** @nullable */
+  reason: DownloadChoicesResourceCodecsItemReason;
+  rateModes: DownloadChoicesResourceCodecsItemRateModesItem[];
+  hdr: DownloadChoicesResourceCodecsItemHdr;
+};
+
+export type DownloadChoicesResourceAudioTracksItemAction = typeof DownloadChoicesResourceAudioTracksItemAction[keyof typeof DownloadChoicesResourceAudioTracksItemAction];
+
+
+export const DownloadChoicesResourceAudioTracksItemAction = {
+  copy: 'copy',
+  convert: 'convert',
+} as const;
+
+export type DownloadChoicesResourceAudioTracksItem = {
+  streamIndex: number;
+  /** @nullable */
+  codec: string | null;
+  /** @nullable */
+  channels: number | null;
+  /** @nullable */
+  language: string | null;
+  /** @nullable */
+  title: string | null;
+  default: boolean;
+  action: DownloadChoicesResourceAudioTracksItemAction;
+};
+
+export type DownloadChoicesResourceSubtitleTracksItemDelivery = typeof DownloadChoicesResourceSubtitleTracksItemDelivery[keyof typeof DownloadChoicesResourceSubtitleTracksItemDelivery];
+
+
+export const DownloadChoicesResourceSubtitleTracksItemDelivery = {
+  soft: 'soft',
+  burn_in: 'burn_in',
+} as const;
+
+/**
+ * @nullable
+ */
+export type DownloadChoicesResourceSubtitleTracksItemReason = typeof DownloadChoicesResourceSubtitleTracksItemReason[keyof typeof DownloadChoicesResourceSubtitleTracksItemReason] | null;
+
+
+export const DownloadChoicesResourceSubtitleTracksItemReason = {
+  image_subtitle: 'image_subtitle',
+} as const;
+
+export type DownloadChoicesResourceSubtitleTracksItem = {
+  key: string;
+  codec: string;
+  language: string;
+  title: string;
+  default: boolean;
+  forced: boolean;
+  sdh: boolean;
+  delivery: DownloadChoicesResourceSubtitleTracksItemDelivery;
+  /** @nullable */
+  reason: DownloadChoicesResourceSubtitleTracksItemReason;
+};
+
+/**
+ * Every choice a download of the video to the device offers. An option with `available` false names why in `reason`: `above_source` (larger than the source, or HDR from an SDR source), `server_cannot_encode` (no download encoder the media workers qualified covers it; H.264 is never HDR), `device_cannot_decode`, `quality_policy`, `user_cap`, `disc_title` (a disc title is only converted), `dolby_vision_profile` (a Dolby Vision profile 5 source, which only a device that decodes profile 5 takes, as its Original), `downloads_disabled` (the member may not download) or `no_download_slots` (the server prepares no downloads, so only the Original is offered).
+ */
+export interface DownloadChoicesResource {
+  /**
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  video: string;
+  /** The source file downloaded byte for byte, with every track it holds */
+  original: DownloadChoicesResourceOriginal;
+  /** The source's own size as `source`, then every ladder tier, smallest first; a tier is the bounding box of the converted frame, which keeps the source's aspect */
+  resolutions: DownloadChoicesResourceResolutionsItem[];
+  /** Each video codec of a converted download: in 8-bit SDR, with its rate modes, and with the source's HDR kept at 10 bits */
+  codecs: DownloadChoicesResourceCodecsItem[];
+  /** What a converted download does with each audio track: copies one the device plays and MP4 carries, and converts any other to AAC */
+  audioTracks: DownloadChoicesResourceAudioTracksItem[];
+  /** How a converted download carries each subtitle track: a text track as a soft track, an image track only burned in (`reason` `image_subtitle`) */
+  subtitleTracks: DownloadChoicesResourceSubtitleTracksItem[];
 }
 
 /**
@@ -10718,6 +11095,10 @@ export type PostDiscoveryCompletePairing200Data = {
 
 export type PostDiscoveryCompletePairing200 = {
   data?: PostDiscoveryCompletePairing200Data;
+};
+
+export type PostDownloadChoices200 = {
+  data: DownloadChoicesResource;
 };
 
 export type GetFavoritesIndexParams = {
@@ -31199,6 +31580,82 @@ export const usePostDiscoveryCompletePairing = <TError = ErrorType<ApiError | Va
         TContext
       > => {
       return useMutation(getPostDiscoveryCompletePairingMutationOptions(options), queryClient);
+    }
+
+export const getPostDownloadChoicesUrl = () => {
+
+
+
+
+  return `/api/downloads/choices`
+}
+
+/**
+ * Answers every resolution, codec, rate mode, HDR option and track for the video and the device the request describes, each unavailable one with the reason it is missing. A member whose download permission is off is answered with every option refused as `downloads_disabled`. Nothing is stored.
+ * @summary List the choices a download of a video to a device offers
+ */
+export const postDownloadChoices = async (downloadChoicesRequest: DownloadChoicesRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostDownloadChoices200> => {
+
+  return customInstance<PostDownloadChoices200>(getPostDownloadChoicesUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(downloadChoicesRequest)
+  }
+);}
+
+
+
+
+
+export const getPostDownloadChoicesMutationKey = () => ['postDownloadChoices'] as const;
+
+export const getPostDownloadChoicesMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postDownloadChoices>>, TError,PostDownloadChoicesMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postDownloadChoices>>, TError,PostDownloadChoicesMutationVariables, TContext> => {
+
+const mutationKey = getPostDownloadChoicesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postDownloadChoices>>, PostDownloadChoicesMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  postDownloadChoices(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostDownloadChoicesMutationResult = NonNullable<Awaited<ReturnType<typeof postDownloadChoices>>>
+    export type PostDownloadChoicesMutationBody = BodyType<DownloadChoicesRequest>
+    export type PostDownloadChoicesMutationError = ErrorType<ApiError>
+    export type PostDownloadChoicesMutationVariables = {data: BodyType<DownloadChoicesRequest>}
+
+    /**
+ * Answers every resolution, codec, rate mode, HDR option and track for the video and the device the request describes, each unavailable one with the reason it is missing. A member whose download permission is off is answered with every option refused as `downloads_disabled`. Nothing is stored.
+ * @summary List the choices a download of a video to a device offers
+ */
+export const usePostDownloadChoices = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postDownloadChoices>>, TError,PostDownloadChoicesMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postDownloadChoices>>,
+        TError,
+        PostDownloadChoicesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostDownloadChoicesMutationOptions(options), queryClient);
     }
 
 export const getGetFavoritesIndexUrl = (params?: GetFavoritesIndexParams,) => {

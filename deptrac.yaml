@@ -40,13 +40,13 @@ deptrac:
         Filesystem: ['Filesystem Infrastructure', 'Filesystem Application', 'Filesystem Command', 'Filesystem Mime', 'Filesystem Watcher']
         Library: ['Library Intro Settings Contract', 'Library Live Audience Contract', 'Library File Availability Contract', 'Library Type Lookup Contract', 'Library Read Scope Contract', 'Library Content Stats Contract', 'Library Files Discovered Contract', 'Library Disc Backup Contract', 'Library Provisioning Contract', 'Library Media Files Contract', 'Library Access Grant Contract', 'Library Domain', 'Library Application', 'Library Infrastructure', 'Library Resources', 'Library Interface']
         Lyrics: ['Lyrics Fetch Request Contract', 'Lyrics Album Merge Contract', 'Lyrics Domain', 'Lyrics Application', 'Lyrics Infrastructure', 'Lyrics Resources', 'Lyrics Interface']
-        Media: ['Media Video Quality Contract', 'Media Playback Access Contract', 'Media Image Contract', 'Media Domain', 'Media Application', 'Media Infrastructure', 'Media Resources', 'Media Interface']
+        Media: ['Media Video Quality Contract', 'Media Playback Access Contract', 'Media Original Playability Contract', 'Media Image Contract', 'Media Domain', 'Media Application', 'Media Infrastructure', 'Media Resources', 'Media Interface']
         Metadata: ['Metadata Sync Contract', 'Metadata MusicBrainz Lookup Contract', 'Metadata Video Provider Contract', 'Metadata Video Provider Data', 'Metadata Person Provider Contract', 'Metadata Domain', 'Metadata Application', 'Metadata Infrastructure', 'Metadata Interface']
         Notification: ['Notification Domain', 'Notification Application', 'Notification Infrastructure', 'Notification Resources', 'Notification Interface']
         Party: ['Party Watch Membership Contract', 'Party Playback Grant Contract', 'Party Item Completed Event Contract', 'Party Invitation Event Contract', 'Party Domain', 'Party Application', 'Party Infrastructure', 'Party Resources', 'Party Interface']
         Playlist: ['Playlist Live Audience Contract', 'Playlist Deletion Preview Contract', 'Playlist Album Merge Contract', 'Playlist Creation Contract', 'Playlist Domain', 'Playlist Application', 'Playlist Infrastructure', 'Playlist Resources', 'Playlist Interface']
         Recommendation: ['Recommendation Artist Merge Contract', 'Recommendation Domain', 'Recommendation Application', 'Recommendation Infrastructure', 'Recommendation Resources', 'Recommendation Interface']
-        Transcode: ['Transcode Party Playback Contract', 'Transcode Credit Frames Contract', 'Transcode Quality Contract', 'Transcode Fingerprint Contract', 'Transcode Timeline Preview Contract', 'Transcode Playback Access Contract', 'Transcode Audio Rendition Contract', 'Transcode Delivery Contract', 'Transcode Probe Contract', 'Transcode Domain', 'Transcode Application', 'Transcode Infrastructure', 'Transcode Resources', 'Transcode Interface']
+        Transcode: ['Transcode Party Playback Contract', 'Transcode Credit Frames Contract', 'Transcode Quality Contract', 'Transcode Fingerprint Contract', 'Transcode Timeline Preview Contract', 'Transcode Playback Access Contract', 'Transcode Audio Rendition Contract', 'Transcode Delivery Contract', 'Transcode Probe Contract', 'Transcode Offline Encode Contract', 'Transcode Domain', 'Transcode Application', 'Transcode Infrastructure', 'Transcode Resources', 'Transcode Interface']
         UserPreference: ['UserPreference Settings Contract', 'UserPreference Domain', 'UserPreference Application', 'UserPreference Infrastructure', 'UserPreference Resources', 'UserPreference Interface']
         Discovery: ['Discovery Domain', 'Discovery Application', 'Discovery Infrastructure', 'Discovery Resources', 'Discovery Interface']
         Download: ['Download Work Source Contract', 'Download Domain', 'Download Application', 'Download Infrastructure', 'Download Resources', 'Download Interface']
@@ -678,6 +678,12 @@ deptrac:
         - type: classLike
           value: '^App\\Media\\Application\\Port\\VideoQualityChoicesPortInterface$'
 
+    # Download judges whether a device plays a video's source file as it is through this contract.
+    - name: 'Media Original Playability Contract'
+      collectors:
+        - type: classLike
+          value: '^App\\Media\\Application\\(Port\\OriginalPlayabilityInterface|DTO\\DeliveryDestination)$'
+
     - name: 'Media Application'
       collectors:
         - type: bool
@@ -687,6 +693,8 @@ deptrac:
           must_not:
             - type: classLike
               value: '^App\\Media\\Application\\Port\\VideoQualityChoicesPortInterface$'
+            - type: classLike
+              value: '^App\\Media\\Application\\(Port\\OriginalPlayabilityInterface|DTO\\DeliveryDestination)$'
             - type: classLike
               value: '^App\\Media\\Application\\Port\\(PlaybackMediaAccessInterface|PlaybackMediaUnavailable|MediaReadScopeProviderInterface)$'
             - type: classLike
@@ -1049,6 +1057,12 @@ deptrac:
         - type: classLike
           value: '^App\\Transcode\\Application\\Port\\Outro\\(RawCreditFrame|RawCreditFramesPort|CreditFrameExtractionException)$'
 
+    # Download reads the media workers' download encoders through this contract.
+    - name: 'Transcode Offline Encode Contract'
+      collectors:
+        - type: classLike
+          value: '^App\\Transcode\\Application\\(Port\\OfflineEncodeInterface|DTO\\(DownloadEncoder|DownloadRateMode|QualifiedDownloadEncoders))$'
+
     - name: 'Transcode Application'
       collectors:
         - type: bool
@@ -1076,6 +1090,8 @@ deptrac:
               value: '^App\\Transcode\\Application\\(Port\\(Audio|Video)ProbePortInterface|DTO\\(AudioProbeResult|VideoSubtitleMetadata)|Exception\\UnsupportedMediaContainerException)$'
             - type: classLike
               value: '^App\\Transcode\\Application\\Port\\DiscProbePortInterface$'
+            - type: classLike
+              value: '^App\\Transcode\\Application\\(Port\\OfflineEncodeInterface|DTO\\(DownloadEncoder|DownloadRateMode|QualifiedDownloadEncoders))$'
 
     - name: 'Transcode Infrastructure'
       collectors:
@@ -2035,10 +2051,14 @@ deptrac:
       - Core
       - 'Media Image Contract'
       - 'Shared Domain'
+    'Media Original Playability Contract':
+      - 'Transcode Quality Contract'
+      - 'Catalog Video Contract'
     'Media Application':
       - 'Party Playback Grant Contract'
       - 'Transcode Quality Contract'
       - 'Media Video Quality Contract'
+      - 'Media Original Playability Contract'
       - Core
       - 'Media Playback Access Contract'
       - 'Catalog Video Contract'
@@ -2075,6 +2095,7 @@ deptrac:
     'Media Interface':
       - 'Party Playback Grant Contract'
       - 'Transcode Quality Contract'
+      - 'Media Original Playability Contract'
       - Core
       - 'Image Processing'
       - 'Media Image Contract'
@@ -2365,6 +2386,8 @@ deptrac:
     'Transcode Credit Frames Contract':
       - Core
       - 'Shared Domain'
+    'Transcode Offline Encode Contract':
+      - 'Transcode Domain'
     'Transcode Application':
       - 'Party Playback Grant Contract'
       - 'Transcode Party Playback Contract'
@@ -2404,6 +2427,7 @@ deptrac:
       - 'QoL Quality Ladder Contract'
       - 'QoL Stream Admission Contract'
       - 'QoL Allowed Tiers Contract'
+      - 'Transcode Offline Encode Contract'
       - 'Shared Application'
       - 'Transcode Domain'
       - 'Transcode Application'
@@ -2517,8 +2541,12 @@ deptrac:
       - 'Download Work Source Contract'
       - 'Auth Guest Account Contract'
       - 'Auth Live Authority Contract'
+      - 'Catalog Video Contract'
+      - 'Media Original Playability Contract'
       - 'Media Playback Access Contract'
+      - 'QoL Allowed Tiers Contract'
       - 'Session Device Ownership Contract'
+      - 'Transcode Offline Encode Contract'
       - 'Transcode Quality Contract'
       - 'UserPreference Settings Contract'
       - 'Shared Domain'
@@ -2538,8 +2566,11 @@ deptrac:
       - 'Shared Domain'
       - 'Shared Application'
       - 'Shared Interface'
+      - 'Transcode Offline Encode Contract'
+      - 'Transcode Quality Contract'
     'Download Interface':
       - Core
+      - 'Auth Identity Contract'
       - 'Download Resources'
       - 'Download Application'
       - 'Shared Domain'

@@ -50,7 +50,6 @@ final class DownloadSettingDefinitions implements SettingDefinitionProviderInter
             default: self::MAX_QUALITY_UNLIMITED,
             allowedValues: [self::MAX_QUALITY_UNLIMITED, ...RequestedQuality::TIERS],
             valueLabels: [self::MAX_QUALITY_UNLIMITED => 'No limit'],
-            enforced: false,
         );
 
         yield new SettingDefinition(
@@ -74,7 +73,6 @@ final class DownloadSettingDefinitions implements SettingDefinitionProviderInter
             group: self::GROUP,
             default: 1,
             min: 0,
-            enforced: false,
         );
 
         yield new SettingDefinition(

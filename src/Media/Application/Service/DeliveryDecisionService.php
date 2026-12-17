@@ -15,6 +15,7 @@ use App\Media\Application\DTO\DeliverySource;
 use App\Media\Application\DTO\DeliverySelection;
 use App\Media\Application\Port\DeliveryDecisionPortInterface;
 use App\Media\Application\Port\MediaReadScopeProviderInterface;
+use App\Media\Application\Port\OriginalPlayabilityInterface;
 use App\Media\Application\Port\PlaybackMediaAccessInterface;
 use App\Media\Application\Port\PlaybackMediaUnavailable;
 use App\Media\Application\Port\StreamPortInterface;
@@ -38,7 +39,7 @@ use App\Transcode\Application\Port\CopyPresentationPortInterface;
 use App\Transcode\Application\DTO\CopyPresentationInput;
 use App\Transcode\Application\Settings\TranscodeSettingDefinitions;
 
-final readonly class DeliveryDecisionService implements DeliveryDecisionPortInterface
+final readonly class DeliveryDecisionService implements DeliveryDecisionPortInterface, OriginalPlayabilityInterface
 {
     public function __construct(
         private PlaybackMediaAccessInterface $access,
@@ -134,6 +135,44 @@ final readonly class DeliveryDecisionService implements DeliveryDecisionPortInte
 
         return $this->decideMedia($owner, $id, $destination, $requestId, $source, $media, $subtitle, $choices, $party)
             ->withSourceQuality($this->playsSourceQuality($media, $destination, $choices));
+    }
+
+    public function playsOriginal(VideoSourceMetadata $source, DeliveryDestination $destination): bool
+    {
+        if ($source->discTitle !== null) {
+            return false;
+        }
+        $audio = $this->defaultAudioStream($source->audioStreams);
+
+        return $this->compatibility->isCompatible(new DeliverySource(
+            $this->container(
+                MediaKind::Video,
+                $source->containerFormat,
+                $source->filename,
+                $source->videoCodec,
+                array_map(static fn(array $stream): ?string => is_string($stream['codec'] ?? null) ? $stream['codec'] : null, $source->audioStreams),
+            ),
+            $source->videoCodec,
+            $source->videoStreamIndex,
+            is_string($audio['codec'] ?? null) ? $audio['codec'] : null,
+            is_int($audio['streamIndex'] ?? null) ? $audio['streamIndex'] : null,
+            is_int($audio['channels'] ?? null) ? $audio['channels'] : null,
+            $source->width,
+            $source->height,
+            bitDepth: $this->bitDepth($source->pixFmt),
+            hdr: $this->hdr($source->colorSpace),
+            pixelFormat: $source->pixFmt,
+        ), $destination);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $streams
+     * @return array<string, mixed>|null
+     */
+    private function defaultAudioStream(array $streams): ?array
+    {
+        return array_find($streams, static fn (array $stream): bool => (bool) ($stream['isDefault'] ?? false))
+            ?? array_first($streams);
     }
 
     /**

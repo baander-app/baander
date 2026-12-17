@@ -1,6 +1,6 @@
 # Download
 
-The Download context is the home of offline downloads, in which a member takes a movie, an episode or a disc title onto a device as one plain media file. So far it holds the download settings and `DownloadEligibility`, which decides whether a member may download a video.
+The Download context is the home of offline downloads, in which a member takes a movie, an episode or a disc title onto a device as one plain media file. So far it holds the download settings and two services: `DownloadEligibility` decides whether a member may download a video, and `DownloadChoices` lists the choices a download of a video to a device offers.
 
 ## Settings
 
@@ -9,9 +9,9 @@ The Download context is the home of offline downloads, in which a member takes a
 | Key | Scope | Default | Read by |
 |-----|-------|---------|---------|
 | `download.allowed` | User | `true` | `DownloadEligibility::refusal()` (`downloads_disabled`) |
-| `download.max_quality` | User | `unlimited`; the other values are the ladder's tier names, from `RequestedQuality::TIERS` | Not read yet |
+| `download.max_quality` | User | `unlimited`; the other values are the ladder's tier names, from `RequestedQuality::TIERS` | `DownloadChoices` (`user_cap`) |
 | `download.max_active` | User | `0`, which sets no limit; at least 0 | Not read yet |
-| `download.slots` | System | `1`; at least 0 | Not read yet |
+| `download.slots` | System | `1`; at least 0 | `DownloadChoices`; at 0 it offers only the Original (`no_download_slots`) |
 | `download.storage_limit_gb` | System | `100`; at least 1 | Not read yet |
 | `download.grace_hours` | System | `24`; at least 1 | Not read yet |
 | `download.unfetched_days` | System | `30`; at least 1 | Not read yet |
@@ -35,14 +35,38 @@ The access check names no party, so a party's playback grant never admits a down
 
 An administrator's scope is every library, unless the request authenticates them through a token delegated to another client (`LibraryReadScopeProvider::forUser()`). With that scope the check admits every video, disc titles whose backup is missing included, as `AuthorizedPlayback` admits them for playback.
 
+## Choices
+
+`POST /api/downloads/choices` takes a video and a `DownloadDeviceCapabilities` object that describes the device: the fields Media's `DeliveryDestination` reads, the codecs the device decodes at 10 bits and with the PQ and HLG transfer functions, the Dolby Vision profiles it decodes, whether its display shows HDR, and its screen class. A token delegated to another client needs the `library` scope. A guest or disabled account is refused with `403`, and `error.details.reason` carries the refusal's code. A video that the member's own libraries do not hold answers `404`. A member whose `download.allowed` is false still gets the answer, with every option refused as `downloads_disabled`.
+
+`DownloadChoices` gathers the facts, and `DownloadChoiceRules` decides from them alone. The answer lists the options: the Original, the source's own size and every ladder tier, and each of H.264, HEVC and AV1 with its rate modes and its HDR option. Every option other than the Original is a converted option. An unavailable option carries a `DownloadChoiceReason`:
+
+| Reason | Options it refuses |
+|--------|-------|
+| `downloads_disabled` | Every option, while the member's `download.allowed` is false |
+| `no_download_slots` | Every converted option, while `download.slots` is 0; the Original stays offered |
+| `dolby_vision_profile` | Every converted option of a Dolby Vision profile 5 source, and its Original on a device that does not decode profile 5 |
+| `disc_title` | The Original of a disc title, which is only converted |
+| `above_source` | A tier that does not fit inside the source's frame, and the HDR option of an SDR source |
+| `device_cannot_decode` | A codec the device does not decode; a frame larger than the device's maximum size; an HDR option unless the device decodes the codec at 10 bits with the source's transfer function and its display shows HDR; an Original that Media's compatibility check refuses |
+| `server_cannot_encode` | A codec, bit depth or rate mode that no download encoder the media workers qualified covers; H.264 is never HDR |
+| `user_cap` | A tier above the member's `download.max_quality`; the source's size and the Original count as the reference tier of the source's frame |
+| `quality_policy` | A tier the quality policy does not qualify |
+
+The answer also lists the tracks, which carry what a converted download does with them instead of a reason. An audio track is copied when MP4 carries its codec, the device declares that codec, and the device's channel limit, if it sets one, covers the track; any other audio track is converted. A text subtitle track is carried as a soft track. An image subtitle track is only burned in, and its `reason` is `image_subtitle`.
+
+Media's `OriginalPlayabilityInterface` judges the Original with the compatibility check delivery uses for the original file: the container, the video and the default audio track. The library probe records no Dolby Vision configuration, and the web server runs no media process, so `DownloadChoices` passes the profile as unknown and the profile 5 rule does not yet apply to a real source.
+
 ## Cross-Context Dependencies
 
 | Direction | Context | Relationship |
 |-----------|---------|-------------|
 | Depends on | Auth | `DownloadEligibility` reads whether the account is enabled through `CurrentUserAuthorityReader` and whether it is a guest account through `GuestAccountsInterface` |
-| Depends on | Media | `DownloadEligibility` checks the member's own access to the video through `PlaybackMediaAccessInterface` |
-| Depends on | UserPreference | `DownloadEligibility` reads `download.allowed` through `UserSettingsContractInterface` |
-| Depends on | Transcode | `DownloadSettingDefinitions` takes the ladder's tier names for `download.max_quality` from `RequestedQuality::TIERS` |
-| Depends on | Shared | `DownloadSettingDefinitions` implements `SettingDefinitionProviderInterface` |
+| Depends on | Media | `DownloadEligibility` checks the member's own access to the video through `PlaybackMediaAccessInterface`; `DownloadChoices` reads the member's library scope through `MediaReadScopeProviderInterface` and judges the Original through `OriginalPlayabilityInterface` |
+| Depends on | Catalog | `DownloadChoices` reads the stored probe through `VideoPortInterface::getSourceMetadata()` and the subtitle tracks through `VideoSubtitleInventoryPort` |
+| Depends on | QoL | `DownloadChoices` reads the qualified tiers through `AllowedQualityTiersPortInterface` |
+| Depends on | UserPreference | `DownloadEligibility` reads `download.allowed` and `DownloadChoices` reads `download.max_quality`, both through `UserSettingsContractInterface` |
+| Depends on | Transcode | `DownloadSettingDefinitions` takes the ladder's tier names for `download.max_quality` from `RequestedQuality::TIERS`; `DownloadChoices` reads the media workers' download encoders through `OfflineEncodeInterface` |
+| Depends on | Shared | `DownloadSettingDefinitions` implements `SettingDefinitionProviderInterface`; `DownloadChoices` reads `download.slots` through `SystemSettingsPortInterface` |
 
 `deptrac.yaml` also lets Download Application use Session's `DeviceOwnershipInterface`, and it gives `DownloadWorkSourceInterface`, the contract through which the media worker will take download work, a layer of its own.

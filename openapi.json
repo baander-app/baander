@@ -14648,6 +14648,96 @@
                 }
             }
         },
+        "/api/downloads/choices": {
+            "post": {
+                "tags": [
+                    "Downloads"
+                ],
+                "summary": "List the choices a download of a video to a device offers",
+                "description": "Answers every resolution, codec, rate mode, HDR option and track for the video and the device the request describes, each unavailable one with the reason it is missing. A member whose download permission is off is answered with every option refused as `downloads_disabled`. Nothing is stored.",
+                "operationId": "post_download_choices",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/DownloadChoicesRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The choices",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/DownloadChoicesResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "A capability name is not a canonical lowercase codec, container or pixel format name",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The caller never downloads: a guest account (`error.details.reason` `guest_account`) or a disabled one (`account_disabled`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The caller's own libraries do not hold the video; a party's playback grant does not count",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The request is invalid",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/favorites/": {
             "get": {
                 "tags": [
@@ -35817,6 +35907,25 @@
                     "serverPublicId"
                 ]
             },
+            "DownloadChoicesRequest": {
+                "type": "object",
+                "properties": {
+                    "video": {
+                        "type": "string",
+                        "description": "Public ID of the video to download: a movie version, an episode or a disc title",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "device": {
+                        "$ref": "#/components/schemas/DownloadDeviceCapabilities"
+                    }
+                },
+                "required": [
+                    "video",
+                    "device"
+                ]
+            },
             "AddFavoriteRequest": {
                 "type": "object",
                 "properties": {
@@ -42317,6 +42426,360 @@
                     "createdAt"
                 ]
             },
+            "DownloadChoicesResource": {
+                "type": "object",
+                "description": "Every choice a download of the video to the device offers. An option with `available` false names why in `reason`: `above_source` (larger than the source, or HDR from an SDR source), `server_cannot_encode` (no download encoder the media workers qualified covers it; H.264 is never HDR), `device_cannot_decode`, `quality_policy`, `user_cap`, `disc_title` (a disc title is only converted), `dolby_vision_profile` (a Dolby Vision profile 5 source, which only a device that decodes profile 5 takes, as its Original), `downloads_disabled` (the member may not download) or `no_download_slots` (the server prepares no downloads, so only the Original is offered).",
+                "properties": {
+                    "video": {
+                        "type": "string",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "original": {
+                        "type": "object",
+                        "description": "The source file downloaded byte for byte, with every track it holds",
+                        "properties": {
+                            "available": {
+                                "type": "boolean"
+                            },
+                            "reason": {
+                                "type": "string",
+                                "nullable": true,
+                                "enum": [
+                                    "above_source",
+                                    "server_cannot_encode",
+                                    "device_cannot_decode",
+                                    "quality_policy",
+                                    "user_cap",
+                                    "disc_title",
+                                    "dolby_vision_profile",
+                                    "downloads_disabled",
+                                    "no_download_slots"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "available",
+                            "reason"
+                        ]
+                    },
+                    "resolutions": {
+                        "type": "array",
+                        "description": "The source's own size as `source`, then every ladder tier, smallest first; a tier is the bounding box of the converted frame, which keeps the source's aspect",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "string",
+                                    "enum": [
+                                        "source",
+                                        "360p",
+                                        "480p",
+                                        "720p",
+                                        "1080p",
+                                        "1440p",
+                                        "4K",
+                                        "6K",
+                                        "8K",
+                                        "10K",
+                                        "12K"
+                                    ]
+                                },
+                                "width": {
+                                    "type": "integer"
+                                },
+                                "height": {
+                                    "type": "integer"
+                                },
+                                "available": {
+                                    "type": "boolean"
+                                },
+                                "reason": {
+                                    "type": "string",
+                                    "nullable": true,
+                                    "enum": [
+                                        "above_source",
+                                        "server_cannot_encode",
+                                        "device_cannot_decode",
+                                        "quality_policy",
+                                        "user_cap",
+                                        "disc_title",
+                                        "dolby_vision_profile",
+                                        "downloads_disabled",
+                                        "no_download_slots"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "width",
+                                "height",
+                                "available",
+                                "reason"
+                            ]
+                        }
+                    },
+                    "codecs": {
+                        "type": "array",
+                        "description": "Each video codec of a converted download: in 8-bit SDR, with its rate modes, and with the source's HDR kept at 10 bits",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "codec": {
+                                    "type": "string",
+                                    "enum": [
+                                        "h264",
+                                        "hevc",
+                                        "av1"
+                                    ]
+                                },
+                                "available": {
+                                    "type": "boolean"
+                                },
+                                "reason": {
+                                    "type": "string",
+                                    "nullable": true,
+                                    "enum": [
+                                        "above_source",
+                                        "server_cannot_encode",
+                                        "device_cannot_decode",
+                                        "quality_policy",
+                                        "user_cap",
+                                        "disc_title",
+                                        "dolby_vision_profile",
+                                        "downloads_disabled",
+                                        "no_download_slots"
+                                    ]
+                                },
+                                "rateModes": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "mode": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "quality",
+                                                    "bitrate",
+                                                    "size"
+                                                ]
+                                            },
+                                            "available": {
+                                                "type": "boolean"
+                                            },
+                                            "reason": {
+                                                "type": "string",
+                                                "nullable": true,
+                                                "enum": [
+                                                    "above_source",
+                                                    "server_cannot_encode",
+                                                    "device_cannot_decode",
+                                                    "quality_policy",
+                                                    "user_cap",
+                                                    "disc_title",
+                                                    "dolby_vision_profile",
+                                                    "downloads_disabled",
+                                                    "no_download_slots"
+                                                ]
+                                            }
+                                        },
+                                        "required": [
+                                            "mode",
+                                            "available",
+                                            "reason"
+                                        ]
+                                    }
+                                },
+                                "hdr": {
+                                    "type": "object",
+                                    "properties": {
+                                        "available": {
+                                            "type": "boolean"
+                                        },
+                                        "reason": {
+                                            "type": "string",
+                                            "nullable": true,
+                                            "enum": [
+                                                "above_source",
+                                                "server_cannot_encode",
+                                                "device_cannot_decode",
+                                                "quality_policy",
+                                                "user_cap",
+                                                "disc_title",
+                                                "dolby_vision_profile",
+                                                "downloads_disabled",
+                                                "no_download_slots"
+                                            ]
+                                        },
+                                        "rateModes": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "mode": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                            "quality",
+                                                            "bitrate",
+                                                            "size"
+                                                        ]
+                                                    },
+                                                    "available": {
+                                                        "type": "boolean"
+                                                    },
+                                                    "reason": {
+                                                        "type": "string",
+                                                        "nullable": true,
+                                                        "enum": [
+                                                            "above_source",
+                                                            "server_cannot_encode",
+                                                            "device_cannot_decode",
+                                                            "quality_policy",
+                                                            "user_cap",
+                                                            "disc_title",
+                                                            "dolby_vision_profile",
+                                                            "downloads_disabled",
+                                                            "no_download_slots"
+                                                        ]
+                                                    }
+                                                },
+                                                "required": [
+                                                    "mode",
+                                                    "available",
+                                                    "reason"
+                                                ]
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "available",
+                                        "reason",
+                                        "rateModes"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "codec",
+                                "available",
+                                "reason",
+                                "rateModes",
+                                "hdr"
+                            ]
+                        }
+                    },
+                    "audioTracks": {
+                        "type": "array",
+                        "description": "What a converted download does with each audio track: copies one the device plays and MP4 carries, and converts any other to AAC",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "streamIndex": {
+                                    "type": "integer"
+                                },
+                                "codec": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "channels": {
+                                    "type": "integer",
+                                    "nullable": true
+                                },
+                                "language": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "title": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "default": {
+                                    "type": "boolean"
+                                },
+                                "action": {
+                                    "type": "string",
+                                    "enum": [
+                                        "copy",
+                                        "convert"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "streamIndex",
+                                "codec",
+                                "channels",
+                                "language",
+                                "title",
+                                "default",
+                                "action"
+                            ]
+                        }
+                    },
+                    "subtitleTracks": {
+                        "type": "array",
+                        "description": "How a converted download carries each subtitle track: a text track as a soft track, an image track only burned in (`reason` `image_subtitle`)",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "key": {
+                                    "type": "string"
+                                },
+                                "codec": {
+                                    "type": "string"
+                                },
+                                "language": {
+                                    "type": "string"
+                                },
+                                "title": {
+                                    "type": "string"
+                                },
+                                "default": {
+                                    "type": "boolean"
+                                },
+                                "forced": {
+                                    "type": "boolean"
+                                },
+                                "sdh": {
+                                    "type": "boolean"
+                                },
+                                "delivery": {
+                                    "type": "string",
+                                    "enum": [
+                                        "soft",
+                                        "burn_in"
+                                    ]
+                                },
+                                "reason": {
+                                    "type": "string",
+                                    "nullable": true,
+                                    "enum": [
+                                        "image_subtitle"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "key",
+                                "codec",
+                                "language",
+                                "title",
+                                "default",
+                                "forced",
+                                "sdh",
+                                "delivery",
+                                "reason"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "video",
+                    "original",
+                    "resolutions",
+                    "codecs",
+                    "audioTracks",
+                    "subtitleTracks"
+                ]
+            },
             "FavoriteResource": {
                 "type": "object",
                 "properties": {
@@ -46117,6 +46580,143 @@
                     "response"
                 ]
             },
+            "DownloadDeviceCapabilities": {
+                "type": "object",
+                "properties": {
+                    "containers": {
+                        "type": "array",
+                        "description": "The containers the device plays a file in, as Media delivery names them, such as `mp4` or `matroska`",
+                        "items": {
+                            "type": "string",
+                            "maxLength": 32
+                        },
+                        "minItems": 1,
+                        "maxItems": 32
+                    },
+                    "videoCodecs": {
+                        "type": "array",
+                        "description": "The video codecs the device decodes at 8 bits, such as `h264`, `hevc` and `av1`",
+                        "items": {
+                            "type": "string",
+                            "maxLength": 32
+                        },
+                        "maxItems": 32,
+                        "default": []
+                    },
+                    "audioCodecs": {
+                        "type": "array",
+                        "description": "The audio codecs the device decodes, such as `aac`, `ac3` and `eac3`",
+                        "items": {
+                            "type": "string",
+                            "maxLength": 32
+                        },
+                        "maxItems": 32,
+                        "default": []
+                    },
+                    "maxWidth": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 0,
+                        "exclusiveMinimum": true,
+                        "default": null
+                    },
+                    "maxHeight": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 0,
+                        "exclusiveMinimum": true,
+                        "default": null
+                    },
+                    "maxAudioChannels": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 0,
+                        "exclusiveMinimum": true,
+                        "default": null
+                    },
+                    "maxBitDepth": {
+                        "type": "integer",
+                        "minimum": 8,
+                        "maximum": 16,
+                        "default": 8
+                    },
+                    "pixelFormats": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "maxLength": 32
+                        },
+                        "maxItems": 32,
+                        "default": [
+                            "yuv420p",
+                            "yuvj420p",
+                            "nv12"
+                        ]
+                    },
+                    "tenBitVideoCodecs": {
+                        "type": "array",
+                        "description": "The video codecs the device decodes at 10 bits",
+                        "items": {
+                            "type": "string",
+                            "maxLength": 32
+                        },
+                        "maxItems": 32,
+                        "default": []
+                    },
+                    "pqVideoCodecs": {
+                        "type": "array",
+                        "description": "The video codecs the device decodes at 10 bits with the PQ transfer function (HDR10)",
+                        "items": {
+                            "type": "string",
+                            "maxLength": 32
+                        },
+                        "maxItems": 32,
+                        "default": []
+                    },
+                    "hlgVideoCodecs": {
+                        "type": "array",
+                        "description": "The video codecs the device decodes at 10 bits with the HLG transfer function",
+                        "items": {
+                            "type": "string",
+                            "maxLength": 32
+                        },
+                        "maxItems": 32,
+                        "default": []
+                    },
+                    "dolbyVisionProfiles": {
+                        "type": "array",
+                        "description": "The Dolby Vision profiles the device decodes",
+                        "items": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 20
+                        },
+                        "maxItems": 32,
+                        "default": []
+                    },
+                    "hdrDisplay": {
+                        "type": "boolean",
+                        "description": "Whether the device's display shows HDR",
+                        "default": false
+                    },
+                    "screenClass": {
+                        "type": "string",
+                        "description": "The kind of screen the download is watched on, which chooses the perceptual model of a quality estimate",
+                        "enum": [
+                            "phone",
+                            "tablet",
+                            "laptop",
+                            "desktop",
+                            "tv_1080p",
+                            "tv_2160p"
+                        ]
+                    }
+                },
+                "required": [
+                    "containers",
+                    "screenClass"
+                ]
+            },
             "PartyMediaReference": {
                 "type": "object",
                 "description": "A video, episode, song or album the caller can see in their own libraries, by its public ID. A watch party plays videos and episodes, a jam songs and albums; an album stands for its songs by disc and track number.",
@@ -47943,6 +48543,10 @@
         {
             "name": "Discovery",
             "description": "Server discovery and pairing endpoints"
+        },
+        {
+            "name": "Downloads",
+            "description": "Offline downloads of movies, episodes and disc titles"
         },
         {
             "name": "Favorites",

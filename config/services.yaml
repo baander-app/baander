@@ -971,6 +971,9 @@ services:
     App\Media\Application\Port\DeliveryDecisionPortInterface:
         alias: App\Media\Application\Service\DeliveryDecisionService
 
+    App\Media\Application\Port\OriginalPlayabilityInterface:
+        alias: App\Media\Application\Service\DeliveryDecisionService
+
     App\Media\Application\Port\VideoQualityChoicesPortInterface:
         alias: App\Transcode\Infrastructure\VideoQualityChoices
 

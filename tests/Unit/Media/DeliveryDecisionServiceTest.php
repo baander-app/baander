@@ -186,6 +186,28 @@ final class DeliveryDecisionServiceTest extends TestCase
         self::assertSame([0, 1, 'hls'], [$encoded->selection?->videoStreamIndex, $encoded->selection?->audioStreamIndex, $encoded->selection?->transport]);
     }
 
+    public function testTheOriginalFilePlaysWhereItsContainerItsVideoAndItsDefaultAudioPlay(): void
+    {
+        $source = $this->video('movie.mkv', 'matroska,webm', audioCodec: 'dts')
+            ->getSourceMetadata(new PublicId(), LibraryReadScope::unrestricted());
+        self::assertNotNull($source);
+        $service = $this->service();
+
+        self::assertTrue($service->playsOriginal($source, new DeliveryDestination(['matroska'], ['h264'], ['dts'])));
+        self::assertFalse($service->playsOriginal($source, new DeliveryDestination(['matroska'], ['h264'], ['aac', 'ac3'])));
+        self::assertFalse($service->playsOriginal($source, new DeliveryDestination(['matroska'], ['hevc'], ['dts'])));
+        self::assertFalse($service->playsOriginal($source, new DeliveryDestination(['mp4'], ['h264'], ['dts'])));
+    }
+
+    public function testADiscTitleNeverPlaysAsAnOriginalFile(): void
+    {
+        $source = $this->discTitleVideos(new DiscTitle(DiscFormat::Dvd, 1), 'h264', 'aac')
+            ->getSourceMetadata(new PublicId(), LibraryReadScope::unrestricted());
+        self::assertNotNull($source);
+
+        self::assertFalse($this->service()->playsOriginal($source, new DeliveryDestination(['mpegts', 'mp4'], ['h264'], ['aac'])));
+    }
+
     private function discTitleVideos(DiscTitle $title, string $videoCodec, string $audioCodec = 'ac3'): VideoPortInterface
     {
         $videos = $this->createStub(VideoPortInterface::class);
