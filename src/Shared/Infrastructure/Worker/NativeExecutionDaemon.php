@@ -288,6 +288,7 @@ final class NativeExecutionDaemon
                 if ($signal === SIGKILL) {
                     $attempt->stopDeadline ??= self::now() + 1;
                 }
+                $attempt->signalled($signal, self::now());
             }
         }
         if ($attempt->state === 'running') {
@@ -396,7 +397,7 @@ final class NativeExecutionDaemon
                     $this->stop($attempt);
                 }
             }
-            if (self::now() >= $attempt->deadline && $attempt->stopDeadline === null) {
+            if ($attempt->overdue(self::now()) && $attempt->stopDeadline === null) {
                 $attempt->error = 'Native execution deadline exceeded.';
                 $this->stop($attempt);
             }

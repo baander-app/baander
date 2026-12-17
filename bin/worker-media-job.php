@@ -29,6 +29,7 @@ use App\Transcode\Infrastructure\DiscMenu\DiscMenuFailure;
 use App\Transcode\Infrastructure\Worker\ChannelDiscMenuSlot;
 use App\Transcode\Infrastructure\Worker\ChannelDownloadSlot;
 use App\Transcode\Infrastructure\Worker\DoctrineMediaWorkerAuthority;
+use App\Transcode\Infrastructure\Worker\HoldingNativeExecutionClient;
 use App\Transcode\Infrastructure\Worker\MediaWorkerEnvironment;
 use App\Transcode\Infrastructure\Worker\MediaWorkerRunner;
 use Baander\Core\EnvironmentVariable;
@@ -245,7 +246,11 @@ try {
                 if (!is_resource($channel)) {
                     throw new RuntimeException('Media download work requires its slot channel.');
                 }
-                $downloads->run($key, $workerToken, new ChannelDownloadSlot($channel), $stopRequested);
+                $slot = new ChannelDownloadSlot($channel);
+                $holding = new HoldingNativeExecutionClient($native, $slot);
+                ProcessExecutor::configureNativeExecution($holding);
+                $container->set(NativeExecutionClientInterface::class, $holding);
+                $downloads->run($key, $workerToken, $slot, $stopRequested);
             }
         } else {
             $runtime = $container->get('worker.media.audio_runtime');

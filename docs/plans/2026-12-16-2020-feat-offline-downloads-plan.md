@@ -984,6 +984,41 @@ Build, Download domain (U3, U4) and Encode (U6) start at once. Build's U2 starts
   segment, or after about 10 s at most. The owner accepts the slot-yield cost on the
   last slot (about 300 to 400 ms). U11 opens once that pause has landed and one quiet
   measurement shows no other cost remains.
+- The pause landed after the owner's decision. The code calls it a hold, because a
+  paused download is one a yield took the slot from. While a live start's runtime is
+  pending or accepted, on this worker or another, the media worker runner says `hold` on
+  the slot channel of every download child it does not take a slot back from, and
+  `release` once each start is ready, gone or 10 s past when the runner first saw it; a
+  start past that bound holds no more. The child's native client stops the running
+  command's process group with SIGSTOP and continues it with SIGCONT, and the checksum
+  waits between pieces. The run keeps renewing its lease, and the execution daemon does
+  not count stopped time against a command's deadline, so a held download is neither
+  reclaimed as stalled nor failed as overdue; a live stream the throttle pauses gets the
+  same deadline credit. Starts close together share one hold, which ends when the last
+  of them is ready or past the bound. The child also ends a hold 10 s after the last
+  `hold` line it read, so a lost `release`, a dead runner or a failed start cannot hold
+  the work longer. Estimates run in the same download children through the same native
+  client, so they are held too; no test or measurement has observed an estimate held.
+  Disc-menu starts do not hold the downloads, because the runner's pending check returns
+  only their ids. In the preview on the build host (2026-12-17, 20:17 to 20:33 CET, with
+  the host reserved for the measurement and no other test suite running at any phase
+  boundary), time to first picture with downloads on all eight slots was p50 2971 ms
+  (p95 3087, sd 76, 30 starts), against 2877 ms (p95 3072, sd 133, 30 starts) on a free
+  slot earlier in the same run. Of the 94 ms difference, 85 ms falls between pending row
+  and claim (p50 580 against 495 ms, p95 675 against 542 ms), which is the cost of
+  taking the last slot back; from the claim on, the two phases match (p50 2376 and 2381
+  ms). A closing free phase gave p50 2687 ms (p95 3022, sd 213, 20 starts). Each start
+  stopped the other seven downloads' commands p50 156 ms (p95 251 ms) after its pending
+  row appeared, and all 210 stayed stopped p50 1.6 s, at most 2.0 s. With one download
+  beside a start on a free slot, first picture took p50 2630 ms (sd 70, 30 starts),
+  below both free phases; the download's command stopped p50 205 ms (p95 479 ms) after
+  the pending row, for p50 1.2 s. One of those 30 stops has no recorded continue: the
+  slot's next command ran 3 s later, so the process ended within one 20 ms sampler poll
+  of its continue or was killed while stopped, which the sampler cannot tell apart. The
+  throughput phase runs no live start: 48 downloads on eight slots took 174 s, against
+  194 s with the thread cap in an earlier window under other conditions, so the hold
+  cost no throughput. Taking the last slot back is the only cost left, and the owner
+  accepted it.
 
 ### U9. Rate control and the budget loop
 

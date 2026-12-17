@@ -12,6 +12,7 @@ use App\Download\Domain\Model\PreparationStage;
 use App\Download\Domain\Model\RateMode;
 use App\Download\Domain\Repository\OfflineDownloadRepositoryInterface;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Infrastructure\Swoole\Async;
 use App\Transcode\Application\DTO\DownloadRateMode;
 use App\Transcode\Application\DTO\OfflineEncodeError;
 use App\Transcode\Application\DTO\OfflineEncodeRequest;
@@ -37,6 +38,7 @@ final readonly class DownloadJobExecutor
     public const string FILE = 'file.mp4';
 
     private const int CHECKSUM_PIECE_BYTES = 8 << 20;
+    private const float HOLD_POLL_SECONDS = 0.05;
 
     public function __construct(
         private OfflineDownloadRepositoryInterface $downloads,
@@ -147,8 +149,8 @@ final readonly class DownloadJobExecutor
     }
 
     /**
-     * The file's SHA-256, read in pieces so the run answers its slot between them; null when the run
-     * stopped, which hashes the file again on resume.
+     * The file's SHA-256, read in pieces so the run answers its slot between them and waits out a
+     * hold before the next one; null when the run stopped, which hashes the file again on resume.
      */
     private function checksum(string $path, DownloadRun $run): ?string
     {
@@ -161,6 +163,11 @@ final readonly class DownloadJobExecutor
             while (!feof($file)) {
                 if (!$run->proceed()) {
                     return null;
+                }
+                if ($run->held()) {
+                    Async::sleep(self::HOLD_POLL_SECONDS);
+
+                    continue;
                 }
                 $piece = (string) fread($file, self::CHECKSUM_PIECE_BYTES);
                 hash_update($hash, $piece);

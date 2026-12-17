@@ -59,6 +59,7 @@ use App\Transcode\Infrastructure\FFmpeg\Download\SourceVideoBytes;
 use App\Transcode\Infrastructure\FFmpeg\Download\VmafScorer;
 use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
 use App\Transcode\Infrastructure\FFmpeg\WorkerEncoderCapabilitiesSnapshotStore;
+use App\Transcode\Infrastructure\Worker\HoldingNativeExecutionClient;
 use Closure;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
@@ -180,6 +181,76 @@ final class DownloadYieldTest extends TestCase
         self::assertDirectoryDoesNotExist($work, 'The ready download keeps only its file.');
     }
 
+    public function testAHoldKeepsTheChunksCommandStoppedAndTheChecksumWaitingAndTheReleasedDownloadFinishes(): void
+    {
+        $download = $this->download();
+        $holds = [
+            'chunk' => $this->runs('chunk-00001.mp4.part'),
+            'checksum' => fn (): bool => $this->downloads->findById($download->getId())?->getStage() === PreparationStage::Checksum,
+        ];
+        $from = [];
+        $observed = [];
+        $holdWhen = function () use ($holds, &$from, &$observed): bool {
+            foreach ($holds as $step => $when) {
+                if (!isset($from[$step]) && $when()) {
+                    $from[$step] = microtime(true);
+                }
+            }
+            $holding = array_any($from, static fn (float $start): bool => microtime(true) - $start < 1.0);
+            if ($holding && isset($from['chunk']) && !isset($from['checksum'])) {
+                $observed[] = [microtime(true) - $from['chunk'], ...($this->daemonCommand() ?? ['gone', 0])];
+            }
+
+            return $holding;
+        };
+        $started = microtime(true);
+
+        $this->runDownload($download, static fn (): bool => false, holdWhen: $holdWhen);
+
+        self::assertSame(['chunk', 'checksum'], array_keys($from));
+        $settled = array_values(array_filter($observed, static fn (array $sample): bool => $sample[0] >= 0.2));
+        self::assertNotSame([], $settled);
+        $states = array_column($settled, 1) |> array_unique(...) |> array_values(...);
+        $cpuTicks = array_column($settled, 2) |> array_unique(...);
+        self::assertSame(['T'], $states, 'The held chunk\'s FFmpeg is stopped.');
+        self::assertCount(1, $cpuTicks, 'A stopped FFmpeg spends no CPU time.');
+        self::assertGreaterThanOrEqual(1.0, microtime(true) - $from['checksum'], 'The checksum waited out its hold.');
+        self::assertGreaterThanOrEqual(2.0, microtime(true) - $started);
+        self::assertSame([DownloadState::Ready, null], $this->stateOf($download));
+        $file = $this->directory . '/storage/downloads/' . $download->getPublicId()->toString() . '/' . DownloadJobExecutor::FILE;
+        self::assertSame([['video', 200], ['audio', null]], $this->streams($file));
+        self::assertSame([], $this->daemonChildren());
+    }
+
+    public function testAYieldOrAStopDuringAHoldEndsTheStoppedCommandAndTheSlotServesTheNextChild(): void
+    {
+        foreach (['yield' => [DownloadState::Paused, 'live_playback'], 'stop' => [DownloadState::Queued, 'slot']] as $ending => $state) {
+            $download = $this->download(seconds: 40);
+            $from = null;
+            $holdWhen = function () use (&$from): bool {
+                if ($from === null && str_contains($this->submitted, 'chunk-00001.mp4.part')) {
+                    $from = microtime(true);
+                }
+
+                return $from !== null;
+            };
+            $endWhen = static function () use (&$from): bool {
+                return $from !== null && microtime(true) - $from >= 0.5;
+            };
+
+            $this->runDownload(
+                $download,
+                $ending === 'yield' ? $endWhen : static fn (): bool => false,
+                $ending === 'stop' ? $endWhen : null,
+                $holdWhen,
+            );
+
+            self::assertSame($state, $this->stateOf($download), 'A ' . $ending . ' during a hold.');
+            self::assertSame([], $this->daemonChildren(), 'The stopped command of a ' . $ending . ' was killed before the child let go.');
+            $this->assertTheNextLiveChildRunsOnTheSlot();
+        }
+    }
+
     public function testAStoppingWorkerQueuesTheDownloadAndTheNextWorkerFinishesItFromTheClosedChunks(): void
     {
         // Twenty chunks: the child asks about the worker's stop once a second, so the stop stays asked once it came.
@@ -291,20 +362,23 @@ final class DownloadYieldTest extends TestCase
 
     /**
      * Runs the download or the estimate in this process as its media child would, on the next
-     * generation of the slot.
+     * generation of the slot and through the client that keeps a held child's commands stopped.
      *
      * @param Closure(): bool $yieldWhen
      * @param ?Closure(): bool $stopWhen
+     * @param ?Closure(): bool $holdWhen
      */
-    private function runDownload(OfflineDownload|DownloadEstimate $download, Closure $yieldWhen, ?Closure $stopWhen = null): void
+    private function runDownload(OfflineDownload|DownloadEstimate $download, Closure $yieldWhen, ?Closure $stopWhen = null, ?Closure $holdWhen = null): void
     {
         $this->submitted = '';
-        ProcessExecutor::configureNativeExecution($this->recording($this->client(NativeMediaCommand::BACKGROUND_NICENESS)));
-        $slot = new class ($yieldWhen) implements DownloadSlotInterface {
+        $slot = new class ($yieldWhen, $holdWhen ?? static fn (): bool => false) implements DownloadSlotInterface {
             private ?DownloadYieldReason $reason = null;
 
-            /** @param Closure(): bool $when */
-            public function __construct(private readonly Closure $when)
+            /**
+             * @param Closure(): bool $when
+             * @param Closure(): bool $hold
+             */
+            public function __construct(private readonly Closure $when, private readonly Closure $hold)
             {
             }
 
@@ -312,7 +386,13 @@ final class DownloadYieldTest extends TestCase
             {
                 return $this->reason ??= ($this->when)() ? DownloadYieldReason::LivePlayback : null;
             }
+
+            public function held(): bool
+            {
+                return ($this->hold)();
+            }
         };
+        ProcessExecutor::configureNativeExecution(new HoldingNativeExecutionClient($this->recording($this->client(NativeMediaCommand::BACKGROUND_NICENESS)), $slot));
         try {
             $executor = $download instanceof DownloadEstimate ? $this->estimator : $this->executor;
             $executor->run($download->getId(), 'media-child-' . $this->generation, $slot, $stopWhen ?? static fn (): bool => false);
@@ -382,6 +462,21 @@ final class DownloadYieldTest extends TestCase
                 return $this->client->release($handle);
             }
         };
+    }
+
+    /** @return array{string, int}|null the state and the CPU ticks of the daemon's running command */
+    private function daemonCommand(): ?array
+    {
+        $daemon = proc_get_status($this->daemon)['pid'];
+        foreach (glob('/proc/[0-9]*/stat') ?: [] as $path) {
+            $stat = (string) @file_get_contents($path);
+            $fields = explode(' ', substr($stat, (int) strrpos($stat, ')') + 2));
+            if (($fields[1] ?? null) === (string) $daemon && $fields[0] !== 'Z') {
+                return [$fields[0], (int) $fields[11] + (int) $fields[12]];
+            }
+        }
+
+        return null;
     }
 
     /** @return list<string> the argument lines of the daemon's running children */

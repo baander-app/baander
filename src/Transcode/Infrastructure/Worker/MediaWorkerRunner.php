@@ -43,13 +43,20 @@ use DateTimeZone;
  * its command would outlive it in the native daemon; a closed admission stops download children
  * with SIGTERM, which gives their items back to the queue.
  *
+ * While a live start waits for its first picture, the other download children hold their work: a
+ * start is a live video job whose runtime is pending or accepted, on this worker or another, since
+ * the runner cannot tell which host's CPUs its encode shares. The runner says `hold` to every
+ * download child it does not take a slot from when it first sees a start, and `release` once every
+ * start is ready, gone or past the hold bound; a start past the bound holds no more while its
+ * runtime keeps that outcome.
+ *
  * A step reaps children, serves slot channels and admits pending jobs; it is due every 50 ms,
  * whether the runner's own loop or a cooperative host steps it. A launch, park, grant or reap marks
  * the slot record stale, and a step that ends with a stale record writes the current children to
  * it; a write the database did not take stays stale, and a step tries it again once the authority
  * cadence has passed, so a failing connection is not tried, and warned about, on every step.
  *
- * @phpstan-type Child array{process: resource, kind: string, key: string, session: ?string, launchedAt: DateTimeImmutable, slot: ?string, generation: ?int, channel: resource|null, buffer: string, waiting: bool, parked: ?int, estimate: bool, yielding: bool}
+ * @phpstan-type Child array{process: resource, kind: string, key: string, session: ?string, launchedAt: DateTimeImmutable, slot: ?string, generation: ?int, channel: resource|null, buffer: string, waiting: bool, parked: ?int, estimate: bool, yielding: bool, held: ?float}
  */
 final class MediaWorkerRunner implements DescendantOwningLoop
 {
@@ -66,9 +73,14 @@ final class MediaWorkerRunner implements DescendantOwningLoop
     public const string END = 'end';
     /** The runner line that takes a download child's slot back, followed by the reason. */
     public const string YIELD = 'yield';
+    public const string HOLD = 'hold';
+    public const string RELEASE = 'release';
 
     /** Seconds without live work waiting for a slot before download work is admitted again. */
     public const float DOWNLOAD_QUIET_SECONDS = 10.0;
+
+    /** Seconds a live start holds the download work at most, from when the runner first saw it. */
+    public const float DOWNLOAD_HOLD_SECONDS = 10.0;
 
     /** Bytes of unanswered channel input after which a child's line is malformed. */
     private const int CHANNEL_LINE_BYTES = 64;
@@ -77,9 +89,12 @@ final class MediaWorkerRunner implements DescendantOwningLoop
      * @var array<string, Child>
      *      a parked disc menu child holds no slot, and parked orders it by when it parked; a
      *      waiting one asked for a slot; a yielding download child was told to give its slot back
-     *      or to stop
+     *      or to stop; a held one was told to hold for the start first seen at that time
      */
     private array $children = [];
+
+    /** @var array<string, float> when the runner first saw each live start that is not ready yet, by job */
+    private array $starts = [];
 
     private bool $recordStale = false;
 
@@ -119,6 +134,7 @@ final class MediaWorkerRunner implements DescendantOwningLoop
         private readonly float $pendingCadenceSeconds = 0.25,
         private readonly float $authorityCadenceSeconds = 1.0,
         private readonly float $downloadQuietSeconds = self::DOWNLOAD_QUIET_SECONDS,
+        private readonly float $downloadHoldSeconds = self::DOWNLOAD_HOLD_SECONDS,
     ) {}
 
     /** @param Closure():void|null $ready */
@@ -181,6 +197,7 @@ final class MediaWorkerRunner implements DescendantOwningLoop
         if ($this->admitting) {
             $this->admit($now, $busySlots, $stopRequested);
         }
+        $this->holdDownloads($now);
         $this->syncSlotRecord($now);
 
         return $now + self::REAP_INTERVAL_SECONDS;
@@ -223,6 +240,9 @@ final class MediaWorkerRunner implements DescendantOwningLoop
         $menus = $videoDue && $this->runsDiscMenus() ? $this->discMenus->pending(100) : [];
         $audios = $pendingDue && $audioSlotFree ? $this->audio->pending(100) : [];
         $waiting = $videoDue ? $this->liveWorkWaiting($videos, $menus) : 0;
+        if ($videoDue) {
+            $this->trackStarts($videos, $now);
+        }
         if ($waiting > 0) {
             $this->liveWorkWaitedAt = $now;
             $this->yieldDownloads($waiting - count($this->admissibleSlots('video')), DownloadYieldReason::LivePlayback);
@@ -280,6 +300,38 @@ final class MediaWorkerRunner implements DescendantOwningLoop
             // A child whose channel is gone exits on its own and is reaped.
             @fwrite($this->children[$key]['channel'], sprintf("%s %s\n", self::YIELD, $reason->value));
             $this->children[$key]['yielding'] = true;
+        }
+    }
+
+    /** @param list<TranscodeRuntimeSnapshot> $videos */
+    private function trackStarts(array $videos, float $now): void
+    {
+        $starts = [];
+        foreach ($videos as $job) {
+            $id = $job->jobId->toString();
+            if (in_array($job->outcome, ['pending', 'accepted'], true)) {
+                $starts[$id] = $this->starts[$id] ?? $now;
+            }
+        }
+        $this->starts = $starts;
+    }
+
+    /**
+     * Tells each download child that is not yielding to hold its work while the latest start is
+     * within the hold bound, and to end the hold once it is not. A new start tells the held children
+     * again, which restarts the bound each child keeps on its own.
+     */
+    private function holdDownloads(float $now): void
+    {
+        $latest = $this->starts === [] ? null : max($this->starts);
+        $holding = $latest !== null && $now - $latest < $this->downloadHoldSeconds ? $latest : null;
+        foreach ($this->downloadChildren() as $key => $child) {
+            if ($child['yielding'] || $child['channel'] === null || $child['held'] === $holding) {
+                continue;
+            }
+            // A child whose channel is gone exits on its own and is reaped.
+            @fwrite($child['channel'], ($holding === null ? self::RELEASE : self::HOLD) . "\n");
+            $this->children[$key]['held'] = $holding;
         }
     }
 
@@ -404,6 +456,7 @@ final class MediaWorkerRunner implements DescendantOwningLoop
             'parked' => null,
             'estimate' => $estimate,
             'yielding' => false,
+            'held' => null,
         ];
         $this->recordStale = true;
     }
@@ -422,7 +475,7 @@ final class MediaWorkerRunner implements DescendantOwningLoop
      * Applies what disc menu children said on their slot channels: a parked child's slot is free
      * at once, and a child that asks for one waits for the next free slot. A line outside the
      * grammar closes the channel; the child then fails its session on its own. A download child's
-     * channel carries only the runner's yield.
+     * channel carries only the runner's lines.
      */
     private function readSlotChannels(): void
     {

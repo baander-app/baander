@@ -22,9 +22,11 @@ use Symfony\Component\Filesystem\Filesystem;
 
 /**
  * Download work runs in media children on video slots that live work leaves free, and the runner
- * takes such a slot back by telling the child to yield on its slot channel. The children here
- * record their launch; a download child exits once it reads a yield, with the exit code its plan
- * names, and any child exits on its release file.
+ * takes such a slot back by telling the child to yield on its slot channel. While a live start waits
+ * for its first picture, the runner tells the other download children to hold their work. The
+ * children here record their launch and each line they read, with the time they read it; a download
+ * child exits once it reads a yield, with the exit code its plan names, and any child exits on its
+ * release file.
  */
 final class MediaWorkerRunnerDownloadTest extends TestCase
 {
@@ -51,10 +53,15 @@ final class MediaWorkerRunnerDownloadTest extends TestCase
             while (!is_file(__DIR__ . '/release-' . $argv[2]) && microtime(true) < $deadline) {
                 if ($channel !== null) {
                     $read .= (string) fread($channel, 256);
-                    if (str_contains($read, "\n")) {
-                        file_put_contents(__DIR__ . '/told-' . $argv[2], $read, FILE_APPEND | LOCK_EX);
-                        $exit = __DIR__ . '/exit-' . $argv[2];
-                        exit(is_file($exit) ? (int) file_get_contents($exit) : 0);
+                    while (($newline = strpos($read, "\n")) !== false) {
+                        $line = substr($read, 0, $newline + 1);
+                        $read = substr($read, $newline + 1);
+                        file_put_contents(__DIR__ . '/told-' . $argv[2], $line, FILE_APPEND | LOCK_EX);
+                        file_put_contents(__DIR__ . '/told-at-' . $argv[2], json_encode([trim($line), microtime(true)]) . "\n", FILE_APPEND | LOCK_EX);
+                        if (str_starts_with($line, 'yield ')) {
+                            $exit = __DIR__ . '/exit-' . $argv[2];
+                            exit(is_file($exit) ? (int) file_get_contents($exit) : 0);
+                        }
                     }
                 }
                 usleep(10000);
@@ -107,6 +114,129 @@ final class MediaWorkerRunnerDownloadTest extends TestCase
             self::assertSame("yield live_playback\n", $this->told($download->key), 'Each download yields one time.');
         }
         self::assertCount(2, $this->launchesOf('download'), 'No download is admitted again while the tiers run.');
+    }
+
+    public function testALiveStartOnAFreeSlotHoldsTheRunningDownloadUntilTheStartIsReady(): void
+    {
+        $download = Uuid::generate()->toString();
+        $job = self::videoJob();
+        $readyAt = null;
+        // The start comes once the download runs; its child's runtime reads ready half a second after the launch.
+        $video = $this->videoJobs(function () use ($job, &$readyAt): array {
+            if (!$this->launched('download')) {
+                return [];
+            }
+            if (!$this->launched('video')) {
+                return [$job];
+            }
+            $readyAt ??= microtime(true) + 0.5;
+
+            return [self::videoJob($job, microtime(true) >= $readyAt ? 'ready' : 'accepted')];
+        });
+
+        $this->runUntilSettled(
+            new DeploymentProfile(videoEncoderSlots: 2, audioEncoderSlots: 0),
+            $video,
+            $this->downloads(fn (): array => $this->launched('download') ? [] : [new DownloadWorkItem($download)], 1),
+            2,
+            until: fn (): bool => $this->toldAt($download, 'release') !== null,
+        );
+
+        self::assertSame("hold\nrelease\n", $this->told($download));
+        self::assertGreaterThanOrEqual($readyAt, $this->toldAt($download, 'release'), 'The hold lasts until the start is ready.');
+        self::assertLessThan(1.5, $this->toldAt($download, 'release') - $this->toldAt($download, 'hold'), 'The start\'s readiness, not the bound, ends the hold.');
+    }
+
+    public function testAHoldEndsAtItsBoundWhenTheStartNeverBecomesReadyAndTheStartDoesNotHoldAgain(): void
+    {
+        $download = Uuid::generate()->toString();
+        $job = self::videoJob();
+        $video = $this->videoJobs(function () use ($job): array {
+            if (!$this->launched('download')) {
+                return [];
+            }
+
+            return [$this->launched('video') ? self::videoJob($job, 'accepted') : $job];
+        });
+        $releasedAt = null;
+
+        $this->runUntilSettled(
+            new DeploymentProfile(videoEncoderSlots: 2, audioEncoderSlots: 0),
+            $video,
+            $this->downloads(fn (): array => $this->launched('download') ? [] : [new DownloadWorkItem($download)], 1),
+            2,
+            until: function () use ($download, &$releasedAt): bool {
+                $releasedAt ??= $this->toldAt($download, 'release');
+
+                return $releasedAt !== null && microtime(true) - $releasedAt >= 0.6;
+            },
+            holdSeconds: 0.6,
+        );
+
+        self::assertSame("hold\nrelease\n", $this->told($download), 'A start past its bound holds no more.');
+        self::assertGreaterThanOrEqual(0.55, $this->toldAt($download, 'release') - $this->toldAt($download, 'hold'));
+    }
+
+    public function testStartsCloseTogetherHoldTheDownloadUntilTheLastOfThemIsReady(): void
+    {
+        $download = Uuid::generate()->toString();
+        $first = self::videoJob();
+        $second = self::videoJob();
+        $from = null;
+        $secondReadyAt = null;
+        // The second start comes 0.3 s after the first; the first is ready at 0.6 s and the second at 1.2 s.
+        $video = $this->videoJobs(function () use ($first, $second, &$from, &$secondReadyAt): array {
+            if (!$this->launched('download')) {
+                return [];
+            }
+            $from ??= microtime(true);
+            $elapsed = microtime(true) - $from;
+            $jobs = [self::videoJob($first, $elapsed >= 0.6 ? 'ready' : 'accepted')];
+            if ($elapsed >= 0.3) {
+                $secondReadyAt = $from + 1.2;
+                $jobs[] = self::videoJob($second, $elapsed >= 1.2 ? 'ready' : 'accepted');
+            }
+
+            return $jobs;
+        });
+
+        $this->runUntilSettled(
+            new DeploymentProfile(videoEncoderSlots: 3, audioEncoderSlots: 0),
+            $video,
+            $this->downloads(fn (): array => $this->launched('download') ? [] : [new DownloadWorkItem($download)], 1),
+            1,
+            until: fn (): bool => $this->toldAt($download, 'release') !== null,
+        );
+
+        self::assertSame("hold\nhold\nrelease\n", $this->told($download), 'Each start renews the hold, and one release ends it.');
+        self::assertGreaterThanOrEqual($secondReadyAt, $this->toldAt($download, 'release'));
+    }
+
+    public function testOnTheLastSlotTheLatestDownloadYieldsAndTheOtherHolds(): void
+    {
+        $downloads = [new DownloadWorkItem(Uuid::generate()->toString()), new DownloadWorkItem(Uuid::generate()->toString())];
+        $job = self::videoJob();
+        $video = $this->videoJobs(fn (): array => match (true) {
+            count($this->launchesOf('download')) < 2 => [],
+            !$this->launched('video') => [$job],
+            default => [self::videoJob($job, 'ready')],
+        });
+
+        $keys = array_column($downloads, 'key');
+        $released = fn (): bool => array_any($keys, fn (string $key): bool => $this->toldAt($key, 'release') !== null);
+
+        $this->runUntilSettled(
+            new DeploymentProfile(videoEncoderSlots: 2, audioEncoderSlots: 0),
+            $video,
+            $this->downloads(fn (): array => $this->notLaunched($downloads), 2),
+            3,
+            until: $released,
+        );
+
+        self::assertSame($job->jobId->toString(), $this->launchesOf('video')[0][1] ?? null);
+        $told = array_map($this->told(...), $keys);
+        sort($told);
+        self::assertSame(["hold\nrelease\n", "yield live_playback\n"], $told, 'One download yields as before, and the other holds until the start is ready.');
     }
 
     public function testADownloadWaitsForTheQuietPeriodAfterLiveWorkWasPending(): void
@@ -236,9 +366,11 @@ final class MediaWorkerRunnerDownloadTest extends TestCase
     }
 
     /**
-     * Runs until the expected launches were recorded and stayed unchanged for the settle period.
+     * Runs until the expected launches were recorded and stayed unchanged for the settle period, or
+     * until the given condition holds.
      *
      * @param Closure(): void|null $onPoll
+     * @param Closure(): bool|null $until
      */
     private function runUntilSettled(
         DeploymentProfile $profile,
@@ -247,6 +379,8 @@ final class MediaWorkerRunnerDownloadTest extends TestCase
         int $expectedLaunches,
         ?Closure $onPoll = null,
         float $quietSeconds = 0.0,
+        ?Closure $until = null,
+        float $holdSeconds = MediaWorkerRunner::DOWNLOAD_HOLD_SECONDS,
     ): void {
         $audio = $this->createStub(AudioRenditionRuntimePort::class);
         $audio->method('pending')->willReturn([]);
@@ -263,9 +397,13 @@ final class MediaWorkerRunnerDownloadTest extends TestCase
                 $profile,
                 $this->directory . '/child.php',
                 downloadQuietSeconds: $quietSeconds,
+                downloadHoldSeconds: $holdSeconds,
             )->run(
-                function () use ($onPoll, $expectedLaunches, $deadline, &$settledFrom): bool {
+                function () use ($onPoll, $expectedLaunches, $deadline, $until, &$settledFrom): bool {
                     $onPoll?->__invoke();
+                    if ($until !== null) {
+                        return $until() || microtime(true) >= $deadline;
+                    }
                     if (count($this->launches()) >= $expectedLaunches) {
                         $settledFrom ??= microtime(true);
                     }
@@ -358,8 +496,35 @@ final class MediaWorkerRunnerDownloadTest extends TestCase
         return is_file($told) ? (string) file_get_contents($told) : null;
     }
 
-    private static function videoJob(): TranscodeRuntimeSnapshot
+    /** When the download child read the given line last, or null when it never read it. */
+    private function toldAt(string $key, string $line): ?float
     {
-        return new TranscodeRuntimeSnapshot(Uuid::generate(), Uuid::generate(), 'request', new DesiredTranscodeState(AudioProfile::streamingStereo()), 1, 0, 0, 'pending', null, null);
+        $told = $this->directory . '/told-at-' . $key;
+        $lines = is_file($told) ? file($told, FILE_IGNORE_NEW_LINES) : [];
+        $at = null;
+        foreach ($lines ?: [] as $entry) {
+            [$read, $time] = json_decode($entry, true, flags: JSON_THROW_ON_ERROR);
+            $at = $read === $line ? $time : $at;
+        }
+
+        return $at;
+    }
+
+    /** A pending start, or the given start's runtime with another outcome. */
+    private static function videoJob(?TranscodeRuntimeSnapshot $job = null, string $outcome = 'pending'): TranscodeRuntimeSnapshot
+    {
+        return new TranscodeRuntimeSnapshot(
+            $job->jobId ?? Uuid::generate(),
+            $job->sessionId ?? Uuid::generate(),
+            'request',
+            new DesiredTranscodeState(AudioProfile::streamingStereo()),
+            1,
+            0,
+            0,
+            $outcome,
+            null,
+            null,
+            ownershipLive: $outcome !== 'pending',
+        );
     }
 }

@@ -22,10 +22,10 @@ In this order (2026-12-17; [Master CI](#master-ci) names the jobs that fail on m
    saving at 2.6% of check-job minutes, and at 13.9% over the six runs whose base
    already contained it; the plan stops below a tenth.
 2. Offline downloads with quality control, as the
-   [plan](docs/plans/2026-12-16-2020-feat-offline-downloads-plan.md) lays out. Next:
-   downloads pause while a live start waits for its first picture (owner, 2026-12-17);
-   U11 opens download creation once one quiet measurement shows only the accepted
-   slot-yield cost remains. U22's code half follows the estimates.
+   [plan](docs/plans/2026-12-16-2020-feat-offline-downloads-plan.md) lays out. Downloads
+   are held while a live start waits for its first picture, and the quiet measurement
+   showed only the accepted cost of taking the last slot back (owner, 2026-12-17), so
+   U11 opens download creation next. U22's code half follows the estimates.
 
 After these, take work from the area sections. [Owner decisions](#owner-decisions)
 names what waits on the owner.

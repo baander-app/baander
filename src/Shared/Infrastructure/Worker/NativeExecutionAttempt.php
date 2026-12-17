@@ -22,6 +22,8 @@ final class NativeExecutionAttempt
     public ?float $signalDeadline = null;
     /** CPU time the command and its reaped descendants have consumed, user and system together. */
     public float $cpuSeconds = 0.0;
+    /** When the command's process group was stopped with SIGSTOP; its deadline does not run while it is. */
+    public ?float $stoppedAt = null;
 
     /**
      * @param resource $process
@@ -35,9 +37,24 @@ final class NativeExecutionAttempt
         public readonly int $pid,
         public $process,
         public array $pipes,
-        public readonly float $deadline,
+        public float $deadline,
     ) {
         $this->stderr = new OutputTail(NativeExecutionProtocol::ERROR_TAIL_BYTES);
+    }
+
+    public function overdue(float $now): bool
+    {
+        return $this->stoppedAt === null && $now >= $this->deadline;
+    }
+
+    public function signalled(int $signal, float $now): void
+    {
+        if ($signal === SIGSTOP) {
+            $this->stoppedAt ??= $now;
+        } elseif ($signal === SIGCONT && $this->stoppedAt !== null) {
+            $this->deadline += $now - $this->stoppedAt;
+            $this->stoppedAt = null;
+        }
     }
 
     /**

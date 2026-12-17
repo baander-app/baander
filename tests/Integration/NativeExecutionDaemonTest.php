@@ -419,6 +419,21 @@ final class NativeExecutionDaemonTest extends TestCase
         self::assertTrue($this->client->release($handle));
     }
 
+    public function testTheTimeACommandStaysStoppedDoesNotCountAgainstItsDeadline(): void
+    {
+        $handle = $this->client->submit(['ffmpeg', '-nostdin', '-re', '-f', 'lavfi', '-i', 'anullsrc', '-f', 'null', '-'], 0.5);
+        self::assertSame('running', $this->client->signal($handle, 'pause')['state']);
+        usleep(1_000_000);
+
+        self::assertSame('running', $this->client->inspect($handle)['state'], 'A stopped command outlives its deadline while it is stopped.');
+        $resumed = microtime(true);
+        self::assertSame('running', $this->client->signal($handle, 'resume')['state']);
+        $result = $this->finish($handle);
+        self::assertSame('Native execution deadline exceeded.', $result['error'], 'The deadline still ends the command once it runs again.');
+        self::assertLessThan(1.5, microtime(true) - $resumed);
+        self::assertTrue($this->client->release($handle));
+    }
+
     public function testOutputOverflowFailsOnlyItsOwnAttemptAndTheDaemonKeepsServing(): void
     {
         $earlier = $this->client->submit(['ffmpeg', '-nostdin', '-re', '-f', 'lavfi', '-i', 'anullsrc', '-f', 'null', '-'], 10);

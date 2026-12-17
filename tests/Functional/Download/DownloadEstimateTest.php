@@ -237,6 +237,11 @@ final class DownloadEstimateTest extends TestCase
             {
                 return null;
             }
+
+            public function held(): bool
+            {
+                return false;
+            }
         };
         foreach ($this->claimable() as $key) {
             $source->run($key, 'media-child-' . $key, $slot, static fn (): bool => false);

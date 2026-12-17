@@ -82,6 +82,11 @@ final class DownloadRun implements OfflineEncodeMonitorInterface
         return !$this->lost;
     }
 
+    public function held(): bool
+    {
+        return $this->slot->held();
+    }
+
     /** A pin that names another encoder or build discards the work, whose chunks would not join with new ones. */
     public function encoderChosen(string $encoder, string $ffmpegBuild): void
     {

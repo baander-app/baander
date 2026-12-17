@@ -41,6 +41,43 @@ final class ChannelDownloadSlotTest extends TestCase
         self::assertSame(DownloadYieldReason::Estimate, $this->slot->yieldReason());
     }
 
+    public function testTheChildHoldsItsWorkFromAHoldLineUntilTheRelease(): void
+    {
+        self::assertFalse($this->slot->held());
+        fwrite($this->runner, "hold\n");
+        self::assertTrue($this->slot->held());
+        self::assertNull($this->slot->yieldReason(), 'A hold keeps the slot.');
+        fwrite($this->runner, "release\n");
+
+        self::assertFalse($this->slot->held());
+    }
+
+    public function testAHoldWithoutAReleaseEndsAtItsBoundAndEachHoldLineRenewsIt(): void
+    {
+        $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        self::assertIsArray($pair);
+        $slot = new ChannelDownloadSlot($pair[1], holdSeconds: 0.3);
+
+        fwrite($pair[0], "hold\n");
+        self::assertTrue($slot->held());
+        usleep(200_000);
+        fwrite($pair[0], "hold\n");
+        self::assertTrue($slot->held());
+        usleep(200_000);
+        self::assertTrue($slot->held(), 'The second hold line renewed the bound.');
+        usleep(150_000);
+
+        self::assertFalse($slot->held(), 'No release came, and the bound passed.');
+    }
+
+    public function testLinesReadTogetherApplyInOrderAndAYieldDuringAHoldStillYields(): void
+    {
+        fwrite($this->runner, "hold\nrelease\nhold\nyield live_playback\n");
+
+        self::assertTrue($this->slot->held());
+        self::assertSame(DownloadYieldReason::LivePlayback, $this->slot->yieldReason());
+    }
+
     public function testAClosedChannelLosesTheSlot(): void
     {
         fclose($this->runner);
