@@ -121,11 +121,12 @@ trait PlaybackPersistenceScenarios
      * @param array<string,mixed> $command
      * @return array<string,mixed>
      */
-    private function ack(PlaybackCoordinator $service, Uuid $owner, array $endpoint, array $command, string $outcome, ?float $position = null): array
+    private function ack(PlaybackCoordinator $service, Uuid $owner, array $endpoint, array $command, string $outcome, ?float $position = null, ?string $rejectionReason = null): array
     {
         return $service->execute($owner, PlaybackOperation::Acknowledge, ['commandId' => $command['id'], 'attemptId' => $command['attemptId'],
             'revision' => (int) $command['revision'], 'incarnationId' => $endpoint['incarnationId'], 'epoch' => (int) $command['epoch'], 'outcome' => $outcome]
-            + ($position === null ? [] : ['position' => $position]), $endpoint['capability']);
+            + ($position === null ? [] : ['position' => $position])
+            + ($rejectionReason === null ? [] : ['rejectionReason' => $rejectionReason]), $endpoint['capability']);
     }
 
     /**
@@ -134,9 +135,9 @@ trait PlaybackPersistenceScenarios
      * @param array<string,mixed> $endpoint
      * @return array<string,mixed>
      */
-    private function answer(PlaybackCoordinator $service, Uuid $owner, array $endpoint, string $outcome, ?float $position = null): array
+    private function answer(PlaybackCoordinator $service, Uuid $owner, array $endpoint, string $outcome, ?float $position = null, ?string $rejectionReason = null): array
     {
-        return $this->ack($service, $owner, $endpoint, $this->pending($service, $owner, $endpoint)['commands'][0], $outcome, $position);
+        return $this->ack($service, $owner, $endpoint, $this->pending($service, $owner, $endpoint)['commands'][0], $outcome, $position, $rejectionReason);
     }
 
     /**

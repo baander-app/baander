@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { MediaCompatibilityError } from '@/features/player/services/media-delivery'
 import { PlaybackDestinationSelector } from '../components/PlaybackDestinationSelector'
 import { PLAYBACK_CONNECTION_KEY, PLAYBACK_SESSION_KEY, registerPlaybackCoordinator, type PlaybackConnection, type PlaybackSessionCoordinator } from '../services/playback-session-coordinator'
 
@@ -109,6 +110,58 @@ describe('playback destinations', () => {
   })
 })
 
+describe('a send to a TV', () => {
+  let unregister: (() => void) | undefined
+  afterEach(() => { unregister?.(); unregister = undefined })
+
+  /** The menu beside a TV the listener can send to; `transfer` stands for the coordinator's request. */
+  function renderWithTv(transfer: (incarnationId: string) => Promise<void>, compact = false) {
+    unregister = registerPlaybackCoordinator({ transfer } as unknown as PlaybackSessionCoordinator)
+    const client = new QueryClient()
+    client.setQueryData(PLAYBACK_CONNECTION_KEY, { connected: true, error: null, endpoint: { destinationId: 'local', incarnationId: 'local-tab', epoch: 1 } })
+    client.setQueryData(PLAYBACK_SESSION_KEY, {
+      media: { kind: 'video', publicId: 'movie' }, activeDestinationId: 'local', activeIncarnationId: 'local-tab', observedState: 'playing',
+      destinations: [
+        { destinationId: 'local', incarnationId: 'local-tab', name: 'Browser', kind: 'browser', available: true, capabilities: ['song', 'video'] },
+        { destinationId: 'tv', incarnationId: 'tv', name: 'Living room TV', kind: 'tv', available: true, capabilities: ['song', 'video'] },
+      ],
+      transfer: null,
+    })
+    render(<QueryClientProvider client={client}><PlaybackDestinationSelector compact={compact} /></QueryClientProvider>)
+    return screen.getByRole('button', { name: 'Playback destination' })
+  }
+
+  it.each([
+    ['declined_at_destination', 'The TV declined.'],
+    ['destination_busy', 'The TV is busy.'],
+  ])('says why the TV refused the send in the control until the menu opens again: %s', async (reason, message) => {
+    const transfer = vi.fn(async () => { throw new MediaCompatibilityError(reason) })
+    const button = renderWithTv(transfer)
+    fireEvent.keyDown(button, { key: 'ArrowDown' })
+
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Living room TV' }))
+
+    await waitFor(() => expect(button).toHaveTextContent(message))
+    expect(transfer).toHaveBeenCalledWith('tv')
+    expect(button).toHaveAttribute('title', message)
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+
+    fireEvent.keyDown(button, { key: 'ArrowDown' })
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    expect(button).not.toHaveTextContent(message)
+  })
+
+  it('announces the refusal in the compact control', async () => {
+    const button = renderWithTv(vi.fn(async () => { throw new MediaCompatibilityError('destination_busy') }), true)
+    fireEvent.keyDown(button, { key: 'ArrowDown' })
+
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Living room TV' }))
+
+    await waitFor(() => expect(button).toHaveAccessibleDescription('The TV is busy.'))
+    expect(screen.getByRole('status')).toHaveTextContent('The TV is busy.')
+  })
+})
+
 describe('Play here anyway', () => {
   const consequence = 'Play here anyway ends its hold; if it is still playing, it continues until it reconnects.'
   type Presence = 'unavailable' | 'missing' | 'available'
@@ -118,17 +171,19 @@ describe('Play here anyway', () => {
     connection?: Partial<PlaybackConnection>
     /** The held destination that is not a browser; every other one is. */
     notBrowser?: 'runner' | 'target'
+    /** The held destination that is a TV. */
+    tv?: 'runner' | 'target'
   }
   let unregister: (() => void) | undefined
   afterEach(() => { unregister?.(); unregister = undefined })
 
   /** The menu, opened, beside a session held as described; `override` stands for the coordinator's request. */
-  async function openMenu({ runner = 'unavailable', transfer = null, connection = {}, notBrowser }: Held = {}, override = vi.fn(async () => {})) {
+  async function openMenu({ runner = 'unavailable', transfer = null, connection = {}, notBrowser, tv }: Held = {}, override = vi.fn(async () => {})) {
     unregister = registerPlaybackCoordinator({ override } as unknown as PlaybackSessionCoordinator)
     const client = new QueryClient()
     client.setQueryData(PLAYBACK_CONNECTION_KEY, { connected: true, error: null, endpoint: { destinationId: 'local', incarnationId: 'local-tab', epoch: 1 }, ...connection })
     const destination = (id: 'runner' | 'target', name: string, presence: Presence | null | undefined) => presence && presence !== 'missing'
-      ? [{ destinationId: id, incarnationId: `${id}-tab`, name, kind: notBrowser === id ? 'cast' : 'browser', available: presence === 'available', capabilities: ['song'] }] : []
+      ? [{ destinationId: id, incarnationId: `${id}-tab`, name, kind: notBrowser === id ? 'cast' : tv === id ? 'tv' : 'browser', available: presence === 'available', capabilities: ['song'] }] : []
     client.setQueryData(PLAYBACK_SESSION_KEY, {
       media: { kind: 'song', publicId: 'held-song' }, queue: ['held-song'], position: 77, observedState: 'unknown',
       activeIncarnationId: runner ? 'runner-tab' : null,
@@ -150,6 +205,8 @@ describe('Play here anyway', () => {
     ['the runner is missing from the destination list', { runner: 'missing' }],
     ['a transfer is uncertain and its target is unavailable', { runner: 'available', transfer: { state: 'uncertain', target: 'unavailable' } }],
     ['a transfer without a source is uncertain and its target is missing', { runner: null, transfer: { state: 'uncertain', target: 'missing' } }],
+    ['the unavailable runner is a TV', { runner: 'unavailable', tv: 'runner' }],
+    ['an uncertain transfer\'s unavailable target is a TV', { runner: 'available', transfer: { state: 'uncertain', target: 'unavailable' }, tv: 'target' }],
   ] as [string, Held][])('is offered while %s', async (_case, held) => {
     const { item } = await openMenu(held)
     expect(item()).toBeInTheDocument()

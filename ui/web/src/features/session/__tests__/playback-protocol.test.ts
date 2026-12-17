@@ -81,6 +81,17 @@ describe('playback wire snapshots', () => {
     expect(parsePlaybackSnapshot(idle)).toEqual(idle)
   })
 
+  it('accepts a TV among the destinations and refuses a kind it does not know', () => {
+    const tv = {
+      destinationId: 'playbackTarget0000001', name: 'Living room TV', kind: 'tv',
+      capabilities: ['song', 'video'], incarnationId: snapshot.commands[0].incarnationId,
+      epoch: 1, observedState: 'paused', position: 24, observedVolume: null, available: true,
+    }
+    const value = { ...snapshot, destinations: [tv] }
+    expect(parsePlaybackSnapshot(value)).toEqual(value)
+    expect(parsePlaybackSnapshot({ ...value, destinations: [{ ...tv, kind: 'cast' }] })).toBeNull()
+  })
+
   it('accepts an acknowledged volume-capable destination and volume command', () => {
     const value = {
       ...snapshot,

@@ -14,7 +14,7 @@ use OpenApi\Spec as OA;
         'name' => new OA\Schema(type: 'string'),
         'kind' => new OA\Schema(
             type: 'string',
-            enum: ['browser'],
+            enum: ['browser', 'tv'],
         ),
         'capabilities' => new OA\Schema(
             type: 'array',

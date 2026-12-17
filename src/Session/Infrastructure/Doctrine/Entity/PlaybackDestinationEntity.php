@@ -57,6 +57,7 @@ final class PlaybackDestinationEntity
         string $name,
         array $capabilities,
         \DateTimeImmutable $createdAt,
+        string $kind = 'browser',
     ) {
         $this->id = $id;
         $this->publicId = $publicId->toString();
@@ -64,6 +65,7 @@ final class PlaybackDestinationEntity
         $this->deviceId = $deviceId;
         $this->endpointId = $endpointId;
         $this->name = $name;
+        $this->kind = $kind;
         $this->capabilities = $capabilities;
         $this->createdAt = $createdAt;
     }

@@ -27,6 +27,8 @@ final class PlaybackRejectionReason
         'subtitle_selection_required',
         'browser_rejected_source',
         'media_unavailable',
+        'declined_at_destination',
+        'destination_busy',
         'unknown',
     ];
 }

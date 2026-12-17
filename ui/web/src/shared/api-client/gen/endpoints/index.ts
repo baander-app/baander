@@ -1920,6 +1920,14 @@ export interface RenameDeviceRequest {
   name: string;
 }
 
+export type RegisterPlaybackEndpointRequestKind = typeof RegisterPlaybackEndpointRequestKind[keyof typeof RegisterPlaybackEndpointRequestKind];
+
+
+export const RegisterPlaybackEndpointRequestKind = {
+  browser: 'browser',
+  tv: 'tv',
+} as const;
+
 export type RegisterPlaybackEndpointRequestCapabilitiesItem = typeof RegisterPlaybackEndpointRequestCapabilitiesItem[keyof typeof RegisterPlaybackEndpointRequestCapabilitiesItem];
 
 
@@ -1938,6 +1946,7 @@ export interface RegisterPlaybackEndpointRequest {
      * @maxLength 128
      */
   name?: string;
+  kind?: RegisterPlaybackEndpointRequestKind;
   /**
      * @minItems 1
      * @maxItems 4
@@ -1998,6 +2007,8 @@ export const AcknowledgePlaybackRequestRejectionReason = {
   subtitle_selection_required: 'subtitle_selection_required',
   browser_rejected_source: 'browser_rejected_source',
   media_unavailable: 'media_unavailable',
+  declined_at_destination: 'declined_at_destination',
+  destination_busy: 'destination_busy',
   unknown: 'unknown',
 } as const;
 
@@ -7985,6 +7996,7 @@ export type PlaybackDestinationResourceKind = typeof PlaybackDestinationResource
 
 export const PlaybackDestinationResourceKind = {
   browser: 'browser',
+  tv: 'tv',
 } as const;
 
 export type PlaybackDestinationResourceCapabilitiesItem = typeof PlaybackDestinationResourceCapabilitiesItem[keyof typeof PlaybackDestinationResourceCapabilitiesItem];

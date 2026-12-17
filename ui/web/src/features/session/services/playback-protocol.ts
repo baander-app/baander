@@ -6,6 +6,7 @@ const phases = new Set(['preparing', 'quiescing', 'starting', 'uncertain'])
 const transferResults = new Set([...phases, 'committed', 'failed'])
 const commands = new Set(['prepare', 'quiesce', 'start', 'stop', 'play', 'pause', 'seek', 'load', 'observe', 'volume', 'queue', 'advance', 'subtitle'])
 const capabilities = new Set(['song', 'video', 'volume', 'subtitle-rendering'])
+const destinationKinds = new Set(['browser', 'tv'])
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -57,7 +58,7 @@ function playback(value: Record<string, unknown>): boolean {
 }
 
 function destination(value: unknown): boolean {
-  return record(value) && identity(value.destinationId) && identity(value.name) && value.kind === 'browser'
+  return record(value) && identity(value.destinationId) && identity(value.name) && member(value.kind, destinationKinds)
     && Array.isArray(value.capabilities) && value.capabilities.every(kind => member(kind, capabilities))
     && nullableIdentity(value.incarnationId) && (value.epoch === null || integer(value.epoch, 1))
     && (value.observedState === null || member(value.observedState, observedStates))

@@ -12,14 +12,14 @@ interface PlaybackStoreInterface
     public function lockSession(string $userId): ListeningSession;
     public function saveSession(ListeningSession $session): void;
     /**
-     * Retire only unavailable managed browser execution with a durable, fenced acknowledgement that it is
+     * Retire only an unavailable browser or TV runner with a durable, fenced acknowledgement that it is
      * silent: of a pause, a quiesce, a stop, or a start that wanted the paused state.
      * Commands settled as never effective since that acknowledgement do not count against it, and
      * neither do queue edits and volume changes, which cannot start or move playback. The session must
      * stand at the revision the acknowledgement, the last such settlement or the last such edit left.
      */
     public function retireConfirmedPausedBrowser(ListeningSession $session): bool;
-    /** Retire only unavailable managed browser execution that last reported itself stopped, with no command or transfer outstanding. */
+    /** Retire only an unavailable browser or TV runner that last reported itself stopped, with no command or transfer outstanding. */
     public function retireConfirmedStoppedBrowser(ListeningSession $session): bool;
     /**
      * The registration's optional page identity is stored with the new incarnation and returned with its row.

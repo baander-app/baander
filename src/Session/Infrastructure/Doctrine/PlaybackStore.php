@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Session\Infrastructure\Doctrine;
 
+use App\Session\Application\DTO\PlaybackDestinationKind;
 use App\Session\Application\Port\PlaybackStoreInterface;
 use App\Session\Infrastructure\Doctrine\Entity\DeviceEntity;
 use App\Session\Infrastructure\Doctrine\Entity\ListeningSessionEntity;
@@ -19,6 +20,7 @@ use App\Session\Domain\Model\Playback\PlaybackState;
 use App\Session\Domain\Model\Playback\ObservedPlaybackState;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Doctrine\Type\InstantType;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\LockMode;
 use Doctrine\DBAL\Types\Types;
@@ -106,7 +108,8 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
     public function retireConfirmedPausedBrowser(ListeningSession $session): bool
     {
         // The caller holds the account/session lock. All commands and observations use that lock.
-        // This proof covers managed browser execution only; independent external routes need their own proof.
+        // This proof covers the kinds that answer for their own player, a browser tab or a TV;
+        // independent external routes need their own proof.
         // It stays one SQL statement: the proof is a single predicate over the session's whole command
         // ledger, which DQL cannot write and PHP could only evaluate by reading the ledger.
         // The acknowledgement must be the last thing that could have moved playback. A command settled
@@ -127,7 +130,7 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
         return $this->connection()->fetchOne(<<<'SQL'
             UPDATE playback_destination_incarnations i SET retired_at=coalesce(i.retired_at,CURRENT_TIMESTAMP)
             FROM playback_destinations d
-            WHERE i.id=:incarnation AND i.user_id=:owner AND d.id=i.destination_id AND d.kind='browser'
+            WHERE i.id=:incarnation AND i.user_id=:owner AND d.id=i.destination_id AND d.kind IN (:kinds)
                 AND (i.expires_at<=CURRENT_TIMESTAMP OR i.retired_at IS NOT NULL)
                 AND i.observed_state IN ('paused','stopped')
                 AND EXISTS (
@@ -166,15 +169,16 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
             RETURNING i.id
             SQL, ['incarnation' => $session->activeIncarnationId()->toString(),
                 'owner' => $session->getUserId()->toString(), 'session' => $session->getId()->toString(),
-                'revision' => $session->revision()]) !== false;
+                'revision' => $session->revision(), 'kinds' => PlaybackDestinationKind::ANSWERS_FOR_ITS_PLAYER],
+            ['kinds' => ArrayParameterType::STRING]) !== false;
     }
 
     public function retireConfirmedStoppedBrowser(ListeningSession $session): bool
     {
-        // The caller holds the account/session lock, and this covers managed browser execution only,
-        // as for a confirmed paused browser, in the same SQL form. No acknowledged command is required as proof: a session
-        // that never played has none, and while a stop is wanted and no command or transfer is
-        // outstanding, nothing can have restarted the runner after its own stop report.
+        // The caller holds the account/session lock, and this covers the same kinds as the proof for
+        // a confirmed paused runner, in the same SQL form. No acknowledged command is required as
+        // proof: a session that never played has none, and while a stop is wanted and no command or
+        // transfer is outstanding, nothing can have restarted the runner after its own stop report.
         if ($session->activeIncarnationId() === null || $session->desiredState() !== PlaybackState::Stopped
             || $session->observedState() !== ObservedPlaybackState::Stopped) {
             return false;
@@ -182,7 +186,7 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
         return $this->connection()->fetchOne(<<<'SQL'
             UPDATE playback_destination_incarnations i SET retired_at=coalesce(i.retired_at,CURRENT_TIMESTAMP)
             FROM playback_destinations d
-            WHERE i.id=:incarnation AND i.user_id=:owner AND d.id=i.destination_id AND d.kind='browser'
+            WHERE i.id=:incarnation AND i.user_id=:owner AND d.id=i.destination_id AND d.kind IN (:kinds)
                 AND (i.expires_at<=CURRENT_TIMESTAMP OR i.retired_at IS NOT NULL)
                 AND i.observed_state='stopped'
                 AND NOT EXISTS (SELECT 1 FROM playback_commands pending
@@ -191,7 +195,9 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
                     WHERE transfer.session_id=:session AND transfer.state NOT IN ('committed','failed'))
             RETURNING i.id
             SQL, ['incarnation' => $session->activeIncarnationId()->toString(),
-                'owner' => $session->getUserId()->toString(), 'session' => $session->getId()->toString()]) !== false;
+                'owner' => $session->getUserId()->toString(), 'session' => $session->getId()->toString(),
+                'kinds' => PlaybackDestinationKind::ANSWERS_FOR_ITS_PLAYER],
+            ['kinds' => ArrayParameterType::STRING]) !== false;
     }
 
     /**
@@ -225,6 +231,10 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
         if (!is_string($name) || trim($name) === '' || mb_strlen($name) > 128) {
             throw new \InvalidArgumentException('Endpoint name must contain 1 to 128 characters.');
         }
+        $kind = $input['kind'] ?? 'browser';
+        if (!in_array($kind, PlaybackDestinationKind::VALUES, true)) {
+            throw new \InvalidArgumentException('Unsupported playback destination kind.');
+        }
         $capabilities = $input['capabilities'] ?? ['song', 'video'];
         if (!is_array($capabilities) || !array_is_list($capabilities) || array_intersect($capabilities, ['song', 'video']) === [] || array_filter($capabilities, static fn(mixed $kind): bool => !is_string($kind)) !== [] || array_diff($capabilities, ['song', 'video', 'volume', 'subtitle-rendering']) !== []) {
             throw new \InvalidArgumentException('Endpoint capabilities require song or video and may include volume.');
@@ -235,8 +245,8 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
         $tab = ['owner' => $userId, 'device' => $deviceId, 'endpoint' => $endpointId];
         $known = ' WHERE d.userId = :owner AND d.deviceId = :device AND d.endpointId = :endpoint';
         $renamed = $this->change(
-            'UPDATE ' . PlaybackDestinationEntity::class . ' d SET d.name = :name, d.capabilities = :capabilities' . $known,
-            $tab + ['name' => $name, 'capabilities' => $capabilities],
+            'UPDATE ' . PlaybackDestinationEntity::class . ' d SET d.name = :name, d.kind = :kind, d.capabilities = :capabilities' . $known,
+            $tab + ['name' => $name, 'kind' => $kind, 'capabilities' => $capabilities],
             ['capabilities' => Types::JSON],
         );
         if ($renamed === 0) {
@@ -251,6 +261,7 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
                 $name,
                 $capabilities,
                 $now,
+                $kind,
             ));
         } else {
             $destination = $this->rows('SELECT d.id, d.publicId FROM ' . PlaybackDestinationEntity::class . ' d' . $known, $tab)[0]

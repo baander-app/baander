@@ -23,6 +23,7 @@ use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
 use DoctrineMigrations\Version20261126213944;
 use DoctrineMigrations\Version20261129120300;
+use DoctrineMigrations\Version20261217220000;
 use Psr\Log\NullLogger;
 use Doctrine\ORM\EntityManager;
 use PHPUnit\Framework\TestCase;
@@ -35,6 +36,8 @@ require_once dirname(__DIR__) . '/Fixtures/Session/playback-snapshot-cost.php';
  */
 final class PlaybackStoreContractTest extends TestCase
 {
+    /** The reasons a TV gives for refusing a send. */
+    private const array TV_REFUSALS = ['declined_at_destination', 'destination_busy'];
     private const array INCARNATION_COLUMNS = [
         'id', 'destination_id', 'user_id', 'epoch', 'capability_hash', 'expires_at', 'retired_at', 'observed_volume', 'observed_state', 'position',
         'tab_id', 'local_recovery_eligible', 'recovery_credential_hash', 'recovery_expires_at', 'recovery_revoked_at', 'recovery_result', 'page_id',
@@ -901,7 +904,7 @@ final class PlaybackStoreContractTest extends TestCase
         $account = $this->account();
         $this->applyRejectionMigration(new Version20261126213944($this->connection, new NullLogger()));
         $subtitleReasons = ['subtitle_unavailable', 'subtitle_selection_required'];
-        foreach (array_diff(PlaybackRejectionReason::VALUES, $subtitleReasons) as $reason) {
+        foreach (array_diff(PlaybackRejectionReason::VALUES, $subtitleReasons, self::TV_REFUSALS) as $reason) {
             $command = $this->command($account, ['type' => 'play']);
             $this->store->insertCommand($command);
             $this->store->acknowledgeCommand($command['id'], 'rejected', $reason);
@@ -925,10 +928,44 @@ final class PlaybackStoreContractTest extends TestCase
         }
     }
 
-    private function applyRejectionMigration(AbstractMigration $migration): void
+    public function testTvRefusalUpgradePreservesAcknowledgementsAndStoresBothRefusalsOnAPrepare(): void
     {
-        $this->connection->transactional(static function (Connection $connection) use ($migration): void {
-            $migration->up(new Schema());
+        $account = $this->account();
+        $this->applyRejectionMigration(new Version20261129120300($this->connection, new NullLogger()));
+        foreach (array_diff(PlaybackRejectionReason::VALUES, self::TV_REFUSALS) as $reason) {
+            $command = $this->command($account, ['type' => 'play']);
+            $this->store->insertCommand($command);
+            $this->store->acknowledgeCommand($command['id'], 'rejected', $reason);
+        }
+        $before = $this->observer->fetchAllAssociative('SELECT * FROM playback_commands ORDER BY id');
+
+        $this->applyRejectionMigration(new Version20261217220000($this->connection, new NullLogger()));
+
+        self::assertSame($before, $this->observer->fetchAllAssociative('SELECT * FROM playback_commands ORDER BY id'));
+        foreach (self::TV_REFUSALS as $reason) {
+            $transfer = $this->transfer($account, ['state' => 'failed']);
+            $this->store->saveTransfer($transfer);
+            $command = $this->command($account, [
+                'type' => 'prepare',
+                'attempt_id' => $transfer['id'],
+                'request_id' => $transfer['request_id'],
+            ]);
+            $this->store->insertCommand($command);
+            $this->store->acknowledgeCommand($command['id'], 'rejected', $reason);
+            self::assertSame($reason, $this->store->requestedTransfer($account['session'], $transfer['request_id'])['rejection_reason']);
+        }
+
+        // Rolling back keeps each refused prepare, with a reason the earlier check accepts.
+        $this->applyRejectionMigration(new Version20261217220000($this->connection, new NullLogger()), down: true);
+
+        self::assertSame($before, $this->observer->fetchAllAssociative("SELECT * FROM playback_commands WHERE type <> 'prepare' ORDER BY id"));
+        self::assertSame(['unknown', 'unknown'], $this->observer->fetchFirstColumn("SELECT rejection_reason FROM playback_commands WHERE type = 'prepare'"));
+    }
+
+    private function applyRejectionMigration(AbstractMigration $migration, bool $down = false): void
+    {
+        $this->connection->transactional(static function (Connection $connection) use ($migration, $down): void {
+            $down ? $migration->down(new Schema()) : $migration->up(new Schema());
             foreach ($migration->getSql() as $query) {
                 $connection->executeStatement($query->getStatement(), $query->getParameters(), $query->getTypes());
             }

@@ -38417,6 +38417,14 @@
                         "maxLength": 128,
                         "default": "Browser"
                     },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "browser",
+                            "tv"
+                        ],
+                        "default": "browser"
+                    },
                     "capabilities": {
                         "type": "array",
                         "items": {
@@ -38548,6 +38556,8 @@
                             "subtitle_selection_required",
                             "browser_rejected_source",
                             "media_unavailable",
+                            "declined_at_destination",
+                            "destination_busy",
                             "unknown",
                             null
                         ],
@@ -49795,7 +49805,8 @@
                     "kind": {
                         "type": "string",
                         "enum": [
-                            "browser"
+                            "browser",
+                            "tv"
                         ]
                     },
                     "capabilities": {

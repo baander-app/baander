@@ -252,6 +252,28 @@ describe('browser playback coordination', () => {
     expect(h.client.getQueryData(PLAYBACK_SESSION_KEY)).toHaveProperty('activeIncarnationId', 'source')
   })
 
+  it.each([
+    ['declined_at_destination', 'The TV declined.'],
+    ['destination_busy', 'The TV is busy.'],
+  ])('tells the sender why a TV refused its send: %s', async (reason, message) => {
+    const h = harness()
+    cleanup.push(h.stop)
+    const state = snapshot({ endpoint, activeIncarnationId: 'source' })
+    state.destinations.push({ destinationId: 'tv', incarnationId: 'tv', name: 'Living room TV', kind: 'tv', epoch: 1, available: true,
+      capabilities: ['song', 'video'], observedState: null, position: null, observedVolume: null })
+    h.receive(state)
+    expect(h.client.getQueryData(PLAYBACK_SESSION_KEY)).toHaveProperty('destinations', expect.arrayContaining([expect.objectContaining({ kind: 'tv' })]))
+    vi.mocked(AXIOS_INSTANCE.post).mockImplementation(async (path, body) => ({ data: { data: path === '/api/session/transfer'
+      ? { ...state, transferResult: { requestId: (body as { requestId: string }).requestId, attemptId: 'attempt', state: 'failed', rejectionReason: reason } }
+      : state } }))
+
+    const result = await h.runtime.transfer('tv').then(() => null, error => error as Error)
+
+    expect(result?.message).toBe(message)
+    expect(h.client.getQueryData(PLAYBACK_CONNECTION_KEY)).toHaveProperty('error', message)
+    expect(h.client.getQueryData(PLAYBACK_SESSION_KEY)).toHaveProperty('activeIncarnationId', 'source')
+  })
+
   it.each(['request', 'attempt'] as const)('rejects a transfer result with a different %s identity', async mismatch => {
     const h = harness()
     cleanup.push(h.stop)

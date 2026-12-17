@@ -5,21 +5,24 @@ export function hasUnconfirmedPlayback(snapshot: PlaybackSnapshotResource | null
     && !snapshot.destinations.some(destination => destination.incarnationId === snapshot.activeIncarnationId && destination.available)
 }
 
+/** The destination kinds that run Bånder's own player, whose hold the server ends on the listener's word. */
+const OVERRIDABLE_KINDS: ReadonlySet<string> = new Set(['browser', 'tv'])
+
 /**
  * Whether "Play here anyway" applies: a hold can be overridden only once its destination is no
  * longer registered, which is the runner while no transfer is open, or the target of an uncertain
- * transfer, and only when that destination is a browser. A destination missing from the list is
- * offered, and the server decides.
+ * transfer, and only when that destination is a browser or a TV. A destination missing from the
+ * list is offered, and the server decides.
  */
 export function canOverrideHold(snapshot: PlaybackSnapshotResource | null | undefined): boolean {
   if (!snapshot) return false
   const listed = (incarnationId: string | null) => snapshot.destinations.find(destination => destination.incarnationId === incarnationId)
-  const browser = (incarnationId: string | null) => (listed(incarnationId)?.kind ?? 'browser') === 'browser'
+  const overridable = (incarnationId: string | null) => OVERRIDABLE_KINDS.has(listed(incarnationId)?.kind ?? 'browser')
   if (snapshot.transfer) {
     const targetIncarnationId = snapshot.transfer.targetIncarnationId
-    return snapshot.transfer.state === 'uncertain' && !listed(targetIncarnationId)?.available && browser(targetIncarnationId)
+    return snapshot.transfer.state === 'uncertain' && !listed(targetIncarnationId)?.available && overridable(targetIncarnationId)
   }
-  return hasUnconfirmedPlayback(snapshot) && browser(snapshot.activeIncarnationId)
+  return hasUnconfirmedPlayback(snapshot) && overridable(snapshot.activeIncarnationId)
 }
 
 /** What a refused Play or local transfer says while the active runner is unavailable and has not confirmed silence. */

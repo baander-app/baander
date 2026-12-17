@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Session\Application\Service;
 
 use App\Session\Application\Port\PlaybackCoordinationInterface;
+use App\Session\Application\DTO\PlaybackDestinationKind;
 use App\Session\Application\DTO\PlaybackRejectionReason;
 use App\Session\Application\Port\PlaybackStoreInterface;
 use App\Session\Application\Port\PlaybackOperation;
@@ -645,10 +646,10 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
     }
 
     /**
-     * An unanswered control changed nothing on a browser runner in two cases. It never left the
-     * server; or it is a stop or a pause, which can only silence, and the runner was confirmed idle
-     * by the session and by its own last report. When settling the control returns the session to
-     * its confirmed state, the runner must be confirmed idle in the first case too. A replaced
+     * An unanswered control changed nothing on a browser or TV runner in two cases. It never left
+     * the server; or it is a stop or a pause, which can only silence, and the runner was confirmed
+     * idle by the session and by its own last report. When settling the control returns the session
+     * to its confirmed state, the runner must be confirmed idle in the first case too. A replaced
      * control and an expired volume or queue edit return the session to nothing, so for them never
      * having left the server is enough. A registration that lapsed is no part of this proof: a
      * runner that was shown a play and then cut off keeps playing.
@@ -664,15 +665,16 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
             return false;
         }
         $runner = $this->store->endpoint($session->getUserId()->toString(), $command['incarnation_id']);
-        return $runner['kind'] === 'browser'
+        return $this->answersForItsPlayer($runner)
             && ($provenByAbsence || in_array($runner['observed_state'], ['stopped', 'paused'], true));
     }
 
     /**
-     * A confirmed paused or stopped browser runner keeps its place only while it stays registered. Once
-     * it has gone, no destination carries it and every client would be refused playback for good, so
-     * the session continues at its cursor without an executor. The store holds the proof; a session
-     * whose state is unknown, or that has a transfer or a command outstanding, releases nothing.
+     * A confirmed paused or stopped browser or TV runner keeps its place only while it stays
+     * registered. Once it has gone, no destination carries it and every client would be refused
+     * playback for good, so the session continues at its cursor without an executor. The store holds
+     * the proof; a session whose state is unknown, or that has a transfer or a command outstanding,
+     * releases nothing.
      *
      * @param array<string,mixed>|null $transfer
      */
@@ -693,13 +695,13 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
     }
 
     /**
-     * Ends the hold of a browser destination that is no longer registered, on the listener's word
-     * alone: the session's runner when no transfer is open, or the target of an uncertain transfer.
-     * Nothing proves that destination silent, so the guard is the one fact the server has: while the
-     * destination still reports, the server can reach it and cannot tell a crashed tab from a playing
-     * one. A runner that a proof releases in this same request was held when the request arrived and
-     * counts as overridden. Each overridden incarnation is retired, so a late report cannot make it
-     * available again, and keeps what it last reported and its capability.
+     * Ends the hold of a browser or TV destination that is no longer registered, on the listener's
+     * word alone: the session's runner when no transfer is open, or the target of an uncertain
+     * transfer. Nothing proves that destination silent, so the guard is the one fact the server has:
+     * while the destination still reports, the server can reach it and cannot tell a crashed tab from
+     * a playing one. A runner that a proof releases in this same request was held when the request
+     * arrived and counts as overridden. Each overridden incarnation is retired, so a late report
+     * cannot make it available again, and keeps what it last reported and its capability.
      *
      * @param array<string,mixed>|null $transfer
      * @return string The incarnation the override is recorded against.
@@ -717,7 +719,7 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
         }
         $destinationId = $transfer['target_incarnation_id'] ?? $held;
         $destination = $destinationId === null ? null : $this->store->endpoint($owner, $destinationId);
-        if ($destination === null || $destination['kind'] !== 'browser') {
+        if ($destination === null || !$this->answersForItsPlayer($destination)) {
             throw new ConflictException('No playback is waiting to be overridden.');
         }
         if ($destination['available']) {
@@ -729,7 +731,7 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
         $sourceId = $transfer['source_incarnation_id'] ?? null;
         if ($sourceId !== null && $session->activeIncarnationId()?->toString() === $sourceId) {
             $source = $this->store->endpoint($owner, $sourceId);
-            if ($source['kind'] === 'browser' && !$source['available']) {
+            if ($this->answersForItsPlayer($source) && !$source['available']) {
                 $this->releaseAndRetire($session, $sourceId, $this->openTransfer($session), stopped: false);
             }
         }
@@ -752,6 +754,12 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
     private function openTransfer(ListeningSession $session): ?array
     {
         return $this->store->currentTransfer($session->getId()->toString());
+    }
+
+    /** @param array<string,mixed> $endpoint */
+    private function answersForItsPlayer(array $endpoint): bool
+    {
+        return in_array($endpoint['kind'], PlaybackDestinationKind::ANSWERS_FOR_ITS_PLAYER, true);
     }
 
     /**

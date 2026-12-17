@@ -90,11 +90,11 @@ final class UnansweredControlExpiryTest extends TestCase
     }
 
     #[DataProvider('silencingControls')]
-    public function testAnUnansweredSilencingControlOnAConfirmedIdleRunnerSettlesEvenWhenItWasShown(string $type, bool $disclosed): void
+    public function testAnUnansweredSilencingControlOnAConfirmedIdleRunnerSettlesEvenWhenItWasShown(string $type, bool $disclosed, string $kind): void
     {
         $session = $this->session(PlaybackState::Paused, $type);
         $command = $this->expired($type, $disclosed);
-        $store = $this->store($session, $command, 'paused');
+        $store = $this->store($session, $command, 'paused', $kind);
         $store->expects(self::once())->method('settleNeverEffective')->with($command['attempt_id'], $session->revision() + 1);
         $store->expects(self::never())->method('insertCommand');
         $store->expects(self::never())->method('markRunnerUnknown');
@@ -106,12 +106,13 @@ final class UnansweredControlExpiryTest extends TestCase
         self::assertSame($this->runner, $session->activeIncarnationId());
     }
 
-    /** @return iterable<string,array{string,bool}> */
+    /** @return iterable<string,array{string,bool,string}> */
     public static function silencingControls(): iterable
     {
-        yield 'shown stop' => ['stop', true];
-        yield 'shown pause' => ['pause', true];
-        yield 'stop never shown' => ['stop', false];
+        yield 'shown stop' => ['stop', true, 'browser'];
+        yield 'shown pause' => ['pause', true, 'browser'];
+        yield 'stop never shown' => ['stop', false, 'browser'];
+        yield 'shown pause on a TV' => ['pause', true, 'tv'];
     }
 
     /** @param array<string,mixed> $runner */
@@ -168,6 +169,7 @@ final class UnansweredControlExpiryTest extends TestCase
     {
         foreach (['volume', 'queue'] as $type) {
             yield $type . ' never shown to a browser' => [$type, false, 'browser', true];
+            yield $type . ' never shown to a TV' => [$type, false, 'tv', true];
             yield $type . ' shown to a browser' => [$type, true, 'browser', false];
             yield $type . ' never shown to another receiver' => [$type, false, 'cast', false];
         }

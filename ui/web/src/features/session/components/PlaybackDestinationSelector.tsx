@@ -50,6 +50,7 @@ export function PlaybackDestinationSelector({ compact = false }: { compact?: boo
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
+  const [sendRefused, setSendRefused] = useState(false)
   const active = snapshot?.destinations.find(destination => destination.incarnationId === snapshot.activeIncarnationId)
   const available = snapshot?.destinations.filter(destination => destination.available) ?? []
   const uncertain = snapshot?.transfer?.state === 'uncertain'
@@ -58,7 +59,8 @@ export function PlaybackDestinationSelector({ compact = false }: { compact?: boo
   const recoveryMessage = localRecovery?.status === 'recovered' && (snapshot?.activeIncarnationId || snapshot?.transfer)
     ? null : localRecovery?.message
   const recovering = localRecovery?.status === 'recovering'
-  const progress = recovering ? 'Recovering local playback…' : unconfirmed ? 'Previous playback is unconfirmed.' : uncertain ? 'Playback at the destination is uncertain.' : snapshot?.transfer ? 'Transferring playback…' : null
+  const refusal = sendRefused && !snapshot?.transfer && !recovering && !unconfirmed ? failure : null
+  const progress = recovering ? 'Recovering local playback…' : unconfirmed ? 'Previous playback is unconfirmed.' : uncertain ? 'Playback at the destination is uncertain.' : snapshot?.transfer ? 'Transferring playback…' : refusal
   const perform = async (action: () => Promise<void>): Promise<boolean> => {
     setBusy(true)
     setFailure(null)
@@ -70,17 +72,25 @@ export function PlaybackDestinationSelector({ compact = false }: { compact?: boo
       return false
     } finally { setBusy(false) }
   }
+  // Choosing a destination closes the menu, so the control says why the destination refused until the menu opens again.
+  const send = async (incarnationId: string) => {
+    setSendRefused(!(await perform(() => transfer(incarnationId))))
+  }
+  const openMenu = (next: boolean) => {
+    setOpen(next)
+    if (next) setSendRefused(false)
+  }
   // The menu stays open until the server has answered, so a refusal appears where the listener pressed.
   const playHereAnyway = async () => {
     if (await perform(override)) setOpen(false)
   }
   const overrideConsequence = 'Play here anyway ends its hold; if it is still playing, it continues until it reconnects.'
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
+    <DropdownMenu open={open} onOpenChange={openMenu}>
       <DropdownMenuTrigger asChild>
         <Control type="button" size={compact ? 'icon-xs' : 'xs'} aria-label="Playback destination" aria-describedby={compact && progress ? statusId : undefined} title={progress ?? (active?.available ? `Playing on ${active.name}` : 'Choose playback destination')}>
-          {uncertain || unconfirmed ? <TriangleAlert size={14} aria-hidden="true" /> : (snapshot?.transfer || recovering) ? <TransferSpinner size={14} aria-hidden="true" /> : <Monitor size={14} aria-hidden="true" />}
-          {!compact && (recovering ? 'Recovering…' : snapshot?.transfer ? (uncertain ? 'Playback uncertain' : 'Transferring…') : active?.available ? active.name : 'This browser')}
+          {uncertain || unconfirmed || refusal ? <TriangleAlert size={14} aria-hidden="true" /> : (snapshot?.transfer || recovering) ? <TransferSpinner size={14} aria-hidden="true" /> : <Monitor size={14} aria-hidden="true" />}
+          {!compact && (recovering ? 'Recovering…' : snapshot?.transfer ? (uncertain ? 'Playback uncertain' : 'Transferring…') : refusal ?? (active?.available ? active.name : 'This browser'))}
         </Control>
       </DropdownMenuTrigger>
       {compact && progress ? <CompactStatus id={statusId} role="status">{progress}</CompactStatus> : null}
@@ -94,7 +104,7 @@ export function PlaybackDestinationSelector({ compact = false }: { compact?: boo
           return (
             <DropdownMenuItem key={destination.destinationId}
               disabled={!connected || busy || recovering || unconfirmed || !!snapshot?.transfer || !!reason || selected}
-              onSelect={() => { if (destination.incarnationId) perform(() => transfer(destination.incarnationId!)) }}>
+              onSelect={() => { if (destination.incarnationId) send(destination.incarnationId) }}>
               {local ? 'This browser' : destination.name}{selected ? ' — Active' : ''}{reason ? ` — ${reason}` : ''}
             </DropdownMenuItem>
           )
@@ -103,7 +113,7 @@ export function PlaybackDestinationSelector({ compact = false }: { compact?: boo
         {active?.available && active.incarnationId !== endpoint?.incarnationId && endpoint ? (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem disabled={!connected || busy || recovering || unconfirmed || !!snapshot?.transfer} onSelect={() => { perform(() => transfer(endpoint.incarnationId)) }}>
+            <DropdownMenuItem disabled={!connected || busy || recovering || unconfirmed || !!snapshot?.transfer} onSelect={() => { send(endpoint.incarnationId) }}>
               Return playback to this browser
             </DropdownMenuItem>
             <Status>Sound processing and volume depend on the destination. This browser’s EQ does not apply remotely.</Status>

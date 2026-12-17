@@ -230,7 +230,9 @@
       "audio_stream_selection_requires_remux": "The selected audio track needs remuxing into a format this device can play.",
       "audio_stream_unavailable": "The selected audio track is no longer available. Choose another audio track.",
       "audio_transcoding_disabled": "This audio needs re-encoding, which is disabled in the server’s settings.",
-      "media_unavailable": "This item’s file is no longer inside its library on the server, so it cannot play."
+      "media_unavailable": "This item’s file is no longer inside its library on the server, so it cannot play.",
+      "declined_at_destination": "The TV declined.",
+      "destination_busy": "The TV is busy."
     }
   },
   "catalog": {

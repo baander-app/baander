@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Session\Interface\Request;
 
+use App\Session\Application\DTO\PlaybackDestinationKind;
 use OpenApi\Spec as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 
@@ -17,6 +18,11 @@ use Symfony\Component\Validator\Constraints as Assert;
             minLength: 1,
             maxLength: 128,
             default: 'Browser',
+        ),
+        'kind' => new OA\Schema(
+            type: 'string',
+            enum: ['browser', 'tv'],
+            default: 'browser',
         ),
         'capabilities' => new OA\Schema(
             type: 'array',
@@ -64,6 +70,8 @@ final readonly class RegisterPlaybackEndpointRequest
         public bool $localRecoveryEligible = false,
         #[Assert\Uuid]
         public ?string $pageId = null,
+        #[Assert\Choice(choices: PlaybackDestinationKind::VALUES)]
+        public string $kind = 'browser',
     ) {}
 
     /** @return array<string,mixed> */
