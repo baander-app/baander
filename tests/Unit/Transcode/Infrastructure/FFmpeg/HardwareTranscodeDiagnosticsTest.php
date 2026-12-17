@@ -32,7 +32,8 @@ final class HardwareTranscodeDiagnosticsTest extends TestCase
         self::assertStringContainsString(' -b:v 2800000 -maxrate 4200000 -bufsize 5600000', $report->sampleCommands['720p']);
         self::assertStringContainsString(' -b:v 5000000 -maxrate 7500000 -bufsize 10000000', $report->sampleCommands['1080p']);
         self::assertStringContainsString(' -b:v 20000000 -maxrate 30000000 -bufsize 40000000', $report->sampleCommands['4K']);
-        self::assertStringEndsWith(" -movflags +frag_keyframe+separate_moof+default_base_moof -an -f mp4 '/tmp/init_720p.mp4'", $report->sampleCommands['720p']);
+        self::assertStringContainsString(' -x265-params "pools=6:frame-threads=2:log-level=error:', $report->sampleCommands['720p'], 'the stream command bounds the pools');
+        self::assertStringEndsWith(' -b:v 2800000 -maxrate 4200000 -bufsize 5600000 -an -f null -', $report->sampleCommands['720p']);
         self::assertSame(['none', 'libx265', 'libx264', '(none)', 'No', 'No'], $report->acceleratorReference[0]);
         self::assertCount(6, $report->acceleratorReference);
     }
@@ -41,7 +42,7 @@ final class HardwareTranscodeDiagnosticsTest extends TestCase
     {
         $report = $this->inspectPublishedProfile(EncoderProfile::software('libsvtav1'), 1.0);
 
-        self::assertStringContainsString(' -b:v 5000000 -movflags ', $report->sampleCommands['1080p']);
+        self::assertStringEndsWith(' -b:v 5000000 -an -f null -', $report->sampleCommands['1080p']);
         foreach ($report->sampleCommands as $command) {
             self::assertStringNotContainsString('-maxrate', $command);
             self::assertStringNotContainsString('-bufsize', $command);
@@ -69,6 +70,20 @@ final class HardwareTranscodeDiagnosticsTest extends TestCase
         ], $report->sourceDecoders);
         self::assertStringStartsWith('/usr/bin/ffmpeg -y -hwaccel cuda -hwaccel_output_format cuda -c:v h264_cuvid -format_whitelist mov,matroska,avi,asf -protocol_whitelist file -i source.mkv -c:v hevc_nvenc', $report->sampleCommands['720p']);
         self::assertSame([['bac', 'libbac', 'Yes', 'Yes'], ['fdk_aac', 'libfdk_aac', 'No', 'No'], ['ffmpeg', 'aac', 'Yes', 'Yes']], $report->aacImplementations);
+    }
+
+    public function testAHardwareSampleIsATestEncodeWithTheStreamCommandsFlagsAndScaledRates(): void
+    {
+        $report = $this->inspectPublishedProfile(EncoderProfile::fromEncoderName('hevc_nvenc'), 1.5);
+
+        $encoderFlags = ' -c:v hevc_nvenc -tag:v hvc1 -pix_fmt yuv420p -profile:v main -preset p4 -spatial-aq 1 -g 180 -keyint_min 180 -force_key_frames "expr:gte(t,n_forced*6)"';
+        self::assertStringEndsWith($encoderFlags . ' -b:v 4200000 -maxrate 6300000 -bufsize 8400000 -an -f null -', $report->sampleCommands['720p']);
+        self::assertStringEndsWith($encoderFlags . ' -b:v 7500000 -maxrate 11250000 -bufsize 15000000 -an -f null -', $report->sampleCommands['1080p']);
+        self::assertStringEndsWith($encoderFlags . ' -b:v 30000000 -maxrate 45000000 -bufsize 60000000 -an -f null -', $report->sampleCommands['4K']);
+        foreach ($report->sampleCommands as $command) {
+            self::assertStringNotContainsString('-movflags', $command);
+            self::assertStringNotContainsString('/tmp/init_', $command);
+        }
     }
 
     #[DataProvider('encoderFrames')]

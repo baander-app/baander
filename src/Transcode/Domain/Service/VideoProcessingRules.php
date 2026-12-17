@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Transcode\Domain\Service;
 
+use App\Transcode\Domain\ValueObject\EncoderProfile;
 use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Domain\ValueObject\ToneMapMethod;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
@@ -151,6 +152,28 @@ final class VideoProcessingRules
             'libsvtav1' => sprintf('-b:v %d', $tier->videoBitrate),
             default => sprintf('-b:v %d -maxrate %d -bufsize %d', $tier->videoBitrate, $tier->maxBitrate, $tier->bufferSize),
         };
+    }
+
+    /**
+     * The tier a stream encode runs at: a hardware encoder's average rate, peak rate and buffer are the
+     * tier's times the bitrate multiplier, rounded; a software encoder keeps the tier's.
+     */
+    public static function encodedTier(EncoderProfile $profile, QualityTier $tier, float $multiplier): QualityTier
+    {
+        if (!$profile->isHardware() || $multiplier === 1.0) {
+            return $tier;
+        }
+
+        return new QualityTier(
+            name: $tier->name,
+            height: $tier->height,
+            width: $tier->width,
+            videoBitrate: (int) round($tier->videoBitrate * $multiplier),
+            maxBitrate: (int) round($tier->maxBitrate * $multiplier),
+            bufferSize: (int) round($tier->bufferSize * $multiplier),
+            codec: $tier->codec,
+            rfc6381Codec: $tier->rfc6381Codec,
+        );
     }
 
     /**

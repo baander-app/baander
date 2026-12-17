@@ -33,10 +33,17 @@ final class SegmentEncoder
             '',
             '',
         ),
-        // @phpstan-ignore property.onlyWritten (the stream command does not scale hardware rates by it yet)
         private readonly float $bitrateMultiplier = 1.0,
         private readonly string $ffmpegPath = '/usr/bin/ffmpeg',
     ) {
+        self::assertBitrateMultiplier($bitrateMultiplier);
+    }
+
+    public static function assertBitrateMultiplier(float $multiplier): void
+    {
+        if (!is_finite($multiplier) || $multiplier <= 0.0) {
+            throw new \InvalidArgumentException('HW_BITRATE_MULTIPLIER must be a finite number above 0.');
+        }
     }
 
     public function getEncoderProfile(): EncoderProfile
@@ -230,21 +237,9 @@ final class SegmentEncoder
             $audioFilters = ($audioFilters === '' ? '' : $audioFilters . ',') . 'aresample=first_pts=0,apad=packet_size=1024'
                 . ($audioEnd === null ? '' : sprintf(':whole_dur=%1$.6f,atrim=end=%1$.6f', $audioEnd));
         }
-        $encoderFlags = VideoProcessingRules::codecFlags($this->encoderProfile->encoder);
-        // libx265 and SVT maintain pools independently of FFmpeg's thread limit.
-        // A 1080p libx265 encode of film content needs six pool threads to stay
-        // ahead of real time on its own (1.07-1.21x); four reach only 0.76-0.87x.
+        $encoderFlags = self::streamEncoderFlags($this->encoderProfile->encoder, $sparse);
         // libx264 keeps two encoder threads.
         $videoThreads = $this->encoderProfile->encoder === 'libx265' ? self::X265_POOL_THREADS : 2;
-        $x265Limits = sprintf('pools=%d:frame-threads=2:log-level=error', self::X265_POOL_THREADS);
-        if ($sparse && $this->encoderProfile->encoder === 'libx265') {
-            $x265Limits .= ':rc-lookahead=0';
-        }
-        $encoderFlags = str_replace(
-            ['log-level=error', 'fast-decode=1'],
-            [$x265Limits, 'lp=2:fast-decode=1'],
-            $encoderFlags,
-        );
         $segmentDuration = (int) ceil(self::SEGMENT_DURATION);
 
         $args = [
@@ -378,7 +373,8 @@ final class SegmentEncoder
             $args[] = $audioFilters;
         }
 
-        array_push($args, ...FFmpegArguments::flags(VideoProcessingRules::rateControlFlags($this->encoderProfile->encoder, $tier)));
+        $encodedTier = VideoProcessingRules::encodedTier($this->encoderProfile, $tier, $this->bitrateMultiplier);
+        array_push($args, ...FFmpegArguments::flags(VideoProcessingRules::rateControlFlags($this->encoderProfile->encoder, $encodedTier)));
 
         if ($subtitleBurnIn !== null) {
             if ($subtitleBurnIn->bitmap) {
@@ -446,6 +442,25 @@ final class SegmentEncoder
         );
 
         return $args;
+    }
+
+    /**
+     * The encoder's codec flags with the thread pools a stream encode bounds. libx265 and SVT maintain
+     * pools independently of FFmpeg's thread limit. A 1080p libx265 encode of film content needs six
+     * pool threads to stay ahead of real time on its own (1.07-1.21x); four reach only 0.76-0.87x.
+     */
+    public static function streamEncoderFlags(string $encoder, bool $sparse = false): string
+    {
+        $x265Limits = sprintf('pools=%d:frame-threads=2:log-level=error', self::X265_POOL_THREADS);
+        if ($sparse && $encoder === 'libx265') {
+            $x265Limits .= ':rc-lookahead=0';
+        }
+
+        return str_replace(
+            ['log-level=error', 'fast-decode=1'],
+            [$x265Limits, 'lp=2:fast-decode=1'],
+            VideoProcessingRules::codecFlags($encoder),
+        );
     }
 
     /**

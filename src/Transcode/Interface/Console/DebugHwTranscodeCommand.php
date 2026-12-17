@@ -89,7 +89,7 @@ final class DebugHwTranscodeCommand extends Command
         // --- Sample FFmpeg commands ---
         $io->section('Sample FFmpeg Commands');
         foreach ($report->sampleCommands as $tier => $cmd) {
-            $io->text(sprintf('<info>%s</info> (init segment, h264 source):', TerminalText::literal($tier)));
+            $io->text(sprintf('<info>%s</info> (test encode, h264 source):', TerminalText::literal($tier)));
             $io->text(TerminalText::literal($cmd));
             $io->newLine();
         }

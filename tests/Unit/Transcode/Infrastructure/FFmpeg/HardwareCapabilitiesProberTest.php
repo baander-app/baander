@@ -616,6 +616,24 @@ final class HardwareCapabilitiesProberTest extends TestCase
         $this->assertSame(1.0, $prober->getBitrateMultiplier());
     }
 
+    #[DataProvider('invalidBitrateMultipliers')]
+    public function testABitrateMultiplierThatIsNotAFiniteNumberAboveZeroStopsTheWorkerAtStart(float $multiplier): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('HW_BITRATE_MULTIPLIER');
+
+        TestableHardwareCapabilitiesProber::create(logger: $this->logger, bitrateMultiplier: $multiplier);
+    }
+
+    /** @return iterable<string, array{float}> */
+    public static function invalidBitrateMultipliers(): iterable
+    {
+        yield 'zero' => [0.0];
+        yield 'negative' => [-1.0];
+        yield 'not a number' => [NAN];
+        yield 'infinite' => [INF];
+    }
+
     //
     // Encoder validation command structure
     //

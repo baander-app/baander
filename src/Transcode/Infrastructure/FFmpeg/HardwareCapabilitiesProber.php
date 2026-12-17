@@ -75,6 +75,8 @@ class HardwareCapabilitiesProber
         private readonly ?DeploymentProfile $deploymentProfile = null,
         private readonly string $qualificationDirectory = '',
     ) {
+        // The worker builds the prober at start, so a bad multiplier stops it there instead of failing every encode.
+        SegmentEncoder::assertBitrateMultiplier($bitrateMultiplier);
     }
 
     public function probeForWorker(): EncoderProfile

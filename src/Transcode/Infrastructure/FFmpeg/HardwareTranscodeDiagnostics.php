@@ -35,28 +35,22 @@ final readonly class HardwareTranscodeDiagnostics implements HardwareTranscodeDi
         }
 
         $tiers = [QualityTier::p720(), QualityTier::p1080(), QualityTier::p4K()];
+        $resolvedProfile = $profile->withDecoderForSource('h264');
+        $hwAccelFlags = $resolvedProfile->hwaccelInputFlags();
+        $decoderFlags = $resolvedProfile->decoderFlags();
 
         $sampleCommands = [];
         foreach ($tiers as $tier) {
-            $resolvedProfile = $profile->withDecoderForSource('h264');
-            $encoderFlags = VideoProcessingRules::codecFlags($profile->encoder);
-            $hwAccelFlags = $resolvedProfile->hwaccelInputFlags();
-            $decoderFlags = $resolvedProfile->decoderFlags();
-
-            $cmd = sprintf(
-                '%s -y %s%s%s %s %s'
-                . ' -movflags +frag_keyframe+separate_moof+default_base_moof'
-                . ' -an -f mp4 %s',
+            $encodedTier = VideoProcessingRules::encodedTier($profile, $tier, $multiplier);
+            $sampleCommands[$tier->name] = sprintf(
+                '%s -y %s%s%s %s %s -an -f null -',
                 $this->ffmpegPath,
                 $hwAccelFlags !== '' ? $hwAccelFlags . ' ' : '',
                 $decoderFlags !== '' ? $decoderFlags . ' ' : '',
                 implode(' ', FFmpegArguments::inputClause('source.mkv', FFmpegInputKind::LibraryVideo)),
-                $encoderFlags,
-                VideoProcessingRules::rateControlFlags($profile->encoder, $tier),
-                sprintf('/tmp/init_%s.mp4', $tier->name) |> escapeshellarg(...),
+                SegmentEncoder::streamEncoderFlags($profile->encoder),
+                VideoProcessingRules::rateControlFlags($profile->encoder, $encodedTier),
             );
-
-            $sampleCommands[$tier->name] = $cmd;
         }
 
         $aacRows = [];

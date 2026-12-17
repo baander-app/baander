@@ -105,6 +105,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
         $local = new TranscodeLoopOwnership(fn(int $seconds): bool => $this->controlOwnership->renew($claim, $seconds));
         $timer = null;
         $admitted = false;
+        $hardware = false;
         $job = null;
         $probe = null;
         $copyTiming = null;
@@ -136,8 +137,11 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
             }
             $tier = $copy ? 'copy' : $job->getQualityTier();
             if (!$copy) {
-                $profile = ($selection?->selectedSubtitleKey === null ? $this->encoder() : $this->encoder()->forSubtitleBurnIn())->getEncoderProfile();
-                $this->admission?->admit($jobId, $tier->name, $tier->videoBitrate, 1080, $profile->isHardware());
+                // A burn-in encodes in software even on a hardware worker.
+                $hardware = ($selection?->selectedSubtitleKey === null ? $this->encoder() : $this->encoder()->forSubtitleBurnIn())
+                    ->getEncoderProfile()
+                    ->isHardware();
+                $this->admission?->admit($jobId, $tier->name, $tier->videoBitrate, 1080, $hardware);
                 $admitted = true;
             }
             $claimToAdmissionMs = self::elapsedMilliseconds($workerStartedAt, hrtime(true));
@@ -649,7 +653,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
             if ($admitted && $tier instanceof QualityTier) {
                 $sourceHeight = $probe === null ? 1080 : $probe->height;
                 $sourceCodec = $probe === null ? '' : $probe->videoCodec;
-                $cleanup[] = function () use ($jobId, $tier, $sourceHeight, $sourceCodec): void {
+                $cleanup[] = function () use ($jobId, $tier, $sourceHeight, $sourceCodec, $hardware): void {
                     $work = $this->streamManager->takeEncoderWork($jobId);
                     $this->admission?->complete(
                         $jobId,
@@ -657,7 +661,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                         $tier->videoBitrate,
                         $sourceHeight,
                         $sourceCodec,
-                        $this->encoder()->getEncoderProfile()->isHardware(),
+                        $hardware,
                         $work,
                     );
                 };

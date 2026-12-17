@@ -11,6 +11,7 @@ use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Domain\ValueObject\EncoderProfile;
 use App\Transcode\Domain\ValueObject\HardwareAccelerator;
 use App\Transcode\Domain\ValueObject\QualityTier;
+use App\Transcode\Domain\ValueObject\SubtitleBurnIn;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
 use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
@@ -31,10 +32,20 @@ final class SegmentEncoderStreamArgsTest extends TestCase
     private function encoder(
         HardwareAccelerator $accel = HardwareAccelerator::None,
         string $codec = 'libx265',
+        float $bitrateMultiplier = 1.0,
     ): SegmentEncoder {
         $profile = new EncoderProfile($accel, $codec, '', '', '', '');
 
-        return new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), $profile);
+        return new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), $profile, $bitrateMultiplier);
+    }
+
+    /**
+     * @param list<string> $args
+     * @return list<string> the values of -b:v, -maxrate and -bufsize
+     */
+    private static function rateControl(array $args): array
+    {
+        return array_map(static fn(string $flag): string => $args[array_search($flag, $args, true) + 1], ['-b:v', '-maxrate', '-bufsize']);
     }
 
     /**
@@ -265,11 +276,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
         $args = $encoder->buildStreamArgs(VideoSourceInput::file('/source.mkv'), $tier, $filters, '/output');
 
         self::assertStringContainsString('7680:4320', $args[array_search('-vf', $args, true) + 1]);
-        self::assertSame(['56000000', '84000000', '112000000'], [
-            $args[array_search('-b:v', $args, true) + 1],
-            $args[array_search('-maxrate', $args, true) + 1],
-            $args[array_search('-bufsize', $args, true) + 1],
-        ]);
+        self::assertSame(['56000000', '84000000', '112000000'], self::rateControl($args));
         self::assertSame([$codec, 'hvc1'], [$args[array_search('-c:v', $args, true) + 1], $args[array_search('-tag:v', $args, true) + 1]]);
         // The encoder signals the level its frame, rate and bitrates need; the tier declares level 6.2.
         self::assertNotContains('-level', $args);
@@ -281,6 +288,72 @@ final class SegmentEncoderStreamArgsTest extends TestCase
     {
         yield 'libx265' => [HardwareAccelerator::None, 'libx265'];
         yield 'NVENC HEVC' => [HardwareAccelerator::Nvenc, 'hevc_nvenc'];
+    }
+
+    #[DataProvider('hardwareEncoders')]
+    public function testAHardwareEncodeScalesItsRatesAndBufferByTheBitrateMultiplier(HardwareAccelerator $accelerator, string $codec): void
+    {
+        $args = $this->encoder($accelerator, $codec, 1.5)->buildStreamArgs(VideoSourceInput::file('/src.mkv'), QualityTier::p1080(), '', '/out');
+
+        self::assertSame(['7500000', '11250000', '15000000'], self::rateControl($args));
+    }
+
+    /** @return iterable<string, array{HardwareAccelerator, string}> */
+    public static function hardwareEncoders(): iterable
+    {
+        yield 'NVENC HEVC' => [HardwareAccelerator::Nvenc, 'hevc_nvenc'];
+        yield 'VAAPI HEVC' => [HardwareAccelerator::Vaapi, 'hevc_vaapi'];
+    }
+
+    #[DataProvider('softwareEncoders')]
+    public function testASoftwareEncodeIgnoresTheBitrateMultiplier(string $codec): void
+    {
+        $build = fn(float $multiplier): array => $this->encoder(codec: $codec, bitrateMultiplier: $multiplier)
+            ->buildStreamArgs(VideoSourceInput::file('/src.mkv'), QualityTier::p1080(), '', '/out');
+        $args = $build(1.5);
+
+        self::assertSame($build(1.0), $args);
+        self::assertSame('5000000', $args[array_search('-b:v', $args, true) + 1]);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function softwareEncoders(): iterable
+    {
+        yield 'libx265' => ['libx265'];
+        yield 'libsvtav1' => ['libsvtav1'];
+    }
+
+    public function testAHardwareWorkersTextBurnInEncodesWithLibx264AtTheTierRates(): void
+    {
+        $args = $this->encoder(HardwareAccelerator::Nvenc, 'hevc_nvenc', 1.5)->buildStreamArgs(
+            VideoSourceInput::file('/src.mkv'),
+            QualityTier::p1080(),
+            '',
+            '/out',
+            subtitleBurnIn: new SubtitleBurnIn('/subtitles/en.ass'),
+        );
+
+        $encoders = array_map(static fn(int $index): string => $args[$index + 1], array_keys($args, '-c:v', true));
+        self::assertSame(['libx264'], $encoders);
+        self::assertSame(['5000000', '7500000', '10000000'], self::rateControl($args));
+    }
+
+    #[DataProvider('invalidBitrateMultipliers')]
+    public function testABitrateMultiplierThatIsNotAFiniteNumberAboveZeroIsRefused(float $multiplier): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('HW_BITRATE_MULTIPLIER');
+
+        $this->encoder(HardwareAccelerator::Nvenc, 'hevc_nvenc', $multiplier);
+    }
+
+    /** @return iterable<string, array{float}> */
+    public static function invalidBitrateMultipliers(): iterable
+    {
+        yield 'zero' => [0.0];
+        yield 'negative' => [-1.0];
+        yield 'not a number' => [NAN];
+        yield 'infinite' => [INF];
     }
 
     public function testBuildStreamArgsIncludesVideoFiltersWhenProvided(): void

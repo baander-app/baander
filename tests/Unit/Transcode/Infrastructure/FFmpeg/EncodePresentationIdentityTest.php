@@ -120,6 +120,20 @@ final class EncodePresentationIdentityTest extends TestCase
         self::assertSame('s2', PresentationSelection::fromArray($base->jsonSerialize())->selectedSubtitleKey);
     }
 
+    public function testOnlyAHardwareEncodeIdentityFollowsTheBitrateMultiplier(): void
+    {
+        $fingerprint = fn(string $codec, float $multiplier, ?SubtitleBurnIn $burn = null): ?string => EncodePresentationIdentity::derive(
+            VideoSourceInput::file('/library/film.mkv'),
+            'source', $this->probe(), QualityTier::p1080(), AudioProfile::streamingStereo(), [], $this->encoder($codec, $multiplier),
+            subtitleBurnIn: $burn, selectedSubtitleKey: $burn === null ? null : 's2', subtitleRevision: $burn === null ? null : 'v1',
+        )->encodingFingerprint;
+        $burnIn = new SubtitleBurnIn('/subtitles/en.ass');
+
+        self::assertNotSame($fingerprint('hevc_nvenc', 1.0), $fingerprint('hevc_nvenc', 1.5));
+        self::assertSame($fingerprint('libx265', 1.0), $fingerprint('libx265', 1.5));
+        self::assertSame($fingerprint('hevc_nvenc', 1.0, $burnIn), $fingerprint('hevc_nvenc', 1.5, $burnIn), 'a burn-in encodes in software at the tier rates');
+    }
+
     public function testUnverifiedStreamIndexCannotQualifyAnArtifact(): void
     {
         $this->expectException(TranscodeStartupUnavailableException::class);
@@ -155,11 +169,12 @@ final class EncodePresentationIdentityTest extends TestCase
         );
     }
 
-    private function encoder(string $codec = 'libx265'): SegmentEncoder
+    private function encoder(string $codec = 'libx265', float $bitrateMultiplier = 1.0): SegmentEncoder
     {
         return new SegmentEncoder(
             new MediaExecutionPolicy(new DeploymentProfile()),
-            EncoderProfile::software($codec),
+            EncoderProfile::fromEncoderName($codec),
+            $bitrateMultiplier,
         );
     }
 }

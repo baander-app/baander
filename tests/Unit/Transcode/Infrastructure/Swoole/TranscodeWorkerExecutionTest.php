@@ -103,6 +103,11 @@ final class TranscodeWorkerExecutionTest extends TestCase
     private array $observedWork = [];
     /** @var array{float, float}|null encoder CPU and output seconds reported at completion */
     private ?array $completedWork = null;
+    /** Whether the encoder admission and completion named was hardware; null until reported. */
+    private ?bool $admittedHardware = null;
+    private ?bool $completedHardware = null;
+    /** The encoder the worker resolves; replaced before a worker runs. */
+    private SegmentEncoder $segmentEncoder;
     private int $releases = 0;
     private int $savesAfterLoss = 0;
     private ?Closure $onDispatch = null;
@@ -267,8 +272,9 @@ final class TranscodeWorkerExecutionTest extends TestCase
         $control->method('renew')->willReturnCallback(fn(): bool => $this->renewAllowed);
         $this->timer = new VideoExecutionRenewalTimer();
         $admission = $this->createStub(StreamAdmissionPortInterface::class);
-        $admission->method('admit')->willReturnCallback(function (): void {
+        $admission->method('admit')->willReturnCallback(function (Uuid $jobId, string $tier, int $bitrate, int $height, bool $hardware): void {
             ++$this->allocations;
+            $this->admittedHardware = $hardware;
         });
         $admission->method('observe')->willReturnCallback(function (Uuid $jobId, EncoderWork $work): void {
             $this->observedWork[] = [$work->cpuSeconds, $work->outputSeconds];
@@ -276,10 +282,11 @@ final class TranscodeWorkerExecutionTest extends TestCase
         $admission->method('complete')->willReturnCallback(function (Uuid $jobId, string $tier, int $bitrate, int $height, string $codec, bool $hardware, EncoderWork $work): void {
             --$this->allocations;
             $this->completedWork = [$work->cpuSeconds, $work->outputSeconds];
+            $this->completedHardware = $hardware;
         });
         $storage = new TranscodeFileStorage(new SegmentFileResolver($this->root));
-        $encoder = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), EncoderProfile::software('libx264'));
-        $lazyEncoder = fn(): SegmentEncoder => $this->forbidEncoder ? throw new \RuntimeException('Copy resolved an encoder') : $encoder;
+        $this->segmentEncoder = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), EncoderProfile::software('libx264'));
+        $lazyEncoder = fn(): SegmentEncoder => $this->forbidEncoder ? throw new \RuntimeException('Copy resolved an encoder') : $this->segmentEncoder;
         $this->spawner = new VideoExecutionSpawner();
         $streams = new TranscodeStreamManager($this->createStub(SegmentAvailabilityInterface::class), $storage, $lazyEncoder, new NullLogger(), $this->spawner);
         $this->helpers = new TranscodeProcessPool($pool, new NullLogger(), new JsonEncoder(), new DeploymentProfile());
@@ -945,19 +952,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
 
     public function testADiscTitleBurnsInTheSelectedStreamOfTheTitleItOpens(): void
     {
-        $folder = $this->useDiscSource(new DiscTitle(DiscFormat::Dvd, 1), 12.0);
-        $this->subtitleStreams = [['index' => 3, 'codec_type' => 'subtitle', 'codec_name' => 'dvd_subtitle', 'tags' => ['language' => 'eng']]];
-        $this->sourceProbeOutput = $this->dvdTitleProbe(6.0);
-        $this->selectEncode(str_repeat('e', 32), 's3', 'v1');
-        $source = new VideoSourceMetadata(new Uuid(), (string) new PublicId(), $folder, 'VIDEO_TS', 0, 'application/octet-stream',
-            str_repeat('e', 32), 'dvdvideo', 'mpeg2video', 0, [], 720, 480, 29.97, 12.0, discTitle: new DiscTitle(DiscFormat::Dvd, 1));
-        $inventory = $this->createStub(VideoSubtitleInventoryPort::class);
-        $inventory->method('resolve')->willReturnCallback(static fn(PublicId $video, LibraryReadScope $scope, string $key): ?VideoSubtitleAsset => $key === 's3'
-            ? new VideoSubtitleAsset($source, 's3', 'dvd_subtitle', 'embedded', 'v1', 3)
-            : null);
-        $preparation = $this->createMock(SubtitleAssetPreparationPort::class);
-        $preparation->expects(self::never())->method('prepare');
-        $worker = ($this->workerForPolicy)(new MediaExecutionPolicy(new DeploymentProfile()), subtitles: new SubtitleBurnInResolver($inventory, $preparation));
+        [$worker, $folder] = $this->discTitleBurnIn();
 
         $worker->run($this->current, static fn(): bool => false);
 
@@ -970,6 +965,51 @@ final class TranscodeWorkerExecutionTest extends TestCase
         ));
         self::assertSame(['[burned]', '1:a:0'], self::optionValues($command, '-map'));
         self::assertSame([], $this->subtitleCommands, 'A bitmap disc subtitle is never extracted.');
+    }
+
+    public function testABurnInOnAHardwareWorkerRecordsASoftwareEncodeAtAdmissionAndCompletion(): void
+    {
+        $this->segmentEncoder = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), EncoderProfile::fromEncoderName('hevc_nvenc'));
+        [$worker] = $this->discTitleBurnIn();
+
+        $worker->run($this->current, static fn(): bool => false);
+
+        self::assertSame(['accepted', 'ready', 'complete'], $this->observed);
+        self::assertSame(['libx264'], self::optionValues($this->spawner->commands[0], '-c:v'));
+        self::assertSame([false, false], [$this->admittedHardware, $this->completedHardware]);
+    }
+
+    public function testAHardwareEncodeRecordsTheHardwareEncoderAtAdmissionAndCompletion(): void
+    {
+        $this->segmentEncoder = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), EncoderProfile::fromEncoderName('hevc_nvenc'));
+
+        $this->worker->run($this->current, static fn(): bool => false);
+
+        self::assertSame(['accepted', 'ready', 'complete'], $this->observed);
+        self::assertSame([true, true], [$this->admittedHardware, $this->completedHardware]);
+    }
+
+    /**
+     * Selects stream 3 of a DVD title for burn-in.
+     *
+     * @return array{TranscodeSessionSubscriber, string} a worker that resolves the subtitle, and the title's folder
+     */
+    private function discTitleBurnIn(): array
+    {
+        $folder = $this->useDiscSource(new DiscTitle(DiscFormat::Dvd, 1), 12.0);
+        $this->subtitleStreams = [['index' => 3, 'codec_type' => 'subtitle', 'codec_name' => 'dvd_subtitle', 'tags' => ['language' => 'eng']]];
+        $this->sourceProbeOutput = $this->dvdTitleProbe(6.0);
+        $this->selectEncode(str_repeat('e', 32), 's3', 'v1');
+        $source = new VideoSourceMetadata(new Uuid(), (string) new PublicId(), $folder, 'VIDEO_TS', 0, 'application/octet-stream',
+            str_repeat('e', 32), 'dvdvideo', 'mpeg2video', 0, [], 720, 480, 29.97, 12.0, discTitle: new DiscTitle(DiscFormat::Dvd, 1));
+        $inventory = $this->createStub(VideoSubtitleInventoryPort::class);
+        $inventory->method('resolve')->willReturnCallback(static fn(PublicId $video, LibraryReadScope $scope, string $key): ?VideoSubtitleAsset => $key === 's3'
+            ? new VideoSubtitleAsset($source, 's3', 'dvd_subtitle', 'embedded', 'v1', 3)
+            : null);
+        $preparation = $this->createMock(SubtitleAssetPreparationPort::class);
+        $preparation->expects(self::never())->method('prepare');
+
+        return [($this->workerForPolicy)(new MediaExecutionPolicy(new DeploymentProfile()), subtitles: new SubtitleBurnInResolver($inventory, $preparation)), $folder];
     }
 
     /** Resolves the session's video as a title of a DVD folder or Blu-ray backup in the library; returns the path FFmpeg opens. */

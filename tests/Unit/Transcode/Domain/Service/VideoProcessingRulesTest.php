@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Transcode\Domain\Service;
 
 use App\Transcode\Domain\Service\VideoProcessingRules;
+use App\Transcode\Domain\ValueObject\EncoderProfile;
 use App\Transcode\Domain\ValueObject\QualityTier;
 use PHPUnit\Framework\TestCase;
 
@@ -161,6 +162,32 @@ final class VideoProcessingRulesTest extends TestCase
                 $tier->name,
             );
         }
+    }
+
+    //
+    // encodedTier()
+    //
+
+    public function testAHardwareEncodeScalesTheTierRatesAndBufferByTheMultiplierRounded(): void
+    {
+        $tier = QualityTier::p360();
+
+        self::assertEquals(
+            new QualityTier('360p', 360, 640, 800_001, 1_200_001, 1_600_001, 'hvc1', 'hvc1.1.6.L93.B0'),
+            VideoProcessingRules::encodedTier(EncoderProfile::fromEncoderName('hevc_vaapi'), $tier, 1.0000007),
+            'each rate rounds to the nearest bit per second: 800000.56, 1200000.84 and 1600001.12',
+        );
+        $scaled = VideoProcessingRules::encodedTier(EncoderProfile::fromEncoderName('hevc_nvenc'), QualityTier::p1080(), 1.5);
+        self::assertSame([7_500_000, 11_250_000, 15_000_000], [$scaled->videoBitrate, $scaled->maxBitrate, $scaled->bufferSize]);
+    }
+
+    public function testASoftwareEncodeOrAMultiplierOfOneKeepsTheTier(): void
+    {
+        $tier = QualityTier::p1080();
+
+        self::assertSame($tier, VideoProcessingRules::encodedTier(EncoderProfile::software('libx265'), $tier, 1.5));
+        self::assertSame($tier, VideoProcessingRules::encodedTier(EncoderProfile::software('libsvtav1'), $tier, 1.5));
+        self::assertSame($tier, VideoProcessingRules::encodedTier(EncoderProfile::fromEncoderName('hevc_nvenc'), $tier, 1.0));
     }
 
     public function testAnHevcEncodeDeclaresTheLevelOfItsFramesReferenceTier(): void
