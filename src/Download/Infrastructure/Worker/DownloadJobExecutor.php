@@ -42,6 +42,7 @@ final readonly class DownloadJobExecutor
         private OfflineDownloadRepositoryInterface $downloads,
         private DownloadEligibility $eligibility,
         private OfflineEncodeInterface $encode,
+        private DownloadEncodeThreads $threads,
         private LoggerInterface $logger,
         #[Autowire(env: 'CONVERT_STORAGE_PATH')]
         private string $storagePath,
@@ -121,6 +122,7 @@ final readonly class DownloadJobExecutor
             $download->getState()->encoderPin?->encoder,
             $directory . '/work',
             $directory . '/' . self::FILE,
+            $this->threads->perCommand(),
         );
     }
 

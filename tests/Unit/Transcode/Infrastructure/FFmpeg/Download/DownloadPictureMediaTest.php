@@ -26,7 +26,7 @@ final class DownloadPictureMediaTest extends TestCase
         $video = $this->video($source, 'libx264');
 
         self::assertTrue($video->probe->isInterlaced);
-        $command = new DownloadCommandBuilder()->chunk($video, $this->encode($video)->plan->chunks[0], ChunkRate::quality(23.0), $this->work . '/chunk.mp4');
+        $command = new DownloadCommandBuilder()->chunk($video, $this->encode($video)->plan->chunks[0], ChunkRate::quality(23.0), $this->work . '/chunk.mp4', 2);
         self::assertStringContainsString('bwdif=mode=send_frame', $command[array_search('-vf', $command, true) + 1]);
         $stream = self::probe($this->join('h264'), ['-count_frames', '-show_streams'])['streams'][0];
         self::assertSame(['progressive', '25/1', '25'], [$stream['field_order'], $stream['r_frame_rate'], $stream['nb_read_frames']]);

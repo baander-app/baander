@@ -21,6 +21,7 @@ final readonly class OfflineEncodeRequest
      * @param ?string $pinnedEncoder the encoder an earlier run of the download chose, if any
      * @param string $workDirectory where the chunks, audio tracks and their records stay between runs
      * @param string $output the file the encode writes last, by rename
+     * @param int $threads the threads each video command gives its decoder, its filter graph and its encoder
      */
     public function __construct(
         public Uuid $videoId,
@@ -38,6 +39,7 @@ final readonly class OfflineEncodeRequest
         public ?string $pinnedEncoder,
         public string $workDirectory,
         public string $output,
+        public int $threads,
     ) {
     }
 }

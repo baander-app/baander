@@ -105,13 +105,14 @@ trait DownloadMedia
         return $manifest;
     }
 
+    /** Each chunk runs on its own thread count, as a download resumed under another slot setting does. */
     private function encodeRemaining(ChunkManifest $manifest, DownloadVideo $video): void
     {
         $builder = new DownloadCommandBuilder();
         $hash = $builder->parameterHash($video);
         $rate = ChunkRate::quality(self::QUALITY[$video->encoder->encoder]);
         foreach ($manifest->remaining($hash) as $chunk) {
-            $result = ProcessExecutor::exec($builder->chunk($video, $chunk, $rate, $manifest->temporaryPath($chunk->index)), 600);
+            $result = ProcessExecutor::exec($builder->chunk($video, $chunk, $rate, $manifest->temporaryPath($chunk->index), 1 + $chunk->index % 3), 600);
             self::assertSame(0, $result['code'], $result['error']);
             $manifest->close($chunk, $hash, new OfflineMuxer()->chunkHeader($manifest->temporaryPath($chunk->index)));
         }

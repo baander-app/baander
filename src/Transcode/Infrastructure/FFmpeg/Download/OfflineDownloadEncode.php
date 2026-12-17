@@ -243,7 +243,7 @@ final readonly class OfflineDownloadEncode
                 return false;
             }
             $temporary = $manifest->temporaryPath($chunk->index);
-            $result = ProcessExecutor::exec($this->commands->chunk($video, $chunk, $rate, $temporary), self::COMMAND_TIMEOUT_SECONDS, $monitor->proceed(...));
+            $result = ProcessExecutor::exec($this->commands->chunk($video, $chunk, $rate, $temporary, $request->threads), self::COMMAND_TIMEOUT_SECONDS, $monitor->proceed(...));
             if ($result['code'] !== 0) {
                 @unlink($temporary);
 

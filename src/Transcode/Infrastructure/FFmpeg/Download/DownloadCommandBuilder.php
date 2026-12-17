@@ -33,9 +33,10 @@ final readonly class DownloadCommandBuilder
 
     /**
      * @param string $output the chunk's file, written in a directory the command may write into
+     * @param int $threads the threads of the decoder, of the filter graph and of a software encoder
      * @return non-empty-list<string>
      */
-    public function chunk(DownloadVideo $video, Chunk $chunk, ChunkRate $rate, string $output): array
+    public function chunk(DownloadVideo $video, Chunk $chunk, ChunkRate $rate, string $output, int $threads): array
     {
         $inputs = SourceInputClauses::open(
             $video->source,
@@ -47,12 +48,14 @@ final readonly class DownloadCommandBuilder
         $filters = [$inputs->videoFilters, ...$this->pictureFilters($video), 'setpts=PTS-STARTPTS'];
         $command = [
             $this->ffmpegPath, '-nostdin', '-hide_banner', '-nostats', '-loglevel', 'error', '-y',
+            '-filter_threads', (string) $threads,
             ...self::device($video),
+            '-threads', (string) $threads,
             ...$inputs->videoInput,
             '-map', '0:V:0',
             '-vf', SourceInputClauses::chain($filters),
             '-frames:v', (string) $chunk->frames,
-            ...$this->encoderOptions($video),
+            ...$this->encoderOptions($video, $threads),
             ...self::rateOptions($video, $rate),
             '-map_metadata', '-1', '-map_chapters', '-1',
             '-f', 'mp4', $output,
@@ -112,7 +115,7 @@ final readonly class DownloadCommandBuilder
     }
 
     /** @return list<string> */
-    private function encoderOptions(DownloadVideo $video): array
+    private function encoderOptions(DownloadVideo $video, ?int $threads = null): array
     {
         $encoder = $video->encoder;
         $level = $video->level();
@@ -120,13 +123,13 @@ final readonly class DownloadCommandBuilder
         $tag = $encoder->codec === 'hevc' ? ['-tag:v', 'hvc1'] : [];
 
         return match ($encoder->encoder) {
-            'libx264' => ['-c:v', 'libx264', '-profile:v', 'high', '-level:v', sprintf('%.1f', $level / 10)],
+            'libx264' => ['-c:v', 'libx264', '-profile:v', 'high', '-level:v', sprintf('%.1f', $level / 10), ...($threads === null ? [] : ['-threads', (string) $threads])],
             'libx265' => [
                 '-c:v', 'libx265', '-profile:v', $hevcProfile, ...$tag,
-                '-x265-params', sprintf('log-level=error:info=0:open-gop=0:level-idc=%.1f:high-tier=0', $level / 30),
+                '-x265-params', sprintf('log-level=error:info=0:open-gop=0:level-idc=%.1f:high-tier=0', $level / 30) . ($threads === null ? '' : ':pools=' . $threads),
                 '-dolbyvision', '0',
             ],
-            'libsvtav1' => ['-c:v', 'libsvtav1', '-svtav1-params', sprintf('level=%d', self::av1LevelNumber($level)), '-dolbyvision', '0'],
+            'libsvtav1' => ['-c:v', 'libsvtav1', '-svtav1-params', sprintf('level=%d', self::av1LevelNumber($level)) . ($threads === null ? '' : ':lp=' . $threads), '-dolbyvision', '0'],
             'h264_vaapi' => ['-c:v', 'h264_vaapi', '-profile:v', 'high', '-level', (string) $level, '-idr_interval', '0'],
             'hevc_vaapi' => ['-c:v', 'hevc_vaapi', '-profile:v', $hevcProfile, '-tier', 'main', '-level', (string) $level, '-idr_interval', '0', ...$tag],
             'av1_vaapi' => ['-c:v', 'av1_vaapi', '-tier', 'main', '-level', (string) $level],

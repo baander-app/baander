@@ -321,6 +321,6 @@ final class DownloadRateControlTest extends TestCase
     /** @return non-empty-list<string> */
     private static function chunk(DownloadVideo $video, ChunkRate $rate): array
     {
-        return new DownloadCommandBuilder()->chunk($video, new Chunk(0, 0, self::CHUNK_FRAMES), $rate, '/srv/baander/downloads/work/chunk-00000.mp4.part');
+        return new DownloadCommandBuilder()->chunk($video, new Chunk(0, 0, self::CHUNK_FRAMES), $rate, '/srv/baander/downloads/work/chunk-00000.mp4.part', 1);
     }
 }

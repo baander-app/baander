@@ -24,11 +24,11 @@ final class DownloadCommandBuilderTest extends TestCase
     private const string OUTPUT = '/srv/baander/downloads/work/chunk-00001.mp4.part';
 
     private const array SOURCE = [
-        '-ss', '120.120000', '-format_whitelist', 'mov,matroska,avi,asf', '-protocol_whitelist', 'file',
+        '-threads', '1', '-ss', '120.120000', '-format_whitelist', 'mov,matroska,avi,asf', '-protocol_whitelist', 'file',
         '-i', '/media/movies/Heat.mkv', '-map', '0:V:0',
     ];
 
-    private const array OPENING = ['/usr/local/bin/ffmpeg', '-nostdin', '-hide_banner', '-nostats', '-loglevel', 'error', '-y'];
+    private const array OPENING = ['/usr/local/bin/ffmpeg', '-nostdin', '-hide_banner', '-nostats', '-loglevel', 'error', '-y', '-filter_threads', '1'];
 
     private const array CLOSING = ['-map_metadata', '-1', '-map_chapters', '-1', '-f', 'mp4', self::OUTPUT];
 
@@ -41,7 +41,7 @@ final class DownloadCommandBuilderTest extends TestCase
             '-vf', 'scale=1920:1080:flags=lanczos,setsar=1,format=yuv420p10le,setpts=PTS-STARTPTS',
             '-frames:v', '2880',
             '-c:v', 'libx265', '-profile:v', 'main10', '-tag:v', 'hvc1',
-            '-x265-params', 'log-level=error:info=0:open-gop=0:level-idc=4.0:high-tier=0', '-dolbyvision', '0',
+            '-x265-params', 'log-level=error:info=0:open-gop=0:level-idc=4.0:high-tier=0:pools=1', '-dolbyvision', '0',
             '-crf', '24',
             ...self::CLOSING,
         ], self::chunk($video, ChunkRate::quality(24.0)));
@@ -58,7 +58,7 @@ final class DownloadCommandBuilderTest extends TestCase
                 . 'sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL,'
                 . 'format=yuv420p,setpts=PTS-STARTPTS',
             '-frames:v', '2880',
-            '-c:v', 'libx264', '-profile:v', 'high', '-level:v', '4.1',
+            '-c:v', 'libx264', '-profile:v', 'high', '-level:v', '4.1', '-threads', '1',
             '-b:v', '20000000', '-maxrate', '30000000', '-bufsize', '40000000',
             ...self::CLOSING,
         ], self::chunk($video, ChunkRate::average(DownloadRateMode::Bitrate, 20_000_000)));
@@ -92,7 +92,7 @@ final class DownloadCommandBuilderTest extends TestCase
             return array_slice($command, $start, (int) array_search('-map_metadata', $command, true) - $start);
         };
 
-        self::assertSame(['-c:v', 'libsvtav1', '-svtav1-params', 'level=40', '-dolbyvision', '0', '-crf', '30'], $options('libsvtav1', 'av1', 'crf'), 'SVT-AV1 names seq_level_idx 8 as level 4.0.');
+        self::assertSame(['-c:v', 'libsvtav1', '-svtav1-params', 'level=40:lp=1', '-dolbyvision', '0', '-crf', '30'], $options('libsvtav1', 'av1', 'crf'), 'SVT-AV1 names seq_level_idx 8 as level 4.0.');
         self::assertSame(
             ['-c:v', 'h264_vaapi', '-profile:v', 'high', '-level', '40', '-idr_interval', '0', '-rc_mode', 'ICQ', '-global_quality', '30'],
             $options('h264_vaapi', 'h264', 'icq', HardwareAccelerator::Vaapi),
@@ -101,6 +101,34 @@ final class DownloadCommandBuilderTest extends TestCase
             ['-c:v', 'hevc_vaapi', '-profile:v', 'main', '-tier', 'main', '-level', '120', '-idr_interval', '0', '-tag:v', 'hvc1', '-rc_mode', 'ICQ', '-global_quality', '30'],
             $options('hevc_vaapi', 'hevc', 'icq', HardwareAccelerator::Vaapi),
         );
+    }
+
+    public function testTheThreadCountBoundsTheDecoderTheFilterGraphAndEachSoftwareEncodersPool(): void
+    {
+        $probe = self::probe(1920, 1080, ColorSpace::bt709());
+        $chunk = static fn (DownloadEncoder $encoder): array => self::chunk(self::video($probe, $encoder, 8, false), ChunkRate::quality(30.0), threads: 3);
+        $value = static function (array $command, string $option): string {
+            $position = array_search($option, $command, true);
+
+            return $position === false ? self::fail($option . ' is missing.') : $command[$position + 1];
+        };
+
+        self::assertSame([
+            '/usr/local/bin/ffmpeg', '-nostdin', '-hide_banner', '-nostats', '-loglevel', 'error', '-y', '-filter_threads', '3',
+            '-threads', '3', ...array_slice(self::SOURCE, 2),
+            '-vf', 'format=yuv420p,setpts=PTS-STARTPTS',
+            '-frames:v', '2880',
+            '-c:v', 'libx264', '-profile:v', 'high', '-level:v', '4.0', '-threads', '3',
+            '-crf', '30',
+            ...self::CLOSING,
+        ], $chunk(self::encoder('libx264', 'h264')));
+        self::assertStringEndsWith(':pools=3', $value($chunk(self::encoder('libx265', 'hevc')), '-x265-params'));
+        self::assertSame('level=40:lp=3', $value($chunk(self::encoder('libsvtav1', 'av1')), '-svtav1-params'));
+
+        $vaapi = $chunk(new DownloadEncoder('h264_vaapi', 'h264', HardwareAccelerator::Vaapi, '/dev/dri/renderD128', [8 => ['quality' => 'icq']]));
+        self::assertSame(['-filter_threads', '3'], array_slice($vaapi, 7, 2));
+        self::assertSame(['-threads', '3', '-ss'], array_slice($vaapi, 13, 3), 'The decoder threads follow the VAAPI device.');
+        self::assertCount(1, array_keys($vaapi, '-threads', true), 'A VAAPI encoder takes no thread count.');
     }
 
     public function testTheParameterHashFollowsTheEncodersOptionsAndPictureButNotTheRate(): void
@@ -136,9 +164,9 @@ final class DownloadCommandBuilderTest extends TestCase
     }
 
     /** @return non-empty-list<string> */
-    private static function chunk(DownloadVideo $video, ChunkRate $rate): array
+    private static function chunk(DownloadVideo $video, ChunkRate $rate, int $threads = 1): array
     {
-        return new DownloadCommandBuilder('/usr/local/bin/ffmpeg')->chunk($video, new Chunk(1, 120_120_000, 2880), $rate, self::OUTPUT);
+        return new DownloadCommandBuilder('/usr/local/bin/ffmpeg')->chunk($video, new Chunk(1, 120_120_000, 2880), $rate, self::OUTPUT, $threads);
     }
 
     private static function video(

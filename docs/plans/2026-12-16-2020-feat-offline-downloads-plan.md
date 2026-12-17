@@ -964,6 +964,26 @@ Build, Download domain (U3, U4) and Encode (U6) start at once. Build's U2 starts
 - In the preview (`make preview-up`), a loop of 50 live starts against a running download, with the distribution of yield-to-claim latency and of time to first picture. Both are recorded in the commit message.
 
 - As landed (U8's commit records the distributions): taking a slot back meets its bound, pending row to claim p95 1420 ms over 50 starts with downloads on all eight video slots. Time to first picture trips the stop condition: p50 5056 ms there, 4880 ms with downloads on seven slots and the start on the free eighth, against 2904 ms (sd 170) with no download. The cost is CPU contention, not the yield, so U11 does not open download creation until a remedy brings the slot-taken-back and free-slot paths within run-to-run variation, or the owner decides. The first remedy to measure caps each download encode's threads: at niceness 19 a thread weighs 15 against a live thread's 110 at niceness 10, so eight x264 downloads at their default thread count outweigh one live encode. Also left by U8: U9's rate control is not wired into the encode (a constant rate per chunk stands in), audio file bytes and packet counts are not probed, no retry count persists across a resume, `OfflineEncodeError` has no case for `DownloadJoinError::TargetExceeded`, and the encode carries no subtitles, tags or cover art and uses software encoders only.
+- The thread cap landed after U8. Each download encode runs
+  `max(1, intdiv(online CPUs, 2 × min(download slots, video slots)))` threads
+  (`DownloadEncodeThreads`), set as decoder, filter and encoder options that
+  `parameterHash()` leaves out, so closed chunks keep their hash. In the preview on the
+  build host (16 threads, eight video slots, 2026-12-17), time to first picture with
+  downloads on all eight slots fell from p50 5056 ms to 4130 ms (30 starts), against
+  2848 and 2989 ms on a free slot in the same window. Adding `SCHED_IDLE` gave 3840 ms;
+  pinning the downloads to cores 4-7, a diagnostic only, gave 3684 ms over 15 starts.
+  Throughput held: 48 downloads on eight slots took 194 s capped against 192 s
+  uncapped. One download beside a start on a free slot cost about 300 to 475 ms over
+  the free path, in a window that other test suites overlapped. Every variant stays
+  outside the free path's run-to-run spread of about 200 ms, so the stop condition
+  still trips. About 300 to 400 ms of the gap is the yield itself, from pending row to
+  claim; about 400 ms after the claim is unexplained, and shared cache, memory bandwidth
+  and storage I/O are unmeasured candidates.
+- The owner decided on 2026-12-17: while a live start waits for its first picture, the
+  worker pauses the running download encodes and resumes them after the start's first
+  segment, or after about 10 s at most. The owner accepts the slot-yield cost on the
+  last slot (about 300 to 400 ms). U11 opens once that pause has landed and one quiet
+  measurement shows no other cost remains.
 
 ### U9. Rate control and the budget loop
 

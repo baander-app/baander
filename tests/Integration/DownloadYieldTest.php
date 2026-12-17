@@ -21,6 +21,7 @@ use App\Download\Domain\Model\PreparationStage;
 use App\Download\Domain\Model\RateMode;
 use App\Download\Domain\Model\SourcePin;
 use App\Download\Domain\Repository\OfflineDownloadRepositoryInterface;
+use App\Download\Infrastructure\Worker\DownloadEncodeThreads;
 use App\Download\Infrastructure\Worker\DownloadJobExecutor;
 use App\Library\Application\Port\LibraryAccessPortInterface;
 use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
@@ -104,6 +105,7 @@ final class DownloadYieldTest extends TestCase
             $this->downloads,
             $container->get(DownloadEligibility::class),
             new OfflineEncodeAdapter($snapshots, $encode),
+            new DownloadEncodeThreads($container->get(SystemSettingsPortInterface::class), new DeploymentProfile(videoEncoderSlots: 8), cpus: 6),
             new NullLogger(),
             $this->directory . '/storage',
         );
@@ -145,6 +147,7 @@ final class DownloadYieldTest extends TestCase
             self::assertSame([], $this->daemonChildren(), 'The command of ' . $step . ' exited before the child let go.');
             $this->assertTheNextLiveChildRunsOnTheSlot();
             if ($step === 'a chunk') {
+                self::assertStringContainsString(' -filter_threads 3 -threads 3 ', $this->submitted, 'One download slot on six CPUs leaves the chunk three threads.');
                 self::assertFileExists($work . '/chunk-00000.mp4', 'The chunk closed before the yield is kept.');
                 self::assertFileDoesNotExist($work . '/chunk-00001.mp4.part');
                 $firstChunk = fileinode($work . '/chunk-00000.mp4');

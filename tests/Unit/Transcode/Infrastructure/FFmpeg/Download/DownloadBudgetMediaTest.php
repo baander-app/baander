@@ -107,7 +107,7 @@ final class DownloadBudgetMediaTest extends TestCase
                     continue;
                 }
                 $rate = $control->chunkRate($remaining[0], $remaining, $manifest->closedBytes($hash));
-                $process = new Process($builder->chunk($video, $remaining[0], $rate, $manifest->temporaryPath($remaining[0]->index)), timeout: 900);
+                $process = new Process($builder->chunk($video, $remaining[0], $rate, $manifest->temporaryPath($remaining[0]->index), 2), timeout: 900);
                 $process->start();
                 $running[] = [$manifest, $remaining[0], $hash, $process];
             }
@@ -147,7 +147,7 @@ final class DownloadBudgetMediaTest extends TestCase
 
     private function encodeChunk(DownloadCommandBuilder $builder, DownloadVideo $video, ChunkManifest $manifest, string $hash, Chunk $chunk, ChunkRate $rate): void
     {
-        $result = ProcessExecutor::exec($builder->chunk($video, $chunk, $rate, $manifest->temporaryPath($chunk->index)), 900);
+        $result = ProcessExecutor::exec($builder->chunk($video, $chunk, $rate, $manifest->temporaryPath($chunk->index), 2), 900);
         self::assertSame(0, $result['code'], $result['error']);
         $manifest->close($chunk, $hash, new OfflineMuxer()->chunkHeader($manifest->temporaryPath($chunk->index)));
     }

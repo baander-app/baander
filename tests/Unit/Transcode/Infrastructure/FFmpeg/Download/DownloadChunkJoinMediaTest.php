@@ -56,7 +56,7 @@ final class DownloadChunkJoinMediaTest extends TestCase
         $hash = $builder->parameterHash($video);
         $manifest = ChunkManifest::create($this->work, self::planner()->plan($video->source, null, $this->work));
         [$first, $second] = $manifest->plan->chunks;
-        $encode = static fn (Chunk $chunk): array => $builder->chunk($video, $chunk, ChunkRate::quality(28.0), $manifest->temporaryPath($chunk->index));
+        $encode = static fn (Chunk $chunk): array => $builder->chunk($video, $chunk, ChunkRate::quality(28.0), $manifest->temporaryPath($chunk->index), 2);
         self::assertSame(0, ProcessExecutor::exec($encode($first), 300)['code']);
         $manifest->close($first, $hash, new OfflineMuxer()->chunkHeader($manifest->temporaryPath(0)));
         // Read at the source's own rate, the encode runs about as long as its chunk's four seconds.
@@ -86,7 +86,7 @@ final class DownloadChunkJoinMediaTest extends TestCase
         // At another level, as an unpinned level takes when a chunk's peak rate crosses a level
         // boundary, the last chunk's sequence parameter set differs; its frames still decode.
         $last = $manifest->plan->chunks[2];
-        $command = new DownloadCommandBuilder()->chunk($video, $last, ChunkRate::quality(23.0), $manifest->chunkPath(2));
+        $command = new DownloadCommandBuilder()->chunk($video, $last, ChunkRate::quality(23.0), $manifest->chunkPath(2), 2);
         $command[array_search('-level:v', $command, true) + 1] = '3.2';
         self::assertSame(0, ProcessExecutor::exec($command, 300)['code']);
 
@@ -105,7 +105,7 @@ final class DownloadChunkJoinMediaTest extends TestCase
         $video = $this->video($source, 'libx264');
         $manifest = $this->encode($video, self::planner());
         $first = $manifest->plan->chunks[0];
-        $command = new DownloadCommandBuilder()->chunk($video, $first, ChunkRate::quality(23.0), $manifest->chunkPath(0));
+        $command = new DownloadCommandBuilder()->chunk($video, $first, ChunkRate::quality(23.0), $manifest->chunkPath(0), 2);
         $command[array_search('-frames:v', $command, true) + 1] = (string) ($first->frames - 1);
         self::assertSame(0, ProcessExecutor::exec($command, 300)['code']);
 
