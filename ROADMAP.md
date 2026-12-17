@@ -12,7 +12,7 @@ verification.
 
 ## Next
 
-In this order (2026-12-16; CI run 49857952674 on `7b91099f8` passed every job):
+In this order (2026-12-17; CI run 49895830430 on `433ad31e4` passed every job):
 
 1. U11 of the
    [test runner consolidation](docs/plans/2026-12-15-1157-refactor-test-runner-consolidation-plan.md),
@@ -21,16 +21,9 @@ In this order (2026-12-16; CI run 49857952674 on `7b91099f8` passed every job):
    runs all have a base that contains `a012f55a2`. The replay of 2026-12-16 put the
    saving at 2.6% of check-job minutes, and at 13.9% over the six runs whose base
    already contained it; the plan stops below a tenth.
-2. Batch eight, the work the owner's answers of 2026-12-16 call for, as the
-   [plan](docs/plans/2026-12-17-1200-fix-roadmap-batch-eight-plan.md) lays out: remove
-   `ImageConverter` ([catalog](#catalog-library-and-matching)); remove the dead
-   per-segment encoder path and apply `HW_BITRATE_MULTIPLIER` again
-   ([media capacity](#media-capacity-and-hardware)); mirror the drills' Docker Hub
-   images to ghcr.io ([CI](#tests-and-ci)); escape
-   stored text in console logs ([workers](#workers-logs-and-runtime)); add `reason`
-   and the request ID to party socket errors ([watch parties](#watch-parties-and-jams));
-   record media worker slots ([playback](#playback-waiting-feedback)); keep the
-   narrow-screen overlay from taking focus ([web app](#web-app-and-website)).
+2. The rest of batch eight, as the
+   [plan](docs/plans/2026-12-17-1200-fix-roadmap-batch-eight-plan.md) lays out: mirror
+   the drills' Docker Hub images to ghcr.io ([CI](#tests-and-ci)).
 3. Retire Favorites for Activity's love (owner, 2026-12-16), as the
    [plan](docs/plans/2026-12-16-2119-feat-retire-favorites-for-love-plan.md) lays out:
    album and artist love, per-type set and unset endpoints like movies', the stored
@@ -38,7 +31,7 @@ In this order (2026-12-16; CI run 49857952674 on `7b91099f8` passed every job):
    ([catalog](#catalog-library-and-matching)).
 4. Offline downloads with quality control, as the
    [plan](docs/plans/2026-12-16-2020-feat-offline-downloads-plan.md) lays out; its
-   encoder, job and admission units wait for batch eight.
+   job and admission units wait for the chunk encode and join.
 
 After these, take work from the area sections. [Owner decisions](#owner-decisions)
 names what waits on the owner.
@@ -49,6 +42,15 @@ The owner answered the open decisions and reviews on 2026-12-16; the answers tha
 for work are in their area sections, marked "owner, 2026-12-16". Waiting on the owner:
 
 - Rotate the Docker Hub token (`DOCKERHUB_TOKEN`) exposed in chat.
+- Keep or remove `FFmpegAdapter::analyzeAudioLoudness`, `encodeAudioInitSegment`,
+  `encodeAudioSegment` and `extractSubtitleTrack`, the transcode storage port's audio
+  and track resolvers, and two-pass measured loudness
+  (`TranscodeJob::setMeasuredLoudness` and its column). None has had a caller since
+  the initial commit or `cf08da0ce`; batch eight kept them, because removing a
+  capability needs the owner.
+- Whether the build-time Docker Hub images (`php`, `node`, `composer`,
+  `moby/buildkit`, `debian`) and Forgejo's own pulls get `ghcr.io` copies too. Batch
+  eight copies only the drills' images; none of the others has failed on the limit.
 - Review the feature pages' pictures at [baander.app/features](https://baander.app/features/).
 
 ## Master CI
@@ -252,11 +254,6 @@ Server:
   between them can be missed, which matters only when abandonment falls due in that
   window. No route-specific rate limiter guards them; they count against the generic
   per-user API budget.
-- Party socket errors (owner, 2026-12-16: add both, additively). They carry a `reason`
-  only for party refusals and never echo the request ID, so a refusal cannot be
-  matched to its command. Every socket error is to carry a `reason` and echo the
-  command's request ID, keeping the existing fields. The web app sends party commands
-  over HTTP, so only future native clients depend on this.
 - `party.state` carries the whole queue, up to 500 items, on every push.
 - A replay that races its own first add answers 404 if the media becomes invisible
   inside that window.
@@ -444,14 +441,14 @@ and `git show 7b91099f8:ROADMAP.md`.
 The plan (`git show 9b382b06b:docs/plans/2026-12-11-1940-feat-playback-waiting-feedback-plan.md`) is
 delivered; a reload ends the stream (owner decision, 2026-12-13).
 
-- **Slot stage** (owner, 2026-12-16: the media worker records its slots). A start's 503
-  omits the slot stage when the admission deadline passes while
-  `everyVideoSlotOccupied()` is false, so the viewer reads "Starting the video…"
-  during a slot wait. By batch six's reading, not confirmed by a run, the slots the
-  database count misses are held by media worker children that no row records: ones
-  launched for a pending admission and not yet claimed, and ones whose admission was
-  refused while they ran. The media worker is to record every slot it holds, so the
-  count the approved rule reads is exact.
+- **Slot record, open edges.** The media worker records its slot holders
+  (`bd68226c9`); the stageless 503 was never reproduced on a live instance before or
+  after. `oldestSlotHolder` may choose a session that holds no slot, such as a lapsed
+  accepted row waiting for re-admission, and ending it frees nothing for the start.
+  The runner still launches a child for a pending row past its deadline, which is
+  refused at its claim but holds a slot until it exits, so a client that retries at
+  once can meet its own previous children; refusing stale rows before the launch is a
+  change of its own.
 - The two-command drill copies only the log of the replacement web container, so the
   server's record of the reloads is lost; Chromium's release there is inferred from
   the new session starting within about 5 s.
@@ -524,15 +521,12 @@ qualified the Cinema matrix in Chromium 156 and Firefox 157
 
 ### Media capacity and hardware
 
-- **Per-segment encoder path** (owner, 2026-12-16). Remove `SegmentEncoder::encodeInit`
-  and `encodeSegment` and `FFmpegPortInterface::encodeInitSegment` and `encodeSegment`:
-  their only caller, the web server's Swoole task executor, went with `cf08da0ce` on
-  2026-10-17. `applyBitrateMultiplier()` ran only on that path, so no encode has
-  applied `HW_BITRATE_MULTIPLIER` since, though `debug:hw-transcode` shows it; apply it
-  to hardware encodes in the worker's live command. The H.266 plan adds a bitrate
-  factor per codec and implementation on the encoder profile, measured, with the
-  environment value as an override: tier bitrates are one table today, so H.264 output
-  gets HEVC-sized bitrates.
+- **Bitrate per codec.** The H.266 plan adds a bitrate factor per codec and
+  implementation on the encoder profile, measured, with the environment value as an
+  override: tier bitrates are one table today, so H.264 output gets HEVC-sized
+  bitrates. `HW_BITRATE_MULTIPLIER` scales hardware stream encodes again
+  (`c39a895c1`), but the HLS and DASH manifests' `BANDWIDTH`, the HEVC level check and
+  the transcode admission's target bitrate still read the table rates.
 - At the owner-selected eight software slots the reference host sustains about two
   1080p libx264 encodes; operators using software video must lower the slots.
 - Not run: the 8-video/12-audio worker load proof (it needs a live deployment) and
@@ -576,10 +570,6 @@ hardware acceptance is outstanding.
 
 ## Catalog, library and matching
 
-- **`ImageConverter`** (owner, 2026-12-16). Remove the deprecated
-  `App\Media\Infrastructure\Converter\ImageConverter`. It dates from the initial
-  commit, `GdImageConverter` behind `ImageConversionPortInterface` replaced it, nothing
-  calls it, and the plans name it only as an owner-gated removal.
 - **Artist merges.** Recommendations and favorites have no foreign key to artists, so
   rows stored under the source's key that commit after the move keep naming the deleted
   artist. `AlbumFavoriteMerge` moves favorites in one `DELETE … RETURNING` and
@@ -651,14 +641,9 @@ hardware acceptance is outstanding.
   restart, and against real dockerd timing; whether 64 MiB covers real final
   collections; the full-text merge on the production image's SQLite. The tier-off idle
   write rate needs a tier-off host to measure.
-- **Console log escaping** (owner, 2026-12-16: escape in both formatters). The
-  `console` log handler writes warnings through Monolog's line formatter (dev) and JSON
-  formatter (prod), not Symfony's `ConsoleFormatter`, so a stored path in a warning,
-  such as `DirectoryScanner`'s disc-folder warning during an inline
-  `app:library:scan`, reaches it unescaped: `<href=…>` becomes a link and
-  U+0080–U+009F pass raw. Escape console markup and control characters in the dev
-  line formatter and write C1 controls as `\u00XX` in the prod JSON; the JSON lines
-  are the container log stream, so its format and fields stay.
+- **Warnings logged twice.** `app:serve` and `messenger:consume` may write each
+  warning twice to the container stream, once through `stdout` and once through
+  `console`. Inferred from the configuration; no preview checked it.
 - **Health checks behind PgBouncer.** A Swoole worker's PostgreSQL I/O does not yield
   (the coroutine hooks cover only curl and `proc_open`), so worker 0's health check
   blocks its other requests and timers while it waits. In a deployment the web server
@@ -861,9 +846,16 @@ hardware acceptance is outstanding.
   browser test. Visualizer calibration, admin tab and appearance-matrix failures
   predate the styling work and have no attribution. The quiet live-update label's
   absence was checked only while connecting.
-- **Playing-track overlay** (owner, 2026-12-16). On narrow screens it takes focus and
-  closes an open popover after sign-in. It may still open, but must not take focus or
-  close popovers; it takes focus only when the user opens it.
+- **Context panel focus, open edges.** Automatic opens leave focus alone
+  (`9101eaee4`), but an overlay opened without focus covers the main content while
+  focus stays behind it (WCAG 2.2 SC 2.4.11), the risk the owner accepted. The
+  URL-parameter effect in `use-context-panel-selection.ts` checks `/albums/` and
+  `/artists/` while the detail routes are `/music/albums/…` and `/music/artists/…`, so
+  it fires only during the redirect; whether a detail page selects its item needs a
+  product choice. The selection-store effect still asks for focus, so a movie that
+  `use-movie-browse-origin.ts` restores on back navigation while the narrow panel is
+  open would move focus to the close button (unreproduced). `PartyAnnouncer` opens the
+  modal `PartySheet` by itself when a party ends, which takes focus on a narrow screen.
 - **App behaviour.** Volume snaps back until the session reports the new value. If
   preferences never get an initial read, the track keeps the panel tab and volume
   changes are unsaved. The admin bell's relative-time helper has no date fallback after

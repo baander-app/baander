@@ -1054,7 +1054,7 @@ The media a running generation must publish after a cursor past zero before the 
 
 What a **transcode session**'s media waits for until its primary rendition covers the playback position. The stream signing answer carries it as `preparationStage`, and so does the `playback` object of the session resource, which `app:transcode:session:show` prints; any client can show it. It is null once the session is ready and after its execution has ended.
 
-- `awaiting_video_slot`: no media worker owns the execution, so it waits for a free video slot, a **media job slot** of the video kind. A start that finds every video slot occupied when its admission deadline passes names this stage in its 503 answer.
+- `awaiting_video_slot`: no media worker owns the execution, so it waits for a free video slot, a **media job slot** of the video kind. A start that finds every video slot occupied when its admission deadline passes names this stage in its 503 answer. The count includes the slots that media worker children hold, as each worker's **media slot holder** rows record them, and leaves out the start's own admissions that no worker accepted.
 - `starting`: a worker owns the execution and has published no segment of the current generation yet. It may still be verifying a copy's source, probing the source or spawning the producer.
 - `producing`: the current generation has published segments, but they do not cover the position yet. After a cursor past zero, the worker reports the generation ready only once its **ready runway** is published.
 - `preparing_subtitles`: the start waits for a selected subtitle to be prepared. Only its 503 answer names this stage, beside the reason `subtitle_preparation_pending`.
@@ -1261,7 +1261,18 @@ The startup profile carries the slot counts. Baander's native command, result an
 client limits are derived from the slots, and the pooler's client limit bounds how
 many video and audio slots a profile accepts. Slots are Baander's only bound on
 media work: containers carry no CPU or memory limits, and operators lower the
-slots when their host cannot keep up.
+slots when their host cannot keep up. The media worker records the slots its
+children hold as **media slot holders**.
+
+### Media slot holder
+
+The media worker's record of one child process and the slot it holds: a video, an
+audio or a disc-menu holder, keyed by the worker's namespace, boot and launch
+generation, in `media_slot_holders`. The worker replaces its launch's rows after a
+step that launched, parked, granted or reaped a child, and removes earlier launches'
+rows when it starts. The web server counts occupied slots from the rows whose launch
+holds an active deployment lease, and falls back to the derived count only for work
+that has no row.
 
 ### Configured hardware encoder
 
