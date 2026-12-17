@@ -13,6 +13,7 @@ use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
 use App\Tests\Fixtures\Catalog\ArtistMergeRace;
 use App\Tests\Fixtures\Catalog\GenreImportRace;
 use App\Tests\Fixtures\Catalog\RetagLockRace;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManager;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -25,10 +26,10 @@ use PHPUnit\Framework\TestCase;
  * foreign key check waits for the lock and then finds the artist gone. The lock also reports
  * whether the artist still has credits, read after the lock was granted.
  *
- * Where both artists hold the same favorite or recommendation, the merge keeps the target's,
- * also one another session stores under the target's key and commits while the merge moves the
- * source's: the merge's update waits for that session on the unique key, and once it commits the
- * merge drops the source's copy and completes. Each of those tests holds the target's row
+ * Where both artists hold the same favorite, love or recommendation, the merge keeps the
+ * target's, also one another session stores under the target's key and commits while the merge
+ * moves the source's: the merge's update waits for that session on the unique key, and once it
+ * commits the merge drops the source's copy and completes. Each of those tests holds the target's row
  * uncommitted in the test session while the merge runs in a child process, waits until the child
  * waits for it, then ends the transaction.
  *
@@ -58,7 +59,7 @@ final class ArtistMergeRaceTest extends TestCase
         $this->observer->executeStatement('CREATE SCHEMA ' . $this->schema);
         $this->observer->executeStatement('SET search_path TO ' . $this->schema . ', public');
         // Every table the merge writes, so none of its statements reaches the shared public schema.
-        foreach (['artists', 'albums', 'songs', 'artist_song', 'artist_album', 'user_favorites', 'media_activities', 'recommendations'] as $table) {
+        foreach (['artists', 'albums', 'songs', 'artist_song', 'artist_album', 'user_favorites', 'artist_loves', 'media_activities', 'recommendations'] as $table) {
             ArtistImportIdentityRace::copyTableWithoutPgroonga($this->observer, $table);
         }
         foreach (['artist_song', 'artist_album'] as $table) {
@@ -241,6 +242,34 @@ final class ArtistMergeRaceTest extends TestCase
         );
     }
 
+    /**
+     * A member who loves the source loves the target while the merge runs, and has not committed
+     * when the merge moves the source's loves. Once the love commits, the member holds that one
+     * love of the target, at the time it was set, and the merge completes.
+     */
+    public function testAMemberWhoLovesTheTargetWhileTheMergeMovesTheirLoveOfTheSourceEndsWithOneAndTheMergeCompletes(): void
+    {
+        $source = $this->tagged('HeadHunterz') |> $this->storeArtist(...);
+        $target = $this->tagged('Headhunterz') |> $this->storeArtist(...);
+        $member = (new Uuid())->toString();
+        $this->storeLove($this->observer, $member, $source, '2026-11-01 10:00:00+00');
+
+        $this->writer->beginTransaction();
+        $this->storeLove($this->writer, $member, $target, '2026-11-15 12:00:00.5+00');
+        $merge = ArtistMergeRace::start($this->schema, 'merge', $source, $target);
+        $waiting = BlockedLockWait::await($this->observer, $merge, (int) $this->writer->fetchOne('SELECT pg_backend_pid()'));
+
+        self::assertSame('transactionid', $waiting['waitsOn'], 'The merge waits for the love of the target to commit.');
+        self::assertStringStartsWith('UPDATE artist_loves SET artist_id', $this->statementOf($waiting['pid']));
+        $this->writer->commit();
+
+        self::assertSame(['merged' => true, 'imagesToDiscard' => []], ArtistImportIdentityRace::finish($merge, $this->observer));
+        self::assertSame(
+            [[$target, '2026-11-15 12:00:00.5+00']],
+            $this->observer->fetchAllNumeric('SELECT artist_id::text, loved_at::text FROM artist_loves WHERE user_id = ?', [$member]),
+        );
+    }
+
     private function tagged(string $base): string
     {
         return $base . ' ' . $this->tag;
@@ -344,6 +373,12 @@ final class ArtistMergeRaceTest extends TestCase
         );
 
         return $id;
+    }
+
+    /** Stores the member's love of the artist, loved at $lovedAt, as a set stores one. */
+    private function storeLove(Connection $connection, string $memberId, string $artistId, string $lovedAt): void
+    {
+        $connection->executeStatement('INSERT INTO artist_loves (artist_id, user_id, loved_at) VALUES (?, ?, ?)', [$artistId, $memberId, $lovedAt]);
     }
 
     /** @return array<string, array<string, string|null>> every column of each recommendation as text, by ID */

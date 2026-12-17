@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Tests\Fixtures\Catalog;
 
 use App\Activity\Infrastructure\Doctrine\ArtistActivityMerge;
+use App\Activity\Infrastructure\Doctrine\LoveStore;
 use App\Catalog\Infrastructure\ArtistMergeService;
 use App\Favorites\Infrastructure\Doctrine\ArtistFavoriteMerge;
 use App\Recommendation\Infrastructure\Doctrine\ArtistRecommendationMerge;
 use Doctrine\ORM\EntityManager;
+use Symfony\Component\Clock\NativeClock;
 
 /**
  * The production artist merge over a disposable schema, shared by ArtistMergeRaceTest and the
@@ -22,7 +24,7 @@ final class ArtistMergeRace
         return new ArtistMergeService(
             $manager,
             new ArtistFavoriteMerge($manager),
-            new ArtistActivityMerge($manager),
+            new ArtistActivityMerge($manager, new LoveStore($manager, new NativeClock())),
             new ArtistRecommendationMerge($manager),
         );
     }

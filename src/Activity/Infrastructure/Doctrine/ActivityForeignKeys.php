@@ -22,5 +22,13 @@ final class ActivityForeignKeys implements ForeignKeyDeclarationProviderInterfac
         yield new ForeignKeyDeclaration('fk_series_viewing_progress_user_id', 'series_viewing_progress', 'user_id', 'users', 'id', 'CASCADE');
         yield new ForeignKeyDeclaration('fk_series_viewing_progress_series_id', 'series_viewing_progress', 'series_id', 'tv_series', 'id', 'CASCADE');
         yield new ForeignKeyDeclaration('fk_series_viewing_progress_completed_episode_id', 'series_viewing_progress', 'completed_episode_id', 'tv_episodes', 'id', 'SET NULL');
+        yield new ForeignKeyDeclaration('fk_song_loves_song_id', 'song_loves', 'song_id', 'songs', 'id', 'CASCADE');
+        yield new ForeignKeyDeclaration('fk_song_loves_user_id', 'song_loves', 'user_id', 'users', 'id', 'CASCADE');
+        yield new ForeignKeyDeclaration('fk_album_loves_album_id', 'album_loves', 'album_id', 'albums', 'id', 'CASCADE');
+        yield new ForeignKeyDeclaration('fk_album_loves_user_id', 'album_loves', 'user_id', 'users', 'id', 'CASCADE');
+        yield new ForeignKeyDeclaration('fk_artist_loves_artist_id', 'artist_loves', 'artist_id', 'artists', 'id', 'CASCADE');
+        yield new ForeignKeyDeclaration('fk_artist_loves_user_id', 'artist_loves', 'user_id', 'users', 'id', 'CASCADE');
+        yield new ForeignKeyDeclaration('fk_movie_loves_movie_id', 'movie_loves', 'movie_id', 'movies', 'id', 'CASCADE');
+        yield new ForeignKeyDeclaration('fk_movie_loves_user_id', 'movie_loves', 'user_id', 'users', 'id', 'CASCADE');
     }
 }

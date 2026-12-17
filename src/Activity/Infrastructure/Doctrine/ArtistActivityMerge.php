@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Activity\Infrastructure\Doctrine;
 
 use App\Activity\Application\Port\ArtistActivityMergePortInterface;
+use App\Activity\Application\Port\LoveKind;
 use App\Activity\Infrastructure\Doctrine\Entity\MediaActivityEntity;
 use App\Shared\Domain\Model\Uuid;
 use Doctrine\ORM\EntityManagerInterface;
@@ -17,6 +18,7 @@ final readonly class ArtistActivityMerge implements ArtistActivityMergePortInter
 {
     public function __construct(
         private EntityManagerInterface $entityManager,
+        private LoveStore $loves,
     ) {
     }
 
@@ -29,5 +31,6 @@ final readonly class ArtistActivityMerge implements ArtistActivityMergePortInter
             ->setParameter('source', $source)
             ->setParameter('target', $target)
             ->execute();
+        $this->loves->move(LoveKind::Artist, $source, $target);
     }
 }

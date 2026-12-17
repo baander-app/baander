@@ -2033,6 +2033,9 @@ services:
     App\Activity\Application\Port\MovieLovePortInterface:
         alias: App\Activity\Infrastructure\Doctrine\MovieLove
 
+    App\Activity\Application\Port\LovePortInterface:
+        alias: App\Activity\Infrastructure\Doctrine\LoveStore
+
     App\Catalog\Application\Port\MemberMovieLoveInterface:
         alias: App\Catalog\Infrastructure\MemberMovieLove
 

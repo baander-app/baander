@@ -163,6 +163,18 @@ final class ReferentialIntegrityTest extends TestCase
         'fk_email_verification_tokens_user_id' => 'CASCADE',
     ];
 
+    /** A love ends with its item and with its member. */
+    private const LOVE_RULES = [
+        'fk_album_loves_album_id' => 'CASCADE',
+        'fk_album_loves_user_id' => 'CASCADE',
+        'fk_artist_loves_artist_id' => 'CASCADE',
+        'fk_artist_loves_user_id' => 'CASCADE',
+        'fk_movie_loves_movie_id' => 'CASCADE',
+        'fk_movie_loves_user_id' => 'CASCADE',
+        'fk_song_loves_song_id' => 'CASCADE',
+        'fk_song_loves_user_id' => 'CASCADE',
+    ];
+
     public function testEveryReferenceColumnHasAForeignKeyOrADocumentedReason(): void
     {
         $columns = $this->manager->getConnection()->fetchAllKeyValue(<<<'SQL'
@@ -219,7 +231,7 @@ final class ReferentialIntegrityTest extends TestCase
 
     public function testForeignKeysChosenByTheAuditHaveTheirDeleteRules(): void
     {
-        $expected = [...self::RULES, ...self::OAUTH_RULES, ...self::PARTY_MEDIA_RULES, ...self::PARTY_PLAYBACK_RULES, ...self::PASSWORD_RESET_RULES, ...self::EMAIL_VERIFICATION_RULES];
+        $expected = [...self::RULES, ...self::OAUTH_RULES, ...self::PARTY_MEDIA_RULES, ...self::PARTY_PLAYBACK_RULES, ...self::PASSWORD_RESET_RULES, ...self::EMAIL_VERIFICATION_RULES, ...self::LOVE_RULES];
         ksort($expected);
         $rules = $this->manager->getConnection()->fetchAllKeyValue(<<<'SQL'
             SELECT conname, CASE confdeltype WHEN 'c' THEN 'CASCADE' WHEN 'n' THEN 'SET NULL'

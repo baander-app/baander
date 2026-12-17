@@ -73,6 +73,7 @@ final class MatchApplyRace
     private const array TABLES = [
         'libraries', 'albums', 'songs', 'artists', 'artist_song', 'artist_album', 'genres', 'genre_album',
         'album_match_states', 'images', 'user_favorites', 'media_activities', 'recommendations',
+        'song_loves', 'album_loves', 'artist_loves',
     ];
 
     /**

@@ -9,6 +9,7 @@ use App\Tests\Fixtures\Catalog\AlbumMergeRace;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
 use App\Tests\Fixtures\Catalog\MatchApplyRace;
 use App\Tests\Fixtures\Catalog\RetagLockRace;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DriverException;
 use PHPUnit\Framework\TestCase;
@@ -142,6 +143,67 @@ final class AlbumMergeRaceTest extends TestCase
 
         self::assertSame(['merged' => $seed['target']], $this->finish($merge));
         self::assertSame([$favoriteOfTarget => $this->publicIdOf($seed['target'])], $this->albumFavoritesOf($listener));
+    }
+
+    /**
+     * A member who loves the source loves the target while the merge runs, and has not committed
+     * when the merge moves the loves. The merge's update of the source's loves waits for that love
+     * on the primary key and fails once it commits; the merge moves them again from its savepoint,
+     * now deleting the member's love of the source, and completes. The member holds the one love of
+     * the target, at the time it was set.
+     */
+    public function testAMemberWhoLovesTheTargetWhileTheMergeMovesTheirLoveOfTheSourceEndsWithOneAndTheMergeCompletes(): void
+    {
+        $seed = AlbumMergeRace::seed($this->observer, $this->tag);
+        $member = AlbumMergeRace::member($this->observer);
+        AlbumMergeRace::love($this->observer, 'album', $member, $seed['source']);
+        $this->writer->beginTransaction();
+        AlbumMergeRace::love($this->writer, 'album', $member, $seed['target'], '2026-11-15 12:00:00.5+00');
+
+        $merge = $this->startChild('merge', ['target' => $seed['target'], 'source' => $seed['source']]);
+        $waiting = BlockedLockWait::await($this->observer, $merge, $this->writerPid());
+
+        self::assertSame('transactionid', $waiting['waitsOn'], 'The merge waits for the love of the target to commit.');
+        self::assertStringStartsWith('UPDATE album_loves SET album_id', $this->statementOf($waiting['pid']));
+        $this->writer->commit();
+
+        self::assertSame(['merged' => $seed['target']], $this->finish($merge));
+        self::assertSame([[$seed['target'], '2026-11-15 12:00:00.5+00']], $this->lovesOf('album', $member));
+    }
+
+    /**
+     * An account deletion meets a merge that has moved the member's loves of the source album and
+     * of the source's copy of a song and not committed. The moves only updated the loves' items, so
+     * the merge holds no lock on the member's row, which another session can lock for update. The
+     * deletion takes that row and waits for the merge at the moved loves its cascade deletes; once
+     * the merge commits, it deletes them and both have completed.
+     */
+    public function testAnAccountDeletionWaitsForAMergeThatMovedTheMembersLovesAndBothComplete(): void
+    {
+        $seed = AlbumMergeRace::seed($this->observer, $this->tag);
+        $member = AlbumMergeRace::member($this->observer);
+        AlbumMergeRace::love($this->observer, 'album', $member, $seed['source']);
+        AlbumMergeRace::love($this->observer, 'song', $member, $seed['duplicate']);
+        $merger = $this->writerPid();
+        $deletion = null;
+
+        $merged = AlbumMergeRace::merge(
+            ArtistImportIdentityRace::entityManager($this->writer),
+            $seed['target'],
+            $seed['source'],
+            function () use (&$deletion, $member, $merger): void {
+                self::assertFalse($this->isLocked('users', $member, 'FOR UPDATE'), 'The merge holds no lock on the member\'s row.');
+                $deletion = $this->startChild('delete-member', ['member' => $member]);
+                $waiting = BlockedLockWait::await($this->observer, $deletion, $merger);
+                self::assertSame('transactionid', $waiting['waitsOn'], 'The deletion waits for the merge to commit.');
+            },
+        );
+
+        self::assertSame(['merged' => $seed['target']], $merged);
+        self::assertNotNull($deletion);
+        self::assertSame(['deleted' => 1], $this->finish($deletion));
+        self::assertSame([], $this->lovesOf('album', $member));
+        self::assertSame([], $this->lovesOf('song', $member));
     }
 
     /**
@@ -405,8 +467,8 @@ final class AlbumMergeRaceTest extends TestCase
     }
 
     /**
-     * @param 'merge'|'insert'     $mode
-     * @param array<string, mixed> $payload
+     * @param 'merge'|'insert'|'delete-member' $mode
+     * @param array<string, mixed>             $payload
      *
      * @return array{process: resource, output: resource, application: string}
      */
@@ -497,6 +559,24 @@ final class AlbumMergeRaceTest extends TestCase
                 [$userId, ...$songIds],
             ),
         ];
+    }
+
+    private function writerPid(): int
+    {
+        return (int) $this->writer->fetchOne('SELECT pg_backend_pid()');
+    }
+
+    /**
+     * @param 'album'|'song' $kind
+     *
+     * @return list<array{string, string}> the item and time of each of the member's loves of the kind
+     */
+    private function lovesOf(string $kind, string $member): array
+    {
+        return array_map(
+            static fn (array $row): array => [(string) $row[0], (string) $row[1]],
+            $this->observer->fetchAllNumeric("SELECT {$kind}_id, loved_at FROM {$kind}_loves WHERE user_id = ? ORDER BY {$kind}_id", [$member]),
+        );
     }
 
     private function songPublicIdOf(string $songId): string

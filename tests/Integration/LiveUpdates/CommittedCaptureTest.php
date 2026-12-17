@@ -566,6 +566,42 @@ final class CommittedCaptureTest extends TestCase
         self::assertSame([['family' => 'preferences', 'scope_kind' => 'user', 'scope_id' => $other]], $this->scopes());
     }
 
+    /** @return iterable<string, array{string}> */
+    public static function lovedKinds(): iterable
+    {
+        yield 'a song' => ['song'];
+        yield 'an album' => ['album'];
+        yield 'an artist' => ['artist'];
+        yield 'a movie' => ['movie'];
+    }
+
+    /**
+     * A love and its removal dirty the member's activity, and so does a change to the loved item,
+     * which reaches no member who does not love it.
+     */
+    #[DataProvider('lovedKinds')]
+    public function testLovesAndChangesToALovedItemDirtyTheActivityOfItsMembersAlone(string $kind): void
+    {
+        $member = $this->user();
+        $other = $this->user();
+        [$table, $nameColumn, $item] = $this->lovable($kind);
+        $activity = ['family' => 'activity', 'scope_kind' => 'user', 'scope_id' => $member];
+        $this->clearInbox();
+
+        $this->writer->insert($kind . '_loves', [$kind . '_id' => $item, 'user_id' => $member, 'loved_at' => '2026-12-17 12:00:00+00']);
+        self::assertSame([$activity], $this->scopes());
+        $this->clearInbox();
+
+        $this->writer->executeStatement("UPDATE {$table} SET {$nameColumn} = 'Renamed' WHERE id = ?", [$item]);
+        $scopes = $this->scopes();
+        self::assertContains($activity, $scopes);
+        self::assertNotContains($other, array_column($scopes, 'scope_id'));
+        $this->clearInbox();
+
+        $this->writer->executeStatement("DELETE FROM {$kind}_loves WHERE user_id = ?", [$member]);
+        self::assertSame([$activity], $this->scopes());
+    }
+
     public function testCaptureFailureRollsBackTheBusinessWrite(): void
     {
         $user = $this->user();
@@ -624,6 +660,26 @@ final class CommittedCaptureTest extends TestCase
         $id = $this->id();
         $this->writer->insert('songs', ['id' => $id, 'public_id' => bin2hex(random_bytes(8)), 'album_id' => $album, 'title' => 'Fixture', 'path' => '/fixture/' . $id, 'size' => 100, 'mime_type' => 'audio/flac', 'created_at' => '2026-10-30 12:00:00+00', 'updated_at' => '2026-10-30 12:00:00+00']);
         return $id;
+    }
+
+    /** @return array{string, string, string} a stored item of the kind: its table, its name column and its ID */
+    private function lovable(string $kind): array
+    {
+        if ($kind === 'song') {
+            return ['songs', 'title', $this->song($this->album($this->library()))];
+        }
+        if ($kind === 'album') {
+            return ['albums', 'title', $this->album($this->library())];
+        }
+        $id = $this->id();
+        if ($kind === 'artist') {
+            $this->writer->insert('artists', ['id' => $id, 'public_id' => bin2hex(random_bytes(8)), 'name' => 'Fixture', 'created_at' => '2026-10-30 12:00:00+00', 'updated_at' => '2026-10-30 12:00:00+00']);
+
+            return ['artists', 'name', $id];
+        }
+        $this->writer->insert('movies', ['id' => $id, 'public_id' => bin2hex(random_bytes(8)), 'library_id' => $this->library(), 'title' => 'Fixture', 'created_at' => '2026-10-30 12:00:00+00', 'updated_at' => '2026-10-30 12:00:00+00']);
+
+        return ['movies', 'title', $id];
     }
 
     private function clearInbox(): void

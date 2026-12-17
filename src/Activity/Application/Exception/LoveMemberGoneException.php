@@ -1,0 +1,17 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Activity\Application\Exception;
+
+/**
+ * The member a love was set for has no account any more: its deletion committed while the set
+ * waited for the member's row. The request was authenticated as an account that is gone.
+ */
+final class LoveMemberGoneException extends \RuntimeException
+{
+    public function __construct(?\Throwable $previous = null)
+    {
+        parent::__construct('The member\'s account was deleted.', 0, $previous);
+    }
+}

@@ -34,7 +34,7 @@ deptrac:
     graphviz:
       groups:
         Shared: ['Shared Domain', 'Shared Application', 'Shared Infrastructure', 'Shared Live Snapshot Infrastructure', 'Shared Interface']
-        Activity: ['Activity Episode Advance Contract', 'Activity Viewing State Contract', 'Activity Watched Mark Move Contract', 'Activity Artist Merge Contract', 'Activity Album Merge Contract', 'Activity Domain', 'Activity Application', 'Activity Infrastructure', 'Activity Resources', 'Activity Interface']
+        Activity: ['Activity Episode Advance Contract', 'Activity Viewing State Contract', 'Activity Watched Mark Move Contract', 'Activity Artist Merge Contract', 'Activity Album Merge Contract', 'Activity Love Contract', 'Activity Domain', 'Activity Application', 'Activity Infrastructure', 'Activity Resources', 'Activity Interface']
         Auth: ['Auth Live Authority Contract', 'Auth Domain', 'Auth Identity Contract', 'Auth User Identifier Contract', 'Auth Device Approval Event Contract', 'Auth WebSocket Contract', 'Auth Self-Registration Contract', 'Auth Guest Account Contract', 'Auth People Directory Contract', 'Auth Application', 'Auth Infrastructure', 'Auth Resources', 'Auth Interface']
         Catalog: ['Catalog Disc Title Contract', 'Catalog Movie Discovery Contract', 'Catalog Movie Resource Contract', 'Catalog Member Viewing Contract', 'Catalog Playable Media Contract', 'Catalog Watchable Title Adapter', 'Catalog Watchable Title Contract', 'Catalog Video Contract', 'Catalog Video Refresh Contract', 'Catalog Song Availability Contract', 'Catalog Song Lookup Contract', 'Catalog Movie Contract', 'Catalog Director Contract', 'Catalog Person Contract', 'Catalog Domain', 'Catalog Application', 'Catalog Infrastructure', 'Catalog Video Match Adapters', 'Catalog Persistence Associations', 'Catalog Resources', 'Catalog Interface']
         Filesystem: ['Filesystem Infrastructure', 'Filesystem Application', 'Filesystem Command', 'Filesystem Mime', 'Filesystem Watcher']
@@ -171,6 +171,11 @@ deptrac:
         - type: classLike
           value: '^App\\Activity\\Application\\Port\\MovieLovePortInterface$'
 
+    - name: 'Activity Love Contract'
+      collectors:
+        - type: classLike
+          value: '^App\\Activity\\Application\\(Port\\(LovePortInterface|LoveKind)|Exception\\LoveMemberGoneException)$'
+
     - name: 'Activity Application'
       collectors:
         - type: bool
@@ -182,6 +187,8 @@ deptrac:
               value: '^App\\Activity\\Application\\Port\\MovieHistoryReadInterface$'
             - type: classLike
               value: '^App\\Activity\\Application\\Port\\MovieLovePortInterface$'
+            - type: classLike
+              value: '^App\\Activity\\Application\\(Port\\(LovePortInterface|LoveKind)|Exception\\LoveMemberGoneException)$'
             - type: classLike
               value: '^App\\Activity\\Application\\(Port\\EpisodeAdvanceProgressPortInterface|DTO\\EpisodeAdvanceProgress)$'
             - type: classLike
@@ -1547,6 +1554,9 @@ deptrac:
       - 'Shared Domain'
     'Activity Movie Love Contract':
       - 'Shared Domain'
+    'Activity Love Contract':
+      - 'Shared Domain'
+      - 'Shared Application'
     'Activity Application':
       - 'Session Viewing Authority Contract'
       - 'Activity Viewing State Contract'
@@ -1564,6 +1574,7 @@ deptrac:
       - 'Party Item Completed Event Contract'
       - 'Activity Movie History Contract'
       - 'Activity Movie Love Contract'
+      - 'Activity Love Contract'
       - 'Activity Episode Advance Contract'
       - 'Catalog Watchable Title Contract'
       - 'Activity Viewing State Contract'
@@ -1773,6 +1784,7 @@ deptrac:
       - 'Catalog Movie Discovery Contract'
       - 'Activity Movie History Contract'
       - 'Activity Movie Love Contract'
+      - 'Activity Love Contract'
       - 'Transcode Probe Contract'
       - 'Catalog Member Viewing Contract'
       - 'Transcode Credit Frames Contract'

@@ -11,6 +11,8 @@ declare(strict_types=1);
  *   merge and prints {"merged": ID}, {"notFound": message} or {"conflict": reason}.
  * - "insert" {"album"}: stores a song of the album in a transaction of its own, as an import does,
  *   and prints {"inserted": ID}, or the SQLSTATE of the failure as {"sqlstate": "..."}.
+ * - "delete-member" {"member"}: deletes the member's account in a transaction of its own and prints
+ *   {"deleted": count}, or the SQLSTATE of the failure as {"sqlstate": "..."}.
  */
 
 use App\Tests\Fixtures\Catalog\AlbumMergeRace;
@@ -38,6 +40,13 @@ if ($mode === 'merge') {
 
 $connection->beginTransaction();
 try {
+    if ($mode === 'delete-member') {
+        $deleted = $connection->executeStatement('DELETE FROM users WHERE id = ?', [$payload['member']]);
+        $connection->commit();
+        echo json_encode(['deleted' => $deleted], JSON_THROW_ON_ERROR);
+
+        return;
+    }
     $song = AlbumMergeRace::insertSong($connection, $payload['album'], 'Here Comes The Sun', 'here-comes-the-sun-' . $application);
     $connection->commit();
     echo json_encode(['inserted' => $song], JSON_THROW_ON_ERROR);

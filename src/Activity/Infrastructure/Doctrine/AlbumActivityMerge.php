@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Activity\Infrastructure\Doctrine;
 
 use App\Activity\Application\Port\AlbumActivityMergePortInterface;
+use App\Activity\Application\Port\LoveKind;
 use App\Activity\Infrastructure\Doctrine\Entity\MediaActivityEntity;
 use App\Shared\Domain\Model\Uuid;
 use Doctrine\DBAL\ArrayParameterType;
@@ -14,6 +15,7 @@ final readonly class AlbumActivityMerge implements AlbumActivityMergePortInterfa
 {
     public function __construct(
         private EntityManagerInterface $entityManager,
+        private LoveStore $loves,
     ) {
     }
 
@@ -26,6 +28,7 @@ final readonly class AlbumActivityMerge implements AlbumActivityMergePortInterfa
             ->setParameter('source', $source)
             ->setParameter('target', $target)
             ->execute();
+        $this->loves->move(LoveKind::Album, $source, $target);
         // Reading the album's ID does not load a lazy album.
         $this->release(static fn (MediaActivityEntity $activity): bool => $activity->getAlbum()?->getId()->equals($source) === true);
     }
@@ -91,6 +94,7 @@ final readonly class AlbumActivityMerge implements AlbumActivityMergePortInterfa
                 ['plays' => ArrayParameterType::STRING],
             );
         }
+        $this->loves->move(LoveKind::Song, $duplicate, $kept);
 
         // A play of either song the manager holds would otherwise be handed back as it was before
         // the statements, by a find of its ID and by the repository's lookup of a user's play of

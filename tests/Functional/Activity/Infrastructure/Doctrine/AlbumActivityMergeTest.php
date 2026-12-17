@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Activity\Infrastructure\Doctrine;
 
-use App\Activity\Infrastructure\Doctrine\AlbumActivityMerge;
+use App\Activity\Application\Port\AlbumActivityMergePortInterface;
 use App\Activity\Infrastructure\Doctrine\Entity\MediaActivityEntity;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Functional\TestCase;
 
 /**
- * The album merge's play statements against the migrated schema, inside the test's transaction as
- * inside a merge's. Plays name their album and song through foreign keys, so the albums and songs
- * exist.
+ * The album merge's play and love statements against the migrated schema, inside the test's
+ * transaction as inside a merge's. Plays and loves name their album and song through foreign keys,
+ * so the albums and songs exist.
  */
 final class AlbumActivityMergeTest extends TestCase
 {
@@ -170,14 +170,90 @@ final class AlbumActivityMergeTest extends TestCase
         );
     }
 
+    /**
+     * A member who loved only the source loves the target afterwards, at the time they loved the
+     * source. A member who loved both keeps the love of the target with its time. A love of another
+     * album stays, no love names the source, and the deletion of the source that ends a merge takes
+     * none with it.
+     */
+    public function testTheLovesOfTheSourceBecomeLovesOfTheTargetAndAMemberWhoLovedBothKeepsTheTargets(): void
+    {
+        $sourceFan = $this->createTestUser()->getId();
+        $bothFan = $this->createTestUser()->getId();
+        $this->love('album', $sourceFan, $this->source, '2026-11-01 10:00:00.123456+00');
+        $this->love('album', $sourceFan, $this->other, '2026-11-02 10:00:00+00');
+        $this->love('album', $bothFan, $this->source, '2026-11-03 10:00:00+00');
+        $this->love('album', $bothFan, $this->target, '2026-11-04 10:00:00.654321+00');
+
+        $this->merge();
+        $this->entityManager->getConnection()->executeStatement('DELETE FROM albums WHERE id = ?', [$this->source->toString()]);
+
+        $this->assertSame(
+            [[$this->target->toString(), '2026-11-01 10:00:00.123456+00'], [$this->other->toString(), '2026-11-02 10:00:00+00']],
+            $this->lovesOf('album', $sourceFan),
+        );
+        $this->assertSame([[$this->target->toString(), '2026-11-04 10:00:00.654321+00']], $this->lovesOf('album', $bothFan));
+    }
+
+    /**
+     * The same for the loves of a source song that duplicates a target song. Two duplicates of one
+     * song fold into it one after the other, so a member who loved both ends with one love of the
+     * kept song, the one the first fold moved.
+     */
+    public function testTheLovesOfTheDuplicatesBecomeOneLoveOfTheKeptSongPerMember(): void
+    {
+        [$kept, $duplicate] = $this->copiedSong();
+        $secondDuplicate = $this->song($this->source, 'Come Together');
+        $copyFan = $this->createTestUser()->getId();
+        $bothFan = $this->createTestUser()->getId();
+        $copiesFan = $this->createTestUser()->getId();
+        $this->love('song', $copyFan, $duplicate, '2026-11-01 10:00:00.123456+00');
+        $this->love('song', $bothFan, $duplicate, '2026-11-02 10:00:00+00');
+        $this->love('song', $bothFan, $kept, '2026-11-03 10:00:00.5+00');
+        $this->love('song', $copiesFan, $duplicate, '2026-11-04 10:00:00+00');
+        $this->love('song', $copiesFan, $secondDuplicate, '2026-11-05 10:00:00+00');
+
+        $this->foldSong($duplicate, $kept);
+        $this->foldSong($secondDuplicate, $kept);
+
+        $this->assertSame([[$kept->toString(), '2026-11-01 10:00:00.123456+00']], $this->lovesOf('song', $copyFan));
+        $this->assertSame([[$kept->toString(), '2026-11-03 10:00:00.5+00']], $this->lovesOf('song', $bothFan));
+        $this->assertSame([[$kept->toString(), '2026-11-04 10:00:00+00']], $this->lovesOf('song', $copiesFan));
+    }
+
     private function merge(): void
     {
-        new AlbumActivityMerge($this->entityManager)->merge($this->source, $this->target);
+        static::getContainer()->get(AlbumActivityMergePortInterface::class)->merge($this->source, $this->target);
     }
 
     private function foldSong(Uuid $duplicate, Uuid $kept): void
     {
-        new AlbumActivityMerge($this->entityManager)->foldSong($duplicate, $kept);
+        static::getContainer()->get(AlbumActivityMergePortInterface::class)->foldSong($duplicate, $kept);
+    }
+
+    /** @param 'album'|'song' $kind */
+    private function love(string $kind, Uuid $member, Uuid $item, string $lovedAt): void
+    {
+        $this->entityManager->getConnection()->executeStatement(
+            "INSERT INTO {$kind}_loves ({$kind}_id, user_id, loved_at) VALUES (?, ?, ?)",
+            [$item->toString(), $member->toString(), $lovedAt],
+        );
+    }
+
+    /**
+     * @param 'album'|'song' $kind
+     *
+     * @return list<array{string, string}> the item and time of each of the member's loves of the kind, oldest first
+     */
+    private function lovesOf(string $kind, Uuid $member): array
+    {
+        return array_map(
+            static fn (array $row): array => [(string) $row[0], (string) $row[1]],
+            $this->entityManager->getConnection()->fetchAllNumeric(
+                "SELECT {$kind}_id, loved_at FROM {$kind}_loves WHERE user_id = ? ORDER BY loved_at",
+                [$member->toString()],
+            ),
+        );
     }
 
     /** @return array{Uuid, Uuid} a target song and the source's copy of it */

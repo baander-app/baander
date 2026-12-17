@@ -6,7 +6,7 @@ below are relative to this reference. Recheck them after dependency upgrades.
 ## Identify the environment
 
 [composer.lock](../../../../composer.lock) records DBAL 4.6.0, ORM 3.8.0,
-DoctrineBundle 3.4.2, Migrations 3.9.9 and MigrationsBundle 4.0.1. On 2026-11-24 the
+DoctrineBundle 3.4.2, Migrations 3.10.0 and MigrationsBundle 4.0.1. On 2026-12-17 the
 installed vendor tree matched the lock for each of them. Inspect both; a fresh
 lockfile install and the current runtime need not match. Use
 `composer show --locked doctrine/orm` and `composer show doctrine/orm`, repeating
@@ -177,8 +177,8 @@ refuses a non-empty target before initialization. Extension-owned objects and an
 empty Doctrine metadata table are allowed. The guard applies while the initial
 migration is pending; subsequent no-op runs and incremental migrations remain usable.
 
-Migrations 3.9.7 ordinarily only warns about executed migrations absent from the
-directory. [UnknownExecutedMigrationGuard](../../../../src/Shared/Infrastructure/Doctrine/EventListener/UnknownExecutedMigrationGuard.php)
+Migrations 3.10.0 ordinarily only warns about executed migrations absent from the
+directory, and continues under `--no-interaction`. [UnknownExecutedMigrationGuard](../../../../src/Shared/Infrastructure/Doctrine/EventListener/UnknownExecutedMigrationGuard.php)
 refuses that history, including with `--no-interaction`. A database with the former
 migration chain requires its owner's explicit approval for a separate manual reset.
 Do not mark the new initial migration as executed over an existing schema. Its

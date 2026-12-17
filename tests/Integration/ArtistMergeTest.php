@@ -27,9 +27,9 @@ use Symfony\Component\Filesystem\Filesystem;
 
 /**
  * Merges and removes artists through the container's merge port, in transactions, against the
- * migrated PostgreSQL schema: credits, favorites, play history, recommendations and the cover
- * follow the artist that survives, and a removed artist leaves no favorite or recommendation
- * behind. The cover files live in a storage directory of the test's own.
+ * migrated PostgreSQL schema: credits, favorites, loves, play history, recommendations and the
+ * cover follow the artist that survives, and a removed artist leaves no favorite, love or
+ * recommendation behind. The cover files live in a storage directory of the test's own.
  */
 final class ArtistMergeTest extends KernelTestCase
 {
@@ -123,6 +123,27 @@ final class ArtistMergeTest extends KernelTestCase
     }
 
     /**
+     * A member who loved only the source loves the target afterwards, at the time they loved the
+     * source; a member who loved both keeps the love of the target with its time.
+     */
+    public function testAMemberWhoLovedOnlyTheSourceLovesTheTargetAndOneWhoLovedBothKeepsTheTargetsLove(): void
+    {
+        [$source] = $this->storeArtist('HeadHunterz');
+        [$target] = $this->storeArtist('Headhunterz');
+        $sourceFan = $this->storeUser();
+        $bothFan = $this->storeUser();
+        $this->storeLove($sourceFan, $source, '2026-11-01 10:00:00.123456+00');
+        $this->storeLove($bothFan, $source, '2026-11-02 10:00:00+00');
+        $this->storeLove($bothFan, $target, '2026-11-03 10:00:00.5+00');
+
+        $removal = $this->merge($source, $target);
+
+        self::assertSame([], $removal->imagesToDiscard);
+        self::assertSame([[$target, '2026-11-01 10:00:00.123456+00']], $this->artistLovesOf($sourceFan));
+        self::assertSame([[$target, '2026-11-03 10:00:00.5+00']], $this->artistLovesOf($bothFan));
+    }
+
+    /**
      * Two recommendations are the same when they share both ends, the name and the user, and two
      * rows of no user share the user.
      */
@@ -211,13 +232,15 @@ final class ArtistMergeTest extends KernelTestCase
         self::assertSame('DE', $this->connection()->fetchOne('SELECT country FROM artists WHERE id = ?', [$target]));
     }
 
-    public function testRemovingAnArtistWithoutCreditsLeavesItsCoverForAfterTheCommitAndDeletesItsFavoritesAndRecommendations(): void
+    public function testRemovingAnArtistWithoutCreditsLeavesItsCoverForAfterTheCommitAndDeletesItsFavoritesLovesAndRecommendations(): void
     {
         [$artist, $publicId] = $this->storeArtist('Post Malone, Luke Combs');
         $cover = $this->storeCover($artist);
         [$postMalone] = $this->storeArtist('Post Malone');
         $listener = $this->storeUser();
         $this->storeFavorite($listener, $publicId);
+        $this->storeLove($listener, $artist, '2026-11-01 10:00:00+00');
+        $this->storeLove($listener, $postMalone, '2026-11-02 10:00:00+00');
         $this->storeRecommendation('artist', $artist, 'artist', $postMalone, $listener);
         $this->storeRecommendation('artist', $postMalone, 'artist', $artist, null);
         $kept = $this->storeRecommendation('artist', $postMalone, 'song', $this->storeSong([]), null);
@@ -241,10 +264,11 @@ final class ArtistMergeTest extends KernelTestCase
         self::assertSame(0, (int) $this->connection()->fetchOne('SELECT count(*) FROM images'));
         self::assertSame([$postMalone], $this->artistIds());
         self::assertSame([], $this->artistFavoritesOf($listener));
+        self::assertSame([[$postMalone, '2026-11-02 10:00:00+00']], $this->artistLovesOf($listener));
         self::assertSame([$kept], $this->recommendationIds());
     }
 
-    public function testDeletingAnArtistThroughTheConsoleClearsItsFavoritesAndRecommendations(): void
+    public function testDeletingAnArtistThroughTheConsoleClearsItsFavoritesLovesAndRecommendations(): void
     {
         [$artist, $publicId] = $this->storeArtist('Headhunterz');
         $cover = $this->storeCover($artist);
@@ -252,6 +276,7 @@ final class ArtistMergeTest extends KernelTestCase
         $song = $this->storeSong([[$artist, 'primary', 'Headhunterz']]);
         $listener = $this->storeUser();
         $this->storeFavorite($listener, $publicId);
+        $this->storeLove($listener, $artist, '2026-11-01 10:00:00+00');
         $activity = $this->storeActivity($listener, $song, $artist);
         $this->storeRecommendation('artist', $artist, 'artist', $brennanHeart, $listener);
         $this->storeRecommendation('artist', $brennanHeart, 'artist', $artist, null);
@@ -263,6 +288,7 @@ final class ArtistMergeTest extends KernelTestCase
         self::assertSame([$brennanHeart], $this->artistIds());
         self::assertSame([], $this->songCredits($song));
         self::assertSame([], $this->artistFavoritesOf($listener));
+        self::assertSame([], $this->artistLovesOf($listener));
         self::assertSame([], $this->recommendationIds());
         self::assertSame(
             [$song, null],
@@ -392,6 +418,14 @@ final class ArtistMergeTest extends KernelTestCase
         );
     }
 
+    private function storeLove(string $userId, string $artistId, string $lovedAt): void
+    {
+        $this->connection()->executeStatement(
+            'INSERT INTO artist_loves (artist_id, user_id, loved_at) VALUES (?, ?, ?)',
+            [$artistId, $userId, $lovedAt],
+        );
+    }
+
     private function storeActivity(string $userId, string $songId, string $artistId): string
     {
         $id = (new Uuid())->toString();
@@ -454,6 +488,15 @@ final class ArtistMergeTest extends KernelTestCase
             "SELECT entity_public_id FROM user_favorites WHERE user_id = ? AND entity_type = 'artist' ORDER BY entity_public_id",
             [$userId],
         ) |> (static fn (array $ids): array => array_map(strval(...), $ids));
+    }
+
+    /** @return list<array{string, string}> the artist and time of each of the user's artist loves, oldest first */
+    private function artistLovesOf(string $userId): array
+    {
+        return array_map(
+            static fn (array $row): array => [(string) $row[0], (string) $row[1]],
+            $this->connection()->fetchAllNumeric('SELECT artist_id::text, loved_at FROM artist_loves WHERE user_id = ? ORDER BY loved_at', [$userId]),
+        );
     }
 
     /** @return array{string, string} the recommendation's source and target IDs */

@@ -128,7 +128,7 @@
     {
       "source_tables": ["songs", "albums", "artists", "movies", "images", "artist_album", "artist_song", "library_file_index"],
       "families": ["activity"],
-      "derivation": "Resolve media_activities.user_id for changed song/album/artist/movie and related artwork or availability before deleting relation paths.",
+      "derivation": "Resolve media_activities.user_id, and the user_id of song_loves, album_loves, artist_loves and movie_loves, for changed song/album/artist/movie and related artwork or availability before deleting relation paths.",
       "reader": "src/Activity/Infrastructure/ActivityEnrichmentService.php"
     },
     {
@@ -1274,6 +1274,62 @@
       "parent": "movies",
       "child": "watched_marks",
       "foreign_key": "movie_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "songs",
+      "child": "song_loves",
+      "foreign_key": "song_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "users",
+      "child": "song_loves",
+      "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "albums",
+      "child": "album_loves",
+      "foreign_key": "album_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "users",
+      "child": "album_loves",
+      "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "artists",
+      "child": "artist_loves",
+      "foreign_key": "artist_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "users",
+      "child": "artist_loves",
+      "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "movies",
+      "child": "movie_loves",
+      "foreign_key": "movie_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "users",
+      "child": "movie_loves",
+      "foreign_key": "user_id",
       "action": "CASCADE",
       "capture": "child-row-or-exempt"
     },
@@ -2540,6 +2596,54 @@
       "families": ["activity", "catalog"],
       "scope_routes": ["user"],
       "readers": ["src/Activity/Infrastructure/Doctrine/Repository/WatchedMarkRepository.php", "src/Activity/Infrastructure/Doctrine/ViewingState.php"],
+      "response_cache": "authoritative-read"
+    },
+    {
+      "table": "song_loves",
+      "mapping": "src/Activity/Infrastructure/Doctrine/Entity/SongLoveEntity.php",
+      "classification": "capture",
+      "operations": ["INSERT", "UPDATE", "DELETE"],
+      "relevant_columns": ["song_id", "user_id", "loved_at"],
+      "excluded_columns": [],
+      "families": ["activity"],
+      "scope_routes": ["user"],
+      "readers": ["src/Activity/Infrastructure/Doctrine/LoveStore.php"],
+      "response_cache": "authoritative-read"
+    },
+    {
+      "table": "album_loves",
+      "mapping": "src/Activity/Infrastructure/Doctrine/Entity/AlbumLoveEntity.php",
+      "classification": "capture",
+      "operations": ["INSERT", "UPDATE", "DELETE"],
+      "relevant_columns": ["album_id", "user_id", "loved_at"],
+      "excluded_columns": [],
+      "families": ["activity"],
+      "scope_routes": ["user"],
+      "readers": ["src/Activity/Infrastructure/Doctrine/LoveStore.php"],
+      "response_cache": "authoritative-read"
+    },
+    {
+      "table": "artist_loves",
+      "mapping": "src/Activity/Infrastructure/Doctrine/Entity/ArtistLoveEntity.php",
+      "classification": "capture",
+      "operations": ["INSERT", "UPDATE", "DELETE"],
+      "relevant_columns": ["artist_id", "user_id", "loved_at"],
+      "excluded_columns": [],
+      "families": ["activity"],
+      "scope_routes": ["user"],
+      "readers": ["src/Activity/Infrastructure/Doctrine/LoveStore.php"],
+      "response_cache": "authoritative-read"
+    },
+    {
+      "table": "movie_loves",
+      "mapping": "src/Activity/Infrastructure/Doctrine/Entity/MovieLoveEntity.php",
+      "classification": "capture",
+      "operations": ["INSERT", "UPDATE", "DELETE"],
+      "relevant_columns": ["movie_id", "user_id", "loved_at"],
+      "excluded_columns": [],
+      "families": ["activity"],
+      "scope_routes": ["user"],
+      "readers": ["src/Activity/Infrastructure/Doctrine/LoveStore.php"],
       "response_cache": "authoritative-read"
     },
     {

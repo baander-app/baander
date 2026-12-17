@@ -1,0 +1,47 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Activity\Application\Port;
+
+use App\Activity\Application\Exception\LoveMemberGoneException;
+use App\Shared\Application\Exception\NotFoundException;
+use App\Shared\Domain\Model\Uuid;
+
+/**
+ * A member's loves of songs, albums, artists and movies: at most one per member and item, stamped
+ * with the time it was set. Catalog, which owns the items and decides what a member can see, sets,
+ * unsets and lists them through this port. An item's or a member's deletion removes its loves.
+ */
+interface LovePortInterface
+{
+    /**
+     * Loves the item for the member unless the member loves it already, which keeps that love and
+     * its time. A love of the same item that another transaction has stored and not committed is
+     * waited for, then kept if it commits.
+     *
+     * The caller holds the item's row lock in the open transaction: a song FOR SHARE, an album,
+     * artist or movie FOR KEY SHARE. A merge or deletion of the item then commits first, and the
+     * caller finds the item gone, rather than meeting this insert in a deadlock.
+     *
+     * @throws NotFoundException       when the item does not exist
+     * @throws LoveMemberGoneException when the member's account was deleted, also while the set waited for it
+     */
+    public function set(Uuid $member, LoveKind $kind, Uuid $item): void;
+
+    /** Removes the member's love of the item; nothing happens when there is none. */
+    public function unset(Uuid $member, LoveKind $kind, Uuid $item): void;
+
+    /**
+     * @param list<Uuid> $items
+     *
+     * @return list<Uuid> those of the items the member loves
+     */
+    public function lovedAmong(Uuid $member, LoveKind $kind, array $items): array;
+
+    /**
+     * @return list<Uuid> the items of the kind the member loves, newest love first and, among loves
+     *                    of one time, by item ID descending; $limit of them after skipping $offset
+     */
+    public function page(Uuid $member, LoveKind $kind, int $offset, int $limit): array;
+}
