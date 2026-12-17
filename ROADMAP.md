@@ -21,7 +21,8 @@ In this order (2026-12-16; CI run 49857952674 on `7b91099f8` passed every job):
    runs all have a base that contains `a012f55a2`. The replay of 2026-12-16 put the
    saving at 2.6% of check-job minutes, and at 13.9% over the six runs whose base
    already contained it; the plan stops below a tenth.
-2. Batch eight, the work the owner's answers of 2026-12-16 call for: remove
+2. Batch eight, the work the owner's answers of 2026-12-16 call for, as the
+   [plan](docs/plans/2026-12-17-1200-fix-roadmap-batch-eight-plan.md) lays out: remove
    `ImageConverter` ([catalog](#catalog-library-and-matching)); remove the dead
    per-segment encoder path and apply `HW_BITRATE_MULTIPLIER` again
    ([media capacity](#media-capacity-and-hardware)); mirror the drills' Docker Hub
