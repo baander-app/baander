@@ -49,8 +49,7 @@ Two things the encoder relied on had shifted under it:
   fps Matroska tracks: commit `083c9128c` records 1/5 for a 0.1 fps H.264 track
   and 7/2 for a 0.7 fps HEVC track. MPEG-TS overstated such rates on 5.1 and 7.1
   alike (1/2 for 0.1 fps). The encoder treats a source below 1 fps as sparse and
-  adds an `fps` filter
-  (`src/Transcode/Infrastructure/FFmpeg/SegmentEncoder.php:159-162`), so a 0.7 fps
+  adds an `fps` filter (`SegmentEncoder::buildStreamArgs()`), so a 0.7 fps
   source reported as 3.5 fps loses that handling.
 
 Two intermediate steps fell short:
@@ -91,8 +90,8 @@ aresample=first_pts=0,apad=packet_size=1024:whole_dur=D,atrim=end=D
 
 Omit `-shortest` in that case. Every command with audio also sets
 `-max_interleave_delta 0`, so padded audio cannot reach the muxer ahead of the
-first video packet. See `SegmentEncoder.php:167-175` for the filter and
-`SegmentEncoder.php:300-307` for the output options.
+first video packet. `SegmentEncoder::buildStreamArgs()` builds the filter and the
+output options.
 
 **Take the end only from the video stream.** `VideoProbeResult::$videoEnd`
 (`src/Transcode/Domain/ValueObject/VideoProbeResult.php:44`) is null unless the

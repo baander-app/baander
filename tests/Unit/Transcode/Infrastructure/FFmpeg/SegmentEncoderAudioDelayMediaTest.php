@@ -6,8 +6,6 @@ namespace App\Tests\Unit\Transcode\Infrastructure\FFmpeg;
 
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Transcode\Application\DTO\MediaTrack;
-use App\Transcode\Application\Port\FFmpegPortInterface;
-use App\Transcode\Application\Port\TranscodeStoragePortInterface;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Domain\ValueObject\EncoderProfile;
@@ -87,8 +85,6 @@ final class SegmentEncoderAudioDelayMediaTest extends TestCase
         }
         $encoder = new SegmentEncoder(
             new MediaExecutionPolicy(new DeploymentProfile()),
-            $this->createStub(FFmpegPortInterface::class),
-            $this->createStub(TranscodeStoragePortInterface::class),
             EncoderProfile::software($encoderName),
         );
         $tier = new QualityTier(

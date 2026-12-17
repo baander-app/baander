@@ -80,8 +80,7 @@ unchanged. The SVT parameters add `maxsection-pct=150`
 (`VideoProcessingRules.php:25` and `:78`): SVT's VBR caps each GOP at that
 percentage of the target rate, a GOP is one six-second segment (`keyint=180` and the
 forced keyframes), and every tier's peak rate is 1.5 times its average.
-`SegmentEncoder::buildStreamArgs()` takes the rate control from that function
-(`src/Transcode/Infrastructure/FFmpeg/SegmentEncoder.php:393`).
+`SegmentEncoder::buildStreamArgs()` takes the rate control from that function.
 
 Measured with the final argv on the 60 s windows at 0 s and 420 s; the harness added
 `-t 60` and passed the window end as the source duration:

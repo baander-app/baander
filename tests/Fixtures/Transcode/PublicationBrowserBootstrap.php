@@ -3,8 +3,6 @@
 declare(strict_types=1);
 
 use App\Shared\Application\DTO\DeploymentProfile;
-use App\Transcode\Application\Port\FFmpegPortInterface;
-use App\Transcode\Application\Port\TranscodeStoragePortInterface;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Domain\ValueObject\EncoderProfile;
 use App\Transcode\Domain\ValueObject\QualityTier;
@@ -12,7 +10,6 @@ use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Infrastructure\Auth\HmacStreamAuthAdapter;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
 use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
-use PHPUnit\Framework\MockObject\Generator\Generator;
 use Symfony\Component\Process\Process;
 
 require dirname(__DIR__, 3) . '/vendor/autoload.php';
@@ -46,14 +43,7 @@ $videoStream = array_values(array_filter($probe['streams'], static fn (array $st
 [$rateNumerator, $rateDenominator] = array_map('intval', explode('/', $videoStream['r_frame_rate']));
 $frameRate = $rateNumerator / $rateDenominator;
 
-// Command construction does not call either port. Encoding and delivery below
-// use the real executable and production presentation reader and generators.
-$generator = new Generator();
-$ffmpegPort = $generator->testDouble(FFmpegPortInterface::class, false);
-$storagePort = $generator->testDouble(TranscodeStoragePortInterface::class, false);
-assert($ffmpegPort instanceof FFmpegPortInterface);
-assert($storagePort instanceof TranscodeStoragePortInterface);
-$encoder = new SegmentEncoder(new MediaExecutionPolicy(DeploymentProfile::fromEnvironment()), $ffmpegPort, $storagePort, EncoderProfile::software('libx264'));
+$encoder = new SegmentEncoder(new MediaExecutionPolicy(DeploymentProfile::fromEnvironment()), EncoderProfile::software('libx264'));
 $arguments = $encoder->buildStreamArgs(VideoSourceInput::file($source), QualityTier::p720(), '', $directory,
     audioFilters: 'aformat=channel_layouts=stereo', hasAudio: true,
     sourceDuration: VideoProbeResult::fromProbeOutput($probe)->videoEnd ?? 0.0);

@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace Tests\Unit\Transcode\Infrastructure\FFmpeg;
 
 use App\Shared\Application\DTO\DeploymentProfile;
-use App\Transcode\Application\Port\FFmpegPortInterface;
-use App\Transcode\Application\Port\TranscodeStoragePortInterface;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Domain\ValueObject\AacImplementation;
 use App\Transcode\Domain\ValueObject\AudioProfile;
@@ -36,7 +34,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
     ): SegmentEncoder {
         $profile = new EncoderProfile($accel, $codec, '', '', '', '');
 
-        return new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), $this->createStub(FFmpegPortInterface::class), $this->createStub(TranscodeStoragePortInterface::class), $profile);
+        return new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), $profile);
     }
 
     /**
@@ -375,7 +373,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
     {
         $profile = new EncoderProfile(HardwareAccelerator::Vaapi, 'hevc_vaapi', 'h264', 'vaapi',
             '/dev/dri/device with spaces', 'vaapi');
-        $encoder = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), $this->createStub(FFmpegPortInterface::class), $this->createStub(TranscodeStoragePortInterface::class), $profile);
+        $encoder = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), $profile);
         $args = $encoder->buildStreamArgs(VideoSourceInput::file('/source.mp4'), QualityTier::p720(), '', '/output');
         self::assertSame('/dev/dri/device with spaces', $args[array_search('-hwaccel_device', $args, true) + 1]);
         $video = self::inputArguments($args, 0);
@@ -391,7 +389,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
     {
         $profile = new EncoderProfile(HardwareAccelerator::Vaapi, 'hevc_vaapi', 'h264', 'vaapi',
             '/dev/dri/device with spaces', 'vaapi');
-        $encoder = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), $this->createStub(FFmpegPortInterface::class), $this->createStub(TranscodeStoragePortInterface::class), $profile);
+        $encoder = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), $profile);
         foreach ([null, 4.0] as $origin) {
             $args = $encoder->buildStreamArgs(VideoSourceInput::file('/source.mkv'), QualityTier::p720(), '', '/output',
                 startSegment: 4, audioStreamIndex: 2, sourceFrameRate: 0.1, sourceTimestampOrigin: $origin);

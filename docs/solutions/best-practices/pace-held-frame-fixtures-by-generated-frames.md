@@ -46,9 +46,9 @@ the player stall instead.
 **Treating it as host speed.** The burst is structural, not a fast CPU. `-re` paces
 input *packets*, and a held-frame source carries one packet per hold, so the
 `fps=1` filter the encoder adds for sparse sources
-(`src/Transcode/Infrastructure/FFmpeg/SegmentEncoder.php:159`) still receives each
-hold at once and generates its frames in one burst. A seek scenario starts at 6 s
-of a 30 s source (`tests/Fixtures/Transcode/AdaptiveBrowserBootstrap.php:36`), so
+(`SegmentEncoder::buildStreamArgs()`) still receives each hold at once and
+generates its frames in one burst. A seek scenario starts at 6 s of a 30 s source
+(`$sourceStartTime` in `tests/Fixtures/Transcode/AdaptiveBrowserBootstrap.php`), so
 only the packets at 10 s and 20 s remain before the end of the stream, and the
 frames of the last hold follow the last packet immediately. A slower host widens
 the window by tens of milliseconds, which is why the fresh scenarios, with one
@@ -66,7 +66,7 @@ run.
 For sparse sources the fixture no longer inserts `-re`. It appends `realtime` to
 the video filter chain, after the `fps` filter the encoder put there, and
 `arealtime` to the audio chain
-(`tests/Fixtures/Transcode/AdaptiveBrowserBootstrap.php:226-241`, abridged):
+(`tests/Fixtures/Transcode/AdaptiveBrowserBootstrap.php`, abridged):
 
 ```php
 if ($sparse) {
@@ -97,7 +97,7 @@ closes, so the first playlist it fetches cannot be complete. The four held-frame
 scenarios (`sparse-fresh`, `sparse-seek`, `matroska-delayed-fresh` and
 `matroska-delayed-seek`) passed four of four runs after the change, with the
 video playlist growing one segment at a time. `arealtime` keeps the padded audio at the same
-rate, so the muxer's strict interleaving (`SegmentEncoder.php:292`) sees both
+rate, so the muxer's strict interleaving (`SegmentEncoder::buildStreamArgs()`) sees both
 tracks advance together instead of a finished audio track and a trickling video
 track.
 

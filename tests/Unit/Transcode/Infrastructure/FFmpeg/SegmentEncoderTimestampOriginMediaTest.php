@@ -6,8 +6,6 @@ namespace App\Tests\Unit\Transcode\Infrastructure\FFmpeg;
 
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Transcode\Application\DTO\MediaTrack;
-use App\Transcode\Application\Port\FFmpegPortInterface;
-use App\Transcode\Application\Port\TranscodeStoragePortInterface;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Domain\ValueObject\EncoderProfile;
@@ -103,7 +101,7 @@ final class SegmentEncoderTimestampOriginMediaTest extends TestCase
         self::assertTrue($probe->hasAudio());
         self::assertCount(1, $probe->subtitleStreams);
         $this->assertSubtitles($source, $probe->sourceTimestampOrigin);
-        $encoder = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), $this->createStub(FFmpegPortInterface::class), $this->createStub(TranscodeStoragePortInterface::class), EncoderProfile::software($encoderName));
+        $encoder = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), EncoderProfile::software($encoderName));
         $tier = new QualityTier('fixture', 64, 64, 100_000, 200_000, 200_000,
             $encoderName === 'libx264' ? 'avc1' : 'hvc1', $encoderName === 'libx264' ? 'avc1.64001f' : 'hvc1.1.6.L93.B0');
         $profile = AudioProfile::fromString($audioProfile);

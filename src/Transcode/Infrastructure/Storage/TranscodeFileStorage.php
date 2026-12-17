@@ -28,16 +28,6 @@ final class TranscodeFileStorage implements TranscodeStoragePortInterface
         return $this->resolver->resolveJobDirectory($videoId, $qualityTier);
     }
 
-    public function resolveInitSegmentPath(Uuid $videoId, QualityTier|string $qualityTier): string
-    {
-        return $this->resolver->resolveInitSegmentPath($videoId, $qualityTier);
-    }
-
-    public function resolveSegmentPath(Uuid $videoId, QualityTier|string $qualityTier, int $segmentIndex): string
-    {
-        return $this->resolver->resolveSegmentPath($videoId, $qualityTier, $segmentIndex);
-    }
-
     public function resolveNativeManifestPath(Uuid $videoId, QualityTier|string $qualityTier): string
     {
         return $this->resolver->resolveNativeManifestPath($videoId, $qualityTier);

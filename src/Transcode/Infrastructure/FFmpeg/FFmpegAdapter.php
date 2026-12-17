@@ -5,22 +5,15 @@ declare(strict_types=1);
 namespace App\Transcode\Infrastructure\FFmpeg;
 
 use App\Shared\Application\Port\SystemSettingsPortInterface;
-use App\Shared\Infrastructure\Worker\NativeExecutionException;
 use App\Transcode\Application\DTO\MediaOperation;
 use App\Transcode\Application\Port\FFmpegPortInterface;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Application\Settings\TranscodeSettingDefinitions;
 use App\Transcode\Domain\Service\AudioProcessingRules;
-use App\Transcode\Domain\Service\VideoProcessingRules;
 use App\Transcode\Domain\ValueObject\AacImplementation;
 use App\Transcode\Domain\ValueObject\AudioProfile;
-use App\Transcode\Domain\ValueObject\EncoderProfile;
-use App\Transcode\Domain\ValueObject\HardwareAccelerator;
 use App\Transcode\Domain\ValueObject\LoudnessStandard;
-use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
-use App\Transcode\Infrastructure\HLS\FMP4SegmentWriter;
-use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Symfony\Component\Serializer\Encoder\JsonEncoder;
 
@@ -28,20 +21,10 @@ final class FFmpegAdapter implements FFmpegPortInterface
 {
     public function __construct(
         private readonly MediaExecutionPolicy $executionPolicy,
-        private readonly LoggerInterface $logger,
         private readonly FFprobeAdapter $ffprobeAdapter,
-        private readonly FMP4SegmentWriter $fmp4Writer,
         private readonly JsonEncoder $jsonEncoder,
         private readonly SystemSettingsPortInterface $settings,
         private readonly string $ffmpegPath = '/usr/bin/ffmpeg',
-        private readonly EncoderProfile $encoderProfile = new EncoderProfile(
-            HardwareAccelerator::None,
-            'libx265',
-            '',
-            '',
-            '',
-            '',
-        ),
     ) {
     }
 
@@ -53,78 +36,6 @@ final class FFmpegAdapter implements FFmpegPortInterface
     private function aacImplementation(): AacImplementation
     {
         return AacImplementation::from((string) $this->settings->get(TranscodeSettingDefinitions::AAC_IMPLEMENTATION));
-    }
-
-    public function encodeInitSegment(
-        string $sourcePath,
-        QualityTier $qualityTier,
-        string $outputPath,
-    ): string {
-        $this->executionPolicy->assertAllowed(MediaOperation::VideoEncode);
-        return $this->fmp4Writer->encodeInitSegment($sourcePath, $qualityTier, $outputPath);
-    }
-
-    /**
-     * @param array<string, mixed> $audioProfile
-     */
-    public function encodeSegment(
-        string $sourcePath,
-        float $startTime,
-        float $duration,
-        QualityTier $qualityTier,
-        array $audioProfile,
-        string $videoFilters,
-        string $audioFilters,
-        string $outputPath,
-    ): void {
-        $this->executionPolicy->assertAllowed(MediaOperation::VideoEncode);
-        $dir = dirname($outputPath);
-        if (!is_dir($dir)) {
-            mkdir($dir, 0755, true);
-        }
-
-        $codecOptions = AudioProcessingRules::codecOptions(AudioProfile::fromString($audioProfile['name'] ?? 'streaming_stereo'), $this->aacImplementation());
-
-        $vf = $videoFilters !== '' ? ['-vf', $videoFilters] : [];
-        $af = $audioFilters !== '' ? ['-af', $audioFilters] : [];
-
-        $encoderFlags = VideoProcessingRules::codecFlags($this->encoderProfile->encoder);
-
-        // Resolve hardware decoder for the source codec if available
-        $sourceCodec = '';
-        try {
-            $probe = $this->ffprobeAdapter->probeVideo($sourcePath);
-            $sourceCodec = $probe->videoCodec;
-        } catch (NativeExecutionException $error) {
-            throw $error;
-        } catch (\Throwable) {
-            // ffprobe may fail for some sources; continue without hardware decode
-        }
-        $resolvedProfile = $this->encoderProfile->withDecoderForSource($sourceCodec);
-        $cmd = [
-            $this->ffmpegPath, '-nostdin', '-y', ...FFmpegArguments::input($resolvedProfile),
-            '-ss', sprintf('%.6f', $startTime), '-t', sprintf('%.6f', $duration),
-            ...FFmpegArguments::inputClause($sourcePath, FFmpegInputKind::LibraryVideo),
-            ...FFmpegArguments::flags($encoderFlags),
-            ...FFmpegArguments::flags(VideoProcessingRules::rateControlFlags($this->encoderProfile->encoder, $qualityTier)), ...$vf,
-            '-movflags', '+frag_keyframe+separate_moof+default_base_moof',
-            ...$af, ...FFmpegArguments::flags($codecOptions), '-f', 'mp4', $outputPath,
-        ];
-
-        $this->logger->debug('Encoding segment', [
-            'start' => $startTime,
-            'duration' => $duration,
-            'output' => $outputPath,
-        ]);
-
-        $result = ProcessExecutor::exec($cmd, 300);
-
-        if ($result['code'] !== 0) {
-            throw new RuntimeException(sprintf(
-                'Segment encoding failed: %s',
-                $this->joinExecOutput($result),
-            ));
-        }
     }
 
     public function analyzeAudioLoudness(string $sourcePath, LoudnessStandard $standard): array

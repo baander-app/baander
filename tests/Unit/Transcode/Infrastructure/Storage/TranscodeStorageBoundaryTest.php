@@ -51,7 +51,7 @@ final class TranscodeStorageBoundaryTest extends TestCase
         $scoped = $this->storage->forGeneration($this->videoId, $tier, 7, $this->jobId);
         $directory = $this->root . '/' . $this->videoId->toString() . '/' . $tier->name . '/job-' . $this->jobId->toString() . '/generation-7';
         self::assertSame($directory, $scoped->resolveJobDirectory($this->videoId, $tier));
-        self::assertSame($directory . '/init.mp4', $scoped->resolveInitSegmentPath($this->videoId, $tier));
+        self::assertSame($directory . '/init-0.mp4', $scoped->resolveTrackInitSegmentPath($this->videoId, $tier, MediaTrack::Video));
         self::assertStringStartsWith($directory . '/', $scoped->resolveAudioSegmentPath($this->videoId, 'en', 2));
         self::assertStringStartsWith($directory . '/', $scoped->resolveSubtitleSegmentPath($this->videoId, 'en', 'full'));
         self::assertSame($this->root, $scoped->getBasePath());
@@ -80,14 +80,14 @@ final class TranscodeStorageBoundaryTest extends TestCase
         $second = $this->storage->forGeneration($this->videoId, $tier, 1, Uuid::generate());
         self::assertNotSame($first->resolveJobDirectory($this->videoId, $tier), $second->resolveJobDirectory($this->videoId, $tier));
         $this->expectException(InvalidArgumentException::class);
-        $first->exists($second->resolveInitSegmentPath($this->videoId, $tier));
+        $first->exists($second->resolveTrackInitSegmentPath($this->videoId, $tier, MediaTrack::Video));
     }
 
     /** @return iterable<string, array{string, string}> */
     public static function invalidComponents(): iterable
     {
         foreach (['', '.', '..', '../other', 'en/US', 'en\\US', "en\0US"] as $component) {
-            foreach (['audio-directory', 'audio-init', 'audio-segment', 'subtitle-directory', 'subtitle-segment', 'subtitle-name', 'job-tier', 'init-tier', 'segment-tier', 'rendition-tier', 'prefix-tier'] as $builder) {
+            foreach (['audio-directory', 'audio-init', 'audio-segment', 'subtitle-directory', 'subtitle-segment', 'subtitle-name', 'job-tier'] as $builder) {
                 yield $builder . '/' . bin2hex($component) => [$builder, $component];
             }
         }
@@ -109,10 +109,6 @@ final class TranscodeStorageBoundaryTest extends TestCase
                 'subtitle-segment' => $this->resolver->resolveSubtitleSegmentPath($this->videoId, $component, 'full'),
                 'subtitle-name' => $this->resolver->resolveSubtitleSegmentPath($this->videoId, 'en', $component),
                 'job-tier' => $this->resolver->resolveJobDirectory($this->videoId, $tier),
-                'init-tier' => $this->resolver->resolveInitSegmentPath($this->videoId, $tier),
-                'segment-tier' => $this->resolver->resolveSegmentPath($this->videoId, $tier, 0),
-                'rendition-tier' => $this->resolver->resolveSegmentPathForRendition($this->videoId, 0, 0, $tier, 0),
-                'prefix-tier' => $this->resolver->segmentPrefix(0, 0, $tier),
                 default => throw new LogicException('Unknown path builder fixture.'),
             };
         });
@@ -122,7 +118,7 @@ final class TranscodeStorageBoundaryTest extends TestCase
     /** @return iterable<string, array{string, string}> */
     public static function linkedVideoBuilders(): iterable
     {
-        foreach (['job', 'init', 'segment', 'rendition', 'audio-directory', 'audio-init', 'audio-segment', 'subtitle-directory', 'subtitle-segment'] as $builder) {
+        foreach (['job', 'audio-directory', 'audio-init', 'audio-segment', 'subtitle-directory', 'subtitle-segment'] as $builder) {
             foreach (['existing-outside', 'missing-outside', 'dangling'] as $target) {
                 yield $builder . '/' . $target => [$builder, $target];
             }
@@ -136,8 +132,6 @@ final class TranscodeStorageBoundaryTest extends TestCase
             mkdir($this->outside . '/720p');
             mkdir($this->outside . '/audio/en', 0700, true);
             mkdir($this->outside . '/subtitles/en', 0700, true);
-            file_put_contents($this->outside . '/720p/init.mp4', 'init');
-            file_put_contents($this->outside . '/720p/v0_a0_720p_0.m4s', 'segment');
             file_put_contents($this->outside . '/audio/en/init.mp4', 'audio init');
             file_put_contents($this->outside . '/audio/en/seg_0.m4s', 'audio segment');
             file_put_contents($this->outside . '/subtitles/en/full.vtt', 'subtitle');
@@ -245,9 +239,6 @@ final class TranscodeStorageBoundaryTest extends TestCase
         $tier = QualityTier::p720();
         return match ($builder) {
             'job' => $this->resolver->resolveJobDirectory($this->videoId, $tier),
-            'init' => $this->resolver->resolveInitSegmentPath($this->videoId, $tier),
-            'segment' => $this->resolver->resolveSegmentPath($this->videoId, $tier, 0),
-            'rendition' => $this->resolver->resolveSegmentPathForRendition($this->videoId, 0, 0, $tier, 0),
             'audio-directory' => $this->resolver->resolveAudioDirectory($this->videoId, 'en'),
             'audio-init' => $this->resolver->resolveAudioInitSegmentPath($this->videoId, 'en'),
             'audio-segment' => $this->resolver->resolveAudioSegmentPath($this->videoId, 'en', 0),

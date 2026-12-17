@@ -6,10 +6,6 @@ namespace App\Transcode\Infrastructure\FFmpeg;
 
 use App\Transcode\Application\DTO\MediaOperation;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
-use App\Transcode\Application\Port\FFmpegPortInterface;
-use App\Transcode\Application\Port\TranscodeStoragePortInterface;
-use App\Transcode\Domain\Model\TranscodeJob;
-use App\Transcode\Domain\Model\TranscodeSession;
 use App\Transcode\Domain\Service\VideoProcessingRules;
 use App\Transcode\Domain\ValueObject\AacImplementation;
 use App\Transcode\Domain\ValueObject\ColorSpace;
@@ -29,8 +25,6 @@ final class SegmentEncoder
 
     public function __construct(
         private readonly MediaExecutionPolicy $executionPolicy,
-        private readonly FFmpegPortInterface $ffmpeg,
-        private readonly TranscodeStoragePortInterface $storage,
         private readonly EncoderProfile $encoderProfile = new EncoderProfile(
             HardwareAccelerator::None,
             'libx265',
@@ -39,14 +33,12 @@ final class SegmentEncoder
             '',
             '',
         ),
+        // @phpstan-ignore property.onlyWritten (the stream command does not scale hardware rates by it yet)
         private readonly float $bitrateMultiplier = 1.0,
         private readonly string $ffmpegPath = '/usr/bin/ffmpeg',
     ) {
     }
 
-    /**
-     * Encode the init segment for a job.
-     */
     public function getEncoderProfile(): EncoderProfile
     {
         return $this->encoderProfile;
@@ -55,17 +47,8 @@ final class SegmentEncoder
     public function forSubtitleBurnIn(): self
     {
         return $this->encoderProfile->isHardware()
-            ? new self($this->executionPolicy, $this->ffmpeg, $this->storage, EncoderProfile::software('libx264'), 1.0, $this->ffmpegPath)
+            ? new self($this->executionPolicy, EncoderProfile::software('libx264'), 1.0, $this->ffmpegPath)
             : $this;
-    }
-
-    public function encodeInit(TranscodeJob $job, string $sourcePath): string
-    {
-        $this->executionPolicy->assertAllowed(MediaOperation::VideoEncode);
-        $tier = $job->getQualityTier();
-        $initPath = $this->storage->resolveInitSegmentPath($job->getVideoId(), $tier);
-
-        return $this->ffmpeg->encodeInitSegment($sourcePath, $tier, $initPath);
     }
 
     /**
@@ -115,20 +98,6 @@ final class SegmentEncoder
     private static function displayShapeKept(VideoProbeResult $probe, QualityTier $tier): string
     {
         return $probe->width * $tier->height === $probe->height * $tier->width ? '' : 'setsar=r=sar:max=10000';
-    }
-
-    /**
-     * Build audio filters based on probe result, session audio profile, and optional measured loudness.
-     */
-    /**
-     * @param array<string, mixed> $measuredLoudness
-     */
-    public function buildAudioFilters(
-        VideoProbeResult $probe,
-        TranscodeSession $session,
-        array $measuredLoudness = [],
-    ): string {
-        return $this->buildAudioFiltersForProfile($probe, $session->getAudioProfile(), $measuredLoudness);
     }
 
     /** @param array<string, mixed> $measuredLoudness */
@@ -477,58 +446,6 @@ final class SegmentEncoder
         );
 
         return $args;
-    }
-
-    /**
-     * Encode a single segment.
-     */
-    public function encodeSegment(
-        TranscodeJob $job,
-        TranscodeSession $session,
-        string $sourcePath,
-        int $segmentIndex,
-        float $startTime,
-        string $videoFilters,
-        string $audioFilters,
-    ): string {
-        $this->executionPolicy->assertAllowed(MediaOperation::VideoEncode);
-        $tier = $job->getQualityTier();
-        $outputPath = $this->storage->resolveSegmentPath($job->getVideoId(), $tier, $segmentIndex);
-
-        $this->ffmpeg->encodeSegment(
-            sourcePath: $sourcePath,
-            startTime: $startTime,
-            duration: self::SEGMENT_DURATION,
-            qualityTier: $tier,
-            audioProfile: $session->getAudioProfile()->jsonSerialize(),
-            videoFilters: $videoFilters,
-            audioFilters: $audioFilters,
-            outputPath: $outputPath,
-        );
-
-        return $outputPath;
-    }
-
-    /**
-     * Apply bitrate multiplier to a quality tier for hardware encoding.
-     * Returns a new QualityTier with adjusted bitrates.
-     */
-    public function applyBitrateMultiplier(QualityTier $tier): QualityTier
-    {
-        if ($this->bitrateMultiplier === 1.0) {
-            return $tier;
-        }
-
-        return new QualityTier(
-            name: $tier->name,
-            height: $tier->height,
-            width: $tier->width,
-            videoBitrate: (int) round($tier->videoBitrate * $this->bitrateMultiplier),
-            maxBitrate: (int) round($tier->maxBitrate * $this->bitrateMultiplier),
-            bufferSize: (int) round($tier->bufferSize * $this->bitrateMultiplier),
-            codec: $tier->codec,
-            rfc6381Codec: $tier->rfc6381Codec,
-        );
     }
 
     /**

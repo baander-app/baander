@@ -17,8 +17,6 @@ use App\Shared\Domain\ValueObject\DiscTitle;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Transcode\Application\Command\CreateTranscodeSessionCommand;
 use App\Transcode\Application\Exception\TranscodeStartupUnavailableException;
-use App\Transcode\Application\Port\FFmpegPortInterface;
-use App\Transcode\Application\Port\TranscodeStoragePortInterface;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Domain\ValueObject\EncoderProfile;
@@ -180,13 +178,7 @@ final class EncodePresentationAdapterTest extends TestCase
                     discTitle: $title)
                 : null,
         );
-        return new EncodePresentationAdapter(
-            $videos,
-            $snapshots,
-            new MediaExecutionPolicy(new DeploymentProfile()),
-            $this->createStub(FFmpegPortInterface::class),
-            $this->createStub(TranscodeStoragePortInterface::class),
-        );
+        return new EncodePresentationAdapter($videos, $snapshots, new MediaExecutionPolicy(new DeploymentProfile()));
     }
 
     private function video(): Video

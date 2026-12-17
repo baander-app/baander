@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace Tests\Unit\Transcode\Infrastructure\FFmpeg;
 
 use App\Shared\Application\DTO\DeploymentProfile;
-use App\Transcode\Application\Port\FFmpegPortInterface;
-use App\Transcode\Application\Port\TranscodeStoragePortInterface;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Domain\ValueObject\EncoderProfile;
 use App\Transcode\Domain\ValueObject\HardwareAccelerator;
@@ -134,8 +132,6 @@ final class SegmentEncoderVaapiChainTest extends TestCase
     {
         return new SegmentEncoder(
             new MediaExecutionPolicy(new DeploymentProfile()),
-            $this->createStub(FFmpegPortInterface::class),
-            $this->createStub(TranscodeStoragePortInterface::class),
             $profile,
         );
     }

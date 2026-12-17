@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Transcode\Infrastructure\FFmpeg;
 
 use App\Shared\Application\DTO\DeploymentProfile;
-use App\Transcode\Application\Port\FFmpegPortInterface;
-use App\Transcode\Application\Port\TranscodeStoragePortInterface;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Domain\ValueObject\EncoderProfile;
 use App\Transcode\Domain\ValueObject\QualityTier;
@@ -38,8 +36,6 @@ final class SubtitleBurnInTest extends TestCase
         try {
             $encoder = new SegmentEncoder(
                 new MediaExecutionPolicy(new DeploymentProfile()),
-                $this->createStub(FFmpegPortInterface::class),
-                $this->createStub(TranscodeStoragePortInterface::class),
                 $hardware ? EncoderProfile::fromEncoderName('h264_nvenc') : EncoderProfile::software('libx264'),
             );
             $args = $encoder->buildStreamArgs(

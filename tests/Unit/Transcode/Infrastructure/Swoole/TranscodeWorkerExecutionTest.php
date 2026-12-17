@@ -40,7 +40,6 @@ use App\Transcode\Application\DTO\DesiredTranscodeState;
 use App\Transcode\Application\DTO\MediaWorkerIdentity;
 use App\Transcode\Application\DTO\TranscodeExecutionClaim;
 use App\Transcode\Application\DTO\TranscodeRuntimeSnapshot;
-use App\Transcode\Application\Port\FFmpegPortInterface;
 use App\Transcode\Application\Port\SegmentAvailabilityInterface;
 use App\Transcode\Application\Port\SubtitleAssetPreparationPort;
 use App\Transcode\Application\Port\TranscodeExecutionOwnershipPort;
@@ -239,11 +238,6 @@ final class TranscodeWorkerExecutionTest extends TestCase
                 ),
             ], JSON_THROW_ON_ERROR)];
         });
-        $ffmpeg = $this->createStub(FFmpegPortInterface::class);
-        $ffmpeg->method('probeVideo')->willReturn(VideoProbeResult::fromProbeOutput([
-            'format' => ['duration' => 6.0],
-            'streams' => [['codec_type' => 'video', 'codec_name' => 'h264', 'width' => 1280, 'height' => 720]],
-        ]));
         $ownership = $this->createStub(TranscodeExecutionOwnershipPort::class);
         $ownership->method('refresh')->willReturnCallback(fn() => $this->current);
         $ownership->method('withOwnership')->willReturnCallback(function (TranscodeExecutionClaim $claim, callable $operation): bool {
@@ -284,7 +278,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
             $this->completedWork = [$work->cpuSeconds, $work->outputSeconds];
         });
         $storage = new TranscodeFileStorage(new SegmentFileResolver($this->root));
-        $encoder = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), $ffmpeg, $storage, EncoderProfile::software('libx264'));
+        $encoder = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), EncoderProfile::software('libx264'));
         $lazyEncoder = fn(): SegmentEncoder => $this->forbidEncoder ? throw new \RuntimeException('Copy resolved an encoder') : $encoder;
         $this->spawner = new VideoExecutionSpawner();
         $streams = new TranscodeStreamManager($this->createStub(SegmentAvailabilityInterface::class), $storage, $lazyEncoder, new NullLogger(), $this->spawner);
@@ -1039,12 +1033,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
 
     private function encoder(): SegmentEncoder
     {
-        return new SegmentEncoder(
-            new MediaExecutionPolicy(new DeploymentProfile()),
-            $this->createStub(FFmpegPortInterface::class),
-            new TranscodeFileStorage(new SegmentFileResolver($this->root)),
-            EncoderProfile::software('libx264'),
-        );
+        return new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), EncoderProfile::software('libx264'));
     }
 
     /**

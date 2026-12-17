@@ -6,8 +6,6 @@ namespace App\Tests\Unit\Transcode\Infrastructure\FFmpeg;
 
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Transcode\Application\Exception\TranscodeStartupUnavailableException;
-use App\Transcode\Application\Port\FFmpegPortInterface;
-use App\Transcode\Application\Port\TranscodeStoragePortInterface;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Domain\ValueObject\AudioStreamInfo;
@@ -161,8 +159,6 @@ final class EncodePresentationIdentityTest extends TestCase
     {
         return new SegmentEncoder(
             new MediaExecutionPolicy(new DeploymentProfile()),
-            $this->createStub(FFmpegPortInterface::class),
-            $this->createStub(TranscodeStoragePortInterface::class),
             EncoderProfile::software($codec),
         );
     }

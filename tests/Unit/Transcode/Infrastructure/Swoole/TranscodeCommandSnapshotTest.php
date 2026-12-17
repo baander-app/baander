@@ -4,24 +4,17 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Transcode\Infrastructure\Swoole;
 
-use App\Shared\Application\DTO\DeploymentProfile;
-use App\Transcode\Application\Port\FFmpegPortInterface;
-use App\Transcode\Application\Port\TranscodeStoragePortInterface;
-use App\Transcode\Application\Service\MediaExecutionPolicy;
-use App\Transcode\Domain\Service\VideoProcessingRules;
 use App\Transcode\Domain\ValueObject\ColorSpace;
 use App\Transcode\Domain\ValueObject\EncoderProfile;
 use App\Transcode\Domain\ValueObject\HardwareAccelerator;
 use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Domain\ValueObject\ToneMapMethod;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
-use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
 use App\Transcode\Infrastructure\FFmpeg\VideoFilterBuilder;
 use PHPUnit\Framework\TestCase;
 
 /**
  * @covers \App\Transcode\Infrastructure\FFmpeg\VideoFilterBuilder
- * @covers \App\Transcode\Infrastructure\FFmpeg\SegmentEncoder
  * @covers \App\Transcode\Domain\ValueObject\EncoderProfile
  *
  * Verifies encoder profiles and video filters without requiring hardware.
@@ -29,7 +22,7 @@ use PHPUnit\Framework\TestCase;
 final class TranscodeCommandSnapshotTest extends TestCase
 {
     //
-    // EncoderProfile flag generation (used in TranscodeProcessPool payload)
+    // EncoderProfile flag generation
     //
 
     public function testSoftwareProfileProducesEmptyFlags(): void
@@ -145,33 +138,6 @@ final class TranscodeCommandSnapshotTest extends TestCase
         $filters = $this->buildVideoFilters(HardwareAccelerator::Amf, $probe);
 
         $this->assertStringContainsString('scale_vaapi', $filters);
-    }
-
-    //
-    // Bitrate multiplier tests
-    //
-
-    public function testBitrateMultiplierScalesQualityTier(): void
-    {
-        $encoder = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), $this->createStub(FFmpegPortInterface::class), $this->createStub(TranscodeStoragePortInterface::class), EncoderProfile::fromEncoderName('hevc_nvenc'), 1.5);
-
-        $tier = QualityTier::p1080();
-        $scaled = $encoder->applyBitrateMultiplier($tier);
-
-        $this->assertSame((int) round(5_000_000 * 1.5), $scaled->videoBitrate);
-        $this->assertSame((int) round(7_500_000 * 1.5), $scaled->maxBitrate);
-        $this->assertSame((int) round(10_000_000 * 1.5), $scaled->bufferSize);
-    }
-
-    public function testBitrateMultiplierOneIsNoop(): void
-    {
-        $encoder = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), $this->createStub(FFmpegPortInterface::class), $this->createStub(TranscodeStoragePortInterface::class), EncoderProfile::software(), 1.0);
-
-        $tier = QualityTier::p1080();
-        $scaled = $encoder->applyBitrateMultiplier($tier);
-
-        $this->assertSame($tier->videoBitrate, $scaled->videoBitrate);
-        $this->assertSame($tier->maxBitrate, $scaled->maxBitrate);
     }
 
     //

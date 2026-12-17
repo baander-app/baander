@@ -1450,17 +1450,10 @@ services:
     App\Transcode\Domain\ValueObject\EncoderProfile:
         alias: worker.media.encoder_profile
 
-    App\Transcode\Infrastructure\HLS\FMP4SegmentWriter:
-        arguments:
-            $ffmpegPath: '%env(FFMPEG_PATH)%'
-            $encoderProfile: '@App\Transcode\Domain\ValueObject\EncoderProfile'
-
     App\Transcode\Infrastructure\FFmpeg\FFmpegAdapter:
         arguments:
             $ffmpegPath: '%env(FFMPEG_PATH)%'
-            $encoderProfile: '@App\Transcode\Domain\ValueObject\EncoderProfile'
             $ffprobeAdapter: '@App\Transcode\Infrastructure\FFmpeg\FFprobeAdapter'
-            $fmp4Writer: '@App\Transcode\Infrastructure\HLS\FMP4SegmentWriter'
 
     # --- Track audio renditions (on-the-fly audio transcoding) ---
     App\Transcode\Infrastructure\Transcode\AudioRenditionCache:

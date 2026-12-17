@@ -14,8 +14,6 @@ use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Transcode\Application\Command\CreateTranscodeSessionCommand;
 use App\Transcode\Application\Exception\TranscodeStartupUnavailableException;
 use App\Transcode\Application\Port\EncodePresentationPort;
-use App\Transcode\Application\Port\FFmpegPortInterface;
-use App\Transcode\Application\Port\TranscodeStoragePortInterface;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Domain\ValueObject\PresentationSelection;
 use App\Transcode\Domain\ValueObject\QualityTier;
@@ -24,7 +22,6 @@ use App\Transcode\Infrastructure\FFmpeg\EncodePresentationIdentity;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
 use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use App\Transcode\Infrastructure\FFmpeg\WorkerEncoderCapabilitiesSnapshotStore;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 final readonly class EncodePresentationAdapter implements EncodePresentationPort
 {
@@ -32,9 +29,6 @@ final readonly class EncodePresentationAdapter implements EncodePresentationPort
         private VideoPortInterface $videos,
         private WorkerEncoderCapabilitiesSnapshotStore $snapshots,
         private MediaExecutionPolicy $policy,
-        #[Autowire(lazy: true)]
-        private FFmpegPortInterface $ffmpeg,
-        private TranscodeStoragePortInterface $storage,
         private ?SubtitleBurnInResolver $subtitleBurnIn = null,
         private ?MediaReadScopeProviderInterface $scopes = null,
         private ?PartyPlaybackGrantPortInterface $parties = null,
@@ -62,13 +56,7 @@ final readonly class EncodePresentationAdapter implements EncodePresentationPort
         if (!$probe->hasAudio() && $command->audioOffsetMs !== 0) {
             throw new InvalidInputException('Audio correction requires an audio stream.');
         }
-        $encoder = new SegmentEncoder(
-            $this->policy,
-            $this->ffmpeg,
-            $this->storage,
-            $snapshot->profile,
-            $snapshot->bitrateMultiplier,
-        );
+        $encoder = new SegmentEncoder($this->policy, $snapshot->profile, $snapshot->bitrateMultiplier);
         $subtitle = $command->selectedSubtitleKey === null ? null : $this->subtitleBurnIn?->resolve(
             $video->getPublicId(),
             $this->subtitleScope($command, $video->getPublicId()),

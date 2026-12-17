@@ -14,10 +14,6 @@ interface TranscodeStoragePortInterface
 
     public function resolveJobDirectory(Uuid $videoId, QualityTier|string $qualityTier): string;
 
-    public function resolveInitSegmentPath(Uuid $videoId, QualityTier|string $qualityTier): string;
-
-    public function resolveSegmentPath(Uuid $videoId, QualityTier|string $qualityTier, int $segmentIndex): string;
-
     public function resolveNativeManifestPath(Uuid $videoId, QualityTier|string $qualityTier): string;
 
     public function resolveTrackInitSegmentPath(Uuid $videoId, QualityTier|string $qualityTier, MediaTrack $track): string;

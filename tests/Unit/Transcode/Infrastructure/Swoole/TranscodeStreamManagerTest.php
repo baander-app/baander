@@ -11,7 +11,6 @@ use App\Shared\Domain\ValueObject\DiscFormat;
 use App\Shared\Domain\ValueObject\DiscTitle;
 use App\Shared\Infrastructure\Worker\NativeMediaCommand;
 use App\Tests\Support\PublishedPresentationFixture;
-use App\Transcode\Application\Port\FFmpegPortInterface;
 use App\Transcode\Application\Port\SegmentAvailabilityInterface;
 use App\Transcode\Application\Port\TranscodeStoragePortInterface;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
@@ -50,10 +49,7 @@ final class TranscodeStreamManagerTest extends TestCase
         $this->availability = $this->createStub(SegmentAvailabilityInterface::class);
         $this->storage = $this->createStub(TranscodeStoragePortInterface::class);
 
-        // SegmentEncoder is final — create a real instance with stub deps
-        $ffmpeg = $this->createStub(FFmpegPortInterface::class);
-        $encoderStorage = $this->createStub(TranscodeStoragePortInterface::class);
-        $this->segmentEncoder = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), ffmpeg: $ffmpeg, storage: $encoderStorage, encoderProfile: EncoderProfile::software('libx265'));
+        $this->segmentEncoder = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), encoderProfile: EncoderProfile::software('libx265'));
 
         // Storage returns a temp dir for resolveJobDirectory
         $this->storage->method('resolveJobDirectory')->willReturnCallback(

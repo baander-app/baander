@@ -100,7 +100,7 @@ This context defines the following port interfaces, among others:
 
 | Port | Purpose |
 |------|---------|
-| `FFmpegPortInterface` | FFmpeg process management (probe, encode, segment) |
+| `FFmpegPortInterface` | Video probing, loudness analysis, audio-only fMP4 encodes and subtitle extraction |
 | `TranscodeJobPortInterface` | Job lifecycle operations |
 | `TranscodeSessionPortInterface` | Session lifecycle operations |
 | `SegmentCachePortInterface` | In-memory caching of encoded segments |
@@ -232,9 +232,9 @@ The FFmpeg classes build commands and read their results. `ProcessExecutor` send
 
 | Component | Purpose |
 |-----------|---------|
-| `SegmentEncoder` | CMAF segment encoding: the quality tier's encoder profile, video and audio filter chains, and the segment duration |
+| `SegmentEncoder` | The stream encode's FFmpeg command, one process per tier that writes the fMP4 video and audio tracks: the encoder profile's flags, the tier's rate control, the video and audio filter chains, and the segment duration |
 | `FFmpegArguments`, `FFprobeArguments` | Literal argument lists for encodes, subtitle extraction and probes. `FFmpegArguments::inputClause()` writes every input: a format whitelist and `-protocol_whitelist file` before `-i`, chosen by `FFmpegInputKind` |
-| `FFmpegAdapter` | `FFmpegPortInterface`: init and media segment encodes, loudness analysis and subtitle extraction |
+| `FFmpegAdapter` | `FFmpegPortInterface`: probing, loudness analysis, audio-only init and media segment encodes, and subtitle extraction |
 | `FFprobeAdapter` | Audio and video probing (duration, codecs, resolution) |
 | `VideoFilterBuilder`, `AudioFilterBuilder` | Scaling, tone mapping, loudness normalization and downmix filters from a probe result |
 | `HardwareCapabilitiesProber` | Qualifies the configured accelerator's HEVC encoder at worker start, or its H.264 encoder when the HEVC one fails: a test clip encoded with the stream's codec flags, rate control and DASH muxing must decode in software without errors to its source's frames. Without a configured accelerator, the software encoder qualifies by the same round trip, and startup stops with `SoftwareEncoderUnavailable` when it fails |
@@ -277,7 +277,6 @@ A copy or an encode of video with B-frames writes `trun` version 1 with signed c
 
 | Component | Purpose |
 |-----------|---------|
-| `FMP4SegmentWriter` | Writes fMP4 segments to storage |
 | `ManifestGenerator` | Generates HLS v6 playlists |
 | `WebVttTimeline` | Clips and rebases WebVTT subtitle cues to the local timeline of a restarted video generation |
 | `QualityLadderRenderer` | Renders quality tier information for clients |

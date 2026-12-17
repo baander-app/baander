@@ -139,11 +139,6 @@ final class VideoProcessingRules
         };
     }
 
-    public static function initSegmentFlags(string $encoder): string
-    {
-        return self::codecFlags($encoder);
-    }
-
     /**
      * Rate control at the tier's average rate, with its peak rate and buffer where the encoder takes
      * them. SVT-AV1 refuses a peak rate outside capped CRF mode and documents its buffer for CBR mode

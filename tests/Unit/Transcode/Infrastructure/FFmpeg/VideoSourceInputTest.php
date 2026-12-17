@@ -9,8 +9,6 @@ use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\DiscFormat;
 use App\Shared\Domain\ValueObject\DiscTitle;
-use App\Transcode\Application\Port\FFmpegPortInterface;
-use App\Transcode\Application\Port\TranscodeStoragePortInterface;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Domain\ValueObject\AudioStreamInfo;
@@ -611,8 +609,6 @@ final class VideoSourceInputTest extends TestCase
     {
         $segments = new SegmentEncoder(
             new MediaExecutionPolicy(new DeploymentProfile()),
-            $this->createStub(FFmpegPortInterface::class),
-            $this->createStub(TranscodeStoragePortInterface::class),
             EncoderProfile::fromEncoderName($encoder),
         );
         $filters = $segments->buildVideoFilters($this->probe(), QualityTier::p360());
@@ -705,8 +701,6 @@ final class VideoSourceInputTest extends TestCase
     {
         return new SegmentEncoder(
             new MediaExecutionPolicy(new DeploymentProfile()),
-            $this->createStub(FFmpegPortInterface::class),
-            $this->createStub(TranscodeStoragePortInterface::class),
             EncoderProfile::software('libx264'),
         );
     }

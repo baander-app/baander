@@ -7,7 +7,6 @@ namespace App\Tests\Unit\Transcode\Infrastructure\Swoole;
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Support\PublishedPresentationFixture;
-use App\Transcode\Application\Port\FFmpegPortInterface;
 use App\Transcode\Application\Port\SegmentAvailabilityInterface;
 use App\Transcode\Application\Port\TranscodeStoragePortInterface;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
@@ -43,7 +42,7 @@ final class TranscodeStreamManagerOwnershipTest extends TestCase
         self::assertTrue(mkdir($this->directory, 0700));
         $storage = $this->createStub(TranscodeStoragePortInterface::class);
         $storage->method('resolveJobDirectory')->willReturn($this->directory);
-        $encoder = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), $this->createStub(FFmpegPortInterface::class), $storage, EncoderProfile::software('libx265'));
+        $encoder = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), EncoderProfile::software('libx265'));
         $spawner = $this->createStub(ProcessSpawnerInterface::class);
         $spawner->method('spawn')->willReturnCallback(function (): mixed {
             // Deliberately reuse the process resource to prove stream identity

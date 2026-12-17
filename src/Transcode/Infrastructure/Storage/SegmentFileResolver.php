@@ -112,51 +112,6 @@ final class SegmentFileResolver
         return $this->videoPath($videoId, $qualityTier);
     }
 
-    /**
-     * Build the rendition-identity prefix shared by all segment/init filenames
-     * for a given (video stream, audio stream, quality tier) combination.
-     *
-     * Encoding the full identity in the filename (not just the directory) makes
-     * the on-disk cache self-describing: a sweep job can identify each file's
-     * provenance without parsing the path, and a re-encode that selects
-     * different source streams produces a different filename (no stale
-     * collision — seek-back still hits the correct cached file).
-     */
-    public function segmentPrefix(int $videoStreamIndex, int $audioStreamIndex, QualityTier|string $qualityTier): string
-    {
-        $tierName = is_string($qualityTier) ? $qualityTier : $qualityTier->name;
-        self::assertComponent($tierName);
-        return sprintf('v%d_a%d_%s', $videoStreamIndex, $audioStreamIndex, $tierName);
-    }
-
-    public function resolveInitSegmentPath(Uuid $videoId, QualityTier|string $qualityTier): string
-    {
-        return $this->videoPath($videoId, $qualityTier, 'init.mp4');
-    }
-
-    public function resolveSegmentPath(Uuid $videoId, QualityTier|string $qualityTier, int $segmentIndex): string
-    {
-        return $this->resolveSegmentPathForRendition($videoId, 0, 0, $qualityTier, $segmentIndex);
-    }
-
-    /**
-     * Resolve the cached path for a specific muxed rendition.
-     *
-     * Defaults to the first video + first audio stream (v0_a0) via
-     * resolveSegmentPath(); callers that select non-default streams use this.
-     */
-    public function resolveSegmentPathForRendition(
-        Uuid $videoId,
-        int $videoStreamIndex,
-        int $audioStreamIndex,
-        QualityTier|string $qualityTier,
-        int $segmentIndex,
-    ): string {
-        $prefix = $this->segmentPrefix($videoStreamIndex, $audioStreamIndex, $qualityTier);
-
-        return $this->videoPath($videoId, $qualityTier, sprintf('%s_%d.m4s', $prefix, $segmentIndex));
-    }
-
     public function resolveNativeManifestPath(Uuid $videoId, QualityTier|string $qualityTier): string
     {
         return $this->videoPath($videoId, $qualityTier, 'manifest.mpd');

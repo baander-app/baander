@@ -163,18 +163,6 @@ final class VideoProcessingRulesTest extends TestCase
         }
     }
 
-    //
-    // initSegmentFlags()
-    //
-
-    public function testInitSegmentFlagsDelegatesToCodecFlags(): void
-    {
-        $codec = VideoProcessingRules::codecFlags('libx265');
-        $init = VideoProcessingRules::initSegmentFlags('libx265');
-
-        $this->assertSame($codec, $init);
-    }
-
     public function testAnHevcEncodeDeclaresTheLevelOfItsFramesReferenceTier(): void
     {
         self::assertSame(QualityTier::p1080()->rfc6381Codec, VideoProcessingRules::codecRfc6381('libx265', 1080));

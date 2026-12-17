@@ -12,8 +12,6 @@ declare(strict_types=1);
 
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Infrastructure\Worker\NativeExecutionDaemon;
-use App\Transcode\Application\Port\FFmpegPortInterface;
-use App\Transcode\Application\Port\TranscodeStoragePortInterface;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Domain\ValueObject\EncoderProfile;
@@ -22,7 +20,6 @@ use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Infrastructure\FFmpeg\FFprobeArguments;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
 use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
-use Symfony\Component\VarExporter\ProxyHelper;
 
 require dirname(__DIR__, 3) . '/vendor/autoload.php';
 
@@ -60,20 +57,10 @@ if (!is_file($source)) {
 }
 $probe = VideoProbeResult::fromProbeOutput(json_decode($run(FFprobeArguments::video(VideoSourceInput::file($source), 'ffprobe')), true, flags: JSON_THROW_ON_ERROR));
 
-// Argument building touches neither port; each stub refuses every call.
-$stub = static function (string $interface): object {
-    $methods = '';
-    foreach ((new ReflectionClass($interface))->getMethods() as $method) {
-        $methods .= ProxyHelper::exportSignature($method) . " { throw new \\LogicException('Encoder arguments do not use this port.'); }\n";
-    }
-    return eval('return new class implements \\' . $interface . " {\n" . $methods . '};');
-};
-$ffmpeg = $stub(FFmpegPortInterface::class);
-$storage = $stub(TranscodeStoragePortInterface::class);
 $tier = QualityTier::p1080();
 $audioProfile = AudioProfile::streamingStereo();
-$command = static function (string $encoder, string $output) use ($device, $ffmpeg, $storage, $probe, $tier, $audioProfile, $source): array {
-    $segments = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), $ffmpeg, $storage, EncoderProfile::fromEncoderName($encoder, $device));
+$command = static function (string $encoder, string $output) use ($device, $probe, $tier, $audioProfile, $source): array {
+    $segments = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), EncoderProfile::fromEncoderName($encoder, $device));
     return $segments->buildStreamArgs(
         VideoSourceInput::file($source),
         $tier,

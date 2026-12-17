@@ -6,8 +6,6 @@ use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Transcode\Application\DTO\TranscodeRenditionSet;
-use App\Transcode\Application\Port\FFmpegPortInterface;
-use App\Transcode\Application\Port\TranscodeStoragePortInterface;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Domain\Model\TranscodeJob;
 use App\Transcode\Domain\ValueObject\AacImplementation;
@@ -21,7 +19,6 @@ use App\Transcode\Infrastructure\FFmpeg\FFprobeArguments;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
 use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use App\Transcode\Infrastructure\HLS\WebVttTimeline;
-use PHPUnit\Framework\MockObject\Generator\Generator;
 use Symfony\Component\Process\Process;
 
 require __DIR__ . '/AdaptiveBrowserFixture.php';
@@ -190,12 +187,7 @@ if ($shortAudio) {
         throw new RuntimeException('The source soundtrack must end at four seconds with no packets remaining after the six-second restart.');
     }
 }
-$generator = new Generator();
-$ffmpegPort = $generator->testDouble(FFmpegPortInterface::class, false);
-$storagePort = $generator->testDouble(TranscodeStoragePortInterface::class, false);
-assert($ffmpegPort instanceof FFmpegPortInterface);
-assert($storagePort instanceof TranscodeStoragePortInterface);
-$encoder = new SegmentEncoder(new MediaExecutionPolicy(DeploymentProfile::fromEnvironment()), $ffmpegPort, $storagePort, EncoderProfile::software('libx264'));
+$encoder = new SegmentEncoder(new MediaExecutionPolicy(DeploymentProfile::fromEnvironment()), EncoderProfile::software('libx264'));
 $origin = 'https://adaptive.baander.app:18779';
 $state = ['origin' => $origin, 'videoId' => Uuid::generate(), 'videoPublicId' => new PublicId(),
     'audioProfile' => $audioProfile->name, 'sourceStartTime' => $sourceStartTime, 'jobs' => []];

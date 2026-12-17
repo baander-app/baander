@@ -8,8 +8,6 @@ use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Domain\ValueObject\DiscFormat;
 use App\Shared\Domain\ValueObject\DiscTitle;
 use App\Shared\Infrastructure\Worker\NativeMediaCommand;
-use App\Transcode\Application\Port\FFmpegPortInterface;
-use App\Transcode\Application\Port\TranscodeStoragePortInterface;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Domain\ValueObject\EncoderProfile;
@@ -60,8 +58,6 @@ final class BlurayEncodeSeekTest extends TestCase
             $probe = VideoProbeResult::fromProbeOutput($raw)->withSelectedAudioStream(1);
             $encoder = new SegmentEncoder(
                 new MediaExecutionPolicy(new DeploymentProfile()),
-                $this->createStub(FFmpegPortInterface::class),
-                $this->createStub(TranscodeStoragePortInterface::class),
                 EncoderProfile::software('libx264'),
             );
             $tier = QualityTier::p360();
@@ -118,8 +114,6 @@ final class BlurayEncodeSeekTest extends TestCase
             $probe = VideoProbeResult::fromProbeOutput($raw)->withSelectedAudioStream(1);
             $encoder = new SegmentEncoder(
                 new MediaExecutionPolicy(new DeploymentProfile()),
-                $this->createStub(FFmpegPortInterface::class),
-                $this->createStub(TranscodeStoragePortInterface::class),
                 EncoderProfile::software('libx264'),
             );
             $tier = QualityTier::p360();
