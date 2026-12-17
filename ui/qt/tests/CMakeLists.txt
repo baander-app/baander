@@ -1,0 +1,12 @@
+qt_add_executable(tst_identity core/tst_identity.cpp)
+target_link_libraries(tst_identity PRIVATE core Qt6::Test)
+add_test(NAME tst_identity COMMAND tst_identity)
+
+qt_add_executable(tst_qml qml/tst_qml.cpp)
+target_link_libraries(tst_qml PRIVATE themeplugin Qt6::Quick Qt6::QuickTest)
+# tst_qml.cpp imports the static Theme plugin; the import scan would only look for Qt's shared plugins.
+set_target_properties(tst_qml PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
+target_compile_definitions(tst_qml PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
+add_test(NAME tst_qml COMMAND tst_qml)
+
+set_tests_properties(tst_identity tst_qml PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)

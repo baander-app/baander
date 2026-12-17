@@ -95,7 +95,7 @@ test('the runtime theme exposes the role tokens', () => {
 test('the stale check fails after a token edit without regeneration', () => {
   const directory = mkdtempSync(join(tmpdir(), 'baander-tokens-'));
   try {
-    for (const entry of ['tokens', 'build', 'build.mjs', 'web.mjs']) cpSync(join(root, entry), join(directory, entry), { recursive: true });
+    for (const entry of ['tokens', 'build', 'build.mjs', 'web.mjs', 'qml.mjs']) cpSync(join(root, entry), join(directory, entry), { recursive: true });
     const current = spawnSync(process.execPath, ['build.mjs', '--check'], { cwd: directory, encoding: 'utf8' });
     assert.equal(current.status, 0, current.stderr);
     const path = join(directory, 'tokens/base/type.json');

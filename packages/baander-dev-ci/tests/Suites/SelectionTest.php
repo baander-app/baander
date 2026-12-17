@@ -88,6 +88,17 @@ final class SelectionTest extends TestCase
         self::assertRunning([...self::BACKEND, ...self::IMAGE, 'frontend-quality'], ['src/Party/Application/Exception/PartyRefusal.php']);
     }
 
+    public function testAQtClientChangeSelectsOnlyTheClientJob(): void
+    {
+        self::assertRunning(['qt-client-quality'], ['ui/qt/src/app/main.cpp', 'ui/qt/api-routes.json']);
+    }
+
+    public function testTheApiDescriptionAndTheDesignTokensAlsoSelectTheQtClientThatReadsThem(): void
+    {
+        self::assertContains('qt-client-quality', self::running(['openapi.json']));
+        self::assertContains('qt-client-quality', self::running(['ui/design-tokens/build/qml/Theme.qml']));
+    }
+
     /** @return iterable<string,array{string}> */
     public static function sharedInputs(): iterable
     {

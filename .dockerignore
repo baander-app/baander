@@ -47,6 +47,8 @@ tests/e2e/*
 !tests/e2e/package-lock.json
 storage/logs/*.{log,json}
 qodana.yaml
+# No image ships or checks the Qt client, so neither its sources nor its local build enter the context.
+ui/qt/
 
 # Keep native sources, local packages, patches, licenses and public web assets.
 ui/rn/android/build/

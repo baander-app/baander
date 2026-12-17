@@ -1,0 +1,9 @@
+{
+  "canvas": { "width": 1920, "height": 1080 },
+  "scale": 2,
+  "minimumTextSize": 24,
+  "safeAreaInset": 0.05,
+  "focusScale": 1.08,
+  "focusRing": { "width": 4, "offset": 4 },
+  "tileWidth": 240
+}

@@ -1,0 +1,30 @@
+{
+  "routes": [
+    {
+      "method": "post",
+      "path": "/api/oauth/device/authorize",
+      "request": ["client_id", "scope"],
+      "responses": {
+        "200": ["device_code", "user_code", "verification_uri", "verification_uri_complete", "expires_in", "interval"],
+        "400": ["error", "error_description"]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/oauth/token",
+      "request": ["grant_type", "client_id", "device_code", "refresh_token"],
+      "responses": {
+        "200": ["access_token", "token_type", "expires_in", "refresh_token", "scope"],
+        "400": ["error", "error_description"]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/oauth/revoke",
+      "request": ["token"],
+      "responses": {
+        "200": []
+      }
+    }
+  ]
+}

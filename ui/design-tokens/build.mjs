@@ -1,5 +1,6 @@
 import { readFileSync, mkdirSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { generateWeb } from './web.mjs';
+import { generateQml } from './qml.mjs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -198,6 +199,12 @@ const objLines = [
   '',
 ];
 writeOut('rn/theme.ts', objLines.join('\n'));
+
+// ── QML: the Qt client's theme singleton ─────────────────────────────
+
+console.log('\n QML:');
+
+writeOut('qml/Theme.qml', generateQml(resolvedBase, web.themes.dark.violet.colors, readJson('tokens/tv/scale.json')));
 
 if (stale) process.exitCode = 1;
 else console.log(check ? 'Design tokens are current.' : '\n Design tokens built successfully\n');

@@ -3190,6 +3190,43 @@ jobs:
                     path: ~/.yarn/berry/cache
                     key: yarn-cache-frontend-${{ github.sha }}
 
+    qt-client-quality:
+        runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
+        timeout-minutes: 30
+        # The distribution the TV box runs; the image carries no git, so the toolchain comes first.
+        container:
+            image: registry.opensuse.org/opensuse/tumbleweed@sha256:363dc54d36f6be98369d96620604d8c8b491b196206976176209bb244ba7cc4e
+        env:
+            QT_QPA_PLATFORM: offscreen
+        steps:
+            -   name: Install the Qt toolchain
+                run: zypper --non-interactive install --no-recommends git-core cmake ninja gcc-c++ nodejs-default qt6-base-devel qt6-declarative-devel qt6-quicktest-devel qt6-test-devel
+            -   name: Checkout
+                env:
+                    GIT_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                run: |
+                    if [ "$GITHUB_SERVER_URL" = https://github.com ]; then
+                        auth="basic $(printf 'x-access-token:%s' "$GIT_TOKEN" | base64 | tr -d '\n')"
+                    else
+                        auth="token $GIT_TOKEN"
+                    fi
+                    git config --global --add safe.directory "$PWD"
+                    git init -q
+                    git remote add origin ${{ github.event.repository.clone_url }}
+                    git -c http.extraHeader="Authorization: $auth" fetch -q origin "${{ github.event.pull_request.head.sha || github.sha }}"
+                    git checkout -q --detach "${{ github.event.pull_request.head.sha || github.sha }}"
+                    test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha || github.sha }}"
+            -   name: Route manifest against openapi.json
+                run: |
+                    node ui/qt/scripts/check-api-routes.mjs
+                    node --test ui/qt/scripts/check-api-routes.test.mjs
+            -   name: Build the Qt client
+                run: |
+                    cmake -S ui/qt -B ui/qt/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+                    cmake --build ui/qt/build
+            -   name: Qt Test and Qt Quick Test
+                run: ctest --test-dir ui/qt/build --output-on-failure
+
     dsp-quality:
         runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
         timeout-minutes: 30

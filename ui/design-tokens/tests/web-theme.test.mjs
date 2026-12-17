@@ -78,7 +78,7 @@ test('CSS defaults to dark/violet and supports either missing root attribute', (
 test('generation is reproducible and stale checking never writes output', () => {
   const directory = mkdtempSync(join(tmpdir(), 'baander-tokens-'));
   try {
-    for (const entry of ['tokens', 'build', 'build.mjs', 'web.mjs']) cpSync(join(root, entry), join(directory, entry), { recursive: true });
+    for (const entry of ['tokens', 'build', 'build.mjs', 'web.mjs', 'qml.mjs']) cpSync(join(root, entry), join(directory, entry), { recursive: true });
     const current = spawnSync(process.execPath, ['build.mjs', '--check'], { cwd: directory, encoding: 'utf8' });
     assert.equal(current.status, 0, current.stderr);
     const path = join(directory, 'build/web/theme.css');

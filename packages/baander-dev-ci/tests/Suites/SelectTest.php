@@ -223,7 +223,7 @@ final class SelectTest extends TestCase
         self::assertSame(0, $this->select(['--base', $this->commits['older'], '--head', $this->commits['newer'], '--format', 'github'], ['GITHUB_OUTPUT' => $file]));
         $outputs = $this->outputs($file);
         self::assertSame('kept', $outputs['earlier']);
-        self::assertCount(21, $outputs);
+        self::assertCount(22, $outputs);
         self::assertSame('run', $outputs['backend-shard']);
         self::assertSame('skip', $outputs['frontend-quality']);
         self::assertSame('skip', $outputs['registry-quality']);
@@ -398,8 +398,8 @@ final class SelectTest extends TestCase
         self::assertSame(0, $this->select(['--replay', '2'], $this->github()));
         $lines = explode("\n", trim(self::contents($this->output)));
         self::assertCount(3, $lines);
-        self::assertStringStartsWith('run 30 at ' . substr($this->commits['newer'], 0, 12) . ', base ' . substr($this->commits['root'], 0, 12) . ': skips frontend-quality, dsp-quality; 20 of 40 check minutes.', $lines[0]);
-        self::assertStringStartsWith('run 20 at ' . substr($this->commits['older'], 0, 12) . ', base ' . substr($this->commits['root'], 0, 12) . ': skips frontend-quality, dsp-quality; 30 of 40 check minutes.', $lines[1]);
+        self::assertStringStartsWith('run 30 at ' . substr($this->commits['newer'], 0, 12) . ', base ' . substr($this->commits['root'], 0, 12) . ': skips frontend-quality, qt-client-quality, dsp-quality; 20 of 40 check minutes.', $lines[0]);
+        self::assertStringStartsWith('run 20 at ' . substr($this->commits['older'], 0, 12) . ', base ' . substr($this->commits['root'], 0, 12) . ': skips frontend-quality, qt-client-quality, dsp-quality; 30 of 40 check minutes.', $lines[1]);
         self::assertSame('Selection would have saved 50 of 80 check-job minutes (62.5%) over 2 master push runs.', $lines[2]);
     }
 }

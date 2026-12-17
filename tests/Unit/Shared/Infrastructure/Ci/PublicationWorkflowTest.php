@@ -34,6 +34,8 @@ final class PublicationWorkflowTest extends TestCase
     private const string UPLOAD_ARTIFACT = 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9';
     private const string FORGEJO_UPLOAD_ARTIFACT = './.github/actions/forgejo-upload-artifact';
     private const array GATE_WORKFLOWS = ['ci.yaml', 'website.yaml', 'dsp-analysis.yaml', 'registry-nightly.yaml', 'dependency-advisories.yaml'];
+    /** Upstream job images used as published, by digest: the Docker CLI and the Tumbleweed release the Qt client targets. */
+    private const array UPSTREAM_IMAGES = ['docker:cli@sha256:', 'registry.opensuse.org/opensuse/tumbleweed@sha256:'];
     /** The steps a check job runs before its checks that the merge job, which runs no fixture or browser, leaves out. */
     private const array MERGE_SKIPS = ['Select mirrored drill images', 'Pull fixture images', 'Build movie player for full-stack playback'];
     private const string MIRROR_COPY = "Mirror the drills' Docker Hub images";
@@ -797,7 +799,7 @@ SH;
         self::assertSame('baander/' . $name, self::interpolate($workflow['env']['IMAGE_NAME'], $forgejo));
         foreach ($workflow['jobs'] as $job) {
             $image = $job['container']['image'] ?? null;
-            if ($image === null || str_starts_with($image, 'docker:cli@sha256:')) {
+            if ($image === null || array_any(self::UPSTREAM_IMAGES, static fn(string $upstream): bool => str_starts_with($image, $upstream))) {
                 continue;
             }
             self::assertMatchesRegularExpression('~^ghcr\.io/baander-app/baander-runner:[0-9a-f]{40}$~', self::interpolate($image, $github));
