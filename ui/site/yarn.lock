@@ -1574,18 +1574,18 @@ __metadata:
   linkType: hard
 
 "@rollup/pluginutils@npm:^5.1.3":
-  version: 5.6.0
-  resolution: "@rollup/pluginutils@npm:5.6.0"
+  version: 5.6.1
+  resolution: "@rollup/pluginutils@npm:5.6.1"
   dependencies:
     "@types/estree": "npm:^1.0.0"
     estree-walker: "npm:^2.0.2"
-    picomatch: "npm:^4.0.2"
+    picomatch: "npm:^4.0.4"
   peerDependencies:
     rollup: ^1.20.0||^2.0.0||^3.0.0||^4.0.0||^5.0.0
   peerDependenciesMeta:
     rollup:
       optional: true
-  checksum: 10c0/8aaae7132412432406b77c752859db2511481640c5f162e452d120af9dde8da9a4ce3216d8e2bc7880582f1a4a8be04baa82ba73b37522b93ed50dd6180f1897
+  checksum: 10c0/5318bfe265d0dfb403437e7734fde74f9a4ca70703f0dabfe1088e57de3ae38d5971f75afd318e48dcc1cdd012c80c69fdc94cf9ab937d4aa3c7df070b9e4198
   languageName: node
   linkType: hard
 
@@ -2834,11 +2834,11 @@ __metadata:
   linkType: hard
 
 "acorn@npm:^8.6.0":
-  version: 8.19.0
-  resolution: "acorn@npm:8.19.0"
+  version: 8.19.2
+  resolution: "acorn@npm:8.19.2"
   bin:
     acorn: bin/acorn
-  checksum: 10c0/21007e0ca638dd13d44a0ad26856b7a885cc6c4319cd2bc71694bc8ec3f0606c23ecd12b157e167f909d9d2b2d68d5b50fe3f54211b1aab7c3451a7c801fe62e
+  checksum: 10c0/516a1ece96b716c478762da1a65d89cd0ad4e9bd38626ca01bfad8f13b39d709d3fe709172cade7a6a64e025ffd12d14d17427bb44055d8680222e4738d51d76
   languageName: node
   linkType: hard
 
@@ -3166,9 +3166,9 @@ __metadata:
   linkType: hard
 
 "cytoscape@npm:^3.34.0":
-  version: 3.35.0
-  resolution: "cytoscape@npm:3.35.0"
-  checksum: 10c0/2c93219056fe9e1fc4313b8d05a075e716a9d54347cda7a99521d1bfa53b1a60a6078edbdb7a26376402f74dad37505272cc4ba950a0881d6cc9e88db57f0624
+  version: 3.35.1
+  resolution: "cytoscape@npm:3.35.1"
+  checksum: 10c0/7549c64be204ea2891c4c712d0aca4c28696de4dff6572c3bbf7500409ab25aa4eb54388c27dadb9f27f87b439edae97b43d7979425e8b6293caf45108ce9376
   languageName: node
   linkType: hard
 
@@ -3682,12 +3682,12 @@ __metadata:
   linkType: hard
 
 "es-toolkit@npm:^1.45.1":
-  version: 1.53.2
-  resolution: "es-toolkit@npm:1.53.2"
+  version: 1.54.0
+  resolution: "es-toolkit@npm:1.54.0"
   dependenciesMeta:
     vitepress-plugin-sandpack@1.1.4:
       unplugged: true
-  checksum: 10c0/5b0cad13f54e010d84fabd74dbc016a3db09cd9d3992bd97bc06fe54568af439333a61692e68494751c71fd2f453f882711cceb9c61239658a231f013882452a
+  checksum: 10c0/9f286c21f58f74a1085dfe404999a3faa0795bfd21ccd8676131326e4b51d65831b652015f2a4a5e61154eab4a86b84e2d2a384167d68e869d21345044ee800b
   languageName: node
   linkType: hard
 
@@ -4610,18 +4610,9 @@ __metadata:
   linkType: hard
 
 "lru-cache@npm:^11.0.0":
-  version: 11.5.4
-  resolution: "lru-cache@npm:11.5.4"
-  checksum: 10c0/695efc15b42b4e2bf7871dc4b326bad1d85b87c05a32175ccfa2813685db417a2b65fe4677c410d0cd86954c0673cab658c0228b4509890b8157dfa2de02e95f
-  languageName: node
-  linkType: hard
-
-"lru-cache@npm:^6.0.0":
-  version: 6.0.0
-  resolution: "lru-cache@npm:6.0.0"
-  dependencies:
-    yallist: "npm:^4.0.0"
-  checksum: 10c0/cb53e582785c48187d7a188d3379c181b5ca2a9c78d2bce3e7dee36f32761d1c42983da3fe12b55cb74e1779fa94cdc2e5367c028a9b35317184ede0c07a30a9
+  version: 11.6.0
+  resolution: "lru-cache@npm:11.6.0"
+  checksum: 10c0/ed8fa3a937130f927be3aca00c58293841bf516dea3fe1e7de11d685941fc9c090dc3345d8e664647af4d4b3c9d095913b7f7eb5ba345068903efb66c940c8a3
   languageName: node
   linkType: hard
 
@@ -4916,8 +4907,8 @@ __metadata:
   linkType: hard
 
 "node-gyp@npm:latest":
-  version: 13.1.0
-  resolution: "node-gyp@npm:13.1.0"
+  version: 13.2.0
+  resolution: "node-gyp@npm:13.2.0"
   dependencies:
     env-paths: "npm:^2.2.0"
     exponential-backoff: "npm:^3.1.1"
@@ -4925,13 +4916,13 @@ __metadata:
     nopt: "npm:^10.0.0"
     proc-log: "npm:^7.0.0"
     semver: "npm:^7.3.5"
-    tar: "npm:^7.5.7"
+    tar: "npm:^8.0.2"
     tinyglobby: "npm:^0.2.12"
     undici: "npm:^8.4.1"
     which: "npm:^7.0.0"
   bin:
     node-gyp: bin/node-gyp.js
-  checksum: 10c0/c6693e52e0e111b21f5cd8ff303b41b51f40338adcc79ac5c6a02399eba7039d50dc816dcafcc485870291a641f7cb75db8887a9bdd0de537fe635a3a81cba5b
+  checksum: 10c0/b5fdf5faab02d40a058ebbcf42e50bb11f51a82353ac23d13c4ad80d188f003988d05887816043c2b1d269d67ab78c2ce772cd716a20bf64eebc04e9bb51176d
   languageName: node
   linkType: hard
 
@@ -5565,27 +5556,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"semver@npm:6.3.1":
-  version: 6.3.1
-  resolution: "semver@npm:6.3.1"
+"semver@npm:6.3.2":
+  version: 6.3.2
+  resolution: "semver@npm:6.3.2"
   bin:
     semver: bin/semver.js
-  checksum: 10c0/e3d79b609071caa78bcb6ce2ad81c7966a46a7431d9d58b8800cfa9cb6a63699b3899a0e4bcce36167a284578212d9ae6942b6929ba4aa5015c079a67751d42d
+  checksum: 10c0/210073b9a7ca6e854ae003d2a735937ac9bce09b34975f28e1dd4c9fce41c1ebfa11aa2babf25ed72c1c79037db39ef7cfba441d05888d558745f47becc14c8f
   languageName: node
   linkType: hard
 
-"semver@npm:7.5.4":
-  version: 7.5.4
-  resolution: "semver@npm:7.5.4"
-  dependencies:
-    lru-cache: "npm:^6.0.0"
-  bin:
-    semver: bin/semver.js
-  checksum: 10c0/5160b06975a38b11c1ab55950cb5b8a23db78df88275d3d8a42ccf1f29e55112ac995b3a26a522c36e3b5f76b0445f1eef70d696b8c7862a2b4303d7b0e7609e
-  languageName: node
-  linkType: hard
-
-"semver@npm:^7.3.5, semver@npm:^7.5.3":
+"semver@npm:7.8.6, semver@npm:^7.3.5, semver@npm:^7.5.3":
   version: 7.8.6
   resolution: "semver@npm:7.8.6"
   bin:
@@ -5730,7 +5710,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tar@npm:7.5.24, tar@npm:^7.4.0, tar@npm:^7.5.7":
+"tar@npm:7.5.24, tar@npm:^7.4.0":
   version: 7.5.24
   resolution: "tar@npm:7.5.24"
   dependencies:
@@ -5740,6 +5720,13 @@ __metadata:
     minizlib: "npm:^3.1.0"
     yallist: "npm:^5.0.0"
   checksum: 10c0/6e9b955e6af05fdabf0400cd166f45795c7595657906a9afb1a86fe94a491936e1a7c1d068ec9ab8145db0fea66f0294db0a23f2e0183124d110df450f154275
+  languageName: node
+  linkType: hard
+
+"tar@npm:^8.0.2":
+  version: 8.1.8
+  resolution: "tar@npm:8.1.8"
+  checksum: 10c0/e32426b6256d49d1247b6c0c9b641252d475281a4cbde9e9addba5049c18336747b7bbf2a30a17672f7247557584f8ba2599b14463aa9eaaab402930a1a038d5
   languageName: node
   linkType: hard
 
@@ -6308,8 +6295,8 @@ __metadata:
   linkType: hard
 
 "ws@npm:^8.21.0":
-  version: 8.23.1
-  resolution: "ws@npm:8.23.1"
+  version: 8.23.2
+  resolution: "ws@npm:8.23.2"
   peerDependencies:
     bufferutil: ^4.0.1
     utf-8-validate: ">=5.0.2"
@@ -6318,7 +6305,7 @@ __metadata:
       optional: true
     utf-8-validate:
       optional: true
-  checksum: 10c0/32af99bf5f81d55a76446de997d4335e4a2597f2d70ed6e1955fad2df397f48ed076ccc26595980890b71da68e72bfa87f7a99f7a8d2e8f65f2a998ea32b8c68
+  checksum: 10c0/ed6dbe8af82a68ee3cd4229ad39cd2f292543e179d0625cdb937bcc7aa9ac1978c03379c62656ed1e70c9034ad87daa839b2e2bc835bf3249ec16800addf084e
   languageName: node
   linkType: hard
 
@@ -6347,13 +6334,6 @@ __metadata:
   dependencies:
     os-paths: "npm:^4.0.1"
   checksum: 10c0/d363f73aede0b198b9e76d2f40bd68b2af56ecd25d0c692cd6fbbfbd2857943f53a4ce97bd50584d8baf580e0cc20b40789d1ca22e4834499e5e1ea975ce35cb
-  languageName: node
-  linkType: hard
-
-"yallist@npm:^4.0.0":
-  version: 4.0.0
-  resolution: "yallist@npm:4.0.0"
-  checksum: 10c0/2286b5e8dbfe22204ab66e2ef5cc9bbb1e55dfc873bbe0d568aa943eb255d131890dfd5bf243637273d31119b870f49c18fcde2c6ffbb7a7a092b870dc90625a
   languageName: node
   linkType: hard
 

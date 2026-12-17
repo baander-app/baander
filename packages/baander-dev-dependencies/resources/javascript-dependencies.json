@@ -548,6 +548,14 @@
                 "value": "npm:8.4.2",
                 "reason": "Exact upstream selector replacement within the same major reduces audited advisory exposure; remaining advisories stay visible."
             },
+            "semver@npm:6.3.1": {
+                "value": "npm:6.3.2",
+                "reason": "Exact upstream selector replacement within the same major reduces audited advisory exposure; remaining advisories stay visible."
+            },
+            "semver@npm:7.5.4": {
+                "value": "npm:7.8.6",
+                "reason": "Exact upstream selector replacement within the same major reduces audited advisory exposure; remaining advisories stay visible."
+            },
             "smol-toml@npm:1.5.2": {
                 "value": "npm:1.9.1",
                 "reason": "Exact upstream selector replacement within the same major reduces audited advisory exposure; remaining advisories stay visible."
@@ -567,6 +575,12 @@
             "zod@npm:4.1.11": {
                 "value": "npm:4.6.7",
                 "reason": "Exact upstream selector replacement within the same major reduces audited advisory exposure; remaining advisories stay visible."
+            }
+        },
+        "ui/electron/package.json": {
+            "semver@npm:~7.7.3": {
+                "value": "npm:7.8.6",
+                "reason": "app-builder-lib 26.18.1, the newest electron-builder 26 release, declares semver ~7.7.3; the replacement stays in the same major, whose 7.8 releases add a function and fix bugs, and leaves the ReDoS-prone 7.7 range parser."
             }
         }
     }

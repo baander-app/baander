@@ -41,7 +41,9 @@ final class FrameworkIsolationMimeTest extends TestCase
             $validFinished = new Coroutine\Channel(1);
             Coroutine::create(static function () use ($pool, $validator, $invalidReady, $validFinished, &$errors, &$instances): void {
                 try {
-                    new Address('invalid-address');
+                    // Address rejects a string without addr-spec structure before it asks the
+                    // validator, so only a well-formed but invalid address records an error.
+                    new Address('member..name@baander.app');
                 } catch (RfcComplianceException) {
                     $errors['invalid'] = $validator->getError();
                 }

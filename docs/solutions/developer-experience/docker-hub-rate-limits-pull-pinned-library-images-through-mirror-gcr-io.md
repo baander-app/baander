@@ -71,7 +71,7 @@ whole `reference` with the variable's value, and the
 lists every role and its variable:
 
 ```sh
-BAANDER_NGINX_IMAGE=mirror.gcr.io/library/nginx:stable-alpine@sha256:f0727776f9401cbf050049551a438f4a5343b007220b14c9432af54a0bb9a849 \
+BAANDER_NGINX_IMAGE=mirror.gcr.io/library/nginx:stable-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce \
 BAANDER_DEVELOPMENT_REDIS_IMAGE=mirror.gcr.io/library/redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe \
 DOCKER_CONTEXT=default make preview-up OPTIONS="--docker-context default"
 ```

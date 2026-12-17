@@ -35,6 +35,8 @@
     "minimatch@npm:10.1.1": "npm:10.2.6",
     "path-to-regexp@npm:6.1.0": "npm:6.3.0",
     "path-to-regexp@npm:8.3.0": "npm:8.4.2",
+    "semver@npm:6.3.1": "npm:6.3.2",
+    "semver@npm:7.5.4": "npm:7.8.6",
     "smol-toml@npm:1.5.2": "npm:1.9.1",
     "tar@npm:7.5.11": "npm:7.5.24",
     "tar@npm:7.5.22": "npm:7.5.24",

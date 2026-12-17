@@ -24,8 +24,8 @@ new review and does not establish that a patch is obsolete.
 ## Symfony Redis Messenger delayed promotion
 
 `symfony-redis-messenger-recoverable-delays.patch` targets the locked
-`symfony/redis-messenger` 8.1.11, revision
-`b4566dacd772a782a57d0006af02f24f0a252d10`. Composer Patches 2.0.0 applies it; the reviewed
+`symfony/redis-messenger` 8.1.15, revision
+`3320a2604aa187ab491525b3c92444185d6fe2fc`. Composer Patches 2.0.0 applies it; the reviewed
 SHA-256 is recorded in `patches.lock.json`. Keep that lockfile available before
 Composer installation, including in production image builds. The upstream package
 retains its MIT license.
@@ -40,14 +40,33 @@ attributes, connection error text and DSN parsing in that file. The rewritten
 cluster host loop in `Connection::fromDsn()` is one line longer, which accounts for
 the offset; none of the changes touches delayed promotion.
 
-Upstream 8.1.11 leases a due sorted-set member by moving its score forward before
-inserting it into the stream. That improves recovery over the previous removal-first
-algorithm, but does not provide Baander's bounded promotion and immediate retry
-behavior. The retained patch selects a due member without removing it and runs a
-Lua script that checks its score, inserts the stream entry, then removes the exact
-member. A failed insertion retains the original due member. The payload uses the
-native client's serializer, preserving bodies, headers and existing delayed-member
-formats. Each poll promotes at most 100 messages.
+On 2026-12-17 the lock moved to 8.1.15. Composer Patches applied the unchanged file
+twice in the CI image: when it reinstalled the package into the checkout's
+`vendor/` directory, and during an install of that lock into an empty `vendor/`
+directory. GNU patch 2.8 and `git apply --check` place the second hunk 12 lines
+lower than the patch states, at line 491 of `Transport/Connection.php`. Between
+8.1.11 and 8.1.15 upstream changed option and DSN validation, TLS for Sentinel and
+Cluster connections, database selection for persistent connections, the keepalive
+check and receiver state reset in that file. Those changes add 11 lines above the
+hunk; with the one line from 8.1.11, that accounts for the offset. None of them
+touches delayed promotion.
+
+Upstream 8.1.15 also changed the default `serializer` option from
+`Redis::SERIALIZER_PHP` to `Redis::SERIALIZER_NONE`. The patch encodes the
+promoted stream entry with `_serialize()`, and `add()` writes stream entries
+through `xadd()`, so both follow the client's configured serializer. The 8.1.15
+receiver still reads entries written under the former default, with no class
+allowed. On 2026-12-17 `php scripts/test.php run messaging` passed 180 tests with
+2593 assertions against the patched 8.1.15.
+
+Upstream 8.1.15, like 8.1.11, leases a due sorted-set member by moving its score
+forward before inserting it into the stream. That improves recovery over the
+previous removal-first algorithm, but does not provide Baander's bounded promotion
+and immediate retry behavior. The retained patch selects a due member without
+removing it and runs a Lua script that checks its score, inserts the stream entry,
+then removes the exact member. A failed insertion retains the original due member.
+The payload uses the native client's serializer, preserving bodies, headers and
+existing delayed-member formats. Each poll promotes at most 100 messages.
 
 This is recoverable, at-least-once promotion. Redis executes the script without
 interleaving commands, but does not roll back writes after a script error. A failed

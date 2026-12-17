@@ -191,16 +191,26 @@ fails, the JSON and human output still carry the findings already collected.
 ## Remaining stable-release blockers
 
 The root lock comes from a full update within the existing constraints on
-2026-12-12. On 2026-12-14, Composer 2.11.1 `outdated --locked`, run in the CI image,
-listed 60 root packages behind their latest stable release, and `why-not --locked`
-named a requirement that holds 57 of them. The table groups those 57.
+2026-12-17. That day Composer 2.11.1 `outdated --locked`, run in the CI image,
+listed 57 root packages behind their latest stable release. `why-not --locked`
+named a requirement or conflict that holds 42 of them. The table groups all 57.
 
 | Root locked package | Locked | Latest stable | Blocking requirement |
 | --- | --- | --- | --- |
-| 54 Symfony components, such as [symfony/framework-bundle](https://repo.packagist.org/p2/symfony/framework-bundle.json) | 8.1.0 to 8.1.14 | 8.2.0 or 8.2.1 | The root manifest requires `~8.1` of each component it names, `baander/redis-rate-limiter` requires `~8.1.10` of three components, and `extra.symfony.require` is `8.1.*` |
+| 54 Symfony components, such as [symfony/framework-bundle](https://repo.packagist.org/p2/symfony/framework-bundle.json) | 8.1.0 to 8.1.15 | 8.2.0 to 8.2.2 | The root manifest requires `~8.1.0` to `~8.1.11` of each component it names, `baander/redis-rate-limiter` requires `~8.1.10` of three components, the 8.2 releases of ten components conflict with the locked 8.1 components, and `extra.symfony.require` is `8.1.*` |
 | [jetbrains/phpstorm-stubs](https://repo.packagist.org/p2/jetbrains/phpstorm-stubs.json) | 2026.3 | 2026.3.1 | Deptrac 4.7.3 requires 2024.3, 2025.3, 2026.1, 2026.2 or 2026.3 |
 | [swoole-bundle/z-engine](https://repo.packagist.org/p2/swoole-bundle/z-engine.json) | 8.5.2 | 8.5.3 | The root manifest requires exactly 8.5.2, which keeps the PHP 8.5 ZTS initialization patch |
 | [swoole/ide-helper](https://repo.packagist.org/p2/swoole/ide-helper.json) | 6.2.4 | 6.3.1 | The root manifest requires exactly 6.2.4, the selected Swoole version |
+
+`why-not --locked` named a holder for 39 of the 54 Symfony components. For the
+other 15, all transitive, it reported that no installed package has a requirement
+that excludes the latest release, whether Composer plugins were enabled or
+disabled. Those 15 are `symfony/clock`, `config`, `dom-crawler`, `error-handler`,
+`filesystem`, `finder`, `http-foundation`, `mime`, `options-resolver`, `process`,
+`security-core`, `security-csrf`, `string`, `type-info` and `var-exporter`. The
+update printed `Restricting packages listed in "symfony/symfony" to "8.1.*"`, so
+Symfony Flex probably holds them through `extra.symfony.require`. That cause is
+inferred from the update output; no command confirmed it.
 
 Moving to Symfony 8.2 takes a constraint change in three places: the root
 manifest, `baander/redis-rate-limiter` and `extra.symfony.require`. Until then, a
@@ -209,13 +219,10 @@ latest stable release, so no Deptrac update admits PhpStorm stubs 2026.3.1.
 [Local fixes and native pins](#local-fixes-and-native-pins) explains the z-engine
 and `swoole/ide-helper` pins.
 
-The other three root packages have newer releases that no requirement holds back:
-`predis/predis` 3.8.1, `sebastian/comparator` 8.4.1 and `web-auth/webauthn-lib`
-5.3.19. `why-not --locked` names nothing that depends on an older version, so a full
-update within the constraints can select them. In the TSDuck lock,
-`sebastian/comparator` 8.4.1 is likewise newer than the locked 8.4.0, and nothing
-holds it. The scripts lock has no package behind latest stable, and the relay lock
-holds no packages.
+No other root package is behind its latest stable release. The scripts and TSDuck
+locks also had full updates within their constraints on 2026-12-17, and
+`outdated --locked` then reported both up to date. The relay lock holds no
+packages.
 
 On 2026-11-24 the exact requirements in
 [reli-prof 0.12.0's manifest](https://github.com/reliforp/reli-prof/blob/22ef419d0670cd257fdf7970efafbe0fa09464ae/composer.json)
@@ -241,7 +248,7 @@ prove that the local behavior is unnecessary.
 The exact z-engine 8.5.2 selection retains the PHP 8.5 ZTS initialization patch.
 Swoole runtime declarations, platform metadata and stubs agree on 6.2.4; their
 agreement does not establish the installed extension version. The Redis Messenger
-patch retains bounded, recoverable delayed promotion on Symfony 8.1.11. See the
+patch retains bounded, recoverable delayed promotion on Symfony 8.1.15. See the
 [patch guide](../../../patches/README.md) for upstream references, native limits and
 the owning regressions. Preserve those proofs when changing a pin or removing a
 patch.

@@ -265,10 +265,11 @@ final class PublicationTest extends TestCase
     public function testAnArrowOutsideGeistGetsTheOneNotoSliceThatCoversIt(): void
     {
         $published = $this->publishPageFonts('<nav><a href="https://github.com/baander-app/baander">Source <span aria-hidden="true">↗</span></a></nav>');
+        $stylesheet = $published['stylesheet'] ?? '';
         self::assertSame(['noto-sans-sc-90-wght-normal.woff2'], $published['faces']);
-        self::assertSame(1, substr_count($published['stylesheet'] ?? '', '@font-face'), 'The page declares no face beyond the shared Latin Geist faces');
-        self::assertStringContainsString('font-family: "Noto Sans SC Variable";', $published['stylesheet'] ?? '');
-        self::assertStringContainsString('unicode-range: U+2197,U+2199;', $published['stylesheet'] ?? '');
+        self::assertSame(1, substr_count($stylesheet, '@font-face'), 'The page declares no face beyond the shared Latin Geist faces');
+        self::assertStringContainsString('font-family: "Noto Sans SC Variable";', $stylesheet);
+        self::assertStringContainsString('unicode-range: U+2197,U+2199;', $stylesheet);
     }
 
     public function testALatinPageLinksNoFontStylesheet(): void

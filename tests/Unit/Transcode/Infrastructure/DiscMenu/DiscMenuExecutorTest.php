@@ -1154,8 +1154,9 @@ final class DiscMenuExecutorTest extends TestCase
         self::assertSame('The disc menu failed.', $this->sessions->finished['state']->error ?? null);
         $warnings = self::contexts($logger->cleanLogs(), 'warning');
         self::assertCount(1, $warnings);
-        self::assertStringContainsString(str_repeat('forged ', 25), $warnings[0]['diagnostics'] ?? '');
-        self::assertDoesNotMatchRegularExpression('/[\p{Cc}\p{Cf}]/u', $warnings[0]['diagnostics'] ?? '');
+        $diagnostics = $warnings[0]['diagnostics'] ?? '';
+        self::assertStringContainsString(str_repeat('forged ', 25), $diagnostics);
+        self::assertDoesNotMatchRegularExpression('/[\p{Cc}\p{Cf}]/u', $diagnostics);
     }
 
     public function testTheLoggedRuntimeErrorOutputIsBoundedAtWarningAndWholeAtDebug(): void
