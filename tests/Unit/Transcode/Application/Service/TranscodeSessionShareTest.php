@@ -455,6 +455,11 @@ final class InMemorySessionShare implements TranscodeSessionSharePort
         return $this->occupied;
     }
 
+    public function occupiedVideoSlotsBesides(array $sessions): int
+    {
+        return $this->occupied;
+    }
+
     public function oldestSlotHolder(DateTimeImmutable $silentSince, array $excluding): ?HeldTranscodeSession
     {
         $this->slotQueries[] = $silentSince;

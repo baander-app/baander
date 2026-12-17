@@ -84,7 +84,7 @@ final class CopyStartRace
         $runtime = new TranscodeRuntimeState($connection, $plain);
         $storage = new TranscodeFileStorage(new SegmentFileResolver('/fixture/copy-start-race'));
         $profile = new DeploymentProfile(videoEncoderSlots: self::VIDEO_SLOTS);
-        $share = new TranscodeSessionShare(new TranscodeSessionShareStore($connection), $runtime, $plain, self::settings(), $profile, new NativeClock());
+        $share = new TranscodeSessionShare(new TranscodeSessionShareStore($connection, $profile), $runtime, $plain, self::settings(), $profile, new NativeClock());
 
         $jobs = new TranscodeJobService(new TranscodeJobRepository($manager), $storage, new EventDispatcher(), $runtime, $plain, new NullLogger());
         $sessions = new TranscodeSessionRepository($manager);

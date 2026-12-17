@@ -13,6 +13,8 @@ use App\Transcode\Application\Port\DiscMenuSessionStoreInterface;
 use App\Transcode\Application\Port\TranscodeExecutionOwnershipPort;
 use Baander\Core\EnvironmentVariable;
 use Closure;
+use DateTimeImmutable;
+use DateTimeZone;
 
 /**
  * Each executable child owns a fresh kernel and at most one claimed media job, on one native
@@ -27,7 +29,9 @@ use Closure;
  * so they run no disc menus.
  *
  * A step reaps children, serves slot channels and admits pending jobs; it is due every 50 ms,
- * whether the runner's own loop or a cooperative host steps it.
+ * whether the runner's own loop or a cooperative host steps it. A launch, park, grant or reap marks
+ * the slot record stale, and a step that ends with a stale record writes the current children to
+ * it; a write the database did not take stays stale for the next step.
  */
 final class MediaWorkerRunner implements DescendantOwningLoop
 {
@@ -47,11 +51,13 @@ final class MediaWorkerRunner implements DescendantOwningLoop
     private const int CHANNEL_LINE_BYTES = 64;
 
     /**
-     * @var array<string, array{process: resource, kind: string, slot: ?string, channel: resource|null, buffer: string, waiting: bool, parked: ?int}>
+     * @var array<string, array{process: resource, kind: string, key: string, session: ?string, launchedAt: DateTimeImmutable, slot: ?string, generation: ?int, channel: resource|null, buffer: string, waiting: bool, parked: ?int}>
      *      a parked disc menu child holds no slot, and parked orders it by when it parked; a
      *      waiting one asked for a slot
      */
     private array $children = [];
+
+    private bool $recordStale = false;
 
     /** Orders parks; the lowest live value is the longest-parked child. */
     private int $parks = 0;
@@ -74,6 +80,7 @@ final class MediaWorkerRunner implements DescendantOwningLoop
         private readonly AudioRenditionRuntimePort $audio,
         private readonly DiscMenuSessionStoreInterface $discMenus,
         private readonly MediaWorkerAuthorityInterface $authority,
+        private readonly MediaSlotRecordInterface $slotRecord,
         private readonly DeploymentProfile $deploymentProfile,
         private readonly string $jobScript = __DIR__ . '/../../../../bin/worker-media-job.php',
         private readonly string $phpBinary = PHP_BINARY,
@@ -109,10 +116,14 @@ final class MediaWorkerRunner implements DescendantOwningLoop
         }
     }
 
-    /** Checks authority and every connection to runtime state; readiness is possible only after this. */
+    /**
+     * Checks authority and every connection to runtime state, and removes the slot records an
+     * earlier launch left; readiness is possible only after this.
+     */
     public function prepare(): void
     {
         $this->authority->assertActive();
+        $this->slotRecord->removeOtherLaunches();
         $this->video->pending(1);
         $this->audio->pending(1);
         $this->discMenus->pending(1);
@@ -135,6 +146,7 @@ final class MediaWorkerRunner implements DescendantOwningLoop
         if ($this->admitting) {
             $this->admit($now, $busySlots, $stopRequested);
         }
+        $this->syncSlotRecord();
 
         return $now + self::REAP_INTERVAL_SECONDS;
     }
@@ -172,13 +184,13 @@ final class MediaWorkerRunner implements DescendantOwningLoop
                 return;
             }
             if (isset($videos[$index])) {
-                $this->launch('video', $videos[$index]->jobId->toString(), $stopRequested);
+                $this->launch('video', $videos[$index]->jobId->toString(), $videos[$index]->sessionId->toString(), $stopRequested);
             }
             if (isset($menus[$index])) {
-                $this->launch('disc-menu', $menus[$index]->toString(), $stopRequested);
+                $this->launch('disc-menu', $menus[$index]->toString(), null, $stopRequested);
             }
             if (isset($audios[$index])) {
-                $this->launch('audio', $audios[$index]->key, $stopRequested);
+                $this->launch('audio', $audios[$index]->key, null, $stopRequested);
             }
         }
     }
@@ -197,8 +209,11 @@ final class MediaWorkerRunner implements DescendantOwningLoop
         return !$this->deploymentProfile->isRemux();
     }
 
-    /** @param Closure():bool $stopRequested */
-    private function launch(string $kind, string $key, Closure $stopRequested): void
+    /**
+     * @param ?string $session the session a video job's admission named
+     * @param Closure():bool $stopRequested
+     */
+    private function launch(string $kind, string $key, ?string $session, Closure $stopRequested): void
     {
         $childKey = $kind . ':' . $key;
         if (isset($this->children[$childKey])) {
@@ -238,7 +253,20 @@ final class MediaWorkerRunner implements DescendantOwningLoop
         if (!is_resource($process)) {
             throw new \RuntimeException('Media execution child could not launch.');
         }
-        $this->children[$childKey] = ['process' => $process, 'kind' => $kind, 'slot' => $slot, 'channel' => $channel, 'buffer' => '', 'waiting' => false, 'parked' => null];
+        $this->children[$childKey] = [
+            'process' => $process,
+            'kind' => $kind,
+            'key' => $key,
+            'session' => $session,
+            'launchedAt' => new DateTimeImmutable('now', new DateTimeZone('UTC')),
+            'slot' => $slot,
+            'generation' => $generation,
+            'channel' => $channel,
+            'buffer' => '',
+            'waiting' => false,
+            'parked' => null,
+        ];
+        $this->recordStale = true;
     }
 
     private function nextGeneration(string $slot): int
@@ -276,7 +304,9 @@ final class MediaWorkerRunner implements DescendantOwningLoop
                 if ($line === self::PARK) {
                     $this->children[$key]['parked'] = $this->parks++;
                     $this->children[$key]['slot'] = null;
+                    $this->children[$key]['generation'] = null;
                     $this->children[$key]['waiting'] = false;
+                    $this->recordStale = true;
                 } elseif ($line === self::RESUME) {
                     $this->children[$key]['waiting'] = $this->children[$key]['slot'] === null;
                 } else {
@@ -334,8 +364,10 @@ final class MediaWorkerRunner implements DescendantOwningLoop
                 continue;
             }
             $this->children[$key]['slot'] = $slot;
+            $this->children[$key]['generation'] = $generation;
             $this->children[$key]['waiting'] = false;
             $this->children[$key]['parked'] = null;
+            $this->recordStale = true;
         }
     }
 
@@ -378,9 +410,15 @@ final class MediaWorkerRunner implements DescendantOwningLoop
      */
     private function withheldVideoSlots(): int
     {
-        $slotless = array_filter(array_column($this->children, 'slot'), is_null(...));
+        return array_filter(array_column($this->children, 'slot'), is_null(...))
+            |> count(...)
+            |> self::withheldVideoSlotsFor(...);
+    }
 
-        return max(0, count($slotless) - MediaSlotBounds::PARKED_DISC_MENUS);
+    /** The video slots withheld while the given number of live children hold none; the web side's slot count derives the same. */
+    public static function withheldVideoSlotsFor(int $slotless): int
+    {
+        return max(0, $slotless - MediaSlotBounds::PARKED_DISC_MENUS);
     }
 
     /**
@@ -422,6 +460,7 @@ final class MediaWorkerRunner implements DescendantOwningLoop
             $this->closeChannel($key);
             proc_close($child['process']);
             unset($this->children[$key]);
+            $this->recordStale = true;
             $failed = $failed || $signalled || $exit !== 0;
         }
         if ($requireSuccess && $failed) {
@@ -445,5 +484,28 @@ final class MediaWorkerRunner implements DescendantOwningLoop
             // Never replace or claim containment of a child whose descendants are uncertain.
             throw new \RuntimeException('Media children exceeded the drain deadline; deployment containment is required.');
         }
+        // One try: rows a failed write leaves stop counting once the lease expires.
+        $this->syncSlotRecord();
+    }
+
+    /**
+     * Writes the children to the slot record when they changed since its last write. A write the
+     * database did not take keeps the record stale for the next step; only a constraint violation,
+     * a defect, throws.
+     */
+    private function syncSlotRecord(): void
+    {
+        if ($this->recordStale && $this->slotRecord->sync($this->slotHolders())) {
+            $this->recordStale = false;
+        }
+    }
+
+    /** @return list<MediaSlotHolder> */
+    private function slotHolders(): array
+    {
+        return array_map(
+            static fn (array $child): MediaSlotHolder => new MediaSlotHolder($child['kind'], $child['key'], $child['session'], $child['slot'], $child['generation'], $child['launchedAt']),
+            $this->children,
+        ) |> array_values(...);
     }
 }

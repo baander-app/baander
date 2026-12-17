@@ -36,7 +36,7 @@ final class TranscodeStartupSlotStageTest extends TestCase
 {
     use OwnershipPersistenceHarness;
 
-    private const array TABLES = ['videos', 'transcode_jobs', 'transcode_sessions', 'transcode_runtime_state', 'transcode_control_receipts', 'disc_menu_sessions'];
+    private const array TABLES = ['videos', 'transcode_jobs', 'transcode_sessions', 'transcode_runtime_state', 'transcode_control_receipts', 'disc_menu_sessions', 'media_slot_holders', 'worker_deployment_leases'];
     private const int VIDEO_SLOTS = 2;
 
     public function testAStartWhileAnotherMembersStreamsFillEverySlotAnswersTheSlotWaitAndNamesNoneOfThem(): void
@@ -83,12 +83,13 @@ final class TranscodeStartupSlotStageTest extends TestCase
     /** Waits out the admission deadline of a start no media worker accepts. */
     private function refusal(Connection $connection, TranscodeRuntimeState $runtime, TranscodeSession $start): TranscodeStartupUnavailableException
     {
+        $profile = new DeploymentProfile(videoEncoderSlots: self::VIDEO_SLOTS);
         $share = new TranscodeSessionShare(
-            new TranscodeSessionShareStore($connection),
+            new TranscodeSessionShareStore($connection, $profile),
             $runtime,
             self::transaction($connection),
             $this->createStub(SystemSettingsPortInterface::class),
-            new DeploymentProfile(videoEncoderSlots: self::VIDEO_SLOTS),
+            $profile,
             new NativeClock(),
         );
         $wait = new TranscodeStartupWait($runtime, $this->createStub(SleeperInterface::class), $share);

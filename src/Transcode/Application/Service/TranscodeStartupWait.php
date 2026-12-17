@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Transcode\Application\Service;
 
 use App\Shared\Application\Port\SleeperInterface;
+use App\Shared\Domain\Model\Uuid;
 use App\Transcode\Application\DTO\TranscodeRuntimeSnapshot;
 use App\Transcode\Application\Exception\TranscodeStartupUnavailableException;
 use App\Transcode\Application\Port\TranscodeExecutionOwnershipPort;
@@ -31,7 +32,8 @@ final readonly class TranscodeStartupWait
      * A start that fails leaves no admission pending: those still waiting are refused, and the
      * sessions a worker already accepted stay with the client, whose next start hands them back.
      * A start that no worker accepted in time names the slot wait when every video slot is
-     * occupied; its own admissions are refused first, so they do not count toward the slots.
+     * occupied; its own admissions are refused first, and the work of the sessions no worker
+     * accepted does not count toward the slots.
      *
      * @param list<TranscodeSession> $sessions
      * @throws TranscodeStartupUnavailableException when a worker refused a session, or none accepted it in time
@@ -53,9 +55,10 @@ final readonly class TranscodeStartupWait
                 $this->sleeper->sleep(0.1);
             }
         }
-        if ($this->refuse($waiting, $requestId) !== []) {
+        $unaccepted = $this->refuse($waiting, $requestId);
+        if ($unaccepted !== []) {
             throw new TranscodeStartupUnavailableException(
-                $this->share->everyVideoSlotOccupied() ? PreparationStage::AwaitingVideoSlot : null,
+                $this->share->everyVideoSlotOccupied(self::ids($unaccepted)) ? PreparationStage::AwaitingVideoSlot : null,
             );
         }
     }
@@ -74,6 +77,15 @@ final readonly class TranscodeStartupWait
             fn (TranscodeSession $session): bool => $this->ownership->expireAdmission($session->getJobId(), $session->getId(), $requestId)
                 || !self::accepted($this->ownership->find($session->getJobId()), $session),
         );
+    }
+
+    /**
+     * @param array<int, TranscodeSession> $sessions
+     * @return list<Uuid>
+     */
+    private static function ids(array $sessions): array
+    {
+        return array_map(static fn (TranscodeSession $session): Uuid => $session->getId(), $sessions) |> array_values(...);
     }
 
     private static function accepted(?TranscodeRuntimeSnapshot $runtime, TranscodeSession $session): bool

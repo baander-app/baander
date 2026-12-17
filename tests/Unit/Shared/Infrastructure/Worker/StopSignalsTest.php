@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Shared\Infrastructure\Worker;
 
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Infrastructure\Worker\StopSignals;
+use App\Tests\Unit\Transcode\Infrastructure\Worker\InMemoryMediaSlotRecord;
 use App\Transcode\Application\Port\AudioRenditionRuntimePort;
 use App\Transcode\Application\Port\DiscMenuSessionStoreInterface;
 use App\Transcode\Application\Port\TranscodeExecutionOwnershipPort;
@@ -101,6 +102,7 @@ final class StopSignalsTest extends TestCase
             $this->createStub(AudioRenditionRuntimePort::class),
             $this->createStub(DiscMenuSessionStoreInterface::class),
             $this->createStub(MediaWorkerAuthorityInterface::class),
+            new InMemoryMediaSlotRecord(),
             new DeploymentProfile(videoEncoderSlots: 0, audioEncoderSlots: 1),
         );
 

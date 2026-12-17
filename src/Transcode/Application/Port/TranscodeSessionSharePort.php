@@ -28,10 +28,22 @@ interface TranscodeSessionSharePort
     public function heldBy(Uuid $userId): array;
 
     /**
-     * Video executions, encodes and copies, that run in a slot or wait for one within their admission
-     * deadline, and disc menu runtimes that run in a slot or wait for one while their player reads.
+     * The video slots work a start can make room in occupies: media worker children of video
+     * executions, encodes and copies, and of disc menus on a slot, whether or not their work still
+     * runs, until the worker reaps them; the video slots the worker withholds for its children
+     * without one; and, without a child yet, video executions that wait for a slot within their
+     * admission deadline and disc menu runtimes that wait for one while their player reads.
      */
     public function occupiedVideoSlots(): int;
+
+    /**
+     * The video slots occupied by work other than the given sessions, for the slot wait of a start:
+     * the count of occupiedVideoSlots(), with the audio copies that fill shared copy slots under
+     * remux, less the children and waiting executions of the given sessions.
+     *
+     * @param list<Uuid> $sessions sessions whose work does not count
+     */
+    public function occupiedVideoSlotsBesides(array $sessions): int;
 
     /**
      * The held session with the oldest sign of life whose execution or menu runtime occupies a video

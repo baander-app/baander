@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
+use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Party\PartyCreationRace;
@@ -140,7 +141,7 @@ final class AccountDeletionTranscodeLockTest extends TestCase
         $menu = $this->menu($departing['id'], $client, $menuId);
         $job = $this->job($departing['id']);
         $session = $this->admitted($job, $this->session($departing['id'], $job, $sessionId));
-        $share = new TranscodeSessionShareStore($this->worker);
+        $share = new TranscodeSessionShareStore($this->worker, new DeploymentProfile());
 
         $deletion = null;
         $deletionWait = null;

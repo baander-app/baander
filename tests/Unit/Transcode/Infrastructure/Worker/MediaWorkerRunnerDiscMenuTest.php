@@ -34,9 +34,11 @@ final class MediaWorkerRunnerDiscMenuTest extends TestCase
     private const float SETTLE_SECONDS = 0.3;
 
     private string $directory;
+    private InMemoryMediaSlotRecord $record;
 
     protected function setUp(): void
     {
+        $this->record = new InMemoryMediaSlotRecord();
         $this->directory = sys_get_temp_dir() . '/baander-media-disc-menu-slots-' . bin2hex(random_bytes(8));
         mkdir($this->directory);
         file_put_contents($this->directory . '/child.php', <<<'PHP'
@@ -202,6 +204,40 @@ final class MediaWorkerRunnerDiscMenuTest extends TestCase
         );
 
         self::assertSame(['slot media-video-0 3'], $this->grants($menu), 'The finished job\'s slot goes to the waiting menu under a new generation.');
+    }
+
+    public function testTheSlotRecordFollowsAMenuThatParksAndIsGrantedASlotAgain(): void
+    {
+        $menu = Uuid::generate();
+        $this->plan($menu, [['say' => 'park'], ['await' => 'parked'], ['say' => 'resume'], ['grant' => true], ['await' => 'done']]);
+        $held = fn (): array => array_map(
+            static fn (array $holder): array => [$holder[3], $holder[4]],
+            $this->record->writes === [] ? [] : $this->record->write(count($this->record->writes) - 1),
+        );
+
+        $this->runUntilSettled(
+            new DeploymentProfile(videoEncoderSlots: 1, audioEncoderSlots: 0),
+            $this->videoJobs(static fn (): array => []),
+            $this->menus(fn (): array => $this->launches() === [] ? [$menu] : []),
+            1,
+            function () use ($menu, $held): void {
+                if ($held() === [[null, null]]) {
+                    touch($this->directory . '/release-' . $menu->toString() . '-parked');
+                }
+            },
+            settleUntil: fn (): bool => $this->grants($menu) !== [],
+        );
+
+        $states = array_map(
+            fn (int $index): array => array_map(static fn (array $holder): array => [$holder[0], $holder[3], $holder[4]], $this->record->write($index)),
+            array_keys($this->record->writes),
+        );
+        self::assertSame([
+            [['disc-menu', 'media-video-0', 1]],
+            [['disc-menu', null, null]],
+            [['disc-menu', 'media-video-0', 2]],
+            [],
+        ], $states, 'Launched on the slot, parked without one, granted it under a new generation, drained.');
     }
 
     public function testAWaitingMenuTakesAFreeSlotBeforeAnyNewJob(): void
@@ -495,7 +531,7 @@ final class MediaWorkerRunnerDiscMenuTest extends TestCase
         }
         $deadline = microtime(true) + 5;
         $settledFrom = null;
-        new MediaWorkerRunner($video, $audio, $menus, $this->createStub(MediaWorkerAuthorityInterface::class), $profile, $this->directory . '/child.php')->run(
+        new MediaWorkerRunner($video, $audio, $menus, $this->createStub(MediaWorkerAuthorityInterface::class), $this->record, $profile, $this->directory . '/child.php')->run(
             function () use ($onPoll, $expectedLaunches, $deadline, $settleUntil, &$settledFrom): bool {
                 $onPoll?->__invoke();
                 if (count($this->launches()) >= $expectedLaunches && ($settleUntil?->__invoke() ?? true)) {

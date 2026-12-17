@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Transcode;
 
 use App\Catalog\Infrastructure\Doctrine\Entity\VideoEntity;
+use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\PublicId;
@@ -234,7 +235,7 @@ final class DiscMenuSessionStoreTest extends TestCase
     {
         $owner = $this->createUser();
         $session = $this->lapsedMenu($owner, Uuid::v7());
-        $share = new TranscodeSessionShareStore($this->manager->getConnection());
+        $share = new TranscodeSessionShareStore($this->manager->getConnection(), new DeploymentProfile());
         $held = static fn (): array => array_map(
             static fn (HeldTranscodeSession $heldSession): string => $heldSession->sessionId->toString(),
             $share->heldBy($owner),

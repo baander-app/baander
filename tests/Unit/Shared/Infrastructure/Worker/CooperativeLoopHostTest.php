@@ -20,6 +20,7 @@ use App\Shared\Infrastructure\Worker\CooperativeLoop;
 use App\Shared\Infrastructure\Worker\CooperativeLoopHost;
 use App\Shared\Infrastructure\Worker\DescendantOwningLoop;
 use App\Tests\Fixtures\Shared\OutboxRelayPassFixture;
+use App\Tests\Unit\Transcode\Infrastructure\Worker\InMemoryMediaSlotRecord;
 use App\Transcode\Application\DTO\AudioRenditionInput;
 use App\Transcode\Application\DTO\AudioRenditionRuntimeSnapshot;
 use App\Transcode\Application\Port\AudioRenditionFormat;
@@ -622,6 +623,7 @@ final class CooperativeLoopHostTest extends TestCase
             $audio,
             $this->createStub(DiscMenuSessionStoreInterface::class),
             $this->createStub(MediaWorkerAuthorityInterface::class),
+            new InMemoryMediaSlotRecord(),
             new DeploymentProfile(videoEncoderSlots: 0, audioEncoderSlots: $audioSlots),
             $script,
             $php,

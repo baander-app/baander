@@ -34,8 +34,10 @@ final class TranscodeStartupWaitTest extends TestCase
     /** @var array<string, TranscodeSession> */
     private array $sessions = [];
     private int $sleeps = 0;
-    /** Video executions and disc menus that occupy a slot once the start's own admissions are refused. */
+    /** Video executions and disc menus that occupy a slot besides the start's unaccepted sessions. */
     private int $occupiedSlots = 0;
+    /** @var list<list<string>> the sessions each slot count left out */
+    private array $slotCounts = [];
     private TranscodeStartupWait $wait;
 
     protected function setUp(): void
@@ -65,7 +67,11 @@ final class TranscodeStartupWaitTest extends TestCase
             $this->outcomes[$job->toString()] === 'accepted',
         ));
         $slots = $this->createStub(TranscodeSessionSharePort::class);
-        $slots->method('occupiedVideoSlots')->willReturnCallback(fn (): int => $this->occupiedSlots);
+        $slots->method('occupiedVideoSlotsBesides')->willReturnCallback(function (array $sessions): int {
+            $this->slotCounts[] = array_map(static fn (Uuid $id): string => $id->toString(), $sessions);
+
+            return $this->occupiedSlots;
+        });
         $this->wait = new TranscodeStartupWait($this->ownership, $sleeper, $this->freeSessionShare($slots));
     }
 
@@ -147,6 +153,30 @@ final class TranscodeStartupWaitTest extends TestCase
         }
     }
 
+    public function testTheSlotWaitLeavesOutOnlyTheSessionsNoWorkerAccepted(): void
+    {
+        $this->occupiedSlots = self::videoSlots();
+        $late = $this->session(acceptedAfter: null);
+        $never = $this->session(acceptedAfter: null);
+        $this->ownership->expects(self::exactly(2))->method('expireAdmission')->willReturnCallback(function (Uuid $job) use ($late): bool {
+            if ($job->equals($late->getJobId())) {
+                $this->outcomes[$job->toString()] = 'accepted';
+
+                return false;
+            }
+
+            return true;
+        });
+
+        try {
+            $this->wait->await([$late, $never], self::REQUEST);
+            self::fail('No worker accepted one of the sessions.');
+        } catch (TranscodeStartupUnavailableException $refusal) {
+            self::assertSame(PreparationStage::AwaitingVideoSlot, $refusal->preparationStage);
+        }
+        self::assertSame([[$never->getId()->toString()]], $this->slotCounts, 'The child of the session accepted at the deadline counts as other work.');
+    }
+
     public function testADeadlinePassedWithAFreeVideoSlotNamesNoStage(): void
     {
         $this->occupiedSlots = self::videoSlots() - 1;
@@ -171,6 +201,7 @@ final class TranscodeStartupWaitTest extends TestCase
         } catch (TranscodeStartupUnavailableException $refusal) {
             self::assertNull($refusal->preparationStage);
         }
+        self::assertSame([], $this->slotCounts, 'A refusal by a worker reads no slots.');
     }
 
     /** The video slots of the deployment the free session share runs on. */

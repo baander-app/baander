@@ -88,7 +88,7 @@ final class TranscodeSessionSharePersistenceTest extends TestCase
 {
     use OwnershipPersistenceHarness;
 
-    private const array TABLES = ['videos', 'transcode_jobs', 'transcode_sessions', 'transcode_runtime_state', 'transcode_control_receipts', 'disc_menu_sessions'];
+    private const array TABLES = ['videos', 'transcode_jobs', 'transcode_sessions', 'transcode_runtime_state', 'transcode_control_receipts', 'disc_menu_sessions', 'media_slot_holders', 'worker_deployment_leases'];
 
     public function testAStartPastTheShareEndsTheUsersLongestSilentSessionAndIsRefusedWhileEveryOtherPlays(): void
     {
@@ -342,7 +342,7 @@ final class TranscodeSessionSharePersistenceTest extends TestCase
         $menus = $this->discMenus($this->stack(Uuid::generate(), 8), $video);
         $public = $this->publicId($connection, $video);
         $worker = new DiscMenuSessionStore($this->manager);
-        $share = new TranscodeSessionShareStore($connection);
+        $share = new TranscodeSessionShareStore($connection, new DeploymentProfile());
         $owners = [];
         $open = function (string $name) use ($menus, $public, &$owners): Uuid {
             $owners[$name] = Uuid::generate();
@@ -937,7 +937,7 @@ $settings = new class implements \App\Shared\Application\Port\SystemSettingsPort
     public function get(string $key): bool|int|string { return $key === \App\Transcode\Application\Settings\TranscodeSettingDefinitions::SESSIONS_PER_USER ? 6 : throw new \LogicException($key); }
 };
 $share = new \App\Transcode\Application\Service\TranscodeSessionShare(
-    new \App\Transcode\Infrastructure\Doctrine\TranscodeSessionShareStore($connection),
+    new \App\Transcode\Infrastructure\Doctrine\TranscodeSessionShareStore($connection, new \App\Shared\Application\DTO\DeploymentProfile()),
     new \App\Transcode\Infrastructure\Doctrine\TranscodeRuntimeState($connection, $transaction),
     $transaction,
     $settings,
@@ -1269,7 +1269,7 @@ PHP;
 
     private static function share(Connection $connection, TranscodeRuntimeState $runtime, DeploymentProfile $profile, int $sessionsPerUser = 6): TranscodeSessionShare
     {
-        return new TranscodeSessionShare(new TranscodeSessionShareStore($connection), $runtime, self::transaction($connection), self::settings($sessionsPerUser), $profile, new NativeClock());
+        return new TranscodeSessionShare(new TranscodeSessionShareStore($connection, $profile), $runtime, self::transaction($connection), self::settings($sessionsPerUser), $profile, new NativeClock());
     }
 
     private function sessionRequest(Connection $connection, Uuid $video): CreateTranscodeSessionRequest

@@ -1773,6 +1773,14 @@ services:
     App\Transcode\Infrastructure\Worker\MediaWorkerAuthorityInterface:
         alias: App\Transcode\Infrastructure\Worker\DoctrineMediaWorkerAuthority
 
+    # The media worker's slot record, on its counted Doctrine connection; only a media-role
+    # process has the launch identity the factory reads.
+    App\Transcode\Infrastructure\Worker\DoctrineMediaSlotRecord:
+        factory: ['App\Transcode\Infrastructure\Worker\DoctrineMediaSlotRecord', 'forThisWorker']
+
+    App\Transcode\Infrastructure\Worker\MediaSlotRecordInterface:
+        alias: App\Transcode\Infrastructure\Worker\DoctrineMediaSlotRecord
+
     worker.media.runner:
         alias: App\Transcode\Infrastructure\Worker\MediaWorkerRunner
         public: true

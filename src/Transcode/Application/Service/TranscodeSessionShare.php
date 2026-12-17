@@ -157,10 +157,15 @@ final readonly class TranscodeSessionShare
         return max(1, $this->limit() - self::menuAllowance($this->store->heldBy($userId), $requestId));
     }
 
-    /** Whether running and waiting video executions and disc menus occupy every video slot. */
-    public function everyVideoSlotOccupied(): bool
+    /**
+     * Whether work other than the given sessions occupies every video slot: the slot wait of a start
+     * whose sessions no worker accepted.
+     *
+     * @param list<Uuid> $unaccepted the start's sessions no worker accepted
+     */
+    public function everyVideoSlotOccupied(array $unaccepted): bool
     {
-        return $this->store->occupiedVideoSlots() >= $this->videoSlots();
+        return $this->store->occupiedVideoSlotsBesides($unaccepted) >= $this->videoSlots();
     }
 
     /**
@@ -306,8 +311,9 @@ final readonly class TranscodeSessionShare
 
     /**
      * The slots the media worker runs a video execution, encode or copy, in: the video slots, or under
-     * remux the shared copy slots. Audio copies share those under remux and are not counted: no
-     * session holds them, so none can be ended for their slot, and a start waits for one to finish.
+     * remux the shared copy slots. Audio copies share those under remux. Making room leaves them out:
+     * no session holds them, so none can be ended for their slot, and a start waits for one to finish.
+     * The slot wait counts them, since a start waits for their slots as for any other.
      */
     private function videoSlots(): int
     {

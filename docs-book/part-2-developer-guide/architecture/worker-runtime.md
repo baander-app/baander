@@ -475,6 +475,22 @@ than four children lack a slot, the runner keeps one video slot from new jobs fo
 each child beyond the cap. Renewal fails a session whose title has played six hours
 without input.
 
+The runner keeps a slot record, the PostgreSQL table `media_slot_holders`
+([DoctrineMediaSlotRecord](../../../src/Transcode/Infrastructure/Worker/DoctrineMediaSlotRecord.php)),
+with one row per child: its job kind and key, the session a video child's admission
+named, and the native slot and generation it holds. A disc menu child that parked or
+waits for a grant holds no slot. A launch, park, grant or reap marks the record
+stale, and the step that marked it rewrites the launch's rows in one transaction at
+its end. A write the database refuses is logged as a warning and retried by the next
+step; a constraint violation is a defect and fails the step. `prepare()` deletes the
+rows of the namespace's earlier launches while this launch holds the active lease,
+and `drain()` writes the empty set once, after it has reaped every child. The web
+server counts only the rows of a launch whose deployment lease is active and
+unexpired, so the rows of a launch that stopped before its last write stop counting
+when its lease expires.
+[Worker pair execution](../contexts/transcode.md#worker-pair-execution) describes
+the counts.
+
 Each job child boots a fresh kernel in control. Probes, FFmpeg and media helpers
 run in execution: the child submits them to the native daemon over the Unix socket
 `native.sock` in the boot's directory on the IPC volume, and every request carries
@@ -509,6 +525,7 @@ storage:
 | Resource samples | IPC volume, per boot ([ResourceChannel](../../../src/Shared/Infrastructure/Worker/Autoscaling/ResourceChannel.php)) | Execution supervisor | Autoscaler; the admission ledger at a fixed count |
 | Native requests | IPC volume, `native.sock` per boot | Media coordinator and job children, execution supervisor | Native daemon |
 | Messages | Redis streams `messages` and `scheduler_occurrences` | Producers in web and workers, the relay, the scheduler | Consumers in execution |
+| Media slot record | PostgreSQL, `media_slot_holders` ([DoctrineMediaSlotRecord](../../../src/Transcode/Infrastructure/Worker/DoctrineMediaSlotRecord.php)) | Media coordinator | Web, for the video slot counts of a start |
 | Video and audio execution authority | PostgreSQL ([TranscodeRuntimeState](../../../src/Transcode/Infrastructure/Doctrine/TranscodeRuntimeState.php), [AudioRenditionRuntime](../../../src/Transcode/Infrastructure/Doctrine/AudioRenditionRuntime.php)) | Web admits; media job children claim, renew and observe | Media coordinator, web delivery |
 | Encoder profile | `CONVERT_STORAGE_PATH/worker-encoder-capabilities.json` | Media coordinator | Web |
 | Stream-governor learning | `CONVERT_STORAGE_PATH/qol-state` | Media job children | Media job children |

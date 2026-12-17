@@ -566,7 +566,7 @@ final class TranscodeSessionOwnershipPersistenceTest extends TestCase
         $settings = $this->createStub(SystemSettingsPortInterface::class);
         $settings->method('get')->willReturnCallback(static fn (string $key): int|string => $key === TranscodeSettingDefinitions::SESSIONS_PER_USER ? 6 : 'fdk_aac');
         $share = new TranscodeSessionShare(
-            new TranscodeSessionShareStore($connection),
+            new TranscodeSessionShareStore($connection, new DeploymentProfile()),
             $runtime,
             $transaction,
             $settings,
