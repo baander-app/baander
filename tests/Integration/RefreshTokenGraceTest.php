@@ -18,6 +18,7 @@ use App\Tests\Fixtures\Auth\RecordingLiveConnections;
 use App\Tests\Fixtures\Auth\ProductionOAuthKernel;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
 use App\Tests\Fixtures\Auth\ZeroGraceOAuthKernel;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
@@ -672,22 +673,7 @@ final class RefreshTokenGraceTest extends TestCase
     /** @param array{process: resource, output: resource, application: string} $child */
     private function awaitLockWait(array $child): void
     {
-        $deadline = microtime(true) + 20;
-        while (true) {
-            $this->observer()->executeQuery('SELECT pg_stat_clear_snapshot()')->free();
-            $waiting = $this->observer()->fetchOne(
-                "SELECT 1 FROM pg_stat_activity WHERE application_name = ? AND wait_event_type = 'Lock'",
-                [$child['application']],
-            );
-            if ($waiting !== false) {
-                return;
-            }
-            if (microtime(true) > $deadline || !proc_get_status($child['process'])['running']) {
-                rewind($child['output']);
-                self::fail('The presentation must wait on the refresh token row lock: ' . stream_get_contents($child['output']));
-            }
-            usleep(5000);
-        }
+        BlockedLockWait::awaitTestSession($this->observer(), $child, 20);
     }
 
     /**

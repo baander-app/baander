@@ -13,6 +13,7 @@ use App\Tests\Fixtures\Auth\AccessTokenTestKey;
 use App\Tests\Fixtures\Auth\IssuanceFaults;
 use App\Tests\Fixtures\Auth\ProductionOAuthKernel;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
@@ -438,22 +439,7 @@ final class TotpLoginReplayTest extends TestCase
     /** @param array{process: resource, output: resource, application: string} $child */
     private function awaitLockWait(array $child): void
     {
-        $deadline = microtime(true) + 20;
-        while (true) {
-            $this->connection->executeQuery('SELECT pg_stat_clear_snapshot()')->free();
-            $waiting = $this->connection->fetchOne(
-                "SELECT 1 FROM pg_stat_activity WHERE application_name = ? AND wait_event_type = 'Lock'",
-                [$child['application']],
-            );
-            if ($waiting !== false) {
-                return;
-            }
-            if (microtime(true) > $deadline || !proc_get_status($child['process'])['running']) {
-                rewind($child['output']);
-                self::fail('The second login must wait on the users row: ' . stream_get_contents($child['output']));
-            }
-            usleep(5000);
-        }
+        BlockedLockWait::awaitTestSession($this->connection, $child, 20);
     }
 
     /**

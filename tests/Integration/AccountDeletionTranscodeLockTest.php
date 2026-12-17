@@ -9,6 +9,7 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Party\PartyCreationRace;
 use App\Tests\Fixtures\Party\PartyDeletionRace;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use App\Transcode\Application\DTO\DesiredTranscodeState;
 use App\Transcode\Application\DTO\MediaWorkerIdentity;
 use App\Transcode\Application\DTO\TranscodeExecutionClaim;
@@ -401,46 +402,26 @@ final class AccountDeletionTranscodeLockTest extends TestCase
     }
 
     /**
-     * Waits until the child waits on a lock, and answers the table and key of the row it waits on,
-     * or the type of the lock when it holds no tuple lock while it waits.
+     * Waits until the child waits on a lock that a session of the test holds, other than an
+     * advisory one, and answers the table and key of the row it waits on, or the lock and its
+     * blockers when it holds no tuple lock while it waits. A wait behind another session, such as
+     * an autovacuum worker truncating a table, does not count.
      *
      * @param array{process: resource, output: resource, application: string} $child
      */
     private function awaitWait(array $child): string
     {
-        $deadline = microtime(true) + 5;
-        while (true) {
-            $this->observer->executeQuery('SELECT pg_stat_clear_snapshot()')->free();
-            // A row lock's waiter holds the tuple lock on the row version it waits for. Each
-            // reference to pg_locks reads the lock table anew, so one materialized read shows the
-            // wait and its tuple lock together.
-            $wait = $this->observer->fetchAssociative(
-                <<<'SQL'
-                    WITH locks AS MATERIALIZED (SELECT * FROM pg_locks)
-                    SELECT waiting.locktype, relation.relname AS row_table, format('(%s,%s)', tuple.page, tuple.tuple) AS row_version
-                    FROM pg_stat_activity activity
-                    JOIN locks waiting ON waiting.pid = activity.pid AND NOT waiting.granted
-                    LEFT JOIN locks tuple ON tuple.pid = activity.pid AND tuple.locktype = 'tuple'
-                    LEFT JOIN pg_class relation ON relation.oid = tuple.relation
-                    WHERE activity.application_name = ?
-                    LIMIT 1
-                    SQL,
-                [$child['application']],
-            );
-            if ($wait !== false && $wait['locktype'] !== 'advisory') {
-                return $wait['row_table'] === null ? (string) $wait['locktype'] : $wait['row_table'] . ' ' . $this->observer->fetchOne(
-                    'SELECT ' . ($wait['row_table'] === 'transcode_runtime_state' ? 'job_id' : 'id') . ' FROM ' . $wait['row_table'] . ' WHERE ctid = CAST(? AS tid)',
-                    [$wait['row_version']],
-                );
-            }
-            if (!proc_get_status($child['process'])['running']) {
-                self::fail('The child finished without waiting on a lock: ' . $this->childOutput($child));
-            }
-            if (microtime(true) > $deadline) {
-                self::fail('The child neither waited on a lock nor finished: ' . $this->childOutput($child));
-            }
-            usleep(1000);
-        }
+        $wait = BlockedLockWait::waitOrExit(
+            $this->observer,
+            $child,
+            static fn (array $wait): bool => BlockedLockWait::heldByTest($wait) && $wait['locktype'] !== 'advisory',
+            'a session of the test for a row or a table',
+        ) ?? self::fail('The child finished without waiting on a lock: ' . $this->childOutput($child));
+
+        return $wait['rowTable'] === null ? BlockedLockWait::describe($wait) : $wait['rowTable'] . ' ' . $this->observer->fetchOne(
+            'SELECT ' . ($wait['rowTable'] === 'transcode_runtime_state' ? 'job_id' : 'id') . ' FROM ' . $wait['rowTable'] . ' WHERE ctid = CAST(? AS tid)',
+            [$wait['rowVersion']],
+        );
     }
 
     /**

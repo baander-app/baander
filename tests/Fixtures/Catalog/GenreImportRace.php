@@ -6,6 +6,7 @@ namespace App\Tests\Fixtures\Catalog;
 
 use App\Catalog\Infrastructure\Doctrine\Repository\GenreRepository;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManager;
 
@@ -62,28 +63,13 @@ final class GenreImportRace
     }
 
     /**
-     * Waits until the child waits on any lock: an advisory import lock, or the unique index entry
-     * of a genre the test session inserted and has not committed.
+     * Waits until the child waits on a lock a session of the test holds: an advisory import lock,
+     * or the unique index entry of a genre the test session inserted and has not committed.
      *
      * @param array{process: resource, output: resource, application: string} $child
      */
     public static function awaitLockWait(Connection $observer, array $child): void
     {
-        $deadline = microtime(true) + 5;
-        do {
-            $observer->executeQuery('SELECT pg_stat_clear_snapshot()')->free();
-            if ($observer->fetchOne(
-                "SELECT 1 FROM pg_stat_activity WHERE application_name = ? AND wait_event_type = 'Lock'",
-                [$child['application']],
-            ) !== false) {
-                return;
-            }
-            if (!proc_get_status($child['process'])['running']) {
-                break;
-            }
-            usleep(1000);
-        } while (microtime(true) < $deadline);
-        rewind($child['output']);
-        throw new \RuntimeException('The contender did not wait on a lock: ' . stream_get_contents($child['output']));
+        BlockedLockWait::awaitTestSession($observer, $child);
     }
 }

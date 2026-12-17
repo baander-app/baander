@@ -11,6 +11,7 @@ use App\Auth\Infrastructure\Doctrine\Entity\OAuth\ClientEntity;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Infrastructure\Redis\RedisClientFactory;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use SwooleBundle\SwooleBundle\Bridge\Swoole\Swoole;
 use SwooleBundle\SwooleBundle\Bridge\Symfony\Container\ServicePool\ServicePoolContainer;
 use App\Shared\Infrastructure\Swoole\SwoolePoolStatsProvider;
@@ -615,22 +616,7 @@ final class RefreshTokenConcurrencyTest extends TestCase
     /** @param array{process: resource, output: resource, application: string} $child */
     private function awaitLockWait(array $child): void
     {
-        $deadline = microtime(true) + 20;
-        while (true) {
-            $this->observer()->executeQuery('SELECT pg_stat_clear_snapshot()')->free();
-            $waiting = $this->observer()->fetchOne(
-                "SELECT 1 FROM pg_stat_activity WHERE application_name = ? AND wait_event_type = 'Lock'",
-                [$child['application']],
-            );
-            if ($waiting !== false) {
-                return;
-            }
-            if (microtime(true) > $deadline || !proc_get_status($child['process'])['running']) {
-                rewind($child['output']);
-                self::fail('The child must wait on a row lock: ' . stream_get_contents($child['output']));
-            }
-            usleep(5000);
-        }
+        BlockedLockWait::awaitTestSession($this->observer(), $child, 20);
     }
 
     /**

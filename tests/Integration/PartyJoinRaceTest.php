@@ -15,6 +15,7 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Party\PartyCreationRace;
 use App\Tests\Fixtures\Party\PartyJoinRace;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManager;
 use PHPUnit\Framework\TestCase;
@@ -231,23 +232,7 @@ final class PartyJoinRaceTest extends TestCase
     /** @param array{process: resource, output: resource, application: string} $child */
     private function awaitLockWait(array $child): void
     {
-        $deadline = microtime(true) + 5;
-        while (true) {
-            $this->observer->executeQuery('SELECT pg_stat_clear_snapshot()')->free();
-            $waiting = $this->observer->fetchOne(
-                'SELECT 1 FROM pg_stat_activity activity JOIN pg_locks waiting ON waiting.pid = activity.pid AND NOT waiting.granted'
-                . ' WHERE activity.application_name = ?',
-                [$child['application']],
-            );
-            if ($waiting !== false) {
-                return;
-            }
-            if (microtime(true) > $deadline || !proc_get_status($child['process'])['running']) {
-                rewind($child['output']);
-                self::fail('The racing command must wait on a lock: ' . stream_get_contents($child['output']));
-            }
-            usleep(1000);
-        }
+        BlockedLockWait::awaitTestSession($this->observer, $child);
     }
 
     /**

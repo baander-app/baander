@@ -8,6 +8,7 @@ use App\Catalog\Infrastructure\Doctrine\Repository\SongRepository;
 use App\Catalog\Infrastructure\SongService;
 use App\Shared\Infrastructure\Pagination\CursorCodec;
 use App\Shared\Infrastructure\Pagination\CursorPaginator;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Serializer\Encoder\JsonEncoder;
 
@@ -58,9 +59,10 @@ final class RetagLockRace
     }
 
     /**
-     * Waits until the child waits on a lock, and returns its backend's process ID and the type of
-     * the lock it waits on: "advisory" for an import identity lock, "transactionid" or "tuple" for
-     * a row another session has locked.
+     * Waits until a session of the test blocks the child, and returns its backend's process ID and
+     * the type of the lock it waits on: "advisory" for an import identity lock, "transactionid" or
+     * "tuple" for a row another session has locked. A wait behind a session outside the test, such
+     * as an autovacuum worker, does not count ({@see BlockedLockWait::awaitTestSession()}).
      *
      * @param array{process: resource, output: resource, application: string} $child
      *
@@ -68,22 +70,6 @@ final class RetagLockRace
      */
     public static function awaitLockWait(Connection $observer, array $child): array
     {
-        $deadline = microtime(true) + 5;
-        do {
-            $observer->executeQuery('SELECT pg_stat_clear_snapshot()')->free();
-            $waiting = $observer->fetchAssociative(
-                'SELECT activity.pid, waiting.locktype FROM pg_stat_activity activity JOIN pg_locks waiting ON waiting.pid = activity.pid AND NOT waiting.granted WHERE activity.application_name = ?',
-                [$child['application']],
-            );
-            if ($waiting !== false) {
-                return ['pid' => (int) $waiting['pid'], 'waitsOn' => (string) $waiting['locktype']];
-            }
-            if (!proc_get_status($child['process'])['running']) {
-                break;
-            }
-            usleep(1000);
-        } while (microtime(true) < $deadline);
-        rewind($child['output']);
-        throw new \RuntimeException('The retag did not wait on a lock: ' . stream_get_contents($child['output']));
+        return BlockedLockWait::awaitTestSession($observer, $child);
     }
 }

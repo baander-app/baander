@@ -6,6 +6,7 @@ namespace App\Tests\Fixtures\Library;
 
 use App\Library\Infrastructure\Doctrine\Repository\LibraryRepository;
 use App\Shared\Infrastructure\Doctrine\Type\CustomTypesRegistrar;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
@@ -75,21 +76,7 @@ final class LibraryScanClaimRace
     /** @param array{process: resource, output: resource, application: string} $child */
     public static function awaitLockWait(Connection $observer, array $child): void
     {
-        $deadline = microtime(true) + 5;
-        do {
-            $observer->executeQuery('SELECT pg_stat_clear_snapshot()')->free();
-            if ($observer->fetchOne(
-                "SELECT 1 FROM pg_stat_activity WHERE application_name = ? AND wait_event_type = 'Lock'",
-                [$child['application']],
-            ) !== false) {
-                return;
-            }
-            if (!proc_get_status($child['process'])['running']) {
-                break;
-            }
-            usleep(1000);
-        } while (microtime(true) < $deadline);
-        throw new \RuntimeException('The contender did not wait for the scan transaction.');
+        BlockedLockWait::awaitTestSession($observer, $child);
     }
 
     /**

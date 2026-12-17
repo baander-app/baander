@@ -66,20 +66,18 @@ Run 49895830430 on `433ad31e4` passed every job. Open failures:
   so only CI runs without the failure confirm the fix; runs 49895830430 and
   50025639622, both on `433ad31e4`, passed `web-runtime-drills`.
 - `PartyDeletionLockOrderTest::testTwoDeletionsWhoseUsersQueuedTheItemsPlayingInEachOthersPartiesBothCommit`
-  (run 49822643091 on `b5820dcdd`, lane `stack-1`): the first deletion waited on a
-  relation lock where the test expects the invitation row it holds, and both deletions
-  committed. An autovacuum truncation of a table the test's schema does not copy,
-  which resolves to `public`, would explain it; not verified. The test's probe now
-  names a wait on no row with its relation, requested mode and blocking sessions.
-- `FavoriteAddRaceTest::testAnAddThatWaitedOnAnUncommittedAddOfTheSameFavoriteAnswersWithItOnceItCommits`
-  (scheduled run 50025639622 on `433ad31e4`, backend shard 3, lane `stack-1`): the
-  waiting add was seen on a `relation` lock where the test expects the other add's
-  `transactionid`. `RetagLockRace::awaitLockWait` returns the child's first ungranted
-  lock, whoever holds it, so the same autovacuum explanation as above would fit; not
-  verified. The test goes when Favorites is retired; the other callers of that helper
-  keep the weakness, and the love and merge race tests use
-  `tests/Fixtures/Shared/BlockedLockWait`, which waits on the holding session's pid
-  and names the actual blockers.
+  (run 49822643091 on `b5820dcdd`, lane `stack-1`) and the since-deleted
+  `FavoriteAddRaceTest` (scheduled run 50025639622 on `433ad31e4`, lane `stack-1`) saw
+  the child wait on a `relation` lock where they expected another test session's lock.
+  The lock-wait observers now count only a wait a client backend of the test holds
+  (`tests/Fixtures/Shared/BlockedLockWait::awaitTestSession`), and a timeout names the
+  last wait and its blockers. `LockWaitObserverTest` shows an autovacuum worker can
+  cause such a wait, but no failing run recorded its blocker, so the CI cause stays
+  unverified. Nine probes still accept any lock wait: `EqDeviceProfileWriteTest`,
+  `IntroDecisionStoreTest`, `PartyCreationLimitRaceTest`,
+  `PushSubscriptionRemovalTransactionTest`, `SchedulerManualOccurrenceRecorderTest`,
+  `SchedulerWorkerRunnerTest`, `SuperAdminRemovalRaceTest`, `UserDisableRaceTest` and
+  `VersionedPreferencesWriterTest`.
 
 Seen before and not reproduced:
 

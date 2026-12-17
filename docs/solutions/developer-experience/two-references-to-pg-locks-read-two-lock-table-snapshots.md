@@ -48,8 +48,9 @@ receipts were not kept.
 
 ## Solution
 
-Read the lock table once and join that one read twice. The landed observer
-(`PartyDeletionLockOrderTest::awaitWaitOrExit()`) does this:
+Read the lock table once and join that one read twice. The first landed observer
+(`PartyDeletionLockOrderTest::awaitWaitOrExit()`, since moved into
+`tests/Fixtures/Shared/BlockedLockWait::read()`) did this:
 
 ```sql
 WITH locks AS MATERIALIZED (SELECT * FROM pg_locks)
@@ -65,6 +66,11 @@ LIMIT 1
 It runs `SELECT pg_stat_clear_snapshot()` before each poll, so `pg_stat_activity` is current, and
 resolves the row version to an ID with `SELECT id FROM <row_table> WHERE ctid = CAST(? AS tid)`.
 `MATERIALIZED` keeps the planner from inlining the CTE back into two scans.
+
+`BlockedLockWait` also asks `pg_blocking_pids()` who holds the lock. That function reads the
+lock table separately from the CTE, so one poll can pair a wait that just ended with the
+blockers of the next one; the observer accepts a wait only when two consecutive polls show it
+on the same lock.
 
 After the change the worker reported three combined runs of the four race files, each OK
 (10 tests, 85 assertions) and (11 tests, 111 assertions). The lead's run of

@@ -11,6 +11,7 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Doctrine\Platform\BaanderDriverMiddleware;
 use App\Shared\Infrastructure\Doctrine\Type\CustomTypesRegistrar;
+use App\Tests\Fixtures\Shared\BlockedLockWait;
 use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
@@ -169,23 +170,7 @@ final class LibraryAccessTransactionTest extends TestCase
      */
     private function awaitLockWait(string $application, $process, $output): void
     {
-        $deadline = microtime(true) + 5;
-        while (true) {
-            // The observer is inside its transaction; drop its cached statistics snapshot.
-            $this->observer->executeQuery('SELECT pg_stat_clear_snapshot()')->free();
-            $waiting = $this->observer->fetchOne(
-                "SELECT 1 FROM pg_stat_activity WHERE application_name = ? AND wait_event_type = 'Lock'",
-                [$application],
-            );
-            if ($waiting !== false) {
-                return;
-            }
-            if (microtime(true) > $deadline || !proc_get_status($process)['running']) {
-                rewind($output);
-                self::fail('The second grant must wait on the uncommitted membership: ' . stream_get_contents($output));
-            }
-            usleep(1000);
-        }
+        BlockedLockWait::awaitTestSession($this->observer, ['process' => $process, 'output' => $output, 'application' => $application]);
     }
 
     private function membershipCount(): int
