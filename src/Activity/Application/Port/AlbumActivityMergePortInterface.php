@@ -27,8 +27,8 @@ interface AlbumActivityMergePortInterface
      * Folds the plays of the song $duplicate, a copy of $kept the merge removes, into the plays of
      * $kept. Each user who played $duplicate ends with one activity of $kept, whatever number of
      * rows the user held of either song: the user's oldest of $kept, or else of $duplicate, with
-     * the play counts added, the latest last-played time with its platform and player, and loved
-     * when any of them was. A play recorded meanwhile in one of those rows is waited for and counted.
+     * the play counts added and the latest last-played time with its platform and player. A play
+     * recorded meanwhile in one of those rows is waited for and counted.
      * The loves of $duplicate become loves of $kept, as {@see merge()} moves an album's.
      */
     public function foldSong(Uuid $duplicate, Uuid $kept): void;

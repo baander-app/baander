@@ -21,7 +21,7 @@ use OpenApi\Spec as OA;
     type: 'object',
     properties: [
         'kind' => new OA\Schema(
-            description: 'merge moves the artist\'s credits, favorites and play history to the target and removes it; remove deletes it with its favorites',
+            description: 'merge moves the artist\'s credits, loves and play history to the target and removes it; remove deletes it with its loves',
             type: 'string',
             enum: ['merge', 'remove'],
         ),

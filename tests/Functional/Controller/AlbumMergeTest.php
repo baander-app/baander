@@ -17,7 +17,6 @@ use App\Catalog\Domain\ValueObject\AlbumMatchSource;
 use App\Catalog\Domain\ValueObject\AlbumMatchStatus;
 use App\Catalog\Infrastructure\Doctrine\Entity\ArtistAlbumEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\GenreAlbumEntity;
-use App\Favorites\Infrastructure\Doctrine\Entity\UserFavoriteEntity;
 use App\Lyrics\Infrastructure\Doctrine\Entity\LyricsEntity;
 use App\Media\Infrastructure\Doctrine\Entity\ImageEntity;
 use App\Metadata\Application\Port\MusicBrainzLookupInterface;
@@ -233,11 +232,11 @@ final class AlbumMergeTest extends TestCase
     }
 
     /**
-     * The API and the console answer a merge alike and leave the same albums, songs, favorites,
-     * plays, playlist entries and lyrics: a user who favorited the source alone, and one who
-     * favorited both albums, each hold one favorite of the target, the plays of a moved song count
-     * for the target, and the playlist entry, lyrics, play and favorite of the source's copy of a
-     * target song are the target song's.
+     * The API and the console answer a merge alike and leave the same albums, songs, loves, plays,
+     * playlist entries and lyrics: a member who loved the source alone, and one who loved both
+     * albums, each hold one love of the target, the plays of a moved song count for the target, and
+     * the playlist entry, lyrics, play and love of the source's copy of a target song are the target
+     * song's.
      */
     public function testConsoleMergeMatchesTheApiMerge(): void
     {
@@ -252,18 +251,17 @@ final class AlbumMergeTest extends TestCase
             $duplicate = $this->createSongFixture($sourceAlbumId, $path . '-1-dup.mp3', $path . '-shared', 'Song 1 Duplicate');
             $moved = $this->createSongFixture($sourceAlbumId, $path . '-2.mp3', $path . '-2', 'Song 2');
             $sourceFan = $this->createTestUser()->getId();
-            $this->createFavoriteFixture($sourceFan, $sourceAlbumId);
+            $this->createLoveFixture('album', $sourceFan, $sourceAlbumId);
             $play = $this->createPlayFixture($sourceFan, $moved, $sourceAlbumId);
             $playlist = $this->createPlaylistFixture($sourceFan, [$duplicate->toString() => 0]);
             $this->createLyricsFixture($duplicate, 'Here come old flat-top', 4711);
             $this->createPlayFixture($sourceFan, $duplicate, $sourceAlbumId);
-            $this->createSongFavoriteFixture($sourceFan, $duplicate);
+            $this->createLoveFixture('song', $sourceFan, $duplicate);
             $songNames = [$kept->toString() => 'kept', $duplicate->toString() => 'duplicate', $moved->toString() => 'moved'];
-            $songPublicNames = [$this->songPublicIdOf($kept) => 'kept', $this->songPublicIdOf($duplicate) => 'duplicate'];
             $fanOfBoth = $this->createTestUser()->getId();
-            $this->createFavoriteFixture($fanOfBoth, $sourceAlbumId);
-            $this->createFavoriteFixture($fanOfBoth, $targetAlbumId);
-            $albumNames = [$this->publicIdOf($targetAlbumId) => 'target', $this->publicIdOf($sourceAlbumId) => 'source'];
+            $this->createLoveFixture('album', $fanOfBoth, $sourceAlbumId);
+            $this->createLoveFixture('album', $fanOfBoth, $targetAlbumId);
+            $albumNames = [$targetAlbumId->toString() => 'target', $sourceAlbumId->toString() => 'source'];
             $target = $this->albumRepository->findByUuid($targetAlbumId);
             $source = $this->albumRepository->findByUuid($sourceAlbumId);
             $this->assertNotNull($target);
@@ -293,9 +291,9 @@ final class AlbumMergeTest extends TestCase
                     static fn (array $record): array => [$record['id'] === $sourceAlbumId->toString(), $record['title']],
                     $merged->getMergedFrom(),
                 ),
-                'favorites' => [
-                    'sourceFan' => array_map(static fn (string $album): string => $albumNames[$album] ?? $album, $this->albumFavoritesOf($sourceFan)),
-                    'fanOfBoth' => array_map(static fn (string $album): string => $albumNames[$album] ?? $album, $this->albumFavoritesOf($fanOfBoth)),
+                'loves' => [
+                    'sourceFan' => array_map(static fn (string $album): string => $albumNames[$album] ?? $album, $this->lovedOf('album', $sourceFan)),
+                    'fanOfBoth' => array_map(static fn (string $album): string => $albumNames[$album] ?? $album, $this->lovedOf('album', $fanOfBoth)),
                 ],
                 'play' => $this->playAlbumOf($play) === $targetAlbumId->toString() ? 'target' : $this->playAlbumOf($play),
                 'copyOfASong' => [
@@ -313,7 +311,7 @@ final class AlbumMergeTest extends TestCase
 
                         return $songs;
                     }),
-                    'favorites' => array_map(static fn (string $song): string => $songPublicNames[$song] ?? $song, $this->songFavoritesOf($sourceFan)),
+                    'loves' => array_map(static fn (string $song): string => $songNames[$song] ?? $song, $this->lovedOf('song', $sourceFan)),
                 ],
             ];
         }
@@ -322,13 +320,13 @@ final class AlbumMergeTest extends TestCase
             'sourceDeleted' => true,
             'songs' => 2,
             'mergedFrom' => [[true, 'Source Album']],
-            'favorites' => ['sourceFan' => ['target'], 'fanOfBoth' => ['target']],
+            'loves' => ['sourceFan' => ['target'], 'fanOfBoth' => ['target']],
             'play' => 'target',
             'copyOfASong' => [
                 'entries' => ['kept' => 0],
                 'lyrics' => ['kept'],
                 'plays' => ['kept', 'moved'],
-                'favorites' => ['kept'],
+                'loves' => ['kept'],
             ],
         ], $outcomes['api']);
         $this->assertSame($outcomes['api'], $outcomes['console']);
@@ -551,43 +549,33 @@ final class AlbumMergeTest extends TestCase
     }
 
     /**
-     * The manager that runs the merge has loaded two favorites of the source, one of a user who
-     * favorited the target as well, and a play of the source's song. The merge moves favorites and
-     * plays with statements and lets go of what the manager held of them: the manager reads the
-     * moved favorite and the play as naming the target, finds no favorite the merge dropped, and a
-     * flush afterwards leaves the rows as the merge wrote them.
+     * The manager that runs the merge has loaded a play of the source's song. The merge moves plays
+     * and loves with statements and lets go of what the manager held of the play: the manager reads
+     * it as naming the target, and a flush afterwards leaves the rows as the merge wrote them. A
+     * member who loved the source alone loves the target from the time of that love; one who loved
+     * both albums keeps the love of the target with its time.
      */
-    public function testAMergeReleasesTheFavoritesAndPlaysOfTheSourceTheSameManagerLoaded(): void
+    public function testAMergeReleasesThePlaysOfTheSourceTheSameManagerLoadedAndMovesItsLoves(): void
     {
         $libraryId = $this->createLibraryFixture();
         $target = $this->createAlbumFixture($libraryId, 'Target Album');
         $source = $this->createAlbumFixture($libraryId, 'Source Album');
         $moved = $this->createSongFixture($source, 'loaded-play.mp3', 'loaded-play', 'Song 2', track: 2);
         $sourceFan = $this->createTestUser()->getId();
-        $movedFavorite = $this->createFavoriteFixture($sourceFan, $source);
+        $this->createLoveFixture('album', $sourceFan, $source, '2026-11-01 10:00:00.123456+00');
         $play = $this->createPlayFixture($sourceFan, $moved, $source);
         $fanOfBoth = $this->createTestUser()->getId();
-        $droppedFavorite = $this->createFavoriteFixture($fanOfBoth, $source);
-        $keptFavorite = $this->createFavoriteFixture($fanOfBoth, $target);
-        $sourcePublicId = $this->publicIdOf($source);
-        $targetPublicId = $this->publicIdOf($target);
-        foreach ([$movedFavorite, $droppedFavorite] as $favorite) {
-            self::assertSame($sourcePublicId, $this->entityManager->find(UserFavoriteEntity::class, $favorite)?->getEntityPublicId());
-        }
+        $this->createLoveFixture('album', $fanOfBoth, $source, '2026-11-02 10:00:00+00');
+        $this->createLoveFixture('album', $fanOfBoth, $target, '2026-11-03 10:00:00.5+00');
         self::assertSame($source->toString(), $this->entityManager->find(MediaActivityEntity::class, $play)?->getAlbum()?->getId()->toString());
 
         static::getContainer()->get(AlbumMergePortInterface::class)->mergeAlbums($target, $source);
 
-        $this->assertSame($targetPublicId, $this->entityManager->find(UserFavoriteEntity::class, $movedFavorite)?->getEntityPublicId());
-        $this->assertNull($this->entityManager->find(UserFavoriteEntity::class, $droppedFavorite), 'The merge dropped the favorite of a user who favorited both albums.');
-        $this->assertSame($target->toString(), $this->entityManager->find(MediaActivityEntity::class, $play)?->getAlbum()?->getId()->toString());
+        $reread = $this->entityManager->find(MediaActivityEntity::class, $play);
+        $this->assertSame($target->toString(), $reread?->getAlbum()?->getId()->toString());
         $this->entityManager->flush();
-        $this->assertSame([$targetPublicId], $this->albumFavoritesOf($sourceFan));
-        $this->assertSame(
-            [$keptFavorite->toString()],
-            $this->entityManager->getConnection()->fetchFirstColumn("SELECT id FROM user_favorites WHERE user_id = ? AND entity_type = 'album'", [$fanOfBoth->toString()]),
-            'The user who favorited both albums keeps the favorite of the target.',
-        );
+        $this->assertSame([[$target->toString(), '2026-11-01 10:00:00.123456+00']], $this->lovesOf('album', $sourceFan));
+        $this->assertSame([[$target->toString(), '2026-11-03 10:00:00.5+00']], $this->lovesOf('album', $fanOfBoth), 'A member who loved both albums keeps the love of the target.');
         $this->assertSame($target->toString(), $this->playAlbumOf($play));
     }
 
@@ -656,10 +644,10 @@ final class AlbumMergeTest extends TestCase
     }
 
     /**
-     * The source holds two copies of the target's "Song 1". A user holds both copies in one
-     * playlist, favorited both and played both. After the merge the playlist holds the target's
-     * song once, at the position of the copy folded first, the one with the lower ID; the user holds
-     * one favorite of it, and one play row of it with the plays of both copies.
+     * The source holds two copies of the target's "Song 1". A member holds both copies in one
+     * playlist, loved both and played both. After the merge the playlist holds the target's song
+     * once, at the position of the copy folded first, the one with the lower ID; the member holds one
+     * love of it, and one play row of it with the plays of both copies.
      */
     public function testTwoCopiesOfOneSongBothFoldIntoIt(): void
     {
@@ -675,7 +663,7 @@ final class AlbumMergeTest extends TestCase
         $playlist = $this->createPlaylistFixture($listener, [$copies[0]->toString() => 4, $copies[1]->toString() => 7]);
         $plays = [];
         foreach ($copies as $copy) {
-            $this->createSongFavoriteFixture($listener, $copy);
+            $this->createLoveFixture('song', $listener, $copy);
             $plays[] = $this->createPlayFixture($listener, $copy, $source, count: 3);
         }
         $first = strcmp($copies[0]->toString(), $copies[1]->toString()) < 0 ? 0 : 1;
@@ -683,7 +671,7 @@ final class AlbumMergeTest extends TestCase
         static::getContainer()->get(AlbumMergePortInterface::class)->mergeAlbums($target, $source);
 
         $this->assertSame([$kept->toString() => [4, 7][$first]], $this->entriesOf($playlist));
-        $this->assertSame([$this->songPublicIdOf($kept)], $this->songFavoritesOf($listener));
+        $this->assertSame([$kept->toString()], $this->lovedOf('song', $listener));
         $this->assertSame([[$plays[$first]->toString(), $kept->toString(), $target->toString(), 6]], array_map(
             static fn (array $play): array => array_slice($play, 0, 4),
             $this->playsOf($listener),
@@ -692,10 +680,10 @@ final class AlbumMergeTest extends TestCase
 
     /**
      * The manager that runs the merge has loaded a playlist entry of the source's copy of a target
-     * song, the copy's lyrics, a user's play of the copy and that user's favorite of it. The merge
-     * folds them with statements and lets go of what the manager held of them: it completes, the
-     * manager reads each of them as the target song's, and a flush afterwards leaves the rows as the
-     * merge wrote them.
+     * song, the copy's lyrics and a member's play of the copy, whose love of the copy the merge
+     * moves too. The merge folds them with statements and lets go of what the manager held of them:
+     * it completes, the manager reads each of them as the target song's, and a flush afterwards
+     * leaves the rows, and the love, as the merge wrote them.
      */
     public function testAMergeSucceedsAfterTheSameManagerLoadedWhatUsersHoldOnTheCopy(): void
     {
@@ -708,19 +696,17 @@ final class AlbumMergeTest extends TestCase
         $playlist = $this->createPlaylistFixture($listener, [$duplicate->toString() => 2]);
         $lyrics = $this->createLyricsFixture($duplicate, 'Here come old flat-top', 4711);
         $play = $this->createPlayFixture($listener, $duplicate, $source, count: 3);
-        $favorite = $this->createSongFavoriteFixture($listener, $duplicate);
+        $this->createLoveFixture('song', $listener, $duplicate);
         $entry = $this->entityManager->getRepository(PlaylistSongEntity::class)->findOneBy(['songId' => $duplicate]);
         self::assertInstanceOf(PlaylistSongEntity::class, $entry);
         self::assertSame($duplicate->toString(), $this->entityManager->find(LyricsEntity::class, $lyrics)?->getSongId()->toString());
         self::assertSame($duplicate->toString(), $this->entityManager->find(MediaActivityEntity::class, $play)?->getSong()?->getId()->toString());
-        self::assertSame($this->songPublicIdOf($duplicate), $this->entityManager->find(UserFavoriteEntity::class, $favorite)?->getEntityPublicId());
 
         static::getContainer()->get(AlbumMergePortInterface::class)->mergeAlbums($target, $source);
 
         $this->assertSame($kept->toString(), $this->entityManager->find(PlaylistSongEntity::class, $entry->getId())?->getSongId()->toString());
         $this->assertSame($kept->toString(), $this->entityManager->find(LyricsEntity::class, $lyrics)?->getSongId()->toString());
         $this->assertSame($kept->toString(), $this->entityManager->find(MediaActivityEntity::class, $play)?->getSong()?->getId()->toString());
-        $this->assertSame($this->songPublicIdOf($kept), $this->entityManager->find(UserFavoriteEntity::class, $favorite)?->getEntityPublicId());
         $this->entityManager->flush();
         $this->assertSame([$kept->toString() => 2], $this->entriesOf($playlist));
         $this->assertSame([$kept->toString()], $this->entityManager->getConnection()->fetchFirstColumn('SELECT song_id FROM lyrics WHERE id = ?', [$lyrics->toString()]));
@@ -728,7 +714,7 @@ final class AlbumMergeTest extends TestCase
             static fn (array $row): array => array_slice($row, 0, 4),
             $this->playsOf($listener),
         ));
-        $this->assertSame([$this->songPublicIdOf($kept)], $this->songFavoritesOf($listener));
+        $this->assertSame([$kept->toString()], $this->lovedOf('song', $listener));
     }
 
     /**
@@ -940,16 +926,17 @@ final class AlbumMergeTest extends TestCase
         );
     }
 
-    /** Stores the user's favorite of the album, by the album's public ID as Favorites stores it. */
-    private function createFavoriteFixture(Uuid $userId, Uuid $albumId): Uuid
+    /**
+     * Stores the member's love of the album or song, loved at $lovedAt, as a set stores one.
+     *
+     * @param 'album'|'song' $kind
+     */
+    private function createLoveFixture(string $kind, Uuid $memberId, Uuid $itemId, string $lovedAt = '2026-11-01 10:00:00+00'): void
     {
-        $favoriteId = Uuid::v7();
         $this->entityManager->getConnection()->executeStatement(
-            "INSERT INTO user_favorites (id, public_id, user_id, entity_type, entity_public_id, created_at, updated_at) SELECT ?, ?, ?, 'album', public_id, clock_timestamp(), clock_timestamp() FROM albums WHERE id = ?",
-            [$favoriteId->toString(), (new PublicId())->toString(), $userId->toString(), $albumId->toString()],
+            sprintf('INSERT INTO %1$s_loves (%1$s_id, user_id, loved_at) VALUES (?, ?, ?)', $kind),
+            [$itemId->toString(), $memberId->toString(), $lovedAt],
         );
-
-        return $favoriteId;
     }
 
     /**
@@ -1010,18 +997,6 @@ final class AlbumMergeTest extends TestCase
         return $lyricsId;
     }
 
-    /** Stores the user's favorite of the song, by the song's public ID as Favorites stores it. */
-    private function createSongFavoriteFixture(Uuid $userId, Uuid $songId): Uuid
-    {
-        $favoriteId = Uuid::v7();
-        $this->entityManager->getConnection()->executeStatement(
-            "INSERT INTO user_favorites (id, public_id, user_id, entity_type, entity_public_id, created_at, updated_at) SELECT ?, ?, ?, 'song', public_id, clock_timestamp(), clock_timestamp() FROM songs WHERE id = ?",
-            [$favoriteId->toString(), (new PublicId())->toString(), $userId->toString(), $songId->toString()],
-        );
-
-        return $favoriteId;
-    }
-
     /** @return array<string, int> the position of each song the playlist holds, by song ID */
     private function entriesOf(Uuid $playlistId): array
     {
@@ -1048,27 +1023,27 @@ final class AlbumMergeTest extends TestCase
         );
     }
 
-    /** @return list<string> the public IDs of the songs the user favorited */
-    private function songFavoritesOf(Uuid $userId): array
+    /**
+     * @param 'album'|'song' $kind
+     *
+     * @return list<array{string, string}> the item and time of each of the member's loves of the kind, by item
+     */
+    private function lovesOf(string $kind, Uuid $memberId): array
     {
-        return $this->entityManager->getConnection()->fetchFirstColumn(
-            "SELECT entity_public_id FROM user_favorites WHERE user_id = ? AND entity_type = 'song' ORDER BY entity_public_id",
-            [$userId->toString()],
-        ) |> (static fn (array $songs): array => array_map(strval(...), $songs));
+        return array_map(
+            static fn (array $row): array => [(string) $row[0], (string) $row[1]],
+            $this->entityManager->getConnection()->fetchAllNumeric("SELECT {$kind}_id, loved_at FROM {$kind}_loves WHERE user_id = ? ORDER BY {$kind}_id", [$memberId->toString()]),
+        );
     }
 
-    private function songPublicIdOf(Uuid $songId): string
+    /**
+     * @param 'album'|'song' $kind
+     *
+     * @return list<string> the items of the kind the member loves
+     */
+    private function lovedOf(string $kind, Uuid $memberId): array
     {
-        return (string) $this->entityManager->getConnection()->fetchOne('SELECT public_id FROM songs WHERE id = ?', [$songId->toString()]);
-    }
-
-    /** @return list<string> the public IDs of the albums the user favorited */
-    private function albumFavoritesOf(Uuid $userId): array
-    {
-        return $this->entityManager->getConnection()->fetchFirstColumn(
-            "SELECT entity_public_id FROM user_favorites WHERE user_id = ? AND entity_type = 'album' ORDER BY entity_public_id",
-            [$userId->toString()],
-        ) |> (static fn (array $albums): array => array_map(strval(...), $albums));
+        return array_column($this->lovesOf($kind, $memberId), 0);
     }
 
     /** The album the play counts for, as PostgreSQL holds it. */

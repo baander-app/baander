@@ -26,12 +26,12 @@ use PHPUnit\Framework\TestCase;
  * foreign key check waits for the lock and then finds the artist gone. The lock also reports
  * whether the artist still has credits, read after the lock was granted.
  *
- * Where both artists hold the same favorite, love or recommendation, the merge keeps the
- * target's, also one another session stores under the target's key and commits while the merge
- * moves the source's: the merge's update waits for that session on the unique key, and once it
- * commits the merge drops the source's copy and completes. Each of those tests holds the target's row
- * uncommitted in the test session while the merge runs in a child process, waits until the child
- * waits for it, then ends the transaction.
+ * Where both artists hold the same love or recommendation, the merge keeps the target's, also one
+ * another session stores under the target's key and commits while the merge moves the source's:
+ * the merge's update waits for that session on the unique key, and once it commits the merge drops
+ * the source's copy and completes. Each of those tests holds the target's row uncommitted in the
+ * test session while the merge runs in a child process, waits until the child waits for it, then
+ * ends the transaction.
  *
  * The tables copy the migrated ones with their unique and B-tree indexes but not their PGroonga
  * indexes or triggers; the foreign keys of credits to artists are added back.
@@ -59,7 +59,7 @@ final class ArtistMergeRaceTest extends TestCase
         $this->observer->executeStatement('CREATE SCHEMA ' . $this->schema);
         $this->observer->executeStatement('SET search_path TO ' . $this->schema . ', public');
         // Every table the merge writes, so none of its statements reaches the shared public schema.
-        foreach (['artists', 'albums', 'songs', 'artist_song', 'artist_album', 'user_favorites', 'artist_loves', 'media_activities', 'recommendations'] as $table) {
+        foreach (['artists', 'albums', 'songs', 'artist_song', 'artist_album', 'artist_loves', 'media_activities', 'recommendations'] as $table) {
             ArtistImportIdentityRace::copyTableWithoutPgroonga($this->observer, $table);
         }
         foreach (['artist_song', 'artist_album'] as $table) {
@@ -215,34 +215,6 @@ final class ArtistMergeRaceTest extends TestCase
     }
 
     /**
-     * A user who favorited the source favorites the target while the merge runs, and has not
-     * committed when the merge moves the source's favorites. Once the favorite commits, the user
-     * holds that one favorite of the target and the merge completes.
-     */
-    public function testAUserWhoFavoritesTheTargetWhileTheMergeMovesTheirFavoriteOfTheSourceEndsWithOneAndTheMergeCompletes(): void
-    {
-        $source = $this->tagged('HeadHunterz') |> $this->storeArtist(...);
-        $target = $this->tagged('Headhunterz') |> $this->storeArtist(...);
-        $listener = (new Uuid())->toString();
-        $this->storeFavorite($this->observer, $listener, $source);
-
-        $this->writer->beginTransaction();
-        $favoriteOfTarget = $this->storeFavorite($this->writer, $listener, $target);
-        $merge = ArtistMergeRace::start($this->schema, 'merge', $source, $target);
-        $waiting = RetagLockRace::awaitLockWait($this->observer, $merge);
-
-        self::assertSame('transactionid', $waiting['waitsOn'], 'The merge waits for the favorite of the target to commit.');
-        self::assertStringStartsWith('UPDATE user_favorites SET entity_public_id', $this->statementOf($waiting['pid']));
-        $this->writer->commit();
-
-        self::assertSame(['merged' => true, 'imagesToDiscard' => []], ArtistImportIdentityRace::finish($merge, $this->observer));
-        self::assertSame(
-            [[$favoriteOfTarget, $this->publicIdOf($target)]],
-            $this->observer->fetchAllNumeric("SELECT id::text, entity_public_id FROM user_favorites WHERE user_id = ? AND entity_type = 'artist'", [$listener]),
-        );
-    }
-
-    /**
      * A member who loves the source loves the target while the merge runs, and has not committed
      * when the merge moves the source's loves. Once the love commits, the member holds that one
      * love of the target, at the time it was set, and the merge completes.
@@ -363,18 +335,6 @@ final class ArtistMergeRaceTest extends TestCase
         return $recommendation->getId()->toString();
     }
 
-    /** Stores the user's favorite of the artist, as Favorites stores one: by the artist's public ID. */
-    private function storeFavorite(Connection $connection, string $userId, string $artistId): string
-    {
-        $id = (new Uuid())->toString();
-        $connection->executeStatement(
-            "INSERT INTO user_favorites (id, public_id, user_id, entity_type, entity_public_id, created_at, updated_at) SELECT ?, ?, ?, 'artist', public_id, now(), now() FROM artists WHERE id = ?",
-            [$id, (new PublicId())->toString(), $userId, $artistId],
-        );
-
-        return $id;
-    }
-
     /** Stores the member's love of the artist, loved at $lovedAt, as a set stores one. */
     private function storeLove(Connection $connection, string $memberId, string $artistId, string $lovedAt): void
     {
@@ -387,11 +347,6 @@ final class ArtistMergeRaceTest extends TestCase
         return $this->observer->fetchAllAssociativeIndexed(
             'SELECT id::text, public_id, user_id::text, name, source_type, source_id, target_type, target_id, score::text, position::text, origin, created_at::text, updated_at::text FROM recommendations ORDER BY id',
         );
-    }
-
-    private function publicIdOf(string $artistId): string
-    {
-        return (string) $this->observer->fetchOne('SELECT public_id FROM artists WHERE id = ?', [$artistId]);
     }
 
     /** The statement the session with this process ID runs. */

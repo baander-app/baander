@@ -50,7 +50,6 @@ deptrac:
         UserPreference: ['UserPreference Settings Contract', 'UserPreference Domain', 'UserPreference Application', 'UserPreference Infrastructure', 'UserPreference Resources', 'UserPreference Interface']
         Discovery: ['Discovery Domain', 'Discovery Application', 'Discovery Infrastructure', 'Discovery Resources', 'Discovery Interface']
         Download: ['Download Work Source Contract', 'Download Domain', 'Download Application', 'Download Infrastructure', 'Download Resources', 'Download Interface']
-        Favorites: ['Favorites Artist Merge Contract', 'Favorites Album Merge Contract', 'Favorites Domain', 'Favorites Application', 'Favorites Infrastructure', 'Favorites Resources', 'Favorites Interface']
         Radio: ['Radio Domain', 'Radio Application', 'Radio Infrastructure', 'Radio Resources', 'Radio Interface']
         Scheduler: ['Scheduler Schedulable Contract', 'Scheduler Domain', 'Scheduler Application', 'Scheduler Infrastructure', 'Scheduler Resources', 'Scheduler Interface']
         Session: ['Session Viewing Authority Contract', 'Session Device Ownership Contract', 'Session Playback Client Presence Contract', 'Session Domain', 'Session Application', 'Session Infrastructure', 'Session Resources', 'Session Interface']
@@ -1252,56 +1251,6 @@ deptrac:
             - type: classLike
               value: '^App\\Download\\Interface\\Resource\\'
 
-    # =============================================
-    # Favorites bounded context
-    # =============================================
-    - name: 'Favorites Domain'
-      collectors:
-        - type: classLike
-          value: '^App\\Favorites\\Domain\\'
-
-    - name: 'Favorites Artist Merge Contract'
-      collectors:
-        - type: classLike
-          value: '^App\\Favorites\\Application\\Port\\ArtistFavoriteMergePortInterface$'
-
-    - name: 'Favorites Album Merge Contract'
-      collectors:
-        - type: classLike
-          value: '^App\\Favorites\\Application\\Port\\AlbumFavoriteMergePortInterface$'
-
-    - name: 'Favorites Application'
-      collectors:
-        - type: bool
-          must:
-            - type: classLike
-              value: '^App\\Favorites\\Application\\'
-          must_not:
-            - type: classLike
-              value: '^App\\Favorites\\Application\\Port\\ArtistFavoriteMergePortInterface$'
-            - type: classLike
-              value: '^App\\Favorites\\Application\\Port\\AlbumFavoriteMergePortInterface$'
-
-    - name: 'Favorites Infrastructure'
-      collectors:
-        - type: classLike
-          value: '^App\\Favorites\\Infrastructure\\'
-
-    - name: 'Favorites Resources'
-      collectors:
-        - type: classLike
-          value: '^App\\Favorites\\Interface\\Resource\\'
-
-    - name: 'Favorites Interface'
-      collectors:
-        - type: bool
-          must:
-            - type: classLike
-              value: '^App\\Favorites\\Interface\\'
-          must_not:
-            - type: classLike
-              value: '^App\\Favorites\\Interface\\Resource\\'
-
     - name: 'Radio Domain'
       collectors:
         - type: classLike
@@ -1853,8 +1802,6 @@ deptrac:
       - 'Activity Artist Merge Contract'
       - 'Activity Album Merge Contract'
       - 'Activity Watched Mark Move Contract'
-      - 'Favorites Artist Merge Contract'
-      - 'Favorites Album Merge Contract'
       - 'Playlist Album Merge Contract'
       - 'Lyrics Album Merge Contract'
       - 'Recommendation Artist Merge Contract'
@@ -2573,48 +2520,6 @@ deptrac:
       - 'Auth Identity Contract'
       - 'Download Resources'
       - 'Download Application'
-      - 'Shared Domain'
-      - 'Shared Application'
-      - 'Shared Interface'
-
-    # --- Favorites ---
-    'Favorites Artist Merge Contract':
-      - Core
-      - 'Shared Domain'
-    'Favorites Album Merge Contract':
-      - Core
-      - 'Shared Domain'
-    'Favorites Domain':
-      - Core
-      - 'Shared Domain'
-    'Favorites Application':
-      - Core
-      - 'Favorites Domain'
-      - 'Shared Domain'
-    'Favorites Infrastructure':
-      - Core
-      - 'Favorites Artist Merge Contract'
-      - 'Favorites Album Merge Contract'
-      - 'Shared Application'
-      - 'Favorites Application'
-      - 'Favorites Domain'
-      - 'Shared Domain'
-      - 'Shared Infrastructure'
-    'Favorites Resources':
-      - Core
-      - 'Favorites Application'
-      - 'Shared Application'
-      - 'Favorites Domain'
-      - 'Shared Domain'
-      - 'Shared Interface'
-    'Favorites Interface':
-      - 'Catalog Movie Resource Contract'
-      - 'Library Read Scope Contract'
-      - Core
-      - 'Favorites Resources'
-      - 'Auth Identity Contract'
-      - 'Favorites Application'
-      - 'Favorites Domain'
       - 'Shared Domain'
       - 'Shared Application'
       - 'Shared Interface'

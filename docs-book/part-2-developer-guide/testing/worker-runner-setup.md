@@ -13,7 +13,7 @@ BAANDER_TEST_DOCKER_SOCKET_PATH=/var/run/docker.sock \
   php scripts/test.php run worker-lifecycle
 php scripts/test.php run docker-context
 php scripts/test.php run worker-containment
-php scripts/test.php run functional tests/Functional/Controller/FavoritesControllerTest.php
+php scripts/test.php run functional tests/Functional/Controller/MemberMusicLoveTest.php
 php scripts/test.php run functional tests/Integration/CoverExtractionPersistenceTest.php
 php scripts/test.php run functional tests/Integration/CoverlessAlbumKeysetTest.php
 php scripts/test.php run functional tests/Integration/WorkerDeploymentLeaseSchemaTest.php

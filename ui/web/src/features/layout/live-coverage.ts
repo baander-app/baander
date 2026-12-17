@@ -48,7 +48,6 @@ export const layoutLiveCoverage = [
       "genre_movie",
       "movie_video",
       "movie_collections",
-      "user_favorites",
     ],
     deploymentTables: [],
     sources: [
@@ -89,7 +88,7 @@ export const layoutLiveCoverage = [
       reason: "Playback records and catalog metadata affect mounted Recents and paginated activity ordering.",
     },
     audiences: ["user", "library"],
-    sourceTables: ["media_activities", "albums", "artists", "songs", "movies", "user_favorites"],
+    sourceTables: ["media_activities", "albums", "artists", "songs", "movies"],
     deploymentTables: [],
     sources: ["`/api/user/recent?${params}`"],
     keyVariants: ["['/api/user/recent',{limit,mediaType}]"],

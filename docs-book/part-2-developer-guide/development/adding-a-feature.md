@@ -1,6 +1,6 @@
 # Adding a Feature
 
-This walkthrough adds a new feature to an existing bounded context. The example adds a "favorite album" endpoint to the Playlist context and follows it from the domain model to the API endpoint.
+This walkthrough adds a new feature to an existing bounded context. The example adds an "excluded album" endpoint to the Playlist context, through which a member names an album to leave out of their smart playlists, and follows it from the domain model to the API endpoint.
 
 See [Coding Conventions](coding-conventions.md) and [Testing](../testing/README.md) for detailed pattern references.
 
@@ -19,19 +19,19 @@ The steps below follow the order of implementation.
 
 If the feature introduces new business rules or state, add a domain model. For aggregate roots, use the state object pattern; for simple types, use a value object.
 
-For a "favorite album" feature, a value object is sufficient -- it captures the relationship between a user and an album with no independent lifecycle:
+For an "excluded album" feature, a value object is sufficient -- it captures the relationship between a user and an album with no independent lifecycle:
 
 ```php
-// src/Playlist/Domain/Model/FavoriteAlbum.php
+// src/Playlist/Domain/Model/ExcludedAlbum.php
 namespace App\Playlist\Domain\Model;
 
 use App\Shared\Domain\Model\Uuid;
 
-final readonly class FavoriteAlbum
+final readonly class ExcludedAlbum
 {
     public function __construct(
         public Uuid $albumId,
-        public \DateTimeImmutable $addedAt,
+        public \DateTimeImmutable $excludedAt,
     ) {}
 }
 ```
@@ -43,18 +43,18 @@ If this were a new aggregate root instead (with its own table and repository), y
 If the feature needs persistence, add methods to the existing repository interface or create a new one in `Domain/Repository/`.
 
 ```php
-// src/Playlist/Domain/Repository/FavoriteAlbumRepositoryInterface.php
+// src/Playlist/Domain/Repository/ExcludedAlbumRepositoryInterface.php
 namespace App\Playlist\Domain\Repository;
 
 use App\Shared\Domain\Model\Uuid;
 
-interface FavoriteAlbumRepositoryInterface
+interface ExcludedAlbumRepositoryInterface
 {
-    public function addFavorite(Uuid $userId, Uuid $albumId): void;
-    public function removeFavorite(Uuid $userId, Uuid $albumId): void;
-    public function isFavorite(Uuid $userId, Uuid $albumId): bool;
+    public function addExclusion(Uuid $userId, Uuid $albumId): void;
+    public function removeExclusion(Uuid $userId, Uuid $albumId): void;
+    public function isExcluded(Uuid $userId, Uuid $albumId): bool;
     /** @return Uuid[] */
-    public function findFavoriteAlbumIds(Uuid $userId): array;
+    public function findExcludedAlbumIds(Uuid $userId): array;
 }
 ```
 
@@ -63,18 +63,18 @@ interface FavoriteAlbumRepositoryInterface
 Ports define use-case contracts in `Application/Port/`. Controllers depend on these interfaces; infrastructure implements them.
 
 ```php
-// src/Playlist/Application/Port/FavoriteAlbumPortInterface.php
+// src/Playlist/Application/Port/ExcludedAlbumPortInterface.php
 namespace App\Playlist\Application\Port;
 
 use App\Shared\Domain\Model\Uuid;
 
-interface FavoriteAlbumPortInterface
+interface ExcludedAlbumPortInterface
 {
-    public function addFavorite(Uuid $userId, Uuid $albumId): void;
-    public function removeFavorite(Uuid $userId, Uuid $albumId): void;
-    public function isFavorite(Uuid $userId, Uuid $albumId): bool;
+    public function addExclusion(Uuid $userId, Uuid $albumId): void;
+    public function removeExclusion(Uuid $userId, Uuid $albumId): void;
+    public function isExcluded(Uuid $userId, Uuid $albumId): bool;
     /** @return Uuid[] */
-    public function listFavoriteAlbumIds(Uuid $userId): array;
+    public function listExcludedAlbumIds(Uuid $userId): array;
 }
 ```
 
@@ -83,12 +83,12 @@ interface FavoriteAlbumPortInterface
 Commands are `final readonly class` data carriers in `Application/Command/`. Name them after the use case.
 
 ```php
-// src/Playlist/Application/Command/AddFavoriteAlbumCommand.php
+// src/Playlist/Application/Command/ExcludeAlbumCommand.php
 namespace App\Playlist\Application\Command;
 
 use App\Shared\Domain\Model\Uuid;
 
-final readonly class AddFavoriteAlbumCommand
+final readonly class ExcludeAlbumCommand
 {
     public function __construct(
         private Uuid $userId,
@@ -105,23 +105,23 @@ final readonly class AddFavoriteAlbumCommand
 A handler is a `final class` with `#[AsMessageHandler]` on `__invoke`. It depends on repository and port interfaces, not on infrastructure implementations.
 
 ```php
-// src/Playlist/Application/CommandHandler/AddFavoriteAlbumHandler.php
+// src/Playlist/Application/CommandHandler/ExcludeAlbumHandler.php
 namespace App\Playlist\Application\CommandHandler;
 
-use App\Playlist\Application\Command\AddFavoriteAlbumCommand;
-use App\Playlist\Domain\Repository\FavoriteAlbumRepositoryInterface;
+use App\Playlist\Application\Command\ExcludeAlbumCommand;
+use App\Playlist\Domain\Repository\ExcludedAlbumRepositoryInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
-final class AddFavoriteAlbumHandler
+final class ExcludeAlbumHandler
 {
     public function __construct(
-        private readonly FavoriteAlbumRepositoryInterface $favoriteAlbumRepository,
+        private readonly ExcludedAlbumRepositoryInterface $excludedAlbumRepository,
     ) {}
 
     #[AsMessageHandler]
-    public function __invoke(AddFavoriteAlbumCommand $command): void
+    public function __invoke(ExcludeAlbumCommand $command): void
     {
-        $this->favoriteAlbumRepository->addFavorite(
+        $this->excludedAlbumRepository->addExclusion(
             $command->getUserId(),
             $command->getAlbumId(),
         );
@@ -131,20 +131,20 @@ final class AddFavoriteAlbumHandler
 
 ## 6. Doctrine Entity
 
-Add a Doctrine entity in `Infrastructure/Doctrine/Entity/` for persistence. Entities are separate from domain models and carry the ORM mapping attributes. Store an identifier from another bounded context as a scalar `Uuid` column, not as a Doctrine `#[ORM\ManyToOne]` association to that context's entity, and declare the cross-context foreign key in the context's `*ForeignKeys` service, which implements `ForeignKeyDeclarationProviderInterface` (such as `FavoritesForeignKeys` or `NotificationForeignKeys`).
+Add a Doctrine entity in `Infrastructure/Doctrine/Entity/` for persistence. Entities are separate from domain models and carry the ORM mapping attributes. Store an identifier from another bounded context as a scalar `Uuid` column, not as a Doctrine `#[ORM\ManyToOne]` association to that context's entity, and declare the cross-context foreign key in the context's `*ForeignKeys` service, which implements `ForeignKeyDeclarationProviderInterface` (such as `PlaylistForeignKeys` or `NotificationForeignKeys`).
 
 ```php
-// src/Playlist/Infrastructure/Doctrine/Entity/FavoriteAlbumEntity.php
+// src/Playlist/Infrastructure/Doctrine/Entity/ExcludedAlbumEntity.php
 namespace App\Playlist\Infrastructure\Doctrine\Entity;
 
 use App\Shared\Domain\Model\Uuid;
 use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity]
-#[ORM\Table(name: 'playlist_favorite_albums')]
-#[ORM\UniqueConstraint(name: 'uniq_playlist_favorite_albums_user_id_album_id', columns: ['user_id', 'album_id'])]
-#[ORM\Index(name: 'idx_playlist_favorite_albums_album_id', columns: ['album_id'])]
-class FavoriteAlbumEntity
+#[ORM\Table(name: 'playlist_excluded_albums')]
+#[ORM\UniqueConstraint(name: 'uniq_playlist_excluded_albums_user_id_album_id', columns: ['user_id', 'album_id'])]
+#[ORM\Index(name: 'idx_playlist_excluded_albums_album_id', columns: ['album_id'])]
+class ExcludedAlbumEntity
 {
     #[ORM\Id]
     #[ORM\Column(type: 'uuid')]
@@ -158,14 +158,14 @@ class FavoriteAlbumEntity
     private Uuid $albumId;
 
     #[ORM\Column(type: 'datetime_immutable')]
-    private \DateTimeImmutable $addedAt;
+    private \DateTimeImmutable $excludedAt;
 
     public function __construct(Uuid $id, Uuid $userId, Uuid $albumId)
     {
         $this->id = $id;
         $this->userId = $userId;
         $this->albumId = $albumId;
-        $this->addedAt = new \DateTimeImmutable();
+        $this->excludedAt = new \DateTimeImmutable();
     }
 
     // getters...
@@ -184,43 +184,43 @@ class FavoriteAlbumEntity
 Implement the repository interface in `Infrastructure/Doctrine/Repository/`. A repository that maps an aggregate typically has three private helpers, `toDomain()`, `syncToEntity()`, and `findEntityOrCreate()`; the names are conventions, not requirements.
 
 ```php
-// src/Playlist/Infrastructure/Doctrine/Repository/FavoriteAlbumRepository.php
+// src/Playlist/Infrastructure/Doctrine/Repository/ExcludedAlbumRepository.php
 namespace App\Playlist\Infrastructure\Doctrine\Repository;
 
-use App\Playlist\Domain\Repository\FavoriteAlbumRepositoryInterface;
+use App\Playlist\Domain\Repository\ExcludedAlbumRepositoryInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use App\Shared\Domain\Model\Uuid;
 
-final class FavoriteAlbumRepository implements FavoriteAlbumRepositoryInterface
+final class ExcludedAlbumRepository implements ExcludedAlbumRepositoryInterface
 {
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
     ) {}
 
-    public function addFavorite(Uuid $userId, Uuid $albumId): void
+    public function addExclusion(Uuid $userId, Uuid $albumId): void
     {
-        // Look up related entities, create and persist FavoriteAlbumEntity
+        // Look up related entities, create and persist ExcludedAlbumEntity
         // ...
     }
 
-    public function removeFavorite(Uuid $userId, Uuid $albumId): void { /* ... */ }
-    public function isFavorite(Uuid $userId, Uuid $albumId): bool { /* ... */ }
-    public function findFavoriteAlbumIds(Uuid $userId): array { /* ... */ }
+    public function removeExclusion(Uuid $userId, Uuid $albumId): void { /* ... */ }
+    public function isExcluded(Uuid $userId, Uuid $albumId): bool { /* ... */ }
+    public function findExcludedAlbumIds(Uuid $userId): array { /* ... */ }
 }
 ```
 
 Wire the interface in `config/services.yaml`:
 
 ```yaml
-App\Playlist\Domain\Repository\FavoriteAlbumRepositoryInterface:
-    alias: App\Playlist\Infrastructure\Doctrine\Repository\FavoriteAlbumRepository
+App\Playlist\Domain\Repository\ExcludedAlbumRepositoryInterface:
+    alias: App\Playlist\Infrastructure\Doctrine\Repository\ExcludedAlbumRepository
 ```
 
 Wire the port to its infrastructure implementation:
 
 ```yaml
-App\Playlist\Application\Port\FavoriteAlbumPortInterface:
-    alias: App\Playlist\Infrastructure\FavoriteAlbumService
+App\Playlist\Application\Port\ExcludedAlbumPortInterface:
+    alias: App\Playlist\Infrastructure\ExcludedAlbumService
 ```
 
 ## 8. Migration
@@ -238,35 +238,35 @@ final class Version20261018000000 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return 'Create playlist_favorite_albums table for album favoriting.';
+        return 'Create playlist_excluded_albums table for albums left out of smart playlists.';
     }
 
     public function up(Schema $schema): void
     {
         $this->addSql(<<<'SQL'
-            CREATE TABLE playlist_favorite_albums (
+            CREATE TABLE playlist_excluded_albums (
                 id UUID NOT NULL,
                 user_id UUID NOT NULL,
                 album_id UUID NOT NULL,
-                added_at TIMESTAMPTZ NOT NULL,
+                excluded_at TIMESTAMPTZ NOT NULL,
                 PRIMARY KEY (id),
-                CONSTRAINT uniq_playlist_favorite_albums_user_id_album_id UNIQUE (user_id, album_id),
-                CONSTRAINT fk_playlist_favorite_albums_user_id FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
-                CONSTRAINT fk_playlist_favorite_albums_album_id FOREIGN KEY (album_id) REFERENCES albums (id) ON DELETE CASCADE
+                CONSTRAINT uniq_playlist_excluded_albums_user_id_album_id UNIQUE (user_id, album_id),
+                CONSTRAINT fk_playlist_excluded_albums_user_id FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+                CONSTRAINT fk_playlist_excluded_albums_album_id FOREIGN KEY (album_id) REFERENCES albums (id) ON DELETE CASCADE
             )
         SQL);
         // The unique constraint leads with user_id and serves its cascade; album_id needs its own index.
-        $this->addSql('CREATE INDEX idx_playlist_favorite_albums_album_id ON playlist_favorite_albums (album_id)');
+        $this->addSql('CREATE INDEX idx_playlist_excluded_albums_album_id ON playlist_excluded_albums (album_id)');
     }
 
     public function down(Schema $schema): void
     {
-        $this->addSql('DROP TABLE IF EXISTS playlist_favorite_albums');
+        $this->addSql('DROP TABLE IF EXISTS playlist_excluded_albums');
     }
 }
 ```
 
-`added_at` records an instant, so the migration declares it `TIMESTAMPTZ` without a precision: every instant column in Baander is `timestamptz` at PostgreSQL's native microsecond precision. The entity maps the column as `datetime_immutable`. Baander replaces that Doctrine type with `InstantType` (see [Shared Kernel](../contexts/shared.md#doctrine)), which declares `TIMESTAMPTZ` and writes and reads the instant in UTC with its microseconds. The `mapping_types` entry in `config/packages/doctrine.yaml` reads every `TIMESTAMPTZ` column back as `datetime_immutable`, so schema comparison finds no difference. Schema comparison cannot see a precision such as `TIMESTAMPTZ(0)`; `InstantColumnConventionTest` fails on one.
+`excluded_at` records an instant, so the migration declares it `TIMESTAMPTZ` without a precision: every instant column in Baander is `timestamptz` at PostgreSQL's native microsecond precision. The entity maps the column as `datetime_immutable`. Baander replaces that Doctrine type with `InstantType` (see [Shared Kernel](../contexts/shared.md#doctrine)), which declares `TIMESTAMPTZ` and writes and reads the instant in UTC with its microseconds. The `mapping_types` entry in `config/packages/doctrine.yaml` reads every `TIMESTAMPTZ` column back as `datetime_immutable`, so schema comparison finds no difference. Schema comparison cannot see a precision such as `TIMESTAMPTZ(0)`; `InstantColumnConventionTest` fails on one.
 
 Run the migration:
 
@@ -279,7 +279,7 @@ make migrate
 A resource extends `AbstractResource` and maps a domain model to an API response in a static `from()` method. Resources live in `Interface/Resource/` and expose 21-character `PublicId` values rather than internal `Uuid` keys.
 
 ```php
-// src/Playlist/Interface/Resource/FavoriteAlbumResource.php
+// src/Playlist/Interface/Resource/ExcludedAlbumResource.php
 namespace App\Playlist\Interface\Resource;
 
 use App\Shared\Interface\Resource\AbstractResource;
@@ -292,9 +292,9 @@ use OpenApi\Spec as OA;
         'albumPublicId' => new OA\Schema(type: 'string'),
     ],
     required: ['albumPublicId'],
-    component: 'FavoriteAlbumResource',
+    component: 'ExcludedAlbumResource',
 )]
-final class FavoriteAlbumResource extends AbstractResource
+final class ExcludedAlbumResource extends AbstractResource
 {
     public static function from(mixed $source): array
     {
@@ -319,7 +319,7 @@ attributes do not generate this metadata. Use keyed Schema values in `properties
 and a stable `component:` name for reusable schemas.
 
 ```php
-// src/Playlist/Interface/Request/AddFavoriteAlbumRequest.php
+// src/Playlist/Interface/Request/ExcludeAlbumRequest.php
 namespace App\Playlist\Interface\Request;
 
 use OpenApi\Spec as OA;
@@ -335,9 +335,9 @@ use Symfony\Component\Validator\Constraints as Assert;
         ),
     ],
     required: ['albumPublicId'],
-    component: 'AddFavoriteAlbumRequest',
+    component: 'ExcludeAlbumRequest',
 )]
-final readonly class AddFavoriteAlbumRequest
+final readonly class ExcludeAlbumRequest
 {
     public function __construct(
         #[Assert\NotBlank(message: 'Album public ID is required.')]
@@ -355,14 +355,14 @@ final readonly class AddFavoriteAlbumRequest
 Controllers live in `Interface/Controller/` and depend on port interfaces. `#[Route]` attributes on the controller class and its methods define the routes. To resolve the authenticated user, check that the Symfony `Security` user implements `AuthenticatedUserIdentityInterface` and read its UUID with `getId()`.
 
 ```php
-// src/Playlist/Interface/Controller/FavoriteAlbumController.php
+// src/Playlist/Interface/Controller/ExcludedAlbumController.php
 namespace App\Playlist\Interface\Controller;
 
 use App\Auth\Application\Port\AuthenticatedUserIdentityInterface;
 use App\Catalog\Application\Port\AlbumPortInterface;
-use App\Playlist\Application\Port\FavoriteAlbumPortInterface;
-use App\Playlist\Interface\Request\AddFavoriteAlbumRequest;
-use App\Playlist\Interface\Resource\FavoriteAlbumResource;
+use App\Playlist\Application\Port\ExcludedAlbumPortInterface;
+use App\Playlist\Interface\Request\ExcludeAlbumRequest;
+use App\Playlist\Interface\Resource\ExcludedAlbumResource;
 use App\Shared\Interface\Controller\ApiResponsesTrait;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
@@ -372,30 +372,30 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[OA\Tag(name: 'Favorites', description: 'User favorites endpoints')]
-#[Route('/api/favorites/albums', name: 'favorite_album_')]
-final class FavoriteAlbumController
+#[OA\Tag(name: 'Playlist', description: 'Playlist management endpoints')]
+#[Route('/api/playlists/excluded-albums', name: 'playlist_excluded_album_')]
+final class ExcludedAlbumController
 {
     use ApiResponsesTrait;
 
     public function __construct(
         private readonly Security $security,
         private readonly AlbumPortInterface $albumPort,
-        private readonly FavoriteAlbumPortInterface $favoriteAlbumService,
+        private readonly ExcludedAlbumPortInterface $excludedAlbumService,
     ) {}
 
     #[OA\Operation\Post(
-        path: '/api/favorites/albums',
-        summary: 'Add an album to favorites',
+        path: '/api/playlists/excluded-albums',
+        summary: 'Leave an album out of smart playlists',
         requestBody: new OA\RequestBody(
             required: true,
-            content: new OA\MediaType\Json(ref: AddFavoriteAlbumRequest::class),
+            content: new OA\MediaType\Json(ref: ExcludeAlbumRequest::class),
         ),
         responses: [
             new OA\Response(
                 response: '201',
-                description: 'Added to favorites',
-                content: new OA\MediaType\Json(ref: FavoriteAlbumResource::class),
+                description: 'Album excluded',
+                content: new OA\MediaType\Json(ref: ExcludedAlbumResource::class),
             ),
             new OA\Response(
                 response: '401',
@@ -412,7 +412,7 @@ final class FavoriteAlbumController
         ],
     )]
     #[Route('', name: 'store', methods: ['POST'])]
-    public function store(#[MapRequestPayload] AddFavoriteAlbumRequest $payload): JsonResponse
+    public function store(#[MapRequestPayload] ExcludeAlbumRequest $payload): JsonResponse
     {
         $user = $this->security->getUser();
         if (!$user instanceof AuthenticatedUserIdentityInterface) {
@@ -426,7 +426,7 @@ final class FavoriteAlbumController
             return $this->notFound('Album not found.');
         }
 
-        $this->favoriteAlbumService->addFavorite($userId, $album->getId());
+        $this->excludedAlbumService->addExclusion($userId, $album->getId());
 
         return $this->created(['albumPublicId' => $albumPublicId->toString()]);
     }
@@ -447,24 +447,24 @@ generation commands. Keep named arguments in the actual Spec constructor order.
 Unit tests live in `tests/Unit/<Context>/` and test domain behavior without the container or framework. Construct objects manually -- by convention, the project's tests do not use Zenstruck Foundry.
 
 ```php
-// tests/Unit/Playlist/Domain/Model/FavoriteAlbumTest.php
+// tests/Unit/Playlist/Domain/Model/ExcludedAlbumTest.php
 namespace App\Tests\Unit\Playlist\Domain\Model;
 
-use App\Playlist\Domain\Model\FavoriteAlbum;
+use App\Playlist\Domain\Model\ExcludedAlbum;
 use App\Shared\Domain\Model\Uuid;
 use PHPUnit\Framework\TestCase;
 
-final class FavoriteAlbumTest extends TestCase
+final class ExcludedAlbumTest extends TestCase
 {
     public function testCreatesWithAlbumIdAndTimestamp(): void
     {
         $albumId = new Uuid();
         $before = new \DateTimeImmutable();
 
-        $favorite = new FavoriteAlbum($albumId, new \DateTimeImmutable());
+        $exclusion = new ExcludedAlbum($albumId, new \DateTimeImmutable());
 
-        $this->assertTrue($favorite->albumId->equals($albumId));
-        $this->assertGreaterThanOrEqual($before, $favorite->addedAt);
+        $this->assertTrue($exclusion->albumId->equals($albumId));
+        $this->assertGreaterThanOrEqual($before, $exclusion->excludedAt);
     }
 }
 ```
@@ -474,20 +474,20 @@ final class FavoriteAlbumTest extends TestCase
 Test that the resource maps the domain value to the expected API response.
 
 ```php
-// tests/Unit/Playlist/Interface/Resource/FavoriteAlbumResourceTest.php
+// tests/Unit/Playlist/Interface/Resource/ExcludedAlbumResourceTest.php
 namespace App\Tests\Unit\Playlist\Interface\Resource;
 
-use App\Playlist\Interface\Resource\FavoriteAlbumResource;
+use App\Playlist\Interface\Resource\ExcludedAlbumResource;
 use App\Shared\Domain\Model\PublicId;
 use PHPUnit\Framework\TestCase;
 
-final class FavoriteAlbumResourceTest extends TestCase
+final class ExcludedAlbumResourceTest extends TestCase
 {
     public function testFromTransformsAlbumPublicIdToArray(): void
     {
         $albumPublicId = new PublicId();
 
-        $result = FavoriteAlbumResource::from($albumPublicId);
+        $result = ExcludedAlbumResource::from($albumPublicId);
 
         $this->assertSame($albumPublicId->toString(), $result['albumPublicId']);
     }
@@ -499,28 +499,28 @@ final class FavoriteAlbumResourceTest extends TestCase
 Functional tests live in `tests/Functional/` and use the kernel container. They extend the base `TestCase`, which provides the `authenticatedRequest()`, `anonymousRequest()`, `createTestUser()`, and `assertJsonResponse()` helpers.
 
 ```php
-// tests/Functional/Controller/FavoriteAlbumControllerTest.php
+// tests/Functional/Controller/ExcludedAlbumControllerTest.php
 namespace App\Tests\Functional\Controller;
 
 use App\Shared\Domain\Model\PublicId;
 use App\Tests\Functional\TestCase;
 
-final class FavoriteAlbumControllerTest extends TestCase
+final class ExcludedAlbumControllerTest extends TestCase
 {
-    public function testAddFavoriteRequiresAuth(): void
+    public function testExcludeRequiresAuth(): void
     {
-        $response = $this->anonymousRequest('POST', '/api/favorites/albums', [
+        $response = $this->anonymousRequest('POST', '/api/playlists/excluded-albums', [
             'albumPublicId' => (string) new PublicId(),
         ]);
 
         $this->assertJsonResponse($response, 401);
     }
 
-    public function testAddFavoriteForUnknownAlbumReturns404(): void
+    public function testExcludeUnknownAlbumReturns404(): void
     {
         $user = $this->createTestUser();
 
-        $response = $this->authenticatedRequest('POST', '/api/favorites/albums', $user, [
+        $response = $this->authenticatedRequest('POST', '/api/playlists/excluded-albums', $user, [
             'albumPublicId' => (string) new PublicId(),
         ]);
 
@@ -534,7 +534,7 @@ Run the tests:
 ```bash
 make phpunit
 # or a specific file inside the preview container:
-make exec cmd="./vendor/bin/phpunit tests/Unit/Playlist/Domain/Model/FavoriteAlbumTest.php"
+make exec cmd="./vendor/bin/phpunit tests/Unit/Playlist/Domain/Model/ExcludedAlbumTest.php"
 ```
 
 ## Creating a New Bounded Context

@@ -160,7 +160,7 @@ The scopes are `profile`, `email`, `library` and `playlist`, the list in `auth.s
 |-------|------------------|
 | `profile` | Reading the user's own profile, `GET /api/auth/me` |
 | `email` | `GET /api/auth/me`, with the email address included |
-| `library` | Browsing the catalog, streaming, playback and its coordination across devices, transcoding, device registration, favorites, listening history, recommendations and radio |
+| `library` | Browsing the catalog, streaming, playback and its coordination across devices, transcoding, device registration, loves, listening history, recommendations and radio |
 | `playlist` | The user's playlists: reading, creating, changing, sharing and deleting them |
 
 Everything else is first-party only: administration and monitoring, account security (passwords, email changes, passkeys, TOTP, logout, WebSocket tickets), consent and device approval, token revocation, personal access client management, notifications and push subscriptions, listening parties, and preferences and settings. A route that requires an administrator role is first-party only whatever its area. `ScopeRouteMap` (`src/Auth/Infrastructure/Security/OAuth/`) holds the classification, and `ScopeRouteInventoryTest` fails when a route is missing from it, so a new route stays out of reach of delegated tokens until it is classified.

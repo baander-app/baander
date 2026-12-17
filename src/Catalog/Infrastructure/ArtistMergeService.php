@@ -13,10 +13,8 @@ use App\Catalog\Infrastructure\Doctrine\Entity\ArtistEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\ArtistSongEntity;
 use App\Catalog\Infrastructure\Doctrine\ManagedHolders;
 use App\Catalog\Infrastructure\Doctrine\Repository\PersonArtistLinkRepository;
-use App\Favorites\Application\Port\ArtistFavoriteMergePortInterface;
 use App\Recommendation\Application\Port\ArtistRecommendationMergePortInterface;
 use App\Shared\Application\Exception\NotFoundException;
-use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
@@ -34,7 +32,6 @@ final readonly class ArtistMergeService implements ArtistMergePortInterface
 
     public function __construct(
         private EntityManagerInterface $entityManager,
-        private ArtistFavoriteMergePortInterface $favorites,
         private ArtistActivityMergePortInterface $activities,
         private ArtistRecommendationMergePortInterface $recommendations,
         private ?PersonArtistLinkRepository $personLinks = null,
@@ -78,7 +75,6 @@ final readonly class ArtistMergeService implements ArtistMergePortInterface
         foreach (self::CREDITS as $link => $item) {
             $this->moveCredits($link, $item, $sourceId, $targetId);
         }
-        $this->favorites->merge($source['publicId'], $target['publicId']);
         $this->activities->merge($sourceId, $targetId);
         $this->recommendations->merge($sourceId, $targetId);
         $coverTaken = $source['coverId'] !== null && $target['coverId'] === null && $this->giveCover($targetId, $source['coverId']);
@@ -99,7 +95,6 @@ final readonly class ArtistMergeService implements ArtistMergePortInterface
         $this->entityManager->flush();
         $artist = $this->lockedArtists([$artistId])[$artistId->toString()] ?? throw self::notFound($artistId);
 
-        $this->favorites->remove($artist['publicId']);
         $this->recommendations->remove($artistId);
         $this->deleteArtist($artistId, null);
 
@@ -120,7 +115,7 @@ final readonly class ArtistMergeService implements ArtistMergePortInterface
      *
      * @param list<Uuid> $artistIds
      *
-     * @return array<string, array{publicId: PublicId, coverId: ?Uuid}> by ID, in ID order
+     * @return array<string, array{coverId: ?Uuid}> by ID, in ID order
      */
     private function lockedArtists(array $artistIds): array
     {
@@ -128,10 +123,10 @@ final readonly class ArtistMergeService implements ArtistMergePortInterface
             return [];
         }
 
-        /** @var list<array{id: Uuid|string, publicId: PublicId|string, coverId: Uuid|string|null}> $rows */
+        /** @var list<array{id: Uuid|string, coverId: Uuid|string|null}> $rows */
         $rows = $this->entityManager
             ->createQuery(
-                'SELECT artist.id AS id, artist.publicId AS publicId, IDENTITY(artist.coverImage) AS coverId FROM '
+                'SELECT artist.id AS id, IDENTITY(artist.coverImage) AS coverId FROM '
                 . ArtistEntity::class . ' artist WHERE artist.id IN (:ids) ORDER BY artist.id',
             )
             ->setParameter('ids', array_map(static fn (Uuid $id): string => $id->toString(), $artistIds))
@@ -140,10 +135,7 @@ final readonly class ArtistMergeService implements ArtistMergePortInterface
 
         $artists = [];
         foreach ($rows as $row) {
-            $artists[(string) $row['id']] = [
-                'publicId' => $row['publicId'] instanceof PublicId ? $row['publicId'] : PublicId::fromString($row['publicId']),
-                'coverId' => $row['coverId'] === null ? null : Uuid::fromString((string) $row['coverId']),
-            ];
+            $artists[(string) $row['id']] = ['coverId' => $row['coverId'] === null ? null : Uuid::fromString((string) $row['coverId'])];
         }
 
         return $artists;

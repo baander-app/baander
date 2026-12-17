@@ -251,7 +251,6 @@ match the `README.md` that 16 contexts have and one stylesheet in `Command`.
 | `Context:Catalog` | `file:src/Catalog//*` | 627 |
 | `Context:Command` | `file:src/Command//*` | 12 |
 | `Context:Discovery` | `file:src/Discovery//*` | 34 |
-| `Context:Favorites` | `file:src/Favorites//*` | 22 |
 | `Context:Filesystem` | `file:src/Filesystem//*` | 11 |
 | `Context:Library` | `file:src/Library//*` | 155 |
 | `Context:Lyrics` | `file:src/Lyrics//*` | 60 |

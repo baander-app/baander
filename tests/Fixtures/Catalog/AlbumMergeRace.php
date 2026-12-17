@@ -9,7 +9,6 @@ use App\Activity\Infrastructure\Doctrine\LoveStore;
 use App\Catalog\Application\Port\AlbumMatchRequestInterface;
 use App\Catalog\Application\Service\CoverImageDiscarder;
 use App\Catalog\Infrastructure\AlbumMergeService;
-use App\Favorites\Infrastructure\Doctrine\AlbumFavoriteMerge;
 use App\Lyrics\Infrastructure\Doctrine\AlbumLyricsMerge;
 use App\Media\Infrastructure\Storage\FlysystemStorage;
 use App\Playlist\Infrastructure\Doctrine\AlbumPlaylistMerge;
@@ -87,7 +86,6 @@ final class AlbumMergeRace
             new CoverImageDiscarder($services['images'], new FlysystemStorage(self::storage()), new NullLogger()),
             new AlbumPlaylistMerge($manager),
             new AlbumLyricsMerge($manager),
-            new AlbumFavoriteMerge($manager),
             new AlbumActivityMerge($manager, new LoveStore($manager, new NativeClock())),
             new NullLogger(),
         );
@@ -177,21 +175,6 @@ final class AlbumMergeRace
     }
 
     /**
-     * Stores the user's favorite of the album, as Favorites stores one: by the album's public ID,
-     * created at $createdAt. Returns the favorite's ID.
-     */
-    public static function favorite(Connection $connection, string $user, string $album, string $createdAt = '2026-11-01 10:00:00.123456+00'): string
-    {
-        $id = (new Uuid())->toString();
-        $connection->executeStatement(
-            "INSERT INTO user_favorites (id, public_id, user_id, entity_type, entity_public_id, created_at, updated_at) SELECT ?, ?, ?, 'album', public_id, ?, ? FROM albums WHERE id = ?",
-            [$id, (new PublicId())->toString(), $user, $createdAt, $createdAt, $album],
-        );
-
-        return $id;
-    }
-
-    /**
      * Stores the user's plays of the song on the album, as the player records them: $count plays,
      * the last at $lastPlayedAt from the web player. Returns the activity's ID.
      */
@@ -261,18 +244,6 @@ final class AlbumMergeRace
         $connection->executeStatement(
             "INSERT INTO lyrics (id, song_id, plain_lyrics, source, lrclib_id, created_at, updated_at) VALUES (?, ?, ?, 'lrclib', 4711, now(), now()) ON CONFLICT (song_id) DO NOTHING",
             [$id, $song, $text],
-        );
-
-        return $id;
-    }
-
-    /** Stores the user's favorite of the song, as Favorites stores one: by the song's public ID. Returns the favorite's ID. */
-    public static function songFavorite(Connection $connection, string $user, string $song): string
-    {
-        $id = (new Uuid())->toString();
-        $connection->executeStatement(
-            "INSERT INTO user_favorites (id, public_id, user_id, entity_type, entity_public_id, created_at, updated_at) SELECT ?, ?, ?, 'song', public_id, now(), now() FROM songs WHERE id = ?",
-            [$id, (new PublicId())->toString(), $user, $song],
         );
 
         return $id;

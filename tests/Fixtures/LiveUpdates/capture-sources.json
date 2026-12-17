@@ -2792,15 +2792,9 @@
     },
     {
       "table": "user_favorites",
-      "mapping": "src/Favorites/Infrastructure/Doctrine/Entity/UserFavoriteEntity.php",
-      "classification": "capture",
-      "operations": ["INSERT", "UPDATE", "DELETE"],
-      "relevant_columns": ["id", "public_id", "user_id", "entity_type", "entity_public_id", "created_at"],
-      "excluded_columns": ["updated_at"],
-      "families": ["activity", "catalog"],
-      "scope_routes": ["user"],
-      "readers": ["src/Favorites/Infrastructure/Doctrine/Repository/UserFavoriteRepository.php"],
-      "response_cache": "authoritative-read"
+      "mapping": "migrations/Version20261017000000.php",
+      "classification": "excluded",
+      "reason": "A forward migration makes these favorites loves of their songs, albums and artists and drops the table."
     },
     {
       "table": "user_library_access",

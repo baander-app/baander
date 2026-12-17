@@ -174,7 +174,7 @@ final class SongRepository implements SongRepositoryInterface
         }
 
         // SQL because DQL locks rows only FOR UPDATE or FOR SHARE. FOR UPDATE would also make the
-        // foreign keys of plays, favorites and credits wait, which lock the row FOR KEY SHARE. The
+        // foreign keys of plays, loves and credits wait, which lock the row FOR KEY SHARE. The
         // rows are locked in the order the sort returns them, so writers of the same songs never
         // wait on each other in a cycle.
         $this->entityManager->getConnection()->executeQuery(

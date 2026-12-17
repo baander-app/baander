@@ -54,7 +54,7 @@ All endpoints are prefixed with `/api` and served by `ActivityController`, `User
 | Depends on | Party | `PartyItemCompleted`, replayed from the outbox, for party history; `WatchMembershipPortInterface` to drop a play of the song a party is playing |
 | Depends on | UserPreference | `UserSettingsContractInterface` for the `party.count_in_history` setting |
 | Depended on by | Recommendation | Uses activity data (`ActivityPortInterface`) for suggestions |
-| Depended on by | Catalog | `ArtistMergeService` and `AlbumMergeService` keep play history with the artist, album and song that survive a merge, through the two merge ports, as statements inside the merge's transaction |
+| Depended on by | Catalog | `MemberLove` sets, unsets and reads a member's loves through `LovePortInterface`. `ArtistMergeService` and `AlbumMergeService` keep play history and loves with the artist, album and song that survive a merge, through the two merge ports, as statements inside the merge's transaction |
 
 `ActivityIdentityProjection` (`ActivityIdentityProjectionPortInterface`) resolves user and artist `PublicId` values from database tables without importing foreign repositories, following the same public-identity projection pattern as `Radio` (`RadioPublicIdentityInterface`) and `Party` (`PartyPublicIdentityPortInterface`).
 

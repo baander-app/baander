@@ -276,7 +276,7 @@ final class DpopProofValidatorTest extends TestCase
         yield 'extra origin off the passkey relying party' => ['http://127.0.0.1:9501/api/auth/me', 'http://127.0.0.1:9501/api/auth/me', true];
         yield 'request query ignored' => ['https://baander.app/api/auth/me?page=2', 'https://baander.app/api/auth/me', true];
         yield 'request fragment ignored' => ['https://baander.app/api/auth/me#profile', 'https://baander.app/api/auth/me', true];
-        yield 'different path' => ['https://baander.app/api/auth/me', 'https://baander.app/api/favorites/', false];
+        yield 'different path' => ['https://baander.app/api/auth/me', 'https://baander.app/api/user/songs/loved', false];
     }
 
     #[DataProvider('requestUris')]

@@ -95,7 +95,6 @@ final class MutationRouteInventoryTest extends TestCase
             'party_recap_playlist',
             'party_room_create', 'party_room_rename', 'party_room_delete', 'party_room_member_remove',
         ],
-        'favorites' => ['favorites_add', 'favorites_remove'],
         'member movie collections, PersonalMovieCollectionControllerTest' => [
             'movie_collection_create', 'movie_collection_rename', 'movie_collection_delete',
             'movie_collection_add_movie', 'movie_collection_remove_movie', 'movie_collection_reorder',

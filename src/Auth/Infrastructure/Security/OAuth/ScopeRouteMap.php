@@ -151,7 +151,7 @@ final class ScopeRouteMap
     public const array SCOPED_ROUTES = [
         // Reading the user's own profile.
         'auth_me' => [self::PROFILE, self::EMAIL],
-        // Browsing, streaming, playback and its coordination, transcoding, devices, favorites,
+        // Browsing, streaming, playback and its coordination, transcoding, devices, loves,
         // listening history, recommendations and radio.
         'transcode_job_list' => [self::LIBRARY],
         'transcode_session_list' => [self::LIBRARY],
@@ -214,9 +214,6 @@ final class ScopeRouteMap
         'tv_episode_credits' => [self::LIBRARY],
         'song_index' => [self::LIBRARY],
         'song_show' => [self::LIBRARY],
-        'favorites_index' => [self::LIBRARY],
-        'favorites_add' => [self::LIBRARY],
-        'favorites_remove' => [self::LIBRARY],
         'library_index' => [self::LIBRARY],
         'library_show' => [self::LIBRARY],
         'library_stats' => [self::LIBRARY],

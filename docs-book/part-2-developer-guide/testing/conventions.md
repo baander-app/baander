@@ -138,18 +138,18 @@ When asserting on a `created()` response, decode the body directly instead of pa
 
 ```php
 // created() — flat response
-$response = $this->authenticatedRequest('POST', '/api/favorites/', $user, [...]);
+$response = $this->authenticatedRequest('POST', '/api/playlists/', $user, ['name' => 'My Playlist']);
 $this->assertSame(201, $response->getStatusCode());
 $data = json_decode($response->getContent(), true, 512, JSON_THROW_ON_ERROR);
-$this->assertSame('song', $data['entityType']);
+$this->assertSame('My Playlist', $data['name']);
 
 // successResponse() — wrapped in 'data'
 $data = $this->assertJsonResponse(
-    $this->authenticatedRequest('GET', '/api/favorites/', $user),
+    $this->authenticatedRequest('PUT', '/api/user/songs/loved/' . $songPublicId, $user),
     200,
     'data',
 );
-$this->assertSame('song', $data['data'][0]['entityType']);
+$this->assertTrue($data['data']['favorited']);
 ```
 
 ### PostgreSQL jsonb Float Round-Trip
@@ -206,64 +206,121 @@ with a PGroonga index.
 
 ### Example: Functional Test (Full Pattern)
 
-`AddFavoriteRequest` validates that `entityPublicId` is a 21-character `PublicId` (`/^[A-Za-z0-9_-]{21}$/D`), and `AddFavoriteHandler` checks through `FavoriteTargetAccessInterface` that the target entity exists in a library visible to the user:
+`MemberMusicLoveTest` covers the love routes of `MemberSongLoveController`, `MemberAlbumLoveController` and `MemberArtistLoveController`. Each route answers for the member the request is authenticated as. A set or unset of an item the member cannot see, or that does not exist, answers 404, and every successful answer carries `Cache-Control: private, no-store`. A data provider runs each case once per kind. The helpers build the library and the items as Doctrine entities and grant the member access through `LibraryAccessPortInterface`, and `loves()` counts the rows the requests left in the love table:
 
 ```php
-final class FavoritesControllerTest extends TestCase
+final class MemberMusicLoveTest extends TestCase
 {
-    public function testIndexRequiresAuthentication(): void
+    private const array TABLES = ['songs' => 'song_loves', 'albums' => 'album_loves', 'artists' => 'artist_loves'];
+
+    /** @return iterable<string, array{string}> */
+    public static function kinds(): iterable
     {
-        $response = $this->anonymousRequest('GET', '/api/favorites/');
-        $this->assertJsonResponse($response, 401);
+        foreach (array_keys(self::TABLES) as $kind) {
+            yield $kind => [$kind];
+        }
     }
 
-    public function testIndexReturnsAddedFavorites(): void
+    #[DataProvider('kinds')]
+    public function testARepeatedSetKeepsOneLoveAndAnUnsetAnswersAlikeWhetherOrNotOneExisted(string $kind): void
     {
-        $user = $this->createTestUser();
-        $this->addFavorite($user, 'song', 'song-abc123');
+        $member = $this->createTestUser();
+        $item = $this->item($kind, $this->library($member));
+        $key = self::noun($kind) . 'PublicId';
 
-        $data = $this->assertJsonResponse(
-            $this->authenticatedRequest('GET', '/api/favorites/', $user),
-            200,
+        foreach ([1, 2] as $attempt) {
+            self::assertSame([$key => $item, 'favorited' => true], $this->change('PUT', $kind, $member, $item), "Set {$attempt}");
+        }
+        self::assertSame(1, $this->loves($kind, $member));
+        self::assertSame([$item => true], $this->state($kind, $member, [$item]));
+
+        foreach ([1, 2] as $attempt) {
+            self::assertSame([$key => $item, 'favorited' => false], $this->change('DELETE', $kind, $member, $item), "Unset {$attempt}");
+        }
+        self::assertSame(0, $this->loves($kind, $member));
+        self::assertSame([$item => false], $this->state($kind, $member, [$item]));
+    }
+
+    #[DataProvider('kinds')]
+    public function testAnItemTheMemberCannotSeeOrThatDoesNotExistAnswersNotFound(string $kind): void
+    {
+        $member = $this->createTestUser();
+        $hidden = $this->item($kind, $this->library());
+
+        foreach (['PUT', 'DELETE'] as $method) {
+            foreach (['hidden' => $hidden, 'unknown' => new PublicId()->toString()] as $case => $item) {
+                $response = $this->authenticatedRequest($method, "/api/user/{$kind}/loved/{$item}", $member);
+                self::assertSame(404, $response->getStatusCode(), "{$method} of the {$case} item");
+            }
+        }
+        self::assertSame(0, $this->loves($kind, $member));
+    }
+
+    // ... the state lookup, list, administrator, artist visibility and delegated-scope cases
+
+    /** @return array<string, mixed> the answer's data */
+    private function change(string $method, string $kind, User $member, string $item): array
+    {
+        $response = $this->authenticatedRequest($method, "/api/user/{$kind}/loved/{$item}", $member);
+        self::assertPrivate($response);
+
+        return $this->assertJsonResponse($response, 200, 'data')['data'];
+    }
+
+    /** The number of the member's loves of the kind, whether or not the member can see the items. */
+    private function loves(string $kind, User $member): int
+    {
+        return (int) $this->entityManager->getConnection()->fetchOne(
+            'SELECT count(*) FROM ' . self::TABLES[$kind] . ' WHERE user_id = ?',
+            [$member->getId()->toString()],
         );
-
-        $this->assertCount(1, $data['data']);
-        $this->assertSame(1, $data['meta']['total']);
     }
 
-    public function testAddReturns201(): void
+    /** A music library, which $member, when given, can read. */
+    private function library(?User $member = null): LibraryEntity
     {
-        $user = $this->createTestUser();
+        $suffix = random_bytes(4) |> bin2hex(...);
+        $library = new LibraryEntity('Music', 'music-' . $suffix, '/media/music-' . $suffix, 'music', 'local');
+        $this->entityManager->persist($library);
+        $this->entityManager->flush();
+        if ($member !== null) {
+            $this->service(LibraryAccessPortInterface::class)->grant($member->getId(), $library->getId());
+        }
 
-        $response = $this->addFavorite($user, 'song', 'song-create');
-        $this->assertSame(201, $response->getStatusCode());
-
-        $data = json_decode($response->getContent(), true, 512, JSON_THROW_ON_ERROR);
-        $this->assertSame('song', $data['entityType']);
+        return $library;
     }
 
-    private function addFavorite(User $user, string $entityType, string $entityPublicId): Response
+    /**
+     * A new item of the kind in the library, on the album "Abbey Road" by "The Beatles", who are
+     * credited on it: the song "Something", the album, or the artist. Returns its public ID.
+     */
+    private function item(string $kind, LibraryEntity $library): string
     {
-        $library = new \App\Library\Infrastructure\Doctrine\Entity\LibraryEntity('Favorites', 'favorites-' . bin2hex(random_bytes(4)), '/media/favorites/' . bin2hex(random_bytes(4)), 'music', 'local');
-        $album = new \App\Catalog\Infrastructure\Doctrine\Entity\AlbumEntity(new \App\Shared\Domain\Model\PublicId(), $library, 'Favorite album', 'album');
-        $song = new \App\Catalog\Infrastructure\Doctrine\Entity\SongEntity(new \App\Shared\Domain\Model\PublicId(), $album, 'Favorite song', '/media/favorites/song.flac', 1, 'audio/flac');
-        foreach ([$library, $album, $song] as $entity) {
+        $album = new AlbumEntity(new PublicId(), $library, 'Abbey Road', 'album');
+        $song = new SongEntity(new PublicId(), $album, 'Something', '/media/' . (new PublicId()->toString()) . '.flac', 1, 'audio/flac');
+        $artist = new ArtistEntity(new PublicId(), 'The Beatles');
+        foreach ([$album, $song, $artist, new ArtistAlbumEntity($artist, $album, 'primary', 'The Beatles')] as $entity) {
             $this->entityManager->persist($entity);
         }
         $this->entityManager->flush();
-        static::getContainer()->get(\App\Library\Application\Port\LibraryAccessPortInterface::class)->grant($user->getId(), $library->getId());
-        $publicId = $entityType === 'song' ? $song->getPublicId() : $album->getPublicId();
-        return $this->authenticatedRequest('POST', '/api/favorites/', $user, [
-            'entityType' => $entityType,
-            'entityPublicId' => $publicId->toString(),
-        ]);
+
+        $item = match ($kind) {
+            'songs' => $song,
+            'albums' => $album,
+            'artists' => $artist,
+            default => throw new \InvalidArgumentException('No kind ' . $kind),
+        };
+
+        return $item->getPublicId()->toString();
     }
+
+    // ... state(), page(), listed(), noun(), assertPrivate() and service()
 }
 ```
 
 ## Functional Test Coverage
 
-`tests/Functional/Controller/` contains 58 controller test suites, and `tests/Functional/` contains over 120 suites across bounded contexts, console commands, and infrastructure. The Tests column counts PHPUnit test cases, with each data-provider row counted once. Representative controller suites include:
+`tests/Functional/Controller/` contains 74 controller test suites, and `tests/Functional/` contains over 240 suites across bounded contexts, console commands, and infrastructure. The Tests column counts PHPUnit test cases, with each data-provider row counted once. Representative controller suites include:
 
 | Context | Controller | Tests | Notes |
 |---------|-----------|-------|-------|
@@ -279,7 +336,7 @@ final class FavoritesControllerTest extends TestCase
 | UserPreference | SidebarConfigController | 10 | Per-media-type config |
 | UserPreference | ThemeMoodController | 7 | GET + PUT |
 | Catalog | GenreController | 16 | CRUD, ROLE_ADMIN on write |
-| Favorites | FavoritesController | 12 | Add/list/remove, type filter |
+| Catalog | MemberSongLoveController, MemberAlbumLoveController, MemberArtistLoveController | 20 | Set, unset, state lookup and list per kind; visibility, library scope (`MemberMusicLoveTest`) |
 | Shared | HealthCheckController | 5 | /health, /ready, /live probes |
 
 ## Bugs Found by Functional Tests
@@ -304,5 +361,5 @@ ownership warning in this guide was stale.
 
 ### Design Gaps Pinned by Tests
 
-Both design gaps once pinned here are resolved, and functional regression tests cover them. `AudioPreferencesController`, `LayoutPreferencesController`, and `PlayerPreferencesController` now catch `PreferenceVersionConflict` and return `409 Conflict`. `AddFavoriteRequest::$entityType` now carries `#[Assert\Choice]` and returns `422` on invalid types.
+The design gap once pinned here is resolved, and functional regression tests cover it. `AudioPreferencesController`, `LayoutPreferencesController`, and `PlayerPreferencesController` now catch `PreferenceVersionConflict` and return `409 Conflict`.
 

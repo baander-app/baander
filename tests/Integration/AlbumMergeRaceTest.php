@@ -88,15 +88,15 @@ final class AlbumMergeRaceTest extends TestCase
 
     /**
      * The merge fails in its transaction after it moved the songs, removed the duplicate, moved the
-     * source's favorites and plays, deleted the source and saved the target, before the commit. The
-     * source keeps its songs, its cover, whose record and file are both still there, the favorite a
-     * user holds of it and the plays of its song, and the target is as it was.
+     * source's plays and loves, deleted the source and saved the target, before the commit. The
+     * source keeps its songs, its cover, whose record and file are both still there, the love a
+     * member holds of it and the plays of its song, and the target is as it was.
      */
-    public function testAMergeThatFailsBeforeItsCommitLeavesTheAlbumsTheirSongsTheCoverFavoritesAndPlaysAsTheyWere(): void
+    public function testAMergeThatFailsBeforeItsCommitLeavesTheAlbumsTheirSongsTheCoverLovesAndPlaysAsTheyWere(): void
     {
         $seed = AlbumMergeRace::seed($this->observer, $this->tag);
-        $listener = (new Uuid())->toString();
-        $favorite = AlbumMergeRace::favorite($this->observer, $listener, $seed['source']);
+        $listener = AlbumMergeRace::member($this->observer);
+        AlbumMergeRace::love($this->observer, 'album', $listener, $seed['source']);
         $play = AlbumMergeRace::play($this->observer, $listener, $seed['moved'], $seed['source']);
         $failure = null;
 
@@ -116,33 +116,9 @@ final class AlbumMergeRaceTest extends TestCase
         self::assertSame(1, (int) $this->observer->fetchOne('SELECT count(*) FROM images WHERE id = ?', [$seed['cover']]), 'The cover\'s record is there.');
         self::assertFileExists($seed['coverFile'], 'The cover\'s file is there.');
         self::assertSame('[]', $this->observer->fetchOne('SELECT merged_from::text FROM albums WHERE id = ?', [$seed['target']]), 'The target records no merge.');
-        self::assertSame([$favorite => $this->publicIdOf($seed['source'])], $this->albumFavoritesOf($listener), 'The favorite still names the source.');
+        self::assertSame([[$seed['source'], '2026-11-01 10:00:00.123456+00']], $this->lovesOf('album', $listener), 'The love still names the source.');
         self::assertSame($seed['source'], $this->observer->fetchOne('SELECT album_id FROM media_activities WHERE id = ?', [$play]), 'The plays still count for the source.');
         self::assertSame('The merge failed before its commit.', $failure?->getMessage());
-    }
-
-    /**
-     * A user who favorited the source favorites the target while the merge runs, and has not
-     * committed when the merge moves the favorites. The merge waits for that favorite, and once it
-     * is committed leaves the user the one favorite of the target and completes, rather than
-     * failing on the key that allows a user one favorite of an album.
-     */
-    public function testAUserWhoFavoritesTheTargetWhileTheMergeMovesTheirFavoriteOfTheSourceEndsWithOneAndTheMergeCompletes(): void
-    {
-        $seed = AlbumMergeRace::seed($this->observer, $this->tag);
-        $listener = (new Uuid())->toString();
-        AlbumMergeRace::favorite($this->observer, $listener, $seed['source']);
-        $this->writer->beginTransaction();
-        $favoriteOfTarget = AlbumMergeRace::favorite($this->writer, $listener, $seed['target'], '2026-11-15 12:00:00+00');
-
-        $merge = $this->startChild('merge', ['target' => $seed['target'], 'source' => $seed['source']]);
-        $waiting = RetagLockRace::awaitLockWait($this->observer, $merge);
-
-        self::assertSame('transactionid', $waiting['waitsOn'], 'The merge waits for the favorite of the target to commit.');
-        $this->writer->commit();
-
-        self::assertSame(['merged' => $seed['target']], $this->finish($merge));
-        self::assertSame([$favoriteOfTarget => $this->publicIdOf($seed['target'])], $this->albumFavoritesOf($listener));
     }
 
     /**
@@ -209,19 +185,19 @@ final class AlbumMergeRaceTest extends TestCase
     /**
      * The merge fails in its transaction after it folded the source's copy of the target's song into
      * that song and removed the copy, before the commit. The copy is still there, and with it the
-     * entry a user's playlist holds of it beside the target's song, its lyrics, the user's plays of
-     * it and the user's favorite of it; the playlist, the target song's plays and the favorites
-     * are as they were.
+     * entry a member's playlist holds of it beside the target's song, its lyrics, the member's plays
+     * of it and the member's love of it; the playlist, the target song's plays and the loves are as
+     * they were.
      */
     public function testAMergeThatFailsBeforeItsCommitLeavesWhatUsersHoldOnTheCopyWithIt(): void
     {
         $seed = AlbumMergeRace::seed($this->observer, $this->tag);
-        $listener = (new Uuid())->toString();
+        $listener = AlbumMergeRace::member($this->observer);
         $playlist = AlbumMergeRace::playlist($this->observer, $listener, [$seed['duplicate'] => 0, $seed['kept'] => 1]);
         AlbumMergeRace::lyrics($this->observer, $seed['duplicate'], 'Here come old flat-top');
         AlbumMergeRace::play($this->observer, $listener, $seed['duplicate'], $seed['source']);
         AlbumMergeRace::play($this->observer, $listener, $seed['kept'], $seed['target'], count: 2);
-        AlbumMergeRace::songFavorite($this->observer, $listener, $seed['duplicate']);
+        AlbumMergeRace::love($this->observer, 'song', $listener, $seed['duplicate']);
         $before = $this->holdingsOf($listener, $playlist, $seed['duplicate'], $seed['kept']);
         $failure = null;
 
@@ -327,30 +303,29 @@ final class AlbumMergeRaceTest extends TestCase
     }
 
     /**
-     * A user who favorited the source's copy of the target's song favorites that song while the
-     * merge runs, and has not committed when the merge moves the favorite of the copy. The merge
-     * waits for that favorite, and once it is committed leaves the user the one favorite of the
-     * song and completes, rather than failing on the key that allows a user one favorite of a song.
+     * A member who loves the source's copy of the target's song loves that song while the merge
+     * runs, and has not committed when the fold moves the love of the copy. The fold's update waits
+     * for that love on the primary key and fails once it commits; the fold moves the copy's loves
+     * again from its savepoint, now deleting the member's love of the copy, and the merge completes.
+     * The member holds the one love of the song, at the time it was set.
      */
-    public function testAUserWhoFavoritesTheKeptSongWhileTheMergeMovesTheirFavoriteOfTheCopyEndsWithOneAndTheMergeCompletes(): void
+    public function testAMemberWhoLovesTheKeptSongWhileTheMergeMovesTheirLoveOfTheCopyEndsWithOneAndTheMergeCompletes(): void
     {
         $seed = AlbumMergeRace::seed($this->observer, $this->tag);
-        $listener = (new Uuid())->toString();
-        AlbumMergeRace::songFavorite($this->observer, $listener, $seed['duplicate']);
+        $member = AlbumMergeRace::member($this->observer);
+        AlbumMergeRace::love($this->observer, 'song', $member, $seed['duplicate']);
         $this->writer->beginTransaction();
-        $favoriteOfKept = AlbumMergeRace::songFavorite($this->writer, $listener, $seed['kept']);
+        AlbumMergeRace::love($this->writer, 'song', $member, $seed['kept'], '2026-11-15 12:00:00.5+00');
 
         $merge = $this->startChild('merge', ['target' => $seed['target'], 'source' => $seed['source']]);
-        $waiting = RetagLockRace::awaitLockWait($this->observer, $merge);
+        $waiting = BlockedLockWait::await($this->observer, $merge, $this->writerPid());
 
-        self::assertSame('transactionid', $waiting['waitsOn'], 'The merge waits for the favorite of the kept song to commit.');
+        self::assertSame('transactionid', $waiting['waitsOn'], 'The merge waits for the love of the kept song to commit.');
+        self::assertStringStartsWith('UPDATE song_loves SET song_id', $this->statementOf($waiting['pid']));
         $this->writer->commit();
 
         self::assertSame(['merged' => $seed['target']], $this->finish($merge));
-        self::assertSame(
-            [[$favoriteOfKept, $this->songPublicIdOf($seed['kept'])]],
-            $this->observer->fetchAllNumeric("SELECT id, entity_public_id FROM user_favorites WHERE user_id = ? AND entity_type = 'song'", [$listener]),
-        );
+        self::assertSame([[$seed['kept'], '2026-11-15 12:00:00.5+00']], $this->lovesOf('song', $member));
     }
 
     /**
@@ -510,22 +485,6 @@ final class AlbumMergeRaceTest extends TestCase
         return $albums;
     }
 
-    /** @return array<string, string> the public ID of the album each of the user's album favorites names, by favorite ID */
-    private function albumFavoritesOf(string $userId): array
-    {
-        $favorites = [];
-        foreach ($this->observer->fetchAllNumeric("SELECT id, entity_public_id FROM user_favorites WHERE user_id = ? AND entity_type = 'album' ORDER BY id", [$userId]) as [$id, $album]) {
-            $favorites[(string) $id] = (string) $album;
-        }
-
-        return $favorites;
-    }
-
-    private function publicIdOf(string $albumId): string
-    {
-        return (string) $this->observer->fetchOne('SELECT public_id FROM albums WHERE id = ?', [$albumId]);
-    }
-
     /** The statement the session with this process ID runs. */
     private function statementOf(int $pid): string
     {
@@ -544,8 +503,8 @@ final class AlbumMergeRaceTest extends TestCase
     }
 
     /**
-     * @return array<string, mixed> the playlist's version and entries, the lyrics and the user's plays of both songs and favorites
-     *                              of either, as PostgreSQL holds them
+     * @return array<string, mixed> the playlist's version and entries, the lyrics and the member's plays and loves of both
+     *                              songs, as PostgreSQL holds them
      */
     private function holdingsOf(string $userId, string $playlistId, string ...$songIds): array
     {
@@ -554,8 +513,8 @@ final class AlbumMergeRaceTest extends TestCase
             'entries' => $this->entriesOf($playlistId),
             'lyrics' => $this->observer->fetchAllNumeric('SELECT id, song_id, plain_lyrics FROM lyrics ORDER BY id'),
             'plays' => $this->observer->fetchAllNumeric('SELECT id, song_id, album_id, play_count FROM media_activities WHERE user_id = ? ORDER BY id', [$userId]),
-            'favorites' => $this->observer->fetchAllNumeric(
-                "SELECT id, entity_public_id FROM user_favorites WHERE user_id = ? AND entity_type = 'song' AND entity_public_id IN (SELECT public_id FROM songs WHERE id IN (?, ?)) ORDER BY id",
+            'loves' => $this->observer->fetchAllNumeric(
+                'SELECT song_id, loved_at FROM song_loves WHERE user_id = ? AND song_id IN (?, ?) ORDER BY song_id',
                 [$userId, ...$songIds],
             ),
         ];
@@ -577,11 +536,6 @@ final class AlbumMergeRaceTest extends TestCase
             static fn (array $row): array => [(string) $row[0], (string) $row[1]],
             $this->observer->fetchAllNumeric("SELECT {$kind}_id, loved_at FROM {$kind}_loves WHERE user_id = ? ORDER BY {$kind}_id", [$member]),
         );
-    }
-
-    private function songPublicIdOf(string $songId): string
-    {
-        return (string) $this->observer->fetchOne('SELECT public_id FROM songs WHERE id = ?', [$songId]);
     }
 
     /** Whether another session holds a lock on the row that a lock of $strength conflicts with. */

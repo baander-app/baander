@@ -72,8 +72,9 @@ interface SongPortInterface
      * Locks what a retag of these songs decides on, inside the caller's transaction and in the
      * order every catalog writer takes its locks: first the import locks of every artist identity
      * and genre the transaction may find or create, in one sorted pass, then the rows of the songs
-     * in ID order. A play, favorite or credit recorded for one of the songs meanwhile does not wait.
-     * Read the songs again after this call to see what a writer that held a lock first committed.
+     * in ID order. A play or credit recorded for one of the songs meanwhile does not wait; a love
+     * does, through {@see lockForLove()}. Read the songs again after this call to see what a writer
+     * that held a lock first committed.
      *
      * The artist and genre lookups that run later in the transaction then take only locks it holds
      * already, so they never wait while it holds a song row.
@@ -103,9 +104,10 @@ interface SongPortInterface
 
     /**
      * Locks the rows of these songs FOR NO KEY UPDATE, inside the caller's transaction and in ID
-     * order, after the import identity locks. A play, favorite or credit recorded for one of the
-     * songs meanwhile does not wait. Read the songs again after this call, with findFreshByUuid(),
-     * to see what a writer that held a lock first committed.
+     * order, after the import identity locks. A play or credit recorded for one of the songs
+     * meanwhile does not wait; a love does, through {@see lockForLove()}. Read the songs again
+     * after this call, with findFreshByUuid(), to see what a writer that held a lock first
+     * committed.
      *
      * @param list<Uuid> $songIds
      *

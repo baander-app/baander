@@ -12,7 +12,6 @@ use App\Catalog\Application\Service\CoverImageDiscarder;
 use App\Catalog\Domain\Model\Album;
 use App\Catalog\Domain\Model\Song;
 use App\Catalog\Infrastructure\AlbumMergeService;
-use App\Favorites\Application\Port\AlbumFavoriteMergePortInterface;
 use App\Lyrics\Application\Port\AlbumLyricsMergePortInterface;
 use App\Media\Application\Port\ImagePortInterface;
 use App\Media\Application\Port\StoragePortInterface;
@@ -22,7 +21,6 @@ use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Application\Exception\TransactionDeadlockException;
 use App\Shared\Application\Port\TransactionPortInterface;
-use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
@@ -154,11 +152,11 @@ final class AlbumMergeServiceTest extends TestCase
     }
 
     /**
-     * The favorites and plays of the source name the target once the songs are moved and the
-     * duplicates removed, and before the source is deleted, whose foreign key would otherwise take
-     * its plays' album away first.
+     * The plays and loves of the source name the target once the songs are moved and the
+     * duplicates removed, and before the source is deleted, whose foreign keys would otherwise take
+     * its plays' album away and its loves with it first.
      */
-    public function testTheSourcesFavoritesAndPlaysMoveToTheTargetBeforeTheSourceIsDeleted(): void
+    public function testTheSourcesPlaysAndLovesMoveToTheTargetBeforeTheSourceIsDeleted(): void
     {
         $this->targetSongs = [$this->song($this->target, 'Come Together', 'come-together')];
         $this->sourceSongs = [
@@ -173,15 +171,15 @@ final class AlbumMergeServiceTest extends TestCase
             static fn (string $call): bool => !str_starts_with($call, 'fold '),
         ) |> array_values(...);
         self::assertSame(
-            ['move Something', 'flush songs', 'delete Come Together (Remaster)', 'move favorites of source to target', 'move plays of source to target', 'delete source', 'save target', 'commit'],
-            array_slice($sequence, 0, 8),
+            ['move Something', 'flush songs', 'delete Come Together (Remaster)', 'move plays and loves of source to target', 'delete source', 'save target', 'commit'],
+            array_slice($sequence, 0, 7),
         );
     }
 
     /**
      * Two source songs duplicate one target song, and the song port returns the one with the
      * higher ID first. Once the moves are written, the playlists of both are folded in one call,
-     * and then each duplicate's lyrics, plays and favorites, the lower ID first; only then is
+     * and then each duplicate's lyrics, plays and loves, the lower ID first; only then is
      * either deleted.
      */
     public function testEachDuplicateIsFoldedIntoItsKeptSongInIdOrderAfterTheMovesAndBeforeAnyIsDeleted(): void
@@ -200,16 +198,14 @@ final class AlbumMergeServiceTest extends TestCase
                 'flush songs',
                 'fold playlist entries of Come Together (Remaster) into Come Together, Come Together (Mono) into Come Together',
                 'fold lyrics of Come Together (Remaster) into Come Together',
-                'fold plays of Come Together (Remaster) into Come Together',
-                'fold favorites of Come Together (Remaster) into Come Together',
+                'fold plays and loves of Come Together (Remaster) into Come Together',
                 'fold lyrics of Come Together (Mono) into Come Together',
-                'fold plays of Come Together (Mono) into Come Together',
-                'fold favorites of Come Together (Mono) into Come Together',
+                'fold plays and loves of Come Together (Mono) into Come Together',
                 'delete Come Together (Remaster)',
                 'delete Come Together (Mono)',
-                'move favorites of source to target',
+                'move plays and loves of source to target',
             ],
-            array_slice($this->calls, array_search('move Something', $this->calls, true) ?: 0, 12),
+            array_slice($this->calls, array_search('move Something', $this->calls, true) ?: 0, 10),
         );
     }
 
@@ -267,7 +263,6 @@ final class AlbumMergeServiceTest extends TestCase
             new CoverImageDiscarder($this->images(), $this->createStub(StoragePortInterface::class), $this->logger()),
             $this->playlists(),
             $this->lyrics(),
-            $this->favorites(),
             $this->activities(),
             $this->logger(),
         )->mergeAlbums($this->target->getId(), $this->source->getId());
@@ -296,48 +291,32 @@ final class AlbumMergeServiceTest extends TestCase
         return $lyrics;
     }
 
-    private function favorites(): AlbumFavoriteMergePortInterface
-    {
-        $favorites = $this->createStub(AlbumFavoriteMergePortInterface::class);
-        $favorites->method('merge')->willReturnCallback(function (PublicId $source, PublicId $target): void {
-            $this->calls[] = sprintf('move favorites of %s to %s', $this->albumNamed($source), $this->albumNamed($target));
-        });
-        $favorites->method('foldSong')->willReturnCallback(function (PublicId $duplicate, PublicId $kept): void {
-            $this->calls[] = sprintf('fold favorites of %s into %s', $this->songNamed($duplicate), $this->songNamed($kept));
-        });
-
-        return $favorites;
-    }
-
     private function activities(): AlbumActivityMergePortInterface
     {
         $activities = $this->createStub(AlbumActivityMergePortInterface::class);
         $activities->method('merge')->willReturnCallback(function (Uuid $source, Uuid $target): void {
-            $this->calls[] = sprintf('move plays of %s to %s', $this->albumNamed($source), $this->albumNamed($target));
+            $this->calls[] = sprintf('move plays and loves of %s to %s', $this->albumNamed($source), $this->albumNamed($target));
         });
         $activities->method('foldSong')->willReturnCallback(function (Uuid $duplicate, Uuid $kept): void {
-            $this->calls[] = sprintf('fold plays of %s into %s', $this->songNamed($duplicate), $this->songNamed($kept));
+            $this->calls[] = sprintf('fold plays and loves of %s into %s', $this->songNamed($duplicate), $this->songNamed($kept));
         });
 
         return $activities;
     }
 
-    /** The title of the song of either album with this ID or public ID. */
-    private function songNamed(PublicId|Uuid $id): string
+    /** The title of the song of either album with this ID. */
+    private function songNamed(Uuid $id): string
     {
-        $song = array_find(
-            [...$this->targetSongs, ...$this->sourceSongs],
-            static fn (Song $song): bool => $id instanceof PublicId ? $id->equals($song->getPublicId()) : $id->equals($song->getId()),
-        );
+        $song = array_find([...$this->targetSongs, ...$this->sourceSongs], static fn (Song $song): bool => $id->equals($song->getId()));
 
         return $song?->getTitle() ?? $id->toString();
     }
 
-    /** "source" or "target" for either album's ID or public ID. */
-    private function albumNamed(PublicId|Uuid $id): string
+    /** "source" or "target" for either album's ID. */
+    private function albumNamed(Uuid $id): string
     {
         foreach (['source' => $this->source, 'target' => $this->target] as $name => $album) {
-            if ($id instanceof PublicId ? $id->equals($album->getPublicId()) : $id->equals($album->getId())) {
+            if ($id->equals($album->getId())) {
                 return $name;
             }
         }

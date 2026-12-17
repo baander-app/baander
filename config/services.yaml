@@ -1853,18 +1853,6 @@ services:
     App\Discovery\Application\Port\ServerInstancePortInterface:
         alias: App\Discovery\Infrastructure\ServerInstanceService
 
-    # --- Favorites Domain Repository Aliases ---
-    App\Favorites\Domain\Repository\UserFavoriteRepositoryInterface:
-        alias: App\Favorites\Infrastructure\Doctrine\Repository\UserFavoriteRepository
-
-    # --- Favorites Application Port Aliases ---
-    App\Favorites\Application\Port\FavoritesPortInterface:
-        alias: App\Favorites\Infrastructure\FavoritesService
-    App\Favorites\Application\Port\ArtistFavoriteMergePortInterface:
-        alias: App\Favorites\Infrastructure\Doctrine\ArtistFavoriteMerge
-    App\Favorites\Application\Port\AlbumFavoriteMergePortInterface:
-        alias: App\Favorites\Infrastructure\Doctrine\AlbumFavoriteMerge
-
     # --- Outbox Wiring ---
     App\Shared\Domain\Event\Outbox\OutboxRepository: ~
     App\Shared\Domain\Event\Outbox\OutboxSubscriber: ~
@@ -2030,9 +2018,6 @@ services:
 
     App\Radio\Application\Port\RadioPublicIdentityInterface:
         alias: App\Radio\Infrastructure\RadioPublicIdentity
-
-    App\Favorites\Application\Port\FavoriteTargetAccessInterface:
-        alias: App\Favorites\Infrastructure\FavoriteTargetAccess
 
     App\QoL\Application\Port\QoLJobIdentityInterface:
         alias: App\QoL\Infrastructure\QoLJobIdentity

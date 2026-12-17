@@ -562,7 +562,7 @@ days; a merged ID is logged and left for an admin to re-identify.
 In an album merge, a song of the source album whose file hash a song of the target
 album holds. The target's song is kept, the oldest when several hold the hash, and the
 duplicate is folded into it, inside the merge's transaction: its playlist entries, plays
-and favorites move to the kept song, and its lyrics do when the kept song has none. The
+and loves move to the kept song, and its lyrics do when the kept song has none. The
 duplicate's own row is deleted with its credits and genres, and its file stays on disk.
 A song without a file hash is never a duplicate.
 

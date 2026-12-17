@@ -124,7 +124,7 @@ final class ArtistService implements ArtistPortInterface
     }
 
     /**
-     * Deletes the artist with its credits, favorites and recommendations in one transaction, then
+     * Deletes the artist with its credits, loves and recommendations in one transaction, then
      * its cover image once that has committed, so a rollback leaves the artist with its cover.
      */
     public function delete(Artist $artist): void

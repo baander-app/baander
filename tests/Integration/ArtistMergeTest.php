@@ -27,9 +27,8 @@ use Symfony\Component\Filesystem\Filesystem;
 
 /**
  * Merges and removes artists through the container's merge port, in transactions, against the
- * migrated PostgreSQL schema: credits, favorites, loves, play history, recommendations and the
- * cover follow the artist that survives, and a removed artist leaves no favorite, love or
- * recommendation behind. The cover files live in a storage directory of the test's own.
+ * migrated PostgreSQL schema: credits, loves, play history, recommendations and the cover follow
+ * the artist that survives, and a removed artist leaves no love or recommendation behind. The cover files live in a storage directory of the test's own.
  */
 final class ArtistMergeTest extends KernelTestCase
 {
@@ -59,16 +58,16 @@ final class ArtistMergeTest extends KernelTestCase
         parent::tearDown();
     }
 
-    public function testMergingHeadHunterzIntoHeadhunterzMovesItsCreditsFavoritesPlayHistoryAndCoverAndLeavesOneArtist(): void
+    public function testMergingHeadHunterzIntoHeadhunterzMovesItsCreditsLovesPlayHistoryAndCoverAndLeavesOneArtist(): void
     {
-        [$source, $sourcePublicId] = $this->storeArtist('HeadHunterz');
+        [$source] = $this->storeArtist('HeadHunterz');
         $cover = $this->storeCover($source);
-        [$target, $targetPublicId] = $this->storeArtist('Headhunterz', 'b0b7a6d3-1b8a-4d38-a0a0-4c5d5fb7d9f2');
+        [$target] = $this->storeArtist('Headhunterz', 'b0b7a6d3-1b8a-4d38-a0a0-4c5d5fb7d9f2');
         [$brennanHeart] = $this->storeArtist('Brennan Heart');
         $song = $this->storeSong([[$source, 'primary', 'HeadHunterz']]);
         $this->storeAlbumCredit($source, 'primary', 'HeadHunterz');
         $listener = $this->storeUser();
-        $this->storeFavorite($listener, $sourcePublicId);
+        $this->storeLove($listener, $source, '2026-11-01 10:00:00+00');
         $activity = $this->storeActivity($listener, $song, $source);
         $recommendation = $this->storeRecommendation('artist', $source, 'artist', $brennanHeart, $listener);
 
@@ -78,7 +77,7 @@ final class ArtistMergeTest extends KernelTestCase
         self::assertSame([[$target, 'Headhunterz']], $this->artistsNamedLike('headhunterz'));
         self::assertSame([['primary', 'HeadHunterz', $target]], $this->songCredits($song), 'The credit keeps the name the song shows.');
         self::assertSame([[$target, 'primary', 'HeadHunterz']], $this->albumCredits());
-        self::assertSame([$targetPublicId], $this->artistFavoritesOf($listener));
+        self::assertSame([[$target, '2026-11-01 10:00:00+00']], $this->artistLovesOf($listener));
         self::assertSame($target, $this->connection()->fetchOne('SELECT artist_id::text FROM media_activities WHERE id = ?', [$activity]));
         self::assertSame([$target, $brennanHeart], $this->recommendationEnds($recommendation));
         self::assertSame($cover['id'], $this->coverOf($target));
@@ -103,23 +102,6 @@ final class ArtistMergeTest extends KernelTestCase
             $this->songCredits($targetPrimary),
             'A role other than primary or featured is a credit of its own.',
         );
-    }
-
-    public function testAUserWhoFavoritedBothArtistsEndsWithOneFavoriteOfTheTarget(): void
-    {
-        [$source, $sourcePublicId] = $this->storeArtist('HeadHunterz');
-        [$target, $targetPublicId] = $this->storeArtist('Headhunterz');
-        $both = $this->storeUser();
-        $sourceOnly = $this->storeUser();
-        $this->storeFavorite($both, $sourcePublicId);
-        $this->storeFavorite($both, $targetPublicId);
-        $this->storeFavorite($sourceOnly, $sourcePublicId);
-
-        $removal = $this->merge($source, $target);
-
-        self::assertSame([], $removal->imagesToDiscard);
-        self::assertSame([$targetPublicId], $this->artistFavoritesOf($both));
-        self::assertSame([$targetPublicId], $this->artistFavoritesOf($sourceOnly));
     }
 
     /**
@@ -232,13 +214,12 @@ final class ArtistMergeTest extends KernelTestCase
         self::assertSame('DE', $this->connection()->fetchOne('SELECT country FROM artists WHERE id = ?', [$target]));
     }
 
-    public function testRemovingAnArtistWithoutCreditsLeavesItsCoverForAfterTheCommitAndDeletesItsFavoritesLovesAndRecommendations(): void
+    public function testRemovingAnArtistWithoutCreditsLeavesItsCoverForAfterTheCommitAndDeletesItsLovesAndRecommendations(): void
     {
-        [$artist, $publicId] = $this->storeArtist('Post Malone, Luke Combs');
+        [$artist] = $this->storeArtist('Post Malone, Luke Combs');
         $cover = $this->storeCover($artist);
         [$postMalone] = $this->storeArtist('Post Malone');
         $listener = $this->storeUser();
-        $this->storeFavorite($listener, $publicId);
         $this->storeLove($listener, $artist, '2026-11-01 10:00:00+00');
         $this->storeLove($listener, $postMalone, '2026-11-02 10:00:00+00');
         $this->storeRecommendation('artist', $artist, 'artist', $postMalone, $listener);
@@ -263,19 +244,17 @@ final class ArtistMergeTest extends KernelTestCase
         $this->storage()->exists($cover['path']) |> self::assertFalse(...);
         self::assertSame(0, (int) $this->connection()->fetchOne('SELECT count(*) FROM images'));
         self::assertSame([$postMalone], $this->artistIds());
-        self::assertSame([], $this->artistFavoritesOf($listener));
         self::assertSame([[$postMalone, '2026-11-02 10:00:00+00']], $this->artistLovesOf($listener));
         self::assertSame([$kept], $this->recommendationIds());
     }
 
-    public function testDeletingAnArtistThroughTheConsoleClearsItsFavoritesLovesAndRecommendations(): void
+    public function testDeletingAnArtistThroughTheConsoleClearsItsLovesAndRecommendations(): void
     {
         [$artist, $publicId] = $this->storeArtist('Headhunterz');
         $cover = $this->storeCover($artist);
         [$brennanHeart] = $this->storeArtist('Brennan Heart');
         $song = $this->storeSong([[$artist, 'primary', 'Headhunterz']]);
         $listener = $this->storeUser();
-        $this->storeFavorite($listener, $publicId);
         $this->storeLove($listener, $artist, '2026-11-01 10:00:00+00');
         $activity = $this->storeActivity($listener, $song, $artist);
         $this->storeRecommendation('artist', $artist, 'artist', $brennanHeart, $listener);
@@ -287,7 +266,6 @@ final class ArtistMergeTest extends KernelTestCase
 
         self::assertSame([$brennanHeart], $this->artistIds());
         self::assertSame([], $this->songCredits($song));
-        self::assertSame([], $this->artistFavoritesOf($listener));
         self::assertSame([], $this->artistLovesOf($listener));
         self::assertSame([], $this->recommendationIds());
         self::assertSame(
@@ -410,14 +388,6 @@ final class ArtistMergeTest extends KernelTestCase
         return $id;
     }
 
-    private function storeFavorite(string $userId, string $artistPublicId): void
-    {
-        $this->connection()->executeStatement(
-            "INSERT INTO user_favorites (id, public_id, user_id, entity_type, entity_public_id, created_at, updated_at) VALUES (?, ?, ?, 'artist', ?, clock_timestamp(), clock_timestamp())",
-            [(new Uuid())->toString(), (new PublicId())->toString(), $userId, $artistPublicId],
-        );
-    }
-
     private function storeLove(string $userId, string $artistId, string $lovedAt): void
     {
         $this->connection()->executeStatement(
@@ -479,15 +449,6 @@ final class ArtistMergeTest extends KernelTestCase
             static fn (array $row): array => [(string) $row[0], (string) $row[1], (string) $row[2]],
             $this->connection()->fetchAllNumeric('SELECT artist_id::text, role, credited_name FROM artist_album WHERE album_id = ? ORDER BY role', [$this->albumId]),
         );
-    }
-
-    /** @return list<string> the public IDs of the artists the user favorited */
-    private function artistFavoritesOf(string $userId): array
-    {
-        return $this->connection()->fetchFirstColumn(
-            "SELECT entity_public_id FROM user_favorites WHERE user_id = ? AND entity_type = 'artist' ORDER BY entity_public_id",
-            [$userId],
-        ) |> (static fn (array $ids): array => array_map(strval(...), $ids));
     }
 
     /** @return list<array{string, string}> the artist and time of each of the user's artist loves, oldest first */

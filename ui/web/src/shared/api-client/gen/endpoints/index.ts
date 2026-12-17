@@ -1110,25 +1110,6 @@ export interface DownloadChoicesRequest {
   device: DownloadDeviceCapabilities;
 }
 
-export type AddFavoriteRequestEntityType = typeof AddFavoriteRequestEntityType[keyof typeof AddFavoriteRequestEntityType];
-
-
-export const AddFavoriteRequestEntityType = {
-  song: 'song',
-  album: 'album',
-  artist: 'artist',
-} as const;
-
-export interface AddFavoriteRequest {
-  entityType: AddFavoriteRequestEntityType;
-  /**
-     * @minLength 21
-     * @maxLength 21
-     * @pattern ^[0-9a-zA-Z_-]{21}$
-     */
-  entityPublicId: string;
-}
-
 /**
  * Library type
  */
@@ -5001,7 +4982,7 @@ export interface MatchTrackResource {
 }
 
 /**
- * merge moves the artist's credits, favorites and play history to the target and removes it; remove deletes it with its favorites
+ * merge moves the artist's credits, loves and play history to the target and removes it; remove deletes it with its loves
  */
 export type MatchArtistActionResourceKind = typeof MatchArtistActionResourceKind[keyof typeof MatchArtistActionResourceKind];
 
@@ -5015,7 +4996,7 @@ export const MatchArtistActionResourceKind = {
  * An artist a match would merge into another artist or remove. It stands only while every row in requiredRows is ticked; unticking it keeps the artist as it is.
  */
 export interface MatchArtistActionResource {
-  /** merge moves the artist's credits, favorites and play history to the target and removes it; remove deletes it with its favorites */
+  /** merge moves the artist's credits, loves and play history to the target and removes it; remove deletes it with its loves */
   kind: MatchArtistActionResourceKind;
   /**
      * The artist merged or removed, which an apply names the action by
@@ -5999,34 +5980,6 @@ export interface DownloadChoicesResource {
   audioTracks: DownloadChoicesResourceAudioTracksItem[];
   /** How a converted download carries each subtitle track: a text track as a soft track, an image track only burned in (`reason` `image_subtitle`) */
   subtitleTracks: DownloadChoicesResourceSubtitleTracksItem[];
-}
-
-/**
- * Entity type
- */
-export type FavoriteResourceEntityType = typeof FavoriteResourceEntityType[keyof typeof FavoriteResourceEntityType];
-
-
-export const FavoriteResourceEntityType = {
-  song: 'song',
-  album: 'album',
-  artist: 'artist',
-} as const;
-
-export interface FavoriteResource {
-  /**
-     * Public identifier
-     * @minLength 21
-     * @maxLength 21
-     * @pattern ^[0-9a-zA-Z_-]{21}$
-     */
-  publicId: string;
-  /** Entity type */
-  entityType: FavoriteResourceEntityType;
-  /** Entity public ID */
-  entityPublicId: string;
-  /** Creation timestamp */
-  createdAt: string;
 }
 
 /**
@@ -11237,60 +11190,6 @@ export type PostDiscoveryCompletePairing200 = {
 
 export type PostDownloadChoices200 = {
   data: DownloadChoicesResource;
-};
-
-export type GetFavoritesIndexParams = {
-  entityType?: GetFavoritesIndexEntityType;
-  /** @minimum 1 */
-  page?: number;
-  /**
-   * @minimum 1
-   * @maximum 100
-   */
-  limit?: number;
-};
-
-export type GetFavoritesIndexEntityType = typeof GetFavoritesIndexEntityType[keyof typeof GetFavoritesIndexEntityType];
-
-
-export const GetFavoritesIndexEntityType = {
-  song: 'song',
-  album: 'album',
-  artist: 'artist',
-} as const;
-
-export type GetFavoritesIndex200Meta = {
-  current_page?: number;
-  last_page?: number;
-  per_page?: number;
-  total?: number;
-};
-
-export type GetFavoritesIndex200 = {
-  data?: FavoriteResource[];
-  meta?: GetFavoritesIndex200Meta;
-};
-
-export type PostFavoritesAddBodyEntityType = typeof PostFavoritesAddBodyEntityType[keyof typeof PostFavoritesAddBodyEntityType];
-
-
-export const PostFavoritesAddBodyEntityType = {
-  song: 'song',
-  album: 'album',
-  artist: 'artist',
-} as const;
-
-export type PostFavoritesAddBody = {
-  entityType: PostFavoritesAddBodyEntityType;
-  entityPublicId: string;
-};
-
-export type PostFavoritesAdd201 = {
-  data?: FavoriteResource;
-};
-
-export type DeleteFavoritesRemove200 = {
-  message?: string;
 };
 
 export type GetAdminUserLibrariesIndex200 = {
@@ -32937,258 +32836,6 @@ export const usePostDownloadChoices = <TError = ErrorType<ApiError>,
         TContext
       > => {
       return useMutation(getPostDownloadChoicesMutationOptions(options), queryClient);
-    }
-
-export const getGetFavoritesIndexUrl = (params?: GetFavoritesIndexParams,) => {
-  const normalizedParams = new URLSearchParams();
-
-  Object.entries(params || {}).forEach(([key, value]) => {
-
-    if (value !== undefined) {
-      normalizedParams.append(key, value === null ? 'null' : String(value))
-    }
-  });
-
-  const stringifiedParams = normalizedParams.toString();
-
-  return stringifiedParams.length > 0 ? `/api/favorites/?${stringifiedParams}` : `/api/favorites/`
-}
-
-/**
- * @summary List user favorites
- */
-export const getFavoritesIndex = async (params?: GetFavoritesIndexParams, options?: Parameters<typeof customInstance>[1]): Promise<GetFavoritesIndex200> => {
-
-  return customInstance<GetFavoritesIndex200>(getGetFavoritesIndexUrl(params),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-);}
-
-
-
-
-
-export const getGetFavoritesIndexQueryKey = (params?: GetFavoritesIndexParams,) => {
-    return [
-    `/api/favorites/`, ...(params ? [params] : [])
-    ] as const;
-    }
-
-
-export const getGetFavoritesIndexQueryOptions = <TData = Awaited<ReturnType<typeof getFavoritesIndex>>, TError = ErrorType<ApiError>>(params?: GetFavoritesIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getFavoritesIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
-) => {
-
-const {query: queryOptions, request: requestOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getGetFavoritesIndexQueryKey(params);
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getFavoritesIndex>>> = ({ signal }) => getFavoritesIndex(params, { signal, ...requestOptions });
-
-
-
-
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getFavoritesIndex>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type GetFavoritesIndexQueryResult = NonNullable<Awaited<ReturnType<typeof getFavoritesIndex>>>
-export type GetFavoritesIndexQueryError = ErrorType<ApiError>
-
-
-/** @summary List user favorites */
-export function useGetFavoritesIndex<TData = Awaited<ReturnType<typeof getFavoritesIndex>>, TError = ErrorType<ApiError>>(
- params: undefined |  GetFavoritesIndexParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getFavoritesIndex>>, TError, TData>> & Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getFavoritesIndex>>,
-          TError,
-          Awaited<ReturnType<typeof getFavoritesIndex>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List user favorites */
-export function useGetFavoritesIndex<TData = Awaited<ReturnType<typeof getFavoritesIndex>>, TError = ErrorType<ApiError>>(
- params?: GetFavoritesIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getFavoritesIndex>>, TError, TData>> & Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getFavoritesIndex>>,
-          TError,
-          Awaited<ReturnType<typeof getFavoritesIndex>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List user favorites */
-export function useGetFavoritesIndex<TData = Awaited<ReturnType<typeof getFavoritesIndex>>, TError = ErrorType<ApiError>>(
- params?: GetFavoritesIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getFavoritesIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List user favorites */
-export function useGetFavoritesIndex<TData = Awaited<ReturnType<typeof getFavoritesIndex>>, TError = ErrorType<ApiError>>(
- params?: GetFavoritesIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getFavoritesIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-
-  const queryOptions = getGetFavoritesIndexQueryOptions(params,options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-
-
-
-
-
-
-export const getPostFavoritesAddUrl = () => {
-
-
-
-
-  return `/api/favorites/`
-}
-
-/**
- * @summary Add a favorite
- */
-export const postFavoritesAdd = async (postFavoritesAddBody: PostFavoritesAddBody, options?: Parameters<typeof customInstance>[1]): Promise<PostFavoritesAdd201> => {
-
-  return customInstance<PostFavoritesAdd201>(getPostFavoritesAddUrl(),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(postFavoritesAddBody)
-  }
-);}
-
-
-
-
-
-export const getPostFavoritesAddMutationKey = () => ['postFavoritesAdd'] as const;
-
-export const getPostFavoritesAddMutationOptions = <TError = ErrorType<ApiError | void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postFavoritesAdd>>, TError,PostFavoritesAddMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
-): UseMutationOptions<Awaited<ReturnType<typeof postFavoritesAdd>>, TError,PostFavoritesAddMutationVariables, TContext> => {
-
-const mutationKey = getPostFavoritesAddMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postFavoritesAdd>>, PostFavoritesAddMutationVariables> = (props) => {
-          const {data} = props ?? {};
-
-          return  postFavoritesAdd(data,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type PostFavoritesAddMutationResult = NonNullable<Awaited<ReturnType<typeof postFavoritesAdd>>>
-    export type PostFavoritesAddMutationBody = BodyType<PostFavoritesAddBody>
-    export type PostFavoritesAddMutationError = ErrorType<ApiError | void>
-    export type PostFavoritesAddMutationVariables = {data: BodyType<PostFavoritesAddBody>}
-
-    /** @summary Add a favorite */
-export const usePostFavoritesAdd = <TError = ErrorType<ApiError | void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postFavoritesAdd>>, TError,PostFavoritesAddMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof postFavoritesAdd>>,
-        TError,
-        PostFavoritesAddMutationVariables,
-        TContext
-      > => {
-      return useMutation(getPostFavoritesAddMutationOptions(options), queryClient);
-    }
-
-export const getDeleteFavoritesRemoveUrl = (publicId: string,) => {
-
-
-
-
-  return `/api/favorites/${encodeURIComponent(String(publicId))}`
-}
-
-/**
- * @summary Remove a favorite
- */
-export const deleteFavoritesRemove = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<DeleteFavoritesRemove200> => {
-
-  return customInstance<DeleteFavoritesRemove200>(getDeleteFavoritesRemoveUrl(publicId),
-  {
-    ...options,
-    method: 'DELETE'
-
-
-  }
-);}
-
-
-
-
-
-export const getDeleteFavoritesRemoveMutationKey = () => ['deleteFavoritesRemove'] as const;
-
-export const getDeleteFavoritesRemoveMutationOptions = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteFavoritesRemove>>, TError,DeleteFavoritesRemoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
-): UseMutationOptions<Awaited<ReturnType<typeof deleteFavoritesRemove>>, TError,DeleteFavoritesRemoveMutationVariables, TContext> => {
-
-const mutationKey = getDeleteFavoritesRemoveMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteFavoritesRemove>>, DeleteFavoritesRemoveMutationVariables> = (props) => {
-          const {publicId} = props ?? {};
-
-          return  deleteFavoritesRemove(publicId,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type DeleteFavoritesRemoveMutationResult = NonNullable<Awaited<ReturnType<typeof deleteFavoritesRemove>>>
-
-    export type DeleteFavoritesRemoveMutationError = ErrorType<unknown>
-    export type DeleteFavoritesRemoveMutationVariables = {publicId: string}
-
-    /** @summary Remove a favorite */
-export const useDeleteFavoritesRemove = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteFavoritesRemove>>, TError,DeleteFavoritesRemoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof deleteFavoritesRemove>>,
-        TError,
-        DeleteFavoritesRemoveMutationVariables,
-        TContext
-      > => {
-      return useMutation(getDeleteFavoritesRemoveMutationOptions(options), queryClient);
     }
 
 export const getGetAdminUserLibrariesIndexUrl = (userId: string,) => {

@@ -39,7 +39,7 @@ php scripts/test.php run backend
 php scripts/test.php run unit
 
 # Run a single functional or integration test file
-php scripts/test.php run functional tests/Functional/Controller/FavoritesControllerTest.php
+php scripts/test.php run functional tests/Functional/Controller/MemberMusicLoveTest.php
 
 # Run Composer validation, a normalization dry run, PHPStan, Deptrac, the import check and
 # the tooling architecture, format and PHPStan checks in one container, then all backend

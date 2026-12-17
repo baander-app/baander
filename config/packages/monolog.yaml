@@ -8,7 +8,6 @@ monolog:
         - catalog
         - command
         - discovery
-        - favorites
         - filesystem
         - library
         - lyrics

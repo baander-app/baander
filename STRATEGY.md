@@ -109,7 +109,7 @@ Music and movies are the main browser workflows; other media categories have inc
 ### Track 3: Discovery & Social
 *The engagement layer. Keeps people in the app.*
 
-- **Contexts:** Recommendation, Playlist, Activity, Lyrics, Favorites, Party
+- **Contexts:** Recommendation, Playlist, Activity, Lyrics, Party
 - **Maturity:** Partial (Lyrics most complete; watch parties and jams have [open items](ROADMAP.md#watch-parties-and-jams))
 - **Focus:** Watch parties and jams, playlists that look and work well, content-based and collaborative recommendations, smart playlists, listening and viewing history, synced lyrics
 - **Gate:** New features in this track wait while play-to-picture time or failed and stalled plays miss their [targets](#key-metrics). Fixes to shipped features do not wait.

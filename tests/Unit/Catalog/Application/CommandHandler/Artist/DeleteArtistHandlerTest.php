@@ -22,7 +22,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
 /**
- * Deleting an artist removes it with its credits, favorites and recommendations in one
+ * Deleting an artist removes it with its credits, loves and recommendations in one
  * transaction, through the artist merge port, and discards its cover only once that has committed.
  */
 final class DeleteArtistHandlerTest extends TestCase

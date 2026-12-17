@@ -15434,196 +15434,6 @@
                 }
             }
         },
-        "/api/favorites/": {
-            "get": {
-                "tags": [
-                    "Favorites"
-                ],
-                "summary": "List user favorites",
-                "operationId": "get_favorites_index",
-                "parameters": [
-                    {
-                        "name": "entityType",
-                        "in": "query",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "enum": [
-                                "song",
-                                "album",
-                                "artist"
-                            ]
-                        }
-                    },
-                    {
-                        "name": "page",
-                        "in": "query",
-                        "required": false,
-                        "schema": {
-                            "type": "integer",
-                            "minimum": 1
-                        }
-                    },
-                    {
-                        "name": "limit",
-                        "in": "query",
-                        "required": false,
-                        "schema": {
-                            "type": "integer",
-                            "minimum": 1,
-                            "maximum": 100
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Success",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/FavoriteResource"
-                                            }
-                                        },
-                                        "meta": {
-                                            "type": "object",
-                                            "properties": {
-                                                "current_page": {
-                                                    "type": "integer"
-                                                },
-                                                "last_page": {
-                                                    "type": "integer"
-                                                },
-                                                "per_page": {
-                                                    "type": "integer"
-                                                },
-                                                "total": {
-                                                    "type": "integer"
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid page or limit",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ApiError"
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            "post": {
-                "tags": [
-                    "Favorites"
-                ],
-                "summary": "Add a favorite",
-                "operationId": "post_favorites_add",
-                "requestBody": {
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "type": "object",
-                                "properties": {
-                                    "entityType": {
-                                        "type": "string",
-                                        "enum": [
-                                            "song",
-                                            "album",
-                                            "artist"
-                                        ]
-                                    },
-                                    "entityPublicId": {
-                                        "type": "string"
-                                    }
-                                },
-                                "required": [
-                                    "entityType",
-                                    "entityPublicId"
-                                ]
-                            }
-                        }
-                    },
-                    "required": true
-                },
-                "responses": {
-                    "201": {
-                        "description": "The new favorite, or the one the user already holds of the item, also when another request added it at the same time",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "$ref": "#/components/schemas/FavoriteResource"
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    "409": {
-                        "description": "The add met a favorite of the item that another request stored or moved at the same time, and that favorite was removed before the add could read it; the add may be retried",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ApiError"
-                                }
-                            }
-                        }
-                    },
-                    "422": {
-                        "description": "Invalid favorite payload"
-                    }
-                }
-            }
-        },
-        "/api/favorites/{publicId}": {
-            "delete": {
-                "tags": [
-                    "Favorites"
-                ],
-                "summary": "Remove a favorite",
-                "operationId": "delete_favorites_remove",
-                "parameters": [
-                    {
-                        "name": "publicId",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Removed",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "message": {
-                                            "type": "string"
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
         "/api/admin/users/{userId}/libraries": {
             "get": {
                 "tags": [
@@ -36622,29 +36432,6 @@
                     "device"
                 ]
             },
-            "AddFavoriteRequest": {
-                "type": "object",
-                "properties": {
-                    "entityType": {
-                        "type": "string",
-                        "enum": [
-                            "song",
-                            "album",
-                            "artist"
-                        ]
-                    },
-                    "entityPublicId": {
-                        "type": "string",
-                        "minLength": 21,
-                        "maxLength": 21,
-                        "pattern": "^[0-9a-zA-Z_-]{21}$"
-                    }
-                },
-                "required": [
-                    "entityType",
-                    "entityPublicId"
-                ]
-            },
             "CreateLibraryRequest": {
                 "type": "object",
                 "properties": {
@@ -43476,42 +43263,6 @@
                     "subtitleTracks"
                 ]
             },
-            "FavoriteResource": {
-                "type": "object",
-                "properties": {
-                    "publicId": {
-                        "type": "string",
-                        "description": "Public identifier",
-                        "minLength": 21,
-                        "maxLength": 21,
-                        "pattern": "^[0-9a-zA-Z_-]{21}$"
-                    },
-                    "entityType": {
-                        "type": "string",
-                        "description": "Entity type",
-                        "enum": [
-                            "song",
-                            "album",
-                            "artist"
-                        ]
-                    },
-                    "entityPublicId": {
-                        "type": "string",
-                        "description": "Entity public ID"
-                    },
-                    "createdAt": {
-                        "type": "string",
-                        "format": "date-time",
-                        "description": "Creation timestamp"
-                    }
-                },
-                "required": [
-                    "publicId",
-                    "entityType",
-                    "entityPublicId",
-                    "createdAt"
-                ]
-            },
             "LibraryAccessResource": {
                 "type": "object",
                 "properties": {
@@ -48453,7 +48204,7 @@
                 "properties": {
                     "kind": {
                         "type": "string",
-                        "description": "merge moves the artist's credits, favorites and play history to the target and removes it; remove deletes it with its favorites",
+                        "description": "merge moves the artist's credits, loves and play history to the target and removes it; remove deletes it with its loves",
                         "enum": [
                             "merge",
                             "remove"
@@ -49243,10 +48994,6 @@
         {
             "name": "Downloads",
             "description": "Offline downloads of movies, episodes and disc titles"
-        },
-        {
-            "name": "Favorites",
-            "description": "User favorites endpoints"
         },
         {
             "name": "Library",

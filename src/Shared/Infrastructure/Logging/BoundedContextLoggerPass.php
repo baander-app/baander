@@ -23,7 +23,6 @@ final class BoundedContextLoggerPass implements CompilerPassInterface
         'Catalog' => 'catalog',
         'Command' => 'command',
         'Discovery' => 'discovery',
-        'Favorites' => 'favorites',
         'Filesystem' => 'filesystem',
         'Library' => 'library',
         'Lyrics' => 'lyrics',

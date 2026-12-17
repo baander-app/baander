@@ -13,7 +13,7 @@ use App\Shared\Application\Exception\NotFoundException;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
- * Deletes an artist with its credits, favorites and recommendations in one transaction, then its
+ * Deletes an artist with its credits, loves and recommendations in one transaction, then its
  * cover image record, file and derived files once that has committed.
  */
 final readonly class DeleteArtistHandler

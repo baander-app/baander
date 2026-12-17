@@ -33,7 +33,7 @@ Baander has 21 bounded contexts plus a Shared kernel. Most contexts use the full
 | Catalog | Artists, albums, songs, movies, videos, genres | Full |
 | Command | CLI utilities (OpenAPI export, documentation generation, dev setup, OAuth key generation) | Interface only — no domain logic, just thin wrappers around other contexts |
 | Discovery | LAN server discovery and device pairing | Full |
-| Favorites | User favorites (songs, artists, albums) | Full |
+| Download | Offline downloads: the download settings, who may download and the choices a download offers | Full |
 | Filesystem | Local and read-only filesystem abstractions, MIME detection, inotify watching | Application + Infrastructure + Console command — no Domain layer |
 | Library | Media library management and file scanning | Full |
 | Lyrics | Lyrics fetching, LRC parsing, and bulk coverage management | Full |
@@ -61,7 +61,7 @@ src/
 ├── Catalog/             # Bounded context
 ├── Command/             # Utility context (CLI wrappers)
 ├── Discovery/           # Bounded context (server registration + device pairing)
-├── Favorites/           # Bounded context
+├── Download/            # Bounded context (offline downloads)
 ├── Filesystem/          # Utility context (filesystem ports, MIME detection, inotify)
 ├── Kernel.php           # HTTP kernel
 ├── Library/             # Bounded context

@@ -28,7 +28,6 @@ final class CoveredIndexPersistenceTest extends TestCase
         'idx_recommendations_source_type_source_id' => ['recommendations', 'source_type = :text AND source_id = :text', 'uniq_recommendations_source_target_name_user_id'],
         'idx_songs_title' => ['songs', 'title = :text', 'idx_songs_title_id'],
         'idx_starred_stations_user_id' => ['starred_stations', 'user_id = :id', 'uniq_starred_stations_user_id_station_id'],
-        'idx_user_favorites_user_id' => ['user_favorites', 'user_id = :id', 'uniq_user_favorites_user_id_entity_type_entity_public_id'],
     ];
 
     public function testSchemaComparisonIsCleanForTheAffectedTables(): void

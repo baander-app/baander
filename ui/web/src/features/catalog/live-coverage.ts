@@ -103,7 +103,6 @@ export const catalogLiveCoverage = [
       'genre_movie',
       'movie_video',
       'movie_collections',
-      'user_favorites',
       'watched_marks',
       'resume_positions',
       'library_disc_backups',
@@ -550,8 +549,7 @@ export const catalogLiveCoverage = [
       'albums',
       'artists',
       'songs',
-      'movies',
-      'user_favorites'
+      'movies'
     ],
     deploymentTables: [],
     sources: [
@@ -600,7 +598,6 @@ export const catalogLiveCoverage = [
       'songs',
       'albums',
       'artists',
-      'user_favorites',
       'user_library_access'
     ],
     deploymentTables: [],

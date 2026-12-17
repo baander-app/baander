@@ -58,7 +58,7 @@ It reports to the queue how it ended.
 
 #### Artist merges and removal
 
-`ArtistMergePortInterface`, implemented by `ArtistMergeService`, runs inside the caller's transaction after the caller took the import keys and called `lock()`. A merge moves the source artist's credits, keeping the stronger role where both artists hold a song or album, and its favorites, play history and artist recommendations, through ports of Favorites, Activity and Recommendation, dropping rows that would collide; the target keeps its cover, else takes the source's. A removal deletes the artist with its credits, favorites and recommendations, and its play history stays without an artist. Both write through statements and release the managed entities they make stale.
+`ArtistMergePortInterface`, implemented by `ArtistMergeService`, runs inside the caller's transaction after the caller took the import keys and called `lock()`. A merge moves the source artist's credits, keeping the stronger role where both artists hold a song or album, and its play history, loves and artist recommendations, through ports of Activity and Recommendation, dropping rows that would collide; the target keeps its cover, else takes the source's. A removal deletes the artist with its credits, loves and recommendations, and its play history stays without an artist. Both write through statements and release the managed entities they make stale.
 
 ### Album match queue
 
