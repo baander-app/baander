@@ -22,7 +22,7 @@ final readonly class DownloadVideo
     /**
      * @param ?QualityTier $tier the ladder tier whose frame bounds the picture, or null to keep the source's frame
      * @param ?int $peakBitrate the highest peak rate any chunk takes, in bits per second, which the pinned level
-     *                          holds; null when no average rate bounds the encode
+     *                          holds: the budget loop's in the bitrate and size modes, null in the quality mode
      * @param ?float $sourceStartTime the start time FFmpeg reads from the source opened at its head; a Blu-ray
      *                                title with entry points is entered on that clock
      */
@@ -73,6 +73,14 @@ final readonly class DownloadVideo
         $even = static fn (float $side): int => max(2, 2 * (int) round($side / 2));
 
         return [$even($displayWidth * $scale), $even($height * $scale)];
+    }
+
+    /** The codec level every chunk's encoder pins: the lowest that holds the frame, the frame rate and the peak rate. */
+    public function level(): int
+    {
+        [$width, $height] = $this->frame();
+
+        return CodecLevel::of($this->encoder->codec, $width, $height, $this->probe->framerate, $this->peakBitrate);
     }
 
     public function scales(): bool

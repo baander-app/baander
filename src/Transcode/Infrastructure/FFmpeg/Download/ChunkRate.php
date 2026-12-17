@@ -48,6 +48,18 @@ final readonly class ChunkRate
     {
         $bitrate = $this->bitrate ?? throw new InvalidArgumentException('This rate names no average rate.');
 
-        return ['-b:v', (string) $bitrate, '-maxrate', (string) intdiv($bitrate * 3, 2), '-bufsize', (string) (2 * $bitrate)];
+        return ['-b:v', (string) $bitrate, '-maxrate', (string) $this->peak(), '-bufsize', (string) (2 * $bitrate)];
+    }
+
+    /** The peak rate in bits per second, or null when this rate names no average rate. */
+    public function peak(): ?int
+    {
+        return $this->bitrate === null ? null : intdiv($this->bitrate * 3, 2);
+    }
+
+    /** The highest average rate whose peak stays within $peak bits per second. */
+    public static function averageWithin(int $peak): int
+    {
+        return intdiv($peak * 2, 3);
     }
 }

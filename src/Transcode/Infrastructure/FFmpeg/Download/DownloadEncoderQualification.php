@@ -432,7 +432,7 @@ class DownloadEncoderQualification
     private static function rateControl(string $encoder, string $control, int $chunk): array
     {
         $accelerator = HardwareAccelerator::fromEncoderName($encoder);
-        $peak = static fn (int $rate): array => ['-b:v', (string) $rate, '-maxrate', (string) intdiv($rate * 3, 2), '-bufsize', (string) (2 * $rate)];
+        $peak = static fn (int $rate): array => ChunkRate::average(DownloadRateMode::Bitrate, $rate)->averageOptions();
         $rate = self::CHUNK_BITRATES[$chunk];
 
         return match ($control) {

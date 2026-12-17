@@ -989,6 +989,8 @@ Build, Download domain (U3, U4) and Encode (U6) start at once. Build's U2 starts
 
 **Verification:** `php scripts/test.php run unit tests/Unit/Transcode/Infrastructure/FFmpeg/DownloadRateControlTest.php tests/Unit/Transcode/Infrastructure/FFmpeg/DownloadBudgetMediaTest.php`
 
+- As landed: both tests sit in `tests/Unit/Transcode/Infrastructure/FFmpeg/Download/`, beside U7's. The overhead model replaces KTD8's flat 0.73 KB/s index figure with 10 bytes per interleaved run per audio track, Σ 10 × min(video frames, track packets), measured on FFmpeg 8.1 under 4 GiB; the flat figure counted the chunk and audio files' own indexes twice. Quality levels are the ints 1 to 5, STANDARD each encoder's default, with entries for the software encoders and VAAPI only, because `DownloadVideo` refuses NVENC, QSV and AMF until U20 measures them; that a lower VAAPI QVBR value means higher quality on Mesa is assumed. The caller (U8's job) passes each audio file's bytes and packet count, because `OfflineMuxer::chunkHeader` probes video only, and holds the previous attempt's `ChunkRate` and bytes for `retryRate()`; a resume in the middle of a retry needs the retry count persisted. The retry path ran on unit fixtures only, not on real media.
+
 ### U10. Estimates: samples, ratio and VMAF
 
 **Goal:** the dialog gets a rate-mode estimate at once, and a measured quality-mode estimate with a perceptual score within minutes.

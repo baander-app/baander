@@ -89,16 +89,16 @@ final class CodecLevel
 
                 return $macroblocks <= $limits[1] && $macroblocks * $frameRate <= $limits[0]
                     && intdiv($width + 15, 16) <= $side && intdiv($height + 15, 16) <= $side
-                    && $kbps <= $limits[2] * 1.25;
+                    && $kbps <= self::peakKbps('h264', $limits);
             },
             'hevc' => static function (array $limits) use ($width, $height, $samples, $frameRate, $kbps): bool {
                 $side = sqrt(8 * $limits[0]);
 
                 return $samples <= $limits[0] && $width <= $side && $height <= $side
-                    && $samples * $frameRate <= $limits[1] && $kbps <= $limits[2];
+                    && $samples * $frameRate <= $limits[1] && $kbps <= self::peakKbps('hevc', $limits);
             },
             'av1' => static fn (array $limits): bool => $samples <= $limits[0] && $width <= $limits[1] && $height <= $limits[2]
-                && $samples * $frameRate <= $limits[3] && $kbps <= $limits[4],
+                && $samples * $frameRate <= $limits[3] && $kbps <= self::peakKbps('av1', $limits),
             default => throw new InvalidArgumentException('No level table for ' . $codec),
         };
         $table = match ($codec) {
@@ -115,5 +115,28 @@ final class CodecLevel
             $frameRate,
             $kbps,
         ));
+    }
+
+    /** The highest peak rate a level allows, in bits per second: H.264's in the High profile, HEVC's and AV1's in the Main tier. */
+    public static function peakBitrate(string $codec, int $level): int
+    {
+        $limits = match ($codec) {
+            'h264' => self::H264[$level] ?? null,
+            'hevc' => self::HEVC[$level] ?? null,
+            'av1' => self::AV1[$level] ?? null,
+            default => null,
+        } ?? throw new InvalidArgumentException(sprintf('%s has no level %d.', $codec, $level));
+
+        return (int) (self::peakKbps($codec, $limits) * 1000);
+    }
+
+    /** @param list<int> $limits a row of the codec's level table */
+    private static function peakKbps(string $codec, array $limits): float
+    {
+        return match ($codec) {
+            'h264' => $limits[2] * 1.25,
+            'hevc' => (float) $limits[2],
+            default => (float) $limits[4],
+        };
     }
 }

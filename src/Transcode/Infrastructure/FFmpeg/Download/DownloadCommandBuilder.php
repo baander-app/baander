@@ -86,11 +86,12 @@ final readonly class DownloadCommandBuilder
         }
         if ($probe->colorSpace?->isHdr() === true && !$video->hdr) {
             $tier = $video->tier ?? QualityTier::source($probe->width, $probe->height);
+            // A BT.709 picture carries no HDR10 metadata. zscale drops it from each frame, but the filter
+            // graph keeps the source's copy as global side data, which the encoder writes into the sample
+            // entry and the bitstream unless the tone map deletes it.
             $filters[] = VideoFilterBuilder::create()
-                ->tonemap($probe, VideoProcessingRules::resolveToneMapMethod($probe, $tier), ColorSpace::bt709())
+                ->tonemap($probe, VideoProcessingRules::resolveToneMapMethod($probe, $tier), ColorSpace::bt709(), deletesHdrMetadata: true)
                 ->build();
-            // The encoder writes the frames' HDR metadata into its stream; a BT.709 picture carries none.
-            $filters[] = 'sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL';
         }
         $tenBit = $video->bitDepth === 10;
         $filters[] = $video->encoder->accelerator === HardwareAccelerator::Vaapi
@@ -113,9 +114,8 @@ final readonly class DownloadCommandBuilder
     /** @return list<string> */
     private function encoderOptions(DownloadVideo $video): array
     {
-        [$width, $height] = $video->frame();
         $encoder = $video->encoder;
-        $level = CodecLevel::of($encoder->codec, $width, $height, $video->probe->framerate, $video->peakBitrate);
+        $level = $video->level();
         $hevcProfile = $video->bitDepth === 10 ? 'main10' : 'main';
         $tag = $encoder->codec === 'hevc' ? ['-tag:v', 'hvc1'] : [];
 

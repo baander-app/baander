@@ -21,4 +21,6 @@ enum DownloadJoinError: string
     case OutputDurations = 'output_durations';
     /** Reading the joined file's packets reported errors. */
     case OutputUnreadable = 'output_unreadable';
+    /** The joined file stays more than its tolerance over its target size after its last chunk's retries. */
+    case TargetExceeded = 'target_exceeded';
 }
