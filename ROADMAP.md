@@ -981,10 +981,29 @@ limits and follow-ups, not authorization to resume old work.
   prebuilds, SHA256SUMS and a clean desktop fetch are unqualified, as are macOS NEON,
   the Windows binding and changed-cache-key CI. No manual visual acceptance followed
   the rename.
-- **Decoding defaults** (owner, 2026-12-16: proposal with test files). Write a
-  decision note that proposes a default, with files that show each case, for decoding
-  when ffprobe cannot identify the source, for libbac's 7- and 8-channel layout without
-  container metadata, and for MPEG Surround decoder-delay trimming and draining.
+- **Decoding defaults** (owner, 2026-12-17: the
+  [decision note](docs/verification/audio-decoding-defaults.md)'s recommended options).
+  Implement the three, which need a plan:
+  - A source whose codec ffprobe cannot name is probed once more, then refused with
+    Bånder's message (option D).
+  - Bånder Audio Core reports each output channel's speaker, `libbac` builds the exact
+    7- and 8-channel layout and always overrides FFmpeg's guess, configuration 7 is
+    named `7.1`, and the 8-channel downmix is keyed on the layout instead of the count
+    (option D; an FFmpeg image rebuild).
+  - `libbac` trims the MPEG Surround decoder delay (1,521 samples) at a decoder start
+    and after every flush, and drains it at the end of the stream (option E).
+
+  The note's measurements also found four defects beside them:
+  - The offline download audio path (`DownloadAudioCommand`) never forces the selected
+    decoder.
+  - `aac_latm` sources never get the selected implementation, and forcing `libbac` on
+    one decodes it to silence with exit 0.
+  - The 8-channel stereo `pan` names only FL, FC, SL, BL and LFE and their right-hand
+    partners, so once the decoder labels its channels correctly the FLC/FRC and
+    TFL/TFR pairs drop out of stereo output.
+  - In the image's build, `libfdk_aac` folds every 8-channel stream it decodes to 5.1,
+    and four of the PCE streams fail with "aacDecoder_DecodeFrame() failed: 5" or
+    "failed: 4004".
 - **Equalizer profiles** ([plan](docs/plans/2026-11-29-1700-feat-equalizer-profiles-and-output-assignments-plan.md)):
   acceptance waits on the coverage run and the live-updates suite under
   [Tests and CI](#tests-and-ci) and [Web app and website](#web-app-and-website).
