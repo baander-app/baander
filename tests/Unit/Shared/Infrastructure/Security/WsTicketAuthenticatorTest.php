@@ -17,14 +17,28 @@ final class WsTicketAuthenticatorTest extends TestCase
 {
     private const string TICKET = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
 
-    public function testSuccessfulRedemptionRetainsBothConnectionIdentifiers(): void
+    public function testAFirstPartyRedemptionRetainsBothConnectionIdentifiersWithoutAScopeLimit(): void
     {
         $redeemer = $this->createMock(WebSocketTicketRedeemerInterface::class);
         $redeemer->expects(self::once())->method('redeem')
             ->with(self::TICKET, 'https://baander.app', '/api/ws')
-            ->willReturn(new WebSocketIdentity('user-identity', 'authorizing-token'));
+            ->willReturn(new WebSocketIdentity('user-identity', 'authorizing-token', true, []));
 
-        self::assertSame(['user_id' => 'user-identity', 'access_token_id' => 'authorizing-token'], (new WsTicketAuthenticator($redeemer))->authenticate($this->request()));
+        self::assertSame(
+            ['user_id' => 'user-identity', 'access_token_id' => 'authorizing-token', 'scopes' => null],
+            (new WsTicketAuthenticator($redeemer))->authenticate($this->request()),
+        );
+    }
+
+    public function testADelegatedRedemptionCarriesTheTokensScopes(): void
+    {
+        $redeemer = $this->createStub(WebSocketTicketRedeemerInterface::class);
+        $redeemer->method('redeem')->willReturn(new WebSocketIdentity('user-identity', 'tv-token', false, ['library', 'live']));
+
+        self::assertSame(
+            ['user_id' => 'user-identity', 'access_token_id' => 'tv-token', 'scopes' => ['library', 'live']],
+            (new WsTicketAuthenticator($redeemer))->authenticate($this->request()),
+        );
     }
 
     public function testRejectedRedemptionCannotAuthenticate(): void

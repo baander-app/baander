@@ -99,7 +99,27 @@ final class OAuthClientPersistenceTest extends TestCase
         self::assertNotNull($retained);
         self::assertSame($id, $retained->getId()->toString());
         self::assertSame(['https://dev.baander.app'], $retained->getRedirectUris());
-        self::assertSame(1, (int) $this->observer->fetchOne('SELECT count(*) FROM oauth_clients'));
+        self::assertSame(2, (int) $this->observer->fetchOne('SELECT count(*) FROM oauth_clients'));
+    }
+
+    public function testTheCommandSeedsOnePublicTvDeviceClientUnderItsFixedId(): void
+    {
+        $repository = new ClientRepository($this->manager, new JsonEncoder());
+        $tester = new CommandTester(new SetupClientsCommand($repository));
+        $tester->execute([]);
+        $tester->assertCommandIsSuccessful();
+        $tester->execute([]);
+        $tester->assertCommandIsSuccessful();
+        $this->manager->clear();
+
+        $tv = $repository->findClientByPublicId(PublicId::fromString(SetupClientsCommand::TV_DEVICE_PUBLIC_ID));
+        self::assertNotNull($tv);
+        self::assertSame(
+            [ClientType::Device, ClientAuthMethod::None, false, []],
+            [$tv->getType(), $tv->getAuthMethod(), $tv->isFirstParty(), $tv->getRedirectUris()],
+        );
+        self::assertSame(1, (int) $this->observer->fetchOne('SELECT count(*) FROM oauth_clients WHERE device_client'));
+        self::assertStringContainsString(SetupClientsCommand::TV_DEVICE_SCOPES, $tester->getDisplay());
     }
 
     public function testClientSaveLoadAndResavePreservePersistentUuid(): void

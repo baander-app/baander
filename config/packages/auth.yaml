@@ -18,6 +18,8 @@ parameters:
         - email
         - library
         - playlist
+        - preferences
+        - live
 
     # --- OAuth 2.0 Token Lifetimes (seconds) ---
 

@@ -154,7 +154,7 @@ final class PartyLiveRoomWiringTest extends TestCase
         $this->invite($host, $guest, $party);
         $room = $this->room($party);
         foreach ([1 => $host, 2 => $guest, 3 => $uninvited] as $fd => $user) {
-            $controller->onOpen($fd, $user->getId()->toString(), 'token-' . $fd);
+            $controller->onOpen($fd, $user->getId()->toString(), 'token-' . $fd, null);
         }
 
         // An unknown party gets the frame for an unknown public identity; a user who is neither a
@@ -218,7 +218,7 @@ final class PartyLiveRoomWiringTest extends TestCase
         $this->invite($host, $late, $party);
         $room = $this->room($party);
         foreach ([1 => $host, 2 => $guest, 3 => $late] as $fd => $user) {
-            $controller->onOpen($fd, $user->getId()->toString(), 'token-' . $fd);
+            $controller->onOpen($fd, $user->getId()->toString(), 'token-' . $fd, null);
         }
 
         // The guest takes the party's second and last place.
@@ -252,8 +252,8 @@ final class PartyLiveRoomWiringTest extends TestCase
         $party = $this->party($host);
         $this->invite($host, $guest, $party);
         $room = $this->room($party);
-        $controller->onOpen(1, $host->getId()->toString(), 'token-1');
-        $controller->onOpen(2, $guest->getId()->toString(), 'token-2');
+        $controller->onOpen(1, $host->getId()->toString(), 'token-1', null);
+        $controller->onOpen(2, $guest->getId()->toString(), 'token-2', null);
         self::assertSame('party.joined', $this->partyJoin($controller, 1, $party)[0]['payload']['type']);
 
         $this->switchPartiesOff();
@@ -299,7 +299,7 @@ final class PartyLiveRoomWiringTest extends TestCase
 
         $http = $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/party/sessions/' . $party . '/join', $late), 409, 'error');
         self::assertSame('party_full', $http['error']['details']['reason']);
-        $controller->onOpen(4, $late->getId()->toString(), 'token-4');
+        $controller->onOpen(4, $late->getId()->toString(), 'token-4', null);
         self::assertSame([['fd' => 4, 'payload' => self::refusal(PartyRefusal::Full, 'party_full')]], $this->partyJoin($controller, 4, $party));
         self::assertSame([], $registry->getRoomMembers($this->room($party)));
         self::assertEqualsCanonicalizing($members, array_column($this->session($party, $host)['members'], 'userId'), 'Nobody left the party.');
@@ -485,7 +485,7 @@ final class PartyLiveRoomWiringTest extends TestCase
         $host = $this->createTestUser();
         $party = $this->party($host);
         $room = $this->room($party);
-        $controller->onOpen(1, $host->getId()->toString(), 'token-1');
+        $controller->onOpen(1, $host->getId()->toString(), 'token-1', null);
         self::answer($this->partyJoin($controller, 1, $party), 1, 'party.joined');
         $item = self::reply($this->command($controller, 1, $party, 'start'), 1)['party']['currentItem']['publicId'];
         $loaded = $this->send($controller, 1, ['type' => 'party.report', 'sessionId' => $party, 'deviceId' => 'host-tv', 'itemId' => $item, 'health' => 'in_sync', 'loaded' => true]);
@@ -532,7 +532,7 @@ final class PartyLiveRoomWiringTest extends TestCase
         self::assertSame([], self::payloadsTo($this->pushed, 2));
 
         // Back on a new socket, the client reads the party over HTTP before anything is pushed to it.
-        $controller->onOpen(6, $guest->getId()->toString(), 'token-6');
+        $controller->onOpen(6, $guest->getId()->toString(), 'token-6', null);
         $read = $this->session($party, $guest);
         self::assertSame($paused['revision'], $read['revision']);
         self::assertSame('paused', $read['playbackState']);
@@ -729,7 +729,7 @@ final class PartyLiveRoomWiringTest extends TestCase
         $room = $this->room($party);
         $second = $this->createTestUser();
         $this->invite($host, $second, $party);
-        $controller->onOpen(5, $second->getId()->toString(), 'token-5');
+        $controller->onOpen(5, $second->getId()->toString(), 'token-5', null);
         self::answer($this->send($controller, 5, ['type' => 'party.join', 'sessionId' => $party]), 5, 'party.joined');
         $left = static fn (User $user): array => ['type' => 'party.member_event', 'sessionId' => $party, 'action' => 'leave', 'userId' => $user->getPublicId()->toString(), 'reason' => 'left'];
 
@@ -759,7 +759,7 @@ final class PartyLiveRoomWiringTest extends TestCase
     {
         [$controller, $registry, $party, , $guest] = $this->partyWithItsRoomAndTwoUsersWhoAreNotMembers();
         // Another tab of the guest's, open but not following the party.
-        $controller->onOpen(7, $guest->getId()->toString(), 'token-7');
+        $controller->onOpen(7, $guest->getId()->toString(), 'token-7', null);
 
         $frames = $this->send($controller, 2, ['type' => 'party.leave', 'sessionId' => $party]);
 
@@ -775,7 +775,7 @@ final class PartyLiveRoomWiringTest extends TestCase
         self::assertInstanceOf(WebSocketController::class, $controller);
         $host = $this->createTestUser();
         $guest = $this->createTestUser();
-        $controller->onOpen(1, $host->getId()->toString(), 'token-1');
+        $controller->onOpen(1, $host->getId()->toString(), 'token-1', null);
         $this->pushed = [];
 
         // Starting a party joins it: the host's open tab hears so.
@@ -788,7 +788,7 @@ final class PartyLiveRoomWiringTest extends TestCase
         // The guest joins from one socket, has another tab open outside the room, and a third
         // socket that entered the room meanwhile, as a second tab's join can.
         foreach ([2, 3, 4] as $fd) {
-            $controller->onOpen($fd, $guest->getId()->toString(), 'token-' . $fd);
+            $controller->onOpen($fd, $guest->getId()->toString(), 'token-' . $fd, null);
         }
         $registry->joinRoom($this->room($party), 4);
 
@@ -820,7 +820,7 @@ final class PartyLiveRoomWiringTest extends TestCase
         self::assertSame('guest-phone', $devices($guestState)[$guestId]);
 
         // Another tab of the guest's enters the room and reads which of the guest's devices plays.
-        $controller->onOpen(6, $guest->getId()->toString(), 'token-6');
+        $controller->onOpen(6, $guest->getId()->toString(), 'token-6', null);
         $entered = self::answer($this->partyJoin($controller, 6, $party), 6, 'party.state');
         self::assertNull($devices($entered)[$hostId]);
         self::assertSame('guest-phone', $devices($entered)[$guestId]);
@@ -1117,7 +1117,7 @@ final class PartyLiveRoomWiringTest extends TestCase
         $this->invite($host, $guest, $party);
         $this->invite($host, $revoked, $party);
         foreach ([1 => $host, 2 => $guest, 3 => $uninvited, 4 => $revoked] as $fd => $user) {
-            $controller->onOpen($fd, $user->getId()->toString(), 'token-' . $fd);
+            $controller->onOpen($fd, $user->getId()->toString(), 'token-' . $fd, null);
         }
         foreach ([1, 2, 4] as $fd) {
             self::answer($this->partyJoin($controller, $fd, $party), $fd, 'party.joined');

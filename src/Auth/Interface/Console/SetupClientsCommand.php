@@ -17,7 +17,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 
 #[AsCommand(
     name: 'app:auth:setup-clients',
-    description: 'Create the first-party OAuth client that password and passkey login issue tokens to.',
+    description: 'Create the first-party OAuth client that password and passkey login issue tokens to, and the TV device client.',
 )]
 final class SetupClientsCommand extends Command
 {
@@ -30,6 +30,16 @@ final class SetupClientsCommand extends Command
      * (letters, digits, underscore). The public ID is an identifier, not a secret.
      */
     public const string SPA_PUBLIC_ID = 'baander_dev_spa_00001';
+
+    /**
+     * Fixed public ID of the built-in TV device client that a 10-foot box signs in through with the
+     * device authorization grant. The box's build carries it as its client_id; the client is public,
+     * so the ID alone identifies it, and every installation has the same one.
+     */
+    public const string TV_DEVICE_PUBLIC_ID = 'baander_tv_device_001';
+
+    /** The scopes the TV device client requests, as the box's build sends them in `scope`. */
+    public const string TV_DEVICE_SCOPES = 'profile library playlist preferences live';
 
     public function __construct(
         private readonly ClientRepositoryInterface $clientRepository,
@@ -62,16 +72,35 @@ final class SetupClientsCommand extends Command
             'Bånder SPA',
             PublicId::fromString(self::SPA_PUBLIC_ID),
             $io,
-            $origin,
+            static fn (string $name, PublicId $publicId): Client => Client::create(
+                name: $name,
+                redirectUris: [$origin],
+                firstParty: true,
+                passwordClient: true,
+                publicId: $publicId,
+            ),
+        );
+        $tv = $this->seedClient(
+            'Bånder TV',
+            PublicId::fromString(self::TV_DEVICE_PUBLIC_ID),
+            $io,
+            static fn (string $name, PublicId $publicId): Client => Client::create(
+                name: $name,
+                redirectUris: [],
+                deviceClient: true,
+                publicId: $publicId,
+            ),
         );
 
-        $io->success('The OAuth client is ready.');
+        $io->success('The OAuth clients are ready.');
         $io->table(
             ['App', 'Public ID', 'Name'],
             TerminalText::literalRows([
                 ['SPA', $spa->getPublicId()->toString(), $spa->getName()],
+                ['TV', $tv->getPublicId()->toString(), $tv->getName()],
             ]),
         );
+        $io->text('The TV device client requests the scopes: ' . self::TV_DEVICE_SCOPES);
 
         $io->section('This ID is already set in .env for the dev environment:');
         $io->text('AUTH_SPA_CLIENT_ID=' . $spa->getPublicId()->toString());
@@ -82,8 +111,10 @@ final class SetupClientsCommand extends Command
     /**
      * Find-or-create a client by its fixed public ID, so the command is
      * idempotent and safe to run repeatedly (including after a DB reset).
+     *
+     * @param \Closure(string, PublicId): Client $create
      */
-    private function seedClient(string $name, PublicId $publicId, SymfonyStyle $io, string $origin): Client
+    private function seedClient(string $name, PublicId $publicId, SymfonyStyle $io, \Closure $create): Client
     {
         $existing = $this->clientRepository->findClientByPublicId($publicId);
 
@@ -93,13 +124,7 @@ final class SetupClientsCommand extends Command
             return $existing;
         }
 
-        $client = Client::create(
-            name: $name,
-            redirectUris: [$origin],
-            firstParty: true,
-            passwordClient: true,
-            publicId: $publicId,
-        );
+        $client = $create($name, $publicId);
         $this->clientRepository->saveClient($client);
 
         $io->text(sprintf('<info>✓</info> Created client: %s (%s)', TerminalText::literal($name), $publicId->toString()));

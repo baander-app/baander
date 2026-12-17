@@ -30,6 +30,8 @@ LUA;
         $payload = json_encode([
             'userId' => $record->identity->userId,
             'accessTokenId' => $record->identity->accessTokenId,
+            'firstParty' => $record->identity->firstParty,
+            'scopes' => $record->identity->scopes,
             'origin' => $record->origin,
             'path' => $record->path,
             'expiresAt' => $record->expiresAt->format('Y-m-d\TH:i:s.uP'),
@@ -69,14 +71,23 @@ LUA;
                     throw new \UnexpectedValueException('Invalid ticket record.');
                 }
             }
+            if (!is_bool($data['firstParty'] ?? null) || !self::isScopeList($data['scopes'] ?? null)) {
+                throw new \UnexpectedValueException('Invalid ticket record.');
+            }
 
             return new StoredWebSocketTicket(
-                new WebSocketIdentity($data['userId'], $data['accessTokenId']),
+                new WebSocketIdentity($data['userId'], $data['accessTokenId'], $data['firstParty'], $data['scopes']),
                 $data['origin'], $data['path'], new \DateTimeImmutable($data['expiresAt']),
             );
         } catch (\JsonException | \UnexpectedValueException | \DateMalformedStringException $exception) {
             throw new WebSocketTicketUnavailableException('WebSocket ticket record is unavailable.', previous: $exception);
         }
+    }
+
+    /** @phpstan-assert-if-true list<string> $scopes */
+    private static function isScopeList(mixed $scopes): bool
+    {
+        return is_array($scopes) && array_is_list($scopes) && array_filter($scopes, is_string(...)) === $scopes;
     }
 
     private static function key(string $ticket): string

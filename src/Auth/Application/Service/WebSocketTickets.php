@@ -24,21 +24,19 @@ final readonly class WebSocketTickets implements WebSocketTicketIssuerInterface,
         private ClockInterface $clock,
     ) {}
 
-    public function issue(string $userId, string $accessTokenId, string $origin): WebSocketTicket
+    public function issue(WebSocketIdentity $identity, string $origin): WebSocketTicket
     {
         if (!$this->origins->allows($origin)) {
             throw new WebSocketOriginRejectedException('WebSocket Origin is not allowed.');
         }
         $now = $this->clock->now();
-        $tokenExpiry = $this->tokens->expiresAt($userId, $accessTokenId);
+        $tokenExpiry = $this->tokens->expiresAt($identity->userId, $identity->accessTokenId);
         if ($tokenExpiry === null || $tokenExpiry <= $now) {
             throw new WebSocketTicketRejectedException('A live DPoP-bound user token is required.');
         }
         $expiry = min($now->modify('+30 seconds'), $tokenExpiry);
         $ticket = bin2hex(random_bytes(32));
-        $this->store->put($ticket, new StoredWebSocketTicket(
-            new WebSocketIdentity($userId, $accessTokenId), $origin, '/api/ws', $expiry,
-        ));
+        $this->store->put($ticket, new StoredWebSocketTicket($identity, $origin, '/api/ws', $expiry));
 
         return new WebSocketTicket($ticket, $expiry);
     }

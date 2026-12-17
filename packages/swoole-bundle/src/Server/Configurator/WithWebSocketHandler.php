@@ -17,10 +17,11 @@ final class WithWebSocketHandler implements Configurator
 {
 
     /**
-     * @param (callable(SwooleRequest): ?array{user_id: string, access_token_id: string})|object|null $authenticator
+     * @param (callable(SwooleRequest): ?array{user_id: string, access_token_id: string, scopes: list<string>|null})|object|null $authenticator
      *   Authenticates the handshake request: a callable, or an object with an `authenticate(SwooleRequest)`
      *   method. Returns the authenticated user ID and the ID of the access token the request presented,
-     *   both as strings, on success, or null to reject. A missing authenticator rejects every handshake.
+     *   both as strings, and the scopes that token is limited to, null when it acts with the user's full
+     *   authority, on success, or null to reject. A missing authenticator rejects every handshake.
      * @param list<string>|null $allowedOrigins Exact serialized Origin allowlist. Null and an empty list deny all origins.
      */
     public function __construct(
@@ -84,7 +85,7 @@ final class WithWebSocketHandler implements Configurator
                 // When onHandshake is registered, Swoole does NOT call onOpen.
                 // Invoke the controller's onOpen directly after successful handshake.
                 $fd = (int) $request->fd;
-                $this->controller->onOpen($fd, $identity['user_id'], $identity['access_token_id']);
+                $this->controller->onOpen($fd, $identity['user_id'], $identity['access_token_id'], $identity['scopes']);
             } catch (AuthenticationUnavailableException) {
                 $response->header('Cache-Control', 'no-store');
                 $response->header('Retry-After', '1');
@@ -175,10 +176,12 @@ final class WithWebSocketHandler implements Configurator
     }
 
     /**
-     * Calls the authenticator to verify the request and extract the user ID and the access token ID.
-     * Returns null if authentication fails, the answer lacks either ID, or no authenticator is configured.
+     * Calls the authenticator to verify the request and extract the user ID, the access token ID and
+     * the token's scope limit. Returns null if authentication fails, the answer lacks either ID or a
+     * scope limit that is null or a list of strings, or no authenticator is configured, so an answer
+     * that does not state the limit never opens a connection with full authority.
      *
-     * @return array{user_id: string, access_token_id: string}|null
+     * @return array{user_id: string, access_token_id: string, scopes: list<string>|null}|null
      */
     private function authenticate(SwooleRequest $request): ?array
     {
@@ -202,7 +205,14 @@ final class WithWebSocketHandler implements Configurator
         if (!is_string($userId) || $userId === '' || !is_string($accessTokenId) || $accessTokenId === '') {
             return null;
         }
+        if (!array_key_exists('scopes', $identity)) {
+            return null;
+        }
+        $scopes = $identity['scopes'];
+        if ($scopes !== null && (!is_array($scopes) || !array_is_list($scopes) || array_filter($scopes, is_string(...)) !== $scopes)) {
+            return null;
+        }
 
-        return ['user_id' => $userId, 'access_token_id' => $accessTokenId];
+        return ['user_id' => $userId, 'access_token_id' => $accessTokenId, 'scopes' => $scopes];
     }
 }

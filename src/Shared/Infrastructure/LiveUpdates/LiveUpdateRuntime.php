@@ -151,7 +151,7 @@ final class LiveUpdateRuntime implements LiveSubscriptions, EventSubscriberInter
         return $timestamp === null ? null : max(0, (int) ((microtime(true) - $timestamp) * 1000));
     }
 
-    public function subscribe(int $fd, Uuid $principal): void
+    public function subscribe(int $fd, Uuid $principal, bool $administration): void
     {
         if ($this->stopped || $this->drain->isDraining() || !$this->owns($fd, $principal)) {
             return;
@@ -160,7 +160,7 @@ final class LiveUpdateRuntime implements LiveSubscriptions, EventSubscriberInter
             return;
         }
         // Register observation before the snapshot can yield to another coroutine.
-        $this->connections[$fd] = new LiveConnectionState($principal);
+        $this->connections[$fd] = new LiveConnectionState($principal, $administration);
         $this->observe($principal, [$fd => $this->connections[$fd]]);
     }
 

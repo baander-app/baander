@@ -34,4 +34,10 @@ enum LiveFamily: string
     case AdminMetadata = 'admin-metadata';
     case AdminMedia = 'admin-media';
     case DeploymentDefinitions = 'deployment-definitions';
+
+    /** Only administrators receive this family, and only on a first-party connection. */
+    public function isAdministration(): bool
+    {
+        return str_starts_with($this->value, 'admin-') || $this === self::DeploymentDefinitions;
+    }
 }

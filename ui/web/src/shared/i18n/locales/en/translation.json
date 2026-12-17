@@ -113,7 +113,9 @@
       "profile": "See your name and profile",
       "email": "See your email address",
       "library": "Browse and play your library, and control playback on your devices",
-      "playlist": "See, create and change your playlists"
+      "playlist": "See, create and change your playlists",
+      "preferences": "See and change your playback, audio, equalizer and subtitle settings",
+      "live": "Get live updates about your library and account as they happen"
     },
     "device": {
       "title": "Connect a device",

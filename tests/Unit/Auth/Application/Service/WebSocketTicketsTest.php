@@ -26,13 +26,13 @@ final class WebSocketTicketsTest extends TestCase
             $store = $this->createMock(WebSocketTicketStoreInterface::class);
             $store->expects($this->once())->method('put')->with(
                 self::matchesRegularExpression('/\A[0-9a-f]{64}\z/'),
-                self::callback(static fn(StoredWebSocketTicket $record): bool => $record->identity->userId === 'user'
-                    && $record->identity->accessTokenId === 'token' && $record->origin === self::ORIGIN
+                self::callback(static fn(StoredWebSocketTicket $record): bool => $record->identity == self::delegated()
+                    && $record->origin === self::ORIGIN
                     && $record->path === '/api/ws' && $record->expiresAt == $now->modify($expected)),
             );
             $tokens = $this->createStub(WebSocketTokenStatusInterface::class);
             $tokens->method('expiresAt')->willReturn($now->modify($expiry));
-            $ticket = $this->service($store, $tokens, $now)->issue('user', 'token', self::ORIGIN);
+            $ticket = $this->service($store, $tokens, $now)->issue(self::delegated(), self::ORIGIN);
             self::assertEquals($now->modify($expected), $ticket->expiresAt);
         }
     }
@@ -44,7 +44,7 @@ final class WebSocketTicketsTest extends TestCase
         $tokens = $this->createMock(WebSocketTokenStatusInterface::class);
         $tokens->expects($this->never())->method('expiresAt');
         $this->expectException(WebSocketOriginRejectedException::class);
-        $this->service($store, $tokens)->issue('user', 'token', 'https://foreign.baander.app');
+        $this->service($store, $tokens)->issue(self::delegated(), 'https://foreign.baander.app');
     }
 
     public function testInvalidIdentityNeverReceivesATicket(): void
@@ -54,7 +54,7 @@ final class WebSocketTicketsTest extends TestCase
         $tokens = $this->createStub(WebSocketTokenStatusInterface::class);
         $tokens->method('expiresAt')->willReturn(null);
         $this->expectException(WebSocketTicketRejectedException::class);
-        $this->service($store, $tokens)->issue('user', 'token', self::ORIGIN);
+        $this->service($store, $tokens)->issue(self::delegated(), self::ORIGIN);
     }
 
     public function testMalformedTicketOriginAndPathDoNotConsumeARecord(): void
@@ -72,7 +72,7 @@ final class WebSocketTicketsTest extends TestCase
     public function testRedemptionRechecksAuthorizationInsteadOfTrustingStoredIdentity(): void
     {
         $now = new \DateTimeImmutable('2026-10-15T12:00:00Z');
-        $identity = new WebSocketIdentity('user', 'token');
+        $identity = self::delegated();
         $store = $this->createStub(WebSocketTicketStoreInterface::class);
         $store->method('consume')->willReturn(new StoredWebSocketTicket($identity, self::ORIGIN, '/api/ws', $now->modify('+30 seconds')));
         $tokens = $this->createMock(WebSocketTokenStatusInterface::class);
@@ -84,10 +84,29 @@ final class WebSocketTicketsTest extends TestCase
     {
         $now = new \DateTimeImmutable('2026-10-15T12:00:00Z');
         $store = $this->createStub(WebSocketTicketStoreInterface::class);
-        $store->method('consume')->willReturn(new StoredWebSocketTicket(new WebSocketIdentity('user', 'token'), self::ORIGIN, '/api/ws', $now));
+        $store->method('consume')->willReturn(new StoredWebSocketTicket(self::delegated(), self::ORIGIN, '/api/ws', $now));
         $tokens = $this->createMock(WebSocketTokenStatusInterface::class);
         $tokens->expects($this->never())->method('expiresAt');
         $this->service($store, $tokens, $now)->redeem(str_repeat('a', 64), self::ORIGIN, '/api/ws') |> self::assertNull(...);
+    }
+
+    public function testRedemptionReturnsTheAuthorityTheTicketWasIssuedWith(): void
+    {
+        $now = new \DateTimeImmutable('2026-10-15T12:00:00Z');
+        $store = $this->createStub(WebSocketTicketStoreInterface::class);
+        $store->method('consume')->willReturn(new StoredWebSocketTicket(self::delegated(), self::ORIGIN, '/api/ws', $now->modify('+30 seconds')));
+        $tokens = $this->createStub(WebSocketTokenStatusInterface::class);
+        $tokens->method('expiresAt')->willReturn($now->modify('+1 hour'));
+
+        $identity = $this->service($store, $tokens, $now)->redeem(str_repeat('a', 64), self::ORIGIN, '/api/ws');
+
+        self::assertEquals(self::delegated(), $identity);
+    }
+
+    /** A TV's token: delegated, with the library and live scopes. */
+    private static function delegated(): WebSocketIdentity
+    {
+        return new WebSocketIdentity('user', 'token', false, ['library', 'live']);
     }
 
     private function service(WebSocketTicketStoreInterface $store, WebSocketTokenStatusInterface $tokens, ?\DateTimeImmutable $now = null): WebSocketTickets

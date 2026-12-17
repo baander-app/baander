@@ -10,6 +10,7 @@ use App\Auth\Domain\Repository\Passkey\PasskeyRepositoryInterface;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Auth\Infrastructure\Doctrine\Entity\OAuth\ClientEntity;
 use App\Auth\Infrastructure\Repository\PasswordResetTokenRepository;
+use App\Auth\Interface\Console\SetupClientsCommand;
 use App\Shared\Application\Http\BaanderHeader;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
@@ -17,6 +18,7 @@ use App\Shared\Domain\Event\Outbox\OutboxRepository;
 use App\Tests\Fixtures\Auth\AccessTokenTestKey;
 use App\Tests\Fixtures\Auth\GrantPathOAuthKernel;
 use App\Tests\Fixtures\Auth\IssuanceFaults;
+use App\Tests\Fixtures\Auth\RecordingLiveConnections;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
 use App\Tests\Fixtures\Auth\WebAuthnTestCredential;
 use DateTimeImmutable;
@@ -25,6 +27,8 @@ use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -613,7 +617,7 @@ final class OAuthGrantPathAcceptanceTest extends TestCase
         self::assertTrue($metadata['require_pushed_authorization_requests']);
         self::assertSame(['S256'], $metadata['code_challenge_methods_supported']);
         self::assertContains('urn:ietf:params:oauth:grant-type:device_code', $metadata['grant_types_supported']);
-        self::assertSame(['profile', 'email', 'library', 'playlist'], $metadata['scopes_supported']);
+        self::assertSame(['profile', 'email', 'library', 'playlist', 'preferences', 'live'], $metadata['scopes_supported']);
     }
 
     /**
@@ -905,6 +909,89 @@ final class OAuthGrantPathAcceptanceTest extends TestCase
         self::assertSame(['access_denied', 400], [$denied['error'], $denied['status']]);
         $again = $this->asUser($login['accessToken'], $web, 'POST', '/api/oauth/device/approve', json: ['userCode' => $codes['user_code'], 'decision' => 'approve']);
         self::assertSame(400, $again->getStatusCode(), 'A decided request cannot be approved afterwards.');
+    }
+
+    /**
+     * The built-in TV device client that `app:auth:setup-clients` seeds is public: it starts the
+     * device flow with its public ID alone, and the user's approval gives it every scope it
+     * requests. Running the command again seeds no second one.
+     */
+    public function testTheSeededTvDeviceClientSignsInWithoutASecret(): void
+    {
+        $setup = new CommandTester(new Application($this->kernel)->find('app:auth:setup-clients'));
+        $this->clients[] = SetupClientsCommand::TV_DEVICE_PUBLIC_ID;
+        $setup->execute([]);
+        $setup->assertCommandIsSuccessful($setup->getDisplay());
+        $setup->execute([]);
+        $setup->assertCommandIsSuccessful($setup->getDisplay());
+        self::assertSame([['device_client' => true, 'confidential' => false, 'first_party' => false, 'token_endpoint_auth_method' => 'none']], $this->connection->fetchAllAssociative(
+            'SELECT device_client, confidential, first_party, token_endpoint_auth_method FROM oauth_clients WHERE public_id = ?',
+            [SetupClientsCommand::TV_DEVICE_PUBLIC_ID],
+        ));
+
+        $tv = new SignedDpopProof();
+        $authorization = $this->send('POST', '/api/oauth/device/authorize', form: [
+            'client_id' => SetupClientsCommand::TV_DEVICE_PUBLIC_ID,
+            'scope' => SetupClientsCommand::TV_DEVICE_SCOPES,
+        ]);
+        self::assertSame(200, $authorization->getStatusCode(), (string) $authorization->getContent());
+        $codes = json_decode((string) $authorization->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        $web = new SignedDpopProof();
+        $login = $this->login($web);
+        $approval = $this->asUser($login['accessToken'], $web, 'POST', '/api/oauth/device/approve', json: ['userCode' => $codes['user_code'], 'decision' => 'approve']);
+        self::assertSame(200, $approval->getStatusCode(), (string) $approval->getContent());
+
+        [$tokens] = $this->pollDevice($tv, SetupClientsCommand::TV_DEVICE_PUBLIC_ID, $codes['device_code'], $this->nonce());
+        self::assertSame(200, $tokens['status'], json_encode($tokens, JSON_THROW_ON_ERROR));
+        self::assertTokenResponse($tokens, SetupClientsCommand::TV_DEVICE_SCOPES);
+        self::assertSame(200, $this->devices($tokens['access_token'], $tv)->getStatusCode());
+    }
+
+    public function testTheFirstPartyClientCannotStartTheDeviceFlow(): void
+    {
+        $response = $this->send('POST', '/api/oauth/device/authorize', form: ['client_id' => $this->spaClientId(), 'scope' => 'library']);
+
+        self::assertSame(400, $response->getStatusCode(), (string) $response->getContent());
+        self::assertSame('unauthorized_client', json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR)['error']);
+    }
+
+    /**
+     * Revocation needs no scope: a TV signs itself out by revoking its own chain, which ends the
+     * chain's tokens and, after the commit, its live connections. A refresh token of another
+     * member is answered alike and stays live.
+     */
+    public function testADelegatedTokenRevokesItsOwnChainButNotAnotherMembersToken(): void
+    {
+        $member = User::register(
+            new Email('grant-path-member-' . (random_bytes(8) |> bin2hex(...)) . '@baander.app'),
+            password_hash(self::PASSWORD, PASSWORD_BCRYPT),
+            'Grant path member',
+        );
+        $member->verifyEmail();
+        $users = $this->kernel->getContainer()->get('oauth.acceptance.users');
+        self::assertInstanceOf(UserRepositoryInterface::class, $users);
+        $users->save($member);
+        try {
+            $memberKey = new SignedDpopProof();
+            $memberLogin = $this->login($memberKey, user: $member);
+            [$tv, $clientId, $tokens, $nonce] = $this->deviceTokens();
+
+            $foreign = $this->asUser($tokens['access_token'], $tv, 'POST', '/api/oauth/revoke', json: ['token' => $memberLogin['refreshToken'], 'tokenTypeHint' => 'refresh_token']);
+            self::assertSame(200, $foreign->getStatusCode(), (string) $foreign->getContent());
+            $memberRefresh = $this->refresh($memberLogin['refreshToken'], $memberKey, $memberLogin['nonce']);
+            self::assertSame(200, $memberRefresh->getStatusCode(), (string) $memberRefresh->getContent());
+
+            $offset = RecordingLiveConnections::size(self::$sharedDirectory);
+            $own = $this->asUser($tokens['access_token'], $tv, 'POST', '/api/oauth/revoke', json: ['token' => $tokens['refresh_token'], 'tokenTypeHint' => 'refresh_token']);
+            self::assertSame(200, $own->getStatusCode(), (string) $own->getContent());
+
+            self::assertSame([[self::claims($tokens['access_token'])['jti']]], RecordingLiveConnections::closedAccessTokens(self::$sharedDirectory, (int) getmypid(), $offset));
+            self::assertSame(401, $this->devices($tokens['access_token'], $tv)->getStatusCode());
+            [$refresh] = $this->tokenRequest($tv, $nonce, ['grant_type' => 'refresh_token', 'client_id' => $clientId, 'refresh_token' => $tokens['refresh_token']]);
+            self::assertSame('invalid_grant', $refresh['error']);
+        } finally {
+            $this->removeUserFixture($member);
+        }
     }
 
     public function testOnlyDeviceClientsMayStartTheDeviceFlow(): void
@@ -1354,14 +1441,14 @@ final class OAuthGrantPathAcceptanceTest extends TestCase
     }
 
     /** @return array{accessToken: string, refreshToken: string, nonce: string} */
-    private function login(SignedDpopProof $key, ?string $fingerprint = null): array
+    private function login(SignedDpopProof $key, ?string $fingerprint = null, ?User $user = null): array
     {
         $headers = ['DPoP' => $key->createWithNonce('POST', self::ORIGIN . '/api/auth/login', $this->nonce())];
         if ($fingerprint !== null) {
             $headers[BaanderHeader::ClientFingerprint->value] = $fingerprint;
         }
         $response = $this->send('POST', '/api/auth/login', json: [
-            'email' => $this->user->getEmail(),
+            'email' => ($user ?? $this->user)->getEmail(),
             'password' => self::PASSWORD,
         ], headers: $headers);
         self::assertSame(200, $response->getStatusCode(), (string) $response->getContent());

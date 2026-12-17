@@ -4,7 +4,7 @@ Register an application before it requests access for a user. This page covers r
 
 ## OAuth Clients
 
-Baander's web and desktop apps sign in through one first-party OAuth client, which [app:auth:setup-clients](../commands/app-auth-setup-clients.md) creates during setup. Any other application that wants to act for a user, such as a TV app, a native player or a server-side integration, gets its tokens from Baander's OAuth 2.0 authorization server, and it must be registered as a client first. The client's ID is what the application sends as `client_id`.
+Baander's web and desktop apps sign in through one first-party OAuth client, which [app:auth:setup-clients](../commands/app-auth-setup-clients.md) creates during setup, together with the built-in TV device client that a 10-foot box signs in through. Any other application that wants to act for a user, such as a TV app, a native player or a server-side integration, gets its tokens from Baander's OAuth 2.0 authorization server, and it must be registered as a client first. The client's ID is what the application sends as `client_id`.
 
 Registration alone grants nothing: a signed-in user still has to approve the application before it gets tokens for them. Those tokens are delegated: they reach only what the scopes the user approved cover, such as browsing and playing the user's libraries or managing their playlists, and never administration or account security. See [Delegated tokens and scopes](../configuration/authentication-and-limits.md#delegated-tokens-and-scopes).
 
@@ -13,7 +13,7 @@ Registration alone grants nothing: a signed-in user still has to approve the app
 | Type | For | Created by |
 |------|-----|------------|
 | `first_party` | Baander's own web and desktop apps; password and passkey login issue tokens to it | `app:auth:setup-clients` |
-| `device` | Devices without a browser or keyboard, such as TV apps; uses the device authorization grant (RFC 8628) and has no redirect URIs | An administrator |
+| `device` | Devices without a browser or keyboard, such as TV apps; uses the device authorization grant (RFC 8628) and has no redirect URIs | An administrator; `app:auth:setup-clients` creates the built-in TV device client |
 | `public` | Native and browser apps that cannot keep a secret; uses the authorization code grant with PKCE | An administrator |
 | `confidential` | Server-side applications that can keep a secret; uses the authorization code grant with PKCE and authenticates with a client secret or with its own signing keys | An administrator |
 | `personal_access` | A user's own scripts and tools | The user |

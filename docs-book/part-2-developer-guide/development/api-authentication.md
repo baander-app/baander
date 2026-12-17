@@ -154,7 +154,7 @@ WWW-Authenticate: DPoP error="insufficient_scope"
 {"error": {"message": "The access token does not grant access to this resource.", "code": "insufficient_scope"}}
 ```
 
-The scopes are `profile`, `email`, `library` and `playlist`, the list in `auth.scopes.user_grants`:
+The scopes are `profile`, `email`, `library`, `playlist`, `preferences` and `live`, the list in `auth.scopes.user_grants`:
 
 | Scope | Routes it covers |
 |-------|------------------|
@@ -162,8 +162,10 @@ The scopes are `profile`, `email`, `library` and `playlist`, the list in `auth.s
 | `email` | `GET /api/auth/me`, with the email address included |
 | `library` | Browsing the catalog, streaming, playback and its coordination across devices, transcoding, device registration, loves, listening history, recommendations and radio |
 | `playlist` | The user's playlists: reading, creating, changing, sharing and deleting them |
+| `preferences` | The user's audio, player, equalizer and subtitle preferences, and the user's settings: reading and changing them |
+| `live` | The WebSocket ticket, `POST /api/ws/tickets`. The socket then refuses the token's `party.*` messages, and its `session.*`, `transcode.position` and `disc_menu.*` messages unless it also holds `library`, and its live subscription carries no administration family (see [Identity](../architecture/real-time-patterns.md#identity)) |
 
-Everything else is first-party only: administration and monitoring, account security (passwords, email changes, passkeys, TOTP, logout, WebSocket tickets), consent and device approval, token revocation, personal access client management, notifications and push subscriptions, listening parties, and preferences and settings. A route that requires an administrator role is first-party only whatever its area. `ScopeRouteMap` (`src/Auth/Infrastructure/Security/OAuth/`) holds the classification, and `ScopeRouteInventoryTest` fails when a route is missing from it, so a new route stays out of reach of delegated tokens until it is classified.
+`POST /api/oauth/revoke` accepts a delegated token whatever its scopes, and revokes only tokens the signed-in user holds. Everything else is first-party only: administration and monitoring, account security (passwords, email changes, passkeys, TOTP, logout), consent and device approval, personal access client management, notifications and push subscriptions, listening parties, and the web app's appearance and layout. A route that requires an administrator role is first-party only whatever its area. `ScopeRouteMap` (`src/Auth/Infrastructure/Security/OAuth/`) holds the classification, and `ScopeRouteInventoryTest` fails when a route is missing from it, so a new route stays out of reach of delegated tokens until it is classified.
 
 `GET /api/auth/me` answers a delegated token with `publicId`, `name` and `createdAt`, and adds `email` and `emailVerifiedAt` only when the token holds the `email` scope. A first-party token also gets `roles`, `totpEnabled`, `hasPassword` and `pendingEmail`.
 
@@ -194,7 +196,7 @@ Passkey registration options and TOTP setup also need a verified email address. 
 
 ### Revocation
 
-`POST /api/auth/logout` revokes the presenting token's whole rotation chain, including its refresh tokens. `POST /api/oauth/revoke` (RFC 7009) requires a first-party token and revokes the chain of an access or refresh token held by the signed-in user. A presented value that is a JWT signed with Baander's key is read as an access token and found by its `jti`; any other value is looked up as a refresh token, then as an access token ID.
+`POST /api/auth/logout` revokes the presenting token's whole rotation chain, including its refresh tokens. `POST /api/oauth/revoke` (RFC 7009) accepts any access token of the signed-in user, first-party or delegated, whatever its scopes, so a device can sign itself out. It revokes the chain of an access or refresh token that user holds. A presented value that is a JWT signed with Baander's key is read as an access token and found by its `jti`; any other value is looked up as a refresh token, then as an access token ID.
 
 A JWT signed with another key counts as unknown. An unknown token or one held by another user gets the same `200` answer. Delegated clients cannot reach this endpoint, and the server metadata does not advertise it. Both operations close the chain's WebSocket connections after revocation commits; socket reconciliation retries closure when immediate closure fails. A revocation failure answers `503` with `Retry-After`; retry the request.
 

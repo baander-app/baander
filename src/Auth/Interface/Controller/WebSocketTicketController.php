@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Auth\Interface\Controller;
 
+use App\Auth\Application\DTO\WebSocketIdentity;
 use App\Auth\Application\Http\AccessTokenAttributes;
 use App\Auth\Application\Exception\WebSocketOriginRejectedException;
 use App\Auth\Application\Exception\WebSocketTicketRejectedException;
@@ -82,7 +83,7 @@ final readonly class WebSocketTicketController
             $response = $this->unauthorized();
         } else {
             try {
-                $ticket = $this->tickets->issue($user->getId(), $tokenId, $request->headers->get('Origin', ''));
+                $ticket = $this->tickets->issue(self::identity($user, $tokenId, $request), $request->headers->get('Origin', ''));
                 $response = $this->successResponse(WebSocketTicketResource::from($ticket));
             } catch (WebSocketOriginRejectedException) {
                 $response = $this->forbidden('WebSocket Origin is not allowed.');
@@ -96,5 +97,18 @@ final readonly class WebSocketTicketController
         $response->headers->set('Cache-Control', 'no-store');
 
         return $response;
+    }
+
+    /** The connection acts with the authority the API authenticator found on this request's token. */
+    private static function identity(AuthenticatedUserIdentityInterface $user, string $tokenId, Request $request): WebSocketIdentity
+    {
+        $firstParty = AccessTokenAttributes::isFirstParty($request->attributes->get(AccessTokenAttributes::FIRST_PARTY));
+
+        return new WebSocketIdentity(
+            $user->getId(),
+            $tokenId,
+            $firstParty,
+            $firstParty ? [] : AccessTokenAttributes::scopes($request->attributes->get(AccessTokenAttributes::SCOPES)),
+        );
     }
 }

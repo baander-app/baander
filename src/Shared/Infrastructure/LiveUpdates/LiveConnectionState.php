@@ -19,7 +19,8 @@ final class LiveConnectionState
     private float $lastHealth = 0;
     private float $lastRead = 0;
 
-    public function __construct(public readonly Uuid $principal)
+    /** @param bool $administration whether the connection may receive the administration families its principal holds */
+    public function __construct(public readonly Uuid $principal, private readonly bool $administration)
     {
         $this->subscriptionId = random_bytes(16) |> bin2hex(...);
     }
@@ -27,6 +28,9 @@ final class LiveConnectionState
     /** @return list<LiveMessage> */
     public function observe(LiveSnapshot $snapshot, bool $publicationFailed = false): array
     {
+        if (!$this->administration) {
+            $snapshot = $snapshot->withoutAdministration();
+        }
         $this->lastRead = microtime(true);
         $previous = $this->baseline;
         $wasDegraded = $this->degraded;

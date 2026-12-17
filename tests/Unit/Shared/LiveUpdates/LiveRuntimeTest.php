@@ -31,7 +31,7 @@ final class LiveRuntimeTest extends TestCase
 {
     public function testPermissionResetPrecedesChangesAndReplacesTheRevisionBaseline(): void
     {
-        $state = new LiveConnectionState(Uuid::v7());
+        $state = new LiveConnectionState(Uuid::v7(), true);
         $first = $this->snapshot('a', '9007199254740992');
         self::assertSame('live.ready', $state->observe($first)[0]->toArray()['type']);
         $frames = $state->observe($this->snapshot('b', '9007199254740993'));
@@ -41,9 +41,40 @@ final class LiveRuntimeTest extends TestCase
         self::assertSame('live.changed', $state->observe($this->snapshot('b', '9007199254740994'))[0]->toArray()['type']);
     }
 
+    public function testAConnectionWithoutAdministrationSeesNoAdministrationFamilyOrItsChanges(): void
+    {
+        $state = new LiveConnectionState(Uuid::v7(), false);
+        $families = [LiveFamily::Catalog, LiveFamily::AdminUsers, LiveFamily::DeploymentDefinitions];
+        $revisions = static fn(string $catalog, string $users): array => [
+            'catalog:user:principal' => $catalog,
+            'admin-users:admin:*' => $users,
+            'deployment-definitions:admin:*' => '1',
+        ];
+
+        $ready = $state->observe(new LiveSnapshot($families, str_repeat('a', 16), $revisions('1', '1'), new LivePipelineHealth(null)))[0]->toArray();
+        $adminChange = $state->observe(new LiveSnapshot($families, str_repeat('a', 16), $revisions('1', '2'), new LivePipelineHealth(null)));
+        $catalogChange = $state->observe(new LiveSnapshot($families, str_repeat('a', 16), $revisions('2', '3'), new LivePipelineHealth(null)))[0]->toArray();
+
+        self::assertSame(['live.ready', ['catalog']], [$ready['type'], $ready['families']]);
+        self::assertSame([], $adminChange);
+        self::assertSame(['live.changed', ['catalog']], [$catalogChange['type'], $catalogChange['families']]);
+    }
+
+    public function testAConnectionWithAdministrationSeesTheAdministrationFamilies(): void
+    {
+        $state = new LiveConnectionState(Uuid::v7(), true);
+        $families = [LiveFamily::Catalog, LiveFamily::AdminUsers];
+
+        $ready = $state->observe(new LiveSnapshot($families, str_repeat('a', 16), ['admin-users:admin:*' => '1'], new LivePipelineHealth(null)))[0]->toArray();
+        $adminChange = $state->observe(new LiveSnapshot($families, str_repeat('a', 16), ['admin-users:admin:*' => '2'], new LivePipelineHealth(null)))[0]->toArray();
+
+        self::assertSame(['catalog', 'admin-users'], $ready['families']);
+        self::assertSame(['live.changed', ['admin-users']], [$adminChange['type'], $adminChange['families']]);
+    }
+
     public function testReadFailuresKeepBaselineAndReportDegradedUntilSuccessfulRead(): void
     {
-        $state = new LiveConnectionState(Uuid::v7());
+        $state = new LiveConnectionState(Uuid::v7(), true);
         $state->observe($this->snapshot('a', '1'));
         self::assertSame('degraded', $state->failed()?->toArray()['health']['state']);
         self::assertNull($state->failed());
@@ -54,7 +85,7 @@ final class LiveRuntimeTest extends TestCase
 
     public function testBacklogHealthIsIndependentOfTransportLiveness(): void
     {
-        $state = new LiveConnectionState(Uuid::v7());
+        $state = new LiveConnectionState(Uuid::v7(), true);
         $snapshot = new LiveSnapshot([LiveFamily::cases()[0]], str_repeat('a', 16), [], new LivePipelineHealth(5001));
         self::assertSame('degraded', $state->observe($snapshot)[0]->toArray()['health']['state']);
     }
@@ -62,14 +93,14 @@ final class LiveRuntimeTest extends TestCase
     public function testIndependentConnectionsHaveDistinctSubscriptionIdentities(): void
     {
         $principal = Uuid::v7();
-        $one = new LiveConnectionState($principal);
-        $two = new LiveConnectionState($principal);
+        $one = new LiveConnectionState($principal, true);
+        $two = new LiveConnectionState($principal, true);
         self::assertNotSame($one->observe($this->snapshot('a', '1'))[0]->toArray()['subscriptionId'], $two->observe($this->snapshot('a', '1'))[0]->toArray()['subscriptionId']);
     }
 
     public function testResetIncludesFamiliesRemovedFromCurrentAuthorization(): void
     {
-        $state = new LiveConnectionState(Uuid::v7());
+        $state = new LiveConnectionState(Uuid::v7(), true);
         $state->observe($this->snapshot('a', '1'));
         $reset = $state->observe(new LiveSnapshot([], str_repeat('b', 16), [], new LivePipelineHealth(null)))[0]->toArray();
         self::assertSame('live.reset', $reset['type']);
@@ -78,7 +109,7 @@ final class LiveRuntimeTest extends TestCase
 
     public function testProjectionFailureDegradesAnOtherwiseCurrentSnapshot(): void
     {
-        $state = new LiveConnectionState(Uuid::v7());
+        $state = new LiveConnectionState(Uuid::v7(), true);
         self::assertSame('degraded', $state->observe($this->snapshot('a', '1'), true)[0]->toArray()['health']['state']);
         self::assertSame('current', $state->observe($this->snapshot('a', '1'))[0]->toArray()['health']['state']);
     }
@@ -102,7 +133,7 @@ final class LiveRuntimeTest extends TestCase
         });
         $sender = new LiveFrameSender(new NullLogger(), new CoWrapper(new ServicePoolContainer([]), new SwooleBridge()));
         $sender->setServer($server);
-        $state = new LiveConnectionState(Uuid::v7());
+        $state = new LiveConnectionState(Uuid::v7(), true);
         $frame = $state->observe($this->snapshot('a', '1'))[0];
         \Swoole\Coroutine\run(function () use ($sender, $frame, &$waiting): void {
             $sender->send(7, $frame);
@@ -132,7 +163,7 @@ final class LiveRuntimeTest extends TestCase
         });
         $sender = new LiveFrameSender(new NullLogger(), new CoWrapper(new ServicePoolContainer([]), new SwooleBridge()));
         $sender->setServer($server);
-        $state = new LiveConnectionState(Uuid::v7());
+        $state = new LiveConnectionState(Uuid::v7(), true);
         $ready = $state->observe($this->snapshot('a', '1'))[0];
         $reset = $ready->toArray();
         $reset['type'] = 'live.reset';
@@ -202,7 +233,7 @@ final class LiveRuntimeTest extends TestCase
         $runtime = new LiveUpdateRuntime($reader, $this->createStub(LiveChangeProjector::class), $registry, $sender, new NullLogger(), $wrapper, $drain, $pools);
         \Swoole\Coroutine\run(static function () use ($wrapper, $runtime, $principal): void {
             $wrapper->defer();
-            $runtime->subscribe(7, $principal);
+            $runtime->subscribe(7, $principal, true);
         });
         self::assertFalse($pool->assigned);
     }
@@ -288,7 +319,7 @@ final class LiveRuntimeTest extends TestCase
         });
         $sender = new LiveFrameSender($logger, $wrapper);
         $sender->setServer($server);
-        $frame = (new LiveConnectionState(Uuid::v7()))->observe($this->snapshot('a', '1'))[0];
+        $frame = (new LiveConnectionState(Uuid::v7(), true))->observe($this->snapshot('a', '1'))[0];
         $observed = [];
         \Swoole\Coroutine\run(static function () use ($sender, $frame, $released, $pool, &$observed): void {
             for ($attempt = 0; $attempt < 3; ++$attempt) {

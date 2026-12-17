@@ -8,7 +8,8 @@ use App\Shared\Domain\Model\Uuid;
 
 interface LiveSubscriptions
 {
-    public function subscribe(int $fd, Uuid $principal): void;
+    /** @param bool $administration whether the connection may receive the administration families its principal holds */
+    public function subscribe(int $fd, Uuid $principal, bool $administration): void;
 
     public function unsubscribe(int $fd): void;
 }

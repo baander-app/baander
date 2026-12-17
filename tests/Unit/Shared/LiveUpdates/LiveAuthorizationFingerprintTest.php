@@ -35,7 +35,7 @@ final class LiveAuthorizationFingerprintTest extends TestCase
         $revisions->method('revisions')->willReturn([]);
         $revisions->method('health')->willReturn(new LivePipelineHealth(null));
         $reader = new DoctrineLiveSnapshotReader($this->createStub(Connection::class), $authority, $libraries, $playlists, $revisions);
-        $state = new LiveConnectionState($principal);
+        $state = new LiveConnectionState($principal, true);
 
         $member = $reader->read($principal);
         $ready = $state->observe($member)[0]->toArray();

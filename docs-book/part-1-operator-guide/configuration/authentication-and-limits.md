@@ -83,7 +83,7 @@ Clients other than Baander's own apps obtain tokens through the authorization co
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
-| `auth.scopes.user_grants` | `profile`, `email`, `library`, `playlist` | Scopes a client other than Baander's own apps may be granted, through the authorization code grant or the device grant. Requested scopes outside this list are dropped, and a request left with none is refused with `invalid_scope`; there is no default scope. The metadata document at `/.well-known/oauth-authorization-server` lists them as `scopes_supported`. |
+| `auth.scopes.user_grants` | `profile`, `email`, `library`, `playlist`, `preferences`, `live` | Scopes a client other than Baander's own apps may be granted, through the authorization code grant or the device grant. Requested scopes outside this list are dropped, and a request left with none is refused with `invalid_scope`; there is no default scope. The metadata document at `/.well-known/oauth-authorization-server` lists them as `scopes_supported`. |
 | `auth.oauth.authorization_page_uri` | `%auth.oauth.issuer%/oauth/authorize` | Absolute URI of the web app's consent page. The metadata document advertises it as `authorization_endpoint`. Clients send the browser there with only `client_id` and the `request_uri` from their push. The page looks the pushed request up with `GET /api/oauth/authorize`, sends the user's decision to `POST /api/oauth/authorize`, and then sends the browser to the redirect URI it gets back. |
 | `auth.device.verification_uri` | `%auth.oauth.issuer%/device` | Absolute URI of the web app page where a signed-in user enters the code a device shows. The device authorization response returns it as `verification_uri`, and the same URI with `?user_code=` appended as `verification_uri_complete`. |
 
@@ -103,7 +103,7 @@ A key a client removes from the set it publishes at its `jwks_uri` stays usable 
 
 ### Delegated tokens and scopes
 
-Tokens issued to the first-party client act with the user's full authority when their session began with a password or passkey sign-in, which is the only way that client gets tokens: the pushed authorization, token and device endpoints refuse it. Every other client's tokens are delegated, including the user's own personal access clients: the user counts as a plain user, without any administrator role, and the token reaches only the routes its scopes cover. Any other route answers `403` with `insufficient_scope`.
+Tokens issued to the first-party client act with the user's full authority when their session began with a password or passkey sign-in, which is the only way that client gets tokens: the pushed authorization, token and device endpoints refuse it. Every other client's tokens are delegated, including the user's own personal access clients: the user counts as a plain user, without any administrator role, and the token reaches only the routes its scopes cover, plus `POST /api/oauth/revoke` for tokens its user holds, so a device can sign itself out. Any other route answers `403` with `insufficient_scope`.
 
 | Scope | What a delegated token can do |
 |-------|-------------------------------|
@@ -111,10 +111,12 @@ Tokens issued to the first-party client act with the user's full authority when 
 | `email` | Read the same, plus the user's email address and whether it is verified |
 | `library` | Browse and play the libraries the user is a member of, download their original track and video files, control playback on their devices, and use favorites, listening history, recommendations and radio. A signed stream URL fetched without a token needs no scope. |
 | `playlist` | Read, create, change, share and delete the user's playlists |
+| `preferences` | Read and change the user's audio, player, equalizer and subtitle preferences, and the user's settings |
+| `live` | Open the live WebSocket. There the token sends playback, transcode and disc menu messages only if it also holds `library`, never sends listening party messages, and receives no administration updates |
 
-No scope reaches administration, account security (passwords, email addresses, passkeys, TOTP, sessions), consent and device approval, notifications, listening parties, or preferences and settings. The consent and device pages show the user one line for each scope the client would get, and the user decides on every request. A delegated token of an account whose email address is unverified reaches only public routes and, with the `profile` or `email` scope, the user's own profile; see [Email verification](account-security.md#email-verification).
+No scope reaches administration, account security (passwords, email addresses, passkeys, TOTP, sessions), consent and device approval, notifications, listening parties, or the web app's appearance and layout (accent colour, layout, sidebar and theme mood). The consent and device pages show the user one line for each scope the client would get, and the user decides on every request. A delegated token of an account whose email address is unverified reaches only public routes and, with the `profile` or `email` scope, the user's own profile; see [Email verification](account-security.md#email-verification).
 
-The issuer is `APP_URL`. `app:auth:setup-clients` creates only the first-party client; administrators register device, public and confidential clients with the `app:oauth:client:*` commands or the admin API (see [OAuth Clients](../administration/oauth-clients.md#oauth-clients)).
+The issuer is `APP_URL`. `app:auth:setup-clients` creates the first-party client and the built-in TV device client; administrators register other device, public and confidential clients with the `app:oauth:client:*` commands or the admin API (see [OAuth Clients](../administration/oauth-clients.md#oauth-clients)).
 
 
 ## Related configuration

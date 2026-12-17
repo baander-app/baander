@@ -16,9 +16,9 @@ use Symfony\Component\Security\Http\Event\LoginSuccessEvent;
  * Runs inside the API firewall once a request has authenticated, before the firewall's
  * access control: a role check there would otherwise answer an admin route with a plain
  * 403 before the scope is considered. A first-party token passes; any other authenticated
- * request, including one without the first-party marker, reaches only public routes and
- * routes ScopeRouteMap maps to one of its scopes, and is answered 403 insufficient_scope
- * otherwise (RFC 6750 section 3.1). The response ends the firewall, so neither access
+ * request, including one without the first-party marker, reaches only public routes, the
+ * routes every token reaches and the routes ScopeRouteMap maps to one of its scopes, and is
+ * answered 403 insufficient_scope otherwise (RFC 6750 section 3.1). The response ends the firewall, so neither access
  * control nor the controller runs. Anonymous requests never authenticate and are left to
  * access control.
  */

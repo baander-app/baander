@@ -418,7 +418,7 @@ $server->on('Open', static function (WebSocketServer $server, Request $request) 
 });
 $server->on('Message', static function (WebSocketServer $server, Frame $frame) use (&$runtime, &$wrapper, $principal): void {
     $wrapper->defer();
-    $runtime->subscribe($frame->fd, $principal);
+    $runtime->subscribe($frame->fd, $principal, true);
 });
 $server->on('Close', static function (Server $server, int $fd) use (&$runtime, $registry): void {
     $runtime->unsubscribe($fd);

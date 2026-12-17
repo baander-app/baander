@@ -562,7 +562,7 @@ class OAuthFirewallAcceptanceTest extends TestCase
         $store = $this->kernel->getContainer()->get('oauth.acceptance.websocket_store');
         self::assertInstanceOf(WebSocketTicketStoreInterface::class, $store);
         $store->put($ticket, new StoredWebSocketTicket(
-            new WebSocketIdentity($this->user->getId()->toString(), $this->token->getTokenId()),
+            new WebSocketIdentity($this->user->getId()->toString(), $this->token->getTokenId(), true, []),
             'https://baander.app', '/api/ws', new \DateTimeImmutable('-1 second'),
         ));
         self::assertNull($store->consume($ticket, 'https://baander.app', '/api/ws'));

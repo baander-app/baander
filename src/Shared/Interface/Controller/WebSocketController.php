@@ -22,6 +22,7 @@ use App\Shared\Infrastructure\Messenger\Stamp\PartyMemberResultStamp;
 use App\Shared\Infrastructure\Swoole\WebSocketConnectionRegistry;
 use App\Shared\Infrastructure\Swoole\WebSocketPusher;
 use App\Shared\Infrastructure\Swoole\WebSocketRegistrationRefused;
+use App\Shared\Interface\WebSocket\WebSocketAuthority;
 use App\Shared\Interface\WebSocket\WebSocketErrorReason;
 use App\Shared\Interface\WebSocket\WebSocketRoomPolicy;
 use App\Transcode\Application\Command\UpdateTranscodePositionCommand;
@@ -58,6 +59,9 @@ final class WebSocketController extends AbstractWebSocketController
     /** @var array<int, string> FD => userId (populated on open, cleared on close) */
     private array $fdUsers = [];
 
+    /** @var array<int, WebSocketAuthority> FD => what the connection's token may send (populated on open, cleared on close) */
+    private array $authorities = [];
+
     /** @var array<int, int> */
     private array $connectionGenerations = [];
     private int $nextConnectionGeneration = 0;
@@ -81,9 +85,10 @@ final class WebSocketController extends AbstractWebSocketController
         private readonly ?LoggerInterface $logger = null,
     ) {}
 
-    public function onOpen(int $fd, string $userId, string $accessTokenId): void
+    /** @param list<string>|null $scopes the scopes a delegated token holds; null for a first-party token */
+    public function onOpen(int $fd, string $userId, string $accessTokenId, ?array $scopes): void
     {
-        if (!$this->register($fd, $userId, $accessTokenId)) {
+        if (!$this->register($fd, $userId, $accessTokenId, new WebSocketAuthority($scopes))) {
             return;
         }
 
@@ -96,12 +101,12 @@ final class WebSocketController extends AbstractWebSocketController
      * Registers the connection, or closes it when the registry refuses it. A refused
      * connection must not stay open: it would get no pushes or broadcasts.
      */
-    private function register(int $fd, string $userId, string $accessTokenId): bool
+    private function register(int $fd, string $userId, string $accessTokenId, WebSocketAuthority $authority): bool
     {
         try {
             $this->registry->addConnection($fd, $userId, $this->registry->getWorkerId(), $accessTokenId);
         } catch (WebSocketRegistrationRefused $refused) {
-            unset($this->fdUsers[$fd], $this->connectionGenerations[$fd], $this->playbackEndpoints[$fd]);
+            unset($this->fdUsers[$fd], $this->authorities[$fd], $this->connectionGenerations[$fd], $this->playbackEndpoints[$fd]);
             $this->logger?->warning('WebSocket connection refused', [
                 'fd' => $fd, 'userId' => $userId, 'reason' => $refused->getMessage(),
             ]);
@@ -110,6 +115,7 @@ final class WebSocketController extends AbstractWebSocketController
             return false;
         }
         $this->fdUsers[$fd] = $userId;
+        $this->authorities[$fd] = $authority;
         $this->connectionGenerations[$fd] = ++$this->nextConnectionGeneration;
         unset($this->playbackEndpoints[$fd]);
 
@@ -184,8 +190,15 @@ final class WebSocketController extends AbstractWebSocketController
         $type = $payload['type'];
         $this->logger?->debug('WebSocket message', ['fd' => $fd, 'userId' => $userId, 'type' => $type]);
 
+        $authority = $this->authorities[$fd] ?? null;
+        if ($authority === null || !$authority->allows($type)) {
+            $this->pushError($fd, WebSocketErrorReason::InsufficientScope, 'The access token does not grant this message.', $payload);
+
+            return;
+        }
+
         match ($type) {
-            'live.subscribe' => $this->handleLiveSubscribe($fd, $userId, $payload),
+            'live.subscribe' => $this->handleLiveSubscribe($fd, $userId, $authority, $payload),
             'ping' => $this->pusher->pushToConnection($fd, ['type' => 'pong']),
             'room.join' => $this->handleRoomJoin($fd, $userId, $payload),
             'room.leave' => $this->handleRoomLeave($fd, $payload),
@@ -268,7 +281,7 @@ final class WebSocketController extends AbstractWebSocketController
     }
 
     /** @param array<array-key, mixed> $payload */
-    private function handleLiveSubscribe(int $fd, string $userId, array $payload): void
+    private function handleLiveSubscribe(int $fd, string $userId, WebSocketAuthority $authority, array $payload): void
     {
         try {
             LiveSubscription::fromArray($payload);
@@ -276,7 +289,7 @@ final class WebSocketController extends AbstractWebSocketController
             $this->pushError($fd, WebSocketErrorReason::InvalidMessage, 'Invalid live subscription', $payload);
             return;
         }
-        $this->liveSubscriptions->subscribe($fd, Uuid::fromString($userId));
+        $this->liveSubscriptions->subscribe($fd, Uuid::fromString($userId), $authority->isFirstParty());
     }
 
     /**
@@ -730,7 +743,7 @@ final class WebSocketController extends AbstractWebSocketController
         $this->discMenus->unwatch($fd);
         $this->listeningSessions->disconnectPlayback($fd);
         $this->registry->removeConnection($fd);
-        unset($this->fdUsers[$fd], $this->rateLimitWindows[$fd], $this->closingFds[$fd], $this->playbackEndpoints[$fd], $this->connectionGenerations[$fd]);
+        unset($this->fdUsers[$fd], $this->authorities[$fd], $this->rateLimitWindows[$fd], $this->closingFds[$fd], $this->playbackEndpoints[$fd], $this->connectionGenerations[$fd]);
 
         $this->logger?->debug('WebSocket closed', ['fd' => $fd, 'userId' => $userId]);
     }

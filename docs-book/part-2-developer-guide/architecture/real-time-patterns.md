@@ -97,6 +97,7 @@ A frame echoes the `requestId` of the message it answers when that message decod
 | `invalid_json` | The frame is not JSON | `Invalid JSON` |
 | `invalid_message` | No `type` or an empty one; a field that is missing, empty or not a string, such as `sessionId` or `room`; a `transcode.position` whose `sessionId` is not a public ID; a party message, live subscription or transcode position that fails validation, including a malformed request ID | The field's own text, such as `party.join requires a "sessionId" field` or `Invalid sessionId format` |
 | `not_authenticated` | The connection has no user | `Not authenticated` |
+| `insufficient_scope` | A delegated connection sent a message its token's scopes do not cover (see [Identity](#identity)) | `The access token does not grant this message.` |
 | `unknown_message_type` | No message has that `type` | `Unknown message type: "{type}"` |
 | `unknown_room` | `room.join` for any room but a party's | `Unknown room` |
 | `party_room_requires_party_join` | `room.join` for a party's room | `Party rooms are joined with party.join` |
@@ -136,6 +137,14 @@ The HTTP position endpoint accepts the same fields and echoes a supplied identit
 A connection's user is fixed at its handshake, which redeems a ticket bound to the
 user's access token (see [Authentication](#authentication)). No message changes it.
 A client whose connection drops obtains a fresh ticket before reconnecting.
+
+The ticket also carries the token's authority. A first-party token's connection sends
+every message type. A delegated token's connection, such as a TV's, sends a message type
+only when its scopes reach the type's HTTP counterparts: `session.*`,
+`transcode.position` and `disc_menu.*` need the `library` scope, and every `party.*`
+message is refused, as the party routes are first-party only. A refused message gets an
+`insufficient_scope` error frame. A delegated connection's `live.subscribe` leaves out the
+administration families, even for an administrator.
 
 ## Delivery without a stream
 
@@ -243,8 +252,8 @@ A member without control who sends this seek steps out instead. The timeline sta
 
 The browser WebSocket API cannot set an Authorization or DPoP header on an
 upgrade. The client first calls `POST /api/ws/tickets` through its authenticated,
-DPoP-aware HTTP client. The response contains `data.ticket` and `data.expiresAt`
-and is marked `Cache-Control: no-store`. The ticket authorizes one connection for
+DPoP-aware HTTP client. A delegated token needs the `live` scope for it. The response
+contains `data.ticket` and `data.expiresAt` and is marked `Cache-Control: no-store`. The ticket authorizes one connection for
 at most thirty seconds, bounded by the authorizing token's expiry.
 
 The client opens `/api/ws?ticket=<ticket>` on the API origin. Every reconnect needs
@@ -261,7 +270,8 @@ The adapter calls the Auth ticket-redemption port. Redis atomically checks the
 Origin/path binding and consumes the ticket; a fresh database query checks token
 ownership, DPoP binding, expiry, revocation and enabled-user state, and, for a guest
 account, that its expiry has not passed. Issuance runs the same query. Successful
-redemption returns the user UUID and access-token ID to the connection registry.
+redemption returns the user UUID, the access-token ID and the token's scope limit,
+which is null for a first-party token, to the connection registry and the controller.
 
 The Origin allowlist defaults to the serialized origin of `APP_URL`; an explicit
 empty list denies all upgrades. Ticket issuance uses the same policy. Missing or

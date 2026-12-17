@@ -135,7 +135,7 @@ A personal access client is not first-party: its tokens are delegated, and its r
 
 ### Delegated token
 
-An access token without first-party authority: one issued to a third-party app, a device or a personal access client. Its user counts as a plain user, without any administrator role, and it reaches only public routes and the routes its granted scopes cover; every other route answers `insufficient_scope`.
+An access token without first-party authority: one issued to a third-party app, a device or a personal access client. Its user counts as a plain user, without any administrator role, and it reaches only public routes, the revocation endpoint, which revokes only tokens its user holds, and the routes its granted scopes cover; every other route answers `insufficient_scope`. On the live WebSocket it sends only the message types its scopes cover and never a party message, and its live subscription carries no administration family.
 
 ### Step-up re-authentication
 
@@ -906,7 +906,7 @@ The starter is the member whose send started the current item, or the member pic
 
 ### TV device client
 
-The built-in OAuth device client a 10-foot box signs in through. Each member approves the box on a phone or the web app, and the box holds a **delegated token** for that member, limited to the library, playlist, preferences and live-socket scopes. It never holds first-party authority.
+The built-in OAuth device client a 10-foot box signs in through. Each member approves the box on a phone or the web app, and the box holds a **delegated token** for that member, limited to the profile, library, playlist, preferences and live-socket scopes. It never holds first-party authority.
 
 ## Notifications
 

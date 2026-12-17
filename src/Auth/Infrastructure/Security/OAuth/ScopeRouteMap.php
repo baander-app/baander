@@ -8,8 +8,8 @@ namespace App\Auth\Infrastructure\Security\OAuth;
  * Which routes a delegated access token may reach.
  *
  * A token issued to a client other than Baander's own is delegated: it reaches a public
- * route, or a route one of its scopes covers, and nothing else. Every route is named in
- * exactly one list. A route that requires an admin role is first-party only, whatever area
+ * route, a route every token reaches, or a route one of its scopes covers, and nothing else.
+ * Every route is named in exactly one list. A route that requires an admin role is first-party only, whatever area
  * it belongs to. A test holds the lists to the compiled routes, so a new route stays out of
  * reach of delegated tokens until it is classified here.
  */
@@ -19,6 +19,8 @@ final class ScopeRouteMap
     public const string EMAIL = 'email';
     public const string LIBRARY = 'library';
     public const string PLAYLIST = 'playlist';
+    public const string PREFERENCES = 'preferences';
+    public const string LIVE = 'live';
 
     /**
      * Routes that need no access token: sign-in, registration and recovery, the OAuth
@@ -38,6 +40,14 @@ final class ScopeRouteMap
         'stream_dash_manifest', 'stream_subtitle_manifest', 'stream_segment_init_segment',
         'stream_segment_segment', 'stream_segment_subtitle_segment', 'subtitle_asset_file', 'spa_index', 'spa_catchall',
     ];
+
+    /**
+     * Routes every authenticated token reaches, whatever its scopes: revoking its own token
+     * chain, which RevokeTokenHandler limits to the caller's tokens.
+     *
+     * @var list<string>
+     */
+    public const array EVERY_TOKEN_ROUTES = ['oauth_revoke'];
 
     /**
      * Routes only Baander's own web and desktop apps reach.
@@ -102,10 +112,10 @@ final class ScopeRouteMap
         // Account security, sign-in sessions and live connections.
         'live_recovery', 'passkey_list', 'passkey_options', 'passkey_register', 'passkey_delete', 'passkey_step_up_options',
         'totp_setup', 'totp_enable', 'totp_disable', 'auth_logout', 'auth_me_update',
-        'auth_me_email_verification', 'auth_me_email', 'auth_me_password', 'auth_websocket_ticket', 'auth_email_verify',
+        'auth_me_email_verification', 'auth_me_email', 'auth_me_password', 'auth_email_verify',
         // Consent, device approval and client management.
         'oauth_clients_index', 'oauth_clients_create', 'oauth_clients_revoke', 'oauth_authorize',
-        'oauth_authorize_decision', 'oauth_revoke', 'oauth_device_verify', 'oauth_device_approve',
+        'oauth_authorize_decision', 'oauth_device_verify', 'oauth_device_approve',
         // MusicBrainz lookups for metadata matching, and server pairing.
         'discovery_pairing_code', 'discovery_qr_payload', 'discovery_complete_pairing',
         'metadata_browse_artist', 'metadata_browse_release_group', 'metadata_search_artist',
@@ -129,18 +139,11 @@ final class ScopeRouteMap
         'movie_collection_index', 'movie_collection_show', 'movie_collection_create',
         'movie_collection_rename', 'movie_collection_delete', 'movie_collection_add_movie',
         'movie_collection_remove_movie', 'movie_collection_reorder', 'movie_search',
-        // Preferences and settings.
-        'accent_color_index', 'accent_color_update', 'audio_preferences_index', 'audio_preferences_update',
-        'audio_preferences_history', 'audio_preferences_rollback', 'eq_profiles_index', 'eq_profiles_create',
-        'eq_profiles_show', 'eq_profiles_update', 'eq_profiles_delete', 'eq_profiles_activate',
-        'eq_output_assignments_index', 'eq_output_assignments_create', 'eq_output_assignments_show',
-        'eq_output_assignments_update', 'eq_output_assignments_delete',
+        // The web app's appearance and layout.
+        'accent_color_index', 'accent_color_update',
         'layout_preferences_index', 'layout_preferences_update', 'layout_preferences_history',
-        'layout_preferences_rollback', 'player_preferences_index', 'player_preferences_update',
-        'player_preferences_history', 'player_preferences_rollback', 'sidebar_config_get',
+        'layout_preferences_rollback', 'sidebar_config_get',
         'sidebar_config_update', 'sidebar_config_delete', 'theme_mood_index', 'theme_mood_update',
-        'user_settings_index', 'user_settings_set', 'user_settings_reset',
-        'subtitle_preferences_read', 'subtitle_preferences_save', 'subtitle_preferences_reset',
     ];
 
     /**
@@ -302,6 +305,34 @@ final class ScopeRouteMap
         'playlist_add_collaborator' => [self::PLAYLIST],
         'playlist_remove_collaborator' => [self::PLAYLIST],
         'playlist_reorder' => [self::PLAYLIST],
+        // Audio, player, equalizer and subtitle preferences, and the user's settings.
+        'audio_preferences_index' => [self::PREFERENCES],
+        'audio_preferences_update' => [self::PREFERENCES],
+        'audio_preferences_history' => [self::PREFERENCES],
+        'audio_preferences_rollback' => [self::PREFERENCES],
+        'player_preferences_index' => [self::PREFERENCES],
+        'player_preferences_update' => [self::PREFERENCES],
+        'player_preferences_history' => [self::PREFERENCES],
+        'player_preferences_rollback' => [self::PREFERENCES],
+        'eq_profiles_index' => [self::PREFERENCES],
+        'eq_profiles_create' => [self::PREFERENCES],
+        'eq_profiles_show' => [self::PREFERENCES],
+        'eq_profiles_update' => [self::PREFERENCES],
+        'eq_profiles_delete' => [self::PREFERENCES],
+        'eq_profiles_activate' => [self::PREFERENCES],
+        'eq_output_assignments_index' => [self::PREFERENCES],
+        'eq_output_assignments_create' => [self::PREFERENCES],
+        'eq_output_assignments_show' => [self::PREFERENCES],
+        'eq_output_assignments_update' => [self::PREFERENCES],
+        'eq_output_assignments_delete' => [self::PREFERENCES],
+        'subtitle_preferences_read' => [self::PREFERENCES],
+        'subtitle_preferences_save' => [self::PREFERENCES],
+        'subtitle_preferences_reset' => [self::PREFERENCES],
+        'user_settings_index' => [self::PREFERENCES],
+        'user_settings_set' => [self::PREFERENCES],
+        'user_settings_reset' => [self::PREFERENCES],
+        // The single-use ticket that opens the live WebSocket.
+        'auth_websocket_ticket' => [self::LIVE],
     ];
 
     /**
@@ -316,6 +347,7 @@ final class ScopeRouteMap
         }
 
         return in_array($route, self::PUBLIC_ROUTES, true)
+            || in_array($route, self::EVERY_TOKEN_ROUTES, true)
             || array_intersect(self::SCOPED_ROUTES[$route] ?? [], $scopes) !== [];
     }
 }

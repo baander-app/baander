@@ -47,7 +47,7 @@ final readonly class DoctrineLiveSnapshotReader implements LiveSnapshotReader
             $families = [];
             $scopes = [];
             foreach (LiveFamily::cases() as $family) {
-                $adminFamily = str_starts_with($family->value, 'admin-') || $family === LiveFamily::DeploymentDefinitions;
+                $adminFamily = $family->isAdministration();
                 if ($adminFamily && !$administrator) {
                     continue;
                 }

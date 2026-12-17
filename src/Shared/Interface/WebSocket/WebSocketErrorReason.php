@@ -15,6 +15,7 @@ enum WebSocketErrorReason: string
     case InvalidJson = 'invalid_json';
     case InvalidMessage = 'invalid_message';
     case NotAuthenticated = 'not_authenticated';
+    case InsufficientScope = 'insufficient_scope';
     case UnknownMessageType = 'unknown_message_type';
     case UnknownRoom = 'unknown_room';
     case PartyRoomRequiresPartyJoin = 'party_room_requires_party_join';

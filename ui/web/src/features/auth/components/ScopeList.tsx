@@ -3,7 +3,7 @@ import { useTranslation } from '@/shared/i18n'
 import { textRole } from '@/shared/theme'
 
 /** The scopes the server grants (`auth.scopes.user_grants`); the server drops any other. */
-const KNOWN_SCOPES = ['profile', 'email', 'library', 'playlist'] as const
+const KNOWN_SCOPES = ['profile', 'email', 'library', 'playlist', 'preferences', 'live'] as const
 
 type KnownScope = (typeof KNOWN_SCOPES)[number]
 

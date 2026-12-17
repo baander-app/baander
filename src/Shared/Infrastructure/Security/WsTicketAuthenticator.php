@@ -15,7 +15,12 @@ final readonly class WsTicketAuthenticator
     {
     }
 
-    /** @return array{user_id: string, access_token_id: string}|null */
+    /**
+     * The connection's user and access token, and the scopes the token is limited to: null for a
+     * first-party token, which acts with the user's full authority.
+     *
+     * @return array{user_id: string, access_token_id: string, scopes: list<string>|null}|null
+     */
     public function authenticate(Request $request): ?array
     {
         $query = $request->server['query_string'] ?? null;
@@ -36,6 +41,7 @@ final readonly class WsTicketAuthenticator
         return $identity === null ? null : [
             'user_id' => $identity->userId,
             'access_token_id' => $identity->accessTokenId,
+            'scopes' => $identity->firstParty ? null : $identity->scopes,
         ];
     }
 }

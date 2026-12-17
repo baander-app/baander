@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
+use App\Auth\Application\DTO\WebSocketIdentity;
+use App\Auth\Application\Port\WebSocketTicketRedeemerInterface;
 use App\Auth\Domain\Model\User;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Auth\Domain\Model\OAuth\SignInGrant;
@@ -28,7 +30,7 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Auth\AccessTokenTestKey;
 use App\Tests\Fixtures\Auth\FirstPartyOAuthClient;
-use App\Tests\Fixtures\Auth\ProductionOAuthKernel;
+use App\Tests\Fixtures\Auth\SecuritySurfaceOAuthKernel;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -46,7 +48,7 @@ final class OAuthScopeEnforcementTest extends TestCase
 {
     private static string $directory;
     private static AccessTokenTestKey $tokenKey;
-    private ProductionOAuthKernel $kernel;
+    private SecuritySurfaceOAuthKernel $kernel;
     private EntityManagerInterface $manager;
     private UserRepositoryInterface $users;
     private SignedDpopProof $proof;
@@ -72,7 +74,7 @@ final class OAuthScopeEnforcementTest extends TestCase
         if ($url === false || $url === '') {
             self::markTestSkipped('Disposable PostgreSQL and Redis services are required.');
         }
-        $this->kernel = new ProductionOAuthKernel(self::$directory, $url);
+        $this->kernel = new SecuritySurfaceOAuthKernel(self::$directory, $url);
         $this->kernel->boot();
         $container = $this->kernel->getContainer();
         $manager = $container->get('oauth.acceptance.entity_manager');
@@ -159,6 +161,69 @@ final class OAuthScopeEnforcementTest extends TestCase
 
         $this->assertInsufficientScope($this->send($jwt, 'GET', '/api/admin/users'));
         $this->assertInsufficientScope($this->send($jwt, 'POST', '/api/genres/', ['name' => 'Delegated genre']));
+    }
+
+    public function testAPreferencesTokenReadsAndWritesThePlayerPreferencesAndALibraryTokenCannot(): void
+    {
+        $member = $this->user(['ROLE_USER']);
+        $client = $this->deviceClient();
+        $preferences = $this->token($client, SignInGrant::DeviceCode, $member, ['preferences']);
+        $library = $this->token($client, SignInGrant::DeviceCode, $member, ['library']);
+        $payload = [
+            'shuffle' => false,
+            'repeat' => 'all',
+            'volume' => 0.6,
+            'muted' => false,
+            'crossfadeEnabled' => true,
+            'crossfadeDuration' => 4.0,
+            'replayGainEnabled' => true,
+            'replayGainMode' => 'album',
+            'replayGainPreAmp' => 0.0,
+        ];
+
+        $saved = $this->send($preferences, 'PUT', '/api/user/player-preferences/', ['payload' => $payload, 'version' => 0]);
+        self::assertSame(1, $this->data($saved)['version']);
+        $read = $this->data($this->send($preferences, 'GET', '/api/user/player-preferences/'));
+        self::assertEquals($payload, $read['payload']);
+
+        $this->assertInsufficientScope($this->send($library, 'GET', '/api/user/player-preferences/'));
+        $this->assertInsufficientScope($this->send($library, 'PUT', '/api/user/player-preferences/', ['payload' => $payload, 'version' => 1]));
+    }
+
+    /**
+     * The handshake redeems the ticket on the APP_URL origin and gets the identity the socket
+     * enforces: the token's user and ID, delegated, with the scopes it was granted.
+     */
+    public function testOnlyALiveTokenGetsAWebSocketTicketAndItsSocketKeepsTheTokensScopes(): void
+    {
+        $member = $this->user(['ROLE_USER']);
+        $client = $this->deviceClient();
+        $live = $this->token($client, SignInGrant::DeviceCode, $member, ['library', 'live']);
+        $everythingElse = $this->token($client, SignInGrant::DeviceCode, $member, ['profile', 'email', 'library', 'playlist', 'preferences']);
+
+        $ticket = $this->data($this->send($live, 'POST', '/api/ws/tickets'))['ticket'];
+        $redeemer = $this->kernel->getContainer()->get('oauth.acceptance.websocket_redeemer');
+        self::assertInstanceOf(WebSocketTicketRedeemerInterface::class, $redeemer);
+        $identity = $redeemer->redeem($ticket, 'https://baander.app', '/api/ws');
+
+        self::assertEquals(new WebSocketIdentity($member->getId()->toString(), self::claims($live)['jti'], false, ['library', 'live']), $identity);
+        $this->assertInsufficientScope($this->send($everythingElse, 'POST', '/api/ws/tickets'));
+    }
+
+    public function testAccountSecurityAndAdministrationRefuseADelegatedTokenWithEveryScope(): void
+    {
+        $member = $this->user(['ROLE_USER']);
+        $token = $this->token($this->deviceClient(), SignInGrant::DeviceCode, $this->admin, ['profile', 'email', 'library', 'playlist', 'preferences', 'live']);
+
+        foreach ([
+            ['PUT', '/api/auth/me/password', ['currentPassword' => 'test-only-password', 'newPassword' => 'changed-test-only-password']],
+            ['GET', '/api/auth/passkey', []],
+            ['POST', '/api/auth/passkey/options', []],
+            ['DELETE', '/api/admin/users/' . $member->getPublicId()->toString(), []],
+            ['GET', '/api/admin/users', []],
+        ] as [$method, $path, $body]) {
+            $this->assertInsufficientScope($this->send($token, $method, $path, $body));
+        }
     }
 
     public function testAPlaylistTokenManagesPlaylistsButCannotBrowseTheCatalog(): void
@@ -428,6 +493,15 @@ final class OAuthScopeEnforcementTest extends TestCase
         $this->kernel->terminate($request, $response);
 
         return $response;
+    }
+
+    /** @return array<string, mixed> */
+    private static function claims(string $jwt): array
+    {
+        $parts = explode('.', $jwt);
+        self::assertCount(3, $parts);
+
+        return json_decode((string) base64_decode(strtr($parts[1], '-_', '+/'), true), true, flags: JSON_THROW_ON_ERROR);
     }
 
     /** @return array<string, mixed> */

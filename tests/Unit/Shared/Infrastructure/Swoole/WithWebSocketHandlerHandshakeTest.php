@@ -19,15 +19,42 @@ use SwooleBundle\SwooleBundle\Server\Exception\AuthenticationUnavailableExceptio
 final class WithWebSocketHandlerHandshakeTest extends TestCase
 {
     private const string TICKET = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
-    private const array IDENTITY = ['user_id' => '01900000-0000-7000-8000-000000000001', 'access_token_id' => 'authorizing-access-token'];
+    private const array IDENTITY = ['user_id' => '01900000-0000-7000-8000-000000000001', 'access_token_id' => 'authorizing-access-token', 'scopes' => null];
 
     public function testSuccessfulRedemptionReachesOnOpenWithBothIdentifiers(): void
     {
         $reply = $this->handshake(static fn (): array => self::IDENTITY);
 
         self::assertSame(101, $reply['status']);
-        self::assertSame([[17, self::IDENTITY['user_id'], self::IDENTITY['access_token_id']]], $reply['opened']);
+        self::assertSame([[17, self::IDENTITY['user_id'], self::IDENTITY['access_token_id'], null]], $reply['opened']);
         self::assertSame('s3pPLMBiTxaQ9kYGzzhZRbK+xOo=', $reply['headers']['Sec-WebSocket-Accept']);
+    }
+
+    public function testTheScopesALimitedTokenHoldsReachOnOpen(): void
+    {
+        $reply = $this->handshake(static fn (): array => [...self::IDENTITY, 'scopes' => ['library', 'live']]);
+
+        self::assertSame(101, $reply['status']);
+        self::assertSame([[17, self::IDENTITY['user_id'], self::IDENTITY['access_token_id'], ['library', 'live']]], $reply['opened']);
+    }
+
+    /** @return iterable<string, array{array<string, mixed>}> */
+    public static function identitiesWithoutAUsableScopeLimit(): iterable
+    {
+        yield 'no scopes field' => [['user_id' => self::IDENTITY['user_id'], 'access_token_id' => self::IDENTITY['access_token_id']]];
+        yield 'scopes as text' => [[...self::IDENTITY, 'scopes' => 'library live']];
+        yield 'a scope that is no text' => [[...self::IDENTITY, 'scopes' => ['library', 7]]];
+        yield 'scopes as a map' => [[...self::IDENTITY, 'scopes' => ['first' => 'library']]];
+    }
+
+    /** @param array<string, mixed> $identity */
+    #[DataProvider('identitiesWithoutAUsableScopeLimit')]
+    public function testAnIdentityWithoutAUsableScopeLimitCannotOpenAConnection(array $identity): void
+    {
+        $reply = $this->handshake(static fn (): array => $identity);
+
+        self::assertSame(401, $reply['status']);
+        self::assertSame([], $reply['opened']);
     }
 
     /**
@@ -70,7 +97,7 @@ final class WithWebSocketHandlerHandshakeTest extends TestCase
 
     public function testMissingTokenIdentityCannotOpenAConnection(): void
     {
-        $reply = $this->handshake(static fn (): array => ['user_id' => self::IDENTITY['user_id']]);
+        $reply = $this->handshake(static fn (): array => ['user_id' => self::IDENTITY['user_id'], 'scopes' => null]);
 
         self::assertSame(401, $reply['status']);
         self::assertSame([], $reply['opened']);
@@ -79,9 +106,9 @@ final class WithWebSocketHandlerHandshakeTest extends TestCase
     public function testObjectAuthenticatorsRemainSupported(): void
     {
         $authenticator = new class(self::IDENTITY) {
-            /** @param array<string, string> $identity */
+            /** @param array<string, string|null> $identity */
             public function __construct(private array $identity) {}
-            /** @return array<string, string> */
+            /** @return array<string, string|null> */
             public function authenticate(Request $request): array { return $this->identity; }
         };
         self::assertSame(101, $this->handshake($authenticator)['status']);
@@ -165,14 +192,14 @@ final class WithWebSocketHandlerHandshakeTest extends TestCase
      * @param array<string, mixed> $serverFields
      * @param array<string, mixed> $headers
      * @param list<string>|null $origins
-     * @return array{status: int|null, body: string|null, headers: array<string, array<string>|string>, opened: list<array{int, string, string}>}
+     * @return array{status: int|null, body: string|null, headers: array<string, array<string>|string>, opened: list<array{int, string, string, list<string>|null}>}
      */
     private function handshake(mixed $authenticator, array $serverFields = [], array $headers = [], ?array $origins = ['https://baander.app']): array
     {
         $controller = new class extends AbstractWebSocketController {
-            /** @var list<array{int, string, string}> */
+            /** @var list<array{int, string, string, list<string>|null}> */
             public array $opened = [];
-            public function onOpen(int $fd, string $userId, string $accessTokenId): void { $this->opened[] = [$fd, $userId, $accessTokenId]; }
+            public function onOpen(int $fd, string $userId, string $accessTokenId, ?array $scopes): void { $this->opened[] = [$fd, $userId, $accessTokenId, $scopes]; }
             public function onMessage(int $fd, string $data): void {}
             public function onClose(int $fd): void {}
         };

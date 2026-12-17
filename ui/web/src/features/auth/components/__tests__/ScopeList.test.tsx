@@ -18,13 +18,15 @@ describe('ScopeList', () => {
   })
 
   it('describes each scope the server grants', () => {
-    mount(['profile', 'email', 'library', 'playlist'])
+    mount(['profile', 'email', 'library', 'playlist', 'preferences', 'live'])
 
     expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
       'See your name and profile',
       'See your email address',
       'Browse and play your library, and control playback on your devices',
       'See, create and change your playlists',
+      'See and change your playback, audio, equalizer and subtitle settings',
+      'Get live updates about your library and account as they happen',
     ])
   })
 

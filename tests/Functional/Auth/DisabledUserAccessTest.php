@@ -15,6 +15,7 @@ use App\Auth\Application\DTO\AuthorizationResponseDTO;
 use App\Auth\Application\DTO\ClientCredentials;
 use App\Auth\Application\DTO\PushedAuthorizationRequestDTO;
 use App\Auth\Application\DTO\TokenResponseDTO;
+use App\Auth\Application\DTO\WebSocketIdentity;
 use App\Auth\Application\Exception\OAuthProtocolException;
 use App\Auth\Application\Exception\WebSocketTicketRejectedException;
 use App\Auth\Application\Port\WebSocketTicketIssuerInterface;
@@ -260,7 +261,7 @@ final class DisabledUserAccessTest extends TestCase
         self::assertIsString($claims['jti']);
 
         return $this->service(WebSocketTicketIssuerInterface::class)->issue(
-            $user->getId()->toString(), $claims['jti'], 'https://baander.app',
+            new WebSocketIdentity($user->getId()->toString(), $claims['jti'], true, []), 'https://baander.app',
         )->ticket;
     }
 

@@ -96,7 +96,7 @@ final class LiveRuntimeDiagnosticsTest extends TestCase
         $principal = Uuid::v7();
         $registry->addConnection(7, $principal->toString(), 0, 'runtime-token');
         \Swoole\Coroutine\run(function () use ($runtime, $principal): void {
-            $runtime->subscribe(7, $principal);
+            $runtime->subscribe(7, $principal, true);
             $success = $runtime->diagnostics();
             self::assertSame(1, $success['active_subscriptions']);
             self::assertTrue($success['backlog_observed']);
@@ -159,7 +159,7 @@ final class LiveRuntimeDiagnosticsTest extends TestCase
         });
         $sender = new LiveFrameSender(new NullLogger(), new CoWrapper(new ServicePoolContainer([]), new SwooleBridge()));
         $sender->setServer($server);
-        $state = new LiveConnectionState(Uuid::v7());
+        $state = new LiveConnectionState(Uuid::v7(), true);
         $frame = $state->observe(new LiveSnapshot([LiveFamily::Catalog], str_repeat('a', 16), [], new LivePipelineHealth(null)))[0];
         \Swoole\Coroutine\run(function () use ($sender, $frame, &$waiting): void {
             $sender->send(7, $frame);
