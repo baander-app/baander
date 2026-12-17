@@ -21,14 +21,16 @@ In this order (2026-12-17; CI run 49895830430 on `433ad31e4` passed every job):
    runs all have a base that contains `a012f55a2`. The replay of 2026-12-16 put the
    saving at 2.6% of check-job minutes, and at 13.9% over the six runs whose base
    already contained it; the plan stops below a tenth.
-2. Retire Favorites for Activity's love (owner, 2026-12-16), as the
-   [plan](docs/plans/2026-12-16-2119-feat-retire-favorites-for-love-plan.md) lays out:
-   album and artist love, per-type set and unset endpoints like movies', the stored
-   favorites copied into love, and the web's music Favorites wired to the new API
+2. Finish retiring Favorites for Activity's love (owner, 2026-12-16): the
+   [plan](docs/plans/2026-12-16-2119-feat-retire-favorites-for-love-plan.md)'s last
+   unit, U6, makes album and artist merges and account deletion take a member's rows
+   in one order, so they cannot deadlock; then the feature's review
    ([catalog](#catalog-library-and-matching)).
 3. Offline downloads with quality control, as the
-   [plan](docs/plans/2026-12-16-2020-feat-offline-downloads-plan.md) lays out; its
-   job and admission units wait for the chunk encode and join.
+   [plan](docs/plans/2026-12-16-2020-feat-offline-downloads-plan.md) lays out. The
+   estimates unit (U10) waits for the job kind (U8); libplacebo's gate entry, the
+   Dolby Vision clips in the application image and the operator guide's Vulkan
+   paragraph wait for the pin of the FFmpeg build that has them.
 
 After these, take work from the area sections. [Owner decisions](#owner-decisions)
 names what waits on the owner.
@@ -532,7 +534,14 @@ qualified the Cinema matrix in Chromium 156 and Firefox 157
 - Not run: the 8-video/12-audio worker load proof (it needs a live deployment) and
   the hardware NVENC, QSV and AMF checks; NVIDIA runtime acceptance of the
   device-request shape is untested. NVENC HDR tone-maps through the hybrid software
-  chain (download, software tonemap, `hwupload_cuda`), unrun on NVIDIA hardware.
+  chain (download, software tonemap, `hwupload_cuda`), unrun on NVIDIA hardware. The
+  same chain's QSV, AMF and VideoToolbox shapes (`e8b3415c2`) come from reading FFmpeg
+  8.1's source; only VAAPI ran, on an RX 9070.
+- **AMF streams.** The AMF profile decodes and scales through VAAPI, but `h264_amf` and
+  `hevc_amf` take no VAAPI surfaces, so every AMF stream fails, SDR included
+  ("Impossible to convert between the formats supported by the filter
+  'Parsed_scale_vaapi_0' and the filter 'auto_scale_0'"). The worker image also has no
+  AMF runtime (`libamfrt64.so.1`). Found on 2026-12-17 beside the VAAPI tone-map fix.
 - Execution ownership renews on the application pool (up to a 120-second wait) against
   a 15-second lease, so a long transaction can outlast it. The control pool's
   one-second authority timeout is unproven above 8 + 12 slots.
