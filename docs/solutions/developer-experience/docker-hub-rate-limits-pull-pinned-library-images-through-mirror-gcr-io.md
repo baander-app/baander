@@ -100,8 +100,8 @@ digest, or that pointed at a different tag, would silently swap the image under 
   and changes no pin.
 - CI on GitHub pulls the drills' Docker Hub images from its own GHCR copies at the
   same digests. It sets the same overrides per job, plus a build context keyed by the
-  whole `FROM` string for the proxy drill's base, and commits no mirror reference
-  either. The [CI guide](../../../docs-book/part-2-developer-guide/contributing/continuous-integration.md#drill-images-from-docker-hub)
+  whole `FROM` image reference for each of the proxy drill's two bases, and commits no
+  mirror reference either. The [CI guide](../../../docs-book/part-2-developer-guide/contributing/continuous-integration.md#drill-images-from-docker-hub)
   describes the copies.
 
 ## Examples

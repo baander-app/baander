@@ -36,9 +36,10 @@ The owner answered the open decisions and reviews on 2026-12-16; the answers tha
 for work are in their area sections, marked "owner, 2026-12-16". Waiting on the owner:
 
 - Rotate the Docker Hub token (`DOCKERHUB_TOKEN`) exposed in chat.
-- Make the four `ghcr.io/baander-app/mirror-*` packages public once CI has first
-  created them. GHCR creates them private, so until then fork runs pull the drills'
-  images from Docker Hub.
+- Make the five `ghcr.io/baander-app/mirror-*` packages public once CI has first
+  created them; `mirror-php`, the proxy test image's PHP base, joined on 2026-12-17.
+  GHCR creates them private, so until then fork runs pull the drills' images from
+  Docker Hub.
 - Keep or remove `FFmpegAdapter::analyzeAudioLoudness`, `encodeAudioInitSegment`,
   `encodeAudioSegment` and `extractSubtitleTrack`, the transcode storage port's audio
   and track resolvers, and two-pass measured loudness
@@ -54,14 +55,6 @@ for work are in their area sections, marked "owner, 2026-12-16". Waiting on the 
 
 Run 49895830430 on `433ad31e4` passed every job. Open failures:
 
-- `static-checks`, step "Dependency checks": `check:php-dependencies:local` reports
-  `runtime-agreement` from the move to PHP 8.5.14 on, because
-  `docker/nginx/Dockerfile.test` still installs Alpine v3.24's `php85` 8.5.13-r0;
-  the Alpine v3.24 community index read on 2026-12-17 had no 8.5.14 package. Every
-  other PHP declaration is on 8.5.14. When Alpine publishes `8.5.14-r0` it removes
-  `8.5.13-r0`, and the proxy test image stops building. The owner chose (2026-12-17)
-  to take that image's PHP from the official `php` Alpine image instead, which
-  publishes on release day.
 - `web-runtime-drills` (run 49852262924 on `398d70e8e`): "The health monitor did not
   report PostgreSQL unhealthy while it was stopped." A connect to the stopped
   container's address hung worker 0 for up to about 135 s; `e32931ec7` bounds it at 10 s
@@ -788,7 +781,7 @@ hardware acceptance is outstanding.
   job's comment that GitHub's hosted Docker lacks the containerd image store is out of
   date. Outside the lanes a backend run spends about 25 s in discovery, 55 s in
   finalize (each lane's `.cov` is loaded three times) and 60 s tearing down stacks.
-- **Docker Hub pulls.** GitHub's `build` job copies the drills' four Docker Hub images
+- **Docker Hub pulls.** GitHub's `build` job copies the drills' five Docker Hub images
   to `ghcr.io/baander-app/mirror-*`, and the check jobs pull the copies that hold their
   source's digest. No run has done it yet: that `imagetools create` keeps each index
   digest, and that the check jobs' `packages: read` reads the private copies, are

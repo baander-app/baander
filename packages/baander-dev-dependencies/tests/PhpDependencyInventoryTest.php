@@ -103,6 +103,33 @@ final class PhpDependencyInventoryTest extends TestCase
         LocalEvidence::declaration($this->root . '/Dockerfile', ['kind' => 'assignment', 'key' => 'PHP_VERSION']);
     }
 
+    public function testAPhpImageStageBesideAnotherBaseDeclaresItsVersionAndMode(): void
+    {
+        $digest = '@sha256:' . str_repeat('a', 64);
+        $proxy = 'FROM php:8.5.14-zts-alpine3.24' . $digest . " AS php\nRUN true\n\nFROM registry.baander.app/fixtures/proxy-base:1.0" . $digest . " AS proxy\nCOPY --from=php /usr/local /usr/local\n";
+        file_put_contents($this->root . '/Dockerfile', 'FROM php:8.5.14-zts-trixie' . $digest . " AS php-base\n");
+        mkdir($this->root . '/docker/nginx', 0700, true);
+        file_put_contents($this->root . '/docker/nginx/Dockerfile.test', $proxy);
+        $policy = Inventory::json($this->root . '/packages/baander-dev-dependencies/resources/php-dependencies.json');
+        $policy['runtimes'] = ['php' => ['minimum' => '8.5.12', 'declarations' => [['path' => 'Dockerfile', 'kind' => 'php-image'], ['path' => 'docker/nginx/Dockerfile.test', 'kind' => 'php-image']]]];
+        $this->put('packages/baander-dev-dependencies/resources/php-dependencies.json', $policy);
+
+        $report = new Report(true);
+        $runtimes = LocalEvidence::collect($this->root, Inventory::load($this->root), $report);
+        self::assertSame(0, $report->exitCode(), $report->render());
+        self::assertSame([['8.5.14', 'zts'], ['8.5.14', 'zts']], array_map(static fn(array $runtime): array => [$runtime['version'], $runtime['mode']], $runtimes['php']));
+
+        file_put_contents($this->root . '/docker/nginx/Dockerfile.test', str_replace('8.5.14', '8.5.13', $proxy));
+        $report = $this->localReport();
+        self::assertSame(1, $report->exitCode());
+        self::assertStringContainsString('Declared runtime versions disagree', $report->render());
+
+        file_put_contents($this->root . '/docker/nginx/Dockerfile.test', $proxy . 'FROM php:8.5.14-zts-alpine3.24' . $digest . "\n");
+        $report = $this->localReport();
+        self::assertSame(2, $report->exitCode());
+        self::assertStringContainsString('exactly one supported match', $report->render());
+    }
+
     public function testPatchHashAndStaleEntriesRemainAttributableFindings(): void
     {
         $manifest = Inventory::json($this->root . '/composer.json');

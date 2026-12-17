@@ -252,13 +252,7 @@
                 },
                 {
                     "path": "docker/nginx/Dockerfile.test",
-                    "kind": "assignment",
-                    "key": "PHP_VERSION"
-                },
-                {
-                    "path": "docker/nginx/Dockerfile.test",
-                    "kind": "alpine-package",
-                    "key": "PHP_PACKAGE_VERSION"
+                    "kind": "php-image"
                 }
             ]
         },

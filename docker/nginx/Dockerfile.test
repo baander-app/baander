@@ -1,22 +1,44 @@
-FROM nginx:alpine3.24@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
-
-ARG PHP_VERSION=8.5.13
-ARG PHP_PACKAGE_VERSION=8.5.13-r0
 ARG SWOOLE_VERSION=6.2.4
 ARG SWOOLE_SHA256=cb41348708cb3a360672cd4ffe84b9a6b4efee61773be7d76a11c39949b95334
 
-RUN apk add --no-cache bash coreutils curl libstdc++ openssl "php85=${PHP_PACKAGE_VERSION}" "php85-sockets=${PHP_PACKAGE_VERSION}" util-linux \
-    && apk add --no-cache --virtual .php-build autoconf g++ linux-headers make openssl-dev "php85-dev=${PHP_PACKAGE_VERSION}" pkgconf \
+# The official image publishes a PHP release on its release day; the proxy stage copies
+# its /usr/local and installs the shared libraries that tree needs, found as
+# docker-library's Alpine Dockerfile finds them.
+FROM php:8.5.14-zts-alpine3.24@sha256:df0156ec4e4e967882cab28f422eca94015d8f533a13772df4a8cb9f8767bcf3 AS php
+
+ARG SWOOLE_VERSION
+ARG SWOOLE_SHA256
+
+RUN apk add --no-cache --virtual .php-build $PHPIZE_DEPS linux-headers openssl-dev \
+    && docker-php-ext-install -j4 sockets \
     && curl -fsSL "https://pecl.php.net/get/swoole-${SWOOLE_VERSION}.tgz" -o /tmp/swoole.tgz \
     && echo "${SWOOLE_SHA256}  /tmp/swoole.tgz" | sha256sum -c - \
     && mkdir /tmp/swoole \
     && tar -xzf /tmp/swoole.tgz -C /tmp/swoole --strip-components=1 \
     && cd /tmp/swoole \
-    && phpize85 \
-    && ./configure --with-php-config=/usr/bin/php-config85 --enable-sockets --disable-brotli \
+    && phpize \
+    && ./configure --with-php-config=/usr/local/bin/php-config --enable-sockets --disable-brotli \
     && make -j4 \
     && make install \
-    && echo 'extension=swoole.so' > /etc/php85/conf.d/99_swoole.ini \
-    && php -r 'if (PHP_VERSION !== $argv[1] || PHP_ZTS || phpversion("swoole") !== $argv[2]) { exit(1); }' "$PHP_VERSION" "$SWOOLE_VERSION" \
-    && apk del .php-build \
-    && rm -rf /tmp/swoole /tmp/swoole.tgz
+    && docker-php-ext-enable swoole \
+    && apk del --no-network .php-build \
+    && rm -rf /tmp/swoole /tmp/swoole.tgz \
+    && mkdir /php-runtime \
+    && printf '%s\n' "$PHP_VERSION" > /php-runtime/version \
+    && scanelf --needed --nobanner --format '%n#p' --recursive /usr/local \
+        | tr ',' '\n' \
+        | sort -u \
+        | awk 'system("[ -e /usr/local/lib/" $1 " ]") == 0 { next } { print "so:" $1 }' \
+        > /php-runtime/libraries \
+    && test -s /php-runtime/libraries
+
+FROM nginx:alpine3.24@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8 AS proxy
+
+ARG SWOOLE_VERSION
+
+COPY --from=php /usr/local /usr/local
+COPY --from=php /php-runtime /tmp/php-runtime
+
+RUN apk add --no-cache bash coreutils curl openssl util-linux $(cat /tmp/php-runtime/libraries) \
+    && php -r 'if (PHP_VERSION !== $argv[1] || !PHP_ZTS || phpversion("swoole") !== $argv[2]) { exit(1); }' "$(cat /tmp/php-runtime/version)" "$SWOOLE_VERSION" \
+    && rm -rf /tmp/php-runtime

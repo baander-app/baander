@@ -2760,11 +2760,12 @@ jobs:
                       php scripts/test.php run security-runtime
 
             -   name: WebSocket proxy credential logging
-                # The selection keys the build context by the whole FROM string, digest
-                # included; BuildKit replaces a FROM only with a context keyed that way.
+                # The selection keys each base's build context by its whole FROM image
+                # reference, digest included; BuildKit replaces a FROM only with a context
+                # keyed that way. The Dockerfile has two bases: the php stage and nginx.
                 if: ${{ !cancelled() && steps.images.conclusion == 'success' }}
                 run: |
-                    docker build ${BAANDER_CI_PROXY_BASE_CONTEXT:+--build-context "$BAANDER_CI_PROXY_BASE_CONTEXT"} -f docker/nginx/Dockerfile.test -t "${CI_IMAGE}-proxy" docker/nginx
+                    docker build ${BAANDER_CI_PROXY_PHP_CONTEXT:+--build-context "$BAANDER_CI_PROXY_PHP_CONTEXT"} ${BAANDER_CI_PROXY_BASE_CONTEXT:+--build-context "$BAANDER_CI_PROXY_BASE_CONTEXT"} -f docker/nginx/Dockerfile.test -t "${CI_IMAGE}-proxy" docker/nginx
                     BAANDER_TEST_PROXY_IMAGE="${CI_IMAGE}-proxy" php scripts/test.php run websocket-proxy-logs
 
             -   name: Web server drain on stop (PID 1)

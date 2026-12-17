@@ -27,9 +27,13 @@ final readonly class DrillImageMirror
         'BAANDER_TEST_REDIS_IMAGE' => 'fixtureRedis',
         'BAANDER_TEST_MAILPIT_IMAGE' => 'mailpit',
     ];
-    /** The proxy drill builds this Dockerfile; a named build context keyed by its `FROM` string replaces its base. */
+    /** The proxy drill builds this Dockerfile; a named build context keyed by a base's `FROM` reference replaces that base. */
     private const string PROXY_DOCKERFILE = 'docker/nginx/Dockerfile.test';
-    private const string PROXY_CONTEXT = 'BAANDER_CI_PROXY_BASE_CONTEXT';
+    /** The variable that carries the build context of each external base of the proxy Dockerfile, by the stage it starts. */
+    private const array PROXY_CONTEXTS = [
+        'php' => 'BAANDER_CI_PROXY_PHP_CONTEXT',
+        'proxy' => 'BAANDER_CI_PROXY_BASE_CONTEXT',
+    ];
     private const string DIGEST = '/^sha256:[a-f0-9]{64}$/D';
 
     /** @param array<string,string> $sources */
@@ -51,11 +55,35 @@ final readonly class DrillImageMirror
     public static function sources(ImageCatalog $images, string $root): array
     {
         $sources = array_map(static fn(string $role): string => $images->role($role)->reference, self::ROLES);
-        $dockerfile = (string) @file_get_contents($root . '/' . self::PROXY_DOCKERFILE);
-        if (preg_match_all('/^FROM\b.*$/mi', $dockerfile, $lines) !== 1 || preg_match('/^FROM[ \t]+(\S+)[ \t]*$/Di', $lines[0][0], $from) !== 1) {
-            throw new \RuntimeException(self::PROXY_DOCKERFILE . ' must have one FROM line, which names only its base image.');
+        return [...$sources, ...self::proxyBases((string) @file_get_contents($root . '/' . self::PROXY_DOCKERFILE))];
+    }
+
+    /**
+     * A `FROM` that names an earlier stage has no base of its own. Every other `FROM` must start a
+     * stage that has a context variable, and every stage that has one must start from an external image.
+     *
+     * @return array<string,string> each external base reference, by the variable that carries its build context
+     */
+    private static function proxyBases(string $dockerfile): array
+    {
+        $stages = [];
+        $bases = [];
+        preg_match_all('/^FROM\b.*$/mi', $dockerfile, $lines);
+        foreach ($lines[0] as $line) {
+            if (preg_match('/^FROM[ \t]+(\S+)(?:[ \t]+AS[ \t]+(\S+))?[ \t]*$/Di', $line, $from) !== 1) {
+                throw new \RuntimeException(self::PROXY_DOCKERFILE . ' has a FROM line that names more than an image and a stage: ' . $line);
+            }
+            [$image, $stage] = [$from[1], strtolower($from[2] ?? '')];
+            if (!isset($stages[strtolower($image)])) {
+                $variable = self::PROXY_CONTEXTS[$stage] ?? throw new \RuntimeException(self::PROXY_DOCKERFILE . ' starts a stage without a build context variable from ' . $image . ': ' . $line);
+                $bases[$variable] = $image;
+            }
+            $stages[$stage] = true;
         }
-        $sources[self::PROXY_CONTEXT] = $from[1];
+        $sources = [];
+        foreach (self::PROXY_CONTEXTS as $stage => $variable) {
+            $sources[$variable] = $bases[$variable] ?? throw new \RuntimeException(self::PROXY_DOCKERFILE . ' must start its ' . $stage . ' stage from an external image.');
+        }
         return $sources;
     }
 
@@ -129,7 +157,7 @@ final readonly class DrillImageMirror
                 if ($held !== $digest) {
                     throw new \RuntimeException($mirror . ' resolves to ' . $held);
                 }
-                $lines[] = $variable . '=' . ($variable === self::PROXY_CONTEXT ? $source . '=docker-image://' . $mirror : $mirror);
+                $lines[] = $variable . '=' . (in_array($variable, self::PROXY_CONTEXTS, true) ? $source . '=docker-image://' . $mirror : $mirror);
             } catch (\RuntimeException|\InvalidArgumentException $failure) {
                 $warn($source . ' stays on its source. ' . $failure->getMessage());
             }

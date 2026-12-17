@@ -24,6 +24,7 @@ final class DrillImageMirrorTest extends TestCase
     private const string CLI = 'registry.baander.app/fixtures/cli:1.0@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
     private const string REDIS = 'registry.baander.app/fixtures/redis:7.4@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     private const string MAIL = 'registry.baander.app/fixtures/mail:2.0@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc';
+    private const string PHP = 'registry.baander.app/fixtures/php:1.0-zts@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff';
     private const string PROXY = 'registry.baander.app/fixtures/proxy-base:1.0@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd';
     private const string OTHER = 'sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee';
 
@@ -71,34 +72,35 @@ final class DrillImageMirrorTest extends TestCase
         DrillImageMirror::mirrorReference(self::REGISTRY, 'registry.baander.app/fixtures/cli:1.0');
     }
 
-    public function testTheSourcesAreTheDrillRolesAndTheProxyDockerfilesOnlyBase(): void
+    public function testTheSourcesAreTheDrillRolesAndTheBaseOfEachProxyStage(): void
     {
-        mkdir($this->work . '/root/docker/nginx', 0700, true);
-        file_put_contents($this->work . '/root/docker/nginx/Dockerfile.test', "FROM " . self::PROXY . "\n\nARG PHP_VERSION=8.5.13\nRUN true\n");
-        $images = new ImageCatalog([
-            'operatorHelper' => new ImageSelection(self::CLI, ['docker-cli']),
-            'fixtureRedis' => new ImageSelection(self::REDIS, ['redis']),
-            'mailpit' => new ImageSelection(self::MAIL, ['smtp']),
-            'developmentRedis' => new ImageSelection('registry.baander.app/fixtures/other:1.0', ['redis']),
-        ]);
+        $dockerfile = "ARG SWOOLE_VERSION=6.2.4\n\nFROM " . self::PHP . " AS php\nRUN true\n\nFROM php AS build\nRUN true\n\nFROM " . self::PROXY . " AS proxy\nCOPY --from=build /usr/local /usr/local\n";
 
-        try {
-            self::assertSame([
-                'BAANDER_TEST_DOCKER_CLI_IMAGE' => self::CLI,
-                'BAANDER_TEST_REDIS_IMAGE' => self::REDIS,
-                'BAANDER_TEST_MAILPIT_IMAGE' => self::MAIL,
-                'BAANDER_CI_PROXY_BASE_CONTEXT' => self::PROXY,
-            ], DrillImageMirror::sources($images, $this->work . '/root'));
+        self::assertSame([
+            'BAANDER_TEST_DOCKER_CLI_IMAGE' => self::CLI,
+            'BAANDER_TEST_REDIS_IMAGE' => self::REDIS,
+            'BAANDER_TEST_MAILPIT_IMAGE' => self::MAIL,
+            'BAANDER_CI_PROXY_PHP_CONTEXT' => self::PHP,
+            'BAANDER_CI_PROXY_BASE_CONTEXT' => self::PROXY,
+        ], $this->sources($dockerfile));
+    }
 
-            file_put_contents($this->work . '/root/docker/nginx/Dockerfile.test', "FROM " . self::PROXY . " AS base\nFROM base\n");
-            $this->expectException(\RuntimeException::class);
-            DrillImageMirror::sources($images, $this->work . '/root');
-        } finally {
-            unlink($this->work . '/root/docker/nginx/Dockerfile.test');
-            rmdir($this->work . '/root/docker/nginx');
-            rmdir($this->work . '/root/docker');
-            rmdir($this->work . '/root');
-        }
+    #[DataProvider('unsupportedProxyDockerfileProvider')]
+    public function testAProxyBaseWithoutAContextVariableFailsTheSources(string $dockerfile, string $message): void
+    {
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage($message);
+        $this->sources($dockerfile);
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function unsupportedProxyDockerfileProvider(): iterable
+    {
+        $stages = 'FROM ' . self::PHP . " AS php\nFROM " . self::PROXY . " AS proxy\n";
+        yield 'an unnamed stage' => ['FROM ' . self::PROXY . "\n", 'without a build context variable'];
+        yield 'a third base' => [$stages . 'FROM registry.baander.app/fixtures/tools:1.0@sha256:' . str_repeat('a', 64) . " AS tools\n", 'without a build context variable'];
+        yield 'a final stage from a stage' => ['FROM ' . self::PHP . " AS php\nFROM php AS proxy\n", 'must start its proxy stage'];
+        yield 'a platform flag' => ['FROM --platform=linux/amd64 ' . self::PHP . " AS php\nFROM " . self::PROXY . " AS proxy\n", 'more than an image and a stage'];
     }
 
     public function testTheRepositorysDrillImagesAreAllPinnedByDigest(): void
@@ -106,7 +108,7 @@ final class DrillImageMirrorTest extends TestCase
         $root = dirname(__DIR__, 4);
         $sources = DrillImageMirror::sources(ToolingConfiguration::resolve()->images, $root);
 
-        self::assertSame(['BAANDER_TEST_DOCKER_CLI_IMAGE', 'BAANDER_TEST_REDIS_IMAGE', 'BAANDER_TEST_MAILPIT_IMAGE', 'BAANDER_CI_PROXY_BASE_CONTEXT'], array_keys($sources));
+        self::assertSame(['BAANDER_TEST_DOCKER_CLI_IMAGE', 'BAANDER_TEST_REDIS_IMAGE', 'BAANDER_TEST_MAILPIT_IMAGE', 'BAANDER_CI_PROXY_PHP_CONTEXT', 'BAANDER_CI_PROXY_BASE_CONTEXT'], array_keys($sources));
         foreach ($sources as $source) {
             self::assertStringStartsWith(self::REGISTRY . '/mirror-', DrillImageMirror::mirrorReference(self::REGISTRY, $source));
         }
@@ -117,6 +119,7 @@ final class DrillImageMirrorTest extends TestCase
         $this->registry([
             $this->mirror(self::CLI) => self::digest(self::CLI),
             $this->mirror(self::MAIL) => self::OTHER,
+            $this->mirror(self::PHP) => self::digest(self::PHP),
             $this->mirror(self::PROXY) => self::digest(self::PROXY),
         ]);
         $warnings = [];
@@ -125,6 +128,7 @@ final class DrillImageMirrorTest extends TestCase
 
         self::assertSame([
             'BAANDER_TEST_DOCKER_CLI_IMAGE=' . $this->mirror(self::CLI),
+            'BAANDER_CI_PROXY_PHP_CONTEXT=' . self::PHP . '=docker-image://' . $this->mirror(self::PHP),
             'BAANDER_CI_PROXY_BASE_CONTEXT=' . self::PROXY . '=docker-image://' . $this->mirror(self::PROXY),
         ], $lines);
         self::assertCount(2, $warnings);
@@ -143,16 +147,17 @@ final class DrillImageMirrorTest extends TestCase
         $lines = $this->subject()->copy(self::collect($warnings));
 
         self::assertSame([], $warnings);
-        self::assertCount(4, $lines);
+        self::assertCount(5, $lines);
         self::assertStringContainsString($this->mirror(self::CLI), $lines[0]);
         $creates = array_values(preg_grep('/ create /', $this->calls()));
         self::assertSame([
             'buildx imagetools create --tag ' . self::tag($this->mirror(self::REDIS)) . ' ' . self::REDIS,
             'buildx imagetools create --tag ' . self::tag($this->mirror(self::MAIL)) . ' ' . self::MAIL,
+            'buildx imagetools create --tag ' . self::tag($this->mirror(self::PHP)) . ' ' . self::PHP,
             'buildx imagetools create --tag ' . self::tag($this->mirror(self::PROXY)) . ' ' . self::PROXY,
         ], $creates);
         self::assertContains('buildx imagetools inspect ' . self::tag($this->mirror(self::REDIS)) . ' --format {{json .Manifest}}', $this->calls(), 'The copy reads its digest back through the tag');
-        self::assertCount(4, $this->subject()->select(self::collect($warnings)));
+        self::assertCount(5, $this->subject()->select(self::collect($warnings)));
         self::assertSame([], $warnings);
     }
 
@@ -161,7 +166,7 @@ final class DrillImageMirrorTest extends TestCase
         touch($this->work . '/create-fails');
         $warnings = [];
         self::assertSame([], $this->subject()->copy(self::collect($warnings)));
-        self::assertCount(4, $warnings);
+        self::assertCount(5, $warnings);
         self::assertStringContainsString(self::CLI, $warnings[0]);
         self::assertStringContainsString('429 Too Many Requests', $warnings[0]);
 
@@ -169,13 +174,13 @@ final class DrillImageMirrorTest extends TestCase
         file_put_contents($this->work . '/create-digest', self::OTHER);
         $warnings = [];
         self::assertSame([], $this->subject()->copy(self::collect($warnings)));
-        self::assertCount(4, $warnings);
+        self::assertCount(5, $warnings);
         self::assertStringContainsString(self::OTHER, $warnings[0]);
         self::assertStringContainsString(self::digest(self::CLI), $warnings[0]);
 
         $warnings = [];
         self::assertSame([], $this->subject()->select(self::collect($warnings)));
-        self::assertCount(4, $warnings);
+        self::assertCount(5, $warnings);
     }
 
     public function testACopyThatOutlastsItsTimeoutWarnsAndTheOtherImagesAreCopied(): void
@@ -185,7 +190,7 @@ final class DrillImageMirrorTest extends TestCase
 
         $lines = $this->subject(timeout: 3)->copy(self::collect($warnings));
 
-        self::assertCount(3, $lines);
+        self::assertCount(4, $lines);
         self::assertCount(1, $warnings);
         self::assertStringContainsString(self::REDIS, $warnings[0]);
         self::assertStringContainsString('timed out', $warnings[0]);
@@ -209,7 +214,7 @@ final class DrillImageMirrorTest extends TestCase
                 'BAANDER_TEST_MAILPIT_IMAGE=' . $this->mirror(self::MAIL),
             ],
             $selected,
-            'The repository proxy base has no copy in the fake registry',
+            'The repository proxy bases have no copies in the fake registry',
         );
         self::assertMatchesRegularExpression('/^::warning::.*not found/m', $select->stderr);
 
@@ -238,6 +243,27 @@ final class DrillImageMirrorTest extends TestCase
         self::assertStringContainsString('PHP notice probe', $select->stderr);
     }
 
+    /** @return array<string,string> */
+    private function sources(string $dockerfile): array
+    {
+        mkdir($this->work . '/root/docker/nginx', 0700, true);
+        file_put_contents($this->work . '/root/docker/nginx/Dockerfile.test', $dockerfile);
+        $images = new ImageCatalog([
+            'operatorHelper' => new ImageSelection(self::CLI, ['docker-cli']),
+            'fixtureRedis' => new ImageSelection(self::REDIS, ['redis']),
+            'mailpit' => new ImageSelection(self::MAIL, ['smtp']),
+            'developmentRedis' => new ImageSelection('registry.baander.app/fixtures/other:1.0', ['redis']),
+        ]);
+        try {
+            return DrillImageMirror::sources($images, $this->work . '/root');
+        } finally {
+            unlink($this->work . '/root/docker/nginx/Dockerfile.test');
+            rmdir($this->work . '/root/docker/nginx');
+            rmdir($this->work . '/root/docker');
+            rmdir($this->work . '/root');
+        }
+    }
+
     private function subject(float $timeout = 30): DrillImageMirror
     {
         return new DrillImageMirror(
@@ -247,6 +273,7 @@ final class DrillImageMirrorTest extends TestCase
                 'BAANDER_TEST_DOCKER_CLI_IMAGE' => self::CLI,
                 'BAANDER_TEST_REDIS_IMAGE' => self::REDIS,
                 'BAANDER_TEST_MAILPIT_IMAGE' => self::MAIL,
+                'BAANDER_CI_PROXY_PHP_CONTEXT' => self::PHP,
                 'BAANDER_CI_PROXY_BASE_CONTEXT' => self::PROXY,
             ],
             $timeout,

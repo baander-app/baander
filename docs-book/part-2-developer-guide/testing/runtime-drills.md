@@ -179,6 +179,16 @@ docker build -f docker/nginx/Dockerfile.test -t baander-websocket-proxy-test:loc
 php scripts/test.php run websocket-proxy-logs
 ```
 
+The drill image runs the production nginx image's binary with the application's PHP
+release. Its `php` stage starts from the official PHP ZTS Alpine image and builds the
+`sockets` extension and Swoole there. That image published PHP 8.5.14 on its release
+day, 2026-12-17, while Alpine v3.24's `php85` package was still 8.5.13-r0 that
+evening. The final stage starts from the production nginx digest, copies the stage's
+`/usr/local`, and installs the shared libraries that tree links against, listed by
+`scanelf` as the official image's own Dockerfile lists them. Both bases must stay on
+the same Alpine release, because the copied binaries link against its musl and
+libraries.
+
 CI runs both security drills as blocking steps.
 
 ### Request identity

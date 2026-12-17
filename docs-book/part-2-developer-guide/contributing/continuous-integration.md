@@ -526,7 +526,7 @@ than github.com.
 | `baander-nginx` | `nginx.yaml` | Private registry | Public on GHCR |
 | `ffmpeg-baander-static` | `ffmpeg.yaml` | Private registry | Public on GHCR |
 | `baander` | `ci.yaml`, `build-and-push` job | Private registry | Public on GHCR |
-| `mirror-docker`, `mirror-redis-redis-stack-server`, `mirror-axllent-mailpit`, `mirror-nginx` | `ci.yaml`, `build` job | Not used | Public on GHCR |
+| `mirror-docker`, `mirror-redis-redis-stack-server`, `mirror-axllent-mailpit`, `mirror-nginx`, `mirror-php` | `ci.yaml`, `build` job | Not used | Public on GHCR |
 
 Each push tags the image `latest` and with the commit SHA. On GitHub the images are
 `ghcr.io/baander-app/<name>`. The `mirror-*` packages are not tagged that way: each
@@ -592,8 +592,8 @@ image is built and its packaged inventory verified, but only `master` pushes it.
 
 ### Drill images from Docker Hub
 
-The drills pull four Docker Hub images: the `operatorHelper`, `fixtureRedis` and
-`mailpit` roles of the tooling image catalog, and the `FROM` image of
+The drills pull five Docker Hub images: the `operatorHelper`, `fixtureRedis` and
+`mailpit` roles of the tooling image catalog, and the two base images of
 `docker/nginx/Dockerfile.test`, which the WebSocket proxy drill builds. Hosted runners
 share addresses, so anonymous pulls of these images on GitHub meet Docker Hub's rate
 limit. On GitHub, CI therefore pulls them from copies on GHCR, by the same digests.
@@ -603,7 +603,7 @@ limit. On GitHub, CI therefore pulls them from copies on GHCR, by the same diges
 | Operation | Where | Effect |
 | --- | --- | --- |
 | `copy` | `build`, step "Mirror the drills' Docker Hub images" | Copies each image that has no copy at its digest with `docker buildx imagetools create`, then reads the copy's digest back through its tag |
-| `select` | Every CI check job except `quality-gate`, step "Select mirrored drill images" | Writes to `$GITHUB_ENV` the role's override variable for each copy that holds its source's digest, and `BAANDER_CI_PROXY_BASE_CONTEXT` for the proxy drill's base |
+| `select` | Every CI check job except `quality-gate`, step "Select mirrored drill images" | Writes to `$GITHUB_ENV` the role's override variable for each copy that holds its source's digest, and a build context for each of the proxy drill's bases: `BAANDER_CI_PROXY_PHP_CONTEXT` for the `php` stage and `BAANDER_CI_PROXY_BASE_CONTEXT` for the final `proxy` stage |
 
 A copy keeps its source's tag and digest under a flat name:
 `ghcr.io/baander-app/mirror-<source path, slashes as dashes>:<tag>@<digest>`, such as
@@ -611,9 +611,12 @@ A copy keeps its source's tag and digest under a flat name:
 `redis/redis-stack-server:edge@sha256:4225f5c0…`. Only a copy at the source's digest
 holds the content the catalog pins, so the copy step reads each new copy's digest back
 through its tag and compares the two; a copy that holds another digest is reported and
-never selected. The proxy drill passes `BAANDER_CI_PROXY_BASE_CONTEXT` to
-`docker build` as `--build-context`, keyed by the whole `FROM` string, digest
-included, because BuildKit replaces a `FROM` only with a context keyed that way.
+never selected. The proxy drill passes both proxy variables to `docker build` as
+`--build-context` options. Each is keyed by its base's whole image reference in `FROM`,
+digest included, because BuildKit replaces a `FROM` only with a context keyed that way.
+`DrillImageMirror` assigns each variable to a named stage of the Dockerfile, so a new
+external base fails its tests until the base has a variable of its own, which the
+drill's step must then pass.
 
 The copy step runs only in a trusted run on GitHub whose repository defines the
 `DOCKERHUB_TOKEN` secret and `DOCKERHUB_USERNAME` as a variable or secret. A step
@@ -710,8 +713,8 @@ Keep these settings in place:
    make `baander` public the same way.
 8. **Make the drill image copies public.** The first trusted CI run with the Docker
    Hub login creates `mirror-docker`, `mirror-redis-redis-stack-server`,
-   `mirror-axllent-mailpit` and `mirror-nginx`. Make each public the same way as the
-   runner image in step 2. Until then, trusted runs read the copies with the workflow
+   `mirror-axllent-mailpit`, `mirror-nginx` and `mirror-php`. Make each public the
+   same way as the runner image in step 2. Until then, trusted runs read the copies with the workflow
    token, and fork pull requests pull those images from Docker Hub.
 
 ### When GitHub needs attention

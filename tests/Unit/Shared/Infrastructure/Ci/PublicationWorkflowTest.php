@@ -1006,12 +1006,13 @@ SH;
         self::assertSame(['scripts/ci-image-mirror.php select ghcr.io/baander-app'], file($environment['CALL_LOG'], FILE_IGNORE_NEW_LINES));
         self::assertSame(['BAANDER_TEST_REDIS_IMAGE=ghcr.io/baander-app/mirror-redis:7@sha256:' . str_repeat('a', 64)], file($environment['GITHUB_ENV'], FILE_IGNORE_NEW_LINES));
 
-        // A build context replaces the FROM only when it is keyed by the whole FROM string, digest included.
+        // A build context replaces a FROM only when it is keyed by the whole image reference, digest
+        // included; each of the proxy Dockerfile's two bases has its own, selected independently.
         $proxy = $this->step($jobs['web-runtime-drills'], 'WebSocket proxy credential logging');
-        $base = 'registry.baander.app/fixtures/nginx:1.0@sha256:' . str_repeat('b', 64);
-        $context = $base . '=docker-image://ghcr.io/baander-app/mirror-fixtures-nginx:1.0@sha256:' . str_repeat('b', 64);
-        foreach ([[false, []], [$context, ['--build-context', $context]]] as [$selected, $arguments]) {
-            new Process(['/bin/sh', '-e', '-c', $proxy['run']], $this->directory, [...$environment, 'BAANDER_CI_PROXY_BASE_CONTEXT' => $selected])->mustRun();
+        $php = 'registry.baander.app/fixtures/php:1.0-zts@sha256:' . str_repeat('c', 64) . '=docker-image://ghcr.io/baander-app/mirror-fixtures-php:1.0-zts@sha256:' . str_repeat('c', 64);
+        $base = 'registry.baander.app/fixtures/nginx:1.0@sha256:' . str_repeat('b', 64) . '=docker-image://ghcr.io/baander-app/mirror-fixtures-nginx:1.0@sha256:' . str_repeat('b', 64);
+        foreach ([[false, false, []], [false, $base, ['--build-context', $base]], [$php, $base, ['--build-context', $php, '--build-context', $base]]] as [$phpContext, $baseContext, $arguments]) {
+            new Process(['/bin/sh', '-e', '-c', $proxy['run']], $this->directory, [...$environment, 'BAANDER_CI_PROXY_PHP_CONTEXT' => $phpContext, 'BAANDER_CI_PROXY_BASE_CONTEXT' => $baseContext])->mustRun();
             self::assertSame(['build', ...$arguments, '-f', 'docker/nginx/Dockerfile.test', '-t', 'baander-ci:101-1-proxy', 'docker/nginx'], file($environment['DOCKER_LOG'], FILE_IGNORE_NEW_LINES));
         }
     }

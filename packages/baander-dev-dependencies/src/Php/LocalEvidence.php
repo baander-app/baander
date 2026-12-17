@@ -115,7 +115,6 @@ final class LocalEvidence
         $key = preg_quote($declaration['key'] ?? '', '/');
         $pattern = match ($declaration['kind'] ?? '') {
             'assignment' => '/^(?:ARG\s+)?' . $key . '=["\x27]?(\d+\.\d+\.\d+)["\x27]?\s*$/m',
-            'alpine-package' => '/^ARG\s+' . $key . '=(\d+\.\d+\.\d+)-r\d+\s*$/m',
             'php-image' => '/^FROM\s+php:(\d+\.\d+\.\d+)-[^\s]+/m',
             'composer-image' => '/(?:--from=|FROM\s+)composer:(\d+\.\d+\.\d+)(?:@sha256:[a-f0-9]{64})(?=\s)/m',
             default => throw new \RuntimeException('Unsupported runtime declaration kind.'),

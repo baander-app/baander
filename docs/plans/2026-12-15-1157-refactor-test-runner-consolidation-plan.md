@@ -363,7 +363,7 @@ U2 to U5 touch disjoint files except the catalog and `scripts/test.php`, which e
 - Catalog entries of kind `hook` and `child`, with the autoscaling re-entry's `memory_limit=512M`.
 - Tests: `packages/baander-dev-qualification/tests/DevelopmentBrowserCleanupTest.php`, `WorkerOperatorNetworkTest.php`, `WorkerCleanupTest.php`, `HttpFixtureTest.php`, and the configuration package's tests.
 
-**Approach:** The capacity re-entry drills (`ControlCapacity`, `MediaControl`, `Autoscaling`) pass their own hook id instead of their script path. `ProxyQualification` adds `scripts/test.php` to what it already copies (`scripts/vendor` and `packages`, which hold the catalog) in place of `scripts/test-websocket-proxy-logs.php`, and runs `hook websocket-proxy --inside`. The code that `hook` reaches loads no extension beyond what Alpine's `php85` image has.
+**Approach:** The capacity re-entry drills (`ControlCapacity`, `MediaControl`, `Autoscaling`) pass their own hook id instead of their script path. `ProxyQualification` adds `scripts/test.php` to what it already copies (`scripts/vendor` and `packages`, which hold the catalog) in place of `scripts/test-websocket-proxy-logs.php`, and runs `hook websocket-proxy --inside`. The code that `hook` reaches loads no extension beyond what the proxy test image's PHP has.
 
 **Test scenarios:**
 - `BAANDER_TEST_TWO_COMMAND_CHECKPOINT=two-command-browser` resolves to the prefix plus `[phase, artifacts, origin, run id, web:9501]` at each checkpoint and `[cleanup, artifacts, base]` at cleanup.
