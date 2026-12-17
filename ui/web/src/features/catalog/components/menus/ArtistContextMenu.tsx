@@ -13,6 +13,7 @@ import { useContextActions, type ArtistContextMenuData } from '../../hooks/use-c
 import { usePlayArtist } from '../../hooks/use-play-artist'
 import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
 import { useShortcutDisplay } from '@/shared/hooks/use-shortcut-display'
+import { FavoriteMenuItem } from './FavoriteMenuItem'
 
 interface ArtistContextMenuProps {
   artist: ArtistContextMenuData
@@ -46,6 +47,8 @@ export function ArtistContextMenu({ artist, children }: ArtistContextMenuProps) 
               <ContextMenuItem>Choose Playlist…</ContextMenuItem>
             </ContextMenuSubContent>
           </ContextMenuSub>
+
+          <FavoriteMenuItem kind="artist" publicId={artist.publicId} />
 
           <ContextMenuSeparator />
 

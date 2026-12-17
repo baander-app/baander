@@ -77,6 +77,7 @@ describe('route structure', () => {
     expect(paths).toContain('/music/genres')
     expect(paths).toContain('/music/browse')
     expect(paths).toContain('/music/playlists')
+    expect(paths).toContain('/music/favorites')
     expect(paths).toContain('/music/radio')
   })
 

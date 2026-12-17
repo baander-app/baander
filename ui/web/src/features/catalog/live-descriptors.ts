@@ -8,6 +8,8 @@ const peopleQueryPath = /^\/api\/(?:people(?:\/[^/]+(?:\/credits)?)?|(?:movies|a
 
 const directorQueryPath = /^\/api\/movies\/directors(?:\/[^/]+(?:\/movies)?)?$/
 
+const lovedQueryPath = /^\/api\/user\/(?:songs|albums|artists|movies)\/loved(?:\/state)?$/
+
 export const catalogLiveDescriptors: readonly LiveQueryDescriptor[] = [
   {
     family: 'catalog',
@@ -82,8 +84,7 @@ export const catalogLiveDescriptors: readonly LiveQueryDescriptor[] = [
       keyStartsWith(key, '/api/activity/history') ||
       keyStartsWith(key, '/api/user/recent') ||
       keyStartsWith(key, '/api/user/movies/recent') ||
-      keyStartsWith(key, '/api/user/movies/loved') ||
-      keyStartsWith(key, '/api/user/movies/loved/state')
+      firstKeyMatches(key, lovedQueryPath)
   },
   {
     family: 'recommendations',

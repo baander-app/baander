@@ -545,6 +545,8 @@ export const catalogLiveCoverage = [
     sourceTables: [
       'media_activities',
       'song_loves',
+      'album_loves',
+      'artist_loves',
       'movie_loves',
       'albums',
       'artists',
@@ -555,12 +557,22 @@ export const catalogLiveCoverage = [
     sources: [
       '[ `/api/activity/history`, ...(params ? [params] : []) ]',
       '/api/user/movies/loved',
-      '/api/user/movies/loved/state'
+      '/api/user/movies/loved/state',
+      '/api/user/songs/loved',
+      '/api/user/songs/loved/state',
+      '/api/user/albums/loved',
+      '/api/user/albums/loved/state',
+      '/api/user/artists/loved',
+      '/api/user/artists/loved/state'
     ],
     keyVariants: [
       "[...getGetActivityHistoryQueryKey({limit}),'infinite']",
       '[ `/api/activity/history`, ...(params ? [params] : []) ]',
-      "['/api/user/movies/loved/state',movie.publicId]"
+      "['/api/user/movies/loved/state',movie.publicId]",
+      '[ `/api/user/songs/loved`, ...(params ? [params] : []) ]',
+      '[ `/api/user/albums/loved`, ...(params ? [params] : []) ]',
+      '[ `/api/user/artists/loved`, ...(params ? [params] : []) ]',
+      'client.stateKey(publicId)'
     ],
     dependentFamilies: ['recommendations'],
     mirrors: ['Recents component state'],
@@ -570,7 +582,14 @@ export const catalogLiveCoverage = [
       'src/features/catalog/hooks/use-activity-view-model.ts#getActivityHistory:generated',
       'src/features/catalog/pages/HomePage.tsx#useGetActivityHistory:generated',
       "src/features/movies/hooks/use-movie-item-actions.ts#useQuery:['/api/user/movies/loved/state',movie.publicId]",
-      "src/features/movies/hooks/use-movie-item-actions.ts#AXIOS_INSTANCE.get:'/api/user/movies/loved/state'"
+      "src/features/movies/hooks/use-movie-item-actions.ts#AXIOS_INSTANCE.get:'/api/user/movies/loved/state'",
+      'src/features/catalog/hooks/use-love-actions.ts#useQuery:client.stateKey(publicId)',
+      'src/features/catalog/hooks/use-love-actions.ts#getSongLoveState:generated',
+      'src/features/catalog/hooks/use-love-actions.ts#getAlbumLoveState:generated',
+      'src/features/catalog/hooks/use-love-actions.ts#getArtistLoveState:generated',
+      'src/features/catalog/pages/MusicFavoritesPage.tsx#useGetLovedSongs:generated',
+      'src/features/catalog/pages/MusicFavoritesPage.tsx#useGetLovedAlbums:generated',
+      'src/features/catalog/pages/MusicFavoritesPage.tsx#useGetLovedArtists:generated'
     ],
     coverageVerification: ['tests/live-updates/coverage.test.ts'],
     behaviorVerification: {
@@ -578,7 +597,9 @@ export const catalogLiveCoverage = [
         'tests/features/layout/hooks/use-recent-items.test.tsx',
         'tests/features/player/services/activity-service.test.ts',
         'src/features/catalog/hooks/__tests__/use-activity-view-model.test.tsx',
-        'src/features/movies/hooks/__tests__/use-movie-item-actions.test.tsx'
+        'src/features/movies/hooks/__tests__/use-movie-item-actions.test.tsx',
+        'src/features/catalog/hooks/__tests__/use-love-actions.test.tsx',
+        'src/features/catalog/pages/__tests__/MusicFavoritesPage.test.tsx'
       ]
     }
   },

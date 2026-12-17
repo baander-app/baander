@@ -22,6 +22,7 @@ import { CatalogShell } from '../catalog/CatalogShell'
 import { GenresPage } from '../catalog/pages/GenresPage'
 import { SearchPage } from '../catalog/pages/SearchPage'
 import { HomePage } from '../catalog/pages/HomePage'
+import { MusicFavoritesPage } from '../catalog/pages/MusicFavoritesPage'
 import { MoviesPeoplePage } from '../movies/pages/MoviesPeoplePage'
 import { MovieGenresPage } from '../movies/pages/MovieGenresPage'
 import { MoviesCollectionsPage } from '../movies/pages/MoviesCollectionsPage'
@@ -94,6 +95,7 @@ export const protectedRoutes: RouteObject[] = [
           { path: '/music/browse', element: <CatalogShell /> },
           { path: '/music/playlists', element: <PlaylistsPage /> },
           { path: '/music/playlists/:publicId', element: <PlaylistDetailPage /> },
+          { path: '/music/favorites', element: <MusicFavoritesPage /> },
           { path: '/music/radio', element: <RadioPage /> },
 
           // -- Movies routes --

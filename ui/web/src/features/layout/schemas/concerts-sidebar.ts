@@ -23,14 +23,6 @@ export const concertsSidebar: MediaSidebarSchema = {
       ],
     },
     {
-      id: 'concerts-collections',
-      label: 'Collections',
-      type: 'navigation',
-      items: [
-        { id: 'concerts-favorites', type: 'page_link', label: 'Favorites', icon: 'star', config: { route: '/concerts/favorites' } },
-      ],
-    },
-    {
       id: 'concerts-discover',
       label: 'Discover',
       type: 'navigation',

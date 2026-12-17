@@ -93,13 +93,6 @@ export function useContextActions() {
     [],
   )
 
-  const toggleLove = useCallback<(songId: string) => void>(
-    () => {
-      // No-op placeholder — backend endpoint exists, will be wired later
-    },
-    [],
-  )
-
   const goToDuplicates = useCallback(
     (albumPublicId: string) => {
       navigate(`/admin/library?tab=duplicates&album=${albumPublicId}`)
@@ -123,7 +116,6 @@ export function useContextActions() {
     goToAlbum,
     goToArtist,
     addToPlaylist,
-    toggleLove,
     goToDuplicates,
     playlistDialog,
   }

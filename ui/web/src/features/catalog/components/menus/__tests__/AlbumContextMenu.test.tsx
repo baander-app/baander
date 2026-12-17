@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import MockAdapter from 'axios-mock-adapter'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 
@@ -18,6 +19,8 @@ vi.mock('@/shared/crypto/dpop-store', () => ({
   setDpopNonce: vi.fn(),
 }))
 vi.mock('@/shared/crypto/dpop-proof', () => ({ createDpopProof: vi.fn() }))
+const toasts = vi.hoisted(() => ({ error: vi.fn() }))
+vi.mock('sonner', () => ({ toast: toasts }))
 
 // Mock shortcut display hook
 vi.mock('@/shared/hooks/use-shortcut-display', () => ({
@@ -64,9 +67,13 @@ import { AlbumContextMenu } from '../AlbumContextMenu'
 describe('AlbumContextMenu', () => {
   let api: MockAdapter
 
+  const loveState = '/api/user/albums/loved/state?albumIds=album-1'
+  const love = '/api/user/albums/loved/album-1'
+
   beforeEach(() => {
     vi.clearAllMocks()
     api = new MockAdapter(AXIOS_INSTANCE, { onNoMatch: 'throwException' })
+    api.onGet(loveState).reply(200, { data: { 'album-1': false } })
   })
 
   afterEach(() => api.restore())
@@ -79,11 +86,18 @@ describe('AlbumContextMenu', () => {
   }
 
   function renderMenu(tracks?: { publicId: string; title: string; available: boolean }[]) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     return render(
-      <AlbumContextMenu album={album} tracks={tracks}>
-        <div data-testid="trigger">Album Card</div>
-      </AlbumContextMenu>,
+      <QueryClientProvider client={client}>
+        <AlbumContextMenu album={album} tracks={tracks}>
+          <div data-testid="trigger">Album Card</div>
+        </AlbumContextMenu>
+      </QueryClientProvider>,
     )
+  }
+
+  function albumReads() {
+    return api.history.get.filter((request) => request.url === '/api/albums/album-1')
   }
 
   it('renders children as the trigger', () => {
@@ -103,6 +117,7 @@ describe('AlbumContextMenu', () => {
     expect(screen.getByText('Play Last')).toBeInTheDocument()
     expect(screen.getByText('Go to Artist')).toBeInTheDocument()
     expect(screen.getByText('Add to Playlist')).toBeInTheDocument()
+    expect(screen.getByText('Add to Favorites')).toBeInTheDocument()
     expect(screen.getByText('Get Info')).toBeInTheDocument()
   })
 
@@ -182,7 +197,7 @@ describe('AlbumContextMenu', () => {
           expect(mockPlayTrack).toHaveBeenCalledWith(expectedTracks[0], expectedTracks)
         }
       })
-      expect(api.history.get).toHaveLength(1)
+      expect(albumReads()).toHaveLength(1)
     },
   )
 
@@ -197,7 +212,7 @@ describe('AlbumContextMenu', () => {
     await user.pointer({ keys: '[MouseRight]', target: screen.getByTestId('trigger') })
     await user.click(screen.getByText('Play Next'))
 
-    expect(api.history.get).toHaveLength(1)
+    expect(albumReads()).toHaveLength(1)
     expect(mockPlayTrack).not.toHaveBeenCalled()
     expect(mockInsertAfterCurrent).not.toHaveBeenCalled()
     expect(mockAddToQueue).not.toHaveBeenCalled()
@@ -211,5 +226,38 @@ describe('AlbumContextMenu', () => {
     await user.click(screen.getByText('Go to Artist'))
 
     expect(mockNavigate).toHaveBeenCalledWith('/artists/artist-1')
+  })
+  it('reads the album\'s Favorites state when the menu opens and adds it to Favorites', async () => {
+    api.onPut(love).reply(200, { data: { albumPublicId: 'album-1', favorited: true } })
+    const user = userEvent.setup()
+    renderMenu()
+
+    expect(api.history.get).toHaveLength(0)
+    await user.pointer({ keys: '[MouseRight]', target: screen.getByTestId('trigger') })
+    const add = screen.getByRole('menuitem', { name: 'Add to Favorites' })
+    await waitFor(() => expect(add).not.toHaveAttribute('data-disabled'))
+    expect(api.history.get.map((request) => request.url)).toEqual([loveState])
+
+    api.onGet(loveState).reply(200, { data: { 'album-1': true } })
+    await user.click(add)
+
+    await waitFor(() => expect(api.history.put.map((request) => request.url)).toEqual([love]))
+    await user.pointer({ keys: '[MouseRight]', target: screen.getByTestId('trigger') })
+    expect(await screen.findByRole('menuitem', { name: 'Remove from Favorites' })).toBeInTheDocument()
+  })
+
+  it('removes a favorite album and says so when the write fails', async () => {
+    api.onGet(loveState).reply(200, { data: { 'album-1': true } })
+    api.onDelete(love).reply(500)
+    const user = userEvent.setup()
+    renderMenu()
+    await user.pointer({ keys: '[MouseRight]', target: screen.getByTestId('trigger') })
+    const remove = await screen.findByRole('menuitem', { name: 'Remove from Favorites' })
+    await waitFor(() => expect(remove).not.toHaveAttribute('data-disabled'))
+
+    await user.click(remove)
+
+    await waitFor(() => expect(toasts.error).toHaveBeenCalledWith('Could not update Favorites. Try again.'))
+    expect(api.history.delete.map((request) => request.url)).toEqual([love])
   })
 })

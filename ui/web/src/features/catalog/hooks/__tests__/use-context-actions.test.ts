@@ -117,11 +117,6 @@ describe('useContextActions', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/artists/artist-7')
   })
 
-  it('toggleLove is a no-op and does not throw', () => {
-    const { result } = renderHook(() => useContextActions())
-    expect(() => result.current.toggleLove('song-1')).not.toThrow()
-  })
-
   it('addToPlaylist does not crash with empty array', () => {
     const { result } = renderHook(() => useContextActions())
     expect(() => result.current.addToPlaylist([])).not.toThrow()

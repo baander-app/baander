@@ -32,6 +32,10 @@ vi.mock('@/shared/api-client/gen/endpoints', () => ({
   }),
 }))
 
+vi.mock('@/features/catalog/components/FavoriteToggle', () => ({
+  FavoriteToggle: ({ kind, publicId }: { kind: string; publicId: string }) => <span>Favorite {kind} {publicId}</span>,
+}))
+
 vi.mock('../../api/album-duplicates-api', () => ({ useAlbumDuplicates: () => ({ data: [] }) }))
 vi.mock('../../hooks/use-blurhash-accent', () => ({ useBlurhashAccent: () => {} }))
 vi.mock('../../components/MergeAlbumsDialog', () => ({ MergeAlbumsDialog: () => null }))
@@ -42,20 +46,30 @@ vi.mock('../../components/menus/SongContextMenu', () => ({
   SongContextMenu: ({ children }: { children: ReactNode }) => children,
 }))
 
+function renderPage() {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={['/albums/album-1']}>
+        <Routes>
+          <Route path="/albums/:publicId" element={<AlbumDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
 describe('AlbumDetailPage', () => {
   it('renders the songs in the album language and the album artist in the interface language', () => {
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <MemoryRouter initialEntries={['/albums/album-1']}>
-          <Routes>
-            <Route path="/albums/:publicId" element={<AlbumDetailPage />} />
-          </Routes>
-        </MemoryRouter>
-      </QueryClientProvider>,
-    )
+    renderPage()
 
     expect(screen.getByText('直')).toHaveAttribute('lang', 'ja')
     expect(screen.getByText('Ongaku')).toHaveAttribute('lang', 'ja')
     expect(screen.getByText('坂本龍一')).toHaveAttribute('lang', 'en')
+  })
+
+  it('offers the Favorite toggle of the album in its header', () => {
+    renderPage()
+
+    expect(screen.getByText('Favorite album album-1')).toBeInTheDocument()
   })
 })

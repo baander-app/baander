@@ -49,7 +49,6 @@ final class SidebarConfigAdapter implements SidebarConfigPortInterface
             ['id' => 'tv-networks', 'type' => 'page_link', 'label' => 'Networks', 'icon' => 'mic-2', 'config' => ['route' => '/tv/networks']],
             ['id' => 'tv-genres', 'type' => 'page_link', 'label' => 'Genres', 'icon' => 'tag', 'config' => ['route' => '/tv/genres']],
             ['id' => 'tv-watchlists', 'type' => 'page_link', 'label' => 'Watchlists', 'icon' => 'list-music', 'config' => ['route' => '/tv/watchlists']],
-            ['id' => 'tv-favorites', 'type' => 'page_link', 'label' => 'Favorites', 'icon' => 'star', 'config' => ['route' => '/tv/favorites']],
             ['id' => 'tv-recommended', 'type' => 'page_link', 'label' => 'Recommended', 'icon' => 'sparkles', 'config' => ['route' => '/tv/recommended']],
         ],
         'podcasts' => [
@@ -67,7 +66,6 @@ final class SidebarConfigAdapter implements SidebarConfigPortInterface
             ['id' => 'concerts-items', 'type' => 'page_link', 'label' => 'Concerts', 'icon' => 'disc', 'config' => ['route' => '/concerts']],
             ['id' => 'concerts-venues', 'type' => 'page_link', 'label' => 'Venues', 'icon' => 'map-pin', 'config' => ['route' => '/concerts/venues']],
             ['id' => 'concerts-artists', 'type' => 'page_link', 'label' => 'Artists', 'icon' => 'mic-2', 'config' => ['route' => '/concerts/artists']],
-            ['id' => 'concerts-favorites', 'type' => 'page_link', 'label' => 'Favorites', 'icon' => 'star', 'config' => ['route' => '/concerts/favorites']],
             ['id' => 'concerts-nearby', 'type' => 'page_link', 'label' => 'Nearby', 'icon' => 'map-pin', 'config' => ['route' => '/concerts/nearby']],
             ['id' => 'concerts-recommended', 'type' => 'page_link', 'label' => 'Recommended', 'icon' => 'sparkles', 'config' => ['route' => '/concerts/recommended']],
         ],

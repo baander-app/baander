@@ -1,6 +1,8 @@
+import type { ReactElement } from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 // Mock shortcut display hook
 // The party entries have their own tests; here they stay out of the menu.
@@ -44,26 +46,23 @@ vi.mock('@/features/catalog/components/LyricsDialog', () => ({
   LyricsDialog: () => null,
 }))
 
-// Mock API hooks that require QueryClient
-const { playlistIndex } = vi.hoisted(() => ({
+const { playlistIndex, love, toasts } = vi.hoisted(() => ({
   playlistIndex: { rows: undefined as { publicId: string; name: string }[] | undefined },
+  love: { getSongLoveState: vi.fn(), setSongLove: vi.fn(), deleteSongLove: vi.fn() },
+  toasts: { error: vi.fn() },
 }))
 
 vi.mock('@/features/playlist/hooks/use-playlist-index', () => ({
   usePlaylistIndex: () => ({ data: playlistIndex.rows === undefined ? undefined : { data: playlistIndex.rows } }),
 }))
 
-vi.mock('@/shared/api-client/gen/endpoints', () => ({
+vi.mock('@/shared/api-client/gen/endpoints', async importOriginal => ({
+  ...await importOriginal<typeof import('@/shared/api-client/gen/endpoints')>(),
   usePostPlaylistAddSong: () => ({ mutateAsync: vi.fn() }),
+  ...love,
 }))
 
-vi.mock('@tanstack/react-query', async () => {
-  const actual = await vi.importActual('@tanstack/react-query')
-  return {
-    ...actual,
-    useQueryClient: () => ({ invalidateQueries: vi.fn() }),
-  }
-})
+vi.mock('sonner', () => ({ toast: toasts }))
 
 // Mock context panel store
 const mockSetSelectedItem = vi.fn()
@@ -78,10 +77,24 @@ vi.mock('@/features/layout/stores/context-panel-store', () => ({
 
 import { SongContextMenu } from '../SongContextMenu'
 
+function renderWithClient(ui: ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>)
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>(settle => {
+    resolve = settle
+  })
+  return { promise, resolve }
+}
+
 describe('SongContextMenu', () => {
   beforeEach(() => {
-    vi.clearAllMocks()
+    vi.resetAllMocks()
     playlistIndex.rows = undefined
+    love.getSongLoveState.mockResolvedValue({ data: { 'song-1': false } })
   })
 
   const song = {
@@ -96,16 +109,20 @@ describe('SongContextMenu', () => {
   }
 
   function renderMenu() {
-    return render(
+    return renderWithClient(
       <SongContextMenu song={song}>
         <div data-testid="trigger">Song Row</div>
       </SongContextMenu>,
     )
   }
 
+  async function openMenu(user: ReturnType<typeof userEvent.setup>) {
+    await user.pointer({ keys: '[MouseRight]', target: screen.getByTestId('trigger') })
+  }
+
   it('disables playback for unavailable media while keeping playlist and info actions', async () => {
     const user = userEvent.setup()
-    render(<SongContextMenu song={{ ...song, available: false }}><div>Missing song</div></SongContextMenu>)
+    renderWithClient(<SongContextMenu song={{ ...song, available: false }}><div>Missing song</div></SongContextMenu>)
     await user.pointer({ keys: '[MouseRight]', target: screen.getByText('Missing song') })
 
     for (const label of ['Play', 'Play Next', 'Play Last', 'Add to Queue']) {
@@ -132,7 +149,7 @@ describe('SongContextMenu', () => {
     expect(screen.getByText('Go to Album')).toBeInTheDocument()
     expect(screen.getByText('Go to Artist')).toBeInTheDocument()
     expect(screen.getByText('Add to Queue')).toBeInTheDocument()
-    expect(screen.getByText('Love')).toBeInTheDocument()
+    expect(screen.getByText('Add to Favorites')).toBeInTheDocument()
     expect(screen.getByText('Get Info')).toBeInTheDocument()
     expect(screen.getByText('Add to Playlist')).toBeInTheDocument()
   })
@@ -215,5 +232,68 @@ describe('SongContextMenu', () => {
 
     expect(mockSetSelectedItem).toHaveBeenCalledWith({ type: 'song', publicId: 'song-1' })
     expect(mockSetActiveTab).toHaveBeenCalledWith('info')
+  })
+  it('reads the song\'s Favorites state once when the menu opens', async () => {
+    const user = userEvent.setup()
+    renderMenu()
+
+    expect(love.getSongLoveState).not.toHaveBeenCalled()
+    await openMenu(user)
+
+    await waitFor(() => {
+      expect(screen.getByRole('menuitem', { name: 'Add to Favorites' })).not.toHaveAttribute('data-disabled')
+    })
+    expect(love.getSongLoveState).toHaveBeenCalledOnce()
+    expect(love.getSongLoveState).toHaveBeenCalledWith({ songIds: 'song-1' }, expect.anything())
+  })
+
+  it('keeps the Favorites entry disabled until the state has loaded', async () => {
+    const state = deferred<{ data: Record<string, boolean> }>()
+    love.getSongLoveState.mockReturnValue(state.promise)
+    const user = userEvent.setup()
+    renderMenu()
+
+    await openMenu(user)
+
+    expect(screen.getByRole('menuitem', { name: 'Add to Favorites' })).toHaveAttribute('data-disabled')
+    state.resolve({ data: { 'song-1': false } })
+    await waitFor(() => {
+      expect(screen.getByRole('menuitem', { name: 'Add to Favorites' })).not.toHaveAttribute('data-disabled')
+    })
+  })
+
+  it('adds the song to Favorites and offers to remove it the next time the menu opens', async () => {
+    love.setSongLove.mockImplementation(async () => {
+      love.getSongLoveState.mockResolvedValue({ data: { 'song-1': true } })
+    })
+    const user = userEvent.setup()
+    renderMenu()
+    await openMenu(user)
+    const add = screen.getByRole('menuitem', { name: 'Add to Favorites' })
+    await waitFor(() => expect(add).not.toHaveAttribute('data-disabled'))
+
+    await user.click(add)
+
+    expect(love.setSongLove).toHaveBeenCalledWith('song-1')
+    await openMenu(user)
+    expect(await screen.findByRole('menuitem', { name: 'Remove from Favorites' })).toBeInTheDocument()
+    expect(toasts.error).not.toHaveBeenCalled()
+  })
+
+  it('says the write failed and keeps offering to add the song', async () => {
+    love.setSongLove.mockRejectedValue(new Error('Request failed with status code 500'))
+    const user = userEvent.setup()
+    renderMenu()
+    await openMenu(user)
+    const add = screen.getByRole('menuitem', { name: 'Add to Favorites' })
+    await waitFor(() => expect(add).not.toHaveAttribute('data-disabled'))
+
+    await user.click(add)
+
+    await waitFor(() => expect(toasts.error).toHaveBeenCalledWith('Could not update Favorites. Try again.'))
+    await openMenu(user)
+    await waitFor(() => {
+      expect(screen.getByRole('menuitem', { name: 'Add to Favorites' })).not.toHaveAttribute('data-disabled')
+    })
   })
 })

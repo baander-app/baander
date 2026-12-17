@@ -23,6 +23,7 @@ import { ContentText } from '@/shared/typography'
 import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
 import { useShortcutDisplay } from '@/shared/hooks/use-shortcut-display'
 import { PartyMenuItems } from '@/features/party/components/PartyMenuItems'
+import { FavoriteMenuItem } from './FavoriteMenuItem'
 
 interface SongContextMenuProps {
   song: SongContextMenuData
@@ -134,9 +135,7 @@ export function SongContextMenu({ song, children }: SongContextMenuProps) {
 
           <ContextMenuSeparator />
 
-          <ContextMenuItem onClick={() => actions.toggleLove(song.publicId)}>
-            Love
-          </ContextMenuItem>
+          <FavoriteMenuItem kind="song" publicId={song.publicId} />
 
           <ContextMenuItem onClick={() => setLyricsOpen(true)}>
             Lyrics

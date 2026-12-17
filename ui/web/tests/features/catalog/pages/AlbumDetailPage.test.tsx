@@ -28,6 +28,8 @@ vi.mock('@/shared/api-client/gen/endpoints', () => ({
   }),
 }))
 
+vi.mock('@/features/catalog/components/FavoriteToggle', () => ({ FavoriteToggle: () => null }))
+
 vi.mock('@/features/player/stores/player-store', () => ({
   usePlayerStore: (selector: (s: unknown) => unknown) =>
     selector({ playTrack: vi.fn(), insertAfterCurrent: vi.fn(), addToQueue: vi.fn() }),

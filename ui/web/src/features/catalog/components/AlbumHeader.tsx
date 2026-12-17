@@ -4,6 +4,7 @@ import { useImageBlob } from '@/shared/hooks/use-image-blob'
 import { usePlayerStore, type Track } from '@/features/player/stores/player-store'
 import { Button } from '@/shared/components/ui/button'
 import { AlbumContextMenu } from './menus/AlbumContextMenu'
+import { FavoriteToggle } from './FavoriteToggle'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 
@@ -171,6 +172,8 @@ export function AlbumHeader({
         <InfoButton variant="ghost" size="xs" onClick={onToggleMetadata}>
           {metadataOpen ? 'Hide Info' : 'Info'}
         </InfoButton>
+
+        {albumPublicId && <FavoriteToggle kind="album" publicId={albumPublicId} />}
 
         <Button size="xs" onClick={handlePlayAll} disabled={!songs.some((song) => song.available === true)}>
           <Play size={12} fill="currentColor" />

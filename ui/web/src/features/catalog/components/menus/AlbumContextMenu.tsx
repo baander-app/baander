@@ -18,6 +18,7 @@ import { useShortcutDisplay } from '@/shared/hooks/use-shortcut-display'
 import { getAlbumShow } from '@/shared/api-client/gen/endpoints'
 import { songResourcesToTracks } from '../../hooks/use-play-album'
 import { PartyMenuItems } from '@/features/party/components/PartyMenuItems'
+import { FavoriteMenuItem } from './FavoriteMenuItem'
 
 interface AlbumContextMenuProps {
   album: AlbumContextMenuData
@@ -119,6 +120,8 @@ export function AlbumContextMenu({ album, tracks, children }: AlbumContextMenuPr
               </ContextMenuItem>
             </ContextMenuSubContent>
           </ContextMenuSub>
+
+          <FavoriteMenuItem kind="album" publicId={album.publicId} />
 
           <ContextMenuSeparator />
 

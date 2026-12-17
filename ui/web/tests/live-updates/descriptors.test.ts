@@ -15,6 +15,12 @@ function matches(key: readonly unknown[]) {
 const handwrittenVariants: readonly [LiveFamily, readonly unknown[]][] = [
   ['activity', ['/api/user/movies/loved', { page: 1, limit: 24 }, 1]],
   ['activity', ['/api/user/movies/loved/state', 'movie-a']],
+  ['activity', generated.getGetLovedSongsQueryKey({ page: 2, limit: 48 })],
+  ['activity', generated.getGetLovedAlbumsQueryKey({ page: 2, limit: 48 })],
+  ['activity', generated.getGetLovedArtistsQueryKey({ page: 2, limit: 48 })],
+  ['activity', generated.getGetSongLoveStateQueryKey({ songIds: 'song-a' })],
+  ['activity', generated.getGetAlbumLoveStateQueryKey({ albumIds: 'album-a' })],
+  ['activity', generated.getGetArtistLoveStateQueryKey({ artistIds: 'artist-a' })],
   ['activity', ['admin', 'activity', 'summary', 'week']],
   ['activity', ['admin', 'activity', 'top-tracks', 'month']],
   ['activity', ['admin', 'activity', 'top-artists', 'month']],

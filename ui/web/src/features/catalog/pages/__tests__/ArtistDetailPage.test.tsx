@@ -65,6 +65,10 @@ vi.mock('@/shared/api-client/gen/endpoints', () => ({
   getSongIndex: (...args: unknown[]) => mockGetSongIndex(...args),
 }))
 
+vi.mock('@/features/catalog/components/FavoriteToggle', () => ({
+  FavoriteToggle: ({ kind, publicId }: { kind: string; publicId: string }) => <span>Favorite {kind} {publicId}</span>,
+}))
+
 vi.mock('react-router-dom', () => ({
   useParams: () => ({ publicId: 'artist-1' }),
   useNavigate: () => mockNavigate,
@@ -212,6 +216,11 @@ describe('ArtistDetailPage', () => {
     render(<SCTypedThemeProvider theme={testTheme}><ArtistDetailPage /></SCTypedThemeProvider>)
     expect(screen.getByLabelText('Play all')).toBeInTheDocument()
     expect(screen.getByLabelText('Shuffle all')).toBeInTheDocument()
+  })
+
+  it('offers the Favorite toggle of the artist beside Play and Shuffle', () => {
+    render(<SCTypedThemeProvider theme={testTheme}><ArtistDetailPage /></SCTypedThemeProvider>)
+    expect(screen.getByText('Favorite artist artist-1')).toBeInTheDocument()
   })
 
   it.each(['Play all', 'Shuffle all'])('starts the available songs of the artist through %s', async (action) => {

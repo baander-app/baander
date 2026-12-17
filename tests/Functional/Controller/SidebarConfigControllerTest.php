@@ -45,11 +45,51 @@ final class SidebarConfigControllerTest extends TestCase
         $this->assertNotEmpty($data['data']['sections']);
     }
 
-    public function testMovieDefaultsLinkToTheMoviesDestinations(): void
+    /** @return iterable<string, array{string, array<string, array<string, string>>}> */
+    public static function defaultDestinations(): iterable
+    {
+        yield 'music' => ['music', [
+            'music-quick-jump' => ['Home' => '/music', 'Browse' => '/music/browse'],
+            'music-library' => [
+                'Albums' => '/music/albums',
+                'Artists' => '/music/artists',
+                'Songs' => '/music/songs',
+                'Genres' => '/music/genres',
+            ],
+            'music-collections' => ['Playlists' => '/music/playlists', 'Favorites' => '/music/favorites'],
+            'music-discover' => ['Radio' => '/music/radio', 'Recommended' => '/music/recommended'],
+        ]];
+        yield 'movies' => ['movies', [
+            'movies-quick-jump' => ['Home' => '/movies', 'Browse' => '/movies/browse'],
+            'movies-library' => [
+                'All Movies' => '/movies/browse',
+                'People' => '/movies/people',
+                'Directors' => '/movies/directors',
+                'Genres' => '/movies/genres',
+            ],
+            'movies-collections' => ['Collections' => '/movies/collections', 'Favorites' => '/movies/favorites'],
+            'movies-discover' => ['Recently Watched' => '/movies/recent'],
+        ]];
+        yield 'tv without favorites' => ['tv', [
+            'tv-quick-jump' => ['Home' => '/tv', 'Browse' => '/tv/browse'],
+            'tv-library' => ['Shows' => '/tv/shows', 'Networks' => '/tv/networks', 'Genres' => '/tv/genres'],
+            'tv-collections' => ['Watchlists' => '/tv/watchlists'],
+            'tv-discover' => ['Recommended' => '/tv/recommended'],
+        ]];
+        yield 'concerts without favorites' => ['concerts', [
+            'concerts-quick-jump' => ['Home' => '/concerts', 'Browse' => '/concerts/browse'],
+            'concerts-library' => ['Concerts' => '/concerts', 'Venues' => '/concerts/venues', 'Artists' => '/concerts/artists'],
+            'concerts-discover' => ['Nearby' => '/concerts/nearby', 'Recommended' => '/concerts/recommended'],
+        ]];
+    }
+
+    /** @param array<string, array<string, string>> $expected */
+    #[DataProvider('defaultDestinations')]
+    public function testDefaultsLinkToTheirDestinations(string $mediaType, array $expected): void
     {
         $user = $this->createTestUser();
         $body = $this->assertJsonResponse(
-            $this->authenticatedRequest('GET', '/api/user/sidebar-config/movies', $user),
+            $this->authenticatedRequest('GET', '/api/user/sidebar-config/' . $mediaType, $user),
             200,
             'data',
         );
@@ -60,17 +100,7 @@ final class SidebarConfigControllerTest extends TestCase
             }
         }
 
-        self::assertSame([
-            'movies-quick-jump' => ['Home' => '/movies', 'Browse' => '/movies/browse'],
-            'movies-library' => [
-                'All Movies' => '/movies/browse',
-                'People' => '/movies/people',
-                'Directors' => '/movies/directors',
-                'Genres' => '/movies/genres',
-            ],
-            'movies-collections' => ['Collections' => '/movies/collections', 'Favorites' => '/movies/favorites'],
-            'movies-discover' => ['Recently Watched' => '/movies/recent'],
-        ], $links);
+        self::assertSame($expected, $links);
     }
 
     public function testGetWithInvalidMediaTypeReturns422(): void

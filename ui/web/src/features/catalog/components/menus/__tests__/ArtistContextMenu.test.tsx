@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import type { GetSongIndexParams } from '@/shared/api-client/gen/endpoints'
 import { Toaster } from '@/shared/components/ui/sonner'
@@ -24,8 +25,11 @@ const mockPlayTrack = vi.fn()
 const mockInsertAfterCurrent = vi.fn()
 const mockAddToQueue = vi.fn()
 const mockGetSongIndex = vi.fn()
-vi.mock('@/shared/api-client/gen/endpoints', () => ({
+const love = vi.hoisted(() => ({ getArtistLoveState: vi.fn(), setArtistLove: vi.fn(), deleteArtistLove: vi.fn() }))
+vi.mock('@/shared/api-client/gen/endpoints', async importOriginal => ({
+  ...await importOriginal<typeof import('@/shared/api-client/gen/endpoints')>(),
   getSongIndex: (...args: unknown[]) => mockGetSongIndex(...args),
+  ...love,
 }))
 
 vi.mock('@/features/player/stores/player-store', () => ({
@@ -83,6 +87,7 @@ function serveArtistSongs(total: number) {
 describe('ArtistContextMenu', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    love.getArtistLoveState.mockResolvedValue({ data: { 'artist-1': false } })
   })
 
   afterEach(async () => {
@@ -103,13 +108,14 @@ describe('ArtistContextMenu', () => {
   }
 
   function renderMenu() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     return render(
-      <>
+      <QueryClientProvider client={client}>
         <Toaster />
         <ArtistContextMenu artist={artist}>
           <div data-testid="trigger">Artist Card</div>
         </ArtistContextMenu>
-      </>,
+      </QueryClientProvider>,
     )
   }
 
@@ -134,7 +140,27 @@ describe('ArtistContextMenu', () => {
     expect(screen.getByText('Shuffle All Songs')).toBeInTheDocument()
     expect(screen.getByText('Play All Albums')).toBeInTheDocument()
     expect(screen.getByText('Add to Playlist')).toBeInTheDocument()
+    expect(screen.getByText('Add to Favorites')).toBeInTheDocument()
     expect(screen.getByText('Get Info')).toBeInTheDocument()
+  })
+
+  it('removes a favorite artist and offers to add it again the next time the menu opens', async () => {
+    love.getArtistLoveState.mockResolvedValue({ data: { 'artist-1': true } })
+    love.deleteArtistLove.mockImplementation(async () => {
+      love.getArtistLoveState.mockResolvedValue({ data: { 'artist-1': false } })
+    })
+    const user = userEvent.setup()
+    renderMenu()
+    await user.pointer({ keys: '[MouseRight]', target: screen.getByTestId('trigger') })
+    const remove = await screen.findByRole('menuitem', { name: 'Remove from Favorites' })
+    await waitFor(() => expect(remove).not.toHaveAttribute('data-disabled'))
+    expect(love.getArtistLoveState).toHaveBeenCalledWith({ artistIds: 'artist-1' }, expect.anything())
+
+    await user.click(remove)
+
+    expect(love.deleteArtistLove).toHaveBeenCalledWith('artist-1')
+    await user.pointer({ keys: '[MouseRight]', target: screen.getByTestId('trigger') })
+    expect(await screen.findByRole('menuitem', { name: 'Add to Favorites' })).toBeInTheDocument()
   })
 
   it('displays keyboard shortcut for Get Info', async () => {

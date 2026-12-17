@@ -1,13 +1,14 @@
 import { useEffect, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { ArrowLeft, Play, Shuffle } from 'lucide-react'
-import styled from 'styled-components'
+import styled, { css } from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { useBlurhashAccent } from '../hooks/use-blurhash-accent'
 import { useArtistDetail } from '../hooks/use-artist-detail'
 import { usePlayArtist } from '../hooks/use-play-artist'
 import { ArtistDiscography } from '../components/ArtistDiscography'
+import { FavoriteToggle } from '../components/FavoriteToggle'
 import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
 import { textRole } from '@/shared/theme'
 import { ArtistPersonLink } from '../components/WorkPeople'
@@ -66,11 +67,19 @@ const ActionButtons = styled.div`
   gap: 0.25rem;
 `
 
-const ActionButton = styled(Button)`
+const actionButton = css`
   height: auto;
   min-height: 1.75rem;
   gap: 0.25rem;
   padding: 0 0.5rem;
+`
+
+const ActionButton = styled(Button)`
+  ${actionButton}
+`
+
+const FavoriteAction = styled(FavoriteToggle)`
+  ${actionButton}
 `
 
 const DiscographyArea = styled.div`
@@ -229,6 +238,7 @@ export function ArtistDetailPage() {
             <Shuffle size={14} />
             Shuffle
           </ActionButton>
+          <FavoriteAction kind="artist" publicId={publicId} size="sm" />
         </ActionButtons>
       </CompactHeader>
 
