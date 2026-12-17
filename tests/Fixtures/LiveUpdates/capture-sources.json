@@ -1923,6 +1923,12 @@
       "response_cache": "authoritative-read"
     },
     {
+      "table": "media_slot_holders",
+      "mapping": "src/Transcode/Infrastructure/Doctrine/Entity/MediaSlotHolderEntity.php",
+      "classification": "excluded",
+      "reason": "The media worker's record of the slots its children hold, rewritten on every scheduling step; the web server reads it when it counts slots, and no client view shows it."
+    },
+    {
       "table": "member_series_subtitle_preferences",
       "mapping": "src/UserPreference/Infrastructure/Doctrine/Entity/SeriesSubtitlePreferenceEntity.php",
       "classification": "capture",
