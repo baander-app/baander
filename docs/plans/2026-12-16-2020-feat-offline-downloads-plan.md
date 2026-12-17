@@ -1463,6 +1463,8 @@ A miss triggers the stop condition. The commit message names each hardware famil
 - `php scripts/test.php run functional tests/Functional/Download/DownloadChoicesTest.php`
 - the image sizes before and after, in the commit message
 
+- As landed: the image half is on master (6cfffb451: libplacebo v7.387.0 with Vulkan, the Vulkan runtime list, the known-answer clips, the `vulkan_device` gate kind), and the pin of GitHub's build of be11cc27e (`sha256:29a74416…`) added `filter libplacebo`, the application image's copy of the clips at `/opt/baander/dolby-vision/` and the operator guide's Vulkan paragraph. The RPU survives VAAPI decode on the build host, and Mesa 25.0.7 calls RADV not conformant (U20 needs both). The code half waits for U10.
+
 ---
 
 ## Verification Contract

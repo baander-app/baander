@@ -27,10 +27,10 @@ In this order (2026-12-17; CI run 49895830430 on `433ad31e4` passed every job):
    in one order, so they cannot deadlock; then the feature's review
    ([catalog](#catalog-library-and-matching)).
 3. Offline downloads with quality control, as the
-   [plan](docs/plans/2026-12-16-2020-feat-offline-downloads-plan.md) lays out. The
-   estimates unit (U10) waits for the job kind (U8); libplacebo's gate entry, the
-   Dolby Vision clips in the application image and the operator guide's Vulkan
-   paragraph wait for the pin of the FFmpeg build that has them.
+   [plan](docs/plans/2026-12-16-2020-feat-offline-downloads-plan.md) lays out. U11
+   opens download creation only after the estimates (U10) and after the first-picture
+   gap U8 measured closes: with downloads on every video slot, a live start's first
+   picture took about 2 s longer than on a free slot, the plan's stop condition.
 
 After these, take work from the area sections. [Owner decisions](#owner-decisions)
 names what waits on the owner.

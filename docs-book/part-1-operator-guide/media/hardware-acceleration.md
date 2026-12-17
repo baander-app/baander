@@ -75,6 +75,16 @@ carries no Intel VAAPI driver (iHD or i965). `qsv` also needs Intel's oneVPL run
 NVIDIA's driver libraries, which the image does not include; their test encode fails
 at start until the image provides them.
 
+The worker image also carries the Khronos Vulkan loader and Mesa's Vulkan drivers,
+on which FFmpeg's libplacebo filter runs: lavapipe on the CPU, RADV for AMD GPUs and
+ANV for Intel GPUs. lavapipe needs no device node, so every worker has it. RADV opens
+the render node that a VAAPI worker on AMD already receives. With the image's Mesa
+25.0.7 it lists an RX 9070 XT as `AMD Radeon Graphics (RADV GFX1201)`, and libplacebo
+reshapes the FFmpeg image's Dolby Vision profile 5 test clip there as accurately as
+on lavapipe: both give back the original picture at about 53 dB PSNR. NVIDIA's Vulkan
+driver needs the container toolkit's `graphics` capability, which the worker recipe
+does not grant.
+
 Both Quick Sync encoders run without look-ahead, FFmpeg 8.1's default for each.
 `h264_qsv` gets `-look_ahead 0`, which keeps the VBR rate control that holds the
 tier's peak rate and buffer; its look-ahead mode ignores both. `hevc_qsv` has no

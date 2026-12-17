@@ -212,6 +212,9 @@ ARG TARGETPLATFORM
 ARG FFMPEG_IMAGE
 RUN test "$FFMPEG_IMAGE" != scratch || { echo 'FFMPEG_IMAGE is required. Use php scripts/build-application.php, which fills it from the tooling image catalog.' >&2; exit 1; }
 COPY --from=ffmpeg-dist /usr/local/bin/ffmpeg /usr/local/bin/ffprobe /usr/bin/
+# Dolby Vision known-answer clips (a PQ reference and its profile 5 and 8.1
+# encodes) for the media tests of the libplacebo conversion.
+COPY --from=ffmpeg-dist /opt/baander/dolby-vision/ /opt/baander/dolby-vision/
 COPY docker/ffmpeg/runtime-packages.txt /opt/baander/ffmpeg-runtime-packages.txt
 COPY docker/ffmpeg/vulkan-runtime-packages.txt /opt/baander/ffmpeg-vulkan-runtime-packages.txt
 RUN set -xe && \
