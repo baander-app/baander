@@ -2322,10 +2322,21 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "message": {
-                                            "type": "string"
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "message": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "message"
+                                            ]
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -2395,10 +2406,24 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "status": {
-                                            "type": "string"
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "status": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "ok"
+                                                    ]
+                                                }
+                                            },
+                                            "required": [
+                                                "status"
+                                            ]
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -2445,10 +2470,21 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "message": {
-                                            "type": "string"
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "message": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "message"
+                                            ]
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -2495,10 +2531,21 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "message": {
-                                            "type": "string"
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "message": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "message"
+                                            ]
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -2609,26 +2656,38 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "status": {
-                                            "type": "string",
-                                            "enum": [
-                                                "ok"
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "status": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "ok"
+                                                    ]
+                                                },
+                                                "position": {
+                                                    "type": "number"
+                                                },
+                                                "requestId": {
+                                                    "type": "string",
+                                                    "format": "uuid",
+                                                    "description": "Echoed when supplied in the request"
+                                                },
+                                                "acceptedGeneration": {
+                                                    "type": "integer",
+                                                    "description": "Resulting generation of a fresh accepted seek; absent for replayed, stale, terminal or non-seek commands",
+                                                    "minimum": 1
+                                                }
+                                            },
+                                            "required": [
+                                                "status",
+                                                "position"
                                             ]
-                                        },
-                                        "position": {
-                                            "type": "number"
-                                        },
-                                        "requestId": {
-                                            "type": "string",
-                                            "format": "uuid",
-                                            "description": "Echoed when supplied in the request"
-                                        },
-                                        "acceptedGeneration": {
-                                            "type": "integer",
-                                            "description": "Resulting generation of a fresh accepted seek; absent for replayed, stale, terminal or non-seek commands",
-                                            "minimum": 1
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -6956,11 +7015,34 @@
                 },
                 "responses": {
                     "200": {
-                        "description": "Authentication successful",
+                        "description": "Authentication successful: the token pair and the signed-in user",
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/TokenResource"
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/TokenResource"
+                                                },
+                                                {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "user": {
+                                                            "$ref": "#/components/schemas/UserResource"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "user"
+                                                    ]
+                                                }
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -8284,11 +8366,34 @@
                 },
                 "responses": {
                     "200": {
-                        "description": "Authentication successful",
+                        "description": "Authentication successful: the token pair and the signed-in user",
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/TokenResource"
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/TokenResource"
+                                                },
+                                                {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "user": {
+                                                            "$ref": "#/components/schemas/UserResource"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "user"
+                                                    ]
+                                                }
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -19588,7 +19693,7 @@
                 },
                 "responses": {
                     "201": {
-                        "description": "Webhook created",
+                        "description": "Webhook created; the response carries its signing secret, returned once",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -19606,12 +19711,49 @@
                                                 "url": {
                                                     "type": "string"
                                                 },
+                                                "category_filter": {
+                                                    "type": "array",
+                                                    "description": "The notification categories delivered; null delivers every category",
+                                                    "nullable": true,
+                                                    "items": {
+                                                        "type": "string"
+                                                    }
+                                                },
                                                 "secret": {
-                                                    "type": "string"
+                                                    "type": "string",
+                                                    "minLength": 64,
+                                                    "maxLength": 64,
+                                                    "pattern": "^[a-f0-9]{64}$"
+                                                },
+                                                "signing_version": {
+                                                    "type": "integer",
+                                                    "enum": [
+                                                        2
+                                                    ]
+                                                },
+                                                "created_at": {
+                                                    "type": "string",
+                                                    "format": "date-time"
+                                                },
+                                                "updated_at": {
+                                                    "type": "string",
+                                                    "format": "date-time"
                                                 }
-                                            }
+                                            },
+                                            "required": [
+                                                "publicId",
+                                                "url",
+                                                "category_filter",
+                                                "secret",
+                                                "signing_version",
+                                                "created_at",
+                                                "updated_at"
+                                            ]
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -24529,22 +24671,7 @@
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "type": "object",
-                                                "properties": {
-                                                    "sourceId": {
-                                                        "type": "string",
-                                                        "minLength": 21,
-                                                        "maxLength": 21,
-                                                        "pattern": "^[0-9a-zA-Z_-]{21}$"
-                                                    },
-                                                    "countryCode": {
-                                                        "type": "string"
-                                                    },
-                                                    "subscribedAt": {
-                                                        "type": "string",
-                                                        "format": "date-time"
-                                                    }
-                                                }
+                                                "$ref": "#/components/schemas/CountrySubscriptionResource"
                                             }
                                         }
                                     }
@@ -24578,16 +24705,19 @@
                                 "properties": {
                                     "sourceId": {
                                         "type": "string",
+                                        "description": "The radio source to sync the country from; without it, the first active source, which is created when there is none",
+                                        "nullable": true,
                                         "minLength": 21,
                                         "maxLength": 21,
                                         "pattern": "^[0-9a-zA-Z_-]{21}$"
                                     },
                                     "countryCode": {
-                                        "type": "string"
+                                        "type": "string",
+                                        "minLength": 2,
+                                        "maxLength": 2
                                     }
                                 },
                                 "required": [
-                                    "sourceId",
                                     "countryCode"
                                 ]
                             }
@@ -24604,26 +24734,38 @@
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "type": "object",
-                                            "properties": {
-                                                "sourceId": {
-                                                    "type": "string",
-                                                    "minLength": 21,
-                                                    "maxLength": 21,
-                                                    "pattern": "^[0-9a-zA-Z_-]{21}$"
-                                                },
-                                                "countryCode": {
-                                                    "type": "string"
-                                                }
-                                            }
+                                            "$ref": "#/components/schemas/CountrySubscriptionResource"
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
                     },
                     "401": {
                         "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Radio source not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The caller already subscribes to the country from that source",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -25429,31 +25571,7 @@
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "type": "object",
-                                                "properties": {
-                                                    "userId": {
-                                                        "type": "string",
-                                                        "minLength": 21,
-                                                        "maxLength": 21,
-                                                        "pattern": "^[0-9a-zA-Z_-]{21}$"
-                                                    },
-                                                    "stationId": {
-                                                        "type": "string",
-                                                        "description": "The station public ID; GET /api/radio/stations?publicIds= reads the station",
-                                                        "minLength": 21,
-                                                        "maxLength": 21,
-                                                        "pattern": "^[0-9a-zA-Z_-]{21}$"
-                                                    },
-                                                    "starredAt": {
-                                                        "type": "string",
-                                                        "format": "date-time"
-                                                    }
-                                                },
-                                                "required": [
-                                                    "userId",
-                                                    "stationId",
-                                                    "starredAt"
-                                                ]
+                                                "$ref": "#/components/schemas/StarredStationResource"
                                             }
                                         }
                                     }
@@ -25509,26 +25627,38 @@
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "type": "object",
-                                            "properties": {
-                                                "stationId": {
-                                                    "type": "string",
-                                                    "minLength": 21,
-                                                    "maxLength": 21,
-                                                    "pattern": "^[0-9a-zA-Z_-]{21}$"
-                                                },
-                                                "starred": {
-                                                    "type": "boolean"
-                                                }
-                                            }
+                                            "$ref": "#/components/schemas/StarredStationResource"
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
                     },
                     "401": {
                         "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Radio station not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The caller has already starred the station",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -32543,10 +32673,21 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "color": {
-                                            "type": "string"
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "color": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "color"
+                                            ]
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -32595,10 +32736,21 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "color": {
-                                            "type": "string"
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "color": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "color"
+                                            ]
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -45095,6 +45247,78 @@
                     "isSmart",
                     "songCount",
                     "createdAt"
+                ]
+            },
+            "CountrySubscriptionResource": {
+                "type": "object",
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "userId": {
+                        "type": "string",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "sourceId": {
+                        "type": "string",
+                        "description": "The public ID of the radio source whose stations the subscription syncs",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "countryCode": {
+                        "type": "string"
+                    },
+                    "lastSyncedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When the country's stations were last synced; null until the first sync",
+                        "nullable": true
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "publicId",
+                    "userId",
+                    "sourceId",
+                    "countryCode",
+                    "lastSyncedAt",
+                    "createdAt"
+                ]
+            },
+            "StarredStationResource": {
+                "type": "object",
+                "properties": {
+                    "userId": {
+                        "type": "string",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "stationId": {
+                        "type": "string",
+                        "description": "The station public ID; GET /api/radio/stations?publicIds= reads the station",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "starredAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "userId",
+                    "stationId",
+                    "starredAt"
                 ]
             },
             "RecommendationJobResource": {

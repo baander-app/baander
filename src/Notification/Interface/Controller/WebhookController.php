@@ -117,7 +117,7 @@ final class WebhookController
         responses: [
             new OA\Response(
                 response: '201',
-                description: 'Webhook created',
+                description: 'Webhook created; the response carries its signing secret, returned once',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(
                         type: 'object',
@@ -132,10 +132,29 @@ final class WebhookController
                                         pattern: PublicId::SCHEMA_PATTERN,
                                     ),
                                     'url' => new OA\Schema(type: 'string'),
-                                    'secret' => new OA\Schema(type: 'string'),
+                                    'category_filter' => new OA\Schema(
+                                        description: 'The notification categories delivered; null delivers every category',
+                                        type: 'array',
+                                        nullable: true,
+                                        items: new OA\Schema(type: 'string'),
+                                    ),
+                                    'secret' => new OA\Schema(
+                                        type: 'string',
+                                        minLength: 64,
+                                        maxLength: 64,
+                                        pattern: '^[a-f0-9]{64}$',
+                                    ),
+                                    'signing_version' => new OA\Schema(
+                                        type: 'integer',
+                                        enum: [2],
+                                    ),
+                                    'created_at' => new OA\Schema(type: 'string', format: 'date-time'),
+                                    'updated_at' => new OA\Schema(type: 'string', format: 'date-time'),
                                 ],
+                                required: ['publicId', 'url', 'category_filter', 'secret', 'signing_version', 'created_at', 'updated_at'],
                             ),
                         ],
+                        required: ['data'],
                     ),
                 ),
             ),

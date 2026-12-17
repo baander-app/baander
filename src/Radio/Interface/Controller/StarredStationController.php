@@ -10,6 +10,7 @@ use App\Radio\Application\Command\UnstarStationCommand;
 use App\Radio\Application\Port\RadioStationPortInterface;
 use App\Radio\Application\Port\StarredStationPortInterface;
 use App\Radio\Interface\Request\StarStationRequest;
+use App\Radio\Interface\Resource\StarredStationResource;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Interface\Controller\ApiResponsesTrait;
@@ -18,6 +19,7 @@ use App\Shared\Interface\DTO\ValidationError;
 use OpenApi\Spec as OA;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -51,26 +53,7 @@ final class StarredStationController
                         properties: [
                             'data' => new OA\Schema(
                                 type: 'array',
-                                items: new OA\Schema(
-                                    type: 'object',
-                                    properties: [
-                                        'userId' => new OA\Schema(
-                                            type: 'string',
-                                            minLength: PublicId::LENGTH,
-                                            maxLength: PublicId::LENGTH,
-                                            pattern: PublicId::SCHEMA_PATTERN,
-                                        ),
-                                        'stationId' => new OA\Schema(
-                                            description: 'The station public ID; GET /api/radio/stations?publicIds= reads the station',
-                                            type: 'string',
-                                            minLength: PublicId::LENGTH,
-                                            maxLength: PublicId::LENGTH,
-                                            pattern: PublicId::SCHEMA_PATTERN,
-                                        ),
-                                        'starredAt' => new OA\Schema(type: 'string', format: 'date-time'),
-                                    ],
-                                    required: ['userId', 'stationId', 'starredAt'],
-                                ),
+                                items: new OA\Schema(ref: StarredStationResource::class),
                             ),
                         ],
                     ),
@@ -95,7 +78,9 @@ final class StarredStationController
 
         $userId = Uuid::fromString($user->getId());
 
-        return $this->successResponse($this->starredPort->listStarred($userId));
+        return $this->starredPort->listStarred($userId)
+            |> StarredStationResource::collection(...)
+            |> $this->successResponse(...);
     }
 
     #[OA\Operation\Post(
@@ -126,25 +111,29 @@ final class StarredStationController
                     schema: new OA\Schema(
                         type: 'object',
                         properties: [
-                            'data' => new OA\Schema(
-                                type: 'object',
-                                properties: [
-                                    'stationId' => new OA\Schema(
-                                        type: 'string',
-                                        minLength: PublicId::LENGTH,
-                                        maxLength: PublicId::LENGTH,
-                                        pattern: PublicId::SCHEMA_PATTERN,
-                                    ),
-                                    'starred' => new OA\Schema(type: 'boolean'),
-                                ],
-                            ),
+                            'data' => new OA\Schema(ref: StarredStationResource::class),
                         ],
+                        required: ['data'],
                     ),
                 ),
             ),
             new OA\Response(
                 response: '401',
                 description: 'Not authenticated',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
+            new OA\Response(
+                response: '404',
+                description: 'Radio station not found',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
+            new OA\Response(
+                response: '409',
+                description: 'The caller has already starred the station',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(ref: ApiError::class),
                 ),
@@ -170,10 +159,10 @@ final class StarredStationController
         $stationId = $this->stationId($payload->stationId);
 
         $envelope = $this->commandBus->dispatch(new StarStationCommand($userId, $stationId));
-        $handledStamp = $envelope->last(HandledStamp::class);
-        $result = $handledStamp?->getResult() ?? [];
+        $starred = $envelope->last(HandledStamp::class)?->getResult()
+            ?? throw new \LogicException('Starring a station returned no starred station.');
 
-        return $this->created($result);
+        return $this->successResponse(StarredStationResource::from($starred), Response::HTTP_CREATED);
     }
 
     #[OA\Operation\Delete(

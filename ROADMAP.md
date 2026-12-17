@@ -50,6 +50,11 @@ for work are in their area sections, marked "owner, 2026-12-16". Waiting on the 
   `moby/buildkit`, `debian`) and Forgejo's own pulls get `ghcr.io` copies too. Batch
   eight copies only the drills' images; none of the others has failed on the limit.
 - Review the feature pages' pictures at [baander.app/features](https://baander.app/features/).
+- Whether the four 201 answers that are still flat move into the `data` envelope, after
+  which `ApiResponsesTrait::created()` goes: playlist creation, adding a song to a
+  playlist, transcode session creation and the discovery pairing code. Each body
+  matches its schema today, and clients read them flat: the web's
+  `AddToPlaylistDialog.tsx:128` and baander-player's `AIOrchestrator.ts:200`.
 
 ## Master CI
 
@@ -914,9 +919,20 @@ hardware acceptance is outstanding.
 - Four Prometheus gauges and the notification events `AlbumCreated`,
   `TranscodeJobCompleted` and `TranscodeJobFailed` are documented but never emitted.
 - `app:album:duplicates` requires a library UUID that no command prints.
-- **201 response schemas** (owner, 2026-12-16: a separate contract audit). The OpenAPI
-  201 schemas wrap the resource in `data`, while the bodies `->created()` returns are
-  flat. Audit the `->created(` call sites before native apps read these schemas.
+- **Response envelope audit** (owner, 2026-12-16: a separate contract audit). The 201
+  audit fixed the radio star and subscribe answers, and the schemas of login, passkey
+  login, webhook creation, the transcode session controls and the accent colour. Open:
+  - About 29 operations answer 200 with a `data`-wrapped body while their schema shows
+    it flat (a heuristic count over the controllers). A static check of each
+    controller's return statement against its schema would keep them aligned.
+  - The schemas of `GET /api/webhooks/` and `PUT /api/webhooks/{id}` leave out
+    `category_filter`, `created_at` and `updated_at`.
+  - `DELETE /api/radio/starred/{id}` for a station that is not starred answers 500
+    (`StarredStationService::unstar` throws a plain `RuntimeException`); only 204 and
+    401 are documented.
+  - Two concurrent duplicate star or subscribe requests both pass the existence check,
+    and the second insert's unique violation answers 500; a sequential duplicate
+    answers 409.
 - Open policy questions: playback snapshots expose UUIDs despite public-ID payloads;
   Electron CI uses Node 24 while the pages say 26; the database-rotation
   `pooler-credentials` procedure is source-derived and undrilled.

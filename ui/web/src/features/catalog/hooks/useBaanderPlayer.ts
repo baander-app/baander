@@ -1629,7 +1629,7 @@ export function useBaanderPlayer({
                 }
               })
             const send = () =>
-              AXIOS_INSTANCE.post<{ data?: PostTranscodeSessionPosition200 }>(
+              AXIOS_INSTANCE.post<PostTranscodeSessionPosition200>(
                 apiPath`/api/transcode/sessions/${sessionId}/position`,
                 payload,
                 { signal: abort.signal, timeout: 5000 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Radio\Application\Port;
 
+use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Domain\Model\Uuid;
 
 interface CountrySubscriptionPortInterface
@@ -22,6 +23,8 @@ interface CountrySubscriptionPortInterface
 
     /**
      * @return array<string, mixed>
+     *
+     * @throws ConflictException when the user already subscribes to the country from that source
      */
     public function subscribe(Uuid $userId, ?Uuid $sourceId, string $countryCode): array;
 

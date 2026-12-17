@@ -9,6 +9,7 @@ use App\Radio\Application\Command\SyncCountryStationsCommand;
 use App\Radio\Application\Port\CountrySubscriptionPortInterface;
 use App\Radio\Application\Port\RadioSourcePortInterface;
 use App\Radio\Interface\Request\SubscribeCountryRequest;
+use App\Radio\Interface\Resource\CountrySubscriptionResource;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Interface\Controller\ApiResponsesTrait;
@@ -17,6 +18,7 @@ use App\Shared\Interface\DTO\ValidationError;
 use OpenApi\Spec as OA;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -52,19 +54,7 @@ final class CountrySubscriptionController
                         properties: [
                             'data' => new OA\Schema(
                                 type: 'array',
-                                items: new OA\Schema(
-                                    type: 'object',
-                                    properties: [
-                                        'sourceId' => new OA\Schema(
-                                            type: 'string',
-                                            minLength: PublicId::LENGTH,
-                                            maxLength: PublicId::LENGTH,
-                                            pattern: PublicId::SCHEMA_PATTERN,
-                                        ),
-                                        'countryCode' => new OA\Schema(type: 'string'),
-                                        'subscribedAt' => new OA\Schema(type: 'string', format: 'date-time'),
-                                    ],
-                                ),
+                                items: new OA\Schema(ref: CountrySubscriptionResource::class),
                             ),
                         ],
                     ),
@@ -89,7 +79,9 @@ final class CountrySubscriptionController
 
         $userId = Uuid::fromString($user->getId());
 
-        return $this->successResponse($this->subscriptionPort->listSubscriptions($userId));
+        return $this->subscriptionPort->listSubscriptions($userId)
+            |> CountrySubscriptionResource::collection(...)
+            |> $this->successResponse(...);
     }
 
     #[OA\Operation\Post(
@@ -102,14 +94,16 @@ final class CountrySubscriptionController
                     type: 'object',
                     properties: [
                         'sourceId' => new OA\Schema(
+                            description: 'The radio source to sync the country from; without it, the first active source, which is created when there is none',
                             type: 'string',
+                            nullable: true,
                             minLength: PublicId::LENGTH,
                             maxLength: PublicId::LENGTH,
                             pattern: PublicId::SCHEMA_PATTERN,
                         ),
-                        'countryCode' => new OA\Schema(type: 'string'),
+                        'countryCode' => new OA\Schema(type: 'string', minLength: 2, maxLength: 2),
                     ],
-                    required: ['sourceId', 'countryCode'],
+                    required: ['countryCode'],
                 ),
             ),
         ),
@@ -121,25 +115,29 @@ final class CountrySubscriptionController
                     schema: new OA\Schema(
                         type: 'object',
                         properties: [
-                            'data' => new OA\Schema(
-                                type: 'object',
-                                properties: [
-                                    'sourceId' => new OA\Schema(
-                                        type: 'string',
-                                        minLength: PublicId::LENGTH,
-                                        maxLength: PublicId::LENGTH,
-                                        pattern: PublicId::SCHEMA_PATTERN,
-                                    ),
-                                    'countryCode' => new OA\Schema(type: 'string'),
-                                ],
-                            ),
+                            'data' => new OA\Schema(ref: CountrySubscriptionResource::class),
                         ],
+                        required: ['data'],
                     ),
                 ),
             ),
             new OA\Response(
                 response: '401',
                 description: 'Not authenticated',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
+            new OA\Response(
+                response: '404',
+                description: 'Radio source not found',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
+            new OA\Response(
+                response: '409',
+                description: 'The caller already subscribes to the country from that source',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(ref: ApiError::class),
                 ),
@@ -164,9 +162,9 @@ final class CountrySubscriptionController
         $userId = Uuid::fromString($user->getId());
         $sourceId = $payload->sourceId ? $this->sourceId($payload->sourceId) : null;
 
-        $result = $this->subscriptionPort->subscribe($userId, $sourceId, $payload->countryCode);
+        $subscription = $this->subscriptionPort->subscribe($userId, $sourceId, $payload->countryCode);
 
-        return $this->created($result);
+        return $this->successResponse(CountrySubscriptionResource::from($subscription), Response::HTTP_CREATED);
     }
 
     #[OA\Operation\Delete(

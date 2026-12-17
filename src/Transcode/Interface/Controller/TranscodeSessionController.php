@@ -329,8 +329,15 @@ final class TranscodeSessionController
                     schema: new OA\Schema(
                         type: 'object',
                         properties: [
-                            'message' => new OA\Schema(type: 'string'),
+                            'data' => new OA\Schema(
+                                type: 'object',
+                                properties: [
+                                    'message' => new OA\Schema(type: 'string'),
+                                ],
+                                required: ['message'],
+                            ),
                         ],
+                        required: ['data'],
                     ),
                 ),
             ),
@@ -379,8 +386,15 @@ final class TranscodeSessionController
                     schema: new OA\Schema(
                         type: 'object',
                         properties: [
-                            'message' => new OA\Schema(type: 'string'),
+                            'data' => new OA\Schema(
+                                type: 'object',
+                                properties: [
+                                    'message' => new OA\Schema(type: 'string'),
+                                ],
+                                required: ['message'],
+                            ),
                         ],
+                        required: ['data'],
                     ),
                 ),
             ),
@@ -429,8 +443,15 @@ final class TranscodeSessionController
                     schema: new OA\Schema(
                         type: 'object',
                         properties: [
-                            'message' => new OA\Schema(type: 'string'),
+                            'data' => new OA\Schema(
+                                type: 'object',
+                                properties: [
+                                    'message' => new OA\Schema(type: 'string'),
+                                ],
+                                required: ['message'],
+                            ),
                         ],
+                        required: ['data'],
                     ),
                 ),
             ),
@@ -503,8 +524,15 @@ final class TranscodeSessionController
                     schema: new OA\Schema(
                         type: 'object',
                         properties: [
-                            'status' => new OA\Schema(type: 'string'),
+                            'data' => new OA\Schema(
+                                type: 'object',
+                                properties: [
+                                    'status' => new OA\Schema(type: 'string', enum: ['ok']),
+                                ],
+                                required: ['status'],
+                            ),
                         ],
+                        required: ['data'],
                     ),
                 ),
             ),
@@ -615,22 +643,29 @@ final class TranscodeSessionController
                     schema: new OA\Schema(
                         type: 'object',
                         properties: [
-                            'status' => new OA\Schema(
-                                type: 'string',
-                                enum: ['ok'],
-                            ),
-                            'position' => new OA\Schema(type: 'number'),
-                            'requestId' => new OA\Schema(
-                                description: 'Echoed when supplied in the request',
-                                type: 'string',
-                                format: 'uuid',
-                            ),
-                            'acceptedGeneration' => new OA\Schema(
-                                description: 'Resulting generation of a fresh accepted seek; absent for replayed, stale, terminal or non-seek commands',
-                                type: 'integer',
-                                minimum: 1,
+                            'data' => new OA\Schema(
+                                type: 'object',
+                                properties: [
+                                    'status' => new OA\Schema(
+                                        type: 'string',
+                                        enum: ['ok'],
+                                    ),
+                                    'position' => new OA\Schema(type: 'number'),
+                                    'requestId' => new OA\Schema(
+                                        description: 'Echoed when supplied in the request',
+                                        type: 'string',
+                                        format: 'uuid',
+                                    ),
+                                    'acceptedGeneration' => new OA\Schema(
+                                        description: 'Resulting generation of a fresh accepted seek; absent for replayed, stale, terminal or non-seek commands',
+                                        type: 'integer',
+                                        minimum: 1,
+                                    ),
+                                ],
+                                required: ['status', 'position'],
                             ),
                         ],
+                        required: ['data'],
                     ),
                 ),
             ),

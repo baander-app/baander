@@ -84,6 +84,8 @@ final class TranscodeSessionAuthorizationTest extends TestCase
             default => $controller->$operation($session->getPublicId()->toString()),
         };
         self::assertSame(200, $response->getStatusCode());
+        $body = json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame(['data'], array_keys($body), 'The answer comes in the data envelope the OpenAPI document gives it.');
     }
 
     /** @return iterable<string, array{string, string}> */

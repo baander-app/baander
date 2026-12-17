@@ -54,9 +54,20 @@ final class LoginController
         responses: [
             new OA\Response(
                 response: '200',
-                description: 'Authentication successful',
+                description: 'Authentication successful: the token pair and the signed-in user',
                 content: new OA\MediaType\Json(
-                    schema: new OA\Schema(ref: TokenResource::class),
+                    schema: new OA\Schema(
+                        type: 'object',
+                        properties: [
+                            'data' => new OA\Schema(
+                                allOf: [
+                                    new OA\Schema(ref: TokenResource::class),
+                                    new OA\Schema(type: 'object', properties: ['user' => new OA\Schema(ref: UserResource::class)], required: ['user']),
+                                ],
+                            ),
+                        ],
+                        required: ['data'],
+                    ),
                 ),
             ),
             new OA\Response(

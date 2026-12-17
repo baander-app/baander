@@ -78,6 +78,8 @@ All endpoints are prefixed with `/api`.
 | DELETE | `/api/radio/subscriptions/{countryCode}` | Unsubscribe from a country |
 | POST | `/api/radio/subscriptions/{countryCode}/refresh` | Refresh stations for a subscription |
 
+`POST /api/radio/subscriptions` without `sourceId` uses the first active source; when no source is active, `CountrySubscriptionService` creates the default IPRD source. It answers `201` with the subscription under `data`, in the shape the list returns, and `409` when the user already subscribes to that country from that source.
+
 ### Radio Session
 
 | Method | Path | Purpose |
@@ -113,6 +115,8 @@ The station list pages by `limit` and `offset`, with a `limit` of at most 500 (`
 | GET | `/api/radio/starred` | List starred stations |
 | POST | `/api/radio/starred` | Star a station |
 | DELETE | `/api/radio/starred/{stationId}` | Unstar a station |
+
+`POST /api/radio/starred` answers `201` with the starred station under `data`, in the shape the list returns, and `409` when the user has already starred the station.
 
 ## Cross-Context Relationships
 

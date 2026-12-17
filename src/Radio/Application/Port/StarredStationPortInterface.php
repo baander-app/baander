@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Radio\Application\Port;
 
+use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Domain\Model\Uuid;
 
 interface StarredStationPortInterface
@@ -15,6 +16,8 @@ interface StarredStationPortInterface
 
     /**
      * @return array<string, mixed>
+     *
+     * @throws ConflictException when the user has already starred the station
      */
     public function star(Uuid $userId, Uuid $stationId): array;
 

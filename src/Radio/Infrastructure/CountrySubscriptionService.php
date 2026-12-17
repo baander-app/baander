@@ -12,6 +12,7 @@ use App\Radio\Domain\Repository\CountrySubscription\CountrySubscriptionRepositor
 use App\Radio\Domain\Repository\RadioSource\RadioSourceRepositoryInterface;
 use App\Radio\Domain\ValueObject\SyncConfig;
 use App\Radio\Application\Port\RadioPublicIdentityInterface;
+use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\Uuid;
 use RuntimeException;
@@ -71,7 +72,7 @@ final class CountrySubscriptionService implements CountrySubscriptionPortInterfa
         $existing = $this->repository->findByUserAndSourceAndCountry($userId, $sourceId, $countryCode);
 
         if ($existing !== null) {
-            throw new RuntimeException('Already subscribed to this country.');
+            throw new ConflictException('Already subscribed to this country.');
         }
 
         $subscription = CountrySubscription::create($userId, $sourceId, $countryCode);

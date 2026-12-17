@@ -107,6 +107,7 @@ final class WebhookControllerTest extends TestCase
 
         $data = $this->createWebhook($admin, 'https://baander.app/hook');
 
+        $this->assertSame(['publicId', 'url', 'category_filter', 'secret', 'signing_version', 'created_at', 'updated_at'], array_keys($data));
         $this->assertSame('https://baander.app/hook', $data['url']);
         $this->assertArrayHasKey('secret', $data);
         $this->assertNotEmpty($data['secret']);

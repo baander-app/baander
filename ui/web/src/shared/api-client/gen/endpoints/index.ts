@@ -7422,6 +7422,52 @@ export interface PlaylistResource {
   createdAt: string;
 }
 
+export interface CountrySubscriptionResource {
+  /**
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  publicId: string;
+  /**
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  userId: string;
+  /**
+     * The public ID of the radio source whose stations the subscription syncs
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  sourceId: string;
+  countryCode: string;
+  /**
+     * When the country's stations were last synced; null until the first sync
+     * @nullable
+     */
+  lastSyncedAt: string | null;
+  createdAt: string;
+}
+
+export interface StarredStationResource {
+  /**
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  userId: string;
+  /**
+     * The station public ID; GET /api/radio/stations?publicIds= reads the station
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  stationId: string;
+  starredAt: string;
+}
+
 export type RecommendationJobResourceStatus = typeof RecommendationJobResourceStatus[keyof typeof RecommendationJobResourceStatus];
 
 
@@ -9237,8 +9283,12 @@ export type GetTranscodeSessionShow200 = {
   data?: GetTranscodeSessionShow200Data;
 };
 
+export type DeleteTranscodeSessionCancel200Data = {
+  message: string;
+};
+
 export type DeleteTranscodeSessionCancel200 = {
-  message?: string;
+  data: DeleteTranscodeSessionCancel200Data;
 };
 
 export type PatchTranscodeSessionUpdateBodyAudioProfile = typeof PatchTranscodeSessionUpdateBodyAudioProfile[keyof typeof PatchTranscodeSessionUpdateBodyAudioProfile];
@@ -9259,16 +9309,35 @@ export type PatchTranscodeSessionUpdateBody = {
   audioProfile?: PatchTranscodeSessionUpdateBodyAudioProfile;
 };
 
+export type PatchTranscodeSessionUpdate200DataStatus = typeof PatchTranscodeSessionUpdate200DataStatus[keyof typeof PatchTranscodeSessionUpdate200DataStatus];
+
+
+export const PatchTranscodeSessionUpdate200DataStatus = {
+  ok: 'ok',
+} as const;
+
+export type PatchTranscodeSessionUpdate200Data = {
+  status: PatchTranscodeSessionUpdate200DataStatus;
+};
+
 export type PatchTranscodeSessionUpdate200 = {
-  status?: string;
+  data: PatchTranscodeSessionUpdate200Data;
+};
+
+export type PatchTranscodeSessionPause200Data = {
+  message: string;
 };
 
 export type PatchTranscodeSessionPause200 = {
-  message?: string;
+  data: PatchTranscodeSessionPause200Data;
+};
+
+export type PatchTranscodeSessionResume200Data = {
+  message: string;
 };
 
 export type PatchTranscodeSessionResume200 = {
-  message?: string;
+  data: PatchTranscodeSessionResume200Data;
 };
 
 export type PostTranscodeSessionPositionBodyAction = typeof PostTranscodeSessionPositionBodyAction[keyof typeof PostTranscodeSessionPositionBodyAction];
@@ -9298,16 +9367,16 @@ export type PostTranscodeSessionPositionBody = {
   requestId?: string;
 };
 
-export type PostTranscodeSessionPosition200Status = typeof PostTranscodeSessionPosition200Status[keyof typeof PostTranscodeSessionPosition200Status];
+export type PostTranscodeSessionPosition200DataStatus = typeof PostTranscodeSessionPosition200DataStatus[keyof typeof PostTranscodeSessionPosition200DataStatus];
 
 
-export const PostTranscodeSessionPosition200Status = {
+export const PostTranscodeSessionPosition200DataStatus = {
   ok: 'ok',
 } as const;
 
-export type PostTranscodeSessionPosition200 = {
-  status?: PostTranscodeSessionPosition200Status;
-  position?: number;
+export type PostTranscodeSessionPosition200Data = {
+  status: PostTranscodeSessionPosition200DataStatus;
+  position: number;
   /** Echoed when supplied in the request */
   requestId?: string;
   /**
@@ -9315,6 +9384,10 @@ export type PostTranscodeSessionPosition200 = {
      * @minimum 1
      */
   acceptedGeneration?: number;
+};
+
+export type PostTranscodeSessionPosition200 = {
+  data: PostTranscodeSessionPosition200Data;
 };
 
 export type GetAdminActivitySummaryParams = {
@@ -9986,6 +10059,14 @@ export type PostAuthPasskeyLoginPasskeyBody = {
   response: PostAuthPasskeyLoginPasskeyBodyResponse;
 };
 
+export type PostAuthPasskeyLoginPasskey200Data = TokenResource & {
+  user: UserResource;
+};
+
+export type PostAuthPasskeyLoginPasskey200 = {
+  data: PostAuthPasskeyLoginPasskey200Data;
+};
+
 export type PostTotpSetup200Data = {
   secret?: string;
   provisioningUri?: string;
@@ -10160,6 +10241,14 @@ export type PutAuthMePassword200Data = {
 
 export type PutAuthMePassword200 = {
   data?: PutAuthMePassword200Data;
+};
+
+export type PostAuthLoginLogin200Data = TokenResource & {
+  user: UserResource;
+};
+
+export type PostAuthLoginLogin200 = {
+  data: PostAuthLoginLogin200Data;
 };
 
 export type PostAuthWebsocketTicket200 = {
@@ -12198,19 +12287,39 @@ export type PostWebhookCreateBody = {
   category_filter?: string[] | null;
 };
 
+export type PostWebhookCreate201DataSigningVersion = typeof PostWebhookCreate201DataSigningVersion[keyof typeof PostWebhookCreate201DataSigningVersion];
+
+
+export const PostWebhookCreate201DataSigningVersion = {
+  NUMBER_2: 2,
+} as const;
+
 export type PostWebhookCreate201Data = {
   /**
      * @minLength 21
      * @maxLength 21
      * @pattern ^[0-9a-zA-Z_-]{21}$
      */
-  publicId?: string;
-  url?: string;
-  secret?: string;
+  publicId: string;
+  url: string;
+  /**
+     * The notification categories delivered; null delivers every category
+     * @nullable
+     */
+  category_filter: string[] | null;
+  /**
+     * @minLength 64
+     * @maxLength 64
+     * @pattern ^[a-f0-9]{64}$
+     */
+  secret: string;
+  signing_version: PostWebhookCreate201DataSigningVersion;
+  created_at: string;
+  updated_at: string;
 };
 
 export type PostWebhookCreate201 = {
-  data?: PostWebhookCreate201Data;
+  data: PostWebhookCreate201Data;
 };
 
 export type PutWebhookUpdateBody = {
@@ -12708,43 +12817,28 @@ export type PatchAdminQolProfileBody = {
   profile?: PatchAdminQolProfileBodyProfile;
 };
 
-export type GetRadioSubscriptionList200DataItem = {
-  /**
-     * @minLength 21
-     * @maxLength 21
-     * @pattern ^[0-9a-zA-Z_-]{21}$
-     */
-  sourceId?: string;
-  countryCode?: string;
-  subscribedAt?: string;
-};
-
 export type GetRadioSubscriptionList200 = {
-  data?: GetRadioSubscriptionList200DataItem[];
+  data?: CountrySubscriptionResource[];
 };
 
 export type PostRadioSubscriptionSubscribeBody = {
   /**
+     * The radio source to sync the country from; without it, the first active source, which is created when there is none
      * @minLength 21
      * @maxLength 21
+     * @nullable
      * @pattern ^[0-9a-zA-Z_-]{21}$
      */
-  sourceId: string;
+  sourceId?: string | null;
+  /**
+     * @minLength 2
+     * @maxLength 2
+     */
   countryCode: string;
 };
 
-export type PostRadioSubscriptionSubscribe201Data = {
-  /**
-     * @minLength 21
-     * @maxLength 21
-     * @pattern ^[0-9a-zA-Z_-]{21}$
-     */
-  sourceId?: string;
-  countryCode?: string;
-};
-
 export type PostRadioSubscriptionSubscribe201 = {
-  data?: PostRadioSubscriptionSubscribe201Data;
+  data: CountrySubscriptionResource;
 };
 
 export type PostRadioSubscriptionRefresh200Data = {
@@ -12939,25 +13033,8 @@ export type GetRadioStations200 = {
   meta: GetRadioStations200Meta;
 };
 
-export type GetRadioStarredList200DataItem = {
-  /**
-     * @minLength 21
-     * @maxLength 21
-     * @pattern ^[0-9a-zA-Z_-]{21}$
-     */
-  userId: string;
-  /**
-     * The station public ID; GET /api/radio/stations?publicIds= reads the station
-     * @minLength 21
-     * @maxLength 21
-     * @pattern ^[0-9a-zA-Z_-]{21}$
-     */
-  stationId: string;
-  starredAt: string;
-};
-
 export type GetRadioStarredList200 = {
-  data?: GetRadioStarredList200DataItem[];
+  data?: StarredStationResource[];
 };
 
 export type PostRadioStarredStarBody = {
@@ -12969,18 +13046,8 @@ export type PostRadioStarredStarBody = {
   stationId: string;
 };
 
-export type PostRadioStarredStar201Data = {
-  /**
-     * @minLength 21
-     * @maxLength 21
-     * @pattern ^[0-9a-zA-Z_-]{21}$
-     */
-  stationId?: string;
-  starred?: boolean;
-};
-
 export type PostRadioStarredStar201 = {
-  data?: PostRadioStarredStar201Data;
+  data: StarredStationResource;
 };
 
 export type GetAdminRecommendationsCoverage200Data = {
@@ -14336,16 +14403,24 @@ export const GetSubtitleAssetFileFormat = {
   font: 'font',
 } as const;
 
+export type GetAccentColorIndex200Data = {
+  color: string;
+};
+
 export type GetAccentColorIndex200 = {
-  color?: string;
+  data: GetAccentColorIndex200Data;
 };
 
 export type PutAccentColorUpdateBody = {
   color: string;
 };
 
+export type PutAccentColorUpdate200Data = {
+  color: string;
+};
+
 export type PutAccentColorUpdate200 = {
-  color?: string;
+  data: PutAccentColorUpdate200Data;
 };
 
 /**
@@ -23788,9 +23863,9 @@ export const getPostAuthPasskeyLoginPasskeyUrl = () => {
  * Requires a DPoP proof carrying a server-issued nonce, as password login does. The proof is checked before the assertion, so a nonce challenge leaves the assertion valid for a retry. The issued tokens are bound to the proof key.
  * @summary Authenticate with a WebAuthn passkey
  */
-export const postAuthPasskeyLoginPasskey = async (postAuthPasskeyLoginPasskeyBody: PostAuthPasskeyLoginPasskeyBody, options?: Parameters<typeof customInstance>[1]): Promise<TokenResource> => {
+export const postAuthPasskeyLoginPasskey = async (postAuthPasskeyLoginPasskeyBody: PostAuthPasskeyLoginPasskeyBody, options?: Parameters<typeof customInstance>[1]): Promise<PostAuthPasskeyLoginPasskey200> => {
 
-  return customInstance<TokenResource>(getPostAuthPasskeyLoginPasskeyUrl(),
+  return customInstance<PostAuthPasskeyLoginPasskey200>(getPostAuthPasskeyLoginPasskeyUrl(),
   {
     ...options,
     method: 'POST',
@@ -25046,9 +25121,9 @@ export const getPostAuthLoginLoginUrl = () => {
 /**
  * @summary Authenticate with email and password
  */
-export const postAuthLoginLogin = async (loginRequest: LoginRequest, options?: Parameters<typeof customInstance>[1]): Promise<TokenResource> => {
+export const postAuthLoginLogin = async (loginRequest: LoginRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostAuthLoginLogin200> => {
 
-  return customInstance<TokenResource>(getPostAuthLoginLoginUrl(),
+  return customInstance<PostAuthLoginLogin200>(getPostAuthLoginLoginUrl(),
   {
     ...options,
     method: 'POST',

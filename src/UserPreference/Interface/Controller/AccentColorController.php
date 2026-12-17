@@ -48,8 +48,15 @@ final class AccentColorController
                     schema: new OA\Schema(
                         type: 'object',
                         properties: [
-                            'color' => new OA\Schema(type: 'string'),
+                            'data' => new OA\Schema(
+                                type: 'object',
+                                properties: [
+                                    'color' => new OA\Schema(type: 'string'),
+                                ],
+                                required: ['color'],
+                            ),
                         ],
+                        required: ['data'],
                     ),
                 ),
             ),
@@ -99,8 +106,15 @@ final class AccentColorController
                     schema: new OA\Schema(
                         type: 'object',
                         properties: [
-                            'color' => new OA\Schema(type: 'string'),
+                            'data' => new OA\Schema(
+                                type: 'object',
+                                properties: [
+                                    'color' => new OA\Schema(type: 'string'),
+                                ],
+                                required: ['color'],
+                            ),
                         ],
+                        required: ['data'],
                     ),
                 ),
             ),

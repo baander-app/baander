@@ -591,6 +591,64 @@ final class OpenApiSpecTest extends KernelTestCase
         );
     }
 
+    public function test_radio_star_and_subscribe_document_the_list_item_in_the_data_envelope(): void
+    {
+        $spec = $this->getSpec();
+        $resources = [
+            '/api/radio/starred' => ['StarredStationResource', ['userId', 'stationId', 'starredAt']],
+            '/api/radio/subscriptions' => ['CountrySubscriptionResource', ['publicId', 'userId', 'sourceId', 'countryCode', 'lastSyncedAt', 'createdAt']],
+        ];
+        foreach ($resources as $path => [$component, $fields]) {
+            $responses = $spec['paths'][$path]['post']['responses'];
+            $created = $responses['201']['content']['application/json']['schema'];
+            $listed = $spec['paths'][$path]['get']['responses']['200']['content']['application/json']['schema'];
+
+            self::assertSame(['data'], array_keys($created['properties']), $path);
+            self::assertSame(['data'], $created['required'], $path);
+            self::assertSame(['$ref' => '#/components/schemas/' . $component], $created['properties']['data'], $path);
+            self::assertSame($created['properties']['data'], $listed['properties']['data']['items'], $path);
+            self::assertSame($fields, array_keys($spec['components']['schemas'][$component]['properties']), $component);
+            self::assertSame($fields, $spec['components']['schemas'][$component]['required'], $component);
+            self::assertSame('#/components/schemas/ApiError', $responses['409']['content']['application/json']['schema']['$ref'], $path);
+        }
+        $subscribe = $spec['paths']['/api/radio/subscriptions']['post']['requestBody']['content']['application/json']['schema'];
+        self::assertSame(['countryCode'], $subscribe['required']);
+        self::assertTrue($subscribe['properties']['sourceId']['nullable']);
+    }
+
+    /** Each of these answers comes from successResponse(), which wraps its payload in `data`. */
+    public function test_wrapped_answers_document_the_data_envelope(): void
+    {
+        $spec = $this->getSpec();
+        $answers = [
+            ['/api/auth/login', 'post', '200'],
+            ['/api/auth/login/passkey', 'post', '200'],
+            ['/api/webhooks/', 'post', '201'],
+            ['/api/transcode/sessions/{publicId}/pause', 'patch', '200'],
+            ['/api/transcode/sessions/{publicId}/resume', 'patch', '200'],
+            ['/api/transcode/sessions/{publicId}', 'delete', '200'],
+            ['/api/transcode/sessions/{publicId}', 'patch', '200'],
+            ['/api/transcode/sessions/{publicId}/position', 'post', '200'],
+            ['/api/user/accent-color/', 'get', '200'],
+            ['/api/user/accent-color/', 'put', '200'],
+        ];
+        foreach ($answers as [$path, $method, $status]) {
+            $schema = $spec['paths'][$path][$method]['responses'][$status]['content']['application/json']['schema'];
+
+            self::assertSame(['data'], array_keys($schema['properties']), $method . ' ' . $path);
+            self::assertSame(['data'], $schema['required'], $method . ' ' . $path);
+        }
+        foreach (['/api/auth/login', '/api/auth/login/passkey'] as $path) {
+            $session = $spec['paths'][$path]['post']['responses']['200']['content']['application/json']['schema']['properties']['data'];
+            self::assertSame('#/components/schemas/TokenResource', $session['allOf'][0]['$ref'], $path);
+            self::assertSame('#/components/schemas/UserResource', $session['allOf'][1]['properties']['user']['$ref'], $path);
+            self::assertSame(['user'], $session['allOf'][1]['required'], $path);
+        }
+        $webhook = $spec['paths']['/api/webhooks/']['post']['responses']['201']['content']['application/json']['schema']['properties']['data'];
+        self::assertSame(['publicId', 'url', 'category_filter', 'secret', 'signing_version', 'created_at', 'updated_at'], array_keys($webhook['properties']));
+        self::assertSame(array_keys($webhook['properties']), $webhook['required']);
+    }
+
     public function test_player_save_schema_requires_typed_bounded_fields(): void
     {
         $spec = $this->getSpec();

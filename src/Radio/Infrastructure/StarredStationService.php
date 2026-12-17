@@ -9,6 +9,7 @@ use App\Radio\Domain\Repository\RadioStation\RadioStationRepositoryInterface;
 use App\Radio\Domain\Model\StarredStation\StarredStation;
 use App\Radio\Domain\Repository\StarredStation\StarredStationRepositoryInterface;
 use App\Radio\Application\Port\RadioPublicIdentityInterface;
+use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\Uuid;
 use RuntimeException;
@@ -34,7 +35,7 @@ final class StarredStationService implements StarredStationPortInterface
         $existing = $this->repository->findByUserIdAndStationId($userId, $stationId);
 
         if ($existing !== null) {
-            throw new RuntimeException('Station already starred.');
+            throw new ConflictException('Station already starred.');
         }
 
         $starred = StarredStation::create($userId, $stationId);
