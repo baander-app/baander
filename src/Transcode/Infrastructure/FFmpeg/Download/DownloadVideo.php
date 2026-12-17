@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Transcode\Infrastructure\FFmpeg\Download;
 
 use App\Transcode\Application\DTO\DownloadEncoder;
+use App\Transcode\Application\DTO\LibplaceboDevice;
 use App\Transcode\Domain\ValueObject\HardwareAccelerator;
 use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
@@ -16,6 +17,10 @@ use InvalidArgumentException;
  *
  * HDR is kept only in 10-bit HEVC or AV1 from an HDR source; otherwise an HDR source is tone-mapped
  * to BT.709. The tier's frame bounds the picture, and no tier keeps the source's frame.
+ *
+ * A Dolby Vision profile 5 source has no base layer: libplacebo reshapes it into BT.2020 PQ, so it
+ * counts as an HDR source, and on lavapipe only up to the 1080p tier's frame. libplacebo also
+ * tone-maps another HDR source to SDR when the download runs it on a GPU.
  */
 final readonly class DownloadVideo
 {
@@ -25,6 +30,8 @@ final readonly class DownloadVideo
      *                          holds: the budget loop's in the bitrate and size modes, null in the quality mode
      * @param ?float $sourceStartTime the start time FFmpeg reads from the source opened at its head; a Blu-ray
      *                                title with entry points is entered on that clock
+     * @param ?LibplaceboDevice $libplacebo the Vulkan device libplacebo filters the picture on; null for
+     *                                      the software tone map or a picture that needs none
      */
     public function __construct(
         public VideoSourceInput $source,
@@ -36,6 +43,7 @@ final readonly class DownloadVideo
         public ?QualityTier $tier = null,
         public ?int $peakBitrate = null,
         public ?float $sourceStartTime = null,
+        public ?LibplaceboDevice $libplacebo = null,
     ) {
         if (!isset($encoder->controls[$bitDepth])) {
             throw new InvalidArgumentException(sprintf('%s is not qualified for %d-bit downloads.', $encoder->encoder, $bitDepth));
@@ -43,15 +51,19 @@ final readonly class DownloadVideo
         if (!in_array($encoder->accelerator, [HardwareAccelerator::None, HardwareAccelerator::Vaapi], true)) {
             throw new InvalidArgumentException(sprintf('%s makes no downloads: only software and VAAPI encoders are measured.', $encoder->encoder));
         }
-        if ($hdr && ($encoder->codec === 'h264' || $bitDepth !== 10 || $probe->colorSpace?->isHdr() !== true)) {
+        if ($hdr && ($encoder->codec === 'h264' || $bitDepth !== 10 || !$this->hdrSource())) {
             throw new InvalidArgumentException('HDR is kept only from an HDR source in 10-bit HEVC or AV1.');
-        }
-        if ($picture->doviProfile === 5) {
-            throw new InvalidArgumentException('A Dolby Vision profile 5 source has no base layer to encode.');
         }
         if ($probe->width < 2 || $probe->height < 2 || !is_finite($probe->framerate) || $probe->framerate <= 0.0) {
             throw new InvalidArgumentException('A download needs the source\'s frame and frame rate.');
         }
+        $this->checkLibplacebo();
+    }
+
+    /** Whether the source's picture is HDR: tagged PQ or HLG, or a Dolby Vision profile 5 picture reshaped to PQ. */
+    public function hdrSource(): bool
+    {
+        return $this->picture->profile5() || $this->probe->isHdr();
     }
 
     /**
@@ -63,13 +75,23 @@ final readonly class DownloadVideo
      */
     public function frame(): array
     {
-        $width = $this->probe->width;
-        $height = $this->probe->height;
-        if ($this->tier === null) {
+        return self::frameOf($this->probe, $this->picture, $this->tier);
+    }
+
+    /**
+     * frame() of a download of the source at the tier, before the encoder is chosen.
+     *
+     * @return array{int, int}
+     */
+    public static function frameOf(VideoProbeResult $probe, SourcePicture $picture, ?QualityTier $tier): array
+    {
+        $width = $probe->width;
+        $height = $probe->height;
+        if ($tier === null) {
             return [$width - $width % 2, $height - $height % 2];
         }
-        $displayWidth = $this->picture->displayWidth($width);
-        $scale = min(1.0, $this->tier->width / $displayWidth, $this->tier->height / $height);
+        $displayWidth = $picture->displayWidth($width);
+        $scale = min(1.0, $tier->width / $displayWidth, $tier->height / $height);
         $even = static fn (float $side): int => max(2, 2 * (int) round($side / 2));
 
         return [$even($displayWidth * $scale), $even($height * $scale)];
@@ -86,6 +108,33 @@ final readonly class DownloadVideo
         [$width, $height] = $this->frame();
 
         return CodecLevel::of($this->encoder->codec, $width, $height, $this->probe->framerate, $this->peakBitrate);
+    }
+
+    /**
+     * libplacebo reshapes a profile 5 picture and nothing else does; it otherwise only tone-maps an HDR
+     * source to SDR. lavapipe feeds no VAAPI encoder, and a GPU feeds only the VAAPI device it is
+     * derived from.
+     */
+    private function checkLibplacebo(): void
+    {
+        $device = $this->libplacebo;
+        $profile5 = $this->picture->profile5();
+        if ($device === null) {
+            if ($profile5) {
+                throw new InvalidArgumentException('A Dolby Vision profile 5 source has no base layer: libplacebo must reshape it.');
+            }
+
+            return;
+        }
+        if (!$profile5 && (!$this->hdrSource() || $this->hdr)) {
+            throw new InvalidArgumentException('libplacebo filters only a profile 5 picture or an HDR picture tone-mapped to SDR.');
+        }
+        if ($profile5 && !$device->convertsFrame(...$this->frame())) {
+            throw new InvalidArgumentException(sprintf('%s converts a profile 5 picture only up to %dx%d.', $device->driver, ...LibplaceboDevice::LAVAPIPE_FRAME));
+        }
+        if ($this->encoder->accelerator === HardwareAccelerator::Vaapi && $this->encoder->device !== $device->vaapiDevice) {
+            throw new InvalidArgumentException('A VAAPI encoder takes libplacebo\'s output only from the Vulkan device derived from its own VAAPI device.');
+        }
     }
 
     public function scales(): bool

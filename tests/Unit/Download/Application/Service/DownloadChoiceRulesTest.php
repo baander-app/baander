@@ -11,7 +11,9 @@ use App\Download\Application\DTO\DownloadDevice;
 use App\Download\Application\Service\DownloadChoiceRules;
 use App\Shared\Domain\Model\PublicId;
 use App\Transcode\Application\DTO\DownloadEncoder;
+use App\Transcode\Application\DTO\LibplaceboDevice;
 use App\Transcode\Application\DTO\QualifiedDownloadEncoders;
+use App\Transcode\Application\DTO\RequestedQuality;
 use App\Transcode\Domain\ValueObject\HardwareAccelerator;
 use PHPUnit\Framework\TestCase;
 
@@ -151,7 +153,45 @@ final class DownloadChoiceRulesTest extends TestCase
         self::assertNull($choices->original);
     }
 
-    public function testADolbyVisionProfile5SourceIsOfferedOnlyAsItsOriginalToADeviceThatDecodesProfile5(): void
+    public function testAProfile5SourceOffersHdr10OnHevcAndAv1ToAPqHdrDeviceAndSdrOnEveryCodec(): void
+    {
+        $device = $this->device(tenBitVideoCodecs: ['hevc', 'av1'], pqVideoCodecs: ['hevc', 'av1'], hdrDisplay: true);
+
+        $choices = $this->choices(videoCodec: 'hevc', dolbyVisionProfile: 5, device: $device, encoders: self::withDevices([self::lavapipe()]));
+
+        foreach (['h264', 'hevc', 'av1'] as $codec) {
+            self::assertNull($this->codec($choices, $codec)['reason'], $codec);
+        }
+        self::assertNull($this->codec($choices, 'hevc')['hdr']['reason']);
+        self::assertNull($this->codec($choices, 'av1')['hdr']['reason']);
+        self::assertSame(DownloadChoiceReason::ServerCannotEncode, $this->codec($choices, 'h264')['hdr']['reason']);
+        self::assertSame(DownloadChoiceReason::DolbyVisionProfile, $choices->original, 'The Original goes only to a device that decodes profile 5.');
+    }
+
+    public function testAProfile5SourceIsConvertedOnlyIntoEncodersItsLibplaceboDeviceFeeds(): void
+    {
+        $device = $this->device(tenBitVideoCodecs: ['hevc', 'av1'], pqVideoCodecs: ['hevc', 'av1'], hdrDisplay: true);
+        $lavapipe = new LibplaceboDevice('lavapipe', 'llvmpipe (LLVM 19.1.7, 256 bits)', '', ['libx264' => [8], 'libx265' => [8]]);
+
+        $choices = $this->choices(dolbyVisionProfile: 5, device: $device, encoders: self::withDevices([$lavapipe]));
+
+        self::assertNull($this->codec($choices, 'hevc')['reason']);
+        self::assertSame(DownloadChoiceReason::ServerCannotEncode, $this->codec($choices, 'hevc')['hdr']['reason']);
+        self::assertSame(DownloadChoiceReason::ServerCannotEncode, $this->codec($choices, 'av1')['reason']);
+    }
+
+    public function testOnLavapipeA2160pProfile5SourceIsConvertedUpTo1080p(): void
+    {
+        $choices = $this->choices(width: 3840, height: 2160, dolbyVisionProfile: 5, encoders: self::withDevices([self::lavapipe()]));
+
+        self::assertNull($this->resolution($choices, '1080p')['reason']);
+        self::assertSame(DownloadChoiceReason::ServerCannotEncode, $this->resolution($choices, '1440p')['reason']);
+        self::assertSame(DownloadChoiceReason::ServerCannotEncode, $this->resolution($choices, '4K')['reason']);
+        self::assertSame(DownloadChoiceReason::ServerCannotEncode, $this->resolution($choices, RequestedQuality::SOURCE)['reason']);
+        self::assertNull($this->resolution($this->choices(width: 3840, height: 2160, encoders: self::withDevices([self::lavapipe()])), '4K')['reason'], 'Other sources keep the software tone map at every size.');
+    }
+
+    public function testWithoutALibplaceboDeviceAProfile5SourceIsOfferedOnlyAsItsOriginalToADeviceThatDecodesProfile5(): void
     {
         $profile5 = $this->choices(width: 3840, height: 2160, dolbyVisionProfile: 5, device: $this->device(dolbyVisionProfiles: [5]));
         $noProfile5 = $this->choices(width: 3840, height: 2160, dolbyVisionProfile: 5, device: $this->device(dolbyVisionProfiles: [8]));
@@ -340,6 +380,23 @@ final class DownloadChoiceRulesTest extends TestCase
             dolbyVisionProfiles: $dolbyVisionProfiles,
             hdrDisplay: $hdrDisplay,
         );
+    }
+
+    /** @param list<LibplaceboDevice> $devices */
+    private static function withDevices(array $devices): QualifiedDownloadEncoders
+    {
+        $modes = ['quality' => 'crf', 'bitrate' => 'vbr', 'size' => 'vbr'];
+
+        return new QualifiedDownloadEncoders(str_repeat('a', 32), [
+            new DownloadEncoder('libx264', 'h264', HardwareAccelerator::None, '', [8 => $modes]),
+            new DownloadEncoder('libx265', 'hevc', HardwareAccelerator::None, '', [8 => $modes, 10 => $modes]),
+            new DownloadEncoder('libsvtav1', 'av1', HardwareAccelerator::None, '', [8 => $modes, 10 => $modes]),
+        ], $devices);
+    }
+
+    private static function lavapipe(): LibplaceboDevice
+    {
+        return new LibplaceboDevice('lavapipe', 'llvmpipe (LLVM 19.1.7, 256 bits)', '', ['libx264' => [8], 'libx265' => [8, 10], 'libsvtav1' => [8, 10]]);
     }
 
     /** @param array<int, array<string, string>> $controls */

@@ -47,6 +47,8 @@ final readonly class VideoProbeResult implements JsonSerializable
         public array $chapters = [],
         /** @var list<array{index: int, filename: string, mimeType: string, codec: string}> */
         public array $fontAttachments = [],
+        /** The Dolby Vision profile the video stream's configuration record names; null without one. */
+        public ?int $dolbyVisionProfile = null,
     ) {
         $selected = $this->selectedAudioStream();
         $this->audioChannels = $selected->channels ?? $audioChannels;
@@ -189,7 +191,16 @@ final readonly class VideoProbeResult implements JsonSerializable
                 $videoEnd ?? (float) ($format['duration'] ?? 0.0) - ($sourceTimestampOrigin ?? 0.0),
             ),
             fontAttachments: $fontAttachments,
+            dolbyVisionProfile: self::dolbyVisionProfile($videoStream['side_data_list'] ?? null),
         );
+    }
+
+    /** The profile a stream's Dolby Vision configuration record names, among its side data. */
+    private static function dolbyVisionProfile(mixed $sideData): ?int
+    {
+        $record = array_find(is_array($sideData) ? $sideData : [], static fn (mixed $data): bool => is_array($data) && is_int($data['dv_profile'] ?? null));
+
+        return is_array($record) ? $record['dv_profile'] : null;
     }
 
     /**
@@ -249,6 +260,7 @@ final readonly class VideoProbeResult implements JsonSerializable
             selectedAudioStreamIndex: $data['selectedAudioStreamIndex'] ?? null,
             chapters: $data['chapters'] ?? [],
             fontAttachments: array_values(array_filter(array_map(self::fontAttachment(...), $data['fontAttachments'] ?? []))),
+            dolbyVisionProfile: is_int($data['dolbyVisionProfile'] ?? null) ? $data['dolbyVisionProfile'] : null,
         );
     }
 
@@ -547,6 +559,7 @@ final readonly class VideoProbeResult implements JsonSerializable
             'selectedAudioStreamIndex' => $this->selectedAudioStreamIndex,
             'chapters' => $this->chapters,
             'fontAttachments' => $this->fontAttachments,
+            'dolbyVisionProfile' => $this->dolbyVisionProfile,
             'sourceTimestampOrigin' => $this->sourceTimestampOrigin,
             'width' => $this->width,
             'height' => $this->height,

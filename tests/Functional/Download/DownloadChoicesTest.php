@@ -10,6 +10,7 @@ use App\Catalog\Infrastructure\Doctrine\Entity\VideoEntity;
 use App\Tests\Functional\Auth\SetsUpGuests;
 use App\Tests\Functional\TestCase;
 use App\Transcode\Application\DTO\DownloadEncoder;
+use App\Transcode\Application\DTO\LibplaceboDevice;
 use App\Transcode\Application\DTO\OfflineEncodeRequest;
 use App\Transcode\Application\DTO\OfflineEstimate;
 use App\Transcode\Application\DTO\OfflineEstimateRequest;
@@ -17,6 +18,7 @@ use App\Transcode\Application\DTO\QualifiedDownloadEncoders;
 use App\Transcode\Application\Port\OfflineEncodeInterface;
 use App\Transcode\Application\Port\OfflineEncodeMonitorInterface;
 use App\Transcode\Domain\ValueObject\HardwareAccelerator;
+use Closure;
 
 final class DownloadChoicesTest extends TestCase
 {
@@ -25,10 +27,18 @@ final class DownloadChoicesTest extends TestCase
 
     private const string URI = '/api/downloads/choices';
 
+    /** @var list<LibplaceboDevice> the libplacebo devices the workers' download encoders record */
+    private array $libplacebo = [];
+
     protected function setUp(): void
     {
         parent::setUp();
-        self::getContainer()->set(OfflineEncodeInterface::class, new class implements OfflineEncodeInterface {
+        self::getContainer()->set(OfflineEncodeInterface::class, new class(fn (): array => $this->libplacebo) implements OfflineEncodeInterface {
+            /** @param Closure(): list<LibplaceboDevice> $libplacebo */
+            public function __construct(private readonly Closure $libplacebo)
+            {
+            }
+
             public function qualifiedDownloadEncoders(): QualifiedDownloadEncoders
             {
                 $everyMode = ['quality' => 'crf', 'bitrate' => 'vbr', 'size' => 'vbr'];
@@ -37,7 +47,7 @@ final class DownloadChoicesTest extends TestCase
                     new DownloadEncoder('libx264', 'h264', HardwareAccelerator::None, '', [8 => $everyMode]),
                     new DownloadEncoder('libx265', 'hevc', HardwareAccelerator::None, '', [8 => $everyMode, 10 => $everyMode]),
                     new DownloadEncoder('libsvtav1', 'av1', HardwareAccelerator::None, '', [8 => $everyMode, 10 => $everyMode]),
-                ]);
+                ], ($this->libplacebo)());
             }
 
             public function sampleIdentity(string $videoCodec, bool $keepHdr): ?string
@@ -114,6 +124,39 @@ final class DownloadChoicesTest extends TestCase
         self::assertSame(['available' => false, 'reason' => 'server_cannot_encode'], $this->option($this->codec($onAnHdrDisplay, 'h264')['hdr']));
         self::assertSame(['available' => false, 'reason' => 'device_cannot_decode'], $this->option($this->codec($onAnSdrDisplay, 'hevc')['hdr']));
         self::assertSame(['available' => true, 'reason' => null], $this->option($this->codec($onAnSdrDisplay, 'hevc')));
+    }
+
+    public function testAProfile5SourceOnAServerWithLavapipeIsConvertedUpTo1080pAndKeepsHdrForAPqHdrDevice(): void
+    {
+        $library = $this->library();
+        $member = $this->viewer($library);
+        $video = $this->video($library, width: 3840, height: 2160, videoCodec: 'hevc', pixFmt: 'yuv420p10le', dolbyVisionProfile: 5);
+        $this->libplacebo = [new LibplaceboDevice('lavapipe', 'llvmpipe (LLVM 19.1.7, 256 bits)', '', ['libx264' => [8], 'libx265' => [8, 10], 'libsvtav1' => [8, 10]])];
+        $hdrDevice = ['tenBitVideoCodecs' => ['hevc', 'av1'], 'pqVideoCodecs' => ['hevc', 'av1'], 'hdrDisplay' => true];
+
+        $choices = $this->choices($member, $video, $hdrDevice);
+
+        foreach (['h264', 'hevc', 'av1'] as $codec) {
+            self::assertSame(['available' => true, 'reason' => null], $this->option($this->codec($choices, $codec)), $codec);
+        }
+        self::assertSame(['available' => true, 'reason' => null], $this->option($this->codec($choices, 'hevc')['hdr']));
+        self::assertSame(['available' => true, 'reason' => null], $this->option($this->codec($choices, 'av1')['hdr']));
+        self::assertTrue($this->resolution($choices, '1080p')['available']);
+        self::assertSame('server_cannot_encode', $this->resolution($choices, '4K')['reason']);
+        self::assertSame('server_cannot_encode', $this->resolution($choices, 'source')['reason']);
+        self::assertSame(['available' => false, 'reason' => 'dolby_vision_profile'], $choices['original']);
+        $profile5Player = ['containers' => ['matroska', 'mp4'], 'maxBitDepth' => 10, 'pixelFormats' => ['yuv420p10le'], 'dolbyVisionProfiles' => [5]];
+        self::assertSame(['available' => true, 'reason' => null], $this->choices($member, $video, [...$profile5Player, ...$hdrDevice])['original']);
+    }
+
+    public function testWithoutALibplaceboDeviceAProfile5SourceIsNotConverted(): void
+    {
+        $library = $this->library();
+        $video = $this->video($library, width: 3840, height: 2160, videoCodec: 'hevc', pixFmt: 'yuv420p10le', dolbyVisionProfile: 5);
+
+        $choices = $this->choices($this->viewer($library), $video);
+
+        self::assertSame(['dolby_vision_profile'], $this->convertedReasons($choices));
     }
 
     public function testAMemberASuperAdminCapsAt720pSees1080pWithTheCap(): void

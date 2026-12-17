@@ -33,6 +33,12 @@ final readonly class SourcePicture
         return $width * $this->sarNumerator / $this->sarDenominator;
     }
 
+    /** Whether the stream is Dolby Vision profile 5, which has no base layer: only its RPU reshapes it into colours. */
+    public function profile5(): bool
+    {
+        return $this->doviProfile === 5;
+    }
+
     public function squarePixels(): bool
     {
         return $this->sarNumerator === $this->sarDenominator;

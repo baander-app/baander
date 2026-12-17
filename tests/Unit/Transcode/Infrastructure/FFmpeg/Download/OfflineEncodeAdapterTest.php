@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Transcode\Infrastructure\FFmpeg\Download;
 use App\Catalog\Application\Port\VideoPortInterface;
 use App\Shared\Application\Port\SystemSettingsPortInterface;
 use App\Transcode\Application\DTO\DownloadEncoder;
+use App\Transcode\Application\DTO\LibplaceboDevice;
 use App\Transcode\Application\DTO\QualifiedDownloadEncoders;
 use App\Transcode\Domain\ValueObject\EncoderProfile;
 use App\Transcode\Domain\ValueObject\HardwareAccelerator;
@@ -63,5 +64,9 @@ final class OfflineEncodeAdapterTest extends TestCase
         self::assertEquals($download, $adapter->qualifiedDownloadEncoders());
         self::assertSame('libsvtav1 ' . str_repeat('b', 32) . ' software', $adapter->sampleIdentity('av1', true), 'Samples are told apart by encoder, build and tone-mapping path.');
         self::assertNull($adapter->sampleIdentity('av1', false), 'No qualified encoder makes 8-bit AV1 here.');
+
+        $lavapipe = new LibplaceboDevice('lavapipe', 'llvmpipe (LLVM 19.1.7, 256 bits)', '', ['libsvtav1' => [10]]);
+        $store->publish(EncoderProfile::software(), 1.0, 'worker-baander', new QualifiedDownloadEncoders($download->ffmpegBuild, $download->encoders, [$lavapipe]));
+        self::assertSame('libsvtav1 ' . str_repeat('b', 32) . ' libplacebo-lavapipe', $adapter->sampleIdentity('av1', true), 'A worker that gains a libplacebo device measures its samples again.');
     }
 }

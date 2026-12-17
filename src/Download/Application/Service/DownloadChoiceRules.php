@@ -18,6 +18,10 @@ use App\Transcode\Application\DTO\RequestedQuality;
  * 10 bits on a device that decodes the codec at 10 bits with the source's transfer function and
  * shows HDR. A ladder tier is the bounding box of the converted frame; the source's own size and
  * the Original are held to the cap and the quality policy as their frame's reference tier.
+ *
+ * A Dolby Vision profile 5 picture has no base layer. It is converted only where a media worker
+ * records a libplacebo device, which reshapes it to PQ, into the encoders that device feeds, and on
+ * lavapipe only up to lavapipe's frame.
  */
 final readonly class DownloadChoiceRules
 {
@@ -50,8 +54,7 @@ final readonly class DownloadChoiceRules
         return match (true) {
             !$facts->downloadsAllowed => DownloadChoiceReason::DownloadsDisabled,
             $facts->downloadSlots < 1 => DownloadChoiceReason::NoDownloadSlots,
-            // No worker records a way to convert a profile 5 picture.
-            $facts->dolbyVisionProfile === self::DOLBY_VISION_PROFILE_WITHOUT_BASE_LAYER => DownloadChoiceReason::DolbyVisionProfile,
+            self::profile5($facts) && $facts->encoders?->libplaceboDevice() === null => DownloadChoiceReason::DolbyVisionProfile,
             default => null,
         };
     }
@@ -64,8 +67,7 @@ final readonly class DownloadChoiceRules
             !$facts->downloadsAllowed => DownloadChoiceReason::DownloadsDisabled,
             $facts->discTitle => DownloadChoiceReason::DiscTitle,
             $this->sourceAboveCap($facts) => DownloadChoiceReason::UserCap,
-            $facts->dolbyVisionProfile === self::DOLBY_VISION_PROFILE_WITHOUT_BASE_LAYER
-                && !$device->decodesDolbyVision(self::DOLBY_VISION_PROFILE_WITHOUT_BASE_LAYER) => DownloadChoiceReason::DolbyVisionProfile,
+            self::profile5($facts) && !$device->decodesDolbyVision(self::DOLBY_VISION_PROFILE_WITHOUT_BASE_LAYER) => DownloadChoiceReason::DolbyVisionProfile,
             $facts->hdr !== null && !$device->showsHdr($facts->videoCodec ?? '', $facts->hdr) => DownloadChoiceReason::DeviceCannotDecode,
             !$facts->originalPlays => DownloadChoiceReason::DeviceCannotDecode,
             default => null,
@@ -109,8 +111,21 @@ final readonly class DownloadChoiceRules
                 || ($destination->maxHeight !== null && $height > $destination->maxHeight) => DownloadChoiceReason::DeviceCannotDecode,
             $this->aboveCap($facts->userCap, $tier) => DownloadChoiceReason::UserCap,
             !in_array($tier, $facts->policyTiers, true) => DownloadChoiceReason::QualityPolicy,
+            self::profile5($facts) && !self::reshapes($facts, $width, $height) => DownloadChoiceReason::ServerCannotEncode,
             default => null,
         };
+    }
+
+    /** Whether the libplacebo device converts the profile 5 source fitted inside the frame. */
+    private static function reshapes(DownloadChoiceFacts $facts, int $width, int $height): bool
+    {
+        $device = $facts->encoders?->libplaceboDevice();
+        if ($device === null || $facts->width === null || $facts->height === null) {
+            return false;
+        }
+        $scale = min(1.0, $width / $facts->width, $height / $facts->height);
+
+        return $device->convertsFrame((int) round($facts->width * $scale), (int) round($facts->height * $scale));
     }
 
     private function sourceAboveCap(DownloadChoiceFacts $facts): bool
@@ -136,10 +151,11 @@ final readonly class DownloadChoiceRules
                 !$this->encodes($facts, $codec, self::SDR_BIT_DEPTH) => DownloadChoiceReason::ServerCannotEncode,
                 default => null,
             };
+            $transfer = self::hdr($facts);
             $hdr = $converted ?? match (true) {
-                $facts->hdr === null => DownloadChoiceReason::AboveSource,
+                $transfer === null => DownloadChoiceReason::AboveSource,
                 !in_array($codec, self::HDR_CODECS, true) => DownloadChoiceReason::ServerCannotEncode,
-                !$facts->device->showsHdr($codec, $facts->hdr) => DownloadChoiceReason::DeviceCannotDecode,
+                !$facts->device->showsHdr($codec, $transfer) => DownloadChoiceReason::DeviceCannotDecode,
                 !$this->encodes($facts, $codec, self::HDR_BIT_DEPTH) => DownloadChoiceReason::ServerCannotEncode,
                 default => null,
             };
@@ -172,12 +188,25 @@ final readonly class DownloadChoiceRules
     private function encodes(DownloadChoiceFacts $facts, string $codec, int $bitDepth, ?DownloadRateMode $mode = null): bool
     {
         $modes = $mode === null ? DownloadRateMode::cases() : [$mode];
+        $reshaping = self::profile5($facts) ? $facts->encoders?->libplaceboDevice() : null;
 
         return array_any(
             $facts->encoders->encoders ?? [],
             static fn (DownloadEncoder $encoder): bool => $encoder->codec === $codec
+                && ($reshaping === null || $reshaping->feeds($encoder->encoder, $bitDepth))
                 && array_any($modes, static fn (DownloadRateMode $candidate): bool => $encoder->covers($bitDepth, $candidate)),
         );
+    }
+
+    private static function profile5(DownloadChoiceFacts $facts): bool
+    {
+        return $facts->dolbyVisionProfile === self::DOLBY_VISION_PROFILE_WITHOUT_BASE_LAYER;
+    }
+
+    /** The transfer function of the picture a converted download starts from: a reshaped profile 5 picture is PQ. */
+    private static function hdr(DownloadChoiceFacts $facts): ?string
+    {
+        return $facts->hdr ?? (self::profile5($facts) ? 'pq' : null);
     }
 
     /** @return list<array{streamIndex: int, codec: ?string, channels: ?int, language: ?string, title: ?string, default: bool, action: 'copy'|'convert'}> */

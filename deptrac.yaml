@@ -1061,7 +1061,7 @@ deptrac:
     - name: 'Transcode Offline Encode Contract'
       collectors:
         - type: classLike
-          value: '^App\\Transcode\\Application\\(Port\\OfflineEncode(Monitor)?Interface|DTO\\(DownloadEncoder|DownloadRateMode|QualifiedDownloadEncoders|OfflineEncode(Request|Stage|Error)|OfflineEstimate(Request)?|ScoreBasis|VmafModel)|Exception\\OfflineEncodeFailedException)$'
+          value: '^App\\Transcode\\Application\\(Port\\OfflineEncode(Monitor)?Interface|DTO\\(DownloadEncoder|DownloadRateMode|LibplaceboDevice|QualifiedDownloadEncoders|OfflineEncode(Request|Stage|Error)|OfflineEstimate(Request)?|ScoreBasis|VmafModel)|Exception\\OfflineEncodeFailedException)$'
 
     - name: 'Transcode Application'
       collectors:
@@ -1091,7 +1091,7 @@ deptrac:
             - type: classLike
               value: '^App\\Transcode\\Application\\Port\\DiscProbePortInterface$'
             - type: classLike
-              value: '^App\\Transcode\\Application\\(Port\\OfflineEncode(Monitor)?Interface|DTO\\(DownloadEncoder|DownloadRateMode|QualifiedDownloadEncoders|OfflineEncode(Request|Stage|Error)|OfflineEstimate(Request)?|ScoreBasis|VmafModel)|Exception\\OfflineEncodeFailedException)$'
+              value: '^App\\Transcode\\Application\\(Port\\OfflineEncode(Monitor)?Interface|DTO\\(DownloadEncoder|DownloadRateMode|LibplaceboDevice|QualifiedDownloadEncoders|OfflineEncode(Request|Stage|Error)|OfflineEstimate(Request)?|ScoreBasis|VmafModel)|Exception\\OfflineEncodeFailedException)$'
 
     - name: 'Transcode Infrastructure'
       collectors:

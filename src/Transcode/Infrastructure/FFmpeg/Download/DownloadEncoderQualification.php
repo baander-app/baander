@@ -7,6 +7,7 @@ namespace App\Transcode\Infrastructure\FFmpeg\Download;
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Transcode\Application\DTO\DownloadEncoder;
 use App\Transcode\Application\DTO\DownloadRateMode;
+use App\Transcode\Application\DTO\LibplaceboDevice;
 use App\Transcode\Application\DTO\QualifiedDownloadEncoders;
 use App\Transcode\Domain\ValueObject\HardwareAccelerator;
 use App\Transcode\Infrastructure\FFmpeg\FFmpegArguments;
@@ -29,9 +30,16 @@ use Psr\Log\LoggerInterface;
  * and 10 bits, the depths a download writes them at. A rate mode an encoder fails at a bit depth is
  * left out, with the reason logged.
  *
- * The result is cached in the qualification directory under a digest of the FFmpeg binary and of
- * every command the checks run, so a worker start with the same build, device and checks reads it
- * instead of encoding again.
+ * libplacebo is then checked on each Vulkan device the worker has: lavapipe, and on a VAAPI worker
+ * the GPU's Vulkan device derived from its VAAPI device. A device qualifies when it reshapes the
+ * image's Dolby Vision profile 5 known-answer clip within KNOWN_ANSWER_PSNR of the picture the clip
+ * was made from. Its output is then encoded by each qualified encoder it can feed, at each of the
+ * encoder's bit depths: BT.2020 PQ at 10 bits, tone-mapped BT.709 at 8. lavapipe feeds the software
+ * encoders, a GPU also the VAAPI encoders on its node. A device that feeds none is left out.
+ *
+ * The result is cached in the qualification directory under a digest of the FFmpeg binary, the
+ * clips and every command the checks run, so a worker start with the same build, device and checks
+ * reads it instead of encoding again.
  */
 class DownloadEncoderQualification
 {
@@ -61,9 +69,22 @@ class DownloadEncoderQualification
 
     private const string CHUNK_LIST = "ffconcat version 1.0\nfile chunk-0.mp4\nfile chunk-1.mp4\n";
 
+    /** The lowest PSNR, in dB, of a reshaped frame against its known answer; a frame the RPU does not reshape scores about 20. */
+    private const float KNOWN_ANSWER_PSNR = 40.0;
+
+    private const int CLIP_FRAMES = 8;
+
+    /** Timestamps as frame numbers in one time base, so the PSNR filter pairs the clips' frames one to one. */
+    private const string FRAME_NUMBERS = 'settb=1/25,setpts=N';
+
+    private const string PROFILE_5_CLIP = 'profile5.mp4';
+
+    private const string REFERENCE_CLIP = 'reference.mkv';
+
     /**
      * @param string $qualificationDirectory where the checks write their files and the result is cached, on storage
      *        the execution worker shares; empty for the system temporary directory
+     * @param string $dolbyVisionClips the directory of the image's Dolby Vision known-answer clips
      */
     public function __construct(
         private readonly DeploymentProfile $deploymentProfile,
@@ -71,6 +92,7 @@ class DownloadEncoderQualification
         private readonly string $ffmpegPath = '/usr/bin/ffmpeg',
         private readonly string $ffprobePath = '/usr/bin/ffprobe',
         private readonly string $qualificationDirectory = '',
+        private readonly string $dolbyVisionClips = '/opt/baander/dolby-vision',
     ) {
     }
 
@@ -95,7 +117,8 @@ class DownloadEncoderQualification
             return $cached;
         }
         $started = hrtime(true);
-        $result = new QualifiedDownloadEncoders($build, $this->qualifyEncoders($directory));
+        $encoders = $this->qualifyEncoders($directory);
+        $result = new QualifiedDownloadEncoders($build, $encoders, $this->qualifyDevices($directory, $encoders));
         $this->writeCache($cache, $result);
         $this->logger->info('Qualified the download encoders', [
             'encoders' => self::summary($result),
@@ -188,6 +211,182 @@ class DownloadEncoderQualification
         }
     }
 
+    /**
+     * @param list<DownloadEncoder> $encoders
+     * @return list<LibplaceboDevice>
+     */
+    private function qualifyDevices(string $directory, array $encoders): array
+    {
+        if (!is_file($this->clip(self::PROFILE_5_CLIP)) || !is_file($this->clip(self::REFERENCE_CLIP))) {
+            $this->logger->warning('No Vulkan device was qualified: the Dolby Vision known-answer clips are missing', ['directory' => $this->dolbyVisionClips]);
+
+            return [];
+        }
+        $devices = [];
+        foreach ($this->vulkanDevices() as $vaapiDevice) {
+            $name = $this->knownAnswer($vaapiDevice);
+            if ($name === null) {
+                continue;
+            }
+            $fed = [];
+            foreach ($encoders as $encoder) {
+                foreach (self::feedable($encoder, $vaapiDevice) ? array_keys($encoder->controls) : [] as $bitDepth) {
+                    if ($this->feeds($encoder, $bitDepth, $vaapiDevice, $directory)) {
+                        $fed[$encoder->encoder][] = $bitDepth;
+                    }
+                }
+            }
+            if ($fed === []) {
+                $this->logger->warning('A Vulkan device fed no download encoder', ['device' => $name]);
+                continue;
+            }
+            $devices[] = new LibplaceboDevice(LibplaceboDevice::driverOf($name), $name, $vaapiDevice, $fed);
+        }
+
+        return $devices;
+    }
+
+    /**
+     * The device's name when libplacebo on it reshapes the profile 5 clip to its known answer; null
+     * when it does not, with the reason logged.
+     */
+    private function knownAnswer(string $vaapiDevice): ?string
+    {
+        $result = $this->exec($this->knownAnswerCommand($vaapiDevice));
+        $output = $result['output'] . $result['error'];
+        $psnr = self::psnrFrames($output);
+        $name = preg_match('/Device \d+ selected: (.+) \([a-z ]+\) \(0x[0-9a-f]+\)$/m', $output, $selected) === 1 ? $selected[1] : null;
+        $failure = match (true) {
+            $result['code'] !== 0 => 'libplacebo failed: ' . self::failureReason($result['error']),
+            $name === null => 'FFmpeg named no Vulkan device.',
+            count($psnr) !== self::CLIP_FRAMES => sprintf('%d of %d frames were reshaped.', count($psnr), self::CLIP_FRAMES),
+            min($psnr) < self::KNOWN_ANSWER_PSNR => sprintf('The reshaped clip misses its known answer: %.1f dB, below %.0f dB.', min($psnr), self::KNOWN_ANSWER_PSNR),
+            default => null,
+        };
+        if ($failure !== null) {
+            $this->logger->warning('A Vulkan device failed the libplacebo check', ['device' => $vaapiDevice === '' ? 'llvmpipe' : $vaapiDevice, 'reason' => $failure]);
+
+            return null;
+        }
+
+        return $name;
+    }
+
+    /**
+     * Whether the encoder, at the bit depth, encodes libplacebo's output on the device into a file
+     * that carries the output's colours and decodes to its frames.
+     */
+    private function feeds(DownloadEncoder $encoder, int $bitDepth, string $vaapiDevice, string $directory): bool
+    {
+        $work = $directory . '/' . bin2hex(random_bytes(8));
+        if (!@mkdir($work, 0755)) {
+            return $this->rejects($encoder->encoder, $bitDepth, 'libplacebo', 'The check directory could not be written.');
+        }
+        try {
+            $commands = $this->libplaceboCommands($encoder->encoder, $bitDepth, (string) array_first($encoder->controls[$bitDepth]), $vaapiDevice, $work);
+            $encode = $this->exec($commands['encode']);
+            if ($encode['code'] !== 0) {
+                return $this->rejects($encoder->encoder, $bitDepth, 'libplacebo', 'libplacebo\'s output did not encode: ' . self::failureReason($encode['error']));
+            }
+            $tags = trim($this->exec($commands['probe'])['output']);
+            $expected = $bitDepth === 10 ? 'smpte2084,bt2020' : 'bt709,bt709';
+            if ($tags !== $expected) {
+                return $this->rejects($encoder->encoder, $bitDepth, 'libplacebo', sprintf('libplacebo\'s output was encoded with the colours %s, not %s.', $tags, $expected));
+            }
+            $decode = $this->exec($commands['decode']);
+            $mismatch = $decode['code'] === 0
+                ? self::decodeMismatch($decode['output'] . $decode['error'], self::CLIP_FRAMES)
+                : 'The encoded file did not decode: ' . self::failureReason($decode['error']);
+
+            return $mismatch === null || $this->rejects($encoder->encoder, $bitDepth, 'libplacebo', 'libplacebo\'s output, encoded: ' . $mismatch);
+        } finally {
+            foreach (glob($work . '/*') ?: [] as $file) {
+                @unlink($file);
+            }
+            @rmdir($work);
+        }
+    }
+
+    /** @return list<string> */
+    private function knownAnswerCommand(string $vaapiDevice): array
+    {
+        return [
+            $this->ffmpegPath, '-nostdin', '-hide_banner', '-nostats', '-v', 'verbose',
+            ...LibplaceboChain::device($vaapiDevice),
+            ...FFmpegArguments::inputClause($this->clip(self::PROFILE_5_CLIP), FFmpegInputKind::LibraryVideo),
+            ...FFmpegArguments::inputClause($this->clip(self::REFERENCE_CLIP), FFmpegInputKind::LibraryVideo),
+            '-lavfi', sprintf('[0:v]%s,%s[reshaped];[1:v]%2$s[reference];[reshaped][reference]psnr=shortest=1:stats_file=-', LibplaceboChain::filter(true, 'yuv420p10le'), self::FRAME_NUMBERS),
+            '-f', 'null', '-',
+        ];
+    }
+
+    /**
+     * The commands of one encoder's libplacebo check: the encode of the profile 5 clip's reshaped
+     * picture, the probe of its colours, and its decode beside the same picture.
+     *
+     * @return array{encode: list<string>, probe: list<string>, decode: list<string>}
+     */
+    private function libplaceboCommands(string $encoder, int $bitDepth, string $control, string $vaapiDevice, string $work): array
+    {
+        $vaapi = HardwareAccelerator::fromEncoderName($encoder) === HardwareAccelerator::Vaapi;
+        $hdr = $bitDepth === 10;
+        $format = $hdr ? 'yuv420p10le' : 'yuv420p';
+        $output = $work . '/libplacebo.mp4';
+        $clip = FFmpegArguments::inputClause($this->clip(self::PROFILE_5_CLIP), FFmpegInputKind::LibraryVideo);
+        $filter = $vaapi
+            ? LibplaceboChain::filter($hdr, $hdr ? 'p010' : 'nv12') . ',' . LibplaceboChain::VAAPI_UPLOAD
+            : LibplaceboChain::filter($hdr, $format);
+
+        return [
+            'encode' => [
+                $this->ffmpegPath, '-nostdin', '-y', '-hide_banner', '-loglevel', 'level+error',
+                ...LibplaceboChain::device($vaapiDevice),
+                ...$clip,
+                '-vf', $filter,
+                '-c:v', $encoder,
+                ...self::encoderOptions($encoder),
+                ...self::rateControl($encoder, $control, 0),
+                '-an', '-f', 'mp4', $output,
+            ],
+            'probe' => [
+                $this->ffprobePath, '-v', 'error', '-select_streams', 'v:0',
+                '-show_entries', 'stream=color_transfer,color_primaries', '-of', 'csv=p=0',
+                ...FFmpegArguments::inputClause($output, FFmpegInputKind::DownloadChunk),
+            ],
+            'decode' => [
+                $this->ffmpegPath, '-nostdin', '-hide_banner', '-loglevel', 'level+error',
+                ...LibplaceboChain::device($vaapiDevice),
+                ...FFmpegArguments::inputClause($output, FFmpegInputKind::DownloadChunk),
+                ...$clip,
+                '-lavfi', sprintf('[1:v]%s,%s[source];[0:v]format=%s,%2$s[decoded];[decoded][source]psnr=shortest=1:stats_file=-', LibplaceboChain::filter($hdr, $format), self::FRAME_NUMBERS, $format),
+                '-f', 'null', '-',
+            ],
+        ];
+    }
+
+    /**
+     * The render nodes of the worker's Vulkan devices: empty for lavapipe, then the VAAPI device's
+     * node on a VAAPI worker.
+     *
+     * @return non-empty-list<string>
+     */
+    private function vulkanDevices(): array
+    {
+        return $this->accelerator() === HardwareAccelerator::Vaapi ? ['', $this->device()] : [''];
+    }
+
+    /** lavapipe feeds the software encoders; a GPU also the VAAPI encoders on its own node. */
+    private static function feedable(DownloadEncoder $encoder, string $vaapiDevice): bool
+    {
+        return $encoder->accelerator === HardwareAccelerator::None
+            || ($encoder->accelerator === HardwareAccelerator::Vaapi && $vaapiDevice !== '' && $encoder->device === $vaapiDevice);
+    }
+
+    private function clip(string $name): string
+    {
+        return $this->dolbyVisionClips . '/' . $name;
+    }
+
     private function rejects(string $encoder, int $bitDepth, string $control, string $reason): bool
     {
         $this->logger->warning('A download encoder check failed', [
@@ -256,11 +455,18 @@ class DownloadEncoderQualification
             foreach (self::bitDepths($encoder) as $bitDepth) {
                 foreach ([...self::qualityControls($encoder), 'vbr'] as $control) {
                     $commands[] = $this->commands($encoder, $bitDepth, $control, '');
+                    foreach ($this->vulkanDevices() as $vaapiDevice) {
+                        $commands[] = $this->libplaceboCommands($encoder, $bitDepth, $control, $vaapiDevice, '');
+                    }
                 }
             }
         }
+        foreach ($this->vulkanDevices() as $vaapiDevice) {
+            $commands[] = $this->knownAnswerCommand($vaapiDevice);
+        }
+        $clips = array_map(fn (string $name): string|false => @hash_file('xxh128', $this->clip($name)), [self::PROFILE_5_CLIP, self::REFERENCE_CLIP]);
 
-        $json = json_encode([$build, $commands], JSON_THROW_ON_ERROR);
+        $json = json_encode([$build, $commands, $clips], JSON_THROW_ON_ERROR);
 
         return hash('xxh128', $json);
     }
@@ -455,20 +661,19 @@ class DownloadEncoderQualification
     }
 
     /**
-     * What sets the decoded join apart from its source, or null when both chunks' frames decoded
-     * without errors at MINIMUM_PSNR or more.
+     * What sets a decoded file apart from its source, or null when all its frames decoded without
+     * errors at MINIMUM_PSNR or more.
      */
-    private static function decodeMismatch(string $output): ?string
+    private static function decodeMismatch(string $output, int $frames = 2 * self::CHUNK_FRAMES): ?string
     {
         $errors = self::errorLines($output);
-        preg_match_all('/^n:\d+ .*?\bpsnr_avg:(inf|[0-9.]+)/m', $output, $matches);
-        $psnr = array_map(static fn (string $value): float => $value === 'inf' ? INF : (float) $value, $matches[1]);
+        $psnr = self::psnrFrames($output);
         $findings = [];
         if ($errors !== []) {
             $findings[] = sprintf('the decoder reported %d errors, first: %s', count($errors), trim((string) reset($errors)));
         }
-        if (count($psnr) !== 2 * self::CHUNK_FRAMES) {
-            $findings[] = sprintf('%d of %d frames decoded', count($psnr), 2 * self::CHUNK_FRAMES);
+        if (count($psnr) !== $frames) {
+            $findings[] = sprintf('%d of %d frames decoded', count($psnr), $frames);
         }
         if ($psnr !== [] && min($psnr) < self::MINIMUM_PSNR) {
             $findings[] = sprintf('the lowest frame PSNR against the source is %.1f dB, below %.0f dB', min($psnr), self::MINIMUM_PSNR);
@@ -488,6 +693,14 @@ class DownloadEncoderQualification
         return preg_grep('/\[(?:error|fatal|panic)\]/', explode("\n", $output)) ?: [];
     }
 
+    /** @return list<float> each frame's average PSNR in the psnr filter's stats, a lossless frame's as INF */
+    private static function psnrFrames(string $output): array
+    {
+        preg_match_all('/^n:\d+ .*?\bpsnr_avg:(inf|[0-9.]+)/m', $output, $matches);
+
+        return array_map(static fn (string $value): float => $value === 'inf' ? INF : (float) $value, $matches[1]);
+    }
+
     private static function failureReason(string $output): string
     {
         $errors = self::errorLines($output);
@@ -501,7 +714,7 @@ class DownloadEncoderQualification
         return substr(implode(' | ', $tail), 0, 512);
     }
 
-    /** @return array<string, string> each encoder's bit depths and their rate modes, for the log */
+    /** @return array<string, string> each encoder's bit depths and their rate modes, and each Vulkan device's encoders, for the log */
     private static function summary(QualifiedDownloadEncoders $result): array
     {
         $summary = [];
@@ -512,6 +725,10 @@ class DownloadEncoderQualification
                 $depths[] = sprintf('%d bits: %s', $bitDepth, $names);
             }
             $summary[$encoder->encoder] = implode('; ', $depths);
+        }
+        foreach ($result->libplacebo as $device) {
+            $fed = array_map(static fn (string $encoder, array $bitDepths): string => sprintf('%s %s bits', $encoder, implode('/', $bitDepths)), array_keys($device->encoders), $device->encoders);
+            $summary['libplacebo on ' . $device->name] = implode(', ', $fed);
         }
 
         return $summary;

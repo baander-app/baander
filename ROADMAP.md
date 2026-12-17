@@ -24,8 +24,11 @@ In this order (2026-12-17; [Master CI](#master-ci) names the jobs that fail on m
 2. Offline downloads with quality control, as the
    [plan](docs/plans/2026-12-16-2020-feat-offline-downloads-plan.md) lays out. Members can
    request, list, cancel and retry downloads (U11), and downloads are held while a live
-   start waits for its first picture. Next: U12 (transfer, fetch confirmation, purge),
-   and U22's code half.
+   start waits for its first picture. Profile 5 sources convert through libplacebo on
+   lavapipe (U22's code half). Next: U12 (transfer, fetch confirmation, purge) and U13
+   (device presets). Open from U22: the stored encoder pin leaves out the tone-map path
+   (a deviation from KTD21), and the operator guide does not yet describe the Vulkan
+   devices downloads use.
 
 After these, take work from the area sections. [Owner decisions](#owner-decisions)
 names what waits on the owner.
@@ -50,6 +53,11 @@ for work are in their area sections, marked "owner, 2026-12-16". Waiting on the 
   `moby/buildkit`, `debian`) and Forgejo's own pulls get `ghcr.io` copies too. Batch
   eight copies only the drills' images; none of the others has failed on the limit.
 - Review the feature pages' pictures at [baander.app/features](https://baander.app/features/).
+- Review two choices offline downloads U22 took under the autonomy instruction
+  (2026-12-17): the library probe records a source's Dolby Vision profile, which
+  reverses KTD5's "library probe unchanged", because a profile 5 stream carries no PQ
+  tags and otherwise reads as SDR HEVC; and the tone-map path enters the chunk
+  parameter hash and the sample identity but not the stored encoder pin.
 - Review three choices offline downloads U11 took under the autonomy instruction
   (2026-12-17): a retry after the source changed creates a new download instead of
   pinning the old one again; a download whose reservation exceeds the whole storage
@@ -359,7 +367,8 @@ preview before release
    and the signing retry.
 3. **Encoders.** `hevc_vaapi` on the RX 9070 (Mesa 25.0.7) writes init-segment
    parameter sets that differ from the stream's; qualification rejects it, so this host
-   encodes `h264_vaapi` and offers no tier above 4K. Quick Sync and NVENC have not run
+   encodes `h264_vaapi` and offers no tier above 4K. Download qualification rejects it
+   on this host too. Quick Sync and NVENC have not run
    on real hardware. DVD closed captions make `hevc_vaapi` run at about 0.15× real
    time; the owner chose on 2026-12-16 to keep the A/53 caption SEI, so revisit this
    only when a host's HEVC hardware encoder passes qualification.

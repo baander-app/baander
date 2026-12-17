@@ -23,7 +23,8 @@ use InvalidArgumentException;
  * Vision metadata. Interlaced video is deinterlaced frame for frame with bwdif, the frame rate is
  * kept, and the picture is scaled with lanczos in software, then uploaded for a VAAPI encoder.
  * An HDR source whose HDR is not kept is tone-mapped to BT.709 after scaling and loses its HDR
- * metadata.
+ * metadata. When libplacebo filters the picture, one libplacebo pass scales it with lanczos,
+ * reshapes a profile 5 picture and tone-maps it.
  */
 final readonly class DownloadCommandBuilder
 {
@@ -65,12 +66,43 @@ final readonly class DownloadCommandBuilder
     }
 
     /**
+     * The decode of the chunk's source frames that keeps those carrying Dolby Vision metadata, and
+     * writes their count to its standard output as its last `frame=` line.
+     *
+     * @return non-empty-list<string>
+     */
+    public function dolbyVisionFrames(DownloadVideo $video, Chunk $chunk, int $threads): array
+    {
+        $inputs = SourceInputClauses::open(
+            $video->source,
+            $chunk->startSeconds(),
+            hasAudio: false,
+            sourceTimestampOrigin: $video->probe->sourceTimestampOrigin,
+            sourceStartTime: $video->sourceStartTime,
+        );
+        $filters = [$inputs->videoFilters, sprintf('trim=end_frame=%d', $chunk->frames), 'sidedata=mode=select:type=DOVI_METADATA'];
+        $command = [
+            $this->ffmpegPath, '-nostdin', '-hide_banner', '-nostats', '-loglevel', 'error',
+            '-threads', (string) $threads,
+            ...$inputs->videoInput,
+            '-map', '0:V:0',
+            '-vf', SourceInputClauses::chain($filters),
+            '-f', 'null', '-progress', 'pipe:1', '-stats_period', '3600', '-',
+        ];
+
+        return DiscInputConfinement::command($command, $video->source);
+    }
+
+    /**
      * A digest of everything that shapes a chunk's global header and picture: the encoder, its pinned
      * options and the picture filters. Chunks that share it join.
      */
     public function parameterHash(DownloadVideo $video): string
     {
-        $parameters = [$video->encoder->encoder, $video->encoder->device, $this->encoderOptions($video), $this->pictureFilters($video)];
+        $parameters = [
+            $video->encoder->encoder, $video->encoder->device, $this->encoderOptions($video), $this->pictureFilters($video),
+            ...($video->libplacebo === null ? [] : [$video->libplacebo->path()]),
+        ];
 
         return hash('xxh128', json_encode($parameters, JSON_THROW_ON_ERROR));
     }
@@ -80,6 +112,9 @@ final readonly class DownloadCommandBuilder
     {
         $probe = $video->probe;
         $filters = $probe->isInterlaced ? ['bwdif=mode=send_frame'] : [];
+        if ($video->libplacebo !== null) {
+            return [...$filters, ...self::libplaceboFilters($video)];
+        }
         if ($video->scales()) {
             [$width, $height] = $video->frame();
             $filters[] = sprintf('scale=%d:%d:flags=lanczos', $width, $height);
@@ -97,6 +132,27 @@ final readonly class DownloadCommandBuilder
             : ($tenBit ? 'format=yuv420p10le' : 'format=yuv420p');
 
         return $filters;
+    }
+
+    /**
+     * libplacebo's pass, then the square pixels of a tier's frame and, for SDR, the loss of the HDR
+     * metadata the source's stream states.
+     *
+     * @return list<string>
+     */
+    private static function libplaceboFilters(DownloadVideo $video): array
+    {
+        $vaapi = $video->encoder->accelerator === HardwareAccelerator::Vaapi;
+        $tenBit = $video->bitDepth === 10;
+        $format = $vaapi ? ($tenBit ? 'p010' : 'nv12') : ($tenBit ? 'yuv420p10le' : 'yuv420p');
+        $scales = $video->scales();
+
+        return [
+            LibplaceboChain::filter($video->hdr, $format, $scales ? $video->frame() : null, $video->picture->profile5()),
+            ...($scales && $video->tier !== null ? ['setsar=1'] : []),
+            ...($video->hdr ? [] : [VideoFilterBuilder::HDR_METADATA_DELETION]),
+            ...($vaapi ? [LibplaceboChain::VAAPI_UPLOAD] : []),
+        ];
     }
 
     /**
@@ -122,6 +178,9 @@ final readonly class DownloadCommandBuilder
     /** @return list<string> */
     private static function device(DownloadVideo $video): array
     {
+        if ($video->libplacebo !== null) {
+            return LibplaceboChain::device($video->libplacebo->vaapiDevice);
+        }
         if ($video->encoder->accelerator !== HardwareAccelerator::Vaapi) {
             return [];
         }

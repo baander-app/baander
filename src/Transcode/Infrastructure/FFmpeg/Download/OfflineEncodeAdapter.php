@@ -33,7 +33,7 @@ final readonly class OfflineEncodeAdapter implements OfflineEncodeInterface
 
         return $qualified === null || $encoder === null
             ? null
-            : implode(' ', [$encoder->encoder, $qualified->ffmpegBuild, OfflineDownloadEncode::TONE_MAP_PATH]);
+            : implode(' ', [$encoder->encoder, $qualified->ffmpegBuild, $qualified->toneMapPath()]);
     }
 
     public function encode(OfflineEncodeRequest $request, OfflineEncodeMonitorInterface $monitor): ?int

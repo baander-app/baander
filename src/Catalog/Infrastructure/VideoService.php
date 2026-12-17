@@ -161,6 +161,7 @@ final readonly class VideoService implements VideoPortInterface
             chapterStarts: $chapterStarts,
             entryPoints: $entryPoints,
             keyframeGap: $keyframeGap,
+            dolbyVisionProfile: is_int($probe['dolbyVisionProfile'] ?? null) ? $probe['dolbyVisionProfile'] : null,
         );
     }
 

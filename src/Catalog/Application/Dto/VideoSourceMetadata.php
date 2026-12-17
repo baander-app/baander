@@ -28,6 +28,8 @@ final readonly class VideoSourceMetadata
      *                                   playlist the byte offset into its stream; empty when the reader listed none
      * @param float|null $keyframeGap a Blu-ray playlist's longest stretch between the keyframes its EP map lists,
      *                                stated with its entry points
+     * @param int|null $dolbyVisionProfile the Dolby Vision profile the video stream's configuration record names;
+     *                                     null without one, or for a video probed before the probe read it
      */
     public function __construct(
         public Uuid $videoId,
@@ -59,6 +61,7 @@ final readonly class VideoSourceMetadata
         public array $chapterStarts = [],
         public array $entryPoints = [],
         public ?float $keyframeGap = null,
+        public ?int $dolbyVisionProfile = null,
     ) {
     }
 }

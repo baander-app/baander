@@ -29,8 +29,7 @@ use App\UserPreference\Application\Port\UserSettingsContractInterface;
  *
  * A member whose download permission is off is answered with every choice refused for that
  * reason; any other refusal of eligibility answers no choices. The source's Dolby Vision profile
- * is left unknown: the library probe does not record it, and the web server runs no media process
- * to read it.
+ * comes from the library probe, and is unknown for a video probed before the probe read it.
  */
 final readonly class DownloadChoices
 {
@@ -66,7 +65,7 @@ final readonly class DownloadChoices
             height: $source->height,
             videoCodec: $source->videoCodec,
             hdr: self::hdr($source),
-            dolbyVisionProfile: null,
+            dolbyVisionProfile: $source->dolbyVisionProfile,
             discTitle: $source->discTitle !== null,
             audioStreams: self::audioStreams($source),
             subtitleTracks: self::subtitleTracks($this->subtitles->tracks($video, $scope) ?? []),

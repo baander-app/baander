@@ -757,6 +757,23 @@ class VideoProbeResultTest extends TestCase
         $this->assertArrayHasKey('colorMatrix', $serialized);
     }
 
+    public function testTheVideoStreamsDolbyVisionProfileSurvivesStorageAndAnotherStreamsDoesNot(): void
+    {
+        $probe = VideoProbeResult::fromProbeOutput(['streams' => [
+            ['index' => 0, 'codec_type' => 'video', 'codec_name' => 'hevc', 'side_data_list' => [['dv_profile' => 5]]],
+            ['index' => 1, 'codec_type' => 'video', 'codec_name' => 'hevc', 'side_data_list' => [['dv_profile' => 8]]],
+        ]]);
+        $plain = VideoProbeResult::fromProbeOutput(['streams' => [
+            ['index' => 0, 'codec_type' => 'video', 'codec_name' => 'hevc', 'side_data_list' => [['rotation' => 90]]],
+        ]]);
+
+        self::assertSame(5, $probe->dolbyVisionProfile);
+        self::assertSame(5, VideoProbeResult::fromSerialized($probe->jsonSerialize())->dolbyVisionProfile);
+        self::assertNull($plain->dolbyVisionProfile);
+        self::assertNull(VideoProbeResult::fromSerialized($plain->jsonSerialize())->dolbyVisionProfile);
+        self::assertNull(VideoProbeResult::fromSerialized(['dolbyVisionProfile' => 'five'])->dolbyVisionProfile);
+    }
+
     public function testFromSerializedWithLegacyFormat(): void
     {
         $data = [

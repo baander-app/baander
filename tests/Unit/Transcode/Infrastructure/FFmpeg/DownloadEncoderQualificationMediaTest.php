@@ -16,10 +16,14 @@ use Psr\Log\LoggerInterface;
 use Stringable;
 use Symfony\Component\Filesystem\Filesystem;
 
-/** Qualifies download encoders with the image's FFmpeg: real chunk encodes, their join, its headers and its decode. */
+/**
+ * Qualifies download encoders with the image's FFmpeg: real chunk encodes, their join, its headers and its
+ * decode; and libplacebo on the Vulkan devices, against the image's Dolby Vision known-answer clips.
+ */
 final class DownloadEncoderQualificationMediaTest extends TestCase
 {
     private const array EVERY_MODE = ['quality' => 'crf', 'bitrate' => 'vbr', 'size' => 'vbr'];
+
 
     private string $directory;
 
@@ -51,6 +55,12 @@ final class DownloadEncoderQualificationMediaTest extends TestCase
             self::assertSame(HardwareAccelerator::None, $encoder->accelerator);
             self::assertSame('', $encoder->device);
         }
+        self::assertCount(1, $result->libplacebo, 'A worker without hardware has lavapipe only.');
+        $lavapipe = $result->libplacebo[0];
+        self::assertSame(['lavapipe', ''], [$lavapipe->driver, $lavapipe->vaapiDevice]);
+        self::assertStringStartsWith('llvmpipe', $lavapipe->name);
+        self::assertSame(['libx264' => [8], 'libx265' => [8, 10], 'libsvtav1' => [8, 10]], $lavapipe->encoders);
+        self::assertSame($lavapipe, $result->libplaceboDevice());
         self::assertSame([], $this->log->warnings);
         self::assertSame([], glob($this->directory . '/*', GLOB_ONLYDIR) ?: [], 'every check removes its files');
     }
@@ -87,6 +97,33 @@ final class DownloadEncoderQualificationMediaTest extends TestCase
         self::assertSame(['libx264 crf 8', 'libx264 vbr 8'], $this->failedChecks('does not match its source'));
     }
 
+    public function testAVulkanDeviceWhoseReshapeMissesTheKnownAnswerIsNotRecorded(): void
+    {
+        // Without the RPU the profile 5 clip shows IPT as YCbCr, about 20 dB from its reference.
+        $ignoresTheRpu = static fn (array $command): array => array_map(
+            static fn (string $argument): string => str_replace('apply_dolbyvision=1', 'apply_dolbyvision=0', $argument),
+            $command,
+        );
+
+        $result = $this->qualification(only: ['libx264'], rewrite: $ignoresTheRpu)->qualify();
+
+        self::assertNotNull($result);
+        self::assertSame([], $result->libplacebo);
+        self::assertNull($result->libplaceboDevice());
+        $knownAnswerMisses = array_filter($this->log->warnings, static fn (array $warning): bool => str_contains((string) ($warning['reason'] ?? ''), 'known answer'));
+        self::assertSame(['llvmpipe'], array_column($knownAnswerMisses, 'device'));
+    }
+
+    public function testWithoutTheDolbyVisionClipsNoVulkanDeviceIsRecorded(): void
+    {
+        $result = $this->qualification(only: ['libx264'], clips: $this->directory . '/no-clips')->qualify();
+
+        self::assertNotNull($result);
+        self::assertCount(1, $result->encoders);
+        self::assertSame([], $result->libplacebo);
+        self::assertSame([$this->directory . '/no-clips'], array_column($this->log->warnings, 'directory'));
+    }
+
     public function testTheConfiguredHardwareFamilysEncodersAreCheckedOnItsDeviceAndLeftOutWhenTheyFail(): void
     {
         $qualification = $this->qualification(new HardwareEncoder('vaapi', '/dev/dri/renderD200'), only: ['h264_vaapi', 'hevc_vaapi', 'av1_vaapi']);
@@ -95,9 +132,15 @@ final class DownloadEncoderQualificationMediaTest extends TestCase
 
         self::assertNotNull($result);
         self::assertSame([], $result->encoders);
+        self::assertSame([], $result->libplacebo, 'No device feeds an encoder that did not qualify, and the GPU check fails without the node.');
+        $gpuChecks = array_filter($qualification->commands, static fn (array $command): bool => in_array('vulkan=pl@va', $command, true));
+        self::assertNotSame([], $gpuChecks);
+        foreach ($gpuChecks as $command) {
+            self::assertContains('vaapi=va:/dev/dri/renderD200', $command, 'The Vulkan device is derived from the worker\'s VAAPI device.');
+        }
         $checks = [];
         foreach ($qualification->commands as $command) {
-            if (in_array('-init_hw_device', $command, true)) {
+            if (in_array('vaapi=vaapi_0:/dev/dri/renderD200', $command, true)) {
                 self::assertContains('vaapi=vaapi_0:/dev/dri/renderD200', $command);
                 $checks[] = $command[(int) array_search('-c:v', $command, true) + 1] . ' ' . $command[(int) array_search('-rc_mode', $command, true) + 1];
             }
@@ -124,9 +167,9 @@ final class DownloadEncoderQualificationMediaTest extends TestCase
      * @param list<string>|null $only the encoders whose chunk encodes run; the others' fail at once
      * @param Closure(list<string>): list<string>|null $rewrite changes each command before it runs
      */
-    private function qualification(?HardwareEncoder $hardware = null, ?array $only = null, ?Closure $rewrite = null): RecordingQualification
+    private function qualification(?HardwareEncoder $hardware = null, ?array $only = null, ?Closure $rewrite = null, string $clips = '/opt/baander/dolby-vision'): RecordingQualification
     {
-        return new RecordingQualification(new DeploymentProfile(hardware: $hardware), $this->log, $this->directory, $only, $rewrite);
+        return new RecordingQualification(new DeploymentProfile(hardware: $hardware), $this->log, $this->directory, $only, $rewrite, $clips);
     }
 
     /** @return list<string> the encoder, rate control and bit depth of each check that failed with the reason */
@@ -167,8 +210,9 @@ final class RecordingQualification extends DownloadEncoderQualification
         string $directory,
         private readonly ?array $only,
         private readonly ?Closure $rewrite,
+        string $clips,
     ) {
-        parent::__construct($deploymentProfile, $logger, qualificationDirectory: $directory);
+        parent::__construct($deploymentProfile, $logger, qualificationDirectory: $directory, dolbyVisionClips: $clips);
     }
 
     protected function exec(array $command): array

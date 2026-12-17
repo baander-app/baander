@@ -122,7 +122,7 @@ final class VideoServiceTest extends TestCase
                 'audioStreams' => [['streamIndex' => 5, 'codec' => 'aac', 'channels' => 2]],
                 'subtitleStreams' => [['index' => 6, 'codec' => 'subrip']],
                 'pixFmt' => 'yuv420p10le', 'colorSpace' => ['primaries' => 'bt2020', 'transfer' => 'smpte2084', 'matrix' => 'bt2020nc'],
-                'colorRange' => 'tv', 'sourceTimestampOrigin' => 2.125,
+                'colorRange' => 'tv', 'sourceTimestampOrigin' => 2.125, 'dolbyVisionProfile' => 8,
             ]);
             $first = new Uuid();
             $second = new Uuid();
@@ -150,6 +150,7 @@ final class VideoServiceTest extends TestCase
             self::assertSame('smpte2084', $source->colorSpace['transfer']);
             self::assertSame('tv', $source->colorRange);
             self::assertSame(2.125, $source->sourceTimestampOrigin);
+            self::assertSame(8, $source->dolbyVisionProfile);
             self::assertTrue($source->hasSubtitles);
         } finally {
             unlink($path);

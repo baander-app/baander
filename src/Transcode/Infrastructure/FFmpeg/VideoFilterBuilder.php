@@ -12,7 +12,7 @@ use App\Transcode\Domain\ValueObject\VideoProbeResult;
 
 final class VideoFilterBuilder
 {
-    private const string HDR_METADATA_DELETION = 'sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL';
+    public const string HDR_METADATA_DELETION = 'sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL';
 
     /** Source pixel formats a hardware decoder holds as NV12 surfaces. */
     private const array EIGHT_BIT_420 = ['yuv420p', 'yuvj420p'];

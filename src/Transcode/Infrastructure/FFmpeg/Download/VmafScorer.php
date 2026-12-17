@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Transcode\Infrastructure\FFmpeg\Download;
 
+use App\Transcode\Application\DTO\LibplaceboDevice;
 use App\Transcode\Application\DTO\ScoreBasis;
 use App\Transcode\Application\DTO\VmafModel;
 use App\Transcode\Infrastructure\FFmpeg\DiscInputConfinement;
@@ -11,6 +12,7 @@ use App\Transcode\Infrastructure\FFmpeg\FFmpegArguments;
 use App\Transcode\Infrastructure\FFmpeg\FFmpegInputKind;
 use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
 use App\Transcode\Infrastructure\FFmpeg\SourceInputClauses;
+use App\Transcode\Infrastructure\FFmpeg\VideoFilterBuilder;
 use InvalidArgumentException;
 use JsonException;
 use RuntimeException;
@@ -24,8 +26,14 @@ use RuntimeException;
  * one time base: libvmaf's frame sync pairs frames by timestamp, and a source timed in milliseconds
  * would otherwise pair an encoded frame with the source frame before it. The source
  * is deinterlaced as the encode deinterlaces it. An HDR source of an SDR sample is tone-mapped as the
- * encode tone-maps it. A sample that keeps HDR is tone-mapped to SDR with its source by the same
- * software chain, because the models are trained on SDR; its score approximates the HDR picture.
+ * encode tone-maps it, by libplacebo when the encode ran it.
+ *
+ * A sample that keeps HDR is tone-mapped to SDR with its source, because the models are trained on
+ * SDR; its score approximates the HDR picture. libplacebo does it on the scoring device, scaling in
+ * the same pass, after both copies lose their static and dynamic HDR metadata and their Dolby Vision
+ * metadata, so both take one tone curve; a profile 5 source is first reshaped as the encode reshapes
+ * it, on the encode's device when no scoring device is named. Without a device, the software chain
+ * tone-maps both.
  *
  * libvmaf's SpEED features refuse frames under a model's smallest side, and FFmpeg 8.1 crashes on
  * the 5d0h model there, so a frame under it is scaled up to it.
@@ -64,51 +72,17 @@ final readonly class VmafScorer
     /**
      * @param Chunk $sample the source frames the sample holds, from its start
      * @param string $encoded the sample's MP4, in a directory the command may write its log into
+     * @param ?LibplaceboDevice $scoring the device libplacebo tone-maps a sample that keeps HDR on
      * @param null|callable(): bool $continue asked while FFmpeg runs; false stops it
      * @return ?list<float> the score of every SUBSAMPLE-th frame, or null when $continue stopped the command
      *
      * @throws RuntimeException when FFmpeg fails or writes no score
      */
-    public function score(DownloadVideo $video, Chunk $sample, string $encoded, VmafModel $model, ?callable $continue = null): ?array
+    public function score(DownloadVideo $video, Chunk $sample, string $encoded, VmafModel $model, ?LibplaceboDevice $scoring = null, ?callable $continue = null): ?array
     {
-        $log = $encoded . '.vmaf.json';
-        if (preg_match('#\A[A-Za-z0-9_./-]+\z#D', $log) !== 1) {
-            throw new InvalidArgumentException('A VMAF log path holds no character a filter option escapes.');
-        }
-        $inputs = SourceInputClauses::open(
-            $video->source,
-            $sample->startSeconds(),
-            hasAudio: false,
-            sourceTimestampOrigin: $video->probe->sourceTimestampOrigin,
-            sourceStartTime: $video->sourceStartTime,
-        );
-        [$width, $height] = self::frame($video, $model);
-        $toneMap = DownloadCommandBuilder::toneMap($video) ?? '';
-        $fit = sprintf('settb=1/25,setpts=N,scale=%d:%d:flags=bicubic,setsar=1,format=yuv420p', $width, $height);
-        $reference = SourceInputClauses::chain([
-            $inputs->videoFilters,
-            $video->probe->isInterlaced ? 'bwdif=mode=send_frame' : '',
-            sprintf('trim=end_frame=%d', $sample->frames),
-            $toneMap,
-            $fit,
-        ]);
-        $distorted = SourceInputClauses::chain([$video->hdr ? $toneMap : '', $fit]);
-        $command = [
-            $this->ffmpegPath, '-nostdin', '-hide_banner', '-nostats', '-loglevel', 'error', '-y',
-            ...$inputs->videoInput,
-            ...FFmpegArguments::inputClause($encoded, FFmpegInputKind::DownloadChunk),
-            '-filter_complex', sprintf(
-                '[1:v:0]%s[distorted];[0:V:0]%s[reference];[distorted][reference]libvmaf=model=version=%s:n_subsample=%d:shortest=1:log_fmt=json:log_path=%s',
-                $distorted,
-                $reference,
-                $model->value,
-                self::SUBSAMPLE,
-                $log,
-            ),
-            '-f', 'null', '-',
-        ];
+        $log = self::log($encoded);
         try {
-            $result = ProcessExecutor::exec(DiscInputConfinement::command($command, $video->source, [dirname($encoded)]), self::TIMEOUT_SECONDS, $continue);
+            $result = ProcessExecutor::exec($this->command($video, $sample, $encoded, $model, $scoring), self::TIMEOUT_SECONDS, $continue);
             if ($result['code'] !== 0) {
                 return $continue === null || $continue() ? throw new RuntimeException('The sample could not be scored: ' . trim($result['error'])) : null;
             }
@@ -117,6 +91,95 @@ final readonly class VmafScorer
         } finally {
             @unlink($log);
         }
+    }
+
+    /**
+     * The command that scores the sample and writes libvmaf's log beside it.
+     *
+     * @return non-empty-list<string>
+     */
+    public function command(DownloadVideo $video, Chunk $sample, string $encoded, VmafModel $model, ?LibplaceboDevice $scoring = null): array
+    {
+        $inputs = SourceInputClauses::open(
+            $video->source,
+            $sample->startSeconds(),
+            hasAudio: false,
+            sourceTimestampOrigin: $video->probe->sourceTimestampOrigin,
+            sourceStartTime: $video->sourceStartTime,
+        );
+        $frame = self::frame($video, $model);
+        $source = [
+            $inputs->videoFilters,
+            $video->probe->isInterlaced ? 'bwdif=mode=send_frame' : '',
+            sprintf('trim=end_frame=%d', $sample->frames),
+        ];
+        $profile5 = $video->picture->profile5();
+        $device = self::device($video, $scoring);
+        $toneMap = DownloadCommandBuilder::toneMap($video) ?? '';
+        [$reference, $distorted] = match (true) {
+            $video->hdr && $device !== null => [
+                [...$source, $profile5 ? LibplaceboChain::filter(true, 'yuv420p10le') : '', self::scoringToneMap($frame)],
+                [self::scoringToneMap($frame)],
+            ],
+            $device !== null => [[...$source, LibplaceboChain::filter(false, 'yuv420p', $frame, $profile5, 'bicubic')], []],
+            default => [[...$source, $toneMap], [$video->hdr ? $toneMap : '']],
+        };
+        $fit = sprintf('settb=1/25,setpts=N,scale=%d:%d:flags=bicubic,setsar=1,format=yuv420p', ...$frame);
+        $command = [
+            $this->ffmpegPath, '-nostdin', '-hide_banner', '-nostats', '-loglevel', 'error', '-y',
+            ...($device === null ? [] : LibplaceboChain::device($device->vaapiDevice)),
+            ...$inputs->videoInput,
+            ...FFmpegArguments::inputClause($encoded, FFmpegInputKind::DownloadChunk),
+            '-filter_complex', sprintf(
+                '[1:v:0]%s[distorted];[0:V:0]%s[reference];[distorted][reference]libvmaf=model=version=%s:n_subsample=%d:shortest=1:log_fmt=json:log_path=%s',
+                SourceInputClauses::chain([...$distorted, $fit]),
+                SourceInputClauses::chain([...$reference, $fit]),
+                $model->value,
+                self::SUBSAMPLE,
+                self::log($encoded),
+            ),
+            '-f', 'null', '-',
+        ];
+
+        return DiscInputConfinement::command($command, $video->source, [dirname($encoded)]);
+    }
+
+    /**
+     * The device libplacebo scores on: the scoring device for a sample that keeps HDR, or the encode's
+     * own device for a profile 5 one without it; for an SDR sample, the encode's device, if any.
+     */
+    private static function device(DownloadVideo $video, ?LibplaceboDevice $scoring): ?LibplaceboDevice
+    {
+        if (!$video->hdr) {
+            return $video->libplacebo;
+        }
+
+        return $scoring ?? ($video->picture->profile5() ? $video->libplacebo : null);
+    }
+
+    /**
+     * libplacebo's tone map of an HDR copy to SDR at the scoring frame, after the copy loses the
+     * metadata that would give it a tone curve of its own.
+     *
+     * @param array{int, int} $frame
+     */
+    private static function scoringToneMap(array $frame): string
+    {
+        return SourceInputClauses::chain([
+            'sidedata=mode=delete:type=DYNAMIC_HDR_PLUS',
+            'sidedata=mode=delete:type=DOVI_METADATA',
+            VideoFilterBuilder::HDR_METADATA_DELETION,
+            LibplaceboChain::filter(false, 'yuv420p', $frame, applyDolbyVision: false, scaler: 'bicubic'),
+        ]);
+    }
+
+    private static function log(string $encoded): string
+    {
+        $log = $encoded . '.vmaf.json';
+
+        return preg_match('#\A[A-Za-z0-9_./-]+\z#D', $log) === 1
+            ? $log
+            : throw new InvalidArgumentException('A VMAF log path holds no character a filter option escapes.');
     }
 
     /**

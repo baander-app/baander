@@ -17,7 +17,8 @@ final class FFprobeArguments
 
     /**
      * The entries VideoProbeResult and CopySourceTiming read. The Matroska `DURATION` stream tag
-     * gives a film's end, `language` and `title` name its tracks, and a chapter keeps its title.
+     * gives a film's end, `language` and `title` name its tracks, a chapter keeps its title, and the
+     * Dolby Vision configuration record names its profile.
      */
     private const string VIDEO_ENTRIES = 'format=format_name,duration,start_time'
         . ':stream=index,codec_type,codec_name,width,height,avg_frame_rate,r_frame_rate,pix_fmt,color_primaries,'
@@ -25,6 +26,7 @@ final class FFprobeArguments
         . 'duration_ts,duration,channels,sample_rate,channel_layout'
         . ':stream_disposition=default,attached_pic,forced'
         . ':stream_tags=DURATION,language,title'
+        . ':stream_side_data=dv_profile'
         . ':chapter=start_time,end_time:chapter_tags=title'
         . ':packet=stream_index,pts_time,flags';
 

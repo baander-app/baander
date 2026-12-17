@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Transcode\Infrastructure\FFmpeg;
 
 use App\Transcode\Application\DTO\DownloadEncoder;
 use App\Transcode\Application\DTO\DownloadRateMode;
+use App\Transcode\Application\DTO\LibplaceboDevice;
 use App\Transcode\Application\DTO\QualifiedDownloadEncoders;
 use App\Transcode\Domain\ValueObject\EncoderProfile;
 use App\Transcode\Domain\ValueObject\HardwareAccelerator;
@@ -79,6 +80,9 @@ final class WorkerEncoderCapabilitiesSnapshotStoreTest extends TestCase
         $download = new QualifiedDownloadEncoders(str_repeat('a', 32), [
             new DownloadEncoder('libx264', 'h264', HardwareAccelerator::None, '', [8 => ['quality' => 'crf', 'bitrate' => 'vbr', 'size' => 'vbr']]),
             new DownloadEncoder('hevc_vaapi', 'hevc', HardwareAccelerator::Vaapi, '/dev/dri/renderD128', [8 => ['bitrate' => 'vbr', 'size' => 'vbr'], 10 => ['quality' => 'qvbr']]),
+        ], [
+            new LibplaceboDevice('lavapipe', 'llvmpipe (LLVM 19.1.7, 256 bits)', '', ['libx264' => [8]]),
+            new LibplaceboDevice('radv', 'AMD Radeon Graphics (RADV GFX1201)', '/dev/dri/renderD128', ['libx264' => [8], 'hevc_vaapi' => [8, 10]]),
         ]);
         $store = new WorkerEncoderCapabilitiesSnapshotStore($this->path);
         $store->publish(EncoderProfile::software('libx264'), 1.0, 'worker-baander', $download);
@@ -91,6 +95,8 @@ final class WorkerEncoderCapabilitiesSnapshotStoreTest extends TestCase
         self::assertEquals($download, $snapshot->download);
         self::assertTrue($snapshot->download->encoders[1]->covers(10, DownloadRateMode::Quality));
         self::assertFalse($snapshot->download->encoders[1]->covers(10, DownloadRateMode::Bitrate));
+        self::assertTrue($snapshot->download->libplacebo[1]->feeds('hevc_vaapi', 10));
+        self::assertSame('lavapipe', $snapshot->download->libplaceboDevice()?->driver, 'An unmeasured GPU is recorded and left unused.');
     }
 
     public function testTheLiveSnapshotReadsTheSameWithoutOrWithAnUnreadableDownloadSection(): void
@@ -104,9 +110,11 @@ final class WorkerEncoderCapabilitiesSnapshotStoreTest extends TestCase
         self::assertNull($live->download);
 
         $unreadable = [
-            ['ffmpegBuild' => 'not-a-digest', 'encoders' => []],
-            ['ffmpegBuild' => str_repeat('a', 32), 'encoders' => [['encoder' => 'libx264', 'codec' => 'h264', 'accelerator' => 'none', 'device' => '', 'controls' => [12 => ['quality' => 'crf']]]]],
-            ['ffmpegBuild' => str_repeat('a', 32), 'encoders' => [['encoder' => 'libx264', 'codec' => 'h264', 'accelerator' => 'none', 'device' => '', 'controls' => [8 => ['fastest' => 'crf']]]]],
+            ['ffmpegBuild' => 'not-a-digest', 'encoders' => [], 'libplacebo' => []],
+            ['ffmpegBuild' => str_repeat('a', 32), 'encoders' => [['encoder' => 'libx264', 'codec' => 'h264', 'accelerator' => 'none', 'device' => '', 'controls' => [12 => ['quality' => 'crf']]]], 'libplacebo' => []],
+            ['ffmpegBuild' => str_repeat('a', 32), 'encoders' => [['encoder' => 'libx264', 'codec' => 'h264', 'accelerator' => 'none', 'device' => '', 'controls' => [8 => ['fastest' => 'crf']]]], 'libplacebo' => []],
+            ['ffmpegBuild' => str_repeat('a', 32), 'encoders' => [], 'libplacebo' => [['driver' => 'lavapipe', 'name' => 'llvmpipe', 'vaapiDevice' => '', 'encoders' => ['libx264' => [12]]]]],
+            ['ffmpegBuild' => str_repeat('a', 32), 'encoders' => []],
             'download',
         ];
         foreach ($unreadable as $download) {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Transcode\Infrastructure\FFmpeg\Download;
 
+use App\Transcode\Application\DTO\LibplaceboDevice;
 use App\Transcode\Application\DTO\OfflineEncodeStage;
 use App\Transcode\Application\DTO\VmafModel;
 use App\Transcode\Application\Port\OfflineEncodeMonitorInterface;
@@ -91,11 +92,12 @@ final readonly class SampleEncoder
     /**
      * @param string $directory the samples' directory, which keeps their records between runs
      * @param int $threads the threads each sample's encode takes
+     * @param ?LibplaceboDevice $scoring the device libplacebo tone-maps the scoring copies of a sample that keeps HDR on
      * @return ?SampleMeasurement null when the monitor stopped the measurement
      *
      * @throws RuntimeException when the source cannot be read, or a sample cannot be encoded or scored
      */
-    public function measure(DownloadVideo $video, string $contentHash, ChunkRate $rate, VmafModel $model, string $directory, OfflineEncodeMonitorInterface $monitor, int $threads): ?SampleMeasurement
+    public function measure(DownloadVideo $video, string $contentHash, ChunkRate $rate, VmafModel $model, string $directory, OfflineEncodeMonitorInterface $monitor, int $threads, ?LibplaceboDevice $scoring = null): ?SampleMeasurement
     {
         if (!is_dir($directory) && !@mkdir($directory, 0750, true) && !is_dir($directory)) {
             throw new RuntimeException('The samples\' directory could not be created.');
@@ -105,14 +107,18 @@ final readonly class SampleEncoder
             return null;
         }
         $samples = self::samples($index, $contentHash, ChunkPlanner::entries($video->source));
-        $settings = hash('xxh128', json_encode([$this->commands->parameterHash($video), $rate->quality, $rate->bitrate, $model->value, VmafScorer::frame($video, $model)], JSON_THROW_ON_ERROR));
+        $scoring = $video->hdr ? $scoring : null;
+        $settings = hash('xxh128', json_encode([
+            $this->commands->parameterHash($video), $rate->quality, $rate->bitrate, $model->value, VmafScorer::frame($video, $model),
+            ...($scoring === null ? [] : [$scoring->path()]),
+        ], JSON_THROW_ON_ERROR));
         $records = self::records($directory, $settings);
         $count = count($samples);
         foreach ($samples as $sample) {
             $chunk = $sample['chunk'];
             $recorded = $chunk->jsonSerialize();
             if (($records[$chunk->index]['chunk'] ?? null) !== $recorded) {
-                $measured = $this->sample($video, $chunk, $rate, $model, $directory, $monitor, $threads);
+                $measured = $this->sample($video, $chunk, $rate, $model, $scoring, $directory, $monitor, $threads);
                 if ($measured === null) {
                     return null;
                 }
@@ -138,9 +144,12 @@ final readonly class SampleEncoder
      *
      * @return ?array{bytes: int, scores: list<float>} null when the monitor stopped it
      */
-    private function sample(DownloadVideo $video, Chunk $chunk, ChunkRate $rate, VmafModel $model, string $directory, OfflineEncodeMonitorInterface $monitor, int $threads): ?array
+    private function sample(DownloadVideo $video, Chunk $chunk, ChunkRate $rate, VmafModel $model, ?LibplaceboDevice $scoring, string $directory, OfflineEncodeMonitorInterface $monitor, int $threads): ?array
     {
         if (!$monitor->proceed()) {
+            return null;
+        }
+        if (!DolbyVisionMetadataCheck::run($this->commands, $video, $chunk, $threads, $monitor->proceed(...))) {
             return null;
         }
         $path = sprintf('%s/sample-%02d.mp4', $directory, $chunk->index);
@@ -153,7 +162,7 @@ final readonly class SampleEncoder
             if ($header['frames'] !== $chunk->frames) {
                 throw DownloadJoinFailure::chunkFrames($chunk, $header['frames']);
             }
-            $scores = $this->scorer->score($video, $chunk, $path, $model, $monitor->proceed(...));
+            $scores = $this->scorer->score($video, $chunk, $path, $model, $scoring, $monitor->proceed(...));
             clearstatcache(true, $path);
 
             return $scores === null ? null : ['bytes' => (int) filesize($path), 'scores' => $scores];

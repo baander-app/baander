@@ -40,6 +40,7 @@ final class FFprobeArgumentsTest extends TestCase
         self::assertSame(['format_name', 'duration', 'start_time'], $entries['format']);
         self::assertSame(['DURATION', 'language', 'title'], $entries['stream_tags']);
         self::assertSame(['title'], $entries['chapter_tags']);
+        self::assertSame(['dv_profile'], $entries['stream_side_data'], 'The Dolby Vision profile is read from the stream\'s configuration record.');
         self::assertSame(['stream_index', 'pts_time', 'flags'], $entries['packet']);
         self::assertArrayNotHasKey('format_tags', $entries, 'No container tag is printed.');
         self::assertSame(

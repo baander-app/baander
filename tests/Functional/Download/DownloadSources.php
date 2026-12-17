@@ -65,6 +65,7 @@ trait DownloadSources
         string $transfer = 'bt709',
         array $audio = [['streamIndex' => 1, 'codec' => 'aac', 'channels' => 2, 'language' => 'eng', 'title' => 'Stereo', 'isDefault' => true]],
         array $subtitles = [],
+        ?int $dolbyVisionProfile = null,
     ): VideoEntity {
         $relativePath = (random_bytes(4) |> bin2hex(...)) . '-' . $filename;
         $path = $library->getPath() . '/' . $relativePath;
@@ -85,6 +86,7 @@ trait DownloadSources
             'colorSpace' => ['primaries' => $transfer === 'bt709' ? 'bt709' : 'bt2020', 'transfer' => $transfer, 'matrix' => $transfer === 'bt709' ? 'bt709' : 'bt2020nc'],
             'audioStreams' => $audio,
             'subtitleStreams' => $subtitles,
+            'dolbyVisionProfile' => $dolbyVisionProfile,
         ]);
         $movie = new MovieEntity(new PublicId(), $library, 'Download test film');
         $placement = VideoPlacement::create($library->getId(), $video->getId(), $relativePath, [], movieId: $movie->getId());

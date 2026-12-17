@@ -10,6 +10,7 @@ use App\Shared\Application\Port\SystemSettingsPortInterface;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Transcode\Application\DTO\DownloadEncoder;
 use App\Transcode\Application\DTO\DownloadRateMode;
+use App\Transcode\Application\DTO\LibplaceboDevice;
 use App\Transcode\Application\DTO\OfflineEncodeError;
 use App\Transcode\Application\DTO\OfflineEncodeRequest;
 use App\Transcode\Application\DTO\OfflineEncodeStage;
@@ -51,8 +52,6 @@ use Throwable;
 final readonly class OfflineDownloadEncode
 {
     private const array COPIED_AUDIO_CODECS = ['aac'];
-
-    public const string TONE_MAP_PATH = 'software';
 
     private const int COMMAND_TIMEOUT_SECONDS = 4 * 3600;
     private const int PROBE_TIMEOUT_SECONDS = 120;
@@ -122,7 +121,7 @@ final readonly class OfflineDownloadEncode
         }
         $rate = self::qualityRate($video, $request->level);
         try {
-            $measured = $this->samples->measure($video, $request->sourceHash, $rate, $request->model, $request->workDirectory, $monitor, $request->threads);
+            $measured = $this->samples->measure($video, $request->sourceHash, $rate, $request->model, $request->workDirectory, $monitor, $request->threads, $qualified?->libplaceboDevice());
         } catch (RuntimeException $failure) {
             return $monitor->proceed() ? throw self::failure($failure->getMessage(), $failure) : null;
         }
@@ -142,40 +141,91 @@ final readonly class OfflineDownloadEncode
     }
 
     /**
-     * A software encoder the media worker qualified for the codec at the bit depth in the rate mode:
-     * the pinned one when it still qualifies, otherwise the first qualified. Hardware encoders make
-     * no downloads until their family is measured.
+     * A software encoder the media worker qualified for the codec at the bit depth in the rate mode,
+     * and fed by the libplacebo device when one filters the picture: the pinned one when it still
+     * qualifies, otherwise the first qualified. Hardware encoders make no downloads until their
+     * family is measured.
      */
-    public static function chooseEncoder(?QualifiedDownloadEncoders $qualified, string $codec, int $bitDepth, DownloadRateMode $mode, ?string $pinned = null): ?DownloadEncoder
+    public static function chooseEncoder(?QualifiedDownloadEncoders $qualified, string $codec, int $bitDepth, DownloadRateMode $mode, ?string $pinned = null, ?LibplaceboDevice $device = null): ?DownloadEncoder
     {
         $candidates = array_values(array_filter(
             $qualified === null ? [] : $qualified->encoders,
             static fn (DownloadEncoder $encoder): bool => $encoder->codec === $codec
                 && $encoder->accelerator === HardwareAccelerator::None
-                && $encoder->covers($bitDepth, $mode),
+                && $encoder->covers($bitDepth, $mode)
+                && ($device === null || $device->feeds($encoder->encoder, $bitDepth)),
         ));
 
         return array_find($candidates, static fn (DownloadEncoder $encoder): bool => $encoder->encoder === $pinned) ?? $candidates[0] ?? null;
     }
 
     /**
-     * The source checked against its pin, the encoder chosen and named to the monitor, the work
-     * directory made and the source probed into the picture the encode makes.
+     * The encoder and the libplacebo device of a download. A Dolby Vision profile 5 picture takes
+     * the worker's libplacebo device, and on lavapipe only up to its frame; an HDR picture
+     * tone-mapped to SDR takes a measured GPU that feeds a qualified encoder, and the software tone
+     * map otherwise.
+     *
+     * @return array{DownloadEncoder, ?LibplaceboDevice}
+     *
+     * @throws OfflineEncodeFailedException as encoder_unavailable when no device or encoder makes the download
+     */
+    public static function encoderAndDevice(
+        ?QualifiedDownloadEncoders $qualified,
+        string $codec,
+        int $bitDepth,
+        DownloadRateMode $mode,
+        ?string $pinned,
+        SourcePicture $picture,
+        VideoProbeResult $probe,
+        bool $keepHdr,
+        ?QualityTier $tier,
+    ): array {
+        $device = $qualified?->libplaceboDevice();
+        $unavailable = static fn (string $detail): OfflineEncodeFailedException => new OfflineEncodeFailedException(OfflineEncodeError::EncoderUnavailable, $detail);
+        if ($picture->profile5()) {
+            if ($device === null) {
+                throw $unavailable('No Vulkan device on the media worker reshapes a Dolby Vision profile 5 picture.');
+            }
+            if (!$device->convertsFrame(...DownloadVideo::frameOf($probe, $picture, $tier))) {
+                throw $unavailable(sprintf('%s reshapes a Dolby Vision profile 5 picture only up to %dx%d.', $device->name, ...LibplaceboDevice::LAVAPIPE_FRAME));
+            }
+            $encoder = self::chooseEncoder($qualified, $codec, $bitDepth, $mode, $pinned, $device);
+        } else {
+            $toneMapped = !$keepHdr && $probe->isHdr() && $device?->gpu() === true;
+            $encoder = $toneMapped ? self::chooseEncoder($qualified, $codec, $bitDepth, $mode, $pinned, $device) : null;
+            if ($encoder === null) {
+                $device = null;
+                $encoder = self::chooseEncoder($qualified, $codec, $bitDepth, $mode, $pinned);
+            }
+        }
+
+        return [
+            $encoder ?? throw $unavailable(sprintf('No qualified encoder makes %d-bit %s in the %s mode%s.', $bitDepth, $codec, $mode->value, $device === null ? '' : ' from libplacebo on ' . $device->name)),
+            $device,
+        ];
+    }
+
+    /**
+     * The source checked against its pin and probed, the encoder chosen and named to the monitor,
+     * and the work directory made.
      *
      * @return ?DownloadVideo null when the monitor stopped the encode
      */
     private function prepare(OfflineEncodeRequest|OfflineEstimateRequest $request, DownloadRateMode $mode, OfflineEncodeMonitorInterface $monitor, ?QualifiedDownloadEncoders $qualified): ?DownloadVideo
     {
-        $source = $this->source($request);
-        $input = VideoSourceInput::of($source);
+        $input = VideoSourceInput::of($this->source($request));
+        $probe = $this->probe($input, $monitor);
+        if ($probe === null) {
+            return null;
+        }
+        try {
+            $picture = $this->sideData->probe($input);
+            $tier = $request->resolution === QualityTier::SOURCE ? null : QualityTier::fromString($request->resolution);
+        } catch (InvalidArgumentException|RuntimeException $refusal) {
+            throw self::failed($refusal->getMessage(), $refusal);
+        }
         $bitDepth = $request->keepHdr ? 10 : 8;
-        $encoder = self::chooseEncoder($qualified, $request->videoCodec, $bitDepth, $mode, $request->pinnedEncoder)
-            ?? throw new OfflineEncodeFailedException(OfflineEncodeError::EncoderUnavailable, sprintf(
-                'No qualified encoder makes %d-bit %s in the %s mode.',
-                $bitDepth,
-                $request->videoCodec,
-                $mode->value,
-            ));
+        [$encoder, $device] = self::encoderAndDevice($qualified, $request->videoCodec, $bitDepth, $mode, $request->pinnedEncoder, $picture, $probe, $request->keepHdr, $tier);
         $monitor->encoderChosen($encoder->encoder, $qualified->ffmpegBuild ?? '');
         if (!$monitor->proceed()) {
             return null;
@@ -183,9 +233,11 @@ final readonly class OfflineDownloadEncode
         if (!is_dir($request->workDirectory) && !@mkdir($request->workDirectory, 0750, true) && !is_dir($request->workDirectory)) {
             throw new OfflineEncodeFailedException(OfflineEncodeError::EncodeFailed, 'The download\'s work directory could not be created.');
         }
-        $probe = $this->probe($input, $monitor);
-
-        return $probe === null ? null : $this->video($input, $probe, $encoder, $bitDepth, $request->resolution, $request->keepHdr);
+        try {
+            return new DownloadVideo($input, $probe, $picture, $encoder, $bitDepth, $request->keepHdr, $tier, sourceStartTime: $probe->containerStartTime, libplacebo: $device);
+        } catch (InvalidArgumentException $refusal) {
+            throw self::failed($refusal->getMessage(), $refusal);
+        }
     }
 
     /**
@@ -223,17 +275,6 @@ final readonly class OfflineDownloadEncode
         }
 
         return VideoProbeResult::fromProbeOutput(is_array($raw) ? $raw : []);
-    }
-
-    private function video(VideoSourceInput $input, VideoProbeResult $probe, DownloadEncoder $encoder, int $bitDepth, string $resolution, bool $keepHdr): DownloadVideo
-    {
-        try {
-            $tier = $resolution === QualityTier::SOURCE ? null : QualityTier::fromString($resolution);
-
-            return new DownloadVideo($input, $probe, $this->sideData->probe($input), $encoder, $bitDepth, $keepHdr, $tier, sourceStartTime: $probe->containerStartTime);
-        } catch (InvalidArgumentException|RuntimeException $refusal) {
-            throw self::failed($refusal->getMessage(), $refusal);
-        }
     }
 
     private function plan(DownloadVideo $video, string $workDirectory, OfflineEncodeMonitorInterface $monitor): ?ChunkManifest
@@ -322,6 +363,13 @@ final readonly class OfflineDownloadEncode
     {
         if (!$monitor->proceed()) {
             return false;
+        }
+        try {
+            if (!DolbyVisionMetadataCheck::run($this->commands, $video, $chunk, $threads, $monitor->proceed(...))) {
+                return false;
+            }
+        } catch (RuntimeException $failure) {
+            throw self::failure($failure->getMessage(), $failure);
         }
         $temporary = $manifest->temporaryPath($chunk->index);
         $result = ProcessExecutor::exec($this->commands->chunk($video, $chunk, $rate, $temporary, $threads), self::COMMAND_TIMEOUT_SECONDS, $monitor->proceed(...));
