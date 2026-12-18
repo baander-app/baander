@@ -38,6 +38,7 @@ qt_add_library(core STATIC
     catalog_grid_model.cpp catalog_grid_model.h
     catalog_detail_model.cpp catalog_detail_model.h
     catalog_search_model.cpp catalog_search_model.h
+    lyrics_model.cpp lyrics_model.h
     viewing_model.cpp viewing_model.h
     viewing_client.cpp viewing_client.h
 )

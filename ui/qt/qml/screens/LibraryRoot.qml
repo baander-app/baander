@@ -5,8 +5,10 @@ import Baander.Components
 /**
  * The music and search part of the TV shell: a NavigationStack over the Music home,
  * A–Z grids, album/artist/playlist/song detail, Search and Now playing. The app shell
- * calls openMusic() and openSearch() from its rail; the models and PlaybackQueue come
- * from the client core, and a future player engine drives PlaybackQueue.
+ * calls openMusic() and openSearch() from its rail; a rail entry can also be passed to
+ * handleRailEntry(). The models, PlaybackQueue, MusicEngine and LyricsModel come from
+ * the client core, and the same instances keep the queue and lyrics across leaving and
+ * reopening Now playing.
  */
 FocusScope {
     id: root
@@ -15,7 +17,11 @@ FocusScope {
     property var detailModel: null
     property var searchModel: null
     property var playbackQueue: null
+    property var engine: null
+    property var lyricsModel: null
     property bool autoOpenMusic: true
+
+    readonly property bool musicPlaying: playbackQueue ? playbackQueue.playing === true : false
 
     property alias navigationStack: stack
     property alias currentScreen: stack.currentScreen
@@ -48,6 +54,23 @@ FocusScope {
     function openNowPlaying() {
         if (currentScreenName() === "nowPlayingScreen") return;
         stack.push(nowPlayingComponent);
+    }
+
+    function handleRailEntry(id) {
+        if (id === "music") {
+            root.openMusic();
+            return true;
+        }
+        if (id === "search") {
+            root.openSearch();
+            return true;
+        }
+        if (id === "nowPlaying") {
+            if (!root.playbackQueue || !root.playbackQueue.hasQueue) return false;
+            root.openNowPlaying();
+            return true;
+        }
+        return false;
     }
 
     function pop() {
@@ -119,6 +142,9 @@ FocusScope {
         id: nowPlayingComponent
         NowPlayingScreen {
             playbackQueue: root.playbackQueue
+            engine: root.engine
+            lyricsModel: root.lyricsModel
+            onBackRequested: root.pop()
         }
     }
 }

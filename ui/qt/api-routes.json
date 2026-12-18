@@ -997,6 +997,22 @@
         "404": [],
         "422": []
       }
+    },
+    {
+      "method": "get",
+      "path": "/api/songs/{publicId}/lyrics",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.plainLyrics",
+          "data.syncedLyrics",
+          "data.source",
+          "data.isInstrumental"
+        ],
+        "404": [
+          "error.message"
+        ]
+      }
     }
   ]
 }

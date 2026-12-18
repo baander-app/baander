@@ -117,6 +117,9 @@ QVariantMap recentMusicItemFromJson(const QJsonObject &recent)
     item.insert(QStringLiteral("subtitle"), subtitle);
     item.insert(QStringLiteral("albumId"), albumId);
     item.insert(QStringLiteral("songId"), songId);
+    const QString artworkUrl = recent.value(QStringLiteral("coverImage")).toObject()
+                                   .value(QStringLiteral("url")).toString();
+    item.insert(QStringLiteral("artworkUrl"), artworkUrl);
     item.insert(QStringLiteral("playCount"), recent.value(QStringLiteral("playCount")).toInt());
     item.insert(QStringLiteral("lastPlayedAt"), recent.value(QStringLiteral("lastPlayedAt")).toString());
     return item;

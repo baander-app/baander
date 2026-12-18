@@ -144,6 +144,15 @@ void CatalogDetailModel::load(const QString &kind, const QString &publicId)
             self->subtitle_ = subtitle;
             self->description_ = data.value(QStringLiteral("label")).toString();
             self->tracks_ = songItemsFromJsonArray(data.value(QStringLiteral("songs")).toArray());
+            const QString artworkUrl = data.value(QStringLiteral("coverImage")).toObject()
+                                           .value(QStringLiteral("url")).toString();
+            if (!artworkUrl.isEmpty()) {
+                for (QVariant &value : self->tracks_) {
+                    QVariantMap track = value.toMap();
+                    track.insert(QStringLiteral("artworkUrl"), artworkUrl);
+                    value = track;
+                }
+            }
             self->albums_.clear();
             emit self->titleChanged();
             emit self->subtitleChanged();

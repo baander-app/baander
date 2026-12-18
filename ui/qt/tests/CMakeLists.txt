@@ -70,12 +70,22 @@ qt_add_executable(tst_viewing_client core/tst_viewing_client.cpp)
 target_link_libraries(tst_viewing_client PRIVATE core Qt6::Test)
 add_test(NAME tst_viewing_client COMMAND tst_viewing_client)
 
+qt_add_executable(tst_lyrics_model core/tst_lyrics_model.cpp)
+target_link_libraries(tst_lyrics_model PRIVATE core Qt6::Test)
+add_test(NAME tst_lyrics_model COMMAND tst_lyrics_model)
+
 qt_add_executable(tst_qml qml/tst_qml.cpp)
 target_link_libraries(tst_qml PRIVATE themeplugin componentsplugin screensplugin Qt6::Quick Qt6::QuickTest)
 # tst_qml.cpp imports the static Theme plugin; the import scan would only look for Qt's shared plugins.
 set_target_properties(tst_qml PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 target_compile_definitions(tst_qml PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
 add_test(NAME tst_qml COMMAND tst_qml)
+
+qt_add_executable(tst_now_playing_integration qml/tst_now_playing_integration.cpp)
+target_link_libraries(tst_now_playing_integration
+    PRIVATE themeplugin componentsplugin screensplugin core playback Qt6::Quick Qt6::Test)
+set_target_properties(tst_now_playing_integration PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
+add_test(NAME tst_now_playing_integration COMMAND tst_now_playing_integration)
 
 qt_add_executable(tst_media_delivery playback/tst_media_delivery.cpp)
 target_link_libraries(tst_media_delivery PRIVATE playback core Qt6::Test)
@@ -140,7 +150,7 @@ add_test(NAME tst_disc_menu COMMAND tst_disc_menu)
 set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client tst_box_config tst_qr_code
     tst_device_flow tst_member_store tst_member_pin tst_member_switch tst_live_playback tst_send_arbitrator
     tst_watch_together tst_playback_overlay tst_catalog_models
-    tst_viewing_model tst_viewing_client tst_qml
+    tst_viewing_model tst_viewing_client tst_lyrics_model tst_qml tst_now_playing_integration
     tst_media_delivery tst_viewing_progress tst_refresh_rate tst_output_options tst_playback_engine tst_mpv tst_mpv_resilience
     tst_media_preferences tst_series_preferences tst_player_session tst_equalizer_chain tst_loudness tst_music_engine tst_music_mpv
     tst_disc_menu PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
