@@ -13,12 +13,25 @@ set(QT_QML_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml")
 
 enable_testing()
 
+include(cmake/BaanderQtMedia.cmake)
+
 # core and playback stay free of QML so that their Qt Tests run without a scene graph.
 add_subdirectory(src/core)
 add_subdirectory(src/playback)
+if(TARGET mpv::libmpv)
+    target_link_libraries(playback PUBLIC mpv::libmpv)
+    target_compile_definitions(playback PUBLIC BAANDER_QT_HAVE_MPV=1)
+endif()
 add_subdirectory(src/input)
 add_subdirectory(qml/Theme)
 add_subdirectory(qml/components)
 add_subdirectory(qml/screens)
 add_subdirectory(src/app)
 add_subdirectory(tests)
+if(TARGET mpv::libmpv)
+    add_executable(tst_mpv_link cmake/tst_mpv_link.cpp)
+    target_link_libraries(tst_mpv_link PRIVATE mpv::libmpv)
+    add_test(NAME tst_mpv_link COMMAND tst_mpv_link)
+    add_test(NAME lgpl_media_check COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/cmake/check-lgpl-media.sh"
+        --prefix "${BAANDER_QT_MEDIA_PREFIX_RESOLVED}")
+endif()

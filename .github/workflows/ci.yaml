@@ -3192,15 +3192,32 @@ jobs:
 
     qt-client-quality:
         runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
-        timeout-minutes: 30
+        timeout-minutes: 60
         # The distribution the TV box runs; the image carries no git, so the toolchain comes first.
         container:
             image: registry.opensuse.org/opensuse/tumbleweed@sha256:363dc54d36f6be98369d96620604d8c8b491b196206976176209bb244ba7cc4e
+        permissions:
+            contents: read
+            # Forgejo keeps the version-pinned media build as a generic package.
+            packages: write
         env:
             QT_QPA_PLATFORM: offscreen
+            QT_MEDIA_CACHE_PREFIX: ui/qt/build/lgpl-media
+            QT_MEDIA_CACHE_PACKAGE: qt-media-lgpl
         steps:
-            -   name: Install the Qt toolchain
-                run: zypper --non-interactive install --no-recommends git-core cmake ninja gcc-c++ nodejs-default libopenssl-devel tpm2-0-tss-devel qt6-base-devel qt6-declarative-devel qt6-quicktest-devel qt6-test-devel
+            -   name: Install the Qt and media build toolchain
+                run: |
+                    zypper --non-interactive install --no-recommends \
+                      git-core cmake ninja make gcc-c++ nasm nodejs-default \
+                      libopenssl-devel tpm2-0-tss-devel \
+                      qt6-base-devel qt6-declarative-devel qt6-quicktest-devel qt6-test-devel \
+                      meson pkgconf curl zstd \
+                      wayland-devel wayland-protocols-devel libxkbcommon-devel \
+                      vulkan-devel libplacebo-devel libva-devel \
+                      pipewire-devel alsa-devel libass-devel dav1d-devel zlib-devel \
+                      php8 php-composer2 php8-bcmath php8-curl php8-dom php8-gd \
+                      php8-iconv php8-intl php8-mbstring php8-openssl php8-phar \
+                      php8-tokenizer php8-xmlreader php8-xmlwriter php8-zip
             -   name: Checkout
                 env:
                     GIT_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -3216,16 +3233,48 @@ jobs:
                     git -c http.extraHeader="Authorization: $auth" fetch -q origin "${{ github.event.pull_request.head.sha || github.sha }}"
                     git checkout -q --detach "${{ github.event.pull_request.head.sha || github.sha }}"
                     test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha || github.sha }}"
+            -   name: Prepare standalone PHP tooling on Forgejo
+                if: github.server_url != 'https://github.com'
+                run: composer --working-dir=scripts install --no-interaction --no-scripts --no-plugins
+            -   name: Restore LGPL media build cache on Forgejo
+                if: github.server_url != 'https://github.com'
+                env:
+                    FORGEJO_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                run: php scripts/ci-package-store.php restore "$QT_MEDIA_CACHE_PACKAGE" qt-media-lgpl.tar.zst "$PWD/$QT_MEDIA_CACHE_PREFIX"
+            -   name: Restore LGPL media build cache on GitHub
+                id: qt-media-cache
+                if: github.server_url == 'https://github.com'
+                uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+                with:
+                    path: ui/qt/build/lgpl-media
+                    key: qt-lgpl-media-${{ hashFiles('ui/qt/cmake/versions.env', 'ui/qt/cmake/build-lgpl-media.sh', 'ui/qt/cmake/check-lgpl-media.sh') }}
+            -   name: Build LGPL FFmpeg and libmpv
+                run: bash ui/qt/cmake/build-lgpl-media.sh --prefix "$PWD/$QT_MEDIA_CACHE_PREFIX"
+            -   name: Check LGPL FFmpeg and libmpv configuration
+                run: bash ui/qt/cmake/check-lgpl-media.sh --prefix "$PWD/$QT_MEDIA_CACHE_PREFIX"
             -   name: Route manifest against openapi.json
                 run: |
                     node ui/qt/scripts/check-api-routes.mjs
                     node --test ui/qt/scripts/check-api-routes.test.mjs
             -   name: Build the Qt client
                 run: |
-                    cmake -S ui/qt -B ui/qt/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+                    cmake -S ui/qt -B ui/qt/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+                      -DBAANDER_QT_MEDIA_PREFIX="$PWD/$QT_MEDIA_CACHE_PREFIX" \
+                      -DBAANDER_QT_REQUIRE_MPV=ON
                     cmake --build ui/qt/build
             -   name: Qt Test and Qt Quick Test
                 run: ctest --test-dir ui/qt/build --output-on-failure
+            -   name: Save LGPL media build cache (master only) on Forgejo
+                if: github.server_url != 'https://github.com' && github.ref == 'refs/heads/master' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+                env:
+                    FORGEJO_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                run: php scripts/ci-package-store.php save "$QT_MEDIA_CACHE_PACKAGE" qt-media-lgpl.tar.zst "$PWD/$QT_MEDIA_CACHE_PREFIX"
+            -   name: Save LGPL media build cache (master only) on GitHub
+                if: github.server_url == 'https://github.com' && github.ref == 'refs/heads/master' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && steps.qt-media-cache.outputs.cache-hit != 'true'
+                uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+                with:
+                    path: ui/qt/build/lgpl-media
+                    key: ${{ steps.qt-media-cache.outputs.cache-primary-key }}
 
     dsp-quality:
         runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
