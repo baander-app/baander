@@ -240,6 +240,8 @@ type SignBody = {
   refresh?: boolean
   jobIds?: string[]
   attachedSet?: string
+  position?: number
+  status?: string
 }
 type PositionBody = {
   action: string
@@ -420,6 +422,8 @@ describe('useBaanderPlayer sessions and source end', () => {
       onViewingAction?: (action: 'progress' | 'pause' | 'seek' | 'end', position: number, videoId: string) => void
       waiting?: PlaybackWaitingPort
       party?: string
+      startPosition?: number
+      startPaused?: boolean
     } = {}
   ) => {
     // One ref object for the hook's lifetime: a new one on every render would remount the player.
@@ -436,7 +440,9 @@ describe('useBaanderPlayer sessions and source end', () => {
         onViewingAction: element.onViewingAction,
         canControlPresentation: element.canControlPresentation,
         waiting: element.waiting,
-        party: element.party
+        party: element.party,
+        startPosition: element.startPosition,
+        startPaused: element.startPaused
       })
     )
     mounted.push(rendered)
@@ -1551,6 +1557,39 @@ describe('useBaanderPlayer sessions and source end', () => {
     })
 
     expect(seeks()).toEqual([])
+  })
+
+  it.each([
+    { startPaused: false, status: 'running' },
+    { startPaused: true, status: 'paused' }
+  ])('starts at the named cursor and $status state without a seek or pause control', async ({ startPaused, status }) => {
+    sign = (body) => {
+      if (body.refresh !== true) {
+        server = {
+          ...server,
+          ready: true,
+          startTime: 126,
+          position: body.position ?? 0,
+          status: body.status ?? 'running',
+          url: 'https://media.baander.app/signed/master.m3u8?set=job-1.1'
+        }
+      }
+      return server
+    }
+    const { execution } = await mount({
+      seekable: 60,
+      startPosition: 137.74,
+      startPaused
+    })
+
+    expect(signs[0]).toMatchObject({ position: 137.74, status })
+    await waitFor(() => expect(attachments()).toBe(1))
+    expect(seeks()).toEqual([])
+    expect(controls.filter((control) => control.action === 'pause')).toEqual([])
+    expect(
+      (vi.mocked(attachHlsPlayback).mock.calls[0][0] as unknown as { position: number }).position
+    ).toBeCloseTo(11.74)
+    expect(execution.observe().position).toBeCloseTo(137.74)
   })
 
   it('starts the session at a cursor prepared before the start answers, and attaches only there', async () => {
@@ -2859,7 +2898,7 @@ describe('useBaanderPlayer sessions and source end', () => {
     expect(rendered.result.current.settings.quality).toBe('480p')
     expect(execution.observe().position).toBe(223.59)
     expect(state.paused).toBe(true)
-    expect(seeks()).toEqual([223.59])
+    expect(seeks()).toEqual([])
   })
 
   it('retries the same retirement before restoring the accepted presentation', async () => {
@@ -4332,9 +4371,9 @@ describe('useBaanderPlayer sessions and source end', () => {
       expect(presentation().waiting).toBeNull()
     })
 
-    // A restart above zero seeks the new session to the kept cursor once the old answer is in.
+    // A restart above zero asks the new session to start at the kept cursor once the old answer is in.
     it.each([
-      { target: 150, attached: 3 },
+      { target: 150, attached: 2 },
       { target: 0, attached: 2 }
     ])('ends a skip to $target whose session expired before it accepted the seek, once the new session plays there', async ({ target, attached }) => {
       const { execution, video, state } = await mount({ seekable: 60, waiting: waitingPort })

@@ -139,11 +139,15 @@ export function VideoPlaybackRuntime() {
     tickViewing(position, playing, sourceVideoId)
     if (sourceVideoId === videoId) setPlayingVideo(playing ? sourceVideoId : null)
   }, [tickViewing, videoId])
+  const startPosition = followedParty === null && snapshot?.media?.kind === 'video' &&
+    snapshot.media.publicId === videoId ? snapshot.position : undefined
   const player = useBaanderPlayer({
     videoId,
     episodeId: viewing?.titleKind === 'episode' ? viewing.titleId : undefined,
     containerRef,
     coordinated: true,
+    startPosition,
+    startPaused: startPosition !== undefined && snapshot?.desiredState !== 'playing',
     onCompleted: pauseSessionAtEnd,
     onViewingTick: reportViewingTick,
     onViewingAction: reports.action,

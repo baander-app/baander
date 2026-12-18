@@ -107,6 +107,8 @@ final class AuthorizedPlaybackTest extends TestCase
                 self::assertSame($requestId, $command->requestId);
                 self::assertSame(2, $command->audioStreamIndex);
                 self::assertSame(-125, $command->audioOffsetMs);
+                self::assertSame(12.5, $command->startPosition);
+                self::assertSame('paused', $command->startStatus);
                 self::assertNotNull($command->presentation, 'Every tier is dispatched with the presentation selected before the first.');
                 if ($qualityTier !== null) {
                     self::assertSame(RequestedQuality::fromString($qualityTier)->id, $command->getQualityTier()->name);
@@ -159,7 +161,7 @@ final class AuthorizedPlaybackTest extends TestCase
             $this->expectException(RequestedQualityUnavailableException::class);
         }
         try {
-            self::assertCount(count($expectedHeights), $playback->start($videoId, $requestId, 2, -125, $qualityTier));
+            self::assertCount(count($expectedHeights), $playback->start($videoId, $requestId, 2, -125, $qualityTier, position: 12.5, status: 'paused'));
             self::assertSame($expectedHeights, $heights);
         } catch (RequestedQualityUnavailableException $refusal) {
             // The refusal names the canonical quality, as session creation's does.

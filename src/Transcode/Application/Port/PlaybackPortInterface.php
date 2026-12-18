@@ -68,7 +68,12 @@ interface PlaybackPortInterface extends PlaybackAccessInterface
      */
     public function availableTier(Uuid $videoId, string $quality): QualityTier;
 
-    /** @return array<string, PublicId> The admitted jobs mapped to their session public IDs. */
+    /**
+     * Admits the video's sessions at the given starting cursor and play status, both for a new
+     * session and as the desired state of a session this client already holds.
+     *
+     * @return array<string, PublicId> The admitted jobs mapped to their session public IDs.
+     */
     public function start(
         Uuid $videoId,
         string $requestId,
@@ -79,5 +84,7 @@ interface PlaybackPortInterface extends PlaybackAccessInterface
         int $subtitleOffsetMs = 0,
         ?string $selectedSubtitleRevision = null,
         ?PublicId $party = null,
+        float $position = 0.0,
+        string $status = 'running',
     ): array;
 }

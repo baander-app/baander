@@ -9,6 +9,7 @@ use App\Media\Application\CommandHandler\GenerateImageDerivativeHandler;
 use App\Media\Application\Port\ImagePortInterface;
 use App\Media\Application\Port\MediaReadScopeProviderInterface;
 use App\Media\Application\Port\StoragePortInterface;
+use App\Media\Application\Service\ImageDelivery;
 use App\Media\Domain\ReadModel\ImageReadView;
 use App\Media\Infrastructure\Converter\ImageConversionAdapter;
 use App\Media\Infrastructure\Converter\ImageDerivativeGenerator;
@@ -59,8 +60,8 @@ final class ImageDerivativeWorkerTest extends TestCase
             ),
         ]);
         $controller = new ImageController(
-            $images, $storage, new BlurHashGenerator(new NullLogger()),
-            new NullLogger(), $bus, $scope,
+            $images, new ImageDelivery($storage, $bus), $storage,
+            new BlurHashGenerator(new NullLogger()), new NullLogger(), $scope,
         );
         try {
             $response = $controller->file($publicId->toString(), new Request());

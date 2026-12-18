@@ -37,7 +37,17 @@ final readonly class CreateTranscodeSessionCommand
         public bool $awaitAcceptance = true,
         /** The party grant the start plays under; it takes one of the party's transcode slots. */
         public ?PartyPlaybackGrant $party = null,
+        /** The cursor the start begins at, in seconds from the beginning of the source. */
+        public float $startPosition = 0.0,
+        /** Whether the start begins playing or paused at its cursor. */
+        public string $startStatus = 'running',
     ) {
+        if (!is_finite($startPosition) || $startPosition < 0.0) {
+            throw new \InvalidArgumentException('Invalid starting position.');
+        }
+        if (!in_array($startStatus, ['running', 'paused'], true)) {
+            throw new \InvalidArgumentException('Invalid starting playback status.');
+        }
         if ($selectedSubtitleRevision !== null && ($selectedSubtitleRevision === '' || strlen($selectedSubtitleRevision) > 128)) {
             throw new \InvalidArgumentException('Invalid selected subtitle revision.');
         }

@@ -84,7 +84,14 @@ final readonly class CreateTranscodeSessionHandler
             // seek respawn never changes encoder and a later switch of the setting
             // only affects sessions created after it.
             $implementation = AacImplementation::from((string) $this->settings->get(TranscodeSettingDefinitions::AAC_IMPLEMENTATION));
-            $this->ownership->admit($job->getId(), $session->getId(), $command->requestId, new DesiredTranscodeState($command->getAudioProfile(), audioLanguages: array_values($command->getAudioLanguages()), presentationSelection: $selection, aacImplementation: $implementation));
+            $this->ownership->admit($job->getId(), $session->getId(), $command->requestId, new DesiredTranscodeState(
+                $command->getAudioProfile(),
+                status: $command->startStatus,
+                position: $command->startPosition,
+                audioLanguages: array_values($command->getAudioLanguages()),
+                presentationSelection: $selection,
+                aacImplementation: $implementation,
+            ));
             if ($command->party !== null) {
                 $this->partySlots()->record($session->getId(), $job->getId(), $command->party);
             }

@@ -84,18 +84,6 @@ function setPartyMetadata(view: PartyMediaView, artwork: string | null) {
   })
 }
 
-// Note: artwork URLs pass through auth-stream-worker.ts; first-load 404 race is accepted (no retry)
-function buildArtwork(albumPublicId?: string): MediaImage[] {
-  if (!albumPublicId) return []
-  const base = apiPath`/api/albums/${albumPublicId}/cover`
-  return [
-    { src: `${base}?preset=thumb`, sizes: '96x96', type: 'image/webp' },
-    { src: `${base}?preset=small`, sizes: '128x128', type: 'image/webp' },
-    { src: `${base}?preset=medium`, sizes: '256x256', type: 'image/webp' },
-    { src: `${base}?preset=medium`, sizes: '512x512', type: 'image/webp' },
-  ]
-}
-
 function buildRadioArtwork(logo: string | null): MediaImage[] {
   if (!logo) return []
   return [{ src: logo, sizes: '512x512', type: 'image/png' }]
@@ -106,12 +94,12 @@ function setPlayerMetadata(track: {
   artistName?: string
   albumName?: string
   albumPublicId?: string
-}) {
+}, artwork: string | null) {
   navigator.mediaSession!.metadata = new MediaMetadata({
     title: track.title,
     artist: track.artistName ?? '',
     album: track.albumName ?? '',
-    artwork: buildArtwork(track.albumPublicId),
+    artwork: artwork ? [{ src: artwork, sizes: '512x512' }] : [],
   })
 }
 
@@ -137,8 +125,22 @@ export function useMediaSession() {
   const sourceRef = useRef<MediaSource>(null)
   const artworkSource = usePartyArtworkSource()
   const artwork = useImageBlob(artworkSource).src
+  const personalAlbumId = usePlayerStore(state => state.currentTrack?.albumPublicId ?? null)
+  const personalArtworkSource = personalAlbumId ? `${apiPath`/api/albums/${personalAlbumId}/cover`}?preset=small` : null
+  const personalArtwork = useImageBlob(personalArtworkSource).src
   const artworkRef = useRef<{ source: string | null; src: string | null }>({ source: null, src: null })
+  const personalArtworkRef = useRef<{ albumId: string | null; src: string | null }>({
+    albumId: null,
+    src: null,
+  })
   const showArtworkRef = useRef<() => void>(() => undefined)
+  const personalArtworkFor = (albumId?: string) => {
+    const current = personalArtworkRef.current
+    return albumId && current.albumId === albumId ? current.src : null
+  }
+  useEffect(() => {
+    personalArtworkRef.current = { albumId: personalAlbumId, src: personalArtwork }
+  }, [personalAlbumId, personalArtwork])
 
   useEffect(() => {
     if (!('mediaSession' in navigator)) return
@@ -261,7 +263,7 @@ export function useMediaSession() {
         lastTrackPublicId = trackId
         if (trackId && state.currentTrack) {
           sourceRef.current = 'player'
-          setPlayerMetadata(state.currentTrack)
+          setPlayerMetadata(state.currentTrack, personalArtworkFor(state.currentTrack.albumPublicId))
           updateHandlerSet('player')
           updatePositionState()
         } else {
@@ -336,7 +338,7 @@ export function useMediaSession() {
         ms.playbackState = 'playing'
       } else if (playerState.currentTrack) {
         sourceRef.current = 'player'
-        setPlayerMetadata(playerState.currentTrack)
+        setPlayerMetadata(playerState.currentTrack, personalArtworkFor(playerState.currentTrack.albumPublicId))
         updateHandlerSet('player')
         ms.playbackState = playerState.isPlaying ? 'playing' : 'paused'
         if (playerState.isPlaying) {
@@ -356,7 +358,12 @@ export function useMediaSession() {
     }
 
     showArtworkRef.current = () => {
-      if (party !== null) setPartyMetadata(party, partyArtwork(party))
+      if (party !== null) {
+        setPartyMetadata(party, partyArtwork(party))
+      } else if (sourceRef.current === 'player') {
+        const track = usePlayerStore.getState().currentTrack
+        if (track) setPlayerMetadata(track, personalArtworkFor(track.albumPublicId))
+      }
     }
 
     function showPartyPlayback(view: PartyMediaView) {
@@ -420,5 +427,5 @@ export function useMediaSession() {
   useEffect(() => {
     artworkRef.current = { source: artworkSource, src: artwork }
     showArtworkRef.current()
-  }, [artworkSource, artwork])
+  }, [artworkSource, artwork, personalArtworkSource, personalArtwork])
 }

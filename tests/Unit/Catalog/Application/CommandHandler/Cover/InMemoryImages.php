@@ -28,6 +28,11 @@ final class InMemoryImages implements ImagePortInterface
         throw new LogicException('Not used by the cover use cases.');
     }
 
+    public function deliveryFile(Image|ImageReadView $image, ?string $preset = null): ?array
+    {
+        throw new LogicException('Not used by the cover use cases.');
+    }
+
     public function findByPublicId(PublicId $publicId): ?Image
     {
         foreach ($this->records as $image) {

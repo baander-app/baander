@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Media\Infrastructure;
 
 use App\Media\Application\Port\ImagePortInterface;
+use App\Media\Application\Service\ImageDelivery;
 use App\Media\Domain\Model\Image;
 use App\Media\Domain\ReadModel\ImageReadView;
 use App\Media\Domain\Repository\ImageRepositoryInterface;
@@ -16,12 +17,19 @@ final class ImageService implements ImagePortInterface
 {
     public function __construct(
         private readonly ImageRepositoryInterface $imageRepository,
+        private readonly ?ImageDelivery $delivery = null,
     ) {
     }
 
     public function findVisibleByPublicId(PublicId $publicId, MediaReadScope $scope): ?ImageReadView
     {
         return $this->imageRepository->findVisibleByPublicId($publicId, $scope);
+    }
+
+    public function deliveryFile(Image|ImageReadView $image, ?string $preset = null): ?array
+    {
+        return ($this->delivery ?? throw new \LogicException('Image delivery is unavailable.'))
+            ->resolve($image, $preset);
     }
 
     public function saveVisibleBlurhash(Uuid $imageId, string $blurhash, MediaReadScope $scope): bool

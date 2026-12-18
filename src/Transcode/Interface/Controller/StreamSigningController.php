@@ -73,6 +73,18 @@ final class StreamSigningController
                             nullable: true,
                             enum: RequestedQuality::CHOICES,
                         ),
+                        'position' => new OA\Schema(
+                            description: 'The source cursor a start begins at, in seconds; defaults to zero',
+                            type: 'number',
+                            minimum: 0,
+                            default: 0,
+                        ),
+                        'status' => new OA\Schema(
+                            description: 'Whether a start begins playing or paused at its cursor; defaults to running',
+                            type: 'string',
+                            enum: ['running', 'paused'],
+                            default: 'running',
+                        ),
                         'requestId' => new OA\Schema(
                             description: 'Stable playback client session identifier, retained across reloads and reconnects',
                             type: 'string',
@@ -208,6 +220,14 @@ final class StreamSigningController
         if ($selectedSubtitleKey !== null && (!is_string($selectedSubtitleKey) || preg_match('/^(?:s[0-9]+|x[a-f0-9]+)$/D', $selectedSubtitleKey) !== 1)) {
             return $this->errorResponse('Invalid selected subtitle key.', 400);
         }
+        $position = array_key_exists('position', $data) ? $data['position'] : 0;
+        if ((!is_int($position) && !is_float($position)) || !is_finite((float) $position) || $position < 0) {
+            return $this->errorResponse('Invalid playback start position.', 400);
+        }
+        $status = array_key_exists('status', $data) ? $data['status'] : 'running';
+        if (!is_string($status) || !in_array($status, ['running', 'paused'], true)) {
+            return $this->errorResponse('Invalid playback start status.', 400);
+        }
         $audioStreamIndex = $data['audioStreamIndex'] ?? null;
         $audioOffsetMs = array_key_exists('audioOffsetMs', $data) ? $data['audioOffsetMs'] : 0;
         if (
@@ -294,6 +314,8 @@ final class StreamSigningController
                 $subtitleOffsetMs,
                 $selectedSubtitleRevision,
                 $party,
+                (float) $position,
+                $status,
             );
         }
         if ($sessions === []) {

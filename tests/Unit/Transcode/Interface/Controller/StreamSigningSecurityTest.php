@@ -84,6 +84,20 @@ final class StreamSigningSecurityTest extends TestCase
                 'audioStreamIndex' => $index,
             ], JSON_THROW_ON_ERROR)];
         }
+        foreach ([-1, -0.5, '0', null, [], true] as $position) {
+            yield [json_encode([
+                'requestId' => self::REQUEST_ID,
+                'path' => $path,
+                'position' => $position,
+            ], JSON_THROW_ON_ERROR)];
+        }
+        foreach (['playing', 'stopped', 'RUNNING', '', null, [], 0] as $status) {
+            yield [json_encode([
+                'requestId' => self::REQUEST_ID,
+                'path' => $path,
+                'status' => $status,
+            ], JSON_THROW_ON_ERROR)];
+        }
         yield [json_encode(['requestId' => self::REQUEST_ID, 'path' => $path . '?unexpected=1'], JSON_THROW_ON_ERROR)];
         // An attached rendition set belongs to a refresh and must be a canonical set.
         yield [json_encode(
@@ -198,6 +212,27 @@ final class StreamSigningSecurityTest extends TestCase
             'audioOffsetMs' => -750,
             'qualityTier' => '2160p',
         ], JSON_THROW_ON_ERROR)) |> $controller->sign(...);
+        self::assertSame(200, $response->getStatusCode());
+    }
+
+    public function testSigningAdmitsTheRequestedStartingCursorAndState(): void
+    {
+        $video = Video::create('/video.mp4', 'hash');
+        $playback = $this->createMock(PlaybackPortInterface::class);
+        $playback->expects($this->once())->method('start')
+            ->with($video->getId(), self::REQUEST_ID, null, 0, null, null, 0, null, null, 137.74, 'paused')
+            ->willReturn(['0123456789abABCD_-xyz' => new PublicId()]);
+        $auth = $this->createStub(StreamAuthPortInterface::class);
+        $auth->method('signUrl')->willReturn(['url' => '/signed', 'sig' => 'signature', 'exp' => 1]);
+        $controller = new StreamSigningController($auth, $playback, $this->videos($video), $this->streaming());
+
+        $response = Request::create('/', 'POST', content: json_encode([
+            'path' => '/api/transcode/' . $video->getPublicId() . '/master.m3u8',
+            'requestId' => self::REQUEST_ID,
+            'position' => 137.74,
+            'status' => 'paused',
+        ], JSON_THROW_ON_ERROR)) |> $controller->sign(...);
+
         self::assertSame(200, $response->getStatusCode());
     }
 

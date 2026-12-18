@@ -10630,6 +10630,21 @@ export type DeleteAlbumDestroy200 = {
   data?: CatalogDeletionResource;
 };
 
+export type GetAlbumCoverParams = {
+  /** Image size preset */
+  preset?: GetAlbumCoverPreset;
+};
+
+export type GetAlbumCoverPreset = typeof GetAlbumCoverPreset[keyof typeof GetAlbumCoverPreset];
+
+
+export const GetAlbumCoverPreset = {
+  thumb: 'thumb',
+  small: 'small',
+  medium: 'medium',
+  large: 'large',
+} as const;
+
 export type PostAlbumCoverUploadBody = {
   /** Image file (jpeg, png, or webp, max 10 MB) */
   cover: Blob | File;
@@ -14534,6 +14549,17 @@ export const PostStreamSigningSignBodyQualityTier = {
   '12K': '12K',
 } as const;
 
+/**
+ * Whether a start begins playing or paused at its cursor; defaults to running
+ */
+export type PostStreamSigningSignBodyStatus = typeof PostStreamSigningSignBodyStatus[keyof typeof PostStreamSigningSignBodyStatus];
+
+
+export const PostStreamSigningSignBodyStatus = {
+  running: 'running',
+  paused: 'paused',
+} as const;
+
 export type PostStreamSigningSignBody = {
   path: string;
   expiresInSeconds?: number;
@@ -14568,6 +14594,13 @@ export type PostStreamSigningSignBody = {
      * @nullable
      */
   qualityTier?: PostStreamSigningSignBodyQualityTier;
+  /**
+     * The source cursor a start begins at, in seconds; defaults to zero
+     * @minimum 0
+     */
+  position?: number;
+  /** Whether a start begins playing or paused at its cursor; defaults to running */
+  status?: PostStreamSigningSignBodyStatus;
   /** Stable playback client session identifier, retained across reloads and reconnects */
   requestId: string;
   /**
@@ -26386,20 +26419,29 @@ export const useDeleteAlbumDestroy = <TError = ErrorType<ApiError | ValidationEr
       return useMutation(getDeleteAlbumDestroyMutationOptions(options), queryClient);
     }
 
-export const getGetAlbumCoverUrl = (publicId: string,) => {
+export const getGetAlbumCoverUrl = (publicId: string,
+    params?: GetAlbumCoverParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/albums/${encodeURIComponent(String(publicId))}/cover`
+  return stringifiedParams.length > 0 ? `/api/albums/${encodeURIComponent(String(publicId))}/cover?${stringifiedParams}` : `/api/albums/${encodeURIComponent(String(publicId))}/cover`
 }
 
 /**
  * @summary Get album cover image
  */
-export const getAlbumCover = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<unknown> => {
+export const getAlbumCover = async (publicId: string,
+    params?: GetAlbumCoverParams, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
 
-  return customInstance<unknown>(getGetAlbumCoverUrl(publicId),
+  return customInstance<void>(getGetAlbumCoverUrl(publicId,params),
   {
     ...options,
     method: 'GET'
@@ -26412,23 +26454,25 @@ export const getAlbumCover = async (publicId: string, options?: Parameters<typeo
 
 
 
-export const getGetAlbumCoverQueryKey = (publicId: string,) => {
+export const getGetAlbumCoverQueryKey = (publicId: string,
+    params?: GetAlbumCoverParams,) => {
     return [
-    `/api/albums/${publicId}/cover`
+    `/api/albums/${publicId}/cover`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getGetAlbumCoverQueryOptions = <TData = Awaited<ReturnType<typeof getAlbumCover>>, TError = ErrorType<void | ApiError>>(publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAlbumCover>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+export const getGetAlbumCoverQueryOptions = <TData = Awaited<ReturnType<typeof getAlbumCover>>, TError = ErrorType<ApiError>>(publicId: string,
+    params?: GetAlbumCoverParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAlbumCover>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getGetAlbumCoverQueryKey(publicId);
+  const queryKey =  queryOptions?.queryKey ?? getGetAlbumCoverQueryKey(publicId,params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAlbumCover>>> = ({ signal }) => getAlbumCover(publicId, { signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAlbumCover>>> = ({ signal }) => getAlbumCover(publicId,params, { signal, ...requestOptions });
 
 
 
@@ -26438,12 +26482,13 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type GetAlbumCoverQueryResult = NonNullable<Awaited<ReturnType<typeof getAlbumCover>>>
-export type GetAlbumCoverQueryError = ErrorType<void | ApiError>
+export type GetAlbumCoverQueryError = ErrorType<ApiError>
 
 
 /** @summary Get album cover image */
-export function useGetAlbumCover<TData = Awaited<ReturnType<typeof getAlbumCover>>, TError = ErrorType<void | ApiError>>(
- publicId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAlbumCover>>, TError, TData>> & Pick<
+export function useGetAlbumCover<TData = Awaited<ReturnType<typeof getAlbumCover>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    params: undefined |  GetAlbumCoverParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAlbumCover>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getAlbumCover>>,
           TError,
@@ -26453,8 +26498,9 @@ export function useGetAlbumCover<TData = Awaited<ReturnType<typeof getAlbumCover
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /** @summary Get album cover image */
-export function useGetAlbumCover<TData = Awaited<ReturnType<typeof getAlbumCover>>, TError = ErrorType<void | ApiError>>(
- publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAlbumCover>>, TError, TData>> & Pick<
+export function useGetAlbumCover<TData = Awaited<ReturnType<typeof getAlbumCover>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    params?: GetAlbumCoverParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAlbumCover>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getAlbumCover>>,
           TError,
@@ -26464,17 +26510,19 @@ export function useGetAlbumCover<TData = Awaited<ReturnType<typeof getAlbumCover
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /** @summary Get album cover image */
-export function useGetAlbumCover<TData = Awaited<ReturnType<typeof getAlbumCover>>, TError = ErrorType<void | ApiError>>(
- publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAlbumCover>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+export function useGetAlbumCover<TData = Awaited<ReturnType<typeof getAlbumCover>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    params?: GetAlbumCoverParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAlbumCover>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /** @summary Get album cover image */
-export function useGetAlbumCover<TData = Awaited<ReturnType<typeof getAlbumCover>>, TError = ErrorType<void | ApiError>>(
- publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAlbumCover>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+export function useGetAlbumCover<TData = Awaited<ReturnType<typeof getAlbumCover>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    params?: GetAlbumCoverParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAlbumCover>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getGetAlbumCoverQueryOptions(publicId,options)
+  const queryOptions = getGetAlbumCoverQueryOptions(publicId,params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

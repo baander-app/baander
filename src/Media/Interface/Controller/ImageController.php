@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Media\Interface\Controller;
 
-use App\Media\Application\Command\GenerateImageDerivativeCommand;
 use App\Media\Application\Port\ImagePortInterface;
 use App\Media\Application\Port\MediaReadScopeProviderInterface;
 use App\Media\Application\Port\StoragePortInterface;
+use App\Media\Application\Service\ImageDelivery;
 use App\Media\Interface\Resource\ImageResource;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Interface\Controller\ApiResponsesTrait;
@@ -20,27 +20,20 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
-use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
 
 #[OA\Tag(name: 'Media', description: 'Media file and streaming endpoints')]
 #[Route('/api/images', name: 'image_')]
 final class ImageController
 {
-    /**
-     * Media types an image file is served with: the types covers are stored as, plus GIF, which is
-     * served without conversion. Any other recorded type is served as a download.
-     */
-    private const array SERVED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-
     use ApiResponsesTrait;
 
     public function __construct(
         private readonly ImagePortInterface $imageService,
+        private readonly ImageDelivery $imageDelivery,
         private readonly StoragePortInterface $storage,
         private readonly BlurHashGenerator $blurHashGenerator,
         private readonly LoggerInterface $logger,
-        private readonly MessageBusInterface $commandBus,
         private readonly MediaReadScopeProviderInterface $scopes,
     ) {
     }
@@ -187,61 +180,21 @@ final class ImageController
             return $this->notFound($this->trans('errors.image_not_found', domain: 'media'));
         }
 
-        $sourceFullPath = $this->storage->resolve($image->getPath());
-
-        if (!file_exists($sourceFullPath)) {
+        $file = $this->imageDelivery->resolve($image, $request->query->get('preset'));
+        if ($file === null) {
             return $this->notFound($this->trans('errors.image_file_not_found', domain: 'media'));
         }
 
-        $fullPath = $sourceFullPath;
-        $extension = $image->getExtension();
-        $sourcePath = $image->getPath();
-        $sourceDirectory = pathinfo($sourcePath, PATHINFO_DIRNAME);
-        $sourceName = pathinfo($sourcePath, PATHINFO_FILENAME);
-        $derivedBasePath = ($sourceDirectory === '.' ? '' : $sourceDirectory . '/') . $sourceName;
-
-        // Support preset-based size selection (e.g., ?preset=thumb)
-        $preset = $request->query->get('preset');
-        if ($preset !== null && in_array($preset, ['thumb', 'small', 'medium', 'large'], true)) {
-            $presetPath = $this->resolveDerivedPath($derivedBasePath . '_' . $preset . '.webp');
-            if ($presetPath !== null && file_exists($presetPath)) {
-                $fullPath = $presetPath;
-            } elseif ($presetPath !== null) {
-                $this->commandBus->dispatch(new GenerateImageDerivativeCommand($sourcePath, $preset));
-            }
-        } elseif (!in_array($extension, ['webp', 'gif'], true)) {
-            // Unconditional WebP conversion for non-WebP, non-GIF sources
-            $webpPath = $this->resolveDerivedPath($derivedBasePath . '.webp');
-            if ($webpPath !== null && file_exists($webpPath)) {
-                $fullPath = $webpPath;
-            } elseif ($webpPath !== null) {
-                $this->commandBus->dispatch(new GenerateImageDerivativeCommand($sourcePath));
-            }
+        $response = new BinaryFileResponse($file['path']);
+        $response->headers->set('Content-Type', $file['contentType']);
+        if ($file['downloadName'] !== null) {
+            $response->setContentDisposition(ResponseHeaderBag::DISPOSITION_ATTACHMENT, $file['downloadName']);
         }
-
-        $servedType = $fullPath === $sourceFullPath ? $image->getMimeType() : 'image/webp';
-
-        $response = new BinaryFileResponse($fullPath);
-        if (in_array($servedType, self::SERVED_TYPES, true)) {
-            $response->headers->set('Content-Type', $servedType);
-        } else {
-            $response->headers->set('Content-Type', 'application/octet-stream');
-            $response->setContentDisposition(ResponseHeaderBag::DISPOSITION_ATTACHMENT, basename($fullPath));
-        }
-        $response->headers->set('Content-Length', (string) filesize($fullPath));
+        $response->headers->set('Content-Length', (string) filesize($file['path']));
         $response->headers->set('Cache-Control', 'private, no-store');
         $response->headers->set('Content-Security-Policy', "default-src 'none'; sandbox");
 
         return $response;
-    }
-
-    private function resolveDerivedPath(string $relativePath): ?string
-    {
-        try {
-            return $this->storage->resolve($relativePath);
-        } catch (\RuntimeException) {
-            return null;
-        }
     }
 
     #[OA\Operation\Get(

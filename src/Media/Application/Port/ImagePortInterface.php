@@ -15,6 +15,14 @@ interface ImagePortInterface
     public function findVisibleByPublicId(PublicId $publicId, MediaReadScope $scope): ?ImageReadView;
 
     /**
+     * The file to serve for an image and the type to serve it as, scheduling a missing WebP
+     * derivative. Null when the stored file is unavailable.
+     *
+     * @return array{path:string, contentType:string, downloadName:?string}|null
+     */
+    public function deliveryFile(Image|ImageReadView $image, ?string $preset = null): ?array;
+
+    /**
      * Authorize and persist the hash without changing stored image ownership.
      * The target image must not be managed by the request's EntityManager.
      *

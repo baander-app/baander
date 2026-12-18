@@ -119,6 +119,38 @@ final class CreateTranscodeSessionHandlerLockTest extends TestCase
         self::assertSame(['user', 'video'], $this->locks, 'The user\'s lock comes before the video row.');
     }
 
+    public function testAdmissionSeedsTheStartingCursorAndPlaybackStatus(): void
+    {
+        $command = new CreateTranscodeSessionCommand(
+            $this->session->getUserId(),
+            $this->job->getVideoId(),
+            QualityTier::p720(),
+            $this->command->getAudioProfile(),
+            requestId: $this->command->requestId,
+            startPosition: 42.5,
+            startStatus: 'paused',
+        );
+        $this->ownership->expects(self::once())->method('lockAdmission')->willReturnCallback(function (): void {
+            self::assertTrue($this->insideTransaction);
+        });
+        $this->share->expects(self::once())->method('heldBy')->willReturn([]);
+        $this->sessions->expects(self::once())->method('createSession')->willReturn($this->session);
+        $this->jobs->expects(self::once())->method('save');
+        $this->ownership->expects(self::once())->method('admit')->willReturnCallback(function (
+            Uuid $jobId,
+            Uuid $sessionId,
+            string $requestId,
+            DesiredTranscodeState $desired,
+        ): TranscodeRuntimeSnapshot {
+            self::assertTrue($this->insideTransaction);
+            self::assertSame(42.5, $desired->position);
+            self::assertSame('paused', $desired->status);
+            return $this->snapshot('pending');
+        });
+        $this->ownership->method('find')->willReturnOnConsecutiveCalls(null, $this->snapshot('pending'), $this->snapshot('accepted'));
+        self::assertSame($this->session, ($this->handler)($command));
+    }
+
     public function testAStartTheUsersShareCannotMakeRoomForCreatesNoSession(): void
     {
         $held = array_map(

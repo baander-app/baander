@@ -92,6 +92,9 @@ interface UseBaanderPlayerOptions {
   party?: string
   /** Where the player keeps the wait the viewer sees for the picture; without it the player keeps none. */
   waiting?: PlaybackWaitingPort
+  /** The cursor and play state a start is admitted with, so the first session begins there. */
+  startPosition?: number
+  startPaused?: boolean
 }
 
 type VideoExecutionAction = 'play' | 'pause' | 'seek' | 'volume' | 'stop'
@@ -282,7 +285,9 @@ export function useBaanderPlayer({
   onSubtitleSelection,
   canControlPresentation,
   waiting,
-  party
+  party,
+  startPosition,
+  startPaused
 }: UseBaanderPlayerOptions) {
   const information = useVideoPlaybackInformation(videoId, party)
   const informationRef = useRef(information.data)
@@ -331,6 +336,12 @@ export function useBaanderPlayer({
     canControlPresentation,
     waiting
   ])
+  const startIntentRef = useRef<{ position: number; paused: boolean } | null>(null)
+  useEffect(() => {
+    startIntentRef.current = startPosition === undefined
+      ? null
+      : { position: startPosition, paused: startPaused ?? false }
+  }, [startPosition, startPaused])
   const hydrateSubtitlesRef = useRef<(() => Promise<void>) | null>(null)
   const subtitleCommandRef = useRef<((
     id: string,
@@ -393,6 +404,8 @@ export function useBaanderPlayer({
       position: number
       paused: boolean
     } | null = null
+    // The cursor and play state a prepared Play named before its session existed.
+    let preparedStart: { position: number; paused: boolean } | null = null
     let restartUnproven = false
     let subtitlePreference: SubtitlePreference | undefined
     let subtitleRendererSupported = true
@@ -925,6 +938,7 @@ export function useBaanderPlayer({
       pendingRefreshes++
       let starting = false
       let qualityRefused = false
+      const startRequest: { current: { position: number; paused: boolean } | null } = { current: null }
       try {
         const requestId = await (clientRequestId ??= getPlaybackClientRequestId(
           abort.signal
@@ -1012,38 +1026,49 @@ export function useBaanderPlayer({
             if (!superseded())
               updateWaiting((current) => acceptWaitStage(current, heldWait, stage, null))
           }
-          const sign = () => retrySubtitlePreparation(() => AXIOS_INSTANCE.post<PlaybackSnapshot>(
-            '/api/stream/sign',
-            {
-              path: requestDelivery.selection?.transport === 'dash'
-                ? apiPath`/api/transcode/${videoId}/manifest.mpd`
-                : apiPath`/api/transcode/${videoId}/master.m3u8`,
-              requestId,
-              ...(party === undefined ? {} : { party }),
-              ...audioSelection,
-              selectedSubtitleKey: subtitleRendererSupported ? null : (subtitlePreference === 'off' ? null : subtitlePreference),
-              subtitleOffsetMs: subtitleTimingOffset,
-              ...(subtitleSourceRevision ? { selectedSubtitleRevision: subtitleSourceRevision } : {}),
-              ...(qualityPreference === 'auto'
-                ? {}
-                : { qualityTier: qualityPreference }),
-              ...(starting
-                ? {}
-                : {
-                    refresh: true,
-                    jobIds:
-                      snapshot && snapshot.sessionId !== null
-                        ? snapshot.jobIds
-                        : [requestDelivery.jobId!],
-                    // An attached rendition stays in the signed set on a smaller lead than one that has to join.
-                    ...(disposeAttachment !== null && loadedSet
-                      ? { attachedSet: loadedSet }
-                      : {})
-                  })
-            },
-            // A start waits on the server for media workers to accept it; a refresh only reads.
-            { signal: requestSignal, timeout: starting ? PLAYBACK_START_TIMEOUT_MS : 5000 }
-          ), requestSignal, () => !superseded(), observeStage)
+          const sign = () => {
+            const startIntent = starting
+              ? (restart ?? preparedStart ?? startIntentRef.current)
+              : null
+            if (starting) startRequest.current = startIntent
+            return retrySubtitlePreparation(() => AXIOS_INSTANCE.post<PlaybackSnapshot>(
+              '/api/stream/sign',
+              {
+                path: requestDelivery.selection?.transport === 'dash'
+                  ? apiPath`/api/transcode/${videoId}/manifest.mpd`
+                  : apiPath`/api/transcode/${videoId}/master.m3u8`,
+                requestId,
+                ...(party === undefined ? {} : { party }),
+                ...audioSelection,
+                selectedSubtitleKey: subtitleRendererSupported ? null : (subtitlePreference === 'off' ? null : subtitlePreference),
+                subtitleOffsetMs: subtitleTimingOffset,
+                ...(subtitleSourceRevision ? { selectedSubtitleRevision: subtitleSourceRevision } : {}),
+                ...(qualityPreference === 'auto'
+                  ? {}
+                  : { qualityTier: qualityPreference }),
+                ...(starting
+                  ? startIntent
+                    ? {
+                        position: startIntent.position,
+                        status: startIntent.paused ? 'paused' : 'running'
+                      }
+                    : {}
+                  : {
+                      refresh: true,
+                      jobIds:
+                        snapshot && snapshot.sessionId !== null
+                          ? snapshot.jobIds
+                          : [requestDelivery.jobId!],
+                      // An attached rendition stays in the signed set on a smaller lead than one that has to join.
+                      ...(disposeAttachment !== null && loadedSet
+                        ? { attachedSet: loadedSet }
+                        : {})
+                    })
+              },
+              // A start waits on the server for media workers to accept it; a refresh only reads.
+              { signal: requestSignal, timeout: starting ? PLAYBACK_START_TIMEOUT_MS : 5000 }
+            ), requestSignal, () => !superseded(), observeStage)
+          }
           // A fenced tab stops trying; rearming it after registration starts again.
           const result = starting
             ? await retryPlaybackStart(
@@ -1054,9 +1079,14 @@ export function useBaanderPlayer({
               )
             : await sign()
           data = result.data
+          if (starting) preparedStart = null
         }
         rememberSession(data.sessionId)
         if (superseded()) return
+        const requestedStart = startRequest.current
+        const appliedStart = starting && requestedStart !== null &&
+          data.status === (requestedStart.paused ? 'paused' : 'running') &&
+          Math.abs(data.position - requestedStart.position) < 0.001
         const previous = snapshot
         // A later response cannot move an attached job backwards in durable state.
         if (
@@ -1147,7 +1177,8 @@ export function useBaanderPlayer({
               ? playbackPosition()
               : null
         snapshot = data
-        if (transferredCursor !== null && transferredCursor > 0) {
+        if (transferredCursor !== null && transferredCursor > 0 &&
+          !(appliedStart && Math.abs(data.position - transferredCursor) < 0.001)) {
           sourceSeekPosition = transferredCursor
           setPendingSeekPosition(transferredCursor)
           enqueueSeek(transferredCursor)
@@ -1156,7 +1187,7 @@ export function useBaanderPlayer({
           if (resumed?.paused) control('pause', transferredCursor)
           return
         }
-        if (resumed?.paused && data.sessionId) control('pause', 0)
+        if (resumed?.paused && data.sessionId && !appliedStart) control('pause', 0)
         if (!completed()) completion = null
         if (
           data.duration !== null &&
@@ -2368,7 +2399,7 @@ export function useBaanderPlayer({
     // answered without media seeks there now. The encode then begins at the cursor instead of
     // publishing from zero, and the player attaches once. Without a duration the cursor is not
     // clamped; the worker holds a cursor past the end at its last segment.
-    const startAt = (position: number) => {
+    const startAt = (position: number, paused = false) => {
       if (
         terminal ||
         presentationRestore ||
@@ -2379,7 +2410,7 @@ export function useBaanderPlayer({
         return
       if (!snapshot) {
         if (startingRefreshes === 0) return
-        restart = { position, paused: restart?.paused ?? false }
+        restart = { position, paused: paused || (restart?.paused ?? false) }
       } else if (
         !snapshot.sessionId ||
         snapshot.ready ||
@@ -2502,7 +2533,8 @@ export function useBaanderPlayer({
         joinWaiting('start', position > 0 ? position : null)
         preparingPlayback++
         try {
-          startAt(position)
+          preparedStart = { position, paused: !playing }
+          startAt(position, !playing)
           await readyToSeek(signal)
           const target =
             playing && atSourceEnd(position)

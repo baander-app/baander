@@ -32,11 +32,11 @@ use App\Shared\Interface\DTO\ValidationError;
 use App\Shared\Interface\Request\QueryParameters;
 use InvalidArgumentException;
 use OpenApi\Spec as OA;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
-use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
@@ -59,7 +59,6 @@ final class AlbumController
         private readonly ImagePortInterface $imagePort,
         private readonly AlbumDuplicatePortInterface $duplicatePort,
         private readonly AlbumMergePortInterface $mergePort,
-        private readonly MessageBusInterface $bus,
         private readonly SongAvailabilityPortInterface $availability,
         private readonly AuthorizationCheckerInterface $authorization,
         private readonly PublicOrigins $publicOrigins,
@@ -344,9 +343,39 @@ final class AlbumController
                     pattern: PublicId::SCHEMA_PATTERN,
                 ),
             ),
+            new OA\Parameter(
+                name: 'preset',
+                in: 'query',
+                description: 'Image size preset',
+                required: false,
+                schema: new OA\Schema(
+                    type: 'string',
+                    enum: ['thumb', 'small', 'medium', 'large'],
+                ),
+            ),
         ],
         responses: [
-            new OA\Response(response: '302', description: 'Redirect to cover image file'),
+            new OA\Response(
+                response: '200',
+                description: 'Album cover image binary data',
+                headers: [
+                    new OA\Header(
+                        header: 'Content-Type',
+                        description: 'MIME type of the image (e.g. image/jpeg, image/webp)',
+                        schema: new OA\Schema(type: 'string'),
+                    ),
+                    new OA\Header(
+                        header: 'Content-Length',
+                        description: 'File size in bytes',
+                        schema: new OA\Schema(type: 'integer'),
+                    ),
+                    new OA\Header(
+                        header: 'Cache-Control',
+                        description: 'Private response; storage and caching prohibited',
+                        schema: new OA\Schema(type: 'string', example: 'private, no-store'),
+                    ),
+                ],
+            ),
             new OA\Response(
                 response: '404',
                 description: 'Album or cover image not found',
@@ -357,7 +386,7 @@ final class AlbumController
         ],
     )]
     #[Route('/{publicId}/cover', name: 'cover', methods: ['GET'])]
-    public function cover(string $publicId, Request $request): RedirectResponse|JsonResponse
+    public function cover(string $publicId, Request $request): BinaryFileResponse|JsonResponse
     {
         $album = $this->findVisibleAlbum($publicId, $this->libraryReadScopeProvider->current());
 
@@ -375,12 +404,22 @@ final class AlbumController
             return $this->notFound();
         }
 
-        $url = '/api/images/' . $coverImage->getPublicId()->toString() . '/file';
-        $queryString = $request->getQueryString();
-        if ($queryString !== '' && $queryString !== null) {
-            $url .= '?' . $queryString;
+        $preset = $request->query->get('preset');
+        $file = $this->imagePort->deliveryFile($coverImage, is_string($preset) ? $preset : null);
+        if ($file === null) {
+            return $this->notFound();
         }
-        return $this->redirect($url);
+
+        $response = new BinaryFileResponse($file['path']);
+        $response->headers->set('Content-Type', $file['contentType']);
+        if ($file['downloadName'] !== null) {
+            $response->setContentDisposition(ResponseHeaderBag::DISPOSITION_ATTACHMENT, $file['downloadName']);
+        }
+        $response->headers->set('Content-Length', (string) filesize($file['path']));
+        $response->headers->set('Cache-Control', 'private, no-store');
+        $response->headers->set('Content-Security-Policy', "default-src 'none'; sandbox");
+
+        return $response;
     }
 
     /**

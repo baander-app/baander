@@ -248,7 +248,12 @@ final readonly class AuthorizedPlayback implements PlaybackPortInterface
         int $subtitleOffsetMs = 0,
         ?string $selectedSubtitleRevision = null,
         ?PublicId $party = null,
+        float $position = 0.0,
+        string $status = 'running',
     ): array {
+        if (!is_finite($position) || $position < 0.0 || !in_array($status, ['running', 'paused'], true)) {
+            throw new \InvalidArgumentException('Invalid playback start position or status.');
+        }
         $grant = $party === null ? null : $this->partyGrant($videoId, $party);
         if ($grant === null) {
             $this->assertAccess($videoId);
@@ -276,6 +281,8 @@ final readonly class AuthorizedPlayback implements PlaybackPortInterface
             selectedSubtitleRevision: $selectedSubtitleRevision,
             awaitAcceptance: false,
             party: $grant,
+            startPosition: $position,
+            startStatus: $status,
         ), $tiers);
         // Every tier selects its presentation, after the policy check the handler makes first, before the
         // first tier makes room: a start refused for its library confinement or its probe ends no session.

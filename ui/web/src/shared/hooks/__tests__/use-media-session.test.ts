@@ -117,6 +117,27 @@ describe('the media controls during a party', () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:party-artwork')
   })
 
+  it('shows the personal track album cover from authenticated bytes', async () => {
+    act(() => {
+      usePlayerStore.setState({
+        currentTrack: {
+          publicId: 'songPersonal000000002',
+          title: 'Personal song',
+          artistName: 'Someone',
+          albumPublicId: 'albumCover0000000001',
+        },
+      })
+    })
+    renderMediaSession()
+    await waitFor(() => expect(controls.metadata?.artwork).toEqual([
+      { src: 'blob:party-artwork', sizes: '512x512' },
+    ]))
+    expect(http.get).toHaveBeenCalledWith(
+      '/api/albums/albumCover0000000001/cover?preset=small',
+      expect.objectContaining({ responseType: 'blob' }),
+    )
+  })
+
   it('show a jam song with its artist', () => {
     renderMediaSession()
 

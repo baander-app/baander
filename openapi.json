@@ -9315,11 +9315,47 @@
                             "maxLength": 21,
                             "pattern": "^[0-9a-zA-Z_-]{21}$"
                         }
+                    },
+                    {
+                        "name": "preset",
+                        "in": "query",
+                        "description": "Image size preset",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "thumb",
+                                "small",
+                                "medium",
+                                "large"
+                            ]
+                        }
                     }
                 ],
                 "responses": {
-                    "302": {
-                        "description": "Redirect to cover image file"
+                    "200": {
+                        "description": "Album cover image binary data",
+                        "headers": {
+                            "Content-Type": {
+                                "description": "MIME type of the image (e.g. image/jpeg, image/webp)",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "Content-Length": {
+                                "description": "File size in bytes",
+                                "schema": {
+                                    "type": "integer"
+                                }
+                            },
+                            "Cache-Control": {
+                                "description": "Private response; storage and caching prohibited",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "private, no-store"
+                                }
+                            }
+                        }
                     },
                     "404": {
                         "description": "Album or cover image not found",
@@ -32757,6 +32793,21 @@
                                             "10K",
                                             "12K"
                                         ]
+                                    },
+                                    "position": {
+                                        "type": "number",
+                                        "description": "The source cursor a start begins at, in seconds; defaults to zero",
+                                        "minimum": 0,
+                                        "default": 0
+                                    },
+                                    "status": {
+                                        "type": "string",
+                                        "description": "Whether a start begins playing or paused at its cursor; defaults to running",
+                                        "enum": [
+                                            "running",
+                                            "paused"
+                                        ],
+                                        "default": "running"
                                     },
                                     "requestId": {
                                         "type": "string",

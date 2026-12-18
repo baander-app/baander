@@ -74,6 +74,8 @@ final class CatalogReadFirewallTest extends TestCase
     private ?\Throwable $lastException = null;
     /** @var list<array{class: class-string, id: Uuid}> */
     private array $cleanup = [];
+    /** @var list<string> */
+    private array $coverFiles = [];
 
     public static function tearDownAfterClass(): void
     {
@@ -119,7 +121,14 @@ final class CatalogReadFirewallTest extends TestCase
             $song = new SongEntity(new PublicId(), $album, 'Acceptance ' . $label . ' song', '/tmp/' . $visibility . '.flac', 1, 'audio/flac');
             $artist = new ArtistEntity(new PublicId(), 'Acceptance ' . $label . ' artist');
             $movie = new MovieEntity(new PublicId(), $library, 'Acceptance ' . $label . ' movie');
-            $image = new ImageEntity('/tmp/catalog-' . $visibility . '.jpg', 'jpg', 'image/jpeg', new PublicId(), 1, 1, 1, 'album');
+            $coverPath = 'acceptance-cover-' . $visibility . '-' . $suffix . '.webp';
+            $coverFile = dirname(__DIR__, 2) . '/storage/' . $coverPath;
+            if (!is_dir(dirname($coverFile))) {
+                mkdir(dirname($coverFile), 0775, true);
+            }
+            file_put_contents($coverFile, 'cover fixture');
+            $this->coverFiles[] = $coverFile;
+            $image = new ImageEntity($coverPath, 'webp', 'image/webp', new PublicId(), 1, 1, 1, 'album');
             $this->persistFixture($image, $image->getId());
             $album->setCoverImage($image);
             $this->catalog[$visibility] = compact('library', 'album', 'song', 'artist', 'movie');
@@ -154,6 +163,12 @@ final class CatalogReadFirewallTest extends TestCase
 
     protected function tearDown(): void
     {
+        foreach ($this->coverFiles as $coverFile) {
+            if (is_file($coverFile)) {
+                unlink($coverFile);
+            }
+        }
+        $this->coverFiles = [];
         if (isset($this->manager) && $this->manager->isOpen()) {
             $this->manager->clear();
             foreach (array_reverse($this->cleanup) as $identity) {
@@ -274,7 +289,7 @@ final class CatalogReadFirewallTest extends TestCase
         self::assertSame(404, $this->request('/api/albums/' . $denied['album']->getPublicId() . '/duplicates')->getStatusCode());
         self::assertSame(200, $this->request('/api/albums/' . $allowed['album']->getPublicId() . '/duplicates')->getStatusCode());
         self::assertSame(404, $this->request('/api/albums/' . $denied['album']->getPublicId() . '/cover')->getStatusCode());
-        self::assertSame(302, $this->request('/api/albums/' . $allowed['album']->getPublicId() . '/cover')->getStatusCode());
+        self::assertSame(200, $this->request('/api/albums/' . $allowed['album']->getPublicId() . '/cover')->getStatusCode());
         self::assertSame(200, $this->request('/api/artists/' . $this->sharedArtist->getPublicId())->getStatusCode());
         self::assertSame(404, $this->request('/api/artists/' . $this->unlinkedArtist->getPublicId())->getStatusCode());
     }
@@ -381,7 +396,7 @@ final class CatalogReadFirewallTest extends TestCase
         yield 'admin' => ['admin'];
     }
 
-    /** Album duplicates and the cover redirect answer 404 to a user of no library and succeed for an administrator on every album. */
+    /** Album duplicates and the cover image answer 404 to a user of no library and succeed for an administrator on every album. */
     #[DataProvider('relatedResourceActors')]
     public function testAlbumDuplicatesAndCoverAnswerByLibraryMembership(string $actor): void
     {
@@ -391,11 +406,11 @@ final class CatalogReadFirewallTest extends TestCase
             $duplicates = $this->request($base . '/duplicates');
             self::assertSame($actor === 'admin' ? 200 : 404, $duplicates->getStatusCode(), $visibility . ': ' . (string) $duplicates->getContent());
             $cover = $this->request($base . '/cover');
-            self::assertSame($actor === 'admin' ? 302 : 404, $cover->getStatusCode(), $visibility . ': ' . (string) $cover->getContent());
+            self::assertSame($actor === 'admin' ? 200 : 404, $cover->getStatusCode(), $visibility . ': ' . (string) $cover->getContent());
             if ($actor === 'admin') {
                 $body = json_decode((string) $duplicates->getContent(), true, flags: JSON_THROW_ON_ERROR);
                 self::assertSame([], $body['data']);
-                self::assertStringStartsWith('/api/images/', (string) $cover->headers->get('Location'));
+                self::assertSame('image/webp', $cover->headers->get('Content-Type'));
             }
         }
     }
