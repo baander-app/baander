@@ -33,10 +33,15 @@ public:
     using Handler = std::function<Response(const Request &)>;
 
     explicit LocalHttpServer(QObject *parent = nullptr)
+        : LocalHttpServer(0, parent)
+    {
+    }
+
+    LocalHttpServer(quint16 port, QObject *parent = nullptr)
         : QObject(parent)
     {
         connect(&server_, &QTcpServer::newConnection, this, &LocalHttpServer::acceptConnections);
-        if (!server_.listen(QHostAddress::LocalHost, 0)) {
+        if (!server_.listen(QHostAddress::LocalHost, port)) {
             qFatal("Could not listen on a local port for the HTTP test server.");
         }
     }

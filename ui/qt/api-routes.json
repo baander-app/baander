@@ -10,6 +10,14 @@
       }
     },
     {
+      "method": "get",
+      "path": "/api/auth/me",
+      "request": [],
+      "responses": {
+        "200": ["data.publicId", "data.name"]
+      }
+    },
+    {
       "method": "post",
       "path": "/api/oauth/token",
       "request": ["grant_type", "client_id", "device_code", "refresh_token"],

@@ -9,6 +9,12 @@ qt_add_library(core STATIC
     key_storage.cpp key_storage.h
     dpop_proof.cpp dpop_proof.h
     api_client.cpp api_client.h
+    box_config.cpp box_config.h
+    qr_code.cpp qr_code.h
+    qrcodegen/qrcodegen.cpp qrcodegen/qrcodegen.hpp
+    member_store.cpp member_store.h
+    member_manager.cpp member_manager.h
+    device_flow.cpp device_flow.h
 )
 target_include_directories(core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_link_libraries(core PUBLIC Qt6::Core Qt6::Network PRIVATE OpenSSL::Crypto)

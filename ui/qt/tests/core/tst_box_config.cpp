@@ -1,0 +1,96 @@
+#include "core/box_config.h"
+
+#include <QFile>
+#include <QTemporaryDir>
+#include <QTest>
+
+using namespace Qt::StringLiterals;
+using namespace baander::core;
+
+namespace {
+
+QString writeConfig(const QTemporaryDir &directory, const QByteArray &contents)
+{
+    const QString path = directory.filePath(u"box.conf"_s);
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) return {};
+    file.write(contents);
+    return path;
+}
+
+} // namespace
+
+class BoxConfigTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void loadsServerUrlAndDeviceNameFromKeyValueFile()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = writeConfig(directory,
+                                         "# Bånder TV box\n"
+                                         "server_url = https://baander.app\n"
+                                         "device_name = \"Living room\"\n");
+        QString error;
+        const BoxConfig config = BoxConfig::load(path, &error);
+        QVERIFY2(config.isValid(), qPrintable(error));
+        QVERIFY(error.isEmpty());
+        QCOMPARE(config.serverBaseUrl(), QUrl(u"https://baander.app"_s));
+        QCOMPARE(config.deviceName(), u"Living room"_s);
+        QCOMPARE(config.path(), path);
+        QVERIFY(config.error().isEmpty());
+    }
+
+    void usesTheDefaultDeviceNameWhenTheFileSetsNone()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = writeConfig(directory, "server_url=http://baander.test:8080\n");
+        const BoxConfig config = BoxConfig::load(path);
+        QVERIFY(config.isValid());
+        QCOMPARE(config.serverBaseUrl(), QUrl(u"http://baander.test:8080"_s));
+        QCOMPARE(config.deviceName(), defaultDeviceName());
+    }
+
+    void reportsAMissingFileWithoutBecomingValid()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        QString error;
+        const BoxConfig config = BoxConfig::load(directory.filePath(u"absent.conf"_s), &error);
+        QVERIFY(!config.isValid());
+        QVERIFY(!error.isEmpty());
+        QVERIFY(error.contains(u"absent.conf"_s));
+    }
+
+    void requiresServerUrl()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = writeConfig(directory, "device_name=Hall\n");
+        QString error;
+        const BoxConfig config = BoxConfig::load(path, &error);
+        QVERIFY(!config.isValid());
+        QVERIFY(error.contains(u"server_url"_s));
+    }
+
+    void refusesNonHttpAndOriginWithPath()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        for (const QByteArray &contents : {QByteArrayLiteral("server_url=ftp://baander.app\n"),
+                                           QByteArrayLiteral("server_url=https://baander.app/somewhere\n"),
+                                           QByteArrayLiteral("server_url=https://baander.app?x=1\n")}) {
+            const QString path = writeConfig(directory, contents);
+            QString error;
+            const BoxConfig config = BoxConfig::load(path, &error);
+            QVERIFY2(!config.isValid(), contents.constData());
+            QVERIFY(error.contains(u"server_url"_s));
+        }
+    }
+};
+
+QTEST_GUILESS_MAIN(BoxConfigTest)
+#include "tst_box_config.moc"
