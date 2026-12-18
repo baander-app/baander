@@ -12,6 +12,8 @@ FocusScope {
     property bool loading: false
     property bool serverUnreachable: false
     property string errorMessage: ""
+    property var creditExcludedMembers: []
+    property string creditWarning: ""
     property string selectedSeasonId: ""
     property int currentSeasonIndex: 0
     property int currentEpisodeIndex: 0
@@ -26,6 +28,26 @@ FocusScope {
     readonly property string titleText: hasSeries && series.name ? series.name : ""
     readonly property string overviewText: hasSeries
         ? (series.overview || "") : ""
+    readonly property string creditWarningText: {
+        if (root.creditWarning.length > 0) return root.creditWarning;
+        const list = root.creditExcludedMembers || [];
+        const names = [];
+        for (let i = 0; i < list.length; ++i) {
+            const member = list[i];
+            if (!member) continue;
+            const name = member.displayName || member.name || member.id || "";
+            if (String(name).length > 0) names.push(String(name));
+        }
+        if (names.length === 0) return "";
+        let subject = names[0];
+        if (names.length === 2) subject = names[0] + " and " + names[1];
+        else if (names.length > 2) {
+            subject = names.slice(0, names.length - 1).join(", ") + " and " + names[names.length - 1];
+        }
+        return subject + (names.length === 1
+            ? " cannot see this title in their library and will get no credit."
+            : " cannot see this title in their libraries and will get no credit.");
+    }
     readonly property bool hasCast: credits !== null && credits !== undefined && credits.length > 0
     readonly property var seasons: buildSeasons()
     readonly property var selectedSeason: findSeason(selectedSeasonId)
@@ -51,6 +73,7 @@ FocusScope {
     property alias castTitle: castTitle
     property alias castRepeater: castRepeater
     property alias headerResumeLabel: headerResumeLabel
+    property alias creditWarningLabel: creditWarningLabel
 
     signal backRequested()
     signal playRequested(string videoId, real startSeconds)
@@ -533,6 +556,17 @@ FocusScope {
                 text: root.headerResumeNotice
                 typeRole: Theme.text.bodySm
                 color: Theme.color.accentText
+                wrapMode: Text.WordWrap
+            }
+
+            TypeText {
+                id: creditWarningLabel
+                objectName: "seriesCreditWarning"
+                width: parent.width
+                visible: text.length > 0
+                text: root.creditWarningText
+                typeRole: Theme.text.bodySm
+                color: Theme.color.warning
                 wrapMode: Text.WordWrap
             }
 

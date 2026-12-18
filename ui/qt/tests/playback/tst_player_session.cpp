@@ -2,6 +2,9 @@
 
 #include "core/api_client.h"
 #include "core/file_key_store.h"
+#include "core/member_store.h"
+#include "core/watch_together.h"
+#include "core/watch_together_reporter.h"
 
 #include "../core/local_http_server.h"
 
@@ -227,14 +230,25 @@ private:
     bool paused_ = false;
 };
 
+struct ActivityRecord
+{
+    QString memberId;
+    QString path;
+    QJsonObject body;
+};
+
 struct Fixture {
     QTemporaryDir directory;
     FileKeyStore keys;
+    MemberStore members;
     LocalHttpServer server;
     ApiClient api;
+    ApiClient apiB;
     VideoPlaybackEngine engine;
     VideoPlayerSession session;
     FakeMediaBackend *backend = nullptr;
+    QList<ActivityRecord> activity;
+    QMap<QString, QString> upNextByMember;
 
     QMap<QString, QJsonObject> info;
     QMap<QString, QJsonObject> audioPrefs;
@@ -251,17 +265,41 @@ struct Fixture {
 
     explicit Fixture()
         : keys(directory.filePath(u"keys"_s))
+        , members(directory.filePath(u"members"_s))
     {
         const auto key = keys.create(u"key-a"_s);
-        Q_ASSERT(key != nullptr);
+        const auto keyB = keys.create(u"key-b"_s);
+        Q_ASSERT(key != nullptr && keyB != nullptr);
         api.setBaseUrl(server.baseUrl());
         api.setClientId(u"baander_tv_device_001"_s);
         api.setDpopKey(key);
         TokenPair tokens;
-        tokens.accessToken = u"access"_s;
-        tokens.refreshToken = u"refresh"_s;
+        tokens.accessToken = u"access-a"_s;
+        tokens.refreshToken = u"refresh-a"_s;
         tokens.expiresAt = QDateTime::currentDateTimeUtc().addSecs(3600);
         api.setTokens(tokens);
+        apiB.setBaseUrl(server.baseUrl());
+        apiB.setClientId(u"baander_tv_device_001"_s);
+        apiB.setDpopKey(keyB);
+        TokenPair tokensB;
+        tokensB.accessToken = u"access-b"_s;
+        tokensB.refreshToken = u"refresh-b"_s;
+        tokensB.expiresAt = QDateTime::currentDateTimeUtc().addSecs(3600);
+        apiB.setTokens(tokensB);
+        Member memberA;
+        memberA.id = u"member-a"_s;
+        memberA.subject = u"subject-a"_s;
+        memberA.displayName = u"Alice"_s;
+        memberA.keyId = u"key-a"_s;
+        memberA.keyBackend = KeyBackend::File;
+        members.add(memberA);
+        Member memberB;
+        memberB.id = u"member-b"_s;
+        memberB.subject = u"subject-b"_s;
+        memberB.displayName = u"Ben"_s;
+        memberB.keyId = u"key-b"_s;
+        memberB.keyBackend = KeyBackend::File;
+        members.add(memberB);
 
         auto fake = std::make_unique<FakeMediaBackend>();
         backend = fake.get();
@@ -284,6 +322,22 @@ struct Fixture {
     {
         const QString path = QString::fromUtf8(request.path);
         const QString method = QString::fromUtf8(request.method);
+        if (method == "POST" && path.startsWith(QStringLiteral("/api/activity/videos/"))) {
+            const QString authorization = QString::fromUtf8(request.headers.value("authorization"));
+            const QString memberId = authorization.contains(u"access-b"_s)
+                ? QStringLiteral("member-b") : QStringLiteral("member-a");
+            const QJsonObject body = requestBody(request);
+            activity.append(ActivityRecord{memberId, path, body});
+            if (path.endsWith(QStringLiteral("/credits"))) {
+                upNextByMember.insert(memberId, QStringLiteral("episode-2"));
+                return LocalHttpServer::Response{204, {}, QByteArray()};
+            }
+            if (memberId == QStringLiteral("member-a")
+                && body.value(u"positionSeconds"_s).toDouble() >= 108.0) {
+                upNextByMember.insert(memberId, QStringLiteral("episode-2"));
+            }
+            return jsonResponse(200, QJsonObject{{u"data"_s, QJsonObject{{u"recorded"_s, true}}}});
+        }
         if (path == "/api/stream/delivery" && method == "POST") {
             const QJsonObject body = requestBody(request);
             deliveryRequests.append(body);
@@ -651,6 +705,96 @@ private slots:
         QVERIFY2(line.contains(u"decoder vaapi"_s), qPrintable(line));
         QVERIFY2(line.contains(u"23.976 Hz"_s), qPrintable(line));
         QVERIFY2(line.contains(u"3 dropped frames"_s), qPrintable(line));
+    }
+
+    void twoMembersFinishEpisodeBothCreditedUpNextAdvancesAndAutoplayKeepsStarter()
+    {
+        Fixture fixture;
+        fixture.info.insert(u"video-1"_s, information(
+            QJsonArray{audioTrack(u"a1-en"_s, 1, u"eng"_s, 6, true)},
+            QJsonArray{subtitleTrack(u"s1-en"_s, 3, u"eng"_s)}));
+        fixture.info.insert(u"video-2"_s, information(
+            QJsonArray{audioTrack(u"a2-en"_s, 1, u"eng"_s, 6, true)},
+            QJsonArray{subtitleTrack(u"s2-en"_s, 3, u"eng"_s)}));
+        fixture.audioPrefs.insert(u"video-1|ep-1"_s, audioSelection(1, u"a1-en"_s, u"source"_s));
+        fixture.subtitlePrefs.insert(u"video-1|ep-1"_s, subtitleSelection(1, u"s1-en"_s, u"source"_s));
+        fixture.audioPrefs.insert(u"video-2|ep-2"_s, audioSelection(1, u"a2-en"_s, u"source"_s));
+        fixture.subtitlePrefs.insert(u"video-2|ep-2"_s, subtitleSelection(1, u"s2-en"_s, u"source"_s));
+        fixture.upNext.insert(u"ep-1|video-1"_s, successorData(
+            u"ep-1"_s, u"video-1"_s, 25.0, viewingRow(u"ep-2"_s, u"video-2"_s, u"Episode 2"_s)));
+
+        WatchTogether group(fixture.members);
+        QVERIFY(group.start({u"member-a"_s, u"member-b"_s}));
+        QCOMPARE(group.starterId(), u"member-a"_s);
+        WatchTogetherReporter reporter(&group);
+        reporter.setApiResolver([&fixture](const QString &memberId) -> ApiClient * {
+            return memberId == u"member-b"_s ? &fixture.apiB : &fixture.api;
+        });
+        fixture.session.setWatchTogetherReporter(&reporter);
+        fixture.session.setCountdownDurationMs(400);
+        fixture.session.open(episodeRequest());
+        QTRY_COMPARE(fixture.session.state(), u"ready"_s);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+
+        fixture.engine.progressReporter()->pause(30);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            fixture.activity.size() >= 2, 5000);
+        bool sawProgressA = false;
+        bool sawProgressB = false;
+        for (const ActivityRecord &record : fixture.activity) {
+            if (!record.path.endsWith(u"/progress"_s)) continue;
+            if (record.memberId == u"member-a"_s) sawProgressA = true;
+            if (record.memberId == u"member-b"_s) {
+                sawProgressB = true;
+                QVERIFY(!record.body.contains(u"sourceGeneration"_s));
+                QCOMPARE(record.body.value(u"positionSeconds"_s).toDouble(), 30.0);
+            }
+        }
+        QVERIFY(sawProgressA);
+        QVERIFY(sawProgressB);
+
+        fixture.backend->emitPosition(30);
+        QTRY_VERIFY(fixture.session.countdownVisible());
+        QTRY_VERIFY_WITH_TIMEOUT([&] {
+            for (const ActivityRecord &record : fixture.activity) {
+                if (record.memberId == u"member-b"_s && record.path.endsWith(u"/credits"_s)) return true;
+            }
+            return false;
+        }(), 5000);
+        bool sawCreditsA = false;
+        bool sawCreditsB = false;
+        for (const ActivityRecord &record : fixture.activity) {
+            if (!record.path.endsWith(u"/credits"_s)) continue;
+            if (record.memberId == u"member-a"_s) sawCreditsA = true;
+            if (record.memberId == u"member-b"_s) {
+                sawCreditsB = true;
+                QCOMPARE(record.path, u"/api/activity/videos/video-1/credits"_s);
+                QCOMPARE(record.body.value(u"episodeId"_s).toString(), u"ep-1"_s);
+                QCOMPARE(record.body.value(u"positionSeconds"_s).toDouble(), 30.0);
+                QVERIFY(QDateTime::fromString(record.body.value(u"reportedAt"_s).toString(),
+                                              Qt::ISODateWithMs).isValid());
+            }
+        }
+        QVERIFY(sawCreditsB);
+        QVERIFY(!sawCreditsA);
+        QCOMPARE(fixture.upNextByMember.value(u"member-b"_s), u"episode-2"_s);
+
+        fixture.engine.progressReporter()->pause(110);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            fixture.upNextByMember.contains(u"member-a"_s), 5000);
+        QCOMPARE(fixture.upNextByMember.value(u"member-a"_s), u"episode-2"_s);
+
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.session.videoId(), u"video-2"_s, 4000);
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.session.state(), u"ready"_s, 4000);
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.session.episodeId(), u"ep-2"_s, 4000);
+        QCOMPARE(group.starterId(), u"member-a"_s);
+        QCOMPARE(group.memberIds(), QStringList({u"member-a"_s, u"member-b"_s}));
+        QVERIFY(group.isWatchingTogether());
+        int creditsCount = 0;
+        for (const ActivityRecord &record : fixture.activity) {
+            if (record.path.endsWith(u"/credits"_s) && record.memberId == u"member-b"_s) ++creditsCount;
+        }
+        QCOMPARE(creditsCount, 1);
     }
 };
 

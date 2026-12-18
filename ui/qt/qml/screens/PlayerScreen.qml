@@ -31,6 +31,7 @@ FocusScope {
     property bool countdownVisible: false
     property int countdownSeconds: 0
     property string nextEpisodeTitle: ""
+    property string creditWarning: ""
     property bool chromeVisible: true
     property real seekStepSeconds: 10
     property int panelOptionHeight: Theme.row.listHeight
@@ -92,6 +93,7 @@ FocusScope {
     property alias countdownCancelButton: countdownCancelControl
     property alias countdownTitleText: countdownTitleLabel
     property alias countdownSecondsText: countdownSecondsLabel
+    property alias creditWarningLabel: creditWarningLabel
     property alias chromeLayer: chromeLayer
 
     signal backRequested()
@@ -527,6 +529,18 @@ FocusScope {
                         color: Theme.color.mutedForeground
                     }
                 }
+            }
+
+            TypeText {
+                id: creditWarningLabel
+                objectName: "playerCreditWarning"
+                width: parent.width
+                visible: text.length > 0
+                text: root.creditWarning
+                typeRole: Theme.text.bodySm
+                color: Theme.color.warning
+                horizontalAlignment: Text.AlignLeft
+                elide: Text.ElideRight
             }
 
             TypeText {

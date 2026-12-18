@@ -15,6 +15,10 @@
 #include <memory>
 #include <optional>
 
+namespace baander::core {
+class WatchTogetherReporter;
+}
+
 namespace baander::playback {
 
 /**
@@ -54,6 +58,8 @@ public:
     void setEngine(VideoPlaybackEngine *engine);
     VideoPlaybackEngine *engine() const { return engine_; }
     SeriesTrackPreferences *preferences() const { return preferences_.get(); }
+    void setWatchTogetherReporter(core::WatchTogetherReporter *reporter);
+    core::WatchTogetherReporter *watchTogetherReporter() const { return watchTogetherReporter_; }
 
     void setCountdownDurationMs(int milliseconds);
     int countdownDurationMs() const { return countdownDurationMs_; }
@@ -124,6 +130,7 @@ private:
 
     core::ApiClient *api_ = nullptr;
     VideoPlaybackEngine *engine_ = nullptr;
+    core::WatchTogetherReporter *watchTogetherReporter_ = nullptr;
     std::unique_ptr<SeriesTrackPreferences> preferences_;
 
     VideoPlaybackRequest baseRequest_;

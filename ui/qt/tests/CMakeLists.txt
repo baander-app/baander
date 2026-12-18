@@ -46,6 +46,10 @@ qt_add_executable(tst_send_arbitrator core/tst_send_arbitrator.cpp)
 target_link_libraries(tst_send_arbitrator PRIVATE core Qt6::Test Qt6::WebSockets)
 add_test(NAME tst_send_arbitrator COMMAND tst_send_arbitrator)
 
+qt_add_executable(tst_watch_together core/tst_watch_together.cpp)
+target_link_libraries(tst_watch_together PRIVATE core Qt6::Test Qt6::WebSockets)
+add_test(NAME tst_watch_together COMMAND tst_watch_together)
+
 qt_add_executable(tst_playback_overlay
     app/tst_playback_overlay.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/app/playback_overlay.cpp)
@@ -131,7 +135,7 @@ add_test(NAME tst_music_mpv COMMAND tst_music_mpv)
 
 set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client tst_box_config tst_qr_code
     tst_device_flow tst_member_store tst_member_pin tst_member_switch tst_live_playback tst_send_arbitrator
-    tst_playback_overlay tst_catalog_models
+    tst_watch_together tst_playback_overlay tst_catalog_models
     tst_viewing_model tst_viewing_client tst_qml
     tst_media_delivery tst_viewing_progress tst_refresh_rate tst_output_options tst_playback_engine tst_mpv tst_mpv_resilience
     tst_media_preferences tst_series_preferences tst_player_session tst_equalizer_chain tst_loudness tst_music_engine tst_music_mpv PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)

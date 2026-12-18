@@ -10,9 +10,18 @@ FocusScope {
     property string settingsMemberId: ""
     property bool showAddMember: true
     property bool showSettings: true
+    property bool showWatchTogether: true
     property string keyStorageSummary: ""
     property int columns: 4
     property int activeIndex: 0
+
+    property bool watchTogetherMode: false
+    property var watchTogetherSelection: []
+    property string watchTogetherStarterId: ""
+    property var watchTogetherPinQueue: []
+    property var watchTogetherPinVerifiedMembers: []
+    property bool watchTogetherPinFlow: false
+    property var sendArbitrator: null
 
     property string serverBaseUrl: ""
     property string signInState: "idle"
@@ -48,12 +57,19 @@ FocusScope {
     property alias emptyText: emptyLabel
     property alias pinEntry: pinEntry
     property alias signInScreen: signInScreen
+    property alias watchTogetherButton: watchTogetherControl
+    property alias startWatchTogetherButton: startWatchTogetherControl
+    property alias cancelWatchTogetherButton: cancelWatchTogetherControl
+    property alias watchTogetherHintLabel: watchTogetherHintLabel
 
     signal memberChosen(var member)
     signal reapprovalRequested(string memberId)
     signal pinPromptRequested(string memberId)
     signal pinSubmitted(string memberId, string pin)
     signal pinCancelled(string memberId)
+    signal memberPickConfirmed(string memberId)
+    signal watchTogetherStarted(var memberIds, string starterId)
+    signal watchTogetherCancelled()
     signal addMemberRequested()
     signal settingsRequested(string memberId)
     signal retryRequested()
@@ -113,6 +129,93 @@ FocusScope {
         else root.focusAddMember();
     }
 
+    function footerControls() {
+        const controls = [];
+        if (root.watchTogetherMode) {
+            if (cancelWatchTogetherControl.visible) controls.push(cancelWatchTogetherControl);
+            if (startWatchTogetherControl.visible) controls.push(startWatchTogetherControl);
+            return controls;
+        }
+        if (addMemberControl.visible) controls.push(addMemberControl);
+        if (settingsControl.visible) controls.push(settingsControl);
+        if (watchTogetherControl.visible) controls.push(watchTogetherControl);
+        return controls;
+    }
+
+    function focusFooterFirst() {
+        const controls = root.footerControls();
+        if (controls.length > 0) controls[0].forceActiveFocus();
+        else root.forceActiveFocus();
+    }
+
+    function focusFooterLast() {
+        const controls = root.footerControls();
+        if (controls.length > 0) controls[controls.length - 1].forceActiveFocus();
+        else root.forceActiveFocus();
+    }
+
+    function memberById(memberId) {
+        const list = root.members || [];
+        for (let i = 0; i < list.length; ++i) {
+            if (list[i] && String(list[i].id || "") === memberId) return list[i];
+        }
+        return null;
+    }
+
+    function isWatchTogetherSelected(memberId) {
+        return root.watchTogetherSelection.indexOf(memberId) >= 0;
+    }
+
+    function enterWatchTogetherMode() {
+        if (!root.showWatchTogether) return;
+        root.watchTogetherSelection = [];
+        root.watchTogetherStarterId = "";
+        root.watchTogetherPinQueue = [];
+        root.watchTogetherPinVerifiedMembers = [];
+        root.watchTogetherPinFlow = false;
+        root.watchTogetherMode = true;
+        root.focusInitial();
+    }
+
+    function exitWatchTogetherMode() {
+        if (!root.watchTogetherMode) return;
+        root.watchTogetherMode = false;
+        root.watchTogetherSelection = [];
+        root.watchTogetherStarterId = "";
+        root.watchTogetherPinQueue = [];
+        root.watchTogetherPinVerifiedMembers = [];
+        root.watchTogetherPinFlow = false;
+        root.watchTogetherCancelled();
+        if (root.watchTogetherButton.visible) root.watchTogetherButton.forceActiveFocus();
+        else root.focusInitial();
+    }
+
+    function toggleWatchTogetherMember(member) {
+        if (!root.watchTogetherMode || !member) return;
+        const memberId = String(member.id || "");
+        if (memberId.length === 0) return;
+        const selection = (root.watchTogetherSelection || []).slice();
+        const existing = selection.indexOf(memberId);
+        if (existing >= 0) {
+            selection.splice(existing, 1);
+            if (root.watchTogetherStarterId === memberId) {
+                root.watchTogetherStarterId = selection.length > 0 ? selection[0] : "";
+            }
+        } else {
+            selection.push(memberId);
+            if (root.watchTogetherStarterId.length === 0) root.watchTogetherStarterId = memberId;
+        }
+        root.watchTogetherSelection = selection;
+    }
+
+    function notifyMemberPicked(memberId) {
+        if (!memberId) return;
+        if (root.sendArbitrator && typeof root.sendArbitrator.noteMemberPicked === "function") {
+            root.sendArbitrator.noteMemberPicked(memberId);
+        }
+        root.memberPickConfirmed(memberId);
+    }
+
     function chooseMember(member) {
         if (!member) return;
         if (member.needsApproval === true) {
@@ -121,6 +224,10 @@ FocusScope {
             root.pendingSignInName = member.displayName || "";
             root.signInOpen = true;
             root.reapprovalRequested(root.pendingSignInMemberId);
+            return;
+        }
+        if (root.watchTogetherMode) {
+            root.toggleWatchTogetherMember(member);
             return;
         }
         if (member.hasPin === true) {
@@ -137,12 +244,73 @@ FocusScope {
             root.pinPromptRequested(root.pendingPinMemberId);
             return;
         }
+        root.notifyMemberPicked(String(member.id || ""));
         root.memberChosen(member);
     }
 
     function activateMemberIndex(index) {
         const member = root.members && root.members[index] ? root.members[index] : null;
         root.chooseMember(member);
+    }
+
+    function startWatchTogether() {
+        if (!root.watchTogetherMode) return;
+        if (root.watchTogetherSelection.length < 2) return;
+        root.watchTogetherPinQueue = [];
+        root.watchTogetherPinVerifiedMembers = [];
+        for (let i = 0; i < root.watchTogetherSelection.length; ++i) {
+            const member = root.memberById(root.watchTogetherSelection[i]);
+            if (member && member.hasPin === true) root.watchTogetherPinQueue.push(root.watchTogetherSelection[i]);
+        }
+        root.askNextWatchTogetherPin();
+    }
+
+    function askNextWatchTogetherPin() {
+        if (root.watchTogetherPinQueue.length === 0) {
+            root.finishWatchTogetherStart();
+            return;
+        }
+        const memberId = root.watchTogetherPinQueue[0];
+        root.watchTogetherPinQueue = root.watchTogetherPinQueue.slice(1);
+        const member = root.memberById(memberId);
+        if (!member) {
+            root.askNextWatchTogetherPin();
+            return;
+        }
+        root.saveFocus();
+        root.watchTogetherPinFlow = true;
+        root.pinMember = member;
+        root.pendingPinMemberId = memberId;
+        root.pendingPinMemberName = member.displayName || "";
+        root.pinErrorMessage = "";
+        root.pinLockedForSeconds = member.lockedForSeconds || 0;
+        root.pinEntry.reset();
+        root.pinEntry.errorMessage = root.pinErrorMessage;
+        root.pinEntry.lockedForSeconds = root.pinLockedForSeconds;
+        root.pinPromptOpen = true;
+        root.pinEntry.focusInitial();
+        root.pinPromptRequested(memberId);
+    }
+
+    function finishWatchTogetherStart() {
+        if (!root.watchTogetherMode) return;
+        const memberIds = (root.watchTogetherSelection || []).slice();
+        if (memberIds.length < 2) return;
+        const starterId = root.watchTogetherStarterId.length > 0
+            ? root.watchTogetherStarterId : memberIds[0];
+        for (let i = 0; i < memberIds.length; ++i) {
+            if (root.watchTogetherPinVerifiedMembers.indexOf(memberIds[i]) < 0) {
+                root.notifyMemberPicked(memberIds[i]);
+            }
+        }
+        root.watchTogetherMode = false;
+        root.watchTogetherSelection = [];
+        root.watchTogetherStarterId = "";
+        root.watchTogetherPinQueue = [];
+        root.watchTogetherPinVerifiedMembers = [];
+        root.watchTogetherPinFlow = false;
+        root.watchTogetherStarted(memberIds, starterId);
+        root.restoreFocus();
     }
 
     function pinAccepted() {
@@ -155,8 +323,26 @@ FocusScope {
         root.pendingPinMemberName = "";
         root.pinErrorMessage = "";
         root.pinLockedForSeconds = 0;
-        if (member) root.memberChosen(member);
-        else if (memberId.length > 0) root.pinCancelled(memberId);
+        if (root.watchTogetherPinFlow) {
+            if (memberId.length > 0) {
+                const verified = (root.watchTogetherPinVerifiedMembers || []).slice();
+                if (verified.indexOf(memberId) < 0) verified.push(memberId);
+                root.watchTogetherPinVerifiedMembers = verified;
+                root.notifyMemberPicked(memberId);
+            }
+            if (root.watchTogetherPinQueue.length > 0) {
+                root.askNextWatchTogetherPin();
+                return;
+            }
+            root.watchTogetherPinFlow = false;
+            root.finishWatchTogetherStart();
+            root.restoreFocus();
+            return;
+        }
+        if (member) {
+            root.notifyMemberPicked(memberId || String(member.id || ""));
+            root.memberChosen(member);
+        } else if (memberId.length > 0) root.pinCancelled(memberId);
         root.restoreFocus();
     }
 
@@ -184,6 +370,14 @@ FocusScope {
         root.pendingPinMemberName = "";
         root.pinErrorMessage = "";
         root.pinLockedForSeconds = 0;
+        if (root.watchTogetherPinFlow) {
+            root.watchTogetherPinFlow = false;
+            root.watchTogetherPinQueue = [];
+            root.watchTogetherPinVerifiedMembers = [];
+            if (memberId.length > 0) root.pinCancelled(memberId);
+            root.restoreFocus();
+            return;
+        }
         root.pinCancelled(memberId);
         root.restoreFocus();
     }
@@ -238,7 +432,7 @@ FocusScope {
             x: Theme.safeArea.horizontal
             y: Theme.safeArea.vertical
             width: parent.width - 2 * Theme.safeArea.horizontal
-            text: "Who's listening"
+            text: root.watchTogetherMode ? "Watch together" : "Who's listening"
             typeRole: Theme.text.title
             color: Theme.color.foreground
             horizontalAlignment: Text.AlignLeft
@@ -265,6 +459,10 @@ FocusScope {
                     readonly property bool showsApprovalMark: modelData && modelData.needsApproval === true
                     readonly property bool showsPinMark: modelData && modelData.hasPin === true
                     readonly property bool isActiveMember: modelData && modelData.isActive === true
+                    readonly property bool isSelected: root.watchTogetherMode
+                        && root.isWatchTogetherSelected(memberId)
+                    readonly property bool isStarter: root.watchTogetherMode
+                        && root.watchTogetherStarterId === memberId
                     objectName: "pickerMember-" + memberId
                     width: 300
                     height: 360
@@ -278,6 +476,8 @@ FocusScope {
                     property alias pinMark: pinMarkItem
                     property alias pinMarkText: pinMarkLabel
                     property alias activeMark: activeMarkItem
+                    property alias selectionMark: selectionMarkItem
+                    property alias selectionMarkText: selectionMarkLabel
 
                     onActivated: root.chooseMember(memberData)
                     onActiveFocusChanged: {
@@ -287,9 +487,15 @@ FocusScope {
                     Rectangle {
                         anchors.fill: parent
                         radius: Theme.radius.xl
-                        color: memberCard.isActiveMember ? Theme.color.highlight : Theme.color.card
-                        border.color: memberCard.isActiveMember ? Theme.color.accentText : Theme.color.border
-                        border.width: 2
+                        color: memberCard.isSelected
+                            ? Theme.color.highlight
+                            : (memberCard.isActiveMember && !root.watchTogetherMode
+                                ? Theme.color.highlight : Theme.color.card)
+                        border.color: memberCard.isSelected
+                            ? Theme.color.accentText
+                            : (memberCard.isActiveMember && !root.watchTogetherMode
+                                ? Theme.color.accentText : Theme.color.border)
+                        border.width: memberCard.isSelected || memberCard.isStarter ? 4 : 2
                     }
 
                     Item {
@@ -404,7 +610,7 @@ FocusScope {
                         anchors.margins: Theme.space.sm
                         height: Theme.space.xl
                         radius: Theme.radius.md
-                        visible: memberCard.isActiveMember
+                        visible: memberCard.isActiveMember && !root.watchTogetherMode
                         color: Theme.color.accentText
 
                         TypeText {
@@ -412,6 +618,29 @@ FocusScope {
                             text: "Listening"
                             typeRole: Theme.text.bodySm
                             color: Theme.color.background
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                    }
+
+                    Rectangle {
+                        id: selectionMarkItem
+                        objectName: "pickerSelection-" + memberCard.memberId
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        anchors.margins: Theme.space.sm
+                        height: Theme.space.xl
+                        radius: Theme.radius.md
+                        visible: memberCard.isSelected
+                        color: memberCard.isStarter ? Theme.color.accentText : Theme.color.secondary
+
+                        TypeText {
+                            id: selectionMarkLabel
+                            anchors.fill: parent
+                            text: memberCard.isStarter ? "Starter" : "Selected"
+                            typeRole: Theme.text.bodySm
+                            color: memberCard.isStarter ? Theme.color.background : Theme.color.secondaryForeground
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                         }
@@ -433,6 +662,29 @@ FocusScope {
             wrapMode: Text.WordWrap
         }
 
+        TypeText {
+            id: watchTogetherHintLabel
+            objectName: "pickerWatchTogetherHint"
+            x: Theme.safeArea.horizontal
+            y: footerRow.y - implicitHeight - Theme.space.sm
+            width: parent.width - 2 * Theme.safeArea.horizontal
+            visible: root.watchTogetherMode
+            text: {
+                if (!root.watchTogetherMode) return "";
+                if (root.watchTogetherSelection.length < 2) {
+                    return "Select at least two members to watch together";
+                }
+                const starter = root.memberById(root.watchTogetherStarterId);
+                const starterName = starter && starter.displayName
+                    ? starter.displayName : root.watchTogetherStarterId;
+                return "Starter: " + starterName + " · " + root.watchTogetherSelection.length + " selected";
+            }
+            typeRole: Theme.text.bodySm
+            color: Theme.color.mutedForeground
+            horizontalAlignment: Text.AlignLeft
+            elide: Text.ElideRight
+        }
+
         Row {
             id: footerRow
             x: Theme.safeArea.horizontal
@@ -443,7 +695,7 @@ FocusScope {
             FocusButton {
                 id: addMemberControl
                 objectName: "pickerAddMember"
-                visible: root.showAddMember
+                visible: root.showAddMember && !root.watchTogetherMode
                 text: "Add member"
                 variant: "primary"
                 onActivated: root.addMemberRequested()
@@ -452,7 +704,7 @@ FocusScope {
             FocusButton {
                 id: settingsControl
                 objectName: "pickerSettings"
-                visible: root.showSettings
+                visible: root.showSettings && !root.watchTogetherMode
                 text: "Member settings"
                 variant: "secondary"
                 onActivated: {
@@ -461,12 +713,41 @@ FocusScope {
                 }
             }
 
+            FocusButton {
+                id: watchTogetherControl
+                objectName: "pickerWatchTogether"
+                visible: root.showWatchTogether && !root.watchTogetherMode
+                text: "Watch together"
+                variant: "secondary"
+                onActivated: root.enterWatchTogetherMode()
+            }
+
+            FocusButton {
+                id: cancelWatchTogetherControl
+                objectName: "pickerCancelWatchTogether"
+                visible: root.watchTogetherMode
+                text: "Cancel"
+                variant: "ghost"
+                onActivated: root.exitWatchTogetherMode()
+            }
+
+            FocusButton {
+                id: startWatchTogetherControl
+                objectName: "pickerStartWatchTogether"
+                visible: root.watchTogetherMode
+                enabled: root.watchTogetherSelection.length >= 2
+                text: "Start"
+                variant: "primary"
+                onActivated: root.startWatchTogether()
+            }
+
             TypeText {
                 id: keyStorageLabel
                 objectName: "pickerKeyStorage"
-                visible: text.length > 0
+                visible: text.length > 0 && !root.watchTogetherMode
                 anchors.verticalCenter: parent.verticalCenter
-                width: Math.max(0, footerRow.width - addMemberButton.width - settingsButton.width - 2 * Theme.space.sm)
+                width: Math.max(0, footerRow.width - addMemberButton.width - settingsButton.width
+                                - watchTogetherButton.width - 3 * Theme.space.sm)
                 text: root.keyStorageSummary.length > 0 ? "Key storage: " + root.keyStorageSummary : ""
                 typeRole: Theme.text.bodySm
                 color: Theme.color.mutedForeground
@@ -523,9 +804,15 @@ FocusScope {
         const key = event.key;
         const active = root.Window.activeFocusItem;
         const inGrid = isDescendant(active, memberGridContent);
-        const inFooter = isDescendant(active, addMemberControl) || isDescendant(active, settingsControl);
+        const footer = root.footerControls();
+        let footerIndex = -1;
+        for (let i = 0; i < footer.length; ++i) {
+            if (isDescendant(active, footer[i])) footerIndex = i;
+        }
+        const inFooter = footerIndex >= 0;
         if (key === Qt.Key_Escape || key === Qt.Key_Back) {
-            root.backRequested();
+            if (root.watchTogetherMode) root.exitWatchTogetherMode();
+            else root.backRequested();
             event.accepted = true;
             return;
         }
@@ -538,8 +825,11 @@ FocusScope {
             else if (key === Qt.Key_Up) next = Math.max(0, root.activeIndex - cols);
             else if (key === Qt.Key_Down) {
                 if (root.activeIndex + cols < count) next = root.activeIndex + cols;
-                else if (root.showAddMember) root.focusAddMember();
-                else if (root.showSettings) root.focusSettings();
+                else if (footer.length > 0) {
+                    root.focusFooterFirst();
+                    event.accepted = true;
+                    return;
+                }
             }
             if (key === Qt.Key_Left || key === Qt.Key_Right || key === Qt.Key_Up || key === Qt.Key_Down) {
                 if (next !== root.activeIndex) root.focusMember(next);
@@ -551,8 +841,15 @@ FocusScope {
                 else root.forceActiveFocus();
                 event.accepted = true;
             } else if (key === Qt.Key_Left || key === Qt.Key_Right) {
-                if (addMemberControl.activeFocus && settingsControl.visible) settingsControl.forceActiveFocus();
-                else if (settingsControl.activeFocus && addMemberControl.visible) addMemberControl.forceActiveFocus();
+                if (footer.length > 0) {
+                    let nextIndex = footerIndex + (key === Qt.Key_Right ? 1 : -1);
+                    if (nextIndex < 0) nextIndex = footer.length - 1;
+                    if (nextIndex >= footer.length) nextIndex = 0;
+                    footer[nextIndex].forceActiveFocus();
+                }
+                event.accepted = true;
+            } else if (key === Qt.Key_Down) {
+                root.focusFooterLast();
                 event.accepted = true;
             }
         }

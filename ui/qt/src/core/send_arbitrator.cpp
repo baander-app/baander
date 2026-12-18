@@ -137,7 +137,6 @@ void SendArbitrator::handlePrepare(const QString &memberId, const PlaybackComman
             answer(QString());
             return;
         }
-        group_->setStarter(memberId);
         const QString extraRelease = (!previousStarter.isEmpty() && previousStarter != memberId
                                       && previousStarter != activeId)
                                          ? previousStarter
@@ -154,6 +153,7 @@ void SendArbitrator::handlePrepare(const QString &memberId, const PlaybackComman
                 answer(QStringLiteral("unknown"));
                 return;
             }
+            if (self->group_ != nullptr) self->group_->setStarter(memberId);
             emit self->sendStarted(memberId, self->memberName(memberId), false);
             answer(QString());
         });

@@ -794,6 +794,27 @@
         ],
         "204": []
       }
+    },
+    {
+      "method": "post",
+      "path": "/api/activity/videos/{publicId}/credits",
+      "request": [
+        "episodeId",
+        "positionSeconds",
+        "reportedAt"
+      ],
+      "responses": {
+        "204": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/tv/episodes/{publicId}",
+      "request": [],
+      "responses": {
+        "200": [],
+        "404": []
+      }
     }
   ]
 }

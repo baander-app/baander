@@ -1,5 +1,7 @@
 #include "playback/video_player_session.h"
 
+#include "core/watch_together_reporter.h"
+
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
@@ -49,9 +51,17 @@ void VideoPlayerSession::setApiClient(core::ApiClient *api)
 void VideoPlayerSession::setEngine(VideoPlaybackEngine *engine)
 {
     if (engine_ == engine) return;
-    if (engine_) disconnect(engine_, nullptr, this, nullptr);
+    if (engine_) {
+        disconnect(engine_, nullptr, this, nullptr);
+        disconnect(engine_->progressReporter(), nullptr, this, nullptr);
+    }
     engine_ = engine;
     connectEngine();
+}
+
+void VideoPlayerSession::setWatchTogetherReporter(core::WatchTogetherReporter *reporter)
+{
+    watchTogetherReporter_ = reporter;
 }
 
 void VideoPlayerSession::connectEngine()
@@ -64,6 +74,10 @@ void VideoPlayerSession::connectEngine()
     connect(engine_, &VideoPlaybackEngine::finished, this, [this] {
         ended_ = true;
         updatePlaybackUi();
+    });
+    connect(engine_->progressReporter(), &ViewingProgressReporter::reportQueued, this,
+            [this](const QJsonObject &body) {
+        if (watchTogetherReporter_ != nullptr) watchTogetherReporter_->mirrorProgress(body);
     });
 }
 
@@ -99,6 +113,9 @@ void VideoPlayerSession::open(const VideoPlaybackRequest &request)
     titleId_ = request.titleId;
     episodeId_ = titleKind_ == QStringLiteral("episode") ? titleId_ : QString();
     if (title_.isEmpty()) title_ = titleId_;
+    if (watchTogetherReporter_ != nullptr) {
+        watchTogetherReporter_->beginTitle(videoId_, titleKind_, titleId_, episodeId_);
+    }
 
     state_ = QStringLiteral("loading");
     errorMessage_.clear();
@@ -416,6 +433,7 @@ void VideoPlayerSession::updateCountdown(double position, double duration, bool 
             ? successor_->successorStartSeconds.value_or(candidate->positionSeconds)
             : candidate->positionSeconds;
         countdownTimer_.start();
+        if (watchTogetherReporter_ != nullptr) watchTogetherReporter_->reportCredits(position);
         emit countdownChanged();
     } else if (countdownTitle_ != candidate->title || nextEpisodeId_ != candidate->titleId
                || nextVideoId_ != candidate->videoId) {

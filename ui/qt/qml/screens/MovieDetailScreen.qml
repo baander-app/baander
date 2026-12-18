@@ -10,6 +10,29 @@ FocusScope {
     property bool loading: false
     property bool serverUnreachable: false
     property string errorMessage: ""
+    property var creditExcludedMembers: []
+    property string creditWarning: ""
+
+    readonly property string creditWarningText: {
+        if (root.creditWarning.length > 0) return root.creditWarning;
+        const list = root.creditExcludedMembers || [];
+        const names = [];
+        for (let i = 0; i < list.length; ++i) {
+            const member = list[i];
+            if (!member) continue;
+            const name = member.displayName || member.name || member.id || "";
+            if (String(name).length > 0) names.push(String(name));
+        }
+        if (names.length === 0) return "";
+        let subject = names[0];
+        if (names.length === 2) subject = names[0] + " and " + names[1];
+        else if (names.length > 2) {
+            subject = names.slice(0, names.length - 1).join(", ") + " and " + names[names.length - 1];
+        }
+        return subject + (names.length === 1
+            ? " cannot see this title in their library and will get no credit."
+            : " cannot see this title in their libraries and will get no credit.");
+    }
 
     readonly property bool hasMovie: movie !== null && movie !== undefined
         && movie.title !== undefined && movie.title !== null
@@ -38,6 +61,7 @@ FocusScope {
     property alias posterImage: posterImage
     property alias backdropImage: backdropImage
     property alias resumePositionLabel: resumePositionLabel
+    property alias creditWarningLabel: creditWarningLabel
     property alias castRepeater: castRepeater
     property alias castTitle: castTitle
 
@@ -228,6 +252,17 @@ FocusScope {
             text: root.resumeNotice
             typeRole: Theme.text.body
             color: Theme.color.accentText
+            wrapMode: Text.WordWrap
+        }
+
+        TypeText {
+            id: creditWarningLabel
+            objectName: "movieCreditWarning"
+            width: parent.width
+            visible: text.length > 0
+            text: root.creditWarningText
+            typeRole: Theme.text.body
+            color: Theme.color.warning
             wrapMode: Text.WordWrap
         }
 

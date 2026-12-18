@@ -173,6 +173,38 @@ asked. An own send skips the PIN. `PlaybackOverlay` exposes `promptVisible`: whi
 shown the overlay takes Exclusive keyboard mode even during video playback and restores the previous
 mode when the prompt closes.
 
+## Watching together
+
+`WatchTogether` implements the `WatchTogetherState` seam and is attached with
+`SendArbitrator::setGroupState()`. Its `start()` takes the selected members in picker-toggle order;
+the first toggled is the starter unless another selected member is named. A group send makes its
+sender the starter while keeping the previous starter in the group, and an accepted send from
+outside the group ends it. `leaveMember()` removes a member, but refuses the starter while
+`playbackActive` is set; the caller sets that flag from player playback, and clearing the whole
+group with `endWatchingTogether()` remains possible for an accepted outside send. Movies and
+episodes credit every member, while music credits only `starterId()`.
+
+Before Play, `WatchTogetherAccess::checkAccess()` checks each selected member's own API client
+against `/api/movies/{publicId}`, `/api/tv/series/{publicId}` or `/api/tv/episodes/{publicId}`.
+Its result names the excluded members and produces the warning text (`excludedMembers()` and
+`warningText()`) that the movie and series detail screens and the player show through
+`creditExcludedMembers`/`creditWarning`.
+
+`WatchTogetherReporter` owns the reports the starter's player reporter does not send. It mirrors
+each starter progress report to every other credited member whose access passed, dropping
+`sourceGeneration`, and sends the credits report to each non-starter once when the credits
+countdown starts. `VideoPlayerSession::setWatchTogetherReporter()` wires `beginTitle()` on each
+open, `mirrorProgress()` from the engine's progress reporter, and `reportCredits()` when the
+countdown starts; an autoplayed next episode keeps the group's starter. Set `setExcludedMemberIds()`
+from the access result before play, and optionally `setQueue()` to each member's
+`MemberLiveSession::queueReport()` so reports keep the offline queue's original `reportedAt`.
+
+`PickerScreen` offers Watch together, turning member entries into toggles with Starter and Selected
+marks. Start asks the PIN of each selected member who has one through the existing `PinEntryScreen`
+and emits `watchTogetherStarted(memberIds, starterId)`; Back in the mode emits
+`watchTogetherCancelled()` without starting a group. When `sendArbitrator` is supplied, the picker
+calls `noteMemberPicked()` after each verified pick and also emits `memberPickConfirmed(memberId)`.
+
 ## API routes
 
 `api-routes.json` lists each route the client calls, with its method, the request fields it sends and the response
