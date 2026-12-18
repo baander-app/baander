@@ -579,6 +579,10 @@ final class OAuthController
                             description: 'Space-separated scopes; at least one must be grantable (profile, email, library or playlist), others are dropped',
                             type: 'string',
                         ),
+                        'device_name' => new OA\Schema(
+                            description: 'Display name of the requesting device (RFC 8628 extension); stored with the issued tokens and carried over on refresh',
+                            type: 'string',
+                        ),
                     ],
                     required: ['client_id', 'scope'],
                 ),
@@ -631,6 +635,7 @@ final class OAuthController
             $authorization = $this->dispatch(new RequestDeviceAuthorizationCommand(
                 credentials: self::credentials($request, $parameters, OAuthProtocolException::invalidRequest('The client_id parameter is required.')),
                 scopes: self::scopes($parameters['scope'] ?? null),
+                deviceName: self::stringOrNull($parameters['device_name'] ?? null),
             ));
         } catch (OAuthProtocolException $exception) {
             return $this->oauthError($exception);

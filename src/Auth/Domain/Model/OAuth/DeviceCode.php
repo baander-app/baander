@@ -45,6 +45,7 @@ final class DeviceCode
         array $scopes = [],
         ?DateInterval $ttl = null,
         int $interval = 5,
+        ?string $deviceName = null,
     ): self {
         $expiresAt = null;
         if ($ttl !== null) {
@@ -65,6 +66,7 @@ final class DeviceCode
             lastPolledAt: null,
             createdAt: new DateTimeImmutable(),
             updatedAt: new DateTimeImmutable(),
+            deviceName: $deviceName,
         ));
     }
 
@@ -285,6 +287,11 @@ final class DeviceCode
     public function getInterval(): int
     {
         return $this->state->interval;
+    }
+
+    public function getDeviceName(): ?string
+    {
+        return $this->state->deviceName;
     }
 
     public function getLastPolledAt(): ?DateTimeImmutable

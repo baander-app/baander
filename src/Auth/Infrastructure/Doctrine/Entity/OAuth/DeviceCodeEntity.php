@@ -51,6 +51,9 @@ class DeviceCodeEntity implements DeviceCodeEntityInterface
     #[ORM\Column(type: 'text', nullable: true)]
     private ?string $verificationUriComplete = null;
 
+    #[ORM\Column(type: 'text', nullable: true)]
+    private ?string $deviceName = null;
+
     #[ORM\Column(type: 'datetime_immutable', nullable: true)]
     private ?DateTimeImmutable $expiresAt = null;
 
@@ -93,6 +96,7 @@ class DeviceCodeEntity implements DeviceCodeEntityInterface
         ?DateTimeImmutable $expiresAt = null,
         int $interval = 5,
         ?Uuid $id = null,
+        ?string $deviceName = null,
     )
     {
         $this->id = $id ?? new Uuid();
@@ -101,6 +105,7 @@ class DeviceCodeEntity implements DeviceCodeEntityInterface
         $this->client = $client;
         $this->verificationUri = $verificationUri;
         $this->verificationUriComplete = $verificationUriComplete;
+        $this->deviceName = $deviceName;
         $this->scopes = $scopes;
         $this->expiresAt = $expiresAt;
         $this->interval = $interval;
@@ -302,6 +307,11 @@ class DeviceCodeEntity implements DeviceCodeEntityInterface
     public function getVerificationUriComplete(): string
     {
         return $this->verificationUriComplete ?? '';
+    }
+
+    public function getDeviceName(): ?string
+    {
+        return $this->deviceName;
     }
 
     public function getLastPolledAt(): ?DateTimeImmutable

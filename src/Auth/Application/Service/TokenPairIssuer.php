@@ -35,9 +35,10 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * Password login, passkey login, the authorization code grant and the device
  * code grant all issue through here, so every user token carries the same
  * binding: the access token's `cnf.jkt` and the stored proof key that refresh
- * requires (RFC 9449), and the client fingerprint when the token request sent
- * X-Baander-Client-Fingerprint. Refresh rotates the pair in RefreshTokenHandler
- * and carries both bindings forward.
+ * requires (RFC 9449), the client fingerprint when the token request sent
+ * X-Baander-Client-Fingerprint and the device name when the requesting token
+ * carried one. Refresh rotates the pair in RefreshTokenHandler and carries those
+ * bindings forward.
  *
  * The access token records the sign-in grant that started the chain, which every
  * rotation copies. A password or passkey sign-in issues to the first-party client
@@ -113,6 +114,7 @@ final class TokenPairIssuer
         SignInGrant $grant,
         ?string $tokenName = null,
         ?string $clientFingerprint = null,
+        ?string $deviceName = null,
         ?string $userAgent = null,
         ?string $ipAddress = null,
         ?callable $persistWithTokens = null,
@@ -140,7 +142,7 @@ final class TokenPairIssuer
             maxChainLifetime: $this->maxChainLifetime,
         );
 
-        return $this->transaction->run(function () use ($client, $user, $credentialEpoch, $chainId, $accessToken, $refreshToken, $persistWithTokens, $dpopJkt, $clientFingerprint, $userAgent, $ipAddress): TokenResponseDTO {
+        return $this->transaction->run(function () use ($client, $user, $credentialEpoch, $chainId, $accessToken, $refreshToken, $persistWithTokens, $dpopJkt, $clientFingerprint, $deviceName, $userAgent, $ipAddress): TokenResponseDTO {
             IssuanceLockTimeout::apply($this->entityManager);
             if (!$this->clientRepository->lockActiveClientForIssuance($client->getId())) {
                 throw OAuthProtocolException::invalidClient('The client has been revoked.');
@@ -162,6 +164,7 @@ final class TokenPairIssuer
             $this->tokenMetadataRepository->save(TokenMetadata::create(
                 tokenId: $accessToken->getId(),
                 userAgent: $userAgent,
+                deviceName: $deviceName === '' ? null : $deviceName,
                 clientFingerprint: $clientFingerprint === '' ? null : $clientFingerprint,
                 ipAddress: $ipAddress,
             ));

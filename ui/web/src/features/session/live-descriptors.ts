@@ -8,7 +8,7 @@ export const sessionLiveDescriptors: readonly LiveQueryDescriptor[] = [
   },
   {
     family: 'devices',
-    matches: key => keyStartsWith(key, '/api/devices'),
+    matches: key => keyStartsWith(key, '/api/devices') || keyStartsWith(key, '/api/user/signed-in-devices'),
   },
   {
     family: 'sessions',

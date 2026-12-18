@@ -304,7 +304,7 @@ final class RefreshTokenHandlerTest extends TestCase
         self::assertCount(3, $this->savedRefreshTokens);
     }
 
-    public function testReplacementKeepsTheClientFingerprintBinding(): void
+    public function testReplacementKeepsTheClientFingerprintAndDeviceNameBindings(): void
     {
         $user = User::register(new Email('user@baander.app'), 'hashed-pw', 'Test User');
         $chainId = ChainId::generate();
@@ -312,7 +312,7 @@ final class RefreshTokenHandlerTest extends TestCase
         $oldRefreshToken = $this->store(RefreshToken::issue($oldAccessToken, $chainId, new \DateInterval('PT2592000S')));
         $this->tokenMetadataRepository->method('findByTokenId')->willReturnCallback(
             static fn (TokenId $tokenId): ?TokenMetadata => $tokenId->equals($oldAccessToken->getTokenId())
-                ? TokenMetadata::create($oldAccessToken->getId(), clientFingerprint: 'bound-fingerprint')
+                ? TokenMetadata::create($oldAccessToken->getId(), deviceName: 'Living room', clientFingerprint: 'bound-fingerprint')
                 : null,
         );
 
@@ -325,6 +325,7 @@ final class RefreshTokenHandlerTest extends TestCase
 
         self::assertCount(1, $this->savedMetadata);
         self::assertTrue($this->savedMetadata[0]->getTokenId()->equals($this->savedAccessTokens[1]->getId()));
+        self::assertSame('Living room', $this->savedMetadata[0]->getDeviceName());
         self::assertSame('bound-fingerprint', $this->savedMetadata[0]->getClientFingerprint());
         self::assertSame('127.0.0.2', $this->savedMetadata[0]->getIpAddress());
         self::assertSame('PHPUnit/13', $this->savedMetadata[0]->getUserAgent());

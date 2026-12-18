@@ -52,11 +52,13 @@ final class DeviceCodeTest extends TestCase
             scopes: [new Scope('profile')],
             ttl: new DateInterval('PT15M'),
             interval: 10,
+            deviceName: 'Living room',
         );
 
         $this->assertSame('/verify?code=ABCD', $code->getVerificationUriComplete());
         $this->assertCount(1, $code->getScopes());
         $this->assertSame(10, $code->getInterval());
+        $this->assertSame('Living room', $code->getDeviceName());
     }
 
     public function testApprove(): void

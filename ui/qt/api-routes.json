@@ -5,7 +5,8 @@
       "path": "/api/oauth/device/authorize",
       "request": [
         "client_id",
-        "scope"
+        "scope",
+        "device_name"
       ],
       "responses": {
         "200": [

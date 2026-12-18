@@ -18,9 +18,13 @@ import {
   useGetDeviceList,
   usePutDeviceRename,
   useDeleteDeviceForget,
+  useGetSignedInDeviceList,
+  useDeleteSignedInDeviceRevoke,
   getGetDeviceListQueryKey,
+  getGetSignedInDeviceListQueryKey,
   putDeviceRename,
   deleteDeviceForget,
+  deleteSignedInDeviceRevoke,
 } from '@/shared/api-client/gen/endpoints'
 import styled, { keyframes } from 'styled-components'
 import { textRole } from '@/shared/theme'
@@ -32,9 +36,22 @@ type Device = {
   lastUsedAt?: string | null
 }
 
+type SignedInDevice = {
+  chainId: string
+  clientName: string
+  deviceName: string
+  lastUsedAt: string | null
+}
+
 const spin = keyframes`
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
+`;
+
+const Stack = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
 `;
 
 const Container = styled.div`
@@ -125,6 +142,11 @@ const DeviceLastUsed = styled.p`
   color: var(--color-muted-foreground);
 `;
 
+const DeviceMeta = styled.p`
+  ${textRole('caption')}
+  color: var(--color-muted-foreground);
+`;
+
 const DeviceActions = styled.div`
   display: flex;
   align-items: center;
@@ -187,9 +209,34 @@ export function DeviceManagement() {
     },
     onSettled: () => { if (!coordinator) return refresh() },
   } })
+  const {
+    data: signedInDevices = [],
+    isPending: isSignedInLoading,
+  } = useGetSignedInDeviceList({
+    query: {
+      select: (res): SignedInDevice[] => res.data ?? [],
+    },
+  })
+  const revokeSignedInDevice = useDeleteSignedInDeviceRevoke({ mutation: {
+    mutationFn: async ({ chainId }) => {
+      const release = coordinator?.beginMutation(['devices'])
+      try { return await deleteSignedInDeviceRevoke(chainId) }
+      finally {
+        release?.()
+      }
+    },
+    onSettled: () => {
+      if (coordinator) {
+        coordinator.hint(['devices'])
+        return
+      }
+      queryClient.invalidateQueries({ queryKey: getGetSignedInDeviceListQueryKey() })
+    },
+  } })
 
   const [editTarget, setEditTarget] = useState<Device | null>(null)
   const [forgetTarget, setForgetTarget] = useState<Device | null>(null)
+  const [revokeTarget, setRevokeTarget] = useState<SignedInDevice | null>(null)
   const draft = useDraft({ identity: editTarget?.publicId ?? '', initialData: { name: editTarget?.name ?? '' } })
   const currentDraft = useRef(draft)
   useEffect(() => { currentDraft.current = draft }, [draft])
@@ -231,108 +278,188 @@ export function DeviceManagement() {
     }))
   }
 
+  function handleRevokeSignedInDevice() {
+    if (!revokeTarget?.chainId || !signedInDevices.some(device => device.chainId === revokeTarget.chainId)) return
+    const identity = revokeTarget.chainId
+    revokeSignedInDevice.mutate({ chainId: identity }, guardMutationCallbacks({
+      onSuccess: () => setRevokeTarget(current => current?.chainId === identity ? null : current),
+    }))
+  }
+
   return (
-    <Container>
-      <div>
-        <HeaderText>Devices</HeaderText>
-        <Subtext>
-          Manage devices linked to your account
-        </Subtext>
-      </div>
+    <Stack>
+      <Container>
+        <div>
+          <HeaderText>Devices</HeaderText>
+          <Subtext>
+            Manage devices linked to your account
+          </Subtext>
+        </div>
 
-      {isLoading ? (
-        <LoadingWrapper>
-          <SpinnerIcon size={16} />
-        </LoadingWrapper>
-      ) : devices.length === 0 ? (
-        <EmptyState>
-          <EmptyIcon size={24} />
-          <EmptyText>No devices registered</EmptyText>
-        </EmptyState>
-      ) : (
-        <DeviceList>
-          {devices.map((device) => (
-            <DeviceRow key={device.publicId}>
-              <DeviceInfo>
-                <DeviceIcon size={14} />
-                <div style={{ minWidth: 0 }}>
-                  <DeviceName textRole="body" text={device.name || 'Unknown Device'} element="p" />
-                  {device.lastUsedAt && (
-                    <DeviceLastUsed>
-                      Last used {formatRelative(device.lastUsedAt)}
-                    </DeviceLastUsed>
-                  )}
-                </div>
-              </DeviceInfo>
-              <DeviceActions>
-                <SmallButton
-                  aria-label={`Rename ${device.name || 'device'}`}
-                  onClick={() => { setEditTarget(device) }}
-                >
-                  <IconMuted><Pencil size={14} /></IconMuted>
-                </SmallButton>
-                <SmallButton
-                  aria-label={`Forget ${device.name || 'device'}`}
-                  onClick={() => setForgetTarget(device)}
-                  disabled={forgetDevice.isPending}
-                >
-                  <TrashIcon size={14} />
-                </SmallButton>
-              </DeviceActions>
-            </DeviceRow>
-          ))}
-        </DeviceList>
-      )}
+        {isLoading ? (
+          <LoadingWrapper>
+            <SpinnerIcon size={16} />
+          </LoadingWrapper>
+        ) : devices.length === 0 ? (
+          <EmptyState>
+            <EmptyIcon size={24} />
+            <EmptyText>No devices registered</EmptyText>
+          </EmptyState>
+        ) : (
+          <DeviceList>
+            {devices.map((device) => (
+              <DeviceRow key={device.publicId}>
+                <DeviceInfo>
+                  <DeviceIcon size={14} />
+                  <div style={{ minWidth: 0 }}>
+                    <DeviceName textRole="body" text={device.name || 'Unknown Device'} element="p" />
+                    {device.lastUsedAt && (
+                      <DeviceLastUsed>
+                        Last used {formatRelative(device.lastUsedAt)}
+                      </DeviceLastUsed>
+                    )}
+                  </div>
+                </DeviceInfo>
+                <DeviceActions>
+                  <SmallButton
+                    aria-label={`Rename ${device.name || 'device'}`}
+                    onClick={() => { setEditTarget(device) }}
+                  >
+                    <IconMuted><Pencil size={14} /></IconMuted>
+                  </SmallButton>
+                  <SmallButton
+                    aria-label={`Forget ${device.name || 'device'}`}
+                    onClick={() => setForgetTarget(device)}
+                    disabled={forgetDevice.isPending}
+                  >
+                    <TrashIcon size={14} />
+                  </SmallButton>
+                </DeviceActions>
+              </DeviceRow>
+            ))}
+          </DeviceList>
+        )}
 
-      {/* Rename dialog */}
-      <Dialog open={!!editTarget} onOpenChange={(open) => !open && setEditTarget(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Rename device</DialogTitle>
-            <DialogDescription>Give this device a recognizable name.</DialogDescription>
-          </DialogHeader>
-          <Input
-            value={draft.values.name ?? ''}
-            onChange={(e) => draft.updateField('name', e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && handleRename()}
-            autoFocus
-          />
-          {draft.status === 'conflict' && <div role="alert">
-            This device changed elsewhere.
-            <Button onClick={() => draft.resolveConflict('server')}>Use server name</Button>
-            <Button onClick={() => draft.resolveConflict('local')}>Keep my name</Button>
-          </div>}
-          {draft.status === 'unavailable' && <p role="alert">This device is no longer available. Your name is retained for recovery.</p>}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setEditTarget(null)}>Cancel</Button>
-            <Button onClick={handleRename} disabled={renameDevice.isPending || !draft.canSave || !draft.values.name?.trim()}>
-              {renameDevice.isPending ? <DialogSpinnerIcon size={14} /> : null}
-              Rename
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        {/* Rename dialog */}
+        <Dialog open={!!editTarget} onOpenChange={(open) => !open && setEditTarget(null)}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Rename device</DialogTitle>
+              <DialogDescription>Give this device a recognizable name.</DialogDescription>
+            </DialogHeader>
+            <Input
+              value={draft.values.name ?? ''}
+              onChange={(e) => draft.updateField('name', e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleRename()}
+              autoFocus
+            />
+            {draft.status === 'conflict' && <div role="alert">
+              This device changed elsewhere.
+              <Button onClick={() => draft.resolveConflict('server')}>Use server name</Button>
+              <Button onClick={() => draft.resolveConflict('local')}>Keep my name</Button>
+            </div>}
+            {draft.status === 'unavailable' && <p role="alert">This device is no longer available. Your name is retained for recovery.</p>}
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setEditTarget(null)}>Cancel</Button>
+              <Button onClick={handleRename} disabled={renameDevice.isPending || !draft.canSave || !draft.values.name?.trim()}>
+                {renameDevice.isPending ? <DialogSpinnerIcon size={14} /> : null}
+                Rename
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
-      {/* Forget confirmation */}
-      <Dialog open={!!forgetTarget} onOpenChange={(open) => !open && setForgetTarget(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Forget device</DialogTitle>
-            <DialogDescription>
-              Remove &quot;<ContentText textRole="body" text={forgetTarget?.name || 'Unknown Device'} />&quot; from your account?
-              Session history from this device will be preserved.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setForgetTarget(null)}>Cancel</Button>
-            <Button variant="destructive" onClick={handleForget} disabled={forgetDevice.isPending || !devices.some(device => device.publicId === forgetTarget?.publicId)}>
-              {forgetDevice.isPending ? <DialogSpinnerIcon size={14} /> : null}
-              Forget
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </Container>
+        {/* Forget confirmation */}
+        <Dialog open={!!forgetTarget} onOpenChange={(open) => !open && setForgetTarget(null)}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Forget device</DialogTitle>
+              <DialogDescription>
+                Remove &quot;<ContentText textRole="body" text={forgetTarget?.name || 'Unknown Device'} />&quot; from your account?
+                Session history from this device will be preserved.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setForgetTarget(null)}>Cancel</Button>
+              <Button variant="destructive" onClick={handleForget} disabled={forgetDevice.isPending || !devices.some(device => device.publicId === forgetTarget?.publicId)}>
+                {forgetDevice.isPending ? <DialogSpinnerIcon size={14} /> : null}
+                Forget
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </Container>
+
+      <Container>
+        <div>
+          <HeaderText>Signed-in TVs and apps</HeaderText>
+          <Subtext>
+            TVs and apps signed in to your account
+          </Subtext>
+        </div>
+
+        {isSignedInLoading ? (
+          <LoadingWrapper>
+            <SpinnerIcon size={16} />
+          </LoadingWrapper>
+        ) : signedInDevices.length === 0 ? (
+          <EmptyState>
+            <EmptyIcon size={24} />
+            <EmptyText>No TVs or apps are signed in</EmptyText>
+          </EmptyState>
+        ) : (
+          <DeviceList>
+            {signedInDevices.map((device) => (
+              <DeviceRow key={device.chainId}>
+                <DeviceInfo>
+                  <DeviceIcon size={14} />
+                  <div style={{ minWidth: 0 }}>
+                    <DeviceName textRole="body" text={device.deviceName} element="p" />
+                    <DeviceMeta>
+                      {device.clientName !== device.deviceName && `${device.clientName} · `}
+                      {device.lastUsedAt ? `Last used ${formatRelative(device.lastUsedAt)}` : 'Not used yet'}
+                    </DeviceMeta>
+                  </div>
+                </DeviceInfo>
+                <DeviceActions>
+                  <SmallButton
+                    aria-label={`Revoke ${device.deviceName}`}
+                    onClick={() => setRevokeTarget(device)}
+                    disabled={revokeSignedInDevice.isPending}
+                  >
+                    <TrashIcon size={14} />
+                  </SmallButton>
+                </DeviceActions>
+              </DeviceRow>
+            ))}
+          </DeviceList>
+        )}
+
+        {/* Revoke signed-in confirmation */}
+        <Dialog open={!!revokeTarget} onOpenChange={(open) => !open && setRevokeTarget(null)}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Revoke sign-in</DialogTitle>
+              <DialogDescription>
+                Sign out &quot;<ContentText textRole="body" text={revokeTarget?.deviceName || 'Unknown Device'} />&quot;?
+                It will have to sign in again to use your account.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setRevokeTarget(null)}>Cancel</Button>
+              <Button
+                variant="destructive"
+                onClick={handleRevokeSignedInDevice}
+                disabled={revokeSignedInDevice.isPending || !signedInDevices.some(device => device.chainId === revokeTarget?.chainId)}
+              >
+                {revokeSignedInDevice.isPending ? <DialogSpinnerIcon size={14} /> : null}
+                Revoke
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </Container>
+    </Stack>
   )
 }
 

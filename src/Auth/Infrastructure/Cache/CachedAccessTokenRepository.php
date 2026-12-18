@@ -6,6 +6,7 @@ namespace App\Auth\Infrastructure\Cache;
 
 use App\Auth\Domain\Model\OAuth\AccessToken;
 use App\Auth\Domain\Model\OAuth\TokenId;
+use App\Auth\Domain\Model\OAuth\SignedInDevice;
 use App\Auth\Domain\Model\OAuth\TokenIssuance;
 use App\Auth\Domain\Model\OAuth\ValueObject\ChainId;
 use App\Auth\Domain\Repository\OAuth\AccessTokenRepositoryInterface;
@@ -135,6 +136,16 @@ final readonly class CachedAccessTokenRepository implements AccessTokenRepositor
             'Failed to invalidate token cache on client revocation',
             ['client_id' => $clientId->toString()],
         );
+    }
+
+    public function findLiveSignedInDevices(Uuid $userId): array
+    {
+        return $this->inner->findLiveSignedInDevices($userId);
+    }
+
+    public function findLiveSignedInDevice(Uuid $userId, ChainId $chainId): ?SignedInDevice
+    {
+        return $this->inner->findLiveSignedInDevice($userId, $chainId);
     }
 
     /**

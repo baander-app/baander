@@ -102,6 +102,7 @@ final class DeviceCodeRepository implements DeviceCodeRepositoryInterface
             $deviceCode->getExpiresAt(),
             $deviceCode->getInterval(),
             id: $deviceCode->getId(),
+            deviceName: $deviceCode->getDeviceName(),
         );
 
         if ($deviceCode->getUser() !== null) {
@@ -144,6 +145,7 @@ final class DeviceCodeRepository implements DeviceCodeRepositoryInterface
             denied: $entity->isDenied(),
             consumedAt: $entity->getConsumedAt(),
             credentialEpoch: $entity->getCredentialEpoch(),
+            deviceName: $entity->getDeviceName(),
         ));
     }
 

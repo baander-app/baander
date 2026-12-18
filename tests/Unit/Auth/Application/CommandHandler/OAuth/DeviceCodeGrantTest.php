@@ -58,6 +58,28 @@ final class DeviceCodeGrantTest extends TestCase
         self::assertSame(['library'], $this->codes[$authorization->deviceCode]->getScopeIdentifiers());
     }
 
+    public function testTheAuthorizationKeepsTheDeviceNameAndWritesItToTokenMetadata(): void
+    {
+        $deviceCode = $this->authorize(deviceName: 'Living room')->deviceCode;
+        self::assertSame('Living room', $this->codes[$deviceCode]->getDeviceName());
+        $this->codes[$deviceCode]->approve($this->user, 0);
+
+        $this->poll($deviceCode);
+
+        self::assertSame('Living room', $this->issuedMetadata[0]->getDeviceName());
+    }
+
+    public function testAnAuthorizationWithoutADeviceNameStoresNone(): void
+    {
+        $deviceCode = $this->authorize()->deviceCode;
+        self::assertNull($this->codes[$deviceCode]->getDeviceName());
+        $this->codes[$deviceCode]->approve($this->user, 0);
+
+        $this->poll($deviceCode);
+
+        self::assertNull($this->issuedMetadata[0]->getDeviceName());
+    }
+
     public function testOnlyDeviceClientsMayStartTheFlow(): void
     {
         $web = $this->register(Client::create('Web app', ['https://app.baander.app/callback']));
@@ -217,7 +239,7 @@ final class DeviceCodeGrantTest extends TestCase
     }
 
     /** @param list<string> $scopes */
-    private function authorize(?string $clientId = null, ?string $clientSecret = null, array $scopes = ['library', 'admin']): DeviceAuthorizationDTO
+    private function authorize(?string $clientId = null, ?string $clientSecret = null, array $scopes = ['library', 'admin'], ?string $deviceName = null): DeviceAuthorizationDTO
     {
         $handler = new RequestDeviceAuthorizationHandler(
             $this->clientAuthenticator(),
@@ -231,6 +253,7 @@ final class DeviceCodeGrantTest extends TestCase
         return $handler(new RequestDeviceAuthorizationCommand(
             new ClientCredentials($clientId ?? $this->tv->getPublicId()->toString(), $clientSecret),
             $scopes,
+            $deviceName,
         ));
     }
 

@@ -4357,6 +4357,20 @@ export interface LoginRequest {
   totpCode?: string | null;
 }
 
+export interface SignedInDeviceResource {
+  /** The refresh chain identifier */
+  chainId: string;
+  /** The OAuth client the device signed in with */
+  clientName: string;
+  /** The device name the client sent, or the client name when it sent none */
+  deviceName: string;
+  /**
+     * When the chain was most recently issued or refreshed
+     * @nullable
+     */
+  lastUsedAt: string | null;
+}
+
 export interface WebSocketTicketResource {
   /**
      * @minLength 64
@@ -10211,6 +10225,8 @@ export type PostOauthDeviceAuthorizeBody = {
   client_assertion_type?: PostOauthDeviceAuthorizeBodyClientAssertionType;
   /** Space-separated scopes; at least one must be grantable (profile, email, library or playlist), others are dropped */
   scope: string;
+  /** Display name of the requesting device (RFC 8628 extension); stored with the issued tokens and carried over on refresh */
+  device_name?: string;
 };
 
 export type GetOauthDeviceVerifyParams = {
@@ -10548,6 +10564,18 @@ export type PostAuthLoginLogin200Data = TokenResource & {
 
 export type PostAuthLoginLogin200 = {
   data: PostAuthLoginLogin200Data;
+};
+
+export type GetSignedInDeviceList200 = {
+  data: SignedInDeviceResource[];
+};
+
+export type DeleteSignedInDeviceRevoke200Data = {
+  message: string;
+};
+
+export type DeleteSignedInDeviceRevoke200 = {
+  data: DeleteSignedInDeviceRevoke200Data;
 };
 
 export type PostAuthWebsocketTicket200 = {
@@ -25768,6 +25796,196 @@ export const usePostAuthLoginLogin = <TError = ErrorType<ApiError>,
         TContext
       > => {
       return useMutation(getPostAuthLoginLoginMutationOptions(options), queryClient);
+    }
+
+export const getGetSignedInDeviceListUrl = () => {
+
+
+
+
+  return `/api/user/signed-in-devices`
+}
+
+/**
+ * Lists the live refresh chains of the user's non-first-party clients, most recently used first. First-party web sessions and other members' chains are never listed. A chain revokes through DELETE and leaves this list once it ends.
+ * @summary List the signed-in TVs and apps of the current user
+ */
+export const getSignedInDeviceList = async ( options?: Parameters<typeof customInstance>[1]): Promise<GetSignedInDeviceList200> => {
+
+  return customInstance<GetSignedInDeviceList200>(getGetSignedInDeviceListUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSignedInDeviceListQueryKey = () => {
+    return [
+    `/api/user/signed-in-devices`
+    ] as const;
+    }
+
+
+export const getGetSignedInDeviceListQueryOptions = <TData = Awaited<ReturnType<typeof getSignedInDeviceList>>, TError = ErrorType<ApiError>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSignedInDeviceList>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSignedInDeviceListQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSignedInDeviceList>>> = ({ signal }) => getSignedInDeviceList({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSignedInDeviceList>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetSignedInDeviceListQueryResult = NonNullable<Awaited<ReturnType<typeof getSignedInDeviceList>>>
+export type GetSignedInDeviceListQueryError = ErrorType<ApiError>
+
+
+/**
+ * Lists the live refresh chains of the user's non-first-party clients, most recently used first. First-party web sessions and other members' chains are never listed. A chain revokes through DELETE and leaves this list once it ends.
+ * @summary List the signed-in TVs and apps of the current user
+ */
+export function useGetSignedInDeviceList<TData = Awaited<ReturnType<typeof getSignedInDeviceList>>, TError = ErrorType<ApiError>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSignedInDeviceList>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSignedInDeviceList>>,
+          TError,
+          Awaited<ReturnType<typeof getSignedInDeviceList>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Lists the live refresh chains of the user's non-first-party clients, most recently used first. First-party web sessions and other members' chains are never listed. A chain revokes through DELETE and leaves this list once it ends.
+ * @summary List the signed-in TVs and apps of the current user
+ */
+export function useGetSignedInDeviceList<TData = Awaited<ReturnType<typeof getSignedInDeviceList>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSignedInDeviceList>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSignedInDeviceList>>,
+          TError,
+          Awaited<ReturnType<typeof getSignedInDeviceList>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Lists the live refresh chains of the user's non-first-party clients, most recently used first. First-party web sessions and other members' chains are never listed. A chain revokes through DELETE and leaves this list once it ends.
+ * @summary List the signed-in TVs and apps of the current user
+ */
+export function useGetSignedInDeviceList<TData = Awaited<ReturnType<typeof getSignedInDeviceList>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSignedInDeviceList>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Lists the live refresh chains of the user's non-first-party clients, most recently used first. First-party web sessions and other members' chains are never listed. A chain revokes through DELETE and leaves this list once it ends.
+ * @summary List the signed-in TVs and apps of the current user
+ */
+export function useGetSignedInDeviceList<TData = Awaited<ReturnType<typeof getSignedInDeviceList>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSignedInDeviceList>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetSignedInDeviceListQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getDeleteSignedInDeviceRevokeUrl = (chainId: string,) => {
+
+
+
+
+  return `/api/user/signed-in-devices/${encodeURIComponent(String(chainId))}`
+}
+
+/**
+ * Revokes every token of the named live chain and closes its WebSocket connections. Another member's chain, a first-party chain, a chain that already ended and an unknown ID all answer 404 and change nothing.
+ * @summary Revoke a signed-in TV or app of the current user
+ */
+export const deleteSignedInDeviceRevoke = async (chainId: string, options?: Parameters<typeof customInstance>[1]): Promise<DeleteSignedInDeviceRevoke200> => {
+
+  return customInstance<DeleteSignedInDeviceRevoke200>(getDeleteSignedInDeviceRevokeUrl(chainId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteSignedInDeviceRevokeMutationKey = () => ['deleteSignedInDeviceRevoke'] as const;
+
+export const getDeleteSignedInDeviceRevokeMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSignedInDeviceRevoke>>, TError,DeleteSignedInDeviceRevokeMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteSignedInDeviceRevoke>>, TError,DeleteSignedInDeviceRevokeMutationVariables, TContext> => {
+
+const mutationKey = getDeleteSignedInDeviceRevokeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteSignedInDeviceRevoke>>, DeleteSignedInDeviceRevokeMutationVariables> = (props) => {
+          const {chainId} = props ?? {};
+
+          return  deleteSignedInDeviceRevoke(chainId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteSignedInDeviceRevokeMutationResult = NonNullable<Awaited<ReturnType<typeof deleteSignedInDeviceRevoke>>>
+
+    export type DeleteSignedInDeviceRevokeMutationError = ErrorType<ApiError>
+    export type DeleteSignedInDeviceRevokeMutationVariables = {chainId: string}
+
+    /**
+ * Revokes every token of the named live chain and closes its WebSocket connections. Another member's chain, a first-party chain, a chain that already ended and an unknown ID all answer 404 and change nothing.
+ * @summary Revoke a signed-in TV or app of the current user
+ */
+export const useDeleteSignedInDeviceRevoke = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSignedInDeviceRevoke>>, TError,DeleteSignedInDeviceRevokeMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteSignedInDeviceRevoke>>,
+        TError,
+        DeleteSignedInDeviceRevokeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteSignedInDeviceRevokeMutationOptions(options), queryClient);
     }
 
 export const getPostAuthWebsocketTicketUrl = () => {

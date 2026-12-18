@@ -9,6 +9,7 @@ use App\Auth\Domain\Model\OAuth\AccessTokenState;
 use App\Auth\Domain\Model\OAuth\Client;
 use App\Auth\Domain\Model\OAuth\ClientState;
 use App\Auth\Domain\Model\OAuth\SignInGrant;
+use App\Auth\Domain\Model\OAuth\SignedInDevice;
 use App\Auth\Domain\Model\OAuth\TokenId;
 use App\Auth\Domain\Model\OAuth\TokenIssuance;
 use App\Auth\Domain\Model\User;
@@ -243,6 +244,92 @@ final class AccessTokenRepository implements AccessTokenRepositoryInterface
         $this->entityManager->clear();
     }
 
+    public function findLiveSignedInDevices(Uuid $userId): array
+    {
+        return $this->signedInDevices($userId, null);
+    }
+
+    public function findLiveSignedInDevice(Uuid $userId, ChainId $chainId): ?SignedInDevice
+    {
+        return $this->signedInDevices($userId, $chainId)[0] ?? null;
+    }
+
+
+    /**
+     * One row per live chain, taken from its newest access token. The chain is live while an
+     * access token or a refresh token can still be used; a first-party chain never enters the list.
+     *
+     * @return list<SignedInDevice>
+     */
+    private function signedInDevices(Uuid $userId, ?ChainId $chainId): array
+    {
+        $parameters = ['userId' => $userId->toString()];
+        $chainFilter = '';
+        if ($chainId !== null) {
+            $chainFilter = ' AND a.chain_id = :chainId';
+            $parameters['chainId'] = $chainId->toString();
+        }
+
+        /** @var list<array{chain_id: string, client_name: string, device_name: ?string, last_used_at: ?string}> $rows */
+        $rows = $this->entityManager->getConnection()->fetchAllAssociative(
+            <<<SQL
+                WITH live_chains AS (
+                    SELECT a.chain_id
+                      FROM oauth_access_tokens a
+                      JOIN oauth_clients c ON c.id = a.client_id
+                     WHERE a.user_id = :userId
+                       AND a.chain_id IS NOT NULL
+                       AND c.first_party = FALSE
+                       AND (
+                           EXISTS (
+                               SELECT 1
+                                 FROM oauth_access_tokens live
+                                WHERE live.chain_id = a.chain_id
+                                  AND live.revoked = FALSE
+                                  AND (live.expires_at IS NULL OR live.expires_at > NOW())
+                           )
+                           OR EXISTS (
+                               SELECT 1
+                                 FROM oauth_refresh_tokens live_refresh
+                                WHERE live_refresh.chain_id = a.chain_id
+                                  AND live_refresh.revoked = FALSE
+                                  AND (live_refresh.expires_at IS NULL OR live_refresh.expires_at > NOW())
+                                  AND live_refresh.chain_expires_at > NOW()
+                           )
+                       )
+                     GROUP BY a.chain_id
+                ),
+                ranked AS (
+                    SELECT a.chain_id,
+                           c.name AS client_name,
+                           m.device_name,
+                           COALESCE(a.last_refreshed_at, a.created_at) AS last_used_at,
+                           ROW_NUMBER() OVER (PARTITION BY a.chain_id ORDER BY a.created_at DESC, a.id DESC) AS position
+                      FROM oauth_access_tokens a
+                      JOIN oauth_clients c ON c.id = a.client_id
+                      LEFT JOIN oauth_token_metadata m ON m.token_id = a.id
+                      JOIN live_chains live_chain ON live_chain.chain_id = a.chain_id
+                     WHERE a.user_id = :userId
+                       AND c.first_party = FALSE{$chainFilter}
+                )
+                SELECT chain_id, client_name, device_name, last_used_at
+                  FROM ranked
+                 WHERE position = 1
+                 ORDER BY last_used_at DESC NULLS LAST, chain_id
+                SQL,
+            $parameters,
+        );
+
+        return array_map(
+            static fn (array $row): SignedInDevice => new SignedInDevice(
+                chainId: ChainId::fromString($row['chain_id']),
+                clientName: $row['client_name'],
+                deviceName: $row['device_name'],
+                lastUsedAt: $row['last_used_at'] !== null ? new DateTimeImmutable($row['last_used_at']) : null,
+            ),
+            $rows,
+        );
+    }
     // --- Internal ---
 
     private function findEntityOrCreate(AccessToken $accessToken): AccessTokenEntity

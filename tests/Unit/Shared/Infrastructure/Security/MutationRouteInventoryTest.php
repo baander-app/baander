@@ -73,7 +73,7 @@ final class MutationRouteInventoryTest extends TestCase
             'passkey_step_up_options',
             'totp_setup', 'totp_enable', 'totp_disable',
             'oauth_token', 'oauth_par', 'oauth_revoke', 'oauth_authorize_decision', 'oauth_clients_create', 'oauth_clients_revoke',
-            'oauth_device_authorize', 'oauth_device_approve',
+            'oauth_device_authorize', 'oauth_device_approve', 'signed_in_device_revoke',
         ],
         'playback sessions and devices' => [
             'playback_endpoint', 'playback_transfer', 'playback_ack', 'playback_observe', 'playback_control', 'playback_advance',
@@ -139,6 +139,7 @@ final class MutationRouteInventoryTest extends TestCase
             'player_preferences_update', 'player_preferences_rollback',
             'sidebar_config_update', 'sidebar_config_delete', 'theme_mood_update',
             'user_settings_set', 'user_settings_reset', 'subtitle_preferences_save', 'subtitle_preferences_reset',
+            'audio_track_preferences_save', 'audio_track_preferences_reset',
         ],
         'operator monitoring, settings and scheduling' => [
             // The admin log viewer's query takes its filters as a POST body; it changes nothing.

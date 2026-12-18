@@ -49,6 +49,8 @@ final class TokenPairIssuerTest extends TestCase
     /** @var list<AccessToken> */
     private array $savedAccessTokens = [];
     private bool $clientActiveAtIssuance = true;
+    /** @var list<TokenMetadata> */
+    private array $savedMetadata = [];
     private bool $signingFails = false;
     private ?User $userUnderTheLock = null;
     private bool $userDeleted = false;
@@ -98,6 +100,7 @@ final class TokenPairIssuerTest extends TestCase
         $metadata = $this->createStub(TokenMetadataRepositoryInterface::class);
         $metadata->method('save')->willReturnCallback(function (TokenMetadata $entry): void {
             $this->events[] = 'metadata saved';
+            $this->savedMetadata[] = $entry;
         });
 
         $users = $this->createStub(UserRepositoryInterface::class);
@@ -158,6 +161,14 @@ final class TokenPairIssuerTest extends TestCase
             'signed',
             'committed',
         ], $this->events);
+    }
+
+    public function testTheDeviceNameLandsInTheMetadata(): void
+    {
+        $this->issuer->issue($this->client(), $this->user(), ['profile'], self::JKT, 0, SignInGrant::Password, deviceName: 'Living room');
+
+        self::assertCount(1, $this->savedMetadata);
+        self::assertSame('Living room', $this->savedMetadata[0]->getDeviceName());
     }
 
     public function testASigningFailureRollsBackThePairAndItsMetadata(): void

@@ -31,9 +31,9 @@ test('the client manifest matches openapi.json', () => {
 });
 
 test('a request field openapi.json lacks fails the check and is named', () => {
-  const result = run(deviceAuthorization(['client_id', 'scope', 'device_name']));
+  const result = run(deviceAuthorization(['client_id', 'scope', 'unexpected_field']));
   assert.equal(result.status, 1);
-  assert.equal(result.stderr, 'POST /api/oauth/device/authorize: request field device_name is not in openapi.json\n');
+  assert.equal(result.stderr, 'POST /api/oauth/device/authorize: request field unexpected_field is not in openapi.json\n');
 });
 
 test('response fields resolve through component references', () => {

@@ -55,6 +55,7 @@ final readonly class RequestDeviceAuthorizationHandler
             $scopes,
             new DateInterval(sprintf('PT%dS', $this->deviceCodeTtl)),
             $this->pollingInterval,
+            $command->deviceName !== null && trim($command->deviceName) !== '' ? $command->deviceName : null,
         );
         $this->deviceCodeRepository->save($deviceCode);
 

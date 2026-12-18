@@ -91,6 +91,7 @@ final readonly class ExchangeDeviceCodeHandler
                 credentialEpoch: $credentialEpoch,
                 grant: SignInGrant::DeviceCode,
                 clientFingerprint: $command->clientFingerprint,
+                deviceName: $deviceCode->getDeviceName(),
                 userAgent: $command->userAgent,
                 ipAddress: $command->ipAddress,
                 persistWithTokens: function () use ($deviceCode): void {

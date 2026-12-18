@@ -16,6 +16,7 @@ final readonly class RequestDeviceAuthorizationCommand
     public function __construct(
         public ClientCredentials $credentials,
         public array $scopes = [],
+        public ?string $deviceName = null,
     ) {
     }
 }

@@ -328,8 +328,9 @@ final class RefreshTokenHandler
     /**
      * Issues the next pair of the chain from the presented token's access token, under the
      * credential epoch locked for this rotation, writes it, carries the client fingerprint
-     * binding over and signs inside the transaction. The access token keeps the sign-in grant
-     * that started the chain, and the refresh token keeps the chain's absolute expiry.
+     * and device name bindings over and signs inside the transaction. The access token keeps
+     * the sign-in grant that started the chain, and the refresh token keeps the chain's
+     * absolute expiry.
      */
     private function issuePair(RefreshToken $predecessor, RefreshTokenCommand $command, ?int $credentialEpoch): TokenResponseDTO
     {
@@ -359,11 +360,12 @@ final class RefreshTokenHandler
         $this->refreshTokenRepository->save($newRefreshToken, false);
         $this->entityManager->flush();
 
-        // The replacement keeps the client fingerprint binding of the token it rotates.
+        // The replacement keeps the client fingerprint and device name bindings of the token it rotates.
         $previous = $this->tokenMetadataRepository->findByTokenId($template->getTokenId());
         $this->tokenMetadataRepository->save(TokenMetadata::create(
             tokenId: $newAccessToken->getId(),
             userAgent: $command->getUserAgent(),
+            deviceName: $previous?->getDeviceName(),
             clientFingerprint: $previous?->getClientFingerprint(),
             ipAddress: $command->getIpAddress(),
         ));

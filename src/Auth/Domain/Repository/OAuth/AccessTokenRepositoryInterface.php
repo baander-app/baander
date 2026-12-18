@@ -6,6 +6,7 @@ namespace App\Auth\Domain\Repository\OAuth;
 
 use App\Auth\Domain\Model\OAuth\AccessToken;
 use App\Auth\Domain\Model\OAuth\TokenId;
+use App\Auth\Domain\Model\OAuth\SignedInDevice;
 use App\Auth\Domain\Model\OAuth\TokenIssuance;
 use App\Auth\Domain\Model\OAuth\ValueObject\ChainId;
 use App\Shared\Domain\Model\Uuid;
@@ -91,4 +92,18 @@ interface AccessTokenRepositoryInterface
 
     /** Revoke every active access token issued to the client. */
     public function revokeByClientId(Uuid $clientId): void;
+
+    /**
+     * The user's live refresh chains of non-first-party clients, most recently used first.
+     * A chain is live while one of its access tokens or refresh tokens can still be used.
+     *
+     * @return list<SignedInDevice>
+     */
+    public function findLiveSignedInDevices(Uuid $userId): array;
+
+    /**
+     * The user's live non-first-party chain with this ID, or null when it is unknown, another
+     * user's, first-party, or no longer live.
+     */
+    public function findLiveSignedInDevice(Uuid $userId, ChainId $chainId): ?SignedInDevice;
 }

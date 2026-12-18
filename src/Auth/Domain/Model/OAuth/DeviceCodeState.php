@@ -42,6 +42,8 @@ final class DeviceCodeState
         public ?DateTimeImmutable $consumedAt = null,
         /** The credential epoch of the token that approved the code; null until it is approved. */
         public ?int $credentialEpoch = null,
+        /** The display name the requesting device sent, carried to the issued token metadata. */
+        public readonly ?string $deviceName = null,
     ) {
         $this->scopes = $scopes;
     }

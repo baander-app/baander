@@ -6271,6 +6271,10 @@
                                     "scope": {
                                         "type": "string",
                                         "description": "Space-separated scopes; at least one must be grantable (profile, email, library or playlist), others are dropped"
+                                    },
+                                    "device_name": {
+                                        "type": "string",
+                                        "description": "Display name of the requesting device (RFC 8628 extension); stored with the issued tokens and carried over on refresh"
                                     }
                                 },
                                 "required": [
@@ -8546,6 +8550,130 @@
                     }
                 },
                 "security": []
+            }
+        },
+        "/api/user/signed-in-devices": {
+            "get": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "List the signed-in TVs and apps of the current user",
+                "description": "Lists the live refresh chains of the user's non-first-party clients, most recently used first. First-party web sessions and other members' chains are never listed. A chain revokes through DELETE and leaves this list once it ends.",
+                "operationId": "get_signed_in_device_list",
+                "responses": {
+                    "200": {
+                        "description": "The signed-in devices",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/SignedInDeviceResource"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/user/signed-in-devices/{chainId}": {
+            "delete": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Revoke a signed-in TV or app of the current user",
+                "description": "Revokes every token of the named live chain and closes its WebSocket connections. Another member's chain, a first-party chain, a chain that already ended and an unknown ID all answer 404 and change nothing.",
+                "operationId": "delete_signed_in_device_revoke",
+                "parameters": [
+                    {
+                        "name": "chainId",
+                        "in": "path",
+                        "description": "The chain identifier shown by the list",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Signed-in device revoked",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "message": {
+                                                    "type": "string",
+                                                    "example": "Signed-in device revoked."
+                                                }
+                                            },
+                                            "required": [
+                                                "message"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid chain identifier",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No live non-first-party chain of this member has that identifier",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
             }
         },
         "/api/ws/tickets": {
@@ -42343,6 +42471,36 @@
                 "required": [
                     "email",
                     "password"
+                ]
+            },
+            "SignedInDeviceResource": {
+                "type": "object",
+                "properties": {
+                    "chainId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The refresh chain identifier"
+                    },
+                    "clientName": {
+                        "type": "string",
+                        "description": "The OAuth client the device signed in with"
+                    },
+                    "deviceName": {
+                        "type": "string",
+                        "description": "The device name the client sent, or the client name when it sent none"
+                    },
+                    "lastUsedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When the chain was most recently issued or refreshed",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "chainId",
+                    "clientName",
+                    "deviceName",
+                    "lastUsedAt"
                 ]
             },
             "WebSocketTicketResource": {

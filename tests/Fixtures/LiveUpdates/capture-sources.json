@@ -2188,7 +2188,7 @@
       "mapping": "src/Auth/Infrastructure/Doctrine/Entity/OAuth/DeviceCodeEntity.php",
       "classification": "capture",
       "operations": ["INSERT", "UPDATE", "DELETE"],
-      "relevant_columns": ["id", "user_id", "client_id", "scopes", "expires_at", "interval", "approved", "denied", "consumed_at", "created_at"],
+      "relevant_columns": ["id", "user_id", "client_id", "scopes", "device_name", "expires_at", "interval", "approved", "denied", "consumed_at", "created_at"],
       "excluded_columns": ["device_code", "user_code", "verification_uri", "verification_uri_complete", "last_polled_at", "updated_at", "credential_epoch"],
       "families": ["account", "devices"],
       "scope_routes": ["user"],
