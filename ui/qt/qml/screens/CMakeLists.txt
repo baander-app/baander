@@ -4,10 +4,16 @@ qt_add_qml_module(screens
     VERSION 1.0
     QML_FILES
         ArtworkImage.qml
+        CatalogDetailScreen.qml
+        CatalogGridScreen.qml
+        LibraryRoot.qml
         MovieDetailScreen.qml
         MovieGrid.qml
         MoviesHome.qml
+        MusicHomeScreen.qml
+        NowPlayingScreen.qml
         QrCodeView.qml
+        SearchScreen.qml
         SeriesDetailScreen.qml
         SeriesGrid.qml
         SignInScreen.qml

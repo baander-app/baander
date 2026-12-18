@@ -3,10 +3,23 @@
     {
       "method": "post",
       "path": "/api/oauth/device/authorize",
-      "request": ["client_id", "scope"],
+      "request": [
+        "client_id",
+        "scope"
+      ],
       "responses": {
-        "200": ["device_code", "user_code", "verification_uri", "verification_uri_complete", "expires_in", "interval"],
-        "400": ["error", "error_description"]
+        "200": [
+          "device_code",
+          "user_code",
+          "verification_uri",
+          "verification_uri_complete",
+          "expires_in",
+          "interval"
+        ],
+        "400": [
+          "error",
+          "error_description"
+        ]
       }
     },
     {
@@ -14,22 +27,41 @@
       "path": "/api/auth/me",
       "request": [],
       "responses": {
-        "200": ["data.publicId", "data.name"]
+        "200": [
+          "data.publicId",
+          "data.name"
+        ]
       }
     },
     {
       "method": "post",
       "path": "/api/oauth/token",
-      "request": ["grant_type", "client_id", "device_code", "refresh_token"],
+      "request": [
+        "grant_type",
+        "client_id",
+        "device_code",
+        "refresh_token"
+      ],
       "responses": {
-        "200": ["access_token", "token_type", "expires_in", "refresh_token", "scope"],
-        "400": ["error", "error_description"]
+        "200": [
+          "access_token",
+          "token_type",
+          "expires_in",
+          "refresh_token",
+          "scope"
+        ],
+        "400": [
+          "error",
+          "error_description"
+        ]
       }
     },
     {
       "method": "post",
       "path": "/api/oauth/revoke",
-      "request": ["token"],
+      "request": [
+        "token"
+      ],
       "responses": {
         "200": []
       }
@@ -39,7 +71,10 @@
       "path": "/api/user/player-preferences/",
       "request": [],
       "responses": {
-        "200": ["payload", "version"],
+        "200": [
+          "payload",
+          "version"
+        ],
         "204": []
       }
     },
@@ -260,6 +295,180 @@
           "data.role.job",
           "data.role.characterName",
           "data.role.department"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/user/recent",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.activityType",
+          "data.songTitle",
+          "data.songPublicId",
+          "data.albumTitle",
+          "data.albumPublicId",
+          "data.artistName",
+          "data.lastPlayedAt",
+          "data.playCount"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/user/albums/not-played",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.activityType",
+          "data.songTitle",
+          "data.songPublicId",
+          "data.albumTitle",
+          "data.albumPublicId",
+          "data.artistName",
+          "data.lastPlayedAt",
+          "data.playCount"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/user/albums/loved",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.title",
+          "data.year",
+          "data.type"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/albums/",
+      "request": [],
+      "responses": {
+        "200": [
+          "data"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/albums/{publicId}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.title",
+          "data.type",
+          "data.year",
+          "data.label",
+          "data.songs.publicId",
+          "data.songs.albumId",
+          "data.songs.available",
+          "data.songs.title",
+          "data.songs.artistName",
+          "data.songs.albumName",
+          "data.songs.length"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/artists/",
+      "request": [],
+      "responses": {
+        "200": [
+          "data"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/artists/{publicId}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.name",
+          "data.type",
+          "data.disambiguation"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/playlists/",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.name",
+          "data.description",
+          "data.songCount"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/playlists/{publicId}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.name",
+          "data.description",
+          "data.songCount",
+          "data.songs.publicId",
+          "data.songs.albumId",
+          "data.songs.available",
+          "data.songs.title",
+          "data.songs.artistName",
+          "data.songs.albumName",
+          "data.songs.length"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/songs/",
+      "request": [],
+      "responses": {
+        "200": [
+          "data"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/songs/{publicId}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.albumId",
+          "data.available",
+          "data.title",
+          "data.artistName",
+          "data.albumName",
+          "data.length"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/movies/search",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.movies.publicId",
+          "data.movies.title",
+          "data.movies.year"
         ]
       }
     }

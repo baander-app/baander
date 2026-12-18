@@ -10,6 +10,7 @@ FocusScope {
     property int keyHeight: Theme.row.listHeight
     property int keyGap: Theme.tile.gap
     property int activeKeyIndex: 0
+    property bool allowFocusExit: false
 
     readonly property var keys: buildKeys()
     readonly property int keyCount: keys.length
@@ -33,6 +34,7 @@ FocusScope {
     property alias previewText: previewLabel
 
     signal submitted(string value)
+    signal focusExitRequested(string direction)
 
     implicitWidth: columns * keyWidth + (columns - 1) * keyGap
     implicitHeight: previewArea.height + Theme.space.md + rowCount * keyHeight + (rowCount - 1) * keyGap
@@ -150,15 +152,19 @@ FocusScope {
         let next = index;
         if (event.key === Qt.Key_Left) {
             if (col > 0) next = index - 1;
+            else if (root.allowFocusExit) root.focusExitRequested("left");
             event.accepted = true;
         } else if (event.key === Qt.Key_Right) {
             if (col < cols - 1 && index + 1 < root.keyCount) next = index + 1;
+            else if (root.allowFocusExit) root.focusExitRequested("right");
             event.accepted = true;
         } else if (event.key === Qt.Key_Up) {
             if (index - cols >= 0) next = index - cols;
+            else if (root.allowFocusExit) root.focusExitRequested("up");
             event.accepted = true;
         } else if (event.key === Qt.Key_Down) {
             if (index + cols < root.keyCount) next = index + cols;
+            else if (root.allowFocusExit) root.focusExitRequested("down");
             event.accepted = true;
         }
         if (next !== index) root.focusKey(next);

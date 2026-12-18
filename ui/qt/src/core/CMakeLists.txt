@@ -14,7 +14,15 @@ qt_add_library(core STATIC
     qrcodegen/qrcodegen.cpp qrcodegen/qrcodegen.hpp
     member_store.cpp member_store.h
     member_manager.cpp member_manager.h
+    member_api.cpp member_api.h
     device_flow.cpp device_flow.h
+    playback_queue.cpp playback_queue.h
+    catalog_items.cpp catalog_items.h
+    catalog_util.h
+    catalog_home_model.cpp catalog_home_model.h
+    catalog_grid_model.cpp catalog_grid_model.h
+    catalog_detail_model.cpp catalog_detail_model.h
+    catalog_search_model.cpp catalog_search_model.h
     viewing_model.cpp viewing_model.h
     viewing_client.cpp viewing_client.h
 )

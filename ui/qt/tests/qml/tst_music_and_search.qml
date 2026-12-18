@@ -1,0 +1,692 @@
+import QtQuick
+import QtTest
+import Baander.Theme
+import Baander.Components
+import Baander.Screens
+
+TestCase {
+    id: testCase
+    name: "MusicAndSearch"
+    when: windowShown
+    width: 1920
+    height: 1080
+
+    function create(component, properties) {
+        return createTemporaryObject(component, testCase.Window.window.contentItem, properties);
+    }
+
+    function pressKey(key) {
+        keyClick(key);
+        wait(0);
+    }
+
+    function activeFocusLeaves(item) {
+        let count = 0;
+        const children = item.children || [];
+        for (let i = 0; i < children.length; ++i) count += activeFocusLeaves(children[i]);
+        if (item.activeFocus === true && count === 0) count = 1;
+        return count;
+    }
+
+    function visibleFocusRings(item) {
+        let count = 0;
+        if (item.focusRing !== undefined && item.focusRing !== null && item.focusRing.visible === true) count += 1;
+        const children = item.children || [];
+        for (let i = 0; i < children.length; ++i) count += visibleFocusRings(children[i]);
+        return count;
+    }
+
+    function mediaItem(kind, publicId, title, subtitle, extra) {
+        const item = { kind: kind, publicId: publicId, title: title, subtitle: subtitle };
+        if (extra) {
+            for (const key in extra) item[key] = extra[key];
+        }
+        return item;
+    }
+
+    function sampleHomeRows() {
+        return [
+            {
+                id: "recentlyPlayed",
+                title: "Recently played",
+                tileKind: "square",
+                items: [
+                    mediaItem("album", "album-recent-1", "Waterloo", "ABBA"),
+                    mediaItem("album", "album-recent-2", "Arrival", "ABBA")
+                ]
+            },
+            {
+                id: "recentlyAdded",
+                title: "Recently added",
+                tileKind: "square",
+                items: [mediaItem("album", "album-new-1", "Voyage", "ABBA")]
+            },
+            {
+                id: "notPlayed",
+                title: "Not played in a while",
+                tileKind: "square",
+                items: [
+                    mediaItem("album", "album-old-1", "Ring Ring", "ABBA"),
+                    mediaItem("album", "album-old-2", "People Need Love", "ABBA")
+                ]
+            },
+            {
+                id: "favourites",
+                title: "Favourites",
+                tileKind: "square",
+                items: [mediaItem("album", "album-fav-1", "Gold", "ABBA")]
+            }
+        ];
+    }
+
+    function sampleGridItems() {
+        const letters = "ABCDEFGHIJKLMNOPQRSTUVWX";
+        const items = [];
+        for (let i = 0; i < letters.length; ++i) {
+            items.push(mediaItem("album", "album-" + (i + 10),
+                letters.charAt(i) + " title " + (i + 1), "Artist " + (i + 1)));
+        }
+        return items;
+    }
+
+    Component {
+        id: fakeHomeComponent
+
+        QtObject {
+            property var rows: []
+            property string state: "ready"
+            property string errorMessage: ""
+            property int reloadCount: 0
+
+            function reload() {
+                reloadCount += 1;
+            }
+        }
+    }
+
+    Component {
+        id: fakeGridComponent
+
+        QtObject {
+            property string kind: "albums"
+            property var items: []
+            property string state: "ready"
+            property string errorMessage: ""
+            property int loadCount: 0
+            property int reloadCount: 0
+
+            function load(kind) {
+                loadCount += 1;
+                this.kind = kind;
+            }
+
+            function reload() {
+                reloadCount += 1;
+            }
+        }
+    }
+
+    Component {
+        id: fakeDetailComponent
+
+        QtObject {
+            property string kind: ""
+            property string publicId: ""
+            property string title: ""
+            property string subtitle: ""
+            property string description: ""
+            property var tracks: []
+            property var albums: []
+            property string state: "loading"
+            property string errorMessage: ""
+            property int loadCount: 0
+            property int playCount: 0
+            property var queue: null
+            property var requested: []
+
+            function load(kind, publicId) {
+                loadCount += 1;
+                this.kind = kind;
+                this.publicId = publicId;
+                if (kind === "playlist" && publicId === "playlist-1") {
+                    title = "Road Trip";
+                    subtitle = "2 songs";
+                    description = "Drive music";
+                    tracks = [
+                        mediaItem("song", "song-1", "Track One", "ABBA", { albumId: "album-1", available: true }),
+                        mediaItem("song", "song-2", "Track Two", "ABBA", { albumId: "album-2", available: true })
+                    ];
+                    albums = [];
+                } else {
+                    title = "Loaded " + kind;
+                    subtitle = publicId;
+                    description = "";
+                    tracks = [mediaItem("song", "track-1", "Track One", "Artist", { albumId: "album-1", available: true })];
+                    albums = [];
+                }
+                state = "ready";
+                errorMessage = "";
+                requested.push(kind + ":" + publicId);
+            }
+
+            function reload() {
+                load(kind, publicId);
+            }
+
+            function play() {
+                playCount += 1;
+                if (queue && typeof queue.startPlaylist === "function") queue.startPlaylist(publicId, title, tracks);
+                return tracks.length > 0;
+            }
+
+            function playFrom(index) {
+                playCount += 1;
+                if (queue && typeof queue.startPlaylist === "function") {
+                    queue.startPlaylist(publicId, title, tracks);
+                    if (typeof queue.playAt === "function") queue.playAt(index);
+                }
+                return tracks.length > 0;
+            }
+        }
+    }
+
+    Component {
+        id: fakeSearchComponent
+
+        QtObject {
+            property string query: ""
+            property var groups: []
+            property var results: []
+            property string state: "idle"
+            property string errorMessage: ""
+            property string lastQuery: ""
+            property int searchCount: 0
+
+            function search(text) {
+                searchCount += 1;
+                query = text;
+                lastQuery = text;
+                if (text === "abba") {
+                    groups = [
+                        {
+                            id: "albums",
+                            title: "Albums",
+                            kind: "albums",
+                            items: [mediaItem("album", "album-abba", "ABBA Gold", "ABBA")]
+                        },
+                        {
+                            id: "artists",
+                            title: "Artists",
+                            kind: "artists",
+                            items: [mediaItem("artist", "artist-abba", "ABBA", "Swedish band")]
+                        },
+                        {
+                            id: "songs",
+                            title: "Songs",
+                            kind: "songs",
+                            items: [mediaItem("song", "song-abba", "Dancing Queen", "ABBA", { albumId: "album-abba" })]
+                        }
+                    ];
+                    results = groups[0].items.concat(groups[1].items, groups[2].items);
+                    state = "ready";
+                    errorMessage = "";
+                } else {
+                    groups = [];
+                    results = [];
+                    state = "noResults";
+                    errorMessage = "";
+                }
+            }
+
+            function clear() {
+                query = "";
+                groups = [];
+                results = [];
+                state = "idle";
+                errorMessage = "";
+            }
+
+            function retry() {
+                if (lastQuery.length > 0) search(lastQuery);
+            }
+        }
+    }
+
+    Component {
+        id: fakeQueueComponent
+
+        QtObject {
+            property var queue: []
+            property int currentIndex: 0
+            property bool playing: false
+            property string sourceId: ""
+            property string sourceTitle: ""
+            property string currentTitle: ""
+            property string currentSubtitle: ""
+            property var started: []
+
+            function startPlaylist(playlistId, name, tracks) {
+                sourceId = playlistId;
+                sourceTitle = name;
+                queue = tracks;
+                currentIndex = 0;
+                playing = true;
+                currentTitle = tracks.length > 0 ? tracks[0].title : "";
+                currentSubtitle = tracks.length > 0 ? tracks[0].subtitle : "";
+                started.push(playlistId);
+            }
+
+            function playAt(index) {
+                currentIndex = index;
+                if (index >= 0 && index < queue.length) {
+                    currentTitle = queue[index].title || "";
+                    currentSubtitle = queue[index].subtitle || "";
+                }
+            }
+        }
+    }
+
+    Component {
+        id: musicHomeScreenComponent
+
+        MusicHomeScreen {
+            width: 1728
+            height: 972
+        }
+    }
+
+    Component {
+        id: gridScreenComponent
+
+        CatalogGridScreen {
+            width: 1728
+            height: 972
+        }
+    }
+
+    Component {
+        id: libraryRootComponent
+
+        LibraryRoot {
+            width: 1728
+            height: 972
+        }
+    }
+
+    Component {
+        id: stackHostComponent
+
+        FocusScope {
+            id: host
+            width: 1728
+            height: 972
+            property alias stack: stack
+
+            NavigationStack {
+                id: stack
+                anchors.fill: parent
+            }
+        }
+    }
+
+    Component {
+        id: dummyDetailComponent
+
+        FocusScope {
+            property alias button: button
+
+            function focusInitial() {
+                button.forceActiveFocus();
+            }
+
+            FocusButton {
+                id: button
+                anchors.centerIn: parent
+                text: "Detail"
+            }
+        }
+    }
+
+    function test_music_home_shows_four_rows_and_hides_empty_rows() {
+        const fake = create(fakeHomeComponent, { state: "ready", rows: sampleHomeRows() });
+        const screen = create(musicHomeScreenComponent, { homeModel: fake });
+        verify(screen !== null);
+        wait(0);
+
+        compare(screen.visibleRows.length, 4);
+        compare(screen.rowRepeater.count, 4);
+        compare(screen.rowRepeater.itemAt(0).title, "Recently played");
+        compare(screen.rowRepeater.itemAt(1).title, "Recently added");
+        compare(screen.rowRepeater.itemAt(2).title, "Not played in a while");
+        compare(screen.rowRepeater.itemAt(3).title, "Favourites");
+        compare(screen.rowRepeater.itemAt(0).count, 2);
+
+        screen.focusInitial();
+        wait(0);
+        verify(screen.rowRepeater.itemAt(0).repeater.itemAt(0).activeFocus);
+        compare(activeFocusLeaves(screen), 1);
+        compare(visibleFocusRings(screen), 1);
+
+        pressKey(Qt.Key_Up);
+        verify(screen.headerRepeater.itemAt(0).activeFocus);
+        pressKey(Qt.Key_Right);
+        verify(screen.headerRepeater.itemAt(1).activeFocus);
+        const requested = [];
+        screen.gridRequested.connect(function(kind) { requested.push(kind); });
+        pressKey(Qt.Key_Return);
+        compare(requested.join(","), "artists");
+        compare(activeFocusLeaves(screen), 1);
+
+        const rows = sampleHomeRows();
+        rows[2].items = [];
+        fake.rows = rows;
+        wait(0);
+        compare(fake.rows.length, 4);
+        compare(screen.visibleRows.length, 3);
+        compare(screen.rowRepeater.count, 3);
+        compare(screen.rowRepeater.itemAt(2).title, "Favourites");
+    }
+
+    function test_music_home_loading_empty_and_error_states() {
+        const fake = create(fakeHomeComponent, { state: "loading", rows: [] });
+        const screen = create(musicHomeScreenComponent, { homeModel: fake });
+        verify(screen !== null);
+        wait(0);
+
+        verify(screen.stateView.visible);
+        verify(screen.stateView.loading);
+        compare(screen.stateView.placeholderRepeater.count, 4);
+        compare(activeFocusLeaves(screen) <= 1, true);
+
+        fake.state = "emptyHome";
+        wait(0);
+        compare(screen.stateView.headingText.text, "Your library is empty");
+        compare(screen.stateView.actionButton.text, "Browse A–Z grids");
+        screen.focusInitial();
+        wait(0);
+        verify(screen.stateView.actionButton.activeFocus);
+        compare(activeFocusLeaves(screen), 1);
+        const requested = [];
+        screen.gridRequested.connect(function(kind) { requested.push(kind); });
+        pressKey(Qt.Key_Return);
+        compare(requested[0], "albums");
+
+        fake.state = "rowError";
+        fake.errorMessage = "This row could not be loaded.";
+        wait(0);
+        verify(screen.stateView.retryButton.visible);
+        screen.focusInitial();
+        wait(0);
+        verify(screen.stateView.retryButton.activeFocus);
+        pressKey(Qt.Key_Return);
+        compare(fake.reloadCount, 1);
+    }
+
+    function test_music_home_back_restores_focus_and_scroll() {
+        const fake = create(fakeHomeComponent, { state: "ready", rows: sampleHomeRows() });
+        const host = create(stackHostComponent);
+        verify(host !== null);
+        const screen = host.stack.push(musicHomeScreenComponent, { homeModel: fake });
+        verify(screen !== null);
+        wait(0);
+
+        compare(host.stack.depth, 1);
+        compare(activeFocusLeaves(host), 1);
+        verify(screen.rowRepeater.itemAt(0).repeater.itemAt(0).activeFocus);
+
+        pressKey(Qt.Key_Down);
+        pressKey(Qt.Key_Down);
+        pressKey(Qt.Key_Right);
+        verify(screen.rowRepeater.itemAt(2).repeater.itemAt(1).activeFocus);
+        verify(screen.rowsFlickable.contentY > 0);
+        const savedY = screen.rowsFlickable.contentY;
+        const savedFocus = host.Window.activeFocusItem;
+        compare(visibleFocusRings(host), 1);
+
+        host.stack.push(dummyDetailComponent);
+        wait(0);
+        compare(host.stack.depth, 2);
+        verify(host.stack.currentScreen.button.activeFocus);
+        compare(activeFocusLeaves(host), 1);
+
+        pressKey(Qt.Key_Escape);
+        compare(host.stack.depth, 1);
+        verify(screen.visible);
+        compare(host.Window.activeFocusItem, savedFocus);
+        verify(savedFocus.activeFocus);
+        verify(savedFocus.focusRing.visible);
+        compare(screen.rowsFlickable.contentY, savedY);
+        compare(activeFocusLeaves(host), 1);
+        compare(visibleFocusRings(host), 1);
+    }
+
+    function test_grid_jumps_by_letter_emits_activation_and_restores_focus_from_detail() {
+        const fake = create(fakeGridComponent, { kind: "albums", state: "ready", items: sampleGridItems() });
+        const host = create(stackHostComponent, { width: 1200, height: 450 });
+        verify(host !== null);
+        const screen = host.stack.push(gridScreenComponent, { gridModel: fake, kind: "albums" });
+        verify(screen !== null);
+        wait(0);
+
+        compare(screen.mediaGrid.title, "Albums A–Z");
+        verify(screen.mediaGrid.visible);
+        screen.focusInitial();
+        wait(0);
+        compare(screen.mediaGrid.currentIndex, 0);
+        verify(screen.mediaGrid.tileRepeater.itemAt(0).activeFocus);
+        compare(activeFocusLeaves(host), 1);
+
+        pressKey(Qt.Key_Left);
+        verify(screen.mediaGrid.letterStrip.activeFocus);
+        pressKey(Qt.Key_Down);
+        pressKey(Qt.Key_Down);
+        compare(screen.mediaGrid.letterStrip.letters[screen.mediaGrid.letterStrip.currentIndex], "C");
+        pressKey(Qt.Key_Return);
+        compare(screen.mediaGrid.currentIndex, 2);
+        verify(screen.mediaGrid.tileRepeater.itemAt(2).activeFocus);
+        compare(activeFocusLeaves(host), 1);
+        compare(visibleFocusRings(host), 1);
+
+        pressKey(Qt.Key_Down);
+        pressKey(Qt.Key_Down);
+        pressKey(Qt.Key_Right);
+        compare(screen.mediaGrid.currentIndex, 11);
+        const savedY = screen.mediaGrid.flickable.contentY;
+        verify(savedY > 0);
+        const savedFocus = host.Window.activeFocusItem;
+
+        host.stack.push(dummyDetailComponent);
+        wait(0);
+        verify(host.stack.currentScreen.button.activeFocus);
+
+        pressKey(Qt.Key_Escape);
+        compare(host.stack.depth, 1);
+        verify(screen.visible);
+        compare(screen.mediaGrid.currentIndex, 11);
+        compare(screen.mediaGrid.flickable.contentY, savedY);
+        compare(host.Window.activeFocusItem, savedFocus);
+        verify(savedFocus.activeFocus);
+        verify(savedFocus.focusRing.visible);
+        compare(activeFocusLeaves(host), 1);
+        compare(visibleFocusRings(host), 1);
+
+        const activated = [];
+        screen.itemActivated.connect(function(kind, publicId, item) {
+            activated.push(kind + ":" + publicId);
+        });
+        pressKey(Qt.Key_Return);
+        compare(activated.length, 1);
+        compare(activated[0], "album:album-21");
+    }
+
+    function test_grid_loading_empty_and_error_states() {
+        const fake = create(fakeGridComponent, { kind: "albums", state: "ready", items: [] });
+        const screen = create(gridScreenComponent, { gridModel: fake, kind: "albums" });
+        verify(screen !== null);
+        wait(0);
+
+        fake.state = "loading";
+        wait(0);
+        verify(screen.stateView.visible);
+        verify(screen.stateView.loading);
+
+        fake.state = "empty";
+        wait(0);
+        verify(screen.stateView.visible);
+        compare(screen.stateView.headingText.text, "No albums yet");
+
+        fake.state = "serverUnreachable";
+        fake.errorMessage = "The server cannot be reached.";
+        wait(0);
+        verify(screen.stateView.retryButton.visible);
+        compare(screen.stateView.messageText.text, "The server cannot be reached.");
+        screen.focusInitial();
+        wait(0);
+        verify(screen.stateView.retryButton.activeFocus);
+        pressKey(Qt.Key_Return);
+        compare(fake.reloadCount, 1);
+        compare(activeFocusLeaves(screen), 1);
+    }
+
+    function test_search_abba_lists_music_and_ok_opens_detail() {
+        const fakeHome = create(fakeHomeComponent, { state: "ready", rows: sampleHomeRows() });
+        const fakeGrid = create(fakeGridComponent, { kind: "albums", state: "ready", items: [] });
+        const fakeDetail = create(fakeDetailComponent);
+        const fakeSearch = create(fakeSearchComponent);
+        const fakeQueue = create(fakeQueueComponent);
+        fakeDetail.queue = fakeQueue;
+
+        const root = create(libraryRootComponent, {
+            homeModel: fakeHome,
+            gridModel: fakeGrid,
+            detailModel: fakeDetail,
+            searchModel: fakeSearch,
+            playbackQueue: fakeQueue
+        });
+        verify(root !== null);
+        wait(0);
+        compare(root.currentScreenName(), "musicHomeScreen");
+
+        root.openSearch();
+        wait(0);
+        const searchScreen = root.currentScreen;
+        verify(searchScreen !== null);
+        compare(searchScreen.objectName, "searchScreen");
+        searchScreen.searchDelay = 0;
+        verify(searchScreen.keyboard.keyRepeater.itemAt(0).activeFocus);
+
+        pressKey(Qt.Key_Return); // a
+        pressKey(Qt.Key_Right);
+        pressKey(Qt.Key_Return); // b
+        pressKey(Qt.Key_Return); // b
+        pressKey(Qt.Key_Left);
+        pressKey(Qt.Key_Return); // a
+        wait(0);
+
+        compare(searchScreen.query, "abba");
+        compare(fakeSearch.lastQuery, "abba");
+        compare(fakeSearch.state, "ready");
+        compare(searchScreen.groupRepeater.count, 3);
+        compare(searchScreen.groupRepeater.itemAt(0).title, "Albums");
+        compare(searchScreen.groupRepeater.itemAt(1).title, "Artists");
+        compare(searchScreen.groupRepeater.itemAt(2).title, "Songs");
+        verify(searchScreen.resultsFlickable.visible);
+
+        for (let i = 0; i < 7; ++i) pressKey(Qt.Key_Down);
+        verify(searchScreen.groupRepeater.itemAt(0).repeater.itemAt(0).activeFocus);
+        compare(searchScreen.activeGroupIndex, 0);
+        compare(activeFocusLeaves(root), 1);
+        compare(visibleFocusRings(root), 1);
+
+        const albumTile = searchScreen.groupRepeater.itemAt(0).repeater.itemAt(0);
+        pressKey(Qt.Key_Return);
+        wait(0);
+        const detailScreen = root.currentScreen;
+        compare(detailScreen.objectName, "catalogDetailScreen");
+        compare(fakeDetail.loadCount >= 1, true);
+        compare(fakeDetail.kind, "album");
+        compare(fakeDetail.publicId, "album-abba");
+        compare(detailScreen.title, "Loaded album");
+        verify(detailScreen.header.primaryButton.activeFocus);
+        compare(activeFocusLeaves(root), 1);
+
+        pressKey(Qt.Key_Escape);
+        wait(0);
+        compare(root.currentScreen.objectName, "searchScreen");
+        compare(searchScreen.query, "abba");
+        compare(root.Window.activeFocusItem, albumTile);
+        verify(albumTile.activeFocus);
+        compare(activeFocusLeaves(root), 1);
+
+        searchScreen.keyboard.text = "zzzz";
+        wait(0);
+        compare(fakeSearch.lastQuery, "zzzz");
+        compare(searchScreen.state, "noResults");
+        verify(searchScreen.messageState.visible);
+        compare(searchScreen.messageState.headingText.text, "No results found");
+    }
+
+    function test_play_playlist_detail_starts_playback_and_opens_now_playing() {
+        const fakeHome = create(fakeHomeComponent, { state: "ready", rows: sampleHomeRows() });
+        const fakeGrid = create(fakeGridComponent, { kind: "albums", state: "ready", items: [] });
+        const fakeDetail = create(fakeDetailComponent);
+        const fakeSearch = create(fakeSearchComponent);
+        const fakeQueue = create(fakeQueueComponent);
+        fakeDetail.queue = fakeQueue;
+        fakeDetail.kind = "playlist";
+        fakeDetail.publicId = "playlist-1";
+        fakeDetail.title = "Road Trip";
+        fakeDetail.subtitle = "2 songs";
+        fakeDetail.description = "Drive music";
+        fakeDetail.tracks = [
+            mediaItem("song", "song-1", "Track One", "ABBA", { albumId: "album-1", available: true }),
+            mediaItem("song", "song-2", "Track Two", "ABBA", { albumId: "album-2", available: true })
+        ];
+        fakeDetail.albums = [];
+        fakeDetail.state = "ready";
+
+        const root = create(libraryRootComponent, {
+            homeModel: fakeHome,
+            gridModel: fakeGrid,
+            detailModel: fakeDetail,
+            searchModel: fakeSearch,
+            playbackQueue: fakeQueue
+        });
+        verify(root !== null);
+        wait(0);
+
+        root.openDetail("playlist", "playlist-1");
+        wait(0);
+        const detailScreen = root.currentScreen;
+        compare(detailScreen.objectName, "catalogDetailScreen");
+        compare(fakeDetail.loadCount, 0);
+        compare(detailScreen.title, "Road Trip");
+        compare(detailScreen.subtitle, "2 songs");
+        compare(detailScreen.trackRepeater.count, 2);
+        verify(detailScreen.header.primaryButton.activeFocus);
+        compare(activeFocusLeaves(root), 1);
+        compare(visibleFocusRings(root), 1);
+
+        pressKey(Qt.Key_Return);
+        wait(0);
+        compare(fakeDetail.playCount, 1);
+        compare(fakeQueue.started.length, 1);
+        compare(fakeQueue.started[0], "playlist-1");
+        compare(fakeQueue.queue.length, 2);
+        compare(fakeQueue.currentTitle, "Track One");
+        compare(root.currentScreen.objectName, "nowPlayingScreen");
+        const nowPlaying = root.currentScreen;
+        compare(nowPlaying.titleText.text, "Track One");
+        compare(nowPlaying.sourceText.text, "Road Trip");
+        compare(nowPlaying.queueText.text, "2 tracks in the queue");
+        compare(activeFocusLeaves(root), 1);
+
+        pressKey(Qt.Key_Escape);
+        wait(0);
+        compare(root.currentScreen.objectName, "catalogDetailScreen");
+        verify(detailScreen.visible);
+        verify(detailScreen.header.primaryButton.activeFocus);
+        compare(activeFocusLeaves(root), 1);
+        compare(visibleFocusRings(root), 1);
+    }
+}
