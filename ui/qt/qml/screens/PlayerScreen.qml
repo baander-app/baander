@@ -17,6 +17,7 @@ FocusScope {
 
     property var engine: null
     property var session: null
+    property var discMenu: null
 
     property string title: ""
     property string informationLine: ""
@@ -63,6 +64,8 @@ FocusScope {
         ? session.countdownSeconds : countdownSeconds
     readonly property string screenNextEpisodeTitle: session && session.nextEpisodeTitle !== undefined
         ? session.nextEpisodeTitle : nextEpisodeTitle
+    readonly property bool discMenuVisible: root.discMenu !== null && root.discMenu.overlayVisible === true
+    readonly property bool discMenuAccepting: root.discMenu !== null && root.discMenu.accepting === true
 
     readonly property real progressFraction: {
         if (!isFinite(screenPosition) || !isFinite(screenDuration) || screenDuration <= 0) return 0;
@@ -95,8 +98,10 @@ FocusScope {
     property alias countdownSecondsText: countdownSecondsLabel
     property alias creditWarningLabel: creditWarningLabel
     property alias chromeLayer: chromeLayer
+    property alias discMenuOverlay: discMenuOverlayControl
 
     signal backRequested()
+    signal titlePlaybackRequested(var request)
     signal seekRelativeRequested(real deltaSeconds)
     signal togglePauseRequested()
     signal audioTrackChosen(string key)
@@ -220,7 +225,39 @@ FocusScope {
     function requestLeave() {
         if (root.audioPanel.open) { root.audioPanel.close(); return; }
         if (root.subtitlePanel.open) { root.subtitlePanel.close(); return; }
+        if (root.discMenu && typeof root.discMenu.close === "function") root.discMenu.close();
         root.backRequested();
+    }
+
+    function startDiscTitle(request) {
+        if (!request) return;
+        root.titlePlaybackRequested(request);
+        if (root.session && typeof root.session.openRequest === "function") {
+            root.session.openRequest(request);
+            return;
+        }
+        if (root.engine && typeof root.engine.playVideo === "function") {
+            root.engine.playVideo(request);
+        }
+    }
+
+    function handleDiscMenuKey(name) {
+        if (!root.discMenuVisible || root.discMenu === null) return false;
+        if (name === "escape" || name === "back") {
+            if (typeof root.discMenu.close === "function") root.discMenu.close();
+            return true;
+        }
+        if (root.discMenuAccepting && typeof root.discMenu.key === "function") {
+            if (name === "enter" || name === "ok" || name === "space") {
+                root.discMenu.key("enter");
+                return true;
+            }
+            if (name === "up" || name === "down" || name === "left" || name === "right") {
+                root.discMenu.key(name);
+                return true;
+            }
+        }
+        return true;
     }
 
     function handleBack() {
@@ -316,6 +353,7 @@ FocusScope {
     }
 
     function handleRemoteKey(name) {
+        if (root.handleDiscMenuKey(name)) return true;
         if (name === "space") {
             root.togglePause();
             return true;
@@ -360,6 +398,10 @@ FocusScope {
     }
 
     function focusInitial() {
+        if (root.discMenuVisible) {
+            root.forceActiveFocus();
+            return;
+        }
         if (root.screenCountdownVisible) {
             root.countdownCancelButton.forceActiveFocus();
             return;
@@ -377,7 +419,16 @@ FocusScope {
 
     Component.onCompleted: root.focusInitial()
 
+    onDiscMenuVisibleChanged: {
+        if (root.discMenuVisible) {
+            if (root.audioPanel.open) root.audioPanel.close();
+            if (root.subtitlePanel.open) root.subtitlePanel.close();
+            root.forceActiveFocus();
+        }
+    }
+
     onScreenSkipIntroVisibleChanged: {
+        if (root.discMenuVisible) return;
         if (root.screenSkipIntroVisible) {
             root.chromeVisible = true;
             root.skipIntroButton.forceActiveFocus();
@@ -385,6 +436,7 @@ FocusScope {
     }
 
     onScreenCountdownVisibleChanged: {
+        if (root.discMenuVisible) return;
         if (root.screenCountdownVisible) {
             root.chromeVisible = true;
             root.countdownCancelButton.forceActiveFocus();
@@ -405,6 +457,19 @@ FocusScope {
             if (name === "key" && args && args.length > 0) {
                 root.handleRemoteKey(args[0]);
             }
+        }
+        function onFinished() {
+            if (root.discMenu && typeof root.discMenu.titleEnded === "function") {
+                root.discMenu.titleEnded();
+            }
+        }
+    }
+
+    Connections {
+        target: root.discMenu
+        ignoreUnknownSignals: true
+        function onTitleRequested(request) {
+            root.startDiscTitle(request);
         }
     }
 
@@ -653,5 +718,13 @@ FocusScope {
         onChosen: function(index, value) {
             root.chooseSubtitleOption(value);
         }
+    }
+
+    DiscMenuOverlay {
+        id: discMenuOverlayControl
+        objectName: "playerDiscMenuOverlay"
+        anchors.fill: parent
+        client: root.discMenu
+        title: root.screenTitle
     }
 }

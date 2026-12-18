@@ -11,6 +11,7 @@ qt_add_library(playback STATIC
     series_track_preferences.cpp series_track_preferences.h
     video_playback_engine.cpp video_playback_engine.h
     video_player_session.cpp video_player_session.h
+    disc_menu_client.cpp disc_menu_client.h
     music_preferences.cpp music_preferences.h
     equalizer_chain.cpp equalizer_chain.h
     loudness_measure.cpp loudness_measure.h

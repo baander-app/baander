@@ -133,9 +133,14 @@ qt_add_executable(tst_music_mpv playback/tst_music_mpv.cpp)
 target_link_libraries(tst_music_mpv PRIVATE playback core Qt6::Test)
 add_test(NAME tst_music_mpv COMMAND tst_music_mpv)
 
+qt_add_executable(tst_disc_menu playback/tst_disc_menu.cpp)
+target_link_libraries(tst_disc_menu PRIVATE playback core Qt6::Test Qt6::WebSockets)
+add_test(NAME tst_disc_menu COMMAND tst_disc_menu)
+
 set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client tst_box_config tst_qr_code
     tst_device_flow tst_member_store tst_member_pin tst_member_switch tst_live_playback tst_send_arbitrator
     tst_watch_together tst_playback_overlay tst_catalog_models
     tst_viewing_model tst_viewing_client tst_qml
     tst_media_delivery tst_viewing_progress tst_refresh_rate tst_output_options tst_playback_engine tst_mpv tst_mpv_resilience
-    tst_media_preferences tst_series_preferences tst_player_session tst_equalizer_chain tst_loudness tst_music_engine tst_music_mpv PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+    tst_media_preferences tst_series_preferences tst_player_session tst_equalizer_chain tst_loudness tst_music_engine tst_music_mpv
+    tst_disc_menu PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)

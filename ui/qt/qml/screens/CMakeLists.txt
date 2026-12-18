@@ -6,6 +6,7 @@ qt_add_qml_module(screens
         ArtworkImage.qml
         CatalogDetailScreen.qml
         CatalogGridScreen.qml
+        DiscMenuOverlay.qml
         LibraryRoot.qml
         MovieDetailScreen.qml
         MovieGrid.qml

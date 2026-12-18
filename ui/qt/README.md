@@ -52,6 +52,8 @@ replaygain off. `MusicEngine` links `packages/baander-audio-core` as a static su
 flags (`-ffp-contract=off`, no associative-math options) and measures through the same pinned LGPL FFmpeg libraries;
 the live `af-command` gain path and PipeWire exclusive output on the owner's desktop remain box-spike items.
 
+`DiscMenuClient` opens a disc title's menu session, follows its overlay revisions and presentation videos over the member's live socket with HTTP reads as fallback, serializes remote keys to the menu input route, hands a chosen title to the playback session, and releases the session on close. `DiscMenuOverlay` draws the current overlay image above the player and routes arrows and OK to the menu while it is shown.
+
 The box configuration file accepts `refresh_rate_matching=off` (also `false`, `no`, `0`) to turn refresh-rate
 switching off; it defaults on. `kscreen-doctor` supplies the output modes and switches them within a 0.05 % relative
 match of the video frame rate, restoring the previous mode on stop.

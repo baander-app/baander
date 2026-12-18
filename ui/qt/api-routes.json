@@ -815,6 +815,188 @@
         "200": [],
         "404": []
       }
+    },
+    {
+      "method": "post",
+      "path": "/api/disc-menus",
+      "request": [
+        "videoPublicId",
+        "requestId"
+      ],
+      "responses": {
+        "201": [
+          "data.id",
+          "data.status",
+          "data.revision",
+          "data.presentations.sequence",
+          "data.presentations.mode",
+          "data.presentations.aspect",
+          "data.presentations.width",
+          "data.presentations.height",
+          "data.presentations.ready",
+          "data.presentations.stillSeconds",
+          "data.overlay.revision",
+          "data.overlay.presentation",
+          "data.overlay.button",
+          "data.overlay.buttons.number",
+          "data.overlay.buttons.x1",
+          "data.overlay.buttons.y1",
+          "data.overlay.buttons.x2",
+          "data.overlay.buttons.y2",
+          "data.overlay.width",
+          "data.overlay.height",
+          "data.overlay.popup",
+          "data.overlay.actionUrl",
+          "data.title.videoPublicId",
+          "data.title.number",
+          "data.title.sequence",
+          "data.title.chapter",
+          "data.title.startSeconds",
+          "data.title.audioStream",
+          "data.title.audioLanguage",
+          "data.title.subtitleStream",
+          "data.title.subtitleLanguage",
+          "data.error"
+        ],
+        "409": [
+          "error.message"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/disc-menus/{id}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.id",
+          "data.status",
+          "data.revision",
+          "data.presentations.sequence",
+          "data.presentations.mode",
+          "data.presentations.aspect",
+          "data.presentations.width",
+          "data.presentations.height",
+          "data.presentations.ready",
+          "data.presentations.stillSeconds",
+          "data.overlay.revision",
+          "data.overlay.presentation",
+          "data.overlay.button",
+          "data.overlay.buttons.number",
+          "data.overlay.buttons.x1",
+          "data.overlay.buttons.y1",
+          "data.overlay.buttons.x2",
+          "data.overlay.buttons.y2",
+          "data.overlay.width",
+          "data.overlay.height",
+          "data.overlay.popup",
+          "data.overlay.actionUrl",
+          "data.title.videoPublicId",
+          "data.title.number",
+          "data.title.sequence",
+          "data.title.chapter",
+          "data.title.startSeconds",
+          "data.title.audioStream",
+          "data.title.audioLanguage",
+          "data.title.subtitleStream",
+          "data.title.subtitleLanguage",
+          "data.error"
+        ],
+        "404": [],
+        "422": []
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/disc-menus/{id}",
+      "request": [],
+      "responses": {
+        "204": [],
+        "401": [],
+        "422": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/disc-menus/{id}/input",
+      "request": [
+        "kind",
+        "key",
+        "x",
+        "y",
+        "menu",
+        "title",
+        "seconds"
+      ],
+      "responses": {
+        "202": [
+          "data.id",
+          "data.status",
+          "data.revision",
+          "data.presentations.sequence",
+          "data.presentations.mode",
+          "data.presentations.aspect",
+          "data.presentations.width",
+          "data.presentations.height",
+          "data.presentations.ready",
+          "data.presentations.stillSeconds",
+          "data.overlay.revision",
+          "data.overlay.presentation",
+          "data.overlay.button",
+          "data.overlay.buttons.number",
+          "data.overlay.buttons.x1",
+          "data.overlay.buttons.y1",
+          "data.overlay.buttons.x2",
+          "data.overlay.buttons.y2",
+          "data.overlay.width",
+          "data.overlay.height",
+          "data.overlay.popup",
+          "data.overlay.actionUrl",
+          "data.title.videoPublicId",
+          "data.title.number",
+          "data.title.sequence",
+          "data.title.chapter",
+          "data.title.startSeconds",
+          "data.title.audioStream",
+          "data.title.audioLanguage",
+          "data.title.subtitleStream",
+          "data.title.subtitleLanguage",
+          "data.error"
+        ],
+        "404": [],
+        "409": [],
+        "422": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/disc-menus/{id}/presentations/{sequence}",
+      "request": [],
+      "responses": {
+        "200": [],
+        "404": [],
+        "422": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/disc-menus/{id}/overlays/{revision}",
+      "request": [],
+      "responses": {
+        "200": [],
+        "404": [],
+        "422": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/disc-menus/{id}/overlays/{revision}/action",
+      "request": [],
+      "responses": {
+        "200": [],
+        "404": [],
+        "422": []
+      }
     }
   ]
 }
