@@ -104,6 +104,28 @@ double Episode::resumeSeconds() const
     return defaultVideoPosition(defaultVideoPublicId, videos);
 }
 
+std::optional<ViewingItem> viewingItemFromJson(const QJsonObject &object)
+{
+    if (object.isEmpty()) return std::nullopt;
+    ViewingItem item;
+    item.titleKind = stringValue(object, QStringLiteral("titleKind"));
+    item.titleId = stringValue(object, QStringLiteral("titleId"));
+    item.videoId = stringValue(object, QStringLiteral("videoId"));
+    item.title = stringValue(object, QStringLiteral("title"));
+    item.posterUrl = stringValue(object, QStringLiteral("posterUrl"));
+    item.seriesTitle = stringValue(object, QStringLiteral("seriesTitle"));
+    item.seasonNumber = optionalInt(object, QStringLiteral("seasonNumber"));
+    item.episodeNumber = optionalInt(object, QStringLiteral("episodeNumber"));
+    item.positionSeconds = optionalDouble(object, QStringLiteral("positionSeconds")).value_or(0);
+    item.lastPlayedAt = optionalDateTime(object, QStringLiteral("lastPlayedAt"));
+    item.expiresAt = optionalDateTime(object, QStringLiteral("expiresAt"));
+    if (item.titleId.isEmpty() || item.videoId.isEmpty()) return std::nullopt;
+    if (item.titleKind != QStringLiteral("movie") && item.titleKind != QStringLiteral("episode")) {
+        return std::nullopt;
+    }
+    return item;
+}
+
 ViewingPage parseViewingPage(const QJsonObject &root)
 {
     ViewingPage page;
@@ -115,22 +137,7 @@ ViewingPage parseViewingPage(const QJsonObject &root)
     const QJsonArray items = data.value(QStringLiteral("items")).toArray();
     for (const QJsonValue &entry : items) {
         if (!entry.isObject()) continue;
-        const QJsonObject object = entry.toObject();
-        ViewingItem item;
-        item.titleKind = stringValue(object, QStringLiteral("titleKind"));
-        item.titleId = stringValue(object, QStringLiteral("titleId"));
-        item.videoId = stringValue(object, QStringLiteral("videoId"));
-        item.title = stringValue(object, QStringLiteral("title"));
-        item.posterUrl = stringValue(object, QStringLiteral("posterUrl"));
-        item.seriesTitle = stringValue(object, QStringLiteral("seriesTitle"));
-        item.seasonNumber = optionalInt(object, QStringLiteral("seasonNumber"));
-        item.episodeNumber = optionalInt(object, QStringLiteral("episodeNumber"));
-        item.positionSeconds = optionalDouble(object, QStringLiteral("positionSeconds")).value_or(0);
-        item.lastPlayedAt = optionalDateTime(object, QStringLiteral("lastPlayedAt"));
-        item.expiresAt = optionalDateTime(object, QStringLiteral("expiresAt"));
-        if (item.titleId.isEmpty() || item.videoId.isEmpty()) continue;
-        if (item.titleKind != QStringLiteral("movie") && item.titleKind != QStringLiteral("episode")) continue;
-        page.items.append(item);
+        if (const auto item = viewingItemFromJson(entry.toObject())) page.items.append(*item);
     }
     return page;
 }

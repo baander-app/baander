@@ -1,0 +1,177 @@
+#pragma once
+
+#include "core/api_client.h"
+#include "playback/media_preferences.h"
+#include "playback/series_track_preferences.h"
+#include "playback/video_playback_engine.h"
+
+#include <QList>
+#include <QObject>
+#include <QString>
+#include <QTimer>
+#include <QVariantList>
+#include <QVariantMap>
+
+#include <memory>
+#include <optional>
+
+namespace baander::playback {
+
+/**
+ * One video player session: reads the episode's playback information, the member's series audio
+ * and subtitle choices, intro segments and credit/up-next data, then starts the playback engine
+ * with the resolved tracks. It offers Skip Intro (auto-skipping when the member setting is on),
+ * runs the Up Next countdown only from known credits, and saves track changes as the series
+ * choice of the member who started playback.
+ */
+class VideoPlayerSession : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(QString title READ title NOTIFY stateChanged)
+    Q_PROPERTY(QString videoId READ videoId NOTIFY stateChanged)
+    Q_PROPERTY(QString titleKind READ titleKind NOTIFY stateChanged)
+    Q_PROPERTY(QString titleId READ titleId NOTIFY stateChanged)
+    Q_PROPERTY(QString episodeId READ episodeId NOTIFY stateChanged)
+    Q_PROPERTY(QString state READ state NOTIFY stateChanged)
+    Q_PROPERTY(QVariantList audioTracks READ audioTracks NOTIFY tracksChanged)
+    Q_PROPERTY(QVariantList subtitleTracks READ subtitleTracks NOTIFY tracksChanged)
+    Q_PROPERTY(QString selectedAudioKey READ selectedAudioKey NOTIFY tracksChanged)
+    Q_PROPERTY(QString selectedSubtitleKey READ selectedSubtitleKey NOTIFY tracksChanged)
+    Q_PROPERTY(bool skipIntroVisible READ skipIntroVisible NOTIFY skipIntroChanged)
+    Q_PROPERTY(bool countdownVisible READ countdownVisible NOTIFY countdownChanged)
+    Q_PROPERTY(int countdownSeconds READ countdownSeconds NOTIFY countdownChanged)
+    Q_PROPERTY(QString nextEpisodeTitle READ nextEpisodeTitle NOTIFY countdownChanged)
+    Q_PROPERTY(bool autoSkipIntro READ autoSkipIntro WRITE setAutoSkipIntro NOTIFY settingsChanged)
+    Q_PROPERTY(bool autoplayNextEpisode READ autoplayNextEpisode WRITE setAutoplayNextEpisode NOTIFY settingsChanged)
+    Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY errorMessageChanged)
+
+public:
+    explicit VideoPlayerSession(QObject *parent = nullptr);
+    ~VideoPlayerSession() override;
+
+    void setApiClient(core::ApiClient *api);
+    core::ApiClient *apiClient() const { return api_; }
+    void setEngine(VideoPlaybackEngine *engine);
+    VideoPlaybackEngine *engine() const { return engine_; }
+    SeriesTrackPreferences *preferences() const { return preferences_.get(); }
+
+    void setCountdownDurationMs(int milliseconds);
+    int countdownDurationMs() const { return countdownDurationMs_; }
+
+    void open(const VideoPlaybackRequest &request);
+    Q_INVOKABLE void openRequest(const QVariantMap &request) { open(VideoPlaybackRequest::fromVariantMap(request)); }
+
+    Q_INVOKABLE bool selectAudioTrack(const QString &key);
+    Q_INVOKABLE bool selectSubtitleTrack(const QString &key);
+    Q_INVOKABLE void skipIntro();
+    Q_INVOKABLE void cancelCountdown();
+    Q_INVOKABLE void seekRelative(double deltaSeconds);
+
+    QString title() const { return title_; }
+    QString videoId() const { return videoId_; }
+    QString titleKind() const { return titleKind_; }
+    QString titleId() const { return titleId_; }
+    QString episodeId() const { return episodeId_; }
+    QString state() const { return state_; }
+    QVariantList audioTracks() const { return audioTracks_; }
+    QVariantList subtitleTracks() const { return subtitleTracks_; }
+    QString selectedAudioKey() const { return selectedAudioKey_; }
+    QString selectedSubtitleKey() const { return selectedSubtitleKey_; }
+    bool skipIntroVisible() const { return skipIntroVisible_; }
+    bool countdownVisible() const { return countdownActive_; }
+    int countdownSeconds() const;
+    QString nextEpisodeTitle() const { return countdownTitle_; }
+    bool autoSkipIntro() const { return autoSkipIntro_; }
+    void setAutoSkipIntro(bool enabled);
+    bool autoplayNextEpisode() const { return autoplayNextEpisode_; }
+    void setAutoplayNextEpisode(bool enabled);
+    QString errorMessage() const { return errorMessage_; }
+
+    // Read-only diagnostics for callers and tests.
+    const AudioSelection &audioSelection() const { return audioSelection_; }
+    const SubtitleSelection &subtitleSelection() const { return subtitleSelection_; }
+    const QList<IntroSegment> &introSegments() const { return introSegments_; }
+    std::optional<double> creditsStartSeconds() const { return creditsStart_; }
+    std::optional<EpisodeSuccessor> successor() const { return successor_; }
+
+signals:
+    void stateChanged();
+    void tracksChanged();
+    void skipIntroChanged();
+    void countdownChanged();
+    void settingsChanged();
+    void errorMessageChanged();
+    void nextEpisodeStarted(const QString &episodeId, const QString &videoId, const QString &title);
+
+private:
+    void connectEngine();
+    void launchLoads(int generation);
+    void completeLoad(int generation);
+    void finalizeOpen();
+    void fail(const QString &message);
+    void onEnginePosition();
+    void onEngineState();
+    void updatePlaybackUi();
+    void updateIntro(double position, double duration, bool playing);
+    void updateCountdown(double position, double duration, bool running);
+    void stopCountdown();
+    void advanceToNextEpisode();
+    void setSkipIntroVisible(bool visible);
+    void setErrorMessage(const QString &message);
+    void rebuildTrackLists();
+    void savePreferenceError(bool ok, const QString &error);
+    static QString segmentKey(const IntroSegment &segment);
+
+    core::ApiClient *api_ = nullptr;
+    VideoPlaybackEngine *engine_ = nullptr;
+    std::unique_ptr<SeriesTrackPreferences> preferences_;
+
+    VideoPlaybackRequest baseRequest_;
+    QString title_;
+    QString videoId_;
+    QString titleKind_;
+    QString titleId_;
+    QString episodeId_;
+    QString state_ = QStringLiteral("idle");
+    QString errorMessage_;
+
+    VideoPlaybackInformation information_;
+    AudioSelection audioSelection_;
+    SubtitleSelection subtitleSelection_;
+    QList<AudioTrackOption> audioTracksData_;
+    QList<SubtitleTrackOption> subtitleTracksData_;
+    QVariantList audioTracks_;
+    QVariantList subtitleTracks_;
+    QString selectedAudioKey_;
+    QString selectedSubtitleKey_ = QStringLiteral("off");
+    std::optional<int> subtitleStreamIndex_;
+
+    QList<IntroSegment> introSegments_;
+    std::optional<EpisodeSuccessor> successor_;
+    std::optional<double> creditsStart_;
+    std::optional<int> activeIntroIndex_;
+    QString skippedIntroKey_;
+    bool skipIntroVisible_ = false;
+
+    bool autoSkipIntro_ = false;
+    bool autoSkipIntroExplicit_ = false;
+    bool autoplayNextEpisode_ = true;
+    bool autoplayNextEpisodeExplicit_ = false;
+
+    bool countdownActive_ = false;
+    bool countdownCancelled_ = false;
+    int countdownRemainingMs_ = 0;
+    int countdownDurationMs_ = 10'000;
+    QString countdownTitle_;
+    QString nextEpisodeId_;
+    QString nextVideoId_;
+    double nextStartPosition_ = 0;
+    bool ended_ = false;
+    bool advancing_ = false;
+    QTimer countdownTimer_;
+
+    int generation_ = 0;
+    int pendingLoads_ = 0;
+};
+
+} // namespace baander::playback

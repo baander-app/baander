@@ -156,6 +156,9 @@ struct SeriesDetail
 /** Parse the envelope of /api/user/continue-watching and /api/user/up-next. */
 ViewingPage parseViewingPage(const QJsonObject &root);
 
+/** Parse one ViewingRowResource object; empty when it lacks a title id, video id or known kind. */
+std::optional<ViewingItem> viewingItemFromJson(const QJsonObject &object);
+
 /** Parse a single resource object or its `data` envelope. */
 std::optional<Movie> movieFromJson(const QJsonObject &object);
 std::optional<Movie> parseMovieDetail(const QJsonObject &root);

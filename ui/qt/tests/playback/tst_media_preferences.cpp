@@ -1,0 +1,188 @@
+#include "playback/media_preferences.h"
+
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QTest>
+
+using namespace Qt::StringLiterals;
+using namespace baander::playback;
+
+namespace {
+
+QJsonObject audioTrack(const QString &key, int index, const QString &language,
+                       int channels, bool isDefault, bool commentary = false)
+{
+    return QJsonObject{
+        {u"key"_s, key}, {u"index"_s, index}, {u"language"_s, language},
+        {u"title"_s, language.toUpper()}, {u"codec"_s, u"truehd"_s}, {u"channels"_s, channels},
+        {u"isDefault"_s, isDefault}, {u"isCommentary"_s, commentary},
+    };
+}
+
+QJsonObject subtitleTrack(const QString &key, int index, const QString &language,
+                          bool sdh, bool isDefault = false)
+{
+    return QJsonObject{
+        {u"key"_s, key}, {u"sourceKind"_s, u"embedded"_s}, {u"listingRevision"_s, u"rev-1"_s},
+        {u"index"_s, index}, {u"language"_s, language}, {u"title"_s, language.toUpper()},
+        {u"codec"_s, u"subrip"_s}, {u"isDefault"_s, isDefault}, {u"isForced"_s, false},
+        {u"isSdh"_s, sdh}, {u"isText"_s, true},
+    };
+}
+
+QJsonObject informationRoot()
+{
+    return QJsonObject{{u"data"_s, QJsonObject{
+        {u"qualityChoices"_s, QJsonArray{}},
+        {u"audioTracks"_s, QJsonArray{
+            audioTrack(u"a-commentary"_s, 4, u"eng"_s, 2, true, true),
+            audioTrack(u"a-eng"_s, 1, u"eng"_s, 6, false),
+            audioTrack(u"a-dan"_s, 2, u"dan"_s, 2, false),
+        }},
+        {u"subtitleTracks"_s, QJsonArray{
+            subtitleTrack(u"s-eng"_s, 3, u"eng"_s, false, true),
+        }},
+        {u"chapters"_s, QJsonArray{QJsonObject{{u"start"_s, 0}, {u"end"_s, 10}, {u"title"_s, u"Intro"_s}}}},
+        {u"preview"_s, QJsonObject{}},
+    }}};
+}
+
+} // namespace
+
+class MediaPreferencesTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void parsesPlaybackInformationTracksAndSelections()
+    {
+        const VideoPlaybackInformation information = parseVideoPlaybackInformation(informationRoot());
+        QVERIFY(information.valid);
+        QCOMPARE(information.audioTracks.size(), 3);
+        QCOMPARE(information.audioTracks.at(0).key, u"a-commentary"_s);
+        QVERIFY(information.audioTracks.at(0).isDefault);
+        QVERIFY(information.audioTracks.at(0).isCommentary);
+        QCOMPARE(information.audioTracks.at(1).channels, 6);
+        QCOMPARE(information.subtitleTracks.size(), 1);
+        QCOMPARE(information.subtitleTracks.first().key, u"s-eng"_s);
+        QVERIFY(information.subtitleTracks.first().isText);
+        QCOMPARE(information.chapters.size(), 1);
+
+        const auto audio = parseAudioSelection(QJsonObject{{u"data"_s, QJsonObject{
+            {u"version"_s, 4},
+            {u"choice"_s, QJsonObject{{u"language"_s, u"eng"_s}, {u"channels"_s, 6}, {u"commentary"_s, false}}},
+            {u"effectiveTrackKey"_s, u"a-eng"_s},
+            {u"source"_s, u"series"_s},
+        }}});
+        QVERIFY(audio.has_value());
+        QCOMPARE(audio->version, 4);
+        QVERIFY(audio->choice.has_value());
+        QCOMPARE(audio->choice->language, u"eng"_s);
+        QCOMPARE(audio->effectiveTrackKey, u"a-eng"_s);
+        QCOMPARE(audio->source, u"series"_s);
+
+        const auto subtitles = parseSubtitleSelection(QJsonObject{{u"data"_s, QJsonObject{
+            {u"version"_s, 2},
+            {u"choice"_s, QJsonObject{
+                {u"mode"_s, u"track"_s}, {u"language"_s, u"eng"_s}, {u"forced"_s, false},
+                {u"sdh"_s, true}, {u"title"_s, u"English SDH"_s},
+            }},
+            {u"effectiveTrackKey"_s, QJsonValue::Null},
+            {u"source"_s, u"series"_s},
+        }}});
+        QVERIFY(subtitles.has_value());
+        QVERIFY(subtitles->choice.has_value());
+        QVERIFY(subtitles->choice->sdh.value());
+        QVERIFY(subtitles->effectiveTrackKey.isEmpty());
+    }
+
+    void effectiveTrackKeyAppliesSubstituteWithoutChangingRememberedChoice()
+    {
+        const VideoPlaybackInformation information = parseVideoPlaybackInformation(informationRoot());
+        SubtitleSelection selection;
+        selection.valid = true;
+        selection.version = 4;
+        selection.choice = SubtitleChoice{u"track"_s, u"eng"_s, false, true, u"English SDH"_s};
+        selection.effectiveTrackKey = u"s-eng"_s;
+        selection.source = u"series_substitute"_s;
+
+        const auto track = resolveSubtitleTrack(information, selection);
+        QVERIFY(track.has_value());
+        QCOMPARE(track->key, u"s-eng"_s);
+        QCOMPARE(track->index.value(), 3);
+        QCOMPARE(selection.choice->language, u"eng"_s);
+        QVERIFY(selection.choice->sdh.value());
+        QCOMPARE(selection.source, u"series_substitute"_s);
+    }
+
+    void commentaryIsNotPickedUnlessChoiceAsks()
+    {
+        const VideoPlaybackInformation information = parseVideoPlaybackInformation(informationRoot());
+        AudioSelection sourceDefault;
+        sourceDefault.valid = true;
+        sourceDefault.effectiveTrackKey.clear();
+        const auto chosen = resolveAudioTrack(information, sourceDefault);
+        QVERIFY(chosen.has_value());
+        QCOMPARE(chosen->key, u"a-eng"_s);
+        QVERIFY(!chosen->isCommentary);
+
+        AudioSelection commentaryDefault;
+        commentaryDefault.valid = true;
+        commentaryDefault.effectiveTrackKey.clear();
+        AudioChoice choice;
+        choice.language = u"eng"_s;
+        choice.channels = 2;
+        choice.commentary = true;
+        commentaryDefault.choice = choice;
+        const auto withCommentary = resolveAudioTrack(information, commentaryDefault);
+        QVERIFY(withCommentary.has_value());
+        QVERIFY(withCommentary->isCommentary);
+    }
+
+    void parsesIntroSegmentsSuccessorAndSettings()
+    {
+        const QList<IntroSegment> segments = parseIntroSegments(QJsonObject{{u"data"_s, QJsonObject{
+            {u"segments"_s, QJsonArray{
+                QJsonObject{{u"episodePublicId"_s, u"ep-1"_s}, {u"type"_s, u"intro"_s}, {u"start"_s, 10}, {u"end"_s, 40}},
+                QJsonObject{{u"episodePublicId"_s, u"ep-1"_s}, {u"type"_s, u"other"_s}, {u"start"_s, 50}, {u"end"_s, 60}},
+            }},
+        }}});
+        QCOMPARE(segments.size(), 1);
+        QCOMPARE(segments.first().start, 10.0);
+        QCOMPARE(segments.first().end, 40.0);
+
+        const auto successor = parseEpisodeSuccessor(QJsonObject{{u"data"_s, QJsonObject{
+            {u"sourceEpisodeId"_s, u"ep-1"_s},
+            {u"sourceVideoId"_s, u"video-1"_s},
+            {u"fileHash"_s, u"abc"_s},
+            {u"fileEndSourceEpisodeId"_s, u"ep-1"_s},
+            {u"sourceDurationSeconds"_s, 120.0},
+            {u"creditsStartSeconds"_s, QJsonValue::Null},
+            {u"fileEndSuccessor"_s, QJsonValue::Null},
+            {u"successorStartSeconds"_s, QJsonValue::Null},
+            {u"successor"_s, QJsonObject{
+                {u"titleKind"_s, u"episode"_s}, {u"titleId"_s, u"ep-2"_s}, {u"videoId"_s, u"video-2"_s},
+                {u"title"_s, u"Episode 2"_s}, {u"seriesTitle"_s, u"Severance"_s},
+                {u"seasonNumber"_s, 1}, {u"episodeNumber"_s, 2}, {u"positionSeconds"_s, 0},
+                {u"posterUrl"_s, QJsonValue::Null}, {u"lastPlayedAt"_s, QJsonValue::Null},
+                {u"expiresAt"_s, QJsonValue::Null},
+            }},
+        }}});
+        QVERIFY(successor.has_value());
+        QVERIFY(successor->valid);
+        QVERIFY(!successor->creditsStartSeconds.has_value());
+        QVERIFY(successor->successor.has_value());
+        QCOMPARE(successor->successor->titleId, u"ep-2"_s);
+        QCOMPARE(successor->successor->videoId, u"video-2"_s);
+
+        const auto autoSkip = parseUserSettingBoolean(QJsonObject{{u"data"_s, QJsonArray{
+            QJsonObject{{u"key"_s, u"video.auto_skip_intro"_s}, {u"value"_s, true}},
+            QJsonObject{{u"key"_s, u"video.autoplay_next_episode"_s}, {u"value"_s, false}},
+        }}}, u"video.auto_skip_intro"_s);
+        QVERIFY(autoSkip.has_value());
+        QVERIFY(*autoSkip);
+    }
+};
+
+QTEST_GUILESS_MAIN(MediaPreferencesTest)
+#include "tst_media_preferences.moc"

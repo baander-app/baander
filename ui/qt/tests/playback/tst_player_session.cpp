@@ -1,0 +1,658 @@
+#include "playback/video_player_session.h"
+
+#include "core/api_client.h"
+#include "core/file_key_store.h"
+
+#include "../core/local_http_server.h"
+
+#include <QDateTime>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QUrl>
+#include <QUrlQuery>
+
+#include <cmath>
+#include <functional>
+#include <memory>
+
+using namespace Qt::StringLiterals;
+using namespace baander::core;
+using namespace baander::playback;
+
+namespace {
+
+LocalHttpServer::Response jsonResponse(int status, const QJsonObject &object)
+{
+    return LocalHttpServer::Response{
+        status,
+        {{QByteArrayLiteral("Content-Type"), QByteArrayLiteral("application/json")}},
+        QJsonDocument(object).toJson(QJsonDocument::Compact),
+    };
+}
+
+QJsonObject requestBody(const LocalHttpServer::Request &request)
+{
+    return QJsonDocument::fromJson(request.body).object();
+}
+
+QString queryValue(const QByteArray &target, const QString &key)
+{
+    const QUrl url(QStringLiteral("http://localhost") + QString::fromUtf8(target));
+    return QUrlQuery(url).queryItemValue(key);
+}
+
+QJsonObject audioTrack(const QString &key, int index, const QString &language,
+                       int channels = 6, bool isDefault = false, bool commentary = false)
+{
+    return QJsonObject{
+        {u"key"_s, key}, {u"index"_s, index}, {u"language"_s, language},
+        {u"title"_s, language.toUpper()}, {u"codec"_s, u"truehd"_s}, {u"channels"_s, channels},
+        {u"isDefault"_s, isDefault}, {u"isCommentary"_s, commentary},
+    };
+}
+
+QJsonObject subtitleTrack(const QString &key, int index, const QString &language, bool sdh = false)
+{
+    return QJsonObject{
+        {u"key"_s, key}, {u"sourceKind"_s, u"embedded"_s}, {u"listingRevision"_s, u"rev-1"_s},
+        {u"index"_s, index}, {u"language"_s, language}, {u"title"_s, language.toUpper()},
+        {u"codec"_s, u"subrip"_s}, {u"isDefault"_s, false}, {u"isForced"_s, false},
+        {u"isSdh"_s, sdh}, {u"isText"_s, true},
+    };
+}
+
+QJsonObject information(const QJsonArray &audio, const QJsonArray &subtitles)
+{
+    return QJsonObject{
+        {u"qualityChoices"_s, QJsonArray{}},
+        {u"audioTracks"_s, audio},
+        {u"subtitleTracks"_s, subtitles},
+        {u"chapters"_s, QJsonArray{}},
+        {u"preview"_s, QJsonObject{}},
+    };
+}
+
+QJsonObject audioSelection(int version, const QString &effective, const QString &source,
+                           const QJsonValue &choice = QJsonValue::Null)
+{
+    return QJsonObject{
+        {u"version"_s, version},
+        {u"choice"_s, choice},
+        {u"effectiveTrackKey"_s, effective.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(effective)},
+        {u"source"_s, source},
+    };
+}
+
+QJsonObject subtitleSelection(int version, const QString &effective, const QString &source,
+                              const QJsonValue &choice = QJsonValue::Null)
+{
+    return QJsonObject{
+        {u"version"_s, version},
+        {u"choice"_s, choice},
+        {u"effectiveTrackKey"_s, effective.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(effective)},
+        {u"source"_s, source},
+    };
+}
+
+QJsonObject trackChoice(const QString &language, bool commentary = false)
+{
+    return QJsonObject{
+        {u"language"_s, language}, {u"channels"_s, 2}, {u"commentary"_s, commentary},
+    };
+}
+
+QJsonObject subtitleChoice(const QString &language, bool sdh = false, const QString &title = {})
+{
+    return QJsonObject{
+        {u"mode"_s, u"track"_s}, {u"language"_s, language}, {u"forced"_s, false},
+        {u"sdh"_s, sdh},
+        {u"title"_s, title.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(title)},
+    };
+}
+
+QJsonObject viewingRow(const QString &episodeId, const QString &videoId, const QString &title)
+{
+    return QJsonObject{
+        {u"titleKind"_s, u"episode"_s}, {u"titleId"_s, episodeId}, {u"videoId"_s, videoId},
+        {u"title"_s, title}, {u"seriesTitle"_s, u"Severance"_s},
+        {u"seasonNumber"_s, 1}, {u"episodeNumber"_s, 2}, {u"positionSeconds"_s, 0},
+        {u"posterUrl"_s, QJsonValue::Null}, {u"lastPlayedAt"_s, QJsonValue::Null},
+        {u"expiresAt"_s, QJsonValue::Null},
+    };
+}
+
+class FakeMediaBackend : public MediaBackend
+{
+public:
+    struct LoadCall
+    {
+        QString url;
+        double start = 0;
+        bool paused = false;
+    };
+
+    bool isAvailable() const override { return true; }
+
+    bool initialize(const QMap<QString, QString> &options, QString *error) override
+    {
+        initializedOptions = options;
+        if (error) error->clear();
+        return true;
+    }
+
+    bool load(const QString &url, double startSeconds, bool paused) override
+    {
+        loads.append(LoadCall{url, startSeconds, paused});
+        position_ = startSeconds;
+        paused_ = paused;
+        emit fileLoaded();
+        return true;
+    }
+
+    void stop() override
+    {
+        ++stopCount;
+        position_ = 0;
+        paused_ = false;
+    }
+
+    void setPaused(bool paused) override
+    {
+        if (paused_ == paused) return;
+        paused_ = paused;
+        emit pauseChanged(paused_);
+    }
+
+    void seek(double seconds) override
+    {
+        seeks.append(seconds);
+        position_ = seconds;
+        emit positionChanged(position_);
+    }
+
+    bool selectTrackByStreamIndex(const QString &type, int streamIndex) override
+    {
+        selections.append({type, streamIndex});
+        return true;
+    }
+
+    bool selectSubtitleTrack(int trackId) override
+    {
+        subtitleSelections.append(trackId);
+        return true;
+    }
+
+    double position() const override { return position_; }
+    double duration() const override { return duration_; }
+    bool isPaused() const override { return paused_; }
+    QVariantList tracks() const override { return {}; }
+    QString propertyString(const QString &name) const override { return strings.value(name); }
+    double propertyDouble(const QString &name, double fallback) const override
+    {
+        return doubles.contains(name) ? doubles.value(name) : fallback;
+    }
+
+    void setDuration(double duration) { duration_ = duration; }
+
+    void emitPosition(double position)
+    {
+        position_ = position;
+        emit positionChanged(position);
+    }
+
+    void emitEndAt(double position, double duration)
+    {
+        position_ = position;
+        duration_ = duration;
+        emit durationChanged(duration_);
+        emit positionChanged(position);
+        emit endFile(QStringLiteral("eof"));
+    }
+
+    QMap<QString, QString> initializedOptions;
+    QMap<QString, QString> strings;
+    QMap<QString, double> doubles;
+    QList<LoadCall> loads;
+    QList<QPair<QString, int>> selections;
+    QList<int> subtitleSelections;
+    QList<double> seeks;
+    int stopCount = 0;
+
+private:
+    double position_ = 0;
+    double duration_ = 120;
+    bool paused_ = false;
+};
+
+struct Fixture {
+    QTemporaryDir directory;
+    FileKeyStore keys;
+    LocalHttpServer server;
+    ApiClient api;
+    VideoPlaybackEngine engine;
+    VideoPlayerSession session;
+    FakeMediaBackend *backend = nullptr;
+
+    QMap<QString, QJsonObject> info;
+    QMap<QString, QJsonObject> audioPrefs;
+    QMap<QString, QJsonObject> subtitlePrefs;
+    QMap<QString, QJsonObject> intros;
+    QMap<QString, QJsonObject> upNext;
+    bool autoSkipIntroSetting = false;
+    bool autoplaySetting = true;
+    QList<QJsonObject> deliveryRequests;
+    QList<QJsonObject> audioPutBodies;
+    QList<QJsonObject> subtitlePutBodies;
+    std::function<LocalHttpServer::Response(const LocalHttpServer::Request &, const QJsonObject &)> onPutAudio;
+    std::function<LocalHttpServer::Response(const LocalHttpServer::Request &, const QJsonObject &)> onPutSubtitle;
+
+    explicit Fixture()
+        : keys(directory.filePath(u"keys"_s))
+    {
+        const auto key = keys.create(u"key-a"_s);
+        Q_ASSERT(key != nullptr);
+        api.setBaseUrl(server.baseUrl());
+        api.setClientId(u"baander_tv_device_001"_s);
+        api.setDpopKey(key);
+        TokenPair tokens;
+        tokens.accessToken = u"access"_s;
+        tokens.refreshToken = u"refresh"_s;
+        tokens.expiresAt = QDateTime::currentDateTimeUtc().addSecs(3600);
+        api.setTokens(tokens);
+
+        auto fake = std::make_unique<FakeMediaBackend>();
+        backend = fake.get();
+        engine.setApiClient(&api);
+        engine.setBackend(std::move(fake));
+        engine.setMpvOptionOverrides({{u"vo"_s, u"null"_s}, {u"ao"_s, u"null"_s}});
+        OutputCapabilities capabilities;
+        capabilities.compositorColorManagement = true;
+        capabilities.vulkan = true;
+        engine.setOutputCapabilities(capabilities);
+        session.setApiClient(&api);
+        session.setEngine(&engine);
+
+        server.setHandler([this](const LocalHttpServer::Request &request) {
+            return handle(request);
+        });
+    }
+
+    LocalHttpServer::Response handle(const LocalHttpServer::Request &request)
+    {
+        const QString path = QString::fromUtf8(request.path);
+        const QString method = QString::fromUtf8(request.method);
+        if (path == "/api/stream/delivery" && method == "POST") {
+            const QJsonObject body = requestBody(request);
+            deliveryRequests.append(body);
+            QJsonObject selection{
+                {u"container"_s, u"matroska"_s}, {u"transport"_s, u"file"_s},
+                {u"videoStreamIndex"_s, 0},
+                {u"audioStreamIndex"_s, body.contains(u"audioStreamIndex"_s)
+                    ? body.value(u"audioStreamIndex"_s).toInt() : 1},
+            };
+            return jsonResponse(200, QJsonObject{
+                {u"kind"_s, u"original"_s},
+                {u"url"_s, u"https://media.baander.app/api/stream/video?id=%1&sig=sig&exp=4102444800"_s.arg(body.value(u"id"_s).toString())},
+                {u"requestId"_s, body.value(u"requestId"_s).toString()},
+                {u"reason"_s, QJsonValue::Null},
+                {u"selection"_s, selection},
+            });
+        }
+        if (path == "/api/user/settings" && method == "GET") {
+            return jsonResponse(200, QJsonObject{{u"data"_s, QJsonArray{
+                QJsonObject{{u"key"_s, u"video.auto_skip_intro"_s}, {u"value"_s, autoSkipIntroSetting}},
+                QJsonObject{{u"key"_s, u"video.autoplay_next_episode"_s}, {u"value"_s, autoplaySetting}},
+            }}});
+        }
+        const QString videoId = queryValue(request.target, u"videoId"_s);
+        const QString episodeId = queryValue(request.target, u"episodeId"_s);
+        const QString prefKey = videoId + QLatin1Char('|') + episodeId;
+        if (path == "/api/user/audio-track-preferences" && method == "GET") {
+            const QJsonObject data = audioPrefs.contains(prefKey)
+                ? audioPrefs.value(prefKey)
+                : audioSelection(0, u"a1-en"_s, u"source"_s);
+            return jsonResponse(200, QJsonObject{{u"data"_s, data}});
+        }
+        if (path == "/api/user/subtitle-preferences" && method == "GET") {
+            const QJsonObject data = subtitlePrefs.contains(prefKey)
+                ? subtitlePrefs.value(prefKey)
+                : subtitleSelection(0, QString(), u"source"_s);
+            return jsonResponse(200, QJsonObject{{u"data"_s, data}});
+        }
+        if (path == "/api/user/audio-track-preferences/series" && method == "PUT") {
+            const QJsonObject body = requestBody(request);
+            audioPutBodies.append(body);
+            if (onPutAudio) return onPutAudio(request, body);
+            return jsonResponse(200, QJsonObject{{u"data"_s, audioSelection(
+                body.value(u"expectedVersion"_s).toInt() + 1,
+                body.value(u"trackKey"_s).toString(), u"series"_s,
+                trackChoice(u"dan"_s))}});
+        }
+        if (path == "/api/user/subtitle-preferences/series" && method == "PUT") {
+            const QJsonObject body = requestBody(request);
+            subtitlePutBodies.append(body);
+            if (onPutSubtitle) return onPutSubtitle(request, body);
+            const QJsonValue key = body.value(u"trackKey"_s);
+            return jsonResponse(200, QJsonObject{{u"data"_s, subtitleSelection(
+                body.value(u"expectedVersion"_s).toInt() + 1,
+                key.isString() ? key.toString() : QString(), u"series"_s,
+                key.isString() ? QJsonValue(subtitleChoice(u"dan"_s)) : QJsonValue(QJsonObject{{u"mode"_s, u"off"_s}, {u"language"_s, QJsonValue::Null}, {u"forced"_s, QJsonValue::Null}, {u"sdh"_s, QJsonValue::Null}, {u"title"_s, QJsonValue::Null}}))}});
+        }
+        const QString prefix = QStringLiteral("/api/videos/");
+        if (path.startsWith(prefix) && path.endsWith(QStringLiteral("/playback-information"))
+            && method == "GET") {
+            QString id = path.mid(prefix.size());
+            id.chop(QStringLiteral("/playback-information").size());
+            id = QUrl::fromPercentEncoding(id.toUtf8());
+            if (!info.contains(id)) return jsonResponse(404, QJsonObject{});
+            return jsonResponse(200, QJsonObject{{u"data"_s, info.value(id)}});
+        }
+        const QString episodePrefix = QStringLiteral("/api/tv/episodes/");
+        if (path.startsWith(episodePrefix) && method == "GET") {
+            const QString rest = path.mid(episodePrefix.size());
+            const int videosMarker = rest.indexOf(QStringLiteral("/videos/"));
+            if (videosMarker > 0) {
+                const QString ep = QUrl::fromPercentEncoding(rest.left(videosMarker).toUtf8());
+                const QString tail = rest.mid(videosMarker + QStringLiteral("/videos/").size());
+                QString video;
+                QString suffix;
+                if (tail.endsWith(QStringLiteral("/intro-segments"))) {
+                    video = tail.left(tail.size() - QStringLiteral("/intro-segments").size());
+                    suffix = QStringLiteral("intro");
+                } else if (tail.endsWith(QStringLiteral("/up-next"))) {
+                    video = tail.left(tail.size() - QStringLiteral("/up-next").size());
+                    suffix = QStringLiteral("up-next");
+                }
+                const QString key = ep + QLatin1Char('|') + QUrl::fromPercentEncoding(video.toUtf8());
+                if (suffix == QStringLiteral("intro")) {
+                    const QJsonObject segments = intros.contains(key)
+                        ? intros.value(key) : QJsonObject{{u"segments"_s, QJsonArray{}}};
+                    return jsonResponse(200, QJsonObject{{u"data"_s, segments}});
+                }
+                if (suffix == QStringLiteral("up-next") && upNext.contains(key)) {
+                    return jsonResponse(200, QJsonObject{{u"data"_s, upNext.value(key)}});
+                }
+            }
+            return jsonResponse(404, QJsonObject{});
+        }
+        return jsonResponse(404, QJsonObject{});
+    }
+};
+
+VideoPlaybackRequest episodeRequest(const QString &episodeId = u"ep-1"_s,
+                                    const QString &videoId = u"video-1"_s,
+                                    const QString &title = u"Episode 1"_s)
+{
+    VideoPlaybackRequest request;
+    request.videoId = videoId;
+    request.title = title;
+    request.titleKind = u"episode"_s;
+    request.titleId = episodeId;
+    return request;
+}
+
+QJsonObject successorData(const QString &episodeId, const QString &videoId,
+                          const QJsonValue &credits, const QJsonObject &successor)
+{
+    return QJsonObject{
+        {u"sourceEpisodeId"_s, episodeId},
+        {u"sourceVideoId"_s, videoId},
+        {u"fileHash"_s, u"hash-1"_s},
+        {u"fileEndSourceEpisodeId"_s, episodeId},
+        {u"sourceDurationSeconds"_s, 120.0},
+        {u"creditsStartSeconds"_s, credits},
+        {u"successorStartSeconds"_s, QJsonValue::Null},
+        {u"successor"_s, successor},
+        {u"fileEndSuccessor"_s, QJsonValue::Null},
+    };
+}
+
+} // namespace
+
+class PlayerSessionTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void savedEnglishSdhChoicePlaysSubstituteWithoutRewritingTheChoice()
+    {
+        Fixture fixture;
+        fixture.info.insert(u"video-1"_s, information(
+            QJsonArray{audioTrack(u"a1-en"_s, 1, u"eng"_s, 6, true)},
+            QJsonArray{subtitleTrack(u"s1-en"_s, 4, u"eng"_s), subtitleTrack(u"s1-da"_s, 5, u"dan"_s)}));
+        fixture.audioPrefs.insert(u"video-1|ep-1"_s, audioSelection(1, u"a1-en"_s, u"source"_s));
+        fixture.subtitlePrefs.insert(u"video-1|ep-1"_s, subtitleSelection(
+            4, u"s1-en"_s, u"series_substitute"_s, subtitleChoice(u"eng"_s, true, u"English SDH"_s)));
+
+        fixture.session.open(episodeRequest());
+        QTRY_COMPARE(fixture.session.state(), u"ready"_s);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+
+        QCOMPARE(fixture.session.selectedSubtitleKey(), u"s1-en"_s);
+        QCOMPARE(fixture.session.selectedAudioKey(), u"a1-en"_s);
+        QVERIFY(fixture.session.subtitleSelection().choice.has_value());
+        QCOMPARE(fixture.session.subtitleSelection().choice->language, u"eng"_s);
+        QVERIFY(fixture.session.subtitleSelection().choice->sdh.value());
+        QCOMPARE(fixture.session.subtitleSelection().source, u"series_substitute"_s);
+        QVERIFY(fixture.audioPutBodies.isEmpty());
+        QVERIFY(fixture.subtitlePutBodies.isEmpty());
+
+        QVERIFY(!fixture.deliveryRequests.isEmpty());
+        const QJsonObject delivery = fixture.deliveryRequests.last();
+        QCOMPARE(delivery.value(u"selectedSubtitleKey"_s).toString(), u"s1-en"_s);
+        QCOMPARE(delivery.value(u"audioStreamIndex"_s).toInt(), 1);
+        QVERIFY(fixture.backend->selections.contains(qMakePair(u"audio"_s, 1)));
+        QVERIFY(fixture.backend->selections.contains(qMakePair(u"sub"_s, 4)));
+
+        // The remembered choice is still English SDH; only the substitute track was played.
+        const QJsonObject remembered = fixture.subtitlePrefs.value(u"video-1|ep-1"_s);
+        const QJsonObject choice = remembered.value(u"choice"_s).toObject();
+        QCOMPARE(choice.value(u"language"_s).toString(), u"eng"_s);
+        QVERIFY(choice.value(u"sdh"_s).toBool());
+    }
+
+    void pickingDanishDuringEpisodeStartsNextEpisodeWithDanishTracks()
+    {
+        Fixture fixture;
+        fixture.info.insert(u"video-1"_s, information(
+            QJsonArray{audioTrack(u"a1-en"_s, 1, u"eng"_s, 6, true), audioTrack(u"a1-da"_s, 2, u"dan"_s, 2)},
+            QJsonArray{subtitleTrack(u"s1-en"_s, 3, u"eng"_s), subtitleTrack(u"s1-da"_s, 4, u"dan"_s)}));
+        fixture.info.insert(u"video-2"_s, information(
+            QJsonArray{audioTrack(u"a2-en"_s, 1, u"eng"_s, 6, true), audioTrack(u"a2-da"_s, 2, u"dan"_s, 2)},
+            QJsonArray{subtitleTrack(u"s2-en"_s, 3, u"eng"_s), subtitleTrack(u"s2-da"_s, 4, u"dan"_s)}));
+        fixture.audioPrefs.insert(u"video-1|ep-1"_s, audioSelection(1, u"a1-en"_s, u"source"_s));
+        fixture.subtitlePrefs.insert(u"video-1|ep-1"_s, subtitleSelection(1, u"s1-en"_s, u"source"_s));
+        fixture.intros.insert(u"ep-1|video-1"_s, QJsonObject{{u"segments"_s, QJsonArray{}}});
+        fixture.upNext.insert(u"ep-1|video-1"_s, successorData(
+            u"ep-1"_s, u"video-1"_s, 25.0, viewingRow(u"ep-2"_s, u"video-2"_s, u"Episode 2"_s)));
+
+        fixture.onPutAudio = [&fixture](const LocalHttpServer::Request &, const QJsonObject &body) {
+            fixture.audioPrefs.insert(u"video-2|ep-2"_s, audioSelection(
+                2, u"a2-da"_s, u"series"_s, trackChoice(u"dan"_s)));
+            return jsonResponse(200, QJsonObject{{u"data"_s, audioSelection(
+                body.value(u"expectedVersion"_s).toInt() + 1,
+                body.value(u"trackKey"_s).toString(), u"series"_s, trackChoice(u"dan"_s))}});
+        };
+        fixture.onPutSubtitle = [&fixture](const LocalHttpServer::Request &, const QJsonObject &body) {
+            fixture.subtitlePrefs.insert(u"video-2|ep-2"_s, subtitleSelection(
+                2, u"s2-da"_s, u"series"_s, subtitleChoice(u"dan"_s)));
+            return jsonResponse(200, QJsonObject{{u"data"_s, subtitleSelection(
+                body.value(u"expectedVersion"_s).toInt() + 1,
+                body.value(u"trackKey"_s).toString(), u"series"_s, subtitleChoice(u"dan"_s))}});
+        };
+
+        fixture.session.setCountdownDurationMs(150);
+        fixture.session.open(episodeRequest());
+        QTRY_COMPARE(fixture.session.state(), u"ready"_s);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+
+        QVERIFY(fixture.session.selectAudioTrack(u"a1-da"_s));
+        QVERIFY(fixture.session.selectSubtitleTrack(u"s1-da"_s));
+        QTRY_COMPARE(fixture.audioPutBodies.size(), 1);
+        QTRY_COMPARE(fixture.subtitlePutBodies.size(), 1);
+        QCOMPARE(fixture.audioPutBodies.first().value(u"expectedVersion"_s).toInt(), 1);
+        QCOMPARE(fixture.audioPutBodies.first().value(u"trackKey"_s).toString(), u"a1-da"_s);
+        QCOMPARE(fixture.subtitlePutBodies.first().value(u"expectedVersion"_s).toInt(), 1);
+        QCOMPARE(fixture.subtitlePutBodies.first().value(u"trackKey"_s).toString(), u"s1-da"_s);
+        QTRY_VERIFY(!fixture.session.preferences()->hasPendingSaves());
+
+        fixture.backend->emitPosition(30);
+        QTRY_VERIFY(fixture.session.countdownVisible());
+        QCOMPARE(fixture.session.nextEpisodeTitle(), u"Episode 2"_s);
+        QVERIFY(fixture.session.countdownSeconds() >= 1);
+
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.session.videoId(), u"video-2"_s, 4000);
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.session.state(), u"ready"_s, 4000);
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.engine.state(), u"playing"_s, 4000);
+        QTRY_COMPARE(fixture.session.selectedAudioKey(), u"a2-da"_s);
+        QTRY_COMPARE(fixture.session.selectedSubtitleKey(), u"s2-da"_s);
+
+        QJsonObject nextDelivery;
+        for (const QJsonObject &body : fixture.deliveryRequests) {
+            if (body.value(u"id"_s).toString() == u"video-2"_s) nextDelivery = body;
+        }
+        QVERIFY(!nextDelivery.isEmpty());
+        QCOMPARE(nextDelivery.value(u"audioStreamIndex"_s).toInt(), 2);
+        QCOMPARE(nextDelivery.value(u"selectedSubtitleKey"_s).toString(), u"s2-da"_s);
+        QVERIFY(fixture.backend->selections.contains(qMakePair(u"audio"_s, 2)));
+        QVERIFY(fixture.backend->selections.contains(qMakePair(u"sub"_s, 4)));
+
+        bool sawNextPreferences = false;
+        for (const LocalHttpServer::Request &request : fixture.server.requests()) {
+            if (request.path != "/api/user/audio-track-preferences") continue;
+            if (queryValue(request.target, u"videoId"_s) == u"video-2"_s
+                && queryValue(request.target, u"episodeId"_s) == u"ep-2"_s) {
+                sawNextPreferences = true;
+            }
+        }
+        QVERIFY(sawNextPreferences);
+    }
+
+    void countdownNeverStartsWithoutKnownCredits()
+    {
+        Fixture fixture;
+        fixture.info.insert(u"video-1"_s, information(
+            QJsonArray{audioTrack(u"a1-en"_s, 1, u"eng"_s, 6, true)},
+            QJsonArray{subtitleTrack(u"s1-en"_s, 3, u"eng"_s)}));
+        fixture.audioPrefs.insert(u"video-1|ep-1"_s, audioSelection(1, u"a1-en"_s, u"source"_s));
+        fixture.subtitlePrefs.insert(u"video-1|ep-1"_s, subtitleSelection(1, u"s1-en"_s, u"source"_s));
+        fixture.upNext.insert(u"ep-1|video-1"_s, successorData(
+            u"ep-1"_s, u"video-1"_s, QJsonValue(QJsonValue::Null),
+            viewingRow(u"ep-2"_s, u"video-2"_s, u"Episode 2"_s)));
+
+        fixture.session.setCountdownDurationMs(100);
+        fixture.session.open(episodeRequest());
+        QTRY_COMPARE(fixture.session.state(), u"ready"_s);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+
+        fixture.backend->emitPosition(110);
+        QTest::qWait(150);
+        QVERIFY(!fixture.session.countdownVisible());
+        fixture.backend->emitEndAt(120, 120);
+        QTRY_COMPARE(fixture.engine.state(), u"ended"_s);
+        QTest::qWait(250);
+        QVERIFY(!fixture.session.countdownVisible());
+        QCOMPARE(fixture.session.videoId(), u"video-1"_s);
+        QCOMPARE(fixture.deliveryRequests.size(), 1);
+    }
+
+    void skipIntroAppearsAndSkipsToItsEnd()
+    {
+        Fixture fixture;
+        fixture.info.insert(u"video-1"_s, information(
+            QJsonArray{audioTrack(u"a1-en"_s, 1, u"eng"_s, 6, true)},
+            QJsonArray{subtitleTrack(u"s1-en"_s, 3, u"eng"_s)}));
+        fixture.audioPrefs.insert(u"video-1|ep-1"_s, audioSelection(1, u"a1-en"_s, u"source"_s));
+        fixture.subtitlePrefs.insert(u"video-1|ep-1"_s, subtitleSelection(1, u"s1-en"_s, u"source"_s));
+        fixture.intros.insert(u"ep-1|video-1"_s, QJsonObject{{u"segments"_s, QJsonArray{
+            QJsonObject{{u"episodePublicId"_s, u"ep-1"_s}, {u"type"_s, u"intro"_s},
+                        {u"start"_s, 10.0}, {u"end"_s, 40.0}},
+        }}});
+
+        fixture.session.open(episodeRequest());
+        QTRY_COMPARE(fixture.session.state(), u"ready"_s);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+
+        fixture.backend->emitPosition(5);
+        QTest::qWait(50);
+        QVERIFY(!fixture.session.skipIntroVisible());
+        fixture.backend->emitPosition(12);
+        QTRY_VERIFY(fixture.session.skipIntroVisible());
+        QVERIFY(fixture.backend->seeks.isEmpty());
+
+        fixture.session.skipIntro();
+        QTRY_COMPARE(fixture.engine.position(), 40.0);
+        QVERIFY(!fixture.session.skipIntroVisible());
+        QCOMPARE(fixture.backend->seeks, QList<double>({40.0}));
+    }
+
+    void autoSkipIntroHonoursMemberSetting()
+    {
+        Fixture fixture;
+        fixture.autoSkipIntroSetting = true;
+        fixture.info.insert(u"video-1"_s, information(
+            QJsonArray{audioTrack(u"a1-en"_s, 1, u"eng"_s, 6, true)},
+            QJsonArray{subtitleTrack(u"s1-en"_s, 3, u"eng"_s)}));
+        fixture.audioPrefs.insert(u"video-1|ep-1"_s, audioSelection(1, u"a1-en"_s, u"source"_s));
+        fixture.subtitlePrefs.insert(u"video-1|ep-1"_s, subtitleSelection(1, u"s1-en"_s, u"source"_s));
+        fixture.intros.insert(u"ep-1|video-1"_s, QJsonObject{{u"segments"_s, QJsonArray{
+            QJsonObject{{u"episodePublicId"_s, u"ep-1"_s}, {u"type"_s, u"intro"_s},
+                        {u"start"_s, 10.0}, {u"end"_s, 40.0}},
+        }}});
+
+        fixture.session.open(episodeRequest());
+        QTRY_COMPARE(fixture.session.state(), u"ready"_s);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        QTRY_VERIFY(fixture.session.autoSkipIntro());
+
+        fixture.backend->emitPosition(12);
+        QTRY_COMPARE(fixture.engine.position(), 40.0);
+        QVERIFY(!fixture.session.skipIntroVisible());
+        QCOMPARE(fixture.backend->seeks, QList<double>({40.0}));
+    }
+
+    void informationLineShowsDynamicRangeDecoderRefreshRateAndDroppedFrames()
+    {
+        Fixture fixture;
+        fixture.info.insert(u"video-1"_s, information(
+            QJsonArray{audioTrack(u"a1-en"_s, 1, u"eng"_s, 6, true)},
+            QJsonArray{subtitleTrack(u"s1-en"_s, 3, u"eng"_s)}));
+        fixture.audioPrefs.insert(u"video-1|"_s, audioSelection(1, u"a1-en"_s, u"source"_s));
+        fixture.subtitlePrefs.insert(u"video-1|"_s, subtitleSelection(1, u"s1-en"_s, u"source"_s));
+        fixture.backend->strings.insert(u"hwdec-current"_s, u"vaapi"_s);
+        fixture.backend->doubles.insert(u"frame-drop-count"_s, 3);
+        fixture.engine.setRefreshRateRunner([](const QStringList &arguments) {
+            CommandResult result;
+            result.started = true;
+            result.exitCode = 0;
+            if (arguments == QStringList{u"-o"_s}) {
+                result.standardOutput = u"Output: 1 DP-2\n\tModes: 1:3840x2160@60.00*!  2:3840x2160@23.976\n"_s;
+            }
+            return result;
+        });
+
+        VideoPlaybackRequest request;
+        request.videoId = u"video-1"_s;
+        request.title = u"Severance"_s;
+        request.titleKind = u"movie"_s;
+        request.titleId = u"movie-1"_s;
+        request.frameRate = 24000.0 / 1001.0;
+        fixture.session.open(request);
+        QTRY_COMPARE(fixture.session.state(), u"ready"_s);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        QTRY_VERIFY(fixture.engine.informationLine().contains(u"23.976 Hz"_s));
+
+        QCOMPARE(fixture.engine.outputRange(), u"HDR"_s);
+        const QString line = fixture.engine.informationLine();
+        QVERIFY2(line.contains(u"HDR"_s), qPrintable(line));
+        QVERIFY2(line.contains(u"decoder vaapi"_s), qPrintable(line));
+        QVERIFY2(line.contains(u"23.976 Hz"_s), qPrintable(line));
+        QVERIFY2(line.contains(u"3 dropped frames"_s), qPrintable(line));
+    }
+};
+
+QTEST_GUILESS_MAIN(PlayerSessionTest)
+#include "tst_player_session.moc"

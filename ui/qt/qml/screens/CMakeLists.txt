@@ -14,6 +14,7 @@ qt_add_qml_module(screens
         NowPlayingScreen.qml
         PickerScreen.qml
         PinEntryScreen.qml
+        PlayerScreen.qml
         QrCodeView.qml
         SearchScreen.qml
         MemberSettingsScreen.qml

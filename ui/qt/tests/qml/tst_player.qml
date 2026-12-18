@@ -1,0 +1,254 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtTest
+import Baander.Screens
+
+TestCase {
+    id: testCase
+    name: "PlayerScreen"
+    when: windowShown
+    width: 1728
+    height: 972
+
+    function create(component, properties) {
+        return createTemporaryObject(component, testCase.Window.window.contentItem, properties);
+    }
+
+    function activeFocusLeaves(item) {
+        let count = 0;
+        const children = item.children || [];
+        for (let i = 0; i < children.length; ++i) count += activeFocusLeaves(children[i]);
+        if (item.activeFocus === true && count === 0) count = 1;
+        return count;
+    }
+
+    function visibleFocusRings(item) {
+        let count = 0;
+        if (item.focusRing !== undefined && item.focusRing !== null && item.focusRing.visible === true) count += 1;
+        const children = item.children || [];
+        for (let i = 0; i < children.length; ++i) count += visibleFocusRings(children[i]);
+        return count;
+    }
+
+    function pressKey(key) {
+        keyClick(key);
+        wait(0);
+    }
+
+    Component {
+        id: playerComponent
+        PlayerScreen {
+            width: 1600
+            height: 900
+            title: "Severance"
+            position: 25
+            duration: 100
+            informationLine: "HDR · decoder vaapi · 23.976 Hz · 3 dropped frames"
+            audioTracks: [
+                { key: "a-en", label: "English · TRUEHD · 6 ch", selected: true },
+                { key: "a-da", label: "Danish · AC3 · 2 ch", selected: false }
+            ]
+            subtitleTracks: [
+                { key: "s-en", label: "English · SDH", selected: false },
+                { key: "s-da", label: "Danish", selected: false }
+            ]
+            selectedAudioKey: "a-en"
+            selectedSubtitleKey: "s-en"
+        }
+    }
+
+    Component {
+        id: playerWithEngineComponent
+        PlayerScreen {
+            width: 1600
+            height: 900
+            engine: fakeEngine
+        }
+    }
+
+    QtObject {
+        id: fakeEngine
+        property string title: "Severance"
+        property string informationLine: "HDR · decoder vaapi · 23.976 Hz · 3 dropped frames"
+        property real position: 50
+        property real duration: 100
+        property bool paused: false
+        signal clientMessage(string name, var args)
+
+        function sendKey(name) {
+            clientMessage("key", [name]);
+        }
+    }
+
+    function test_hidden_right_seeks_and_ok_shows_chrome() {
+        const screen = create(playerComponent, { chromeVisible: false });
+        verify(screen !== null);
+        wait(0);
+        const deltas = [];
+        screen.seekRelativeRequested.connect(function(delta) { deltas.push(delta); });
+
+        pressKey(Qt.Key_Right);
+        compare(deltas.length, 1);
+        compare(deltas[0], 10);
+        verify(!screen.chromeVisible);
+
+        pressKey(Qt.Key_Left);
+        compare(deltas.length, 2);
+        compare(deltas[1], -10);
+        verify(!screen.chromeVisible);
+
+        pressKey(Qt.Key_Return);
+        verify(screen.chromeVisible);
+        verify(screen.backButton.activeFocus);
+        compare(activeFocusLeaves(screen), 1);
+    }
+
+    function test_first_back_hides_chrome_and_second_leaves_player() {
+        const screen = create(playerComponent);
+        verify(screen !== null);
+        wait(0);
+        let leaves = 0;
+        screen.backRequested.connect(function() { leaves += 1; });
+        verify(screen.backButton.activeFocus);
+
+        pressKey(Qt.Key_Escape);
+        verify(!screen.chromeVisible);
+        compare(leaves, 0);
+        verify(screen.activeFocus);
+
+        pressKey(Qt.Key_Escape);
+        compare(leaves, 1);
+        verify(!screen.chromeVisible);
+    }
+
+    function test_skip_intro_takes_focus_and_ok_skips() {
+        const screen = create(playerComponent);
+        verify(screen !== null);
+        wait(0);
+        let skips = 0;
+        screen.skipIntroRequested.connect(function() { skips += 1; });
+
+        screen.skipIntroVisible = true;
+        wait(0);
+        verify(screen.skipIntroButton.visible);
+        verify(screen.chromeVisible);
+        verify(screen.skipIntroButton.activeFocus);
+        compare(activeFocusLeaves(screen), 1);
+
+        pressKey(Qt.Key_Return);
+        compare(skips, 1);
+
+        screen.skipIntroVisible = false;
+        wait(0);
+        verify(!screen.skipIntroButton.visible);
+    }
+
+    function test_countdown_takes_focus_when_it_appears() {
+        const screen = create(playerComponent);
+        verify(screen !== null);
+        wait(0);
+        let cancelled = 0;
+        screen.countdownCancelled.connect(function() { cancelled += 1; });
+
+        screen.nextEpisodeTitle = "Episode 2";
+        screen.countdownSeconds = 10;
+        screen.countdownVisible = true;
+        wait(0);
+        verify(screen.countdownCard.visible);
+        verify(screen.countdownCancelButton.activeFocus);
+        compare(activeFocusLeaves(screen), 1);
+        compare(screen.countdownTitleText.text, "Up next: Episode 2");
+        compare(screen.countdownSecondsText.text, "Starts in 10s");
+
+        pressKey(Qt.Key_Return);
+        compare(cancelled, 1);
+    }
+
+    function test_chrome_arrows_move_focus_among_controls() {
+        const screen = create(playerComponent);
+        verify(screen !== null);
+        wait(0);
+        verify(screen.backButton.activeFocus);
+        compare(visibleFocusRings(screen), 1);
+
+        pressKey(Qt.Key_Right);
+        verify(screen.audioButton.activeFocus);
+        pressKey(Qt.Key_Right);
+        verify(screen.subtitleButton.activeFocus);
+        pressKey(Qt.Key_Left);
+        verify(screen.audioButton.activeFocus);
+        compare(activeFocusLeaves(screen), 1);
+        compare(visibleFocusRings(screen), 1);
+    }
+
+    function test_panels_open_choose_and_toggle_closed() {
+        const screen = create(playerComponent);
+        verify(screen !== null);
+        wait(0);
+        const chosenAudio = [];
+        const chosenSubtitles = [];
+        screen.audioTrackChosen.connect(function(key) { chosenAudio.push(key); });
+        screen.subtitleTrackChosen.connect(function(key) { chosenSubtitles.push(key); });
+
+        screen.audioButton.forceActiveFocus();
+        pressKey(Qt.Key_Return);
+        verify(screen.audioPanel.open);
+        compare(screen.audioPanel.optionRepeater.count, 2);
+        verify(screen.audioPanel.optionRepeater.itemAt(0).activeFocus);
+        pressKey(Qt.Key_Down);
+        verify(screen.audioPanel.optionRepeater.itemAt(1).activeFocus);
+        pressKey(Qt.Key_Return);
+        verify(!screen.audioPanel.open);
+        compare(chosenAudio.length, 1);
+        compare(chosenAudio[0], "a-da");
+        verify(screen.audioButton.activeFocus);
+
+        pressKey(Qt.Key_Return);
+        verify(screen.audioPanel.open);
+        pressKey(Qt.Key_Escape);
+        verify(!screen.audioPanel.open);
+        verify(screen.audioButton.activeFocus);
+
+        pressKey(Qt.Key_Right);
+        verify(screen.subtitleButton.activeFocus);
+        pressKey(Qt.Key_Return);
+        verify(screen.subtitlePanel.open);
+        compare(screen.subtitlePanel.optionRepeater.count, 3);
+        compare(screen.subtitlePanel.model[0].key, "off");
+        pressKey(Qt.Key_Down);
+        pressKey(Qt.Key_Down);
+        verify(screen.subtitlePanel.optionRepeater.itemAt(2).activeFocus);
+        pressKey(Qt.Key_Return);
+        verify(!screen.subtitlePanel.open);
+        compare(chosenSubtitles.length, 1);
+        compare(chosenSubtitles[0], "s-da");
+    }
+
+    function test_information_line_title_progress_and_engine_key_seam() {
+        const screen = create(playerWithEngineComponent);
+        verify(screen !== null);
+        wait(0);
+        const deltas = [];
+        screen.seekRelativeRequested.connect(function(delta) { deltas.push(delta); });
+
+        compare(screen.titleText.text, "Severance");
+        compare(screen.informationLineText.text,
+                "HDR · decoder vaapi · 23.976 Hz · 3 dropped frames");
+        compare(screen.progressFraction, 0.5);
+        compare(screen.progressFill.width, screen.progressBar.width * 0.5);
+        compare(screen.backButton.text, "Back");
+
+        screen.chromeVisible = false;
+        wait(0);
+        fakeEngine.sendKey("right");
+        wait(0);
+        compare(deltas.length, 1);
+        compare(deltas[0], 10);
+        verify(!screen.chromeVisible);
+
+        fakeEngine.sendKey("enter");
+        wait(0);
+        verify(screen.chromeVisible);
+        verify(screen.backButton.activeFocus);
+    }
+}

@@ -7,7 +7,10 @@ qt_add_library(playback STATIC
     media_backend.cpp media_backend.h
     mpv_player.cpp mpv_player.h
     stream_signer.cpp stream_signer.h
+    media_preferences.cpp media_preferences.h
+    series_track_preferences.cpp series_track_preferences.h
     video_playback_engine.cpp video_playback_engine.h
+    video_player_session.cpp video_player_session.h
 )
 target_include_directories(playback PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_link_libraries(playback PUBLIC core Qt6::Core)

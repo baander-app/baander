@@ -1,0 +1,598 @@
+#include "playback/video_player_session.h"
+
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonValue>
+#include <QMetaObject>
+#include <QUrl>
+
+#include <algorithm>
+#include <cmath>
+
+namespace baander::playback {
+
+namespace {
+
+QString encodedId(const QString &value)
+{
+    return QString::fromLatin1(QUrl::toPercentEncoding(value));
+}
+
+} // namespace
+
+VideoPlayerSession::VideoPlayerSession(QObject *parent)
+    : QObject(parent)
+    , preferences_(std::make_unique<SeriesTrackPreferences>())
+{
+    countdownTimer_.setInterval(50);
+    countdownTimer_.setSingleShot(false);
+    connect(&countdownTimer_, &QTimer::timeout, this, [this] {
+        if (!countdownActive_ || !engine_) return;
+        const QString engineState = engine_->state();
+        const bool ended = ended_ || engineState == QStringLiteral("ended");
+        const bool playing = engineState == QStringLiteral("playing") && !engine_->paused();
+        if (!ended && !playing) return;
+        countdownRemainingMs_ = std::max(0, countdownRemainingMs_ - countdownTimer_.interval());
+        emit countdownChanged();
+        if (countdownRemainingMs_ <= 0) advanceToNextEpisode();
+    });
+}
+
+VideoPlayerSession::~VideoPlayerSession() = default;
+
+void VideoPlayerSession::setApiClient(core::ApiClient *api)
+{
+    api_ = api;
+    if (preferences_) preferences_->setApiClient(api);
+}
+
+void VideoPlayerSession::setEngine(VideoPlaybackEngine *engine)
+{
+    if (engine_ == engine) return;
+    if (engine_) disconnect(engine_, nullptr, this, nullptr);
+    engine_ = engine;
+    connectEngine();
+}
+
+void VideoPlayerSession::connectEngine()
+{
+    if (engine_ == nullptr) return;
+    connect(engine_, &VideoPlaybackEngine::positionChanged, this, &VideoPlayerSession::onEnginePosition);
+    connect(engine_, &VideoPlaybackEngine::durationChanged, this, &VideoPlayerSession::onEngineState);
+    connect(engine_, &VideoPlaybackEngine::pausedChanged, this, &VideoPlayerSession::onEngineState);
+    connect(engine_, &VideoPlaybackEngine::stateChanged, this, &VideoPlayerSession::onEngineState);
+    connect(engine_, &VideoPlaybackEngine::finished, this, [this] {
+        ended_ = true;
+        updatePlaybackUi();
+    });
+}
+
+void VideoPlayerSession::setCountdownDurationMs(int milliseconds)
+{
+    countdownDurationMs_ = std::max(0, milliseconds);
+}
+
+void VideoPlayerSession::open(const VideoPlaybackRequest &request)
+{
+    ++generation_;
+    countdownTimer_.stop();
+    countdownActive_ = false;
+    countdownRemainingMs_ = 0;
+    countdownTitle_.clear();
+    nextEpisodeId_.clear();
+    nextVideoId_.clear();
+    nextStartPosition_ = 0;
+    countdownCancelled_ = false;
+    ended_ = false;
+    advancing_ = false;
+    activeIntroIndex_.reset();
+    skippedIntroKey_.clear();
+    skipIntroVisible_ = false;
+    introSegments_.clear();
+    successor_.reset();
+    creditsStart_.reset();
+
+    baseRequest_ = request;
+    title_ = request.title;
+    videoId_ = request.videoId;
+    titleKind_ = request.titleKind.isEmpty() ? QStringLiteral("movie") : request.titleKind;
+    titleId_ = request.titleId;
+    episodeId_ = titleKind_ == QStringLiteral("episode") ? titleId_ : QString();
+    if (title_.isEmpty()) title_ = titleId_;
+
+    state_ = QStringLiteral("loading");
+    errorMessage_.clear();
+    information_ = VideoPlaybackInformation{};
+    audioSelection_ = AudioSelection{};
+    subtitleSelection_ = SubtitleSelection{};
+    audioTracksData_.clear();
+    subtitleTracksData_.clear();
+    audioTracks_.clear();
+    subtitleTracks_.clear();
+    selectedAudioKey_.clear();
+    selectedSubtitleKey_ = QStringLiteral("off");
+    subtitleStreamIndex_.reset();
+
+    emit stateChanged();
+    emit tracksChanged();
+    emit skipIntroChanged();
+    emit countdownChanged();
+    emit errorMessageChanged();
+
+    if (engine_) engine_->stop();
+    if (api_ == nullptr) {
+        fail(QStringLiteral("No authenticated API client is available."));
+        return;
+    }
+    if (videoId_.isEmpty()) {
+        fail(QStringLiteral("No video was requested."));
+        return;
+    }
+    preferences_->setApiClient(api_);
+    preferences_->configure(videoId_, episodeId_);
+    launchLoads(generation_);
+}
+
+void VideoPlayerSession::launchLoads(int generation)
+{
+    const bool isEpisode = !episodeId_.isEmpty();
+    pendingLoads_ = 3 + (isEpisode ? 2 : 0);
+    const auto finish = [this, generation] { completeLoad(generation); };
+
+    QString informationPath = QStringLiteral("/api/videos/") + encodedId(videoId_)
+                              + QStringLiteral("/playback-information");
+    if (!baseRequest_.party.isEmpty()) {
+        informationPath += QStringLiteral("?party=") + encodedId(baseRequest_.party);
+    }
+    api_->get(informationPath, [this, generation, finish](const core::ApiResponse &response) {
+        if (generation != generation_) return;
+        if (response.ok && response.json.isObject()) {
+            const VideoPlaybackInformation parsed = parseVideoPlaybackInformation(response.json.object());
+            if (parsed.valid) information_ = parsed;
+        }
+        finish();
+    });
+
+    preferences_->load([this, generation, finish](bool ok, const QString &) {
+        if (generation != generation_) return;
+        if (ok) {
+            audioSelection_ = preferences_->audio();
+            subtitleSelection_ = preferences_->subtitle();
+        }
+        finish();
+    });
+
+    api_->get(QStringLiteral("/api/user/settings"), [this, generation, finish](const core::ApiResponse &response) {
+        if (generation != generation_) return;
+        if (response.ok && response.json.isObject()) {
+            const auto autoSkip = parseUserSettingBoolean(response.json.object(), QStringLiteral("video.auto_skip_intro"));
+            if (autoSkip && !autoSkipIntroExplicit_ && autoSkipIntro_ != *autoSkip) {
+                autoSkipIntro_ = *autoSkip;
+                emit settingsChanged();
+            }
+            const auto autoplay = parseUserSettingBoolean(response.json.object(),
+                                                          QStringLiteral("video.autoplay_next_episode"));
+            if (autoplay && !autoplayNextEpisodeExplicit_ && autoplayNextEpisode_ != *autoplay) {
+                autoplayNextEpisode_ = *autoplay;
+                emit settingsChanged();
+            }
+        }
+        finish();
+    });
+
+    if (isEpisode) {
+        const QString base = QStringLiteral("/api/tv/episodes/") + encodedId(episodeId_)
+                             + QStringLiteral("/videos/") + encodedId(videoId_);
+        api_->get(base + QStringLiteral("/intro-segments"),
+                  [this, generation, finish](const core::ApiResponse &response) {
+            if (generation != generation_) return;
+            if (response.ok && response.json.isObject()) {
+                introSegments_ = parseIntroSegments(response.json.object());
+            }
+            finish();
+        });
+        api_->get(base + QStringLiteral("/up-next"),
+                  [this, generation, finish](const core::ApiResponse &response) {
+            if (generation != generation_) return;
+            if (response.ok && response.json.isObject()) {
+                const auto parsed = parseEpisodeSuccessor(response.json.object());
+                if (parsed && parsed->valid) {
+                    successor_ = parsed;
+                    creditsStart_ = parsed->creditsStartSeconds;
+                }
+            }
+            finish();
+        });
+    }
+}
+
+void VideoPlayerSession::completeLoad(int generation)
+{
+    if (generation != generation_) return;
+    if (pendingLoads_ > 0) --pendingLoads_;
+    if (pendingLoads_ == 0) finalizeOpen();
+}
+
+void VideoPlayerSession::finalizeOpen()
+{
+    if (state_ != QStringLiteral("loading")) return;
+
+    const auto audio = resolveAudioTrack(information_, audioSelection_);
+    if (audio) selectedAudioKey_ = audio->key;
+    else selectedAudioKey_.clear();
+
+    const auto subtitle = resolveSubtitleTrack(information_, subtitleSelection_);
+    if (subtitle) {
+        selectedSubtitleKey_ = subtitle->key;
+        subtitleStreamIndex_ = subtitle->index;
+    } else {
+        selectedSubtitleKey_ = QStringLiteral("off");
+        subtitleStreamIndex_ = -1;
+    }
+    rebuildTrackLists();
+
+    state_ = QStringLiteral("ready");
+    emit stateChanged();
+    emit tracksChanged();
+
+    if (engine_) {
+        VideoPlaybackRequest prepared = baseRequest_;
+        prepared.videoId = videoId_;
+        prepared.title = title_;
+        prepared.titleKind = titleKind_;
+        prepared.titleId = titleId_;
+        if (audio && audio->index) prepared.audioStreamIndex = audio->index;
+        prepared.subtitleStreamIndex = subtitleStreamIndex_;
+        if (subtitle) {
+            prepared.selectedSubtitleKey = subtitle->key;
+            prepared.selectedSubtitleRevision = subtitle->listingRevision;
+        } else {
+            prepared.selectedSubtitleKey.clear();
+            prepared.selectedSubtitleRevision.clear();
+        }
+        engine_->play(prepared);
+        updatePlaybackUi();
+    }
+}
+
+void VideoPlayerSession::rebuildTrackLists()
+{
+    audioTracks_.clear();
+    for (const AudioTrackOption &track : information_.audioTracks) {
+        QVariantMap map{
+            {QStringLiteral("key"), track.key},
+            {QStringLiteral("label"), audioTrackLabel(track)},
+            {QStringLiteral("language"), track.language},
+            {QStringLiteral("title"), track.title},
+            {QStringLiteral("codec"), track.codec},
+            {QStringLiteral("channels"), track.channels},
+            {QStringLiteral("isDefault"), track.isDefault},
+            {QStringLiteral("isCommentary"), track.isCommentary},
+            {QStringLiteral("selected"), track.key == selectedAudioKey_},
+        };
+        if (track.index) map.insert(QStringLiteral("index"), *track.index);
+        audioTracks_.append(map);
+    }
+    subtitleTracks_.clear();
+    for (const SubtitleTrackOption &track : information_.subtitleTracks) {
+        QVariantMap map{
+            {QStringLiteral("key"), track.key},
+            {QStringLiteral("label"), subtitleTrackLabel(track)},
+            {QStringLiteral("language"), track.language},
+            {QStringLiteral("title"), track.title},
+            {QStringLiteral("codec"), track.codec},
+            {QStringLiteral("sourceKind"), track.sourceKind},
+            {QStringLiteral("listingRevision"), track.listingRevision},
+            {QStringLiteral("isDefault"), track.isDefault},
+            {QStringLiteral("isForced"), track.isForced},
+            {QStringLiteral("isSdh"), track.isSdh},
+            {QStringLiteral("isText"), track.isText},
+            {QStringLiteral("selected"), track.key == selectedSubtitleKey_},
+        };
+        if (track.index) map.insert(QStringLiteral("index"), *track.index);
+        subtitleTracks_.append(map);
+    }
+}
+
+void VideoPlayerSession::fail(const QString &message)
+{
+    state_ = QStringLiteral("error");
+    errorMessage_ = message;
+    emit stateChanged();
+    emit errorMessageChanged();
+}
+
+void VideoPlayerSession::setErrorMessage(const QString &message)
+{
+    if (errorMessage_ == message) return;
+    errorMessage_ = message;
+    emit errorMessageChanged();
+}
+
+void VideoPlayerSession::savePreferenceError(bool ok, const QString &error)
+{
+    if (!ok) setErrorMessage(error.isEmpty() ? QStringLiteral("The series choice could not be saved.") : error);
+}
+
+void VideoPlayerSession::onEnginePosition()
+{
+    updatePlaybackUi();
+}
+
+void VideoPlayerSession::onEngineState()
+{
+    updatePlaybackUi();
+}
+
+void VideoPlayerSession::updatePlaybackUi()
+{
+    if (engine_ == nullptr) return;
+    if (state_ == QStringLiteral("loading") || state_ == QStringLiteral("idle")
+        || state_ == QStringLiteral("error")) {
+        return;
+    }
+    const double position = engine_->position();
+    const double duration = engine_->duration();
+    const QString engineState = engine_->state();
+    if (engineState == QStringLiteral("ended")) ended_ = true;
+    const bool playing = engineState == QStringLiteral("playing") && !engine_->paused();
+    const bool running = playing || ended_ || engineState == QStringLiteral("ended");
+    updateIntro(position, duration, playing);
+    updateCountdown(position, duration, running);
+}
+
+void VideoPlayerSession::updateIntro(double position, double duration, bool playing)
+{
+    std::optional<int> active;
+    if (duration > 0 && std::isfinite(position)) {
+        for (int i = 0; i < introSegments_.size(); ++i) {
+            const IntroSegment &segment = introSegments_.at(i);
+            if (segment.end <= duration && position >= segment.start && position < segment.end) {
+                active = i;
+                break;
+            }
+        }
+    }
+    if (active != activeIntroIndex_) {
+        activeIntroIndex_ = active;
+        skippedIntroKey_.clear();
+    }
+    if (!active) {
+        setSkipIntroVisible(false);
+        return;
+    }
+    const IntroSegment &segment = introSegments_.at(*active);
+    const QString key = segmentKey(segment);
+    if (skippedIntroKey_ == key) {
+        setSkipIntroVisible(false);
+        return;
+    }
+    if (autoSkipIntro_ && playing && engine_ != nullptr) {
+        skippedIntroKey_ = key;
+        setSkipIntroVisible(false);
+        engine_->seek(segment.end);
+        return;
+    }
+    setSkipIntroVisible(true);
+}
+
+void VideoPlayerSession::updateCountdown(double position, double duration, bool running)
+{
+    const bool creditsKnown = creditsStart_.has_value() && std::isfinite(*creditsStart_) && *creditsStart_ >= 0;
+    if (!autoplayNextEpisode_ || countdownCancelled_ || !creditsKnown || !successor_ || !successor_->valid) {
+        stopCountdown();
+        return;
+    }
+    if (successor_->sourceEpisodeId != episodeId_ || successor_->sourceVideoId != videoId_) {
+        stopCountdown();
+        return;
+    }
+    const bool naturalEnd = ended_ || (engine_ && engine_->state() == QStringLiteral("ended"));
+    const std::optional<core::ViewingItem> &candidate = naturalEnd
+        ? successor_->fileEndSuccessor : successor_->successor;
+    if (!candidate) {
+        stopCountdown();
+        return;
+    }
+    if (!naturalEnd && candidate->videoId == videoId_ && !successor_->successorStartSeconds) {
+        stopCountdown();
+        return;
+    }
+    const double credits = *creditsStart_;
+    const bool inCredits = duration > 0 && credits < duration && position >= credits;
+    const bool eligible = inCredits || (naturalEnd && credits >= 0);
+    if (!eligible) {
+        stopCountdown();
+        return;
+    }
+    if (!countdownActive_) {
+        if (!running) return;
+        countdownActive_ = true;
+        countdownRemainingMs_ = countdownDurationMs_;
+        countdownTitle_ = candidate->title;
+        nextEpisodeId_ = candidate->titleId;
+        nextVideoId_ = candidate->videoId;
+        nextStartPosition_ = candidate->videoId == videoId_
+            ? successor_->successorStartSeconds.value_or(candidate->positionSeconds)
+            : candidate->positionSeconds;
+        countdownTimer_.start();
+        emit countdownChanged();
+    } else if (countdownTitle_ != candidate->title || nextEpisodeId_ != candidate->titleId
+               || nextVideoId_ != candidate->videoId) {
+        countdownRemainingMs_ = countdownDurationMs_;
+        countdownTitle_ = candidate->title;
+        nextEpisodeId_ = candidate->titleId;
+        nextVideoId_ = candidate->videoId;
+        nextStartPosition_ = candidate->videoId == videoId_
+            ? successor_->successorStartSeconds.value_or(candidate->positionSeconds)
+            : candidate->positionSeconds;
+        emit countdownChanged();
+    }
+    if (countdownRemainingMs_ <= 0 && running) {
+        countdownRemainingMs_ = 0;
+        emit countdownChanged();
+        advanceToNextEpisode();
+    }
+}
+
+void VideoPlayerSession::stopCountdown()
+{
+    const bool changed = countdownActive_ || !countdownTitle_.isEmpty() || countdownRemainingMs_ != 0;
+    countdownTimer_.stop();
+    countdownActive_ = false;
+    countdownRemainingMs_ = 0;
+    countdownTitle_.clear();
+    nextEpisodeId_.clear();
+    nextVideoId_.clear();
+    nextStartPosition_ = 0;
+    if (changed) emit countdownChanged();
+}
+
+void VideoPlayerSession::advanceToNextEpisode()
+{
+    if (advancing_ || nextEpisodeId_.isEmpty() || nextVideoId_.isEmpty()) return;
+    advancing_ = true;
+    const int generation = generation_;
+    const VideoPlaybackRequest nextBase = baseRequest_;
+    const QString nextId = nextEpisodeId_;
+    const QString nextVideo = nextVideoId_;
+    const QString nextTitle = countdownTitle_;
+    const double start = std::max(0.0, nextStartPosition_);
+    stopCountdown();
+
+    const auto launch = [this, generation, nextBase, nextId, nextVideo, nextTitle, start] {
+        if (generation != generation_) return;
+        QMetaObject::invokeMethod(this, [this, generation, nextBase, nextId, nextVideo, nextTitle, start] {
+            if (generation != generation_) return;
+            advancing_ = false;
+            VideoPlaybackRequest next = nextBase;
+            next.videoId = nextVideo;
+            next.title = nextTitle;
+            next.titleKind = QStringLiteral("episode");
+            next.titleId = nextId;
+            next.startPosition = start;
+            next.startPaused = false;
+            next.requestId.clear();
+            next.audioStreamIndex.reset();
+            next.subtitleStreamIndex.reset();
+            next.selectedSubtitleKey.clear();
+            next.selectedSubtitleRevision.clear();
+            next.discTitle = false;
+            emit nextEpisodeStarted(nextId, nextVideo, nextTitle);
+            open(next);
+        }, Qt::QueuedConnection);
+    };
+    if (preferences_) preferences_->whenIdle(launch);
+    else launch();
+}
+
+void VideoPlayerSession::skipIntro()
+{
+    if (!activeIntroIndex_ || engine_ == nullptr) return;
+    const IntroSegment segment = introSegments_.at(*activeIntroIndex_);
+    skippedIntroKey_ = segmentKey(segment);
+    setSkipIntroVisible(false);
+    engine_->seek(segment.end);
+}
+
+void VideoPlayerSession::cancelCountdown()
+{
+    countdownCancelled_ = true;
+    stopCountdown();
+}
+
+void VideoPlayerSession::seekRelative(double deltaSeconds)
+{
+    if (engine_) engine_->seekRelative(deltaSeconds);
+}
+
+bool VideoPlayerSession::selectAudioTrack(const QString &key)
+{
+    for (const AudioTrackOption &track : information_.audioTracks) {
+        if (track.key != key) continue;
+        selectedAudioKey_ = key;
+        if (engine_ && track.index) engine_->selectAudioTrack(*track.index);
+        rebuildTrackLists();
+        emit tracksChanged();
+        if (preferences_ && !episodeId_.isEmpty()) {
+            preferences_->saveAudio(key, [this](bool ok, const QString &error) {
+                savePreferenceError(ok, error);
+            });
+        }
+        return true;
+    }
+    return false;
+}
+
+bool VideoPlayerSession::selectSubtitleTrack(const QString &key)
+{
+    if (key == QStringLiteral("off")) {
+        selectedSubtitleKey_ = QStringLiteral("off");
+        subtitleStreamIndex_ = -1;
+        if (engine_) engine_->selectSubtitleTrack(-1, QString());
+        rebuildTrackLists();
+        emit tracksChanged();
+        if (preferences_ && !episodeId_.isEmpty()) {
+            preferences_->saveSubtitle(QString(), [this](bool ok, const QString &error) {
+                savePreferenceError(ok, error);
+            });
+        }
+        return true;
+    }
+    for (const SubtitleTrackOption &track : information_.subtitleTracks) {
+        if (track.key != key) continue;
+        selectedSubtitleKey_ = key;
+        subtitleStreamIndex_ = track.index;
+        if (engine_) engine_->selectSubtitleTrack(track.index.value_or(-1), key);
+        rebuildTrackLists();
+        emit tracksChanged();
+        if (preferences_ && !episodeId_.isEmpty()) {
+            preferences_->saveSubtitle(key, [this](bool ok, const QString &error) {
+                savePreferenceError(ok, error);
+            });
+        }
+        return true;
+    }
+    return false;
+}
+
+int VideoPlayerSession::countdownSeconds() const
+{
+    if (!countdownActive_) return 0;
+    return std::max(0, (countdownRemainingMs_ + 999) / 1000);
+}
+
+void VideoPlayerSession::setAutoSkipIntro(bool enabled)
+{
+    autoSkipIntroExplicit_ = true;
+    if (autoSkipIntro_ == enabled) return;
+    autoSkipIntro_ = enabled;
+    emit settingsChanged();
+    updatePlaybackUi();
+}
+
+void VideoPlayerSession::setAutoplayNextEpisode(bool enabled)
+{
+    autoplayNextEpisodeExplicit_ = true;
+    if (autoplayNextEpisode_ == enabled) return;
+    autoplayNextEpisode_ = enabled;
+    emit settingsChanged();
+    updatePlaybackUi();
+}
+
+void VideoPlayerSession::setSkipIntroVisible(bool visible)
+{
+    if (skipIntroVisible_ == visible) return;
+    skipIntroVisible_ = visible;
+    emit skipIntroChanged();
+}
+
+QString VideoPlayerSession::segmentKey(const IntroSegment &segment)
+{
+    return QStringLiteral("%1:%2:%3")
+        .arg(segment.episodePublicId)
+        .arg(segment.start, 0, 'f', 3)
+        .arg(segment.end, 0, 'f', 3);
+}
+
+} // namespace baander::playback

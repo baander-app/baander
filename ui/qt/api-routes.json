@@ -625,6 +625,163 @@
       "responses": {
         "200": []
       }
+    },
+    {
+      "method": "get",
+      "path": "/api/videos/{publicId}/playback-information",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.audioTracks.key",
+          "data.audioTracks.index",
+          "data.audioTracks.language",
+          "data.audioTracks.title",
+          "data.audioTracks.codec",
+          "data.audioTracks.channels",
+          "data.audioTracks.isDefault",
+          "data.audioTracks.isCommentary",
+          "data.subtitleTracks.key",
+          "data.subtitleTracks.sourceKind",
+          "data.subtitleTracks.listingRevision",
+          "data.subtitleTracks.index",
+          "data.subtitleTracks.language",
+          "data.subtitleTracks.title",
+          "data.subtitleTracks.codec",
+          "data.subtitleTracks.isDefault",
+          "data.subtitleTracks.isForced",
+          "data.subtitleTracks.isSdh",
+          "data.subtitleTracks.isText",
+          "data.chapters.start",
+          "data.chapters.end",
+          "data.chapters.title"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/tv/episodes/{episodeId}/videos/{videoId}/intro-segments",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.segments.episodePublicId",
+          "data.segments.type",
+          "data.segments.start",
+          "data.segments.end"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/tv/episodes/{episodeId}/videos/{videoId}/up-next",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.sourceEpisodeId",
+          "data.sourceVideoId",
+          "data.fileHash",
+          "data.fileEndSourceEpisodeId",
+          "data.sourceDurationSeconds",
+          "data.creditsStartSeconds",
+          "data.successorStartSeconds",
+          "data.successor.titleKind",
+          "data.successor.titleId",
+          "data.successor.videoId",
+          "data.successor.title",
+          "data.successor.posterUrl",
+          "data.successor.seriesTitle",
+          "data.successor.seasonNumber",
+          "data.successor.episodeNumber",
+          "data.successor.positionSeconds",
+          "data.successor.lastPlayedAt",
+          "data.successor.expiresAt",
+          "data.fileEndSuccessor.titleKind",
+          "data.fileEndSuccessor.titleId",
+          "data.fileEndSuccessor.videoId",
+          "data.fileEndSuccessor.title",
+          "data.fileEndSuccessor.positionSeconds"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/user/audio-track-preferences",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.version",
+          "data.choice.language",
+          "data.choice.channels",
+          "data.choice.commentary",
+          "data.effectiveTrackKey",
+          "data.source"
+        ]
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/user/audio-track-preferences/series",
+      "request": [
+        "trackKey",
+        "expectedVersion"
+      ],
+      "responses": {
+        "200": [
+          "data.version",
+          "data.choice.language",
+          "data.choice.channels",
+          "data.choice.commentary",
+          "data.effectiveTrackKey",
+          "data.source"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/user/subtitle-preferences",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.version",
+          "data.choice.mode",
+          "data.choice.language",
+          "data.choice.forced",
+          "data.choice.sdh",
+          "data.choice.title",
+          "data.effectiveTrackKey",
+          "data.source"
+        ]
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/user/subtitle-preferences/series",
+      "request": [
+        "trackKey",
+        "expectedVersion"
+      ],
+      "responses": {
+        "200": [
+          "data.version",
+          "data.choice.mode",
+          "data.choice.language",
+          "data.choice.forced",
+          "data.choice.sdh",
+          "data.choice.title",
+          "data.effectiveTrackKey",
+          "data.source"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/user/settings",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.key",
+          "data.value"
+        ]
+      }
     }
   ]
 }

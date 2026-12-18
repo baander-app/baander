@@ -34,6 +34,7 @@ struct VideoPlaybackRequest
     bool startPaused = false;
     double frameRate = 0;
     std::optional<int> audioStreamIndex;
+    std::optional<int> subtitleStreamIndex;
     std::optional<QString> qualityTier;
     QString selectedSubtitleKey;
     QString selectedSubtitleRevision;
@@ -118,6 +119,10 @@ public:
     Q_INVOKABLE void stop();
     Q_INVOKABLE void checkDeliveryExpiry();
     Q_INVOKABLE void retry();
+    /** Selects an audio stream in the loaded file by FFmpeg stream index and remembers it for renegotiation. */
+    Q_INVOKABLE bool selectAudioTrack(int streamIndex);
+    /** Selects a subtitle stream in the loaded file; a negative index turns subtitles off. */
+    Q_INVOKABLE bool selectSubtitleTrack(int streamIndex, const QString &key = QString());
 
 signals:
     void stateChanged();

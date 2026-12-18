@@ -54,6 +54,7 @@ VideoPlaybackRequest VideoPlaybackRequest::fromVariantMap(const QVariantMap &map
     request.startPaused = map.value(QStringLiteral("startPaused")).toBool();
     request.frameRate = optionalDouble(map, QStringLiteral("frameRate"), 0);
     request.audioStreamIndex = optionalInt(map, QStringLiteral("audioStreamIndex"));
+    request.subtitleStreamIndex = optionalInt(map, QStringLiteral("subtitleStreamIndex"));
     const QVariant quality = map.value(QStringLiteral("qualityTier"));
     if (quality.isValid() && !quality.isNull() && !quality.toString().isEmpty()) {
         request.qualityTier = quality.toString();
@@ -515,6 +516,27 @@ void VideoPlaybackEngine::retry()
     play(retryRequest);
 }
 
+bool VideoPlaybackEngine::selectAudioTrack(int streamIndex)
+{
+    if (!backend_ || streamIndex < 0) return false;
+    if (!backend_->selectTrackByStreamIndex(QStringLiteral("audio"), streamIndex)) return false;
+    request_.audioStreamIndex = streamIndex;
+    if (delivery_.selection) delivery_.selection->audioStreamIndex.reset();
+    return true;
+}
+
+bool VideoPlaybackEngine::selectSubtitleTrack(int streamIndex, const QString &key)
+{
+    if (!backend_) return false;
+    request_.subtitleStreamIndex = streamIndex;
+    request_.selectedSubtitleKey = key;
+    if (streamIndex < 0) {
+        backend_->selectSubtitleTrack(-1);
+        return true;
+    }
+    return backend_->selectTrackByStreamIndex(QStringLiteral("sub"), streamIndex);
+}
+
 void VideoPlaybackEngine::restoreRefreshRate()
 {
     if (!activeRefreshPlan_) return;
@@ -580,6 +602,11 @@ void VideoPlaybackEngine::applyTrackSelection()
     }
     if (audioIndex) {
         if (!backend_->selectTrackByStreamIndex(QStringLiteral("audio"), *audioIndex)) selected = false;
+    }
+    if (request_.subtitleStreamIndex) {
+        const int subtitleIndex = *request_.subtitleStreamIndex;
+        if (subtitleIndex < 0) backend_->selectSubtitleTrack(-1);
+        else backend_->selectTrackByStreamIndex(QStringLiteral("sub"), subtitleIndex);
     }
     if (selected) trackSelectionPending_ = false;
 }
