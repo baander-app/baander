@@ -1191,7 +1191,7 @@ In the [subtitle playback plan](docs/plans/2026-11-29-1136-feat-subtitle-playbac
 
 ### Series audio choice
 
-In the [10-foot mode plan](docs/plans/2026-12-17-1919-feat-qt-client-10-foot-mode-plan.md), a member’s saved audio track choice for one series, described by language and characteristics like the **series subtitle choice**. Each episode resolves it against its own tracks.
+In the [10-foot mode plan](docs/plans/2026-12-17-1919-feat-qt-client-10-foot-mode-plan.md), a member’s saved audio track choice for one series, described by language, channel count and commentary flag, is read at `/api/user/audio-track-preferences` and saved or reset at its `/series` sub-route. Each episode resolves the choice against its own tracks: the resolver picks the matching language and commentary setting with the most channels, never picking commentary unless the choice asks for it, and otherwise falls back to the source default while the saved choice stays intact.
 
 ## Asynchronous execution
 

@@ -129,6 +129,23 @@ export interface RecordVideoProgressRequest {
   reportedAt: string;
 }
 
+export interface ReportEpisodeCreditsRequest {
+  /**
+     * Public ID of the episode the video plays
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  episodeId: string;
+  /**
+     * Playback position when the player reached the credits. A position more than one second before the episode's credits is refused.
+     * @minimum 0
+     */
+  positionSeconds: number;
+  /** Time the player reached the credits, with a timezone and at most six fractional digits. Future reports use server receipt time. Every write the report makes carries this time, so the same report sent again changes nothing. */
+  reportedAt: string;
+}
+
 export interface SetWatchedRequest {
   watched: boolean;
 }
@@ -1347,6 +1364,14 @@ export interface DeliveryRequest {
      */
   maxBitDepth?: number;
   supportsHdr?: boolean;
+  /** The destination picks the audio track `audioStreamIndex` names inside the original file itself, so a track other than the file's default still plays from the original file instead of a remux or an encode */
+  selectsTracksInFile?: boolean;
+  /**
+     * Audio codecs the destination passes to its output undecoded, such as `ac3`, `eac3`, `dts` and `truehd`. A Blu-ray title copied at the `source` quality keeps an AC-3, E-AC-3, DTS or TrueHD track listed here instead of converting it to stereo AAC
+     * @maxItems 32
+     * @items.maxLength 32
+     */
+  passthroughAudioCodecs?: string[];
   /**
      * @maxItems 32
      * @items.maxLength 32
@@ -2477,6 +2502,18 @@ export const UpdateTranscodeSessionRequestAudioProfile = {
 export interface UpdateTranscodeSessionRequest {
   /** @nullable */
   audioProfile?: UpdateTranscodeSessionRequestAudioProfile;
+}
+
+export interface SaveSeriesAudioPreferenceRequest {
+  /** @minimum 0 */
+  expectedVersion: number;
+  /** Current audio inventory key. */
+  trackKey: string;
+}
+
+export interface ResetSeriesAudioPreferenceRequest {
+  /** @minimum 0 */
+  expectedVersion: number;
 }
 
 export type CreateEqDeviceProfileRequestIcon = typeof CreateEqDeviceProfileRequestIcon[keyof typeof CreateEqDeviceProfileRequestIcon];
@@ -5644,6 +5681,7 @@ export type VideoPlaybackInformationResourceQualityChoicesItem = {
 };
 
 export type VideoPlaybackInformationResourceAudioTracksItem = {
+  key?: string;
   /** @nullable */
   index?: number | null;
   language?: string;
@@ -5651,6 +5689,7 @@ export type VideoPlaybackInformationResourceAudioTracksItem = {
   codec?: string;
   channels?: number;
   isDefault?: boolean;
+  isCommentary?: boolean;
 };
 
 export type VideoPlaybackInformationResourceSubtitleTracksItemSourceKind = typeof VideoPlaybackInformationResourceSubtitleTracksItemSourceKind[keyof typeof VideoPlaybackInformationResourceSubtitleTracksItemSourceKind];
@@ -8760,6 +8799,34 @@ export interface SaveAudioPreferencesRequest {
   payload: SaveAudioPreferencesRequestPayload;
   /** @minimum 0 */
   version: number;
+}
+
+/**
+ * @nullable
+ */
+export type AudioSelectionResourceChoice = {
+  language: string;
+  /** @minimum 1 */
+  channels: number;
+  commentary: boolean;
+} | null;
+
+export type AudioSelectionResourceSource = typeof AudioSelectionResourceSource[keyof typeof AudioSelectionResourceSource];
+
+
+export const AudioSelectionResourceSource = {
+  source: 'source',
+  series: 'series',
+} as const;
+
+export interface AudioSelectionResource {
+  /** @minimum 0 */
+  version: number;
+  /** @nullable */
+  choice: AudioSelectionResourceChoice;
+  /** @nullable */
+  effectiveTrackKey: string | null;
+  source: AudioSelectionResourceSource;
 }
 
 /**
@@ -14772,6 +14839,33 @@ export type PostAudioPreferencesRollback200 = {
   version?: number;
 };
 
+export type GetAudioTrackPreferencesReadParams = {
+  videoId: string;
+  episodeId?: string;
+};
+
+export type GetAudioTrackPreferencesRead200 = {
+  data?: AudioSelectionResource;
+};
+
+export type PutAudioTrackPreferencesSaveParams = {
+  videoId: string;
+  episodeId: string;
+};
+
+export type PutAudioTrackPreferencesSave200 = {
+  data?: AudioSelectionResource;
+};
+
+export type DeleteAudioTrackPreferencesResetParams = {
+  videoId: string;
+  episodeId: string;
+};
+
+export type DeleteAudioTrackPreferencesReset200 = {
+  data?: AudioSelectionResource;
+};
+
 export type GetEqProfilesIndex200Data = {
   profiles: EqDeviceProfileResource[];
 };
@@ -20339,6 +20433,83 @@ export const usePostActivityVideoProgress = <TError = ErrorType<ApiError | Valid
         TContext
       > => {
       return useMutation(getPostActivityVideoProgressMutationOptions(options), queryClient);
+    }
+
+export const getPostActivityVideoCreditsUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/activity/videos/${encodeURIComponent(String(publicId))}/credits`
+}
+
+/**
+ * Marks the episode watched for the member, clears its resume position, starts the member's own next episode at its saved position and completes the series through the episode, as the advance at the credits does for the one who plays it. A member in a party that plays the episode or the next one is left to the party.
+ * @summary Report that the current member, watching together with the one who plays the episode, reached its credits
+ */
+export const postActivityVideoCredits = async (publicId: string,
+    reportEpisodeCreditsRequest: ReportEpisodeCreditsRequest, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getPostActivityVideoCreditsUrl(publicId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(reportEpisodeCreditsRequest)
+  }
+);}
+
+
+
+
+
+export const getPostActivityVideoCreditsMutationKey = () => ['postActivityVideoCredits'] as const;
+
+export const getPostActivityVideoCreditsMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postActivityVideoCredits>>, TError,PostActivityVideoCreditsMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postActivityVideoCredits>>, TError,PostActivityVideoCreditsMutationVariables, TContext> => {
+
+const mutationKey = getPostActivityVideoCreditsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postActivityVideoCredits>>, PostActivityVideoCreditsMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  postActivityVideoCredits(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostActivityVideoCreditsMutationResult = NonNullable<Awaited<ReturnType<typeof postActivityVideoCredits>>>
+    export type PostActivityVideoCreditsMutationBody = BodyType<ReportEpisodeCreditsRequest>
+    export type PostActivityVideoCreditsMutationError = ErrorType<ApiError | ValidationError>
+    export type PostActivityVideoCreditsMutationVariables = {publicId: string;data: BodyType<ReportEpisodeCreditsRequest>}
+
+    /**
+ * Marks the episode watched for the member, clears its resume position, starts the member's own next episode at its saved position and completes the series through the episode, as the advance at the credits does for the one who plays it. A member in a party that plays the episode or the next one is left to the party.
+ * @summary Report that the current member, watching together with the one who plays the episode, reached its credits
+ */
+export const usePostActivityVideoCredits = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postActivityVideoCredits>>, TError,PostActivityVideoCreditsMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postActivityVideoCredits>>,
+        TError,
+        PostActivityVideoCreditsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostActivityVideoCreditsMutationOptions(options), queryClient);
     }
 
 export const getPutActivityWatchedUpdateUrl = (kind: 'episode' | 'season' | 'series' | 'movie',
@@ -55653,6 +55824,274 @@ export const usePostAudioPreferencesRollback = <TError = ErrorType<ApiError>,
         TContext
       > => {
       return useMutation(getPostAudioPreferencesRollbackMutationOptions(options), queryClient);
+    }
+
+export const getGetAudioTrackPreferencesReadUrl = (params: GetAudioTrackPreferencesReadParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/user/audio-track-preferences?${stringifiedParams}` : `/api/user/audio-track-preferences`
+}
+
+/**
+ * @summary Resolve an audio track for the current video and optional episode
+ */
+export const getAudioTrackPreferencesRead = async (params: GetAudioTrackPreferencesReadParams, options?: Parameters<typeof customInstance>[1]): Promise<GetAudioTrackPreferencesRead200> => {
+
+  return customInstance<GetAudioTrackPreferencesRead200>(getGetAudioTrackPreferencesReadUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAudioTrackPreferencesReadQueryKey = (params?: GetAudioTrackPreferencesReadParams,) => {
+    return [
+    `/api/user/audio-track-preferences`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetAudioTrackPreferencesReadQueryOptions = <TData = Awaited<ReturnType<typeof getAudioTrackPreferencesRead>>, TError = ErrorType<unknown>>(params: GetAudioTrackPreferencesReadParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAudioTrackPreferencesRead>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAudioTrackPreferencesReadQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAudioTrackPreferencesRead>>> = ({ signal }) => getAudioTrackPreferencesRead(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAudioTrackPreferencesRead>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAudioTrackPreferencesReadQueryResult = NonNullable<Awaited<ReturnType<typeof getAudioTrackPreferencesRead>>>
+export type GetAudioTrackPreferencesReadQueryError = ErrorType<unknown>
+
+
+/** @summary Resolve an audio track for the current video and optional episode */
+export function useGetAudioTrackPreferencesRead<TData = Awaited<ReturnType<typeof getAudioTrackPreferencesRead>>, TError = ErrorType<unknown>>(
+ params: GetAudioTrackPreferencesReadParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAudioTrackPreferencesRead>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAudioTrackPreferencesRead>>,
+          TError,
+          Awaited<ReturnType<typeof getAudioTrackPreferencesRead>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Resolve an audio track for the current video and optional episode */
+export function useGetAudioTrackPreferencesRead<TData = Awaited<ReturnType<typeof getAudioTrackPreferencesRead>>, TError = ErrorType<unknown>>(
+ params: GetAudioTrackPreferencesReadParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAudioTrackPreferencesRead>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAudioTrackPreferencesRead>>,
+          TError,
+          Awaited<ReturnType<typeof getAudioTrackPreferencesRead>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Resolve an audio track for the current video and optional episode */
+export function useGetAudioTrackPreferencesRead<TData = Awaited<ReturnType<typeof getAudioTrackPreferencesRead>>, TError = ErrorType<unknown>>(
+ params: GetAudioTrackPreferencesReadParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAudioTrackPreferencesRead>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Resolve an audio track for the current video and optional episode */
+export function useGetAudioTrackPreferencesRead<TData = Awaited<ReturnType<typeof getAudioTrackPreferencesRead>>, TError = ErrorType<unknown>>(
+ params: GetAudioTrackPreferencesReadParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAudioTrackPreferencesRead>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAudioTrackPreferencesReadQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPutAudioTrackPreferencesSaveUrl = (params: PutAudioTrackPreferencesSaveParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/user/audio-track-preferences/series?${stringifiedParams}` : `/api/user/audio-track-preferences/series`
+}
+
+/**
+ * @summary Remember an audio track for this series
+ */
+export const putAudioTrackPreferencesSave = async (saveSeriesAudioPreferenceRequest: SaveSeriesAudioPreferenceRequest,
+    params: PutAudioTrackPreferencesSaveParams, options?: Parameters<typeof customInstance>[1]): Promise<PutAudioTrackPreferencesSave200> => {
+
+  return customInstance<PutAudioTrackPreferencesSave200>(getPutAudioTrackPreferencesSaveUrl(params),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(saveSeriesAudioPreferenceRequest)
+  }
+);}
+
+
+
+
+
+export const getPutAudioTrackPreferencesSaveMutationKey = () => ['putAudioTrackPreferencesSave'] as const;
+
+export const getPutAudioTrackPreferencesSaveMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putAudioTrackPreferencesSave>>, TError,PutAudioTrackPreferencesSaveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof putAudioTrackPreferencesSave>>, TError,PutAudioTrackPreferencesSaveMutationVariables, TContext> => {
+
+const mutationKey = getPutAudioTrackPreferencesSaveMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof putAudioTrackPreferencesSave>>, PutAudioTrackPreferencesSaveMutationVariables> = (props) => {
+          const {data,params} = props ?? {};
+
+          return  putAudioTrackPreferencesSave(data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PutAudioTrackPreferencesSaveMutationResult = NonNullable<Awaited<ReturnType<typeof putAudioTrackPreferencesSave>>>
+    export type PutAudioTrackPreferencesSaveMutationBody = BodyType<SaveSeriesAudioPreferenceRequest>
+    export type PutAudioTrackPreferencesSaveMutationError = ErrorType<unknown>
+    export type PutAudioTrackPreferencesSaveMutationVariables = {data: BodyType<SaveSeriesAudioPreferenceRequest>;params: PutAudioTrackPreferencesSaveParams}
+
+    /** @summary Remember an audio track for this series */
+export const usePutAudioTrackPreferencesSave = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putAudioTrackPreferencesSave>>, TError,PutAudioTrackPreferencesSaveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof putAudioTrackPreferencesSave>>,
+        TError,
+        PutAudioTrackPreferencesSaveMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPutAudioTrackPreferencesSaveMutationOptions(options), queryClient);
+    }
+
+export const getDeleteAudioTrackPreferencesResetUrl = (params: DeleteAudioTrackPreferencesResetParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/user/audio-track-preferences/series?${stringifiedParams}` : `/api/user/audio-track-preferences/series`
+}
+
+/**
+ * @summary Restore the source audio default for this series
+ */
+export const deleteAudioTrackPreferencesReset = async (resetSeriesAudioPreferenceRequest: ResetSeriesAudioPreferenceRequest,
+    params: DeleteAudioTrackPreferencesResetParams, options?: Parameters<typeof customInstance>[1]): Promise<DeleteAudioTrackPreferencesReset200> => {
+
+  return customInstance<DeleteAudioTrackPreferencesReset200>(getDeleteAudioTrackPreferencesResetUrl(params),
+  {
+    ...options,
+    method: 'DELETE',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(resetSeriesAudioPreferenceRequest)
+  }
+);}
+
+
+
+
+
+export const getDeleteAudioTrackPreferencesResetMutationKey = () => ['deleteAudioTrackPreferencesReset'] as const;
+
+export const getDeleteAudioTrackPreferencesResetMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAudioTrackPreferencesReset>>, TError,DeleteAudioTrackPreferencesResetMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteAudioTrackPreferencesReset>>, TError,DeleteAudioTrackPreferencesResetMutationVariables, TContext> => {
+
+const mutationKey = getDeleteAudioTrackPreferencesResetMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteAudioTrackPreferencesReset>>, DeleteAudioTrackPreferencesResetMutationVariables> = (props) => {
+          const {data,params} = props ?? {};
+
+          return  deleteAudioTrackPreferencesReset(data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteAudioTrackPreferencesResetMutationResult = NonNullable<Awaited<ReturnType<typeof deleteAudioTrackPreferencesReset>>>
+    export type DeleteAudioTrackPreferencesResetMutationBody = BodyType<ResetSeriesAudioPreferenceRequest>
+    export type DeleteAudioTrackPreferencesResetMutationError = ErrorType<unknown>
+    export type DeleteAudioTrackPreferencesResetMutationVariables = {data: BodyType<ResetSeriesAudioPreferenceRequest>;params: DeleteAudioTrackPreferencesResetParams}
+
+    /** @summary Restore the source audio default for this series */
+export const useDeleteAudioTrackPreferencesReset = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAudioTrackPreferencesReset>>, TError,DeleteAudioTrackPreferencesResetMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteAudioTrackPreferencesReset>>,
+        TError,
+        DeleteAudioTrackPreferencesResetMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteAudioTrackPreferencesResetMutationOptions(options), queryClient);
     }
 
 export const getGetEqProfilesIndexUrl = () => {

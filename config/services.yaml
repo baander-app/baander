@@ -1131,9 +1131,13 @@ services:
         alias: app.user_preference.audio_preferences
     App\UserPreference\Application\Port\SubtitlePreferencesPortInterface:
         alias: App\UserPreference\Application\Service\SubtitlePreferences
+    App\UserPreference\Application\Port\AudioTrackPreferencesPortInterface:
+        alias: App\UserPreference\Application\Service\AudioTrackPreferences
 
     App\UserPreference\Domain\Repository\SeriesSubtitlePreferenceRepositoryInterface:
         alias: App\UserPreference\Infrastructure\Doctrine\Repository\SeriesSubtitlePreferenceRepository
+    App\UserPreference\Domain\Repository\SeriesAudioPreferenceRepositoryInterface:
+        alias: App\UserPreference\Infrastructure\Doctrine\Repository\SeriesAudioPreferenceRepository
 
     App\UserPreference\Application\Port\PlayerPreferencesPortInterface:
         alias: app.user_preference.player_preferences
@@ -1968,6 +1972,9 @@ services:
 
     App\Catalog\Application\Port\VideoSubtitleInventoryPort:
         alias: App\Catalog\Infrastructure\VideoSubtitleInventory
+
+    App\Catalog\Application\Port\AudioTrackInventoryPort:
+        alias: App\Catalog\Infrastructure\AudioTrackInventory
 
     App\Catalog\Application\Port\VideoPlaybackInformationPort:
         alias: App\Catalog\Infrastructure\VideoPlaybackInformationService

@@ -26,6 +26,7 @@ final readonly class AudioStreamInfo implements JsonSerializable
         public ?int $streamIndex = null,
         public ?float $startTime = null,
         public ?string $timeBase = null,
+        public bool $isCommentary = false,
     ) {
     }
 
@@ -52,6 +53,7 @@ final readonly class AudioStreamInfo implements JsonSerializable
             streamIndex: isset($stream['index']) ? (int) $stream['index'] : null,
             startTime: is_numeric($stream['start_time'] ?? null) ? (float) $stream['start_time'] : null,
             timeBase: $stream['time_base'] ?? null,
+            isCommentary: (bool) ($stream['disposition']['comment'] ?? false),
         );
     }
 
@@ -73,6 +75,7 @@ final readonly class AudioStreamInfo implements JsonSerializable
             streamIndex: isset($data['streamIndex']) ? (int) $data['streamIndex'] : null,
             startTime: isset($data['startTime']) ? (float) $data['startTime'] : null,
             timeBase: $data['timeBase'] ?? null,
+            isCommentary: (bool) ($data['isCommentary'] ?? false),
         );
     }
 
@@ -95,11 +98,12 @@ final readonly class AudioStreamInfo implements JsonSerializable
             && $this->channelLayout === $other->channelLayout
             && $this->streamIndex === $other->streamIndex
             && $this->startTime === $other->startTime
-            && $this->timeBase === $other->timeBase;
+            && $this->timeBase === $other->timeBase
+            && $this->isCommentary === $other->isCommentary;
     }
 
     /**
-     * @return array{language: string, codec: string, channels: int, sampleRate: int, bitrate: int, title: string, isDefault: bool, channelLayout: string, streamIndex: ?int, startTime: ?float, timeBase: ?string}
+     * @return array{language: string, codec: string, channels: int, sampleRate: int, bitrate: int, title: string, isDefault: bool, channelLayout: string, streamIndex: ?int, startTime: ?float, timeBase: ?string, isCommentary: bool}
      */
     public function jsonSerialize(): array
     {
@@ -115,6 +119,7 @@ final readonly class AudioStreamInfo implements JsonSerializable
             'streamIndex' => $this->streamIndex,
             'startTime' => $this->startTime,
             'timeBase' => $this->timeBase,
+            'isCommentary' => $this->isCommentary,
         ];
     }
 }

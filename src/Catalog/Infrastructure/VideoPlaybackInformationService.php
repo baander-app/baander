@@ -30,14 +30,21 @@ final readonly class VideoPlaybackInformationService implements VideoPlaybackInf
         }
         $probe = $this->videos->findByPublicId($id)?->getProbe() ?? [];
         $audio = [];
-        foreach ($probe['audioStreams'] ?? [] as $stream) {
+        foreach ($probe['audioStreams'] ?? [] as $ordinal => $stream) {
+            if (!is_array($stream)) {
+                continue;
+            }
+            $index = is_int($stream['streamIndex'] ?? null) ? $stream['streamIndex'] : null;
+            $title = is_string($stream['title'] ?? null) ? $stream['title'] : '';
             $audio[] = [
-                'index' => $stream['streamIndex'] ?? null,
+                'key' => 'a' . ($index ?? $ordinal),
+                'index' => $index,
                 'language' => $stream['language'] ?? 'und',
-                'title' => $stream['title'] ?? '',
+                'title' => $title,
                 'codec' => $stream['codec'] ?? 'unknown',
                 'channels' => $stream['channels'] ?? 0,
                 'isDefault' => $stream['isDefault'] ?? false,
+                'isCommentary' => self::commentary($stream, $title),
             ];
         }
         $subtitles = $this->subtitles->tracks($id, $scope) ?? [];
@@ -56,5 +63,23 @@ final readonly class VideoPlaybackInformationService implements VideoPlaybackInf
         $source = $this->videos->getSourceMetadata($id, $scope);
 
         return $source === null ? null : $this->previews->image($source);
+    }
+
+    /** @param array<string, mixed> $stream */
+    private static function commentary(array $stream, string $title): bool
+    {
+        if (array_key_exists('isCommentary', $stream)) {
+            return (bool) $stream['isCommentary'];
+        }
+        if (array_key_exists('commentary', $stream)) {
+            return (bool) $stream['commentary'];
+        }
+        if (is_array($stream['disposition'] ?? null) && array_key_exists('comment', $stream['disposition'])) {
+            return (bool) $stream['disposition']['comment'];
+        }
+        if (array_key_exists('comment', $stream)) {
+            return (bool) $stream['comment'];
+        }
+        return str_contains(strtolower($title), 'commentary');
     }
 }

@@ -76,6 +76,8 @@ final class ScopeRouteInventoryTest extends TestCase
         yield 'equalizer profiles with preferences' => ['eq_profiles_activate', ['preferences'], true];
         yield 'equalizer output assignments with preferences' => ['eq_output_assignments_create', ['preferences'], true];
         yield 'series subtitle choice with preferences' => ['subtitle_preferences_save', ['preferences'], true];
+        yield 'series audio choice with preferences' => ['audio_track_preferences_save', ['preferences'], true];
+        yield 'series audio choice with library alone' => ['audio_track_preferences_save', ['library'], false];
         yield 'user settings with preferences' => ['user_settings_set', ['preferences'], true];
         yield 'theme with preferences' => ['theme_mood_update', ['preferences'], false];
         yield 'WebSocket ticket with live' => ['auth_websocket_ticket', ['live'], true];

@@ -214,6 +214,20 @@
       "capture": "child-row-or-exempt"
     },
     {
+      "parent": "users",
+      "child": "member_series_audio_preferences",
+      "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "tv_series",
+      "child": "member_series_audio_preferences",
+      "foreign_key": "series_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
       "parent": "video_placement_episode",
       "child": "catalog_outro_decisions",
       "foreign_key": "link_id",
@@ -2019,6 +2033,39 @@
       ],
       "readers": [
         "src/UserPreference/Infrastructure/Doctrine/Repository/SeriesSubtitlePreferenceRepository.php"
+      ],
+      "response_cache": "authoritative-read"
+    },
+    {
+      "table": "member_series_audio_preferences",
+      "mapping": "src/UserPreference/Infrastructure/Doctrine/Entity/SeriesAudioPreferenceEntity.php",
+      "classification": "capture",
+      "operations": [
+        "INSERT",
+        "UPDATE",
+        "DELETE"
+      ],
+      "relevant_columns": [
+        "user_id",
+        "series_id",
+        "mode",
+        "language",
+        "channels",
+        "commentary",
+        "version",
+        "created_at"
+      ],
+      "excluded_columns": [
+        "updated_at"
+      ],
+      "families": [
+        "preferences"
+      ],
+      "scope_routes": [
+        "user"
+      ],
+      "readers": [
+        "src/UserPreference/Infrastructure/Doctrine/Repository/SeriesAudioPreferenceRepository.php"
       ],
       "response_cache": "authoritative-read"
     },

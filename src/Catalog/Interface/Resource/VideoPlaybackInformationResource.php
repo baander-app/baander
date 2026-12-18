@@ -27,12 +27,14 @@ use OpenApi\Spec as OA;
             type: 'array',
             items: new OA\Schema(
                 properties: [
+                    'key' => new OA\Schema(type: 'string'),
                     'index' => new OA\Schema(type: 'integer', nullable: true),
                     'language' => new OA\Schema(type: 'string'),
                     'title' => new OA\Schema(type: 'string'),
                     'codec' => new OA\Schema(type: 'string'),
                     'channels' => new OA\Schema(type: 'integer'),
                     'isDefault' => new OA\Schema(type: 'boolean'),
+                    'isCommentary' => new OA\Schema(type: 'boolean'),
                 ],
             ),
         ),

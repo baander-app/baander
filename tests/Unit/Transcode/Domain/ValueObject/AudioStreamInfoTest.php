@@ -178,6 +178,20 @@ final class AudioStreamInfoTest extends TestCase
             'streamIndex' => null,
             'startTime' => null,
             'timeBase' => null,
+            'isCommentary' => false,
         ], $data);
+    }
+
+    public function testCommentDispositionAndSerializedFlagRoundTrip(): void
+    {
+        $info = AudioStreamInfo::fromProbeStream([
+            'codec_name' => 'ac3',
+            'channels' => 6,
+            'disposition' => ['comment' => 1],
+            'tags' => ['language' => 'eng', 'title' => 'Director track'],
+        ]);
+
+        self::assertTrue($info->isCommentary);
+        self::assertTrue(AudioStreamInfo::fromSerialized($info->jsonSerialize())->isCommentary);
     }
 }
