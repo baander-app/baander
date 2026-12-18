@@ -5,7 +5,7 @@ project(baander-qt VERSION 0.1.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(Qt6 6.12 REQUIRED COMPONENTS Core Gui Network Qml Quick Test QuickTest)
+find_package(Qt6 6.12 REQUIRED COMPONENTS Core Gui Network WebSockets Qml Quick Test QuickTest)
 find_package(OpenSSL REQUIRED COMPONENTS Crypto)
 qt_standard_project_setup(REQUIRES 6.12)
 # Each QML module's build output sits under its URI path, where qmllint and the test runner look for it.

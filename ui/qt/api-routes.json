@@ -472,6 +472,55 @@
           "data.movies.year"
         ]
       }
+    },
+    {
+      "method": "post",
+      "path": "/api/ws/tickets",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.ticket",
+          "data.expiresAt"
+        ],
+        "401": [],
+        "403": [],
+        "503": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/devices",
+      "request": [
+        "deviceId",
+        "name"
+      ],
+      "responses": {
+        "200": [
+          "data.message"
+        ],
+        "401": [],
+        "422": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/session/close",
+      "request": [
+        "incarnationId",
+        "checkpoint.media",
+        "checkpoint.revision",
+        "checkpoint.currentTrackIndex",
+        "checkpoint.position"
+      ],
+      "responses": {
+        "200": [
+          "data.revision",
+          "data.schemaVersion"
+        ],
+        "401": [],
+        "409": [],
+        "422": []
+      }
     }
   ]
 }

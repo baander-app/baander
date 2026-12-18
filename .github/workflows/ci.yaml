@@ -3210,7 +3210,7 @@ jobs:
                     zypper --non-interactive install --no-recommends \
                       git-core cmake ninja make gcc-c++ nasm nodejs-default \
                       libopenssl-devel tpm2-0-tss-devel \
-                      qt6-base-devel qt6-declarative-devel qt6-quicktest-devel qt6-test-devel \
+                      qt6-base-devel qt6-declarative-devel qt6-quicktest-devel qt6-test-devel qt6-websockets-devel \
                       meson pkgconf curl zstd \
                       wayland-devel wayland-protocols-devel libxkbcommon-devel \
                       vulkan-devel libplacebo-devel libva-devel \

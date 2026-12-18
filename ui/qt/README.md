@@ -14,9 +14,10 @@ the 10-foot mode: a TV interface driven by a remote.
 | `app` (`src/app`) | `main`, the window and QML registration; builds the `baander` executable | all of the above |
 
 `core`, `playback` and `input` are static libraries. `core` and `playback` stay free of QML, so their Qt Tests run
-without a scene graph. `core` holds the application identity, the DPoP proof builder and signed HTTP client, and the
-DPoP key stores (an OpenSSL Ed25519 file backend and a TPM 2.0 ES256 backend built when `tpm2-tss` is found).
-`playback` and `input` hold no code yet.
+without a scene graph. `core` holds the application identity, the DPoP proof builder and signed HTTP client,
+the DPoP key stores (an OpenSSL Ed25519 file backend and a TPM 2.0 ES256 backend built when `tpm2-tss` is
+found), member sign-in and storage, and the per-member live WebSocket and `tv` playback endpoint with its
+offline report queue. `playback` and `input` hold no code yet.
 
 The app id `app.baander` names the desktop file and is the Wayland app id of the app's windows. The display name is
 Bånder. The application name `baander` names the data directory, `~/.local/share/baander`.
@@ -27,7 +28,7 @@ Install the Qt 6.12 development packages, OpenSSL development headers, CMake, Ni
 On openSUSE Tumbleweed:
 
 ```sh
-zypper install git-core cmake ninja gcc-c++ nodejs-default libopenssl-devel tpm2-0-tss-devel qt6-base-devel qt6-declarative-devel qt6-quicktest-devel qt6-test-devel
+zypper install git-core cmake ninja gcc-c++ nodejs-default libopenssl-devel tpm2-0-tss-devel qt6-base-devel qt6-declarative-devel qt6-quicktest-devel qt6-test-devel qt6-websockets-devel
 ```
 
 CMake enables the TPM 2.0 key store when `pkg-config` finds `tss2-esys` and `tss2-tctildr`; install `tpm2-0-tss-devel` to
@@ -120,7 +121,7 @@ The check fails and names each route, method, response status or field that `ope
 The `qt-client-quality` job in `.github/workflows/ci.yaml` runs in an openSUSE Tumbleweed container, the distribution
 the TV box runs. It installs the build packages, restores the version-keyed LGPL media prefix cache, builds and
 checks the pinned FFmpeg and libmpv libraries, checks the route manifest, builds the client against the prefix and
-runs `ctest`. The job needs `libopenssl-devel` for `core`, `tpm2-0-tss-devel` to build the TPM backend, and the
-packages listed in the LGPL section for FFmpeg and libmpv. The CI selection (`php scripts/test.php select`) assigns
+runs `ctest`. The job needs `libopenssl-devel` for `core`, `qt6-websockets-devel` for the live member sockets,
+`tpm2-0-tss-devel` to build the TPM backend, and the packages listed in the LGPL section for FFmpeg and libmpv. The CI selection (`php scripts/test.php select`) assigns
 changes under `ui/qt` to this job alone, and changes under `ui/design-tokens` or to `openapi.json` select it along
 with the jobs that already read them.

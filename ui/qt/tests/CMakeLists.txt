@@ -30,6 +30,10 @@ qt_add_executable(tst_member_store core/tst_member_store.cpp)
 target_link_libraries(tst_member_store PRIVATE core Qt6::Test)
 add_test(NAME tst_member_store COMMAND tst_member_store)
 
+qt_add_executable(tst_live_playback core/tst_live_playback.cpp)
+target_link_libraries(tst_live_playback PRIVATE core Qt6::Test Qt6::WebSockets)
+add_test(NAME tst_live_playback COMMAND tst_live_playback)
+
 qt_add_executable(tst_catalog_models core/tst_catalog_models.cpp)
 target_link_libraries(tst_catalog_models PRIVATE core Qt6::Test)
 add_test(NAME tst_catalog_models COMMAND tst_catalog_models)
@@ -50,4 +54,4 @@ target_compile_definitions(tst_qml PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURREN
 add_test(NAME tst_qml COMMAND tst_qml)
 
 set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client tst_box_config tst_qr_code
-    tst_device_flow tst_member_store tst_catalog_models tst_viewing_model tst_viewing_client tst_qml PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+    tst_device_flow tst_member_store tst_live_playback tst_catalog_models tst_viewing_model tst_viewing_client tst_qml PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)

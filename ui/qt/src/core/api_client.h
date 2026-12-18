@@ -8,6 +8,8 @@
 #include <QJsonObject>
 #include <QNetworkAccessManager>
 #include <QObject>
+#include <QList>
+#include <QPair>
 #include <QString>
 #include <QUrl>
 
@@ -50,6 +52,7 @@ struct ApiRequest {
     QByteArray contentType;
     bool authenticated = true;
     bool dpop = true;
+    QList<QPair<QByteArray, QByteArray>> headers;
 };
 
 /**
@@ -91,6 +94,8 @@ public:
     void send(const ApiRequest &request, Callback callback);
     void get(const QString &path, Callback callback);
     void postJson(const QString &path, const QJsonObject &body, Callback callback);
+    void postJson(const QString &path, const QJsonObject &body,
+                  const QList<QPair<QByteArray, QByteArray>> &headers, Callback callback);
     void putJson(const QString &path, const QJsonObject &body, Callback callback);
 
     /** Posts parameters to /api/oauth/token with a DPoP proof and no access token or ath. */

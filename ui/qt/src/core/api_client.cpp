@@ -213,11 +213,18 @@ void ApiClient::get(const QString &path, Callback callback)
 
 void ApiClient::postJson(const QString &path, const QJsonObject &body, Callback callback)
 {
+    postJson(path, body, {}, std::move(callback));
+}
+
+void ApiClient::postJson(const QString &path, const QJsonObject &body,
+                         const QList<QPair<QByteArray, QByteArray>> &headers, Callback callback)
+{
     ApiRequest request;
     request.method = "POST";
     request.path = path;
     request.body = QJsonDocument(body).toJson(QJsonDocument::Compact);
     request.contentType = "application/json";
+    request.headers = headers;
     send(request, std::move(callback));
 }
 
@@ -255,6 +262,9 @@ void ApiClient::startRequest(const std::shared_ptr<RequestState> &state)
 
     QNetworkRequest networkRequest(state->url);
     networkRequest.setRawHeader("Accept", "application/json");
+    for (const auto &header : state->request.headers) {
+        networkRequest.setRawHeader(header.first, header.second);
+    }
     if (!state->request.contentType.isEmpty()) {
         networkRequest.setHeader(QNetworkRequest::ContentTypeHeader,
                                  QString::fromLatin1(state->request.contentType));
