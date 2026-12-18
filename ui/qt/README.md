@@ -35,6 +35,23 @@ plays SDR and says why in the information line. The app overlay uses LayerShellQ
 Exclusive while browsing and None during playback, with mpv's `input.conf` forwarding keys as `script-message`);
 without LayerShellQt it keeps the same state on a plain window.
 
+`MusicEngine` drives the member's `PlaybackQueue` in mpv with `gapless-audio` and `prefetch-playlist`: the next
+queued tracks are resolved and appended ahead, and mpv's playlist advances the queue. The member's audio preferences
+build a lavfi `biquad` chain from the same RBJ coefficients as the web player (`filter-response.ts`), using the ten
+graphic bands or the enabled parametric filters at the source sample rate, with preamp and master gain on the
+identity `volume` filter. Loudness normalisation measures upcoming tracks with Bånder Audio Core's BS.1770 meter on
+a worker thread, caches the result in `~/.local/share/baander/loudness-cache.json`, and applies target minus measured
+gain (clamped like the web player) through the live volume filter, ending in `alimiter` at -1 dBFS; unmeasured tracks
+play at 0 dB until the measurement finishes. Settings without a lavfi equivalent (`compressionEnabled`,
+`stereoEnabled`, `crossfeedEnabled`, `loudnessContourEnabled`) are reported as unavailable. With crossfade on, a
+second mpv handle starts the next track `crossfadeDuration` before the end and both volumes ramp down and up over the
+fade. With equalizer, normalisation and crossfade off, `MusicEngine` removes the audio filters and sets
+`audio-exclusive=yes` on the configured output; `outputMode` reports `bit-perfect` only while mpv's
+`audio-params` equal its `audio-out-params`, the device reports the source rate, and mpv's volume is 100 with mute and
+replaygain off. `MusicEngine` links `packages/baander-audio-core` as a static subproject with its exact-arithmetic
+flags (`-ffp-contract=off`, no associative-math options) and measures through the same pinned LGPL FFmpeg libraries;
+the live `af-command` gain path and PipeWire exclusive output on the owner's desktop remain box-spike items.
+
 The box configuration file accepts `refresh_rate_matching=off` (also `false`, `no`, `0`) to turn refresh-rate
 switching off; it defaults on. `kscreen-doctor` supplies the output modes and switches them within a 0.05 % relative
 match of the video frame rate, restoring the previous mode on stop.
@@ -101,7 +118,11 @@ cmake --build ui/qt/build
 
 `BAANDER_QT_REQUIRE_MPV=ON` makes a missing libmpv build a configure error. The `lgpl-media` and
 `lgpl-media-check` CMake targets run the two scripts; without a prefix, `lgpl-media` builds into
-`ui/qt/build/lgpl-media`.
+`ui/qt/build/lgpl-media`. The music engine also links the decode-only FFmpeg libraries under the same prefix for
+loudness measurement and builds Bånder Audio Core's loudness meter from `packages/baander-audio-core` with encoder,
+decoder, tools and its test suite disabled. The playback tests cover the music engine with fakes and with real mpv
+output, including PCM capture for gapless boundaries, filter response and normalisation peaks; the box steps for
+PipeWire exclusive output and the owner's desktop live-filter gap remain unverified until box qualification.
 
 ## Theme
 

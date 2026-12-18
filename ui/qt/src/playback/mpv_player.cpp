@@ -174,6 +174,10 @@ bool MpvPlayer::initialize(const QMap<QString, QString> &options, QString *error
         QStringLiteral("frame-drop-count"), QStringLiteral("decoder-frame-drop-count"),
         QStringLiteral("hwdec-current"), QStringLiteral("video-codec"),
         QStringLiteral("width"), QStringLiteral("height"), QStringLiteral("media-title"),
+        QStringLiteral("audio-params"), QStringLiteral("audio-out-params"),
+        QStringLiteral("volume"), QStringLiteral("mute"), QStringLiteral("replaygain"),
+        QStringLiteral("audio-exclusive"), QStringLiteral("playlist-pos"),
+        QStringLiteral("playlist-count"), QStringLiteral("idle-active"),
     };
     for (const QString &name : observed) {
         const QByteArray encoded = name.toUtf8();
@@ -346,6 +350,25 @@ bool MpvPlayer::setPropertyString(const QString &name, const QString &value)
     return mpv_set_property_string(impl_->handle, name.toUtf8().constData(), value.toUtf8().constData()) >= 0;
 }
 
+bool MpvPlayer::observeProperty(const QString &name)
+{
+    if (impl_->handle == nullptr) return false;
+    const QByteArray encoded = name.toUtf8();
+    return mpv_observe_property(impl_->handle, 0, encoded.constData(), MPV_FORMAT_NODE) >= 0;
+}
+
+QVariant MpvPlayer::property(const QString &name) const
+{
+    if (impl_->handle == nullptr) return {};
+    mpv_node node;
+    if (mpv_get_property(impl_->handle, name.toUtf8().constData(), MPV_FORMAT_NODE, &node) < 0) {
+        return {};
+    }
+    QVariant value = nodeToVariant(&node);
+    mpv_free_node_contents(&node);
+    return value;
+}
+
 void MpvPlayer::processEvents()
 {
     if (impl_->handle == nullptr) return;
@@ -440,6 +463,8 @@ QString MpvPlayer::propertyString(const QString &) const { return {}; }
 double MpvPlayer::propertyDouble(const QString &, double fallback) const { return fallback; }
 qint64 MpvPlayer::propertyInt64(const QString &, qint64 fallback) const { return fallback; }
 bool MpvPlayer::setPropertyString(const QString &, const QString &) { return false; }
+bool MpvPlayer::observeProperty(const QString &) { return false; }
+QVariant MpvPlayer::property(const QString &) const { return {}; }
 void MpvPlayer::processEvents() {}
 
 #endif

@@ -45,11 +45,36 @@ if(_baander_qt_mpv_library AND BAANDER_QT_MPV_INCLUDE_DIR)
     list(REMOVE_DUPLICATES CMAKE_BUILD_RPATH)
     set(BAANDER_QT_HAVE_MPV ON CACHE INTERNAL "Whether the pinned LGPL libmpv is linked")
     message(STATUS "baander-qt media: LGPL libmpv enabled from ${_baander_qt_media_prefix}")
+
+    # The loudness worker decodes tracks with the same pinned decode-only FFmpeg.
+    find_path(BAANDER_QT_FFMPEG_INCLUDE_DIR NAMES libavformat/avformat.h
+        PATHS "${_baander_qt_media_prefix}/include" NO_DEFAULT_PATH)
+    set(_baander_qt_ffmpeg_libs "")
+    set(_baander_qt_ffmpeg_ok TRUE)
+    foreach(_name IN ITEMS avformat avcodec avutil swresample)
+        find_library(BAANDER_QT_${_name}_LIBRARY NAMES ${_name}
+            PATHS "${_baander_qt_media_prefix}/lib" "${_baander_qt_media_prefix}/lib64" NO_DEFAULT_PATH)
+        if(BAANDER_QT_${_name}_LIBRARY)
+            list(APPEND _baander_qt_ffmpeg_libs "${BAANDER_QT_${_name}_LIBRARY}")
+        else()
+            set(_baander_qt_ffmpeg_ok FALSE)
+        endif()
+    endforeach()
+    if(BAANDER_QT_FFMPEG_INCLUDE_DIR AND _baander_qt_ffmpeg_ok)
+        set(BAANDER_QT_FFMPEG_LIBRARIES "${_baander_qt_ffmpeg_libs}" CACHE INTERNAL
+            "Pinned LGPL FFmpeg libraries for the loudness worker")
+        set(BAANDER_QT_HAVE_FFMPEG ON CACHE INTERNAL "Whether the pinned LGPL FFmpeg is linked")
+        message(STATUS "baander-qt media: LGPL FFmpeg enabled from ${_baander_qt_media_prefix}")
+    else()
+        set(BAANDER_QT_HAVE_FFMPEG OFF CACHE INTERNAL "Whether the pinned LGPL FFmpeg is linked")
+        message(STATUS "baander-qt media: FFmpeg libraries not found; loudness measurement falls back to 0 dB")
+    endif()
 elseif(BAANDER_QT_REQUIRE_MPV)
     message(FATAL_ERROR
         "baander-qt media: libmpv was not found under ${_baander_qt_media_prefix}. "
         "Build it with: cmake --build <build> --target lgpl-media, or set BAANDER_QT_MEDIA_PREFIX.")
 else()
     set(BAANDER_QT_HAVE_MPV OFF CACHE INTERNAL "Whether the pinned LGPL libmpv is linked")
+    set(BAANDER_QT_HAVE_FFMPEG OFF CACHE INTERNAL "Whether the pinned LGPL FFmpeg is linked")
     message(STATUS "baander-qt media: libmpv disabled (set BAANDER_QT_MEDIA_PREFIX or build target lgpl-media)")
 endif()

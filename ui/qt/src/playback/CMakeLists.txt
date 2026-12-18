@@ -11,6 +11,18 @@ qt_add_library(playback STATIC
     series_track_preferences.cpp series_track_preferences.h
     video_playback_engine.cpp video_playback_engine.h
     video_player_session.cpp video_player_session.h
+    music_preferences.cpp music_preferences.h
+    equalizer_chain.cpp equalizer_chain.h
+    loudness_measure.cpp loudness_measure.h
+    music_engine.cpp music_engine.h
 )
 target_include_directories(playback PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
-target_link_libraries(playback PUBLIC core Qt6::Core)
+target_link_libraries(playback PUBLIC core Qt6::Core PRIVATE baander-audio-core)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(playback PRIVATE -ffp-contract=off)
+endif()
+if(BAANDER_QT_HAVE_FFMPEG)
+    target_compile_definitions(playback PRIVATE BAANDER_QT_HAVE_FFMPEG=1)
+    target_include_directories(playback PRIVATE "${BAANDER_QT_FFMPEG_INCLUDE_DIR}")
+    target_link_libraries(playback PRIVATE ${BAANDER_QT_FFMPEG_LIBRARIES})
+endif()

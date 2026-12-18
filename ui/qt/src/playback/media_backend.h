@@ -4,6 +4,7 @@
 #include <QObject>
 #include <QString>
 #include <QStringList>
+#include <QVariant>
 #include <QVariantList>
 
 namespace baander::playback {
@@ -35,6 +36,30 @@ public:
     virtual QVariantList tracks() const = 0;
     virtual QString propertyString(const QString &name) const = 0;
     virtual double propertyDouble(const QString &name, double fallback = 0.0) const = 0;
+
+    /** Optional mpv stdin-like command interface used by the music engine's playlist and filters. */
+    virtual bool command(const QStringList &arguments, QString *error = nullptr)
+    {
+        Q_UNUSED(arguments);
+        if (error != nullptr) *error = QStringLiteral("Command is not supported by this backend.");
+        return false;
+    }
+    virtual bool setPropertyString(const QString &name, const QString &value)
+    {
+        Q_UNUSED(name);
+        Q_UNUSED(value);
+        return false;
+    }
+    virtual bool observeProperty(const QString &name)
+    {
+        Q_UNUSED(name);
+        return false;
+    }
+    virtual QVariant property(const QString &name) const
+    {
+        const QString text = propertyString(name);
+        return text.isEmpty() ? QVariant() : QVariant(text);
+    }
 
 signals:
     void positionChanged(double position);

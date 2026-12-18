@@ -782,6 +782,18 @@
           "data.value"
         ]
       }
+    },
+    {
+      "method": "get",
+      "path": "/api/user/audio-preferences/",
+      "request": [],
+      "responses": {
+        "200": [
+          "payload",
+          "version"
+        ],
+        "204": []
+      }
     }
   ]
 }

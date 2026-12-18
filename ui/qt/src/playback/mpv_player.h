@@ -43,12 +43,14 @@ public:
     QVariantList tracks() const override;
     QString propertyString(const QString &name) const override;
     double propertyDouble(const QString &name, double fallback = 0.0) const override;
+    bool command(const QStringList &arguments, QString *error = nullptr) override;
+    bool setPropertyString(const QString &name, const QString &value) override;
+    bool observeProperty(const QString &name) override;
+    QVariant property(const QString &name) const override;
     qint64 propertyInt64(const QString &name, qint64 fallback = 0) const;
 
     void togglePaused();
     void seekRelative(double seconds);
-    bool setPropertyString(const QString &name, const QString &value);
-    bool command(const QStringList &arguments, QString *error = nullptr);
     QString lastError() const;
 
     /** mpv's loadfile option string, including `start=` for a resume position. */
