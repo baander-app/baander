@@ -57,6 +57,8 @@ public:
         double position = 0;
         bool hasTransfer = false;
         QJsonObject transfer;
+        QString transferRequestId;
+        QString transferAttemptId;
         QJsonObject lastTransferResult;
         QList<QJsonObject> commands;
         QHash<QString, QString> commandTypes;
@@ -234,6 +236,47 @@ public:
         pushSnapshot(memberId);
     }
 
+    /** The TV loses power: its sockets vanish without close reports and its open transfers fail. */
+    void simulatePowerLoss()
+    {
+        for (auto it = members_.begin(); it != members_.end(); ++it) {
+            MemberState &state = it.value();
+            const QList<QWebSocket *> sockets = state.sockets;
+            state.sockets.clear();
+            for (QWebSocket *socket : sockets) {
+                if (socket == nullptr) continue;
+                bindings_.remove(socket);
+                socket->disconnect(this);
+                socket->abort();
+                socket->deleteLater();
+            }
+            for (auto &endpoint : state.endpoints) {
+                endpoint.available = false;
+                endpoint.retired = true;
+            }
+            state.endpoints.clear();
+            if (state.hasTransfer) {
+                state.hasTransfer = false;
+                state.transfer = QJsonObject();
+                state.lastTransferResult = QJsonObject{
+                    {QStringLiteral("requestId"), state.transferRequestId},
+                    {QStringLiteral("attemptId"), state.transferAttemptId},
+                    {QStringLiteral("state"), QStringLiteral("failed")},
+                    {QStringLiteral("rejectionReason"), QJsonValue::Null},
+                };
+                state.transferRequestId.clear();
+                state.transferAttemptId.clear();
+            }
+            state.commands.clear();
+            state.activeIncarnationId.clear();
+            state.selectedDestinationId.clear();
+            state.desiredState = QStringLiteral("paused");
+            state.observedState = QStringLiteral("paused");
+            ++state.revision;
+        }
+        eventLog.append(QStringLiteral("powerloss"));
+    }
+
     void setEndpointObservation(const QString &memberId, const QString &incarnationId,
                                 const QString &observedState, double position)
     {
@@ -259,6 +302,8 @@ public:
         state.observedState = QStringLiteral("paused");
         state.position = position;
         state.hasTransfer = true;
+        state.transferRequestId = requestId;
+        state.transferAttemptId = attemptId;
         state.transfer = QJsonObject{
             {QStringLiteral("attemptId"), attemptId},
             {QStringLiteral("state"), QStringLiteral("preparing")},
@@ -632,19 +677,59 @@ private:
                 }
                 ++state.revision;
             } else if (commandType == QStringLiteral("prepare")) {
+                const QString requestId = state.transferRequestId.isEmpty() ? commandId : state.transferRequestId;
+                const QString attemptId = state.transferAttemptId.isEmpty()
+                    ? command.value(QStringLiteral("attemptId")).toString() : state.transferAttemptId;
+                state.hasTransfer = false;
+                state.transfer = QJsonObject();
+                state.transferRequestId.clear();
+                state.transferAttemptId.clear();
                 if (outcome == QStringLiteral("rejected")) {
-                    state.hasTransfer = false;
-                    state.transfer = QJsonObject();
                     state.lastTransferResult = QJsonObject{
-                        {QStringLiteral("requestId"), commandId},
-                        {QStringLiteral("attemptId"), command.value(QStringLiteral("attemptId")).toString()},
+                        {QStringLiteral("requestId"), requestId},
+                        {QStringLiteral("attemptId"), attemptId},
                         {QStringLiteral("state"), QStringLiteral("failed")},
                         {QStringLiteral("rejectionReason"), reason},
                     };
                     state.desiredState = QStringLiteral("paused");
                     state.observedState = QStringLiteral("paused");
+                    ++state.revision;
+                } else {
+                    Incarnation *target = findEndpoint(state, incarnationId);
+                    state.lastTransferResult = QJsonObject{
+                        {QStringLiteral("requestId"), requestId},
+                        {QStringLiteral("attemptId"), attemptId},
+                        {QStringLiteral("state"), QStringLiteral("committed")},
+                        {QStringLiteral("rejectionReason"), QJsonValue::Null},
+                    };
+                    state.desiredState = QStringLiteral("playing");
+                    state.observedState = QStringLiteral("playing");
+                    if (target != nullptr) {
+                        state.activeIncarnationId = target->incarnationId;
+                        state.selectedDestinationId = target->destinationId;
+                        target->observedState = state.observedState;
+                        target->position = state.position;
+                    }
+                    ++state.revision;
+                    if (target != nullptr) {
+                        QJsonObject payload = command.value(QStringLiteral("payload")).toObject();
+                        payload.insert(QStringLiteral("desiredState"), QStringLiteral("playing"));
+                        const QJsonObject start{
+                            {QStringLiteral("id"), uuid()},
+                            {QStringLiteral("attemptId"), attemptId},
+                            {QStringLiteral("revision"), state.revision},
+                            {QStringLiteral("incarnationId"), target->incarnationId},
+                            {QStringLiteral("epoch"), target->epoch},
+                            {QStringLiteral("type"), QStringLiteral("start")},
+                            {QStringLiteral("payload"), payload},
+                            {QStringLiteral("expiresAt"), QDateTime::currentDateTimeUtc().addSecs(20).toString(Qt::ISODateWithMs)},
+                        };
+                        state.commands.append(start);
+                        state.commandTypes.insert(start.value(QStringLiteral("id")).toString(), QStringLiteral("start"));
+                        commandsSent.append(CommandRecord{memberId, QStringLiteral("start"), target->incarnationId,
+                                                          target->epoch, state.revision, nextSeq()});
+                    }
                 }
-                ++state.revision;
             } else {
                 ++state.revision;
             }

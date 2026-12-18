@@ -298,7 +298,8 @@ private slots:
         QVERIFY(server.reports.at(0).seq < server.reports.at(1).seq);
         // Reports waited for the registration answer after the reconnect.
         QVERIFY(second.seq < server.reports.at(0).seq);
-        QCOMPARE(session.reports()->size(), 0);
+        // The server records a report before its answer reaches the client, which dequeues it.
+        QTRY_VERIFY_WITH_TIMEOUT(session.reports()->size() == 0, 5000);
         session.stop();
     }
 

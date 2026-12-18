@@ -25,6 +25,7 @@ class PlaybackOverlay : public QObject
     Q_OBJECT
     Q_PROPERTY(QString keyboardMode READ keyboardModeString NOTIFY keyboardModeChanged)
     Q_PROPERTY(bool playing READ playing WRITE setPlaying NOTIFY playingChanged)
+    Q_PROPERTY(bool promptVisible READ promptVisible WRITE setPromptVisible NOTIFY promptVisibleChanged)
     Q_PROPERTY(bool hidden READ hidden WRITE setHidden NOTIFY hiddenChanged)
     Q_PROPERTY(bool layerShellAvailable READ layerShellAvailable CONSTANT)
     Q_PROPERTY(QString scope READ scope WRITE setScope NOTIFY scopeChanged)
@@ -45,6 +46,8 @@ public:
     void setKeyboardMode(playback::KeyboardMode mode);
     bool playing() const { return playing_; }
     void setPlaying(bool playing);
+    bool promptVisible() const { return promptVisible_; }
+    void setPromptVisible(bool visible);
     bool hidden() const { return hidden_; }
     Q_INVOKABLE void setHidden(bool hidden);
     Q_INVOKABLE void toggleHidden() { setHidden(!hidden_); }
@@ -54,16 +57,20 @@ public:
 signals:
     void keyboardModeChanged();
     void playingChanged();
+    void promptVisibleChanged();
     void hiddenChanged();
     void scopeChanged();
 
 private:
     void applyKeyboardMode();
+    void applyEffectiveKeyboardMode();
 
     QQuickWindow *window_ = nullptr;
     bool layerShellAvailable_ = false;
     playback::KeyboardMode keyboardMode_ = playback::KeyboardMode::Exclusive;
+    playback::KeyboardMode baseKeyboardMode_ = playback::KeyboardMode::Exclusive;
     bool playing_ = false;
+    bool promptVisible_ = false;
     bool hidden_ = false;
     QString scope_ = QStringLiteral("baander");
 };

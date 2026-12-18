@@ -41,6 +41,12 @@ class PlaybackEndpointClient : public QObject
 
 public:
     using SendFunction = std::function<bool(const QJsonObject &)>;
+    /**
+     * Decides asynchronously whether a prepare may reach the player. The callback answers with
+     * an empty string to proceed or a PlaybackRejectionReason to refuse. A gate that never
+     * answers leaves the command pending until the session moves to another revision.
+     */
+    using PrepareGate = std::function<void(const PlaybackCommand &, std::function<void(const QString &)>)>;
 
     explicit PlaybackEndpointClient(QObject *parent = nullptr);
 
@@ -49,6 +55,7 @@ public:
     void setSendFunction(SendFunction send);
     void setAdapter(PlaybackAdapter *adapter);
     void setPrepareDecision(std::function<QString(const PlaybackCommand &)> decision);
+    void setPrepareGate(PrepareGate gate);
     void setObserveIntervalMs(int milliseconds);
     QString deviceId() const { return deviceId_; }
     QString endpointId() const { return endpointId_; }
@@ -110,6 +117,7 @@ private:
     SendFunction send_;
     PlaybackAdapter *adapter_ = nullptr;
     std::function<QString(const PlaybackCommand &)> prepareDecision_;
+    PrepareGate prepareGate_;
 
     PlaybackEndpointInfo endpoint_;
     QJsonObject snapshot_;

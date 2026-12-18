@@ -42,6 +42,18 @@ qt_add_executable(tst_live_playback core/tst_live_playback.cpp)
 target_link_libraries(tst_live_playback PRIVATE core Qt6::Test Qt6::WebSockets)
 add_test(NAME tst_live_playback COMMAND tst_live_playback)
 
+qt_add_executable(tst_send_arbitrator core/tst_send_arbitrator.cpp)
+target_link_libraries(tst_send_arbitrator PRIVATE core Qt6::Test Qt6::WebSockets)
+add_test(NAME tst_send_arbitrator COMMAND tst_send_arbitrator)
+
+qt_add_executable(tst_playback_overlay
+    app/tst_playback_overlay.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/app/playback_overlay.cpp)
+set_target_properties(tst_playback_overlay PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
+target_include_directories(tst_playback_overlay PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../src")
+target_link_libraries(tst_playback_overlay PRIVATE core playback Qt6::Test Qt6::Gui Qt6::Quick)
+add_test(NAME tst_playback_overlay COMMAND tst_playback_overlay)
+
 qt_add_executable(tst_catalog_models core/tst_catalog_models.cpp)
 target_link_libraries(tst_catalog_models PRIVATE core Qt6::Test)
 add_test(NAME tst_catalog_models COMMAND tst_catalog_models)
@@ -90,6 +102,7 @@ target_link_libraries(tst_mpv_resilience PRIVATE playback core Qt6::Test)
 add_test(NAME tst_mpv_resilience COMMAND tst_mpv_resilience)
 
 set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client tst_box_config tst_qr_code
-    tst_device_flow tst_member_store tst_member_pin tst_member_switch tst_live_playback tst_catalog_models
+    tst_device_flow tst_member_store tst_member_pin tst_member_switch tst_live_playback tst_send_arbitrator
+    tst_playback_overlay tst_catalog_models
     tst_viewing_model tst_viewing_client tst_qml
     tst_media_delivery tst_viewing_progress tst_refresh_rate tst_output_options tst_playback_engine tst_mpv tst_mpv_resilience PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)

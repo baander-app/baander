@@ -54,6 +54,7 @@ public:
     OfflineReportQueue *reports() const { return reports_; }
     void setAdapter(PlaybackAdapter *adapter);
     void setPrepareDecision(std::function<QString(const PlaybackCommand &)> decision);
+    void setPrepareGate(PlaybackEndpointClient::PrepareGate gate);
     void setCapabilities(const QStringList &capabilities);
     void setObserveIntervalMs(int milliseconds);
     void setReconnectPolicy(int initialDelayMs, int maxDelayMs);

@@ -69,18 +69,35 @@ void PlaybackOverlay::bindEngine(playback::VideoPlaybackEngine *engine)
 
 void PlaybackOverlay::setKeyboardMode(playback::KeyboardMode mode)
 {
-    if (keyboardMode_ == mode) return;
-    keyboardMode_ = mode;
-    applyKeyboardMode();
-    emit keyboardModeChanged();
+    baseKeyboardMode_ = mode;
+    applyEffectiveKeyboardMode();
 }
 
 void PlaybackOverlay::setPlaying(bool playing)
 {
     if (playing_ == playing) return;
     playing_ = playing;
-    setKeyboardMode(playback::keyboardModeForPlayback(playing));
+    baseKeyboardMode_ = playback::keyboardModeForPlayback(playing);
+    applyEffectiveKeyboardMode();
     emit playingChanged();
+}
+
+void PlaybackOverlay::setPromptVisible(bool visible)
+{
+    if (promptVisible_ == visible) return;
+    promptVisible_ = visible;
+    applyEffectiveKeyboardMode();
+    emit promptVisibleChanged();
+}
+
+void PlaybackOverlay::applyEffectiveKeyboardMode()
+{
+    const playback::KeyboardMode effective = promptVisible_ ? playback::KeyboardMode::Exclusive
+                                                           : baseKeyboardMode_;
+    if (keyboardMode_ == effective) return;
+    keyboardMode_ = effective;
+    applyKeyboardMode();
+    emit keyboardModeChanged();
 }
 
 void PlaybackOverlay::setHidden(bool hidden)

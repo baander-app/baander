@@ -10,6 +10,7 @@ FocusScope {
     property string declineText: "Decline"
     property int timeoutSeconds: 30
     property int remainingSeconds: timeoutSeconds
+    property bool externalCountdown: false
     property bool wasOpen: false
     property var savedFocusItem: null
 
@@ -32,7 +33,7 @@ FocusScope {
     function activateOpen() {
         if (root.wasOpen) return;
         root.wasOpen = true;
-        root.remainingSeconds = root.timeoutSeconds;
+        if (!root.externalCountdown) root.remainingSeconds = root.timeoutSeconds;
         root.savedFocusItem = root.Window.activeFocusItem;
         root.declineButton.forceActiveFocus();
     }
@@ -150,8 +151,9 @@ FocusScope {
         id: countdownTimer
         interval: 1000
         repeat: true
-        running: root.open && root.remainingSeconds > 0
+        running: root.open && !root.externalCountdown && root.remainingSeconds > 0
         onTriggered: {
+            if (root.externalCountdown) return;
             root.remainingSeconds -= 1;
             if (root.remainingSeconds <= 0) {
                 root.timedOut();

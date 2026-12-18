@@ -131,6 +131,11 @@ void MemberLiveSession::setPrepareDecision(std::function<QString(const PlaybackC
     if (endpoint_ != nullptr) endpoint_->setPrepareDecision(std::move(decision));
 }
 
+void MemberLiveSession::setPrepareGate(PlaybackEndpointClient::PrepareGate gate)
+{
+    if (endpoint_ != nullptr) endpoint_->setPrepareGate(std::move(gate));
+}
+
 void MemberLiveSession::setCapabilities(const QStringList &capabilities)
 {
     if (endpoint_ == nullptr) return;

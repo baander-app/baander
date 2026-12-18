@@ -77,6 +77,11 @@ void PlaybackEndpointClient::setPrepareDecision(std::function<QString(const Play
     prepareDecision_ = std::move(decision);
 }
 
+void PlaybackEndpointClient::setPrepareGate(PrepareGate gate)
+{
+    prepareGate_ = std::move(gate);
+}
+
 void PlaybackEndpointClient::setObserveIntervalMs(int milliseconds)
 {
     observeMs_ = std::max(1, milliseconds);
@@ -314,35 +319,54 @@ void PlaybackEndpointClient::executeCommand(const PlaybackCommand &command, int 
     }
 
     if (type == QStringLiteral("prepare")) {
-        if (prepareDecision_) {
-            const QString reason = prepareDecision_(command);
-            if (!reason.isEmpty()) {
+        const auto proceed = [this, command, finish, generation]() {
+            if (generation != generation_) return;
+            if (prepareDecision_) {
+                const QString reason = prepareDecision_(command);
+                if (!reason.isEmpty()) {
+                    PlaybackAdapterResult result;
+                    result.ok = false;
+                    result.rejectionReason = normalizedRejectionReason(reason);
+                    result.error = QStringLiteral("The TV refused the preparation: %1").arg(result.rejectionReason);
+                    finish(result);
+                    return;
+                }
+            }
+            if (adapter_ == nullptr) {
                 PlaybackAdapterResult result;
                 result.ok = false;
-                result.rejectionReason = normalizedRejectionReason(reason);
-                result.error = QStringLiteral("The TV refused the preparation: %1").arg(result.rejectionReason);
+                result.rejectionReason = QStringLiteral("unknown");
+                result.error = QStringLiteral("The box has no player to prepare media.");
                 finish(result);
                 return;
             }
-        }
-        if (adapter_ == nullptr) {
-            PlaybackAdapterResult result;
-            result.ok = false;
-            result.rejectionReason = QStringLiteral("unknown");
-            result.error = QStringLiteral("The box has no player to prepare media.");
-            finish(result);
+            adapter_->prepare(command, [finish](const PlaybackAdapterResult &result) {
+                PlaybackAdapterResult out = result;
+                if (!out.ok) {
+                    out.rejectionReason = normalizedRejectionReason(out.rejectionReason);
+                    if (out.error.isEmpty()) {
+                        out.error = QStringLiteral("The preparation failed: %1").arg(out.rejectionReason);
+                    }
+                }
+                finish(out);
+            });
+        };
+        if (prepareGate_) {
+            prepareGate_(command, [this, generation, finish, proceed](const QString &reason) {
+                if (generation != generation_) return;
+                if (!reason.isEmpty()) {
+                    PlaybackAdapterResult result;
+                    result.ok = false;
+                    result.rejectionReason = normalizedRejectionReason(reason);
+                    result.error = QStringLiteral("The TV refused the preparation: %1").arg(result.rejectionReason);
+                    finish(result);
+                    return;
+                }
+                proceed();
+            });
             return;
         }
-        adapter_->prepare(command, [finish](const PlaybackAdapterResult &result) {
-            PlaybackAdapterResult out = result;
-            if (!out.ok) {
-                out.rejectionReason = normalizedRejectionReason(out.rejectionReason);
-                if (out.error.isEmpty()) {
-                    out.error = QStringLiteral("The preparation failed: %1").arg(out.rejectionReason);
-                }
-            }
-            finish(out);
-        });
+        proceed();
         return;
     }
 

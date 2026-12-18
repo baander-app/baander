@@ -21,6 +21,8 @@ qt_add_qml_module(screens
         SeriesGrid.qml
         SignInScreen.qml
         TvHome.qml
+        TvPromptOverlay.qml
+        TvSendFailureOverlay.qml
         ViewingHomeScreen.qml
 )
 target_link_libraries(screens PUBLIC componentsplugin themeplugin Qt6::Quick)

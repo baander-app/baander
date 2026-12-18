@@ -27,6 +27,7 @@ qt_add_library(core STATIC
     playback_endpoint_client.cpp playback_endpoint_client.h
     member_live_session.cpp member_live_session.h
     member_live_sessions.cpp member_live_sessions.h
+    send_arbitrator.cpp send_arbitrator.h
     playback_queue.cpp playback_queue.h
     catalog_items.cpp catalog_items.h
     catalog_util.h
