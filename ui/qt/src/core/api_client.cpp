@@ -1,0 +1,392 @@
+#include "core/api_client.h"
+
+#include <QJsonParseError>
+#include <QList>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+
+namespace baander::core {
+
+namespace {
+
+void setError(QString *error, const QString &message)
+{
+    if (error != nullptr) *error = message;
+}
+
+QByteArray headerValue(const QNetworkReply *reply, const QByteArray &name)
+{
+    for (const auto &pair : reply->rawHeaderPairs()) {
+        if (pair.first.compare(name, Qt::CaseInsensitive) == 0) return pair.second;
+    }
+    return {};
+}
+
+ApiResponse clientError(const QString &message)
+{
+    ApiResponse response;
+    response.ok = false;
+    response.status = 0;
+    response.error = message;
+    return response;
+}
+
+} // namespace
+
+struct ApiClient::RequestState {
+    ApiRequest request;
+    QUrl url;
+    Callback callback;
+    bool tokenEndpoint = false;
+    bool nonceRetried = false;
+    bool refreshRetried = false;
+    QString usedAccessToken;
+};
+
+QString ApiResponse::oauthError() const
+{
+    if (!json.isObject()) return {};
+    return json.object().value(QStringLiteral("error")).toString();
+}
+
+QString ApiResponse::oauthErrorDescription() const
+{
+    if (!json.isObject()) return {};
+    return json.object().value(QStringLiteral("error_description")).toString();
+}
+
+std::optional<TokenPair> tokenPairFromJson(const QJsonObject &json, const QDateTime &now,
+                                           const QString &previousRefreshToken, QString *error)
+{
+    const QString accessToken = json.value(QStringLiteral("access_token")).toString();
+    if (accessToken.isEmpty()) {
+        setError(error, QStringLiteral("The token response has no access_token."));
+        return std::nullopt;
+    }
+    if (!json.value(QStringLiteral("expires_in")).isDouble()) {
+        setError(error, QStringLiteral("The token response has no expires_in."));
+        return std::nullopt;
+    }
+    const int expiresIn = json.value(QStringLiteral("expires_in")).toInt();
+    if (expiresIn <= 0) {
+        setError(error, QStringLiteral("The token response has an invalid expires_in."));
+        return std::nullopt;
+    }
+    QString refreshToken = json.value(QStringLiteral("refresh_token")).toString();
+    if (refreshToken.isEmpty()) refreshToken = previousRefreshToken;
+
+    TokenPair pair;
+    pair.accessToken = accessToken;
+    pair.refreshToken = refreshToken;
+    pair.expiresAt = now.addSecs(expiresIn);
+    pair.scope = json.value(QStringLiteral("scope")).toString();
+    return pair;
+}
+
+ApiClient::ApiClient(QObject *parent)
+    : QObject(parent)
+    , manager_(new QNetworkAccessManager(this))
+    , clock_([] { return QDateTime::currentDateTimeUtc(); })
+{
+}
+
+ApiClient::ApiClient(QNetworkAccessManager *manager, QObject *parent)
+    : QObject(parent)
+    , manager_(manager != nullptr ? manager : new QNetworkAccessManager(this))
+    , clock_([] { return QDateTime::currentDateTimeUtc(); })
+{
+}
+
+ApiClient::~ApiClient() = default;
+
+void ApiClient::setBaseUrl(const QUrl &baseUrl)
+{
+    baseUrl_ = baseUrl;
+}
+
+QUrl ApiClient::baseUrl() const
+{
+    return baseUrl_;
+}
+
+void ApiClient::setClientId(const QString &clientId)
+{
+    clientId_ = clientId;
+}
+
+QString ApiClient::clientId() const
+{
+    return clientId_;
+}
+
+void ApiClient::setDpopKey(std::shared_ptr<DpopKey> key)
+{
+    key_ = std::move(key);
+}
+
+std::shared_ptr<DpopKey> ApiClient::dpopKey() const
+{
+    return key_;
+}
+
+void ApiClient::setTokens(const TokenPair &tokens)
+{
+    tokens_ = tokens;
+}
+
+const TokenPair &ApiClient::tokens() const
+{
+    return tokens_;
+}
+
+void ApiClient::setRefreshLeewaySeconds(int seconds)
+{
+    refreshLeewaySeconds_ = seconds;
+}
+
+int ApiClient::refreshLeewaySeconds() const
+{
+    return refreshLeewaySeconds_;
+}
+
+void ApiClient::setClock(std::function<QDateTime()> clock)
+{
+    clock_ = clock ? std::move(clock) : std::function<QDateTime()>([] { return QDateTime::currentDateTimeUtc(); });
+}
+
+void ApiClient::setDpopNonce(const QString &nonce)
+{
+    nonce_ = nonce;
+}
+
+QString ApiClient::dpopNonce() const
+{
+    return nonce_;
+}
+
+QUrl ApiClient::resolveUrl(const QString &path) const
+{
+    const QUrl url(path);
+    if (!url.isRelative()) return url;
+    return baseUrl_.resolved(url);
+}
+
+bool ApiClient::tokensNeedRefresh() const
+{
+    if (tokens_.refreshToken.isEmpty()) return false;
+    if (tokens_.accessToken.isEmpty() || !tokens_.expiresAt.isValid()) return true;
+    const QDateTime now = clock_ ? clock_() : QDateTime::currentDateTimeUtc();
+    return tokens_.expiresAt <= now.addSecs(refreshLeewaySeconds_);
+}
+
+void ApiClient::send(const ApiRequest &request, Callback callback)
+{
+    auto state = std::make_shared<RequestState>();
+    state->request = request;
+    state->url = resolveUrl(request.path);
+    state->callback = std::move(callback);
+
+    if (request.authenticated && tokens_.accessToken.isEmpty() && tokens_.refreshToken.isEmpty()) {
+        state->callback(clientError(QStringLiteral("No signed-in member credentials.")));
+        return;
+    }
+    if (request.authenticated && tokensNeedRefresh()) {
+        requestRefresh([this, state](bool ok, const ApiResponse &errorResponse) {
+            if (!ok) {
+                state->callback(errorResponse);
+                return;
+            }
+            startRequest(state);
+        });
+        return;
+    }
+    startRequest(state);
+}
+
+void ApiClient::get(const QString &path, Callback callback)
+{
+    ApiRequest request;
+    request.method = "GET";
+    request.path = path;
+    send(request, std::move(callback));
+}
+
+void ApiClient::postJson(const QString &path, const QJsonObject &body, Callback callback)
+{
+    ApiRequest request;
+    request.method = "POST";
+    request.path = path;
+    request.body = QJsonDocument(body).toJson(QJsonDocument::Compact);
+    request.contentType = "application/json";
+    send(request, std::move(callback));
+}
+
+void ApiClient::putJson(const QString &path, const QJsonObject &body, Callback callback)
+{
+    ApiRequest request;
+    request.method = "PUT";
+    request.path = path;
+    request.body = QJsonDocument(body).toJson(QJsonDocument::Compact);
+    request.contentType = "application/json";
+    send(request, std::move(callback));
+}
+
+void ApiClient::tokenRequest(const QJsonObject &parameters, Callback callback)
+{
+    auto state = std::make_shared<RequestState>();
+    state->request.method = "POST";
+    state->request.path = QStringLiteral("/api/oauth/token");
+    state->request.body = QJsonDocument(parameters).toJson(QJsonDocument::Compact);
+    state->request.contentType = "application/json";
+    state->request.authenticated = false;
+    state->request.dpop = true;
+    state->url = resolveUrl(state->request.path);
+    state->callback = std::move(callback);
+    state->tokenEndpoint = true;
+    startRequest(state);
+}
+
+void ApiClient::startRequest(const std::shared_ptr<RequestState> &state)
+{
+    if (state->request.dpop && !key_) {
+        state->callback(clientError(QStringLiteral("No DPoP key is loaded.")));
+        return;
+    }
+
+    QNetworkRequest networkRequest(state->url);
+    networkRequest.setRawHeader("Accept", "application/json");
+    if (!state->request.contentType.isEmpty()) {
+        networkRequest.setHeader(QNetworkRequest::ContentTypeHeader,
+                                 QString::fromLatin1(state->request.contentType));
+    }
+
+    const QString accessToken = state->request.authenticated ? tokens_.accessToken : QString();
+    state->usedAccessToken = accessToken;
+    if (state->request.dpop) {
+        DpopProofOptions options;
+        if (state->request.authenticated) options.accessToken = accessToken;
+        options.nonce = nonce_;
+        QString error;
+        const QString proof = buildDpopProof(*key_, state->request.method, state->url, options, &error);
+        if (proof.isEmpty()) {
+            state->callback(clientError(error.isEmpty() ? QStringLiteral("Could not build a DPoP proof.") : error));
+            return;
+        }
+        networkRequest.setRawHeader("DPoP", proof.toUtf8());
+        if (!accessToken.isEmpty()) {
+            networkRequest.setRawHeader("Authorization", QByteArrayLiteral("DPoP ") + accessToken.toUtf8());
+        }
+    }
+
+    QNetworkReply *reply = manager_->sendCustomRequest(networkRequest, state->request.method, state->request.body);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, state]() { handleReply(state, reply); });
+}
+
+void ApiClient::handleReply(const std::shared_ptr<RequestState> &state, QNetworkReply *reply)
+{
+    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    const int networkError = static_cast<int>(reply->error());
+    const QString networkErrorString = reply->error() == QNetworkReply::NoError ? QString() : reply->errorString();
+    const QByteArray body = reply->readAll();
+    const QByteArray nextNonce = headerValue(reply, "DPoP-Nonce");
+    reply->deleteLater();
+
+    if (!nextNonce.isEmpty()) nonce_ = QString::fromLatin1(nextNonce);
+
+    ApiResponse response;
+    response.status = status;
+    response.body = body;
+    response.networkError = networkError;
+    response.error = networkErrorString;
+    if (!body.isEmpty()) {
+        QJsonParseError parseError{};
+        response.json = QJsonDocument::fromJson(body, &parseError);
+        if (parseError.error != QJsonParseError::NoError) response.json = QJsonDocument();
+    }
+    response.ok = networkError == static_cast<int>(QNetworkReply::NoError) && status >= 200 && status < 300;
+
+    const bool challenged = response.status == 400 && response.oauthError() == QStringLiteral("use_dpop_nonce");
+    if (challenged && !state->nonceRetried && !nextNonce.isEmpty()) {
+        state->nonceRetried = true;
+        startRequest(state);
+        return;
+    }
+
+    if (state->tokenEndpoint) {
+        state->callback(response);
+        return;
+    }
+
+    if (state->request.authenticated && state->request.dpop && status == 401 && !state->refreshRetried) {
+        if (!tokens_.accessToken.isEmpty() && tokens_.accessToken != state->usedAccessToken) {
+            state->refreshRetried = true;
+            startRequest(state);
+            return;
+        }
+        if (!tokens_.refreshToken.isEmpty()) {
+            state->refreshRetried = true;
+            requestRefresh([this, state, response](bool ok, const ApiResponse &errorResponse) {
+                if (!ok) {
+                    state->callback(errorResponse);
+                    return;
+                }
+                startRequest(state);
+            });
+            return;
+        }
+    }
+
+    state->callback(response);
+}
+
+void ApiClient::requestRefresh(RefreshDone done)
+{
+    if (refreshInFlight_) {
+        refreshWaiters_.append(std::move(done));
+        return;
+    }
+    if (tokens_.refreshToken.isEmpty() || !key_) {
+        done(false, clientError(QStringLiteral("No refresh token or DPoP key is available.")));
+        return;
+    }
+
+    refreshInFlight_ = true;
+    refreshWaiters_.append(std::move(done));
+
+    QJsonObject parameters{
+        {QStringLiteral("grant_type"), QStringLiteral("refresh_token")},
+        {QStringLiteral("refresh_token"), tokens_.refreshToken},
+    };
+    if (!clientId_.isEmpty()) parameters.insert(QStringLiteral("client_id"), clientId_);
+
+    tokenRequest(parameters, [this](const ApiResponse &response) {
+        ApiResponse result = response;
+        bool ok = false;
+        if (response.ok) {
+            const QDateTime now = clock_ ? clock_() : QDateTime::currentDateTimeUtc();
+            QString parseError;
+            const auto pair = tokenPairFromJson(response.json.object(), now, tokens_.refreshToken, &parseError);
+            if (pair) {
+                tokens_ = *pair;
+                ok = true;
+                emit tokensChanged();
+            } else {
+                result.ok = false;
+                result.error = parseError;
+            }
+        } else {
+            const QString oauthError = response.oauthError();
+            if (oauthError == QStringLiteral("invalid_grant") || oauthError == QStringLiteral("invalid_client")
+                || oauthError == QStringLiteral("unauthorized_client")) {
+                emit refreshRejected(oauthError, response.oauthErrorDescription());
+            }
+        }
+
+        refreshInFlight_ = false;
+        const QList<RefreshDone> waiters = std::move(refreshWaiters_);
+        refreshWaiters_.clear();
+        for (const RefreshDone &waiter : waiters) waiter(ok, result);
+    });
+}
+
+} // namespace baander::core

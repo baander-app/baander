@@ -1,3 +1,28 @@
-qt_add_library(core STATIC identity.cpp identity.h)
+qt_add_library(core STATIC
+    identity.cpp identity.h
+    base64url.cpp base64url.h
+    secure_file.cpp secure_file.h
+    key_store.cpp key_store.h
+    signature_format.cpp signature_format.h
+    file_key_store.cpp file_key_store.h
+    tpm_key_store.cpp tpm_key_store.h
+    key_storage.cpp key_storage.h
+    dpop_proof.cpp dpop_proof.h
+    api_client.cpp api_client.h
+)
 target_include_directories(core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
-target_link_libraries(core PUBLIC Qt6::Core)
+target_link_libraries(core PUBLIC Qt6::Core Qt6::Network PRIVATE OpenSSL::Crypto)
+
+# The TPM key store is built when tpm2-tss is available; otherwise the file backend is the only one.
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+    pkg_check_modules(TSS2_ESYS QUIET IMPORTED_TARGET tss2-esys)
+    pkg_check_modules(TSS2_TCTILDR QUIET IMPORTED_TARGET tss2-tctildr)
+    if(TSS2_ESYS_FOUND AND TSS2_TCTILDR_FOUND)
+        target_compile_definitions(core PRIVATE BAANDER_QT_HAVE_TPM2=1)
+        target_link_libraries(core PRIVATE PkgConfig::TSS2_ESYS PkgConfig::TSS2_TCTILDR)
+        message(STATUS "baander-qt core: TPM 2.0 key store enabled (tpm2-tss)")
+    else()
+        message(STATUS "baander-qt core: tpm2-tss not found; TPM key store disabled, file backend only")
+    endif()
+endif()

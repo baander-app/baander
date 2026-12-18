@@ -25,6 +25,15 @@
       "responses": {
         "200": []
       }
+    },
+    {
+      "method": "get",
+      "path": "/api/user/player-preferences/",
+      "request": [],
+      "responses": {
+        "200": ["payload", "version"],
+        "204": []
+      }
     }
   ]
 }

@@ -1,0 +1,273 @@
+import QtQuick
+import QtTest
+import Baander.Theme
+import Baander.Components
+
+TestCase {
+    id: testCase
+    name: "StatesAndKeyboard"
+    when: windowShown
+    width: 1920
+    height: 1080
+
+    function create(component, properties) {
+        return createTemporaryObject(component, testCase.Window.window.contentItem, properties);
+    }
+
+    Component {
+        id: stateComponent
+
+        ListState {
+            width: 1280
+            height: 720
+        }
+    }
+
+    Component {
+        id: keyboardComponent
+
+        OnScreenKeyboard {
+        }
+    }
+
+    Component {
+        id: headerComponent
+
+        DetailHeader {
+            width: 1600
+            title: "Abbey Road"
+            subtitle: "The Beatles"
+        }
+    }
+
+    function activeFocusLeaves(item) {
+        let count = 0;
+        const children = item.children || [];
+        for (let i = 0; i < children.length; ++i) count += activeFocusLeaves(children[i]);
+        if (item.activeFocus === true && count === 0) count = 1;
+        return count;
+    }
+
+    function visibleFocusRings(item) {
+        let count = 0;
+        if (item.focusRing !== undefined && item.focusRing !== null && item.focusRing.visible === true) count += 1;
+        const children = item.children || [];
+        for (let i = 0; i < children.length; ++i) count += visibleFocusRings(children[i]);
+        return count;
+    }
+
+    function pressKey(key) {
+        keyClick(key);
+        wait(0);
+    }
+
+    function test_loading_state_shows_placeholder_rows() {
+        const view = create(stateComponent, { state: "loading" });
+        verify(view !== null);
+        wait(0);
+
+        verify(view.loading);
+        verify(view.loadingContent.visible);
+        verify(!view.stateContent.visible);
+        compare(view.placeholderRepeater.count, 4);
+        const placeholder = view.placeholderRepeater.itemAt(0);
+        verify(placeholder !== null);
+        compare(placeholder.height, Theme.row.listHeight);
+        compare(placeholder.width, view.width - 2 * Theme.space.md);
+        verify(!view.retryButton.visible);
+        verify(!view.actionButton.visible);
+    }
+
+    function test_empty_home_offers_the_a_z_grids() {
+        const view = create(stateComponent, { state: "emptyHome" });
+        verify(view !== null);
+        wait(0);
+        let actions = 0;
+        view.actionTriggered.connect(function() { actions += 1; });
+
+        verify(!view.loading);
+        verify(view.stateContent.visible);
+        compare(view.headingText.text, "Your library is empty");
+        compare(view.messageText.text, "Open the A–Z grids to browse the whole library.");
+        verify(view.actionButton.visible);
+        compare(view.actionButton.text, "Browse A–Z grids");
+        verify(!view.retryButton.visible);
+
+        view.focusInitial();
+        wait(0);
+        verify(view.actionButton.activeFocus);
+        compare(activeFocusLeaves(view), 1);
+        compare(visibleFocusRings(view), 1);
+        pressKey(Qt.Key_Return);
+        compare(actions, 1);
+    }
+
+    function test_server_unreachable_retries_automatically_and_by_button() {
+        const view = create(stateComponent, {
+            state: "serverUnreachable",
+            retryInterval: 40
+        });
+        verify(view !== null);
+        let retries = 0;
+        view.retryRequested.connect(function() { retries += 1; });
+        wait(0);
+
+        compare(view.headingText.text, "The server cannot be reached");
+        compare(view.messageText.text, "Check the connection and try again. Retrying…");
+        verify(view.retryButton.visible);
+        compare(view.retryButton.text, "Retry");
+        verify(!view.actionButton.visible);
+
+        wait(130);
+        verify(view.retryCount >= 1);
+        verify(retries >= 1);
+
+        const before = retries;
+        view.focusInitial();
+        wait(0);
+        verify(view.retryButton.activeFocus);
+        compare(activeFocusLeaves(view), 1);
+        compare(visibleFocusRings(view), 1);
+        pressKey(Qt.Key_Return);
+        verify(retries > before);
+    }
+
+    function test_row_error_shows_retry() {
+        const view = create(stateComponent, { state: "rowError" });
+        verify(view !== null);
+        wait(0);
+
+        verify(!view.loading);
+        compare(view.messageText.text, "This row could not be loaded. Try again.");
+        verify(view.retryButton.visible);
+        verify(!view.actionButton.visible);
+
+        view.focusInitial();
+        wait(0);
+        verify(view.retryButton.activeFocus);
+        compare(activeFocusLeaves(view), 1);
+        compare(visibleFocusRings(view), 1);
+    }
+
+    function test_no_search_results_shows_query() {
+        const view = create(stateComponent, {
+            state: "noResults",
+            query: "abba"
+        });
+        verify(view !== null);
+        wait(0);
+
+        compare(view.headingText.text, "No results found");
+        compare(view.messageText.text, "No results for “abba”. Try another search.");
+        verify(!view.retryButton.visible);
+        verify(!view.actionButton.visible);
+    }
+
+    function test_playback_failure_shows_message() {
+        const view = create(stateComponent, { state: "playbackFailure" });
+        verify(view !== null);
+        wait(0);
+
+        compare(view.headingText.text, "This video could not be played");
+        compare(view.messageText.text, "Try again, or choose something else.");
+        verify(!view.retryButton.visible);
+        verify(!view.actionButton.visible);
+    }
+
+    function test_on_screen_keyboard_types_abba_with_arrows_and_ok() {
+        const keyboard = create(keyboardComponent);
+        verify(keyboard !== null);
+        keyboard.focusInitial();
+        wait(0);
+
+        verify(keyboard.keyRepeater.itemAt(0).activeFocus);
+        compare(keyboard.activeKeyIndex, 0);
+        compare(keyboard.keys[0], "a");
+        compare(activeFocusLeaves(keyboard), 1);
+        compare(visibleFocusRings(keyboard), 1);
+        compare(keyboard.previewText.text, "Use the arrows and OK to search.");
+
+        pressKey(Qt.Key_Return);
+        compare(keyboard.text, "a");
+        compare(activeFocusLeaves(keyboard), 1);
+        compare(visibleFocusRings(keyboard), 1);
+
+        pressKey(Qt.Key_Right);
+        verify(keyboard.keyRepeater.itemAt(1).activeFocus);
+        pressKey(Qt.Key_Return);
+        compare(keyboard.text, "ab");
+        pressKey(Qt.Key_Return);
+        compare(keyboard.text, "abb");
+        pressKey(Qt.Key_Left);
+        verify(keyboard.keyRepeater.itemAt(0).activeFocus);
+        pressKey(Qt.Key_Return);
+
+        compare(keyboard.text, "abba");
+        compare(activeFocusLeaves(keyboard), 1);
+        compare(visibleFocusRings(keyboard), 1);
+        compare(keyboard.previewText.text, "No results found");
+
+        keyboard.results = ["ABBA", { title: "Arrival" }];
+        wait(0);
+        verify(keyboard.previewText.text.indexOf("ABBA") >= 0);
+        verify(keyboard.previewText.text.indexOf("Arrival") >= 0);
+
+        keyboard.focusKey(26);
+        wait(0);
+        verify(keyboard.keyRepeater.itemAt(26).activeFocus);
+        pressKey(Qt.Key_Return);
+        compare(keyboard.text, "abb");
+
+        keyboard.focusKey(27);
+        wait(0);
+        pressKey(Qt.Key_Return);
+        compare(keyboard.text, "abb ");
+    }
+
+    function test_detail_header_shows_metadata_and_actions() {
+        const header = create(headerComponent);
+        verify(header !== null);
+        wait(0);
+
+        compare(header.height, Theme.row.listHeight);
+        compare(header.titleText.text, "Abbey Road");
+        compare(header.subtitleText.text, "The Beatles");
+        compare(header.titleText.font.pixelSize, Theme.text.title.size);
+        compare(header.titleText.font.family, Theme.font.ui);
+        compare(header.subtitleText.font.pixelSize, Theme.text.bodySm.size);
+        verify(header.backButton.visible);
+        verify(header.secondaryButton.visible);
+        verify(header.primaryButton.visible);
+        verify(Qt.colorEqual(header.accentUnderline.color, Theme.color.accentText));
+        compare(header.accentUnderline.height, Theme.focus.ringWidth);
+
+        let primary = 0;
+        let secondary = 0;
+        let back = 0;
+        header.primaryActionTriggered.connect(function() { primary += 1; });
+        header.secondaryActionTriggered.connect(function() { secondary += 1; });
+        header.backRequested.connect(function() { back += 1; });
+
+        header.focusInitial();
+        wait(0);
+        verify(header.primaryButton.activeFocus);
+        compare(activeFocusLeaves(header), 1);
+        compare(visibleFocusRings(header), 1);
+        pressKey(Qt.Key_Return);
+        compare(primary, 1);
+
+        header.secondaryButton.forceActiveFocus();
+        wait(0);
+        verify(header.secondaryButton.focusRing.visible);
+        pressKey(Qt.Key_Return);
+        compare(secondary, 1);
+
+        header.backButton.forceActiveFocus();
+        wait(0);
+        verify(header.backButton.focusRing.visible);
+        pressKey(Qt.Key_Return);
+        compare(back, 1);
+        compare(activeFocusLeaves(header), 1);
+        compare(visibleFocusRings(header), 1);
+    }
+}

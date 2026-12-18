@@ -3200,7 +3200,7 @@ jobs:
             QT_QPA_PLATFORM: offscreen
         steps:
             -   name: Install the Qt toolchain
-                run: zypper --non-interactive install --no-recommends git-core cmake ninja gcc-c++ nodejs-default qt6-base-devel qt6-declarative-devel qt6-quicktest-devel qt6-test-devel
+                run: zypper --non-interactive install --no-recommends git-core cmake ninja gcc-c++ nodejs-default libopenssl-devel tpm2-0-tss-devel qt6-base-devel qt6-declarative-devel qt6-quicktest-devel qt6-test-devel
             -   name: Checkout
                 env:
                     GIT_TOKEN: ${{ secrets.GITHUB_TOKEN }}
