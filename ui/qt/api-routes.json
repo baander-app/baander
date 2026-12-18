@@ -521,6 +521,110 @@
         "409": [],
         "422": []
       }
+    },
+    {
+      "method": "post",
+      "path": "/api/stream/delivery",
+      "request": [
+        "kind",
+        "id",
+        "requestId",
+        "containers",
+        "videoCodecs",
+        "audioCodecs",
+        "passthroughAudioCodecs",
+        "transports",
+        "pixelFormats",
+        "maxBitDepth",
+        "supportsHdr",
+        "selectsTracksInFile",
+        "audioStreamIndex",
+        "audioOffsetMs",
+        "qualityTier",
+        "selectedSubtitleKey",
+        "selectedSubtitleRevision",
+        "subtitleOffsetMs",
+        "subtitleRendererSupported",
+        "subtitleBurnIn",
+        "sourcePlaybackFailed",
+        "party"
+      ],
+      "responses": {
+        "200": [
+          "kind",
+          "reason",
+          "url",
+          "requestId",
+          "jobId",
+          "sessionId",
+          "selectedSubtitleKey",
+          "subtitleDelivery",
+          "sourceQualityAvailable",
+          "selection.container",
+          "selection.transport",
+          "selection.videoStreamIndex",
+          "selection.audioStreamIndex"
+        ],
+        "409": [
+          "error.message"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/stream/sign",
+      "request": [
+        "path",
+        "requestId",
+        "audioStreamIndex",
+        "audioOffsetMs",
+        "selectedSubtitleKey",
+        "selectedSubtitleRevision",
+        "subtitleOffsetMs",
+        "qualityTier",
+        "party",
+        "refresh",
+        "jobIds",
+        "attachedSet",
+        "position",
+        "status"
+      ],
+      "responses": {
+        "200": [
+          "url",
+          "requestId",
+          "jobId",
+          "jobIds",
+          "sessionId",
+          "generation",
+          "revision",
+          "position",
+          "startTime",
+          "duration",
+          "ready",
+          "status",
+          "renditionSet",
+          "exp"
+        ],
+        "410": [
+          "error"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/activity/videos/{publicId}/progress",
+      "request": [
+        "titleKind",
+        "titleId",
+        "positionSeconds",
+        "action",
+        "sourceGeneration",
+        "reportedAt"
+      ],
+      "responses": {
+        "200": []
+      }
     }
   ]
 }

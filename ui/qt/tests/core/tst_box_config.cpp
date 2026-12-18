@@ -90,6 +90,30 @@ private slots:
             QVERIFY(error.contains(u"server_url"_s));
         }
     }
+
+    void parsesRefreshRateMatchingSetting()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString defaultPath = writeConfig(directory,
+                                                "server_url=https://baander.app\n");
+        const BoxConfig defaults = BoxConfig::load(defaultPath);
+        QVERIFY(defaults.isValid());
+        QVERIFY(defaults.refreshRateMatching());
+
+        const QString offPath = writeConfig(directory,
+                                            "server_url=https://baander.app\nrefresh_rate_matching=off\n");
+        const BoxConfig off = BoxConfig::load(offPath);
+        QVERIFY(off.isValid());
+        QVERIFY(!off.refreshRateMatching());
+
+        const QString invalidPath = writeConfig(directory,
+                                                "server_url=https://baander.app\nrefresh_rate_matching=maybe\n");
+        QString error;
+        const BoxConfig invalid = BoxConfig::load(invalidPath, &error);
+        QVERIFY(!invalid.isValid());
+        QVERIFY(error.contains(u"refresh_rate_matching"_s));
+    }
 };
 
 QTEST_GUILESS_MAIN(BoxConfigTest)

@@ -1,0 +1,214 @@
+#pragma once
+
+#include "core/box_config.h"
+#include "playback/media_backend.h"
+#include "playback/media_delivery.h"
+#include "playback/refresh_rate.h"
+#include "playback/output_capabilities.h"
+#include "playback/viewing_progress.h"
+
+#include <QDateTime>
+#include <QMap>
+#include <QObject>
+#include <QString>
+#include <QStringList>
+#include <QTimer>
+#include <QVariantList>
+#include <QVariantMap>
+
+#include <functional>
+#include <memory>
+#include <optional>
+
+namespace baander::playback {
+
+struct VideoPlaybackRequest
+{
+    QString videoId;
+    QString title;
+    QString titleKind;
+    QString titleId;
+    QString requestId;
+    bool discTitle = false;
+    double startPosition = 0;
+    bool startPaused = false;
+    double frameRate = 0;
+    std::optional<int> audioStreamIndex;
+    std::optional<QString> qualityTier;
+    QString selectedSubtitleKey;
+    QString selectedSubtitleRevision;
+    int subtitleOffsetMs = 0;
+    bool subtitleRendererSupported = true;
+    int audioOffsetMs = 0;
+    QString sourceGeneration;
+    QString party;
+
+    static VideoPlaybackRequest fromVariantMap(const QVariantMap &map);
+};
+
+/**
+ * Negotiates delivery for a video, loads the signed URL in libmpv with its resume start,
+ * selects the delivered stream tracks, reports viewing progress, matches the output refresh
+ * rate, and renews delivery when a signature expires or an encoded stream ends.
+ */
+class VideoPlaybackEngine : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(QString state READ state NOTIFY stateChanged)
+    Q_PROPERTY(QString videoId READ videoId NOTIFY stateChanged)
+    Q_PROPERTY(QString title READ title NOTIFY stateChanged)
+    Q_PROPERTY(double position READ position NOTIFY positionChanged)
+    Q_PROPERTY(double duration READ duration NOTIFY durationChanged)
+    Q_PROPERTY(bool paused READ paused NOTIFY pausedChanged)
+    Q_PROPERTY(QString informationLine READ informationLine NOTIFY informationLineChanged)
+    Q_PROPERTY(QString outputRange READ outputRange NOTIFY informationLineChanged)
+    Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY stateChanged)
+    Q_PROPERTY(QVariantList tracks READ tracks NOTIFY tracksChanged)
+    Q_PROPERTY(double refreshRateHz READ refreshRateHz NOTIFY informationLineChanged)
+    Q_PROPERTY(int droppedFrames READ droppedFrames NOTIFY informationLineChanged)
+
+public:
+    explicit VideoPlaybackEngine(QObject *parent = nullptr);
+    ~VideoPlaybackEngine() override;
+
+    void setApiClient(core::ApiClient *api);
+    core::ApiClient *apiClient() const { return api_; }
+
+    void setOutputCapabilities(const OutputCapabilities &capabilities);
+    OutputCapabilities outputCapabilities() const { return outputCaps_; }
+    void setRefreshRateMatchingEnabled(bool enabled);
+    void applyBoxConfig(const core::BoxConfig &config) { setRefreshRateMatchingEnabled(config.refreshRateMatching()); }
+    bool refreshRateMatchingEnabled() const { return refreshRateMatchingEnabled_; }
+    void setRefreshRateRunner(CommandRunner runner);
+    void setBackendFactory(std::function<std::unique_ptr<MediaBackend>()> factory);
+    void setBackend(std::unique_ptr<MediaBackend> backend);
+    void setMpvOptionOverrides(const QMap<QString, QString> &overrides);
+    void setInputConfPath(const QString &path) { inputConfPath_ = path; }
+    void setClock(std::function<QDateTime()> clock);
+    void setProgressSender(ViewingProgressReporter::Sender sender);
+    void setAutoRenegotiateOnEncodedEnd(bool enabled) { renegotiateOnEncodedEnd_ = enabled; }
+
+    ViewingProgressReporter *progressReporter() { return &reporter_; }
+    const MediaDelivery &delivery() const { return delivery_; }
+    QString currentUrl() const { return currentUrl_; }
+    QString lastRefreshCommand() const { return lastRefreshCommand_; }
+    bool refreshRateSwitched() const { return activeRefreshPlan_.has_value() && activeRefreshPlan_->needsSwitch(); }
+
+    QString state() const { return state_; }
+    QString videoId() const { return request_.videoId; }
+    QString title() const { return request_.title; }
+    double position() const { return position_; }
+    double duration() const { return duration_; }
+    bool paused() const { return paused_; }
+    QString informationLine() const;
+    QString outputRange() const;
+    QString errorMessage() const { return errorMessage_; }
+    QVariantList tracks() const { return tracks_; }
+    double refreshRateHz() const { return refreshRateHz_; }
+    int droppedFrames() const { return droppedFrames_; }
+    QString decoderName() const { return decoder_; }
+
+    void play(const VideoPlaybackRequest &request);
+    Q_INVOKABLE void playVideo(const QVariantMap &request);
+    Q_INVOKABLE void pause();
+    Q_INVOKABLE void resume();
+    Q_INVOKABLE void togglePause();
+    Q_INVOKABLE void seek(double positionSeconds);
+    Q_INVOKABLE void seekRelative(double deltaSeconds);
+    Q_INVOKABLE void stop();
+    Q_INVOKABLE void checkDeliveryExpiry();
+    Q_INVOKABLE void retry();
+
+signals:
+    void stateChanged();
+    void positionChanged();
+    void durationChanged();
+    void pausedChanged();
+    void informationLineChanged();
+    void tracksChanged();
+    void deliveryChanged();
+    void errorOccurred(const QString &message);
+    void finished();
+    void clientMessage(const QString &name, const QStringList &args);
+    void refreshRateChanged();
+
+private:
+    enum class DeliveryPurpose {
+        Initial,
+        Expiry,
+        EncodedEnd,
+    };
+
+    void resetForPlayback();
+    void connectBackend();
+    void negotiateDelivery(DeliveryPurpose purpose);
+    void handleDeliveryOutcome(DeliveryPurpose purpose, const MediaDeliveryOutcome &outcome);
+    void signAndLoad(const MediaDelivery &delivery, DeliveryPurpose purpose,
+                     double position, bool paused);
+    void loadUrl(const QString &url, qint64 expiresAtMs, double sourcePosition, double mediaStart,
+                 bool paused);
+    void beginRenegotiation(DeliveryPurpose purpose, double position, bool paused);
+    void scheduleExpiryCheck();
+    void restoreRefreshRate();
+    void beginRefreshRateSwitch(double videoFrameRate);
+    void applyTrackSelection();
+    void refreshBackendDetails();
+    void onBackendPosition(double position);
+    void onBackendDuration(double duration);
+    void onBackendPause(bool paused);
+    void onBackendFileLoaded();
+    void onBackendTracks(const QVariantList &tracks);
+    void onBackendEndFile(const QString &reason);
+    void onBackendProperty(const QString &name, const QVariant &value);
+    void fail(const QString &message);
+    void clearExpiryTimer();
+
+    core::ApiClient *api_ = nullptr;
+    std::optional<OutputCapabilities> injectedCapabilities_;
+    OutputCapabilities outputCaps_;
+    MpvOutputPlan outputPlan_;
+    QString inputConfPath_;
+    QMap<QString, QString> mpvOverrides_;
+    std::function<std::unique_ptr<MediaBackend>()> backendFactory_;
+    std::unique_ptr<MediaBackend> backend_;
+    bool backendConnected_ = false;
+
+    VideoPlaybackRequest request_;
+    QString requestId_;
+    QString state_ = QStringLiteral("idle");
+    QString errorMessage_;
+    double position_ = 0;
+    double duration_ = 0;
+    double mediaStart_ = 0;
+    bool paused_ = false;
+    QVariantList tracks_;
+    QString decoder_;
+    int droppedFrames_ = 0;
+    double refreshRateHz_ = 0;
+    QString lastRefreshCommand_;
+
+    MediaDelivery delivery_;
+    QString currentUrl_;
+    qint64 urlExpiresAtMs_ = 0;
+    QTimer expiryTimer_;
+    std::function<QDateTime()> clock_;
+    ViewingProgressReporter reporter_;
+    RefreshRateController refreshController_;
+    bool refreshRateMatchingEnabled_ = true;
+    std::optional<RefreshRatePlan> activeRefreshPlan_;
+    bool refreshObservedFromMpv_ = false;
+
+    int generation_ = 0;
+    int negotiationSerial_ = 0;
+    bool negotiationInFlight_ = false;
+    bool renegotiating_ = false;
+    DeliveryPurpose pendingPurpose_ = DeliveryPurpose::Initial;
+    double pendingResumePosition_ = 0;
+    bool pendingResumePaused_ = false;
+    bool renegotiateOnEncodedEnd_ = true;
+    bool trackSelectionPending_ = false;
+    bool stopping_ = false;
+    QStringList encodedJobIds_;
+};
+
+} // namespace baander::playback

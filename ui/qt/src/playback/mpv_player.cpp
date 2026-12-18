@@ -1,0 +1,447 @@
+#include "playback/mpv_player.h"
+
+#include <QMetaObject>
+#include <QVariantMap>
+
+#ifdef BAANDER_QT_HAVE_MPV
+#include <mpv/client.h>
+#endif
+
+#include <clocale>
+#include <cmath>
+#include <limits>
+#include <vector>
+
+namespace baander::playback {
+
+namespace {
+
+QString stringOption(const QMap<QString, QString> &options, const QString &key,
+                     const QString &fallback = {})
+{
+    const auto it = options.constFind(key);
+    return it == options.constEnd() ? fallback : it.value();
+}
+
+#ifdef BAANDER_QT_HAVE_MPV
+
+QVariant nodeToVariant(const mpv_node *node)
+{
+    if (node == nullptr) return {};
+    switch (node->format) {
+    case MPV_FORMAT_STRING:
+        return QString::fromUtf8(node->u.string);
+    case MPV_FORMAT_FLAG:
+        return static_cast<bool>(node->u.flag);
+    case MPV_FORMAT_INT64:
+        return static_cast<qlonglong>(node->u.int64);
+    case MPV_FORMAT_DOUBLE:
+        return node->u.double_;
+    case MPV_FORMAT_NODE_ARRAY: {
+        QVariantList list;
+        for (int i = 0; i < node->u.list->num; ++i) list.append(nodeToVariant(&node->u.list->values[i]));
+        return list;
+    }
+    case MPV_FORMAT_NODE_MAP: {
+        QVariantMap map;
+        for (int i = 0; i < node->u.list->num; ++i) {
+            map.insert(QString::fromUtf8(node->u.list->keys[i]), nodeToVariant(&node->u.list->values[i]));
+        }
+        return map;
+    }
+    default:
+        return {};
+    }
+}
+
+QString endFileReason(mpv_end_file_reason reason)
+{
+    switch (reason) {
+    case MPV_END_FILE_REASON_EOF: return QStringLiteral("eof");
+    case MPV_END_FILE_REASON_STOP: return QStringLiteral("stop");
+    case MPV_END_FILE_REASON_QUIT: return QStringLiteral("quit");
+    case MPV_END_FILE_REASON_ERROR: return QStringLiteral("error");
+    case MPV_END_FILE_REASON_REDIRECT: return QStringLiteral("redirect");
+    default: return QStringLiteral("unknown");
+    }
+}
+
+#endif
+
+} // namespace
+
+struct MpvPlayer::Impl
+{
+#ifdef BAANDER_QT_HAVE_MPV
+    mpv_handle *handle = nullptr;
+    bool initialized = false;
+    QMap<QString, QVariant> properties;
+    QVariantList tracks;
+#endif
+    QString lastError;
+};
+
+MpvPlayer::MpvPlayer(QObject *parent)
+    : MediaBackend(parent)
+    , impl_(std::make_unique<Impl>())
+{
+}
+
+MpvPlayer::~MpvPlayer()
+{
+#ifdef BAANDER_QT_HAVE_MPV
+    if (impl_ && impl_->handle != nullptr) {
+        mpv_set_wakeup_callback(impl_->handle, nullptr, nullptr);
+        mpv_terminate_destroy(impl_->handle);
+        impl_->handle = nullptr;
+    }
+#endif
+}
+
+bool MpvPlayer::available()
+{
+#ifdef BAANDER_QT_HAVE_MPV
+    return true;
+#else
+    return false;
+#endif
+}
+
+QString MpvPlayer::libraryVersion()
+{
+#ifdef BAANDER_QT_HAVE_MPV
+    const unsigned long version = mpv_client_api_version();
+    return QStringLiteral("%1.%2").arg((version >> 16) & 0xffff).arg(version & 0xffff);
+#else
+    return {};
+#endif
+}
+
+QString MpvPlayer::lastError() const
+{
+    return impl_ ? impl_->lastError : QString();
+}
+
+#ifdef BAANDER_QT_HAVE_MPV
+
+namespace {
+
+void wakeupCallback(void *context)
+{
+    auto *player = static_cast<MpvPlayer *>(context);
+    QMetaObject::invokeMethod(player, [player] { player->processEvents(); }, Qt::QueuedConnection);
+}
+
+} // namespace
+
+bool MpvPlayer::initialize(const QMap<QString, QString> &options, QString *error)
+{
+    if (impl_->handle != nullptr) return true;
+    std::setlocale(LC_NUMERIC, "C");
+    mpv_handle *handle = mpv_create();
+    if (handle == nullptr) {
+        impl_->lastError = QStringLiteral("mpv_create failed.");
+        if (error != nullptr) *error = impl_->lastError;
+        return false;
+    }
+    for (auto it = options.cbegin(); it != options.cend(); ++it) {
+        if (it.value().isEmpty()) continue;
+        const QByteArray name = it.key().toUtf8();
+        const QByteArray value = it.value().toUtf8();
+        const int result = mpv_set_option_string(handle, name.constData(), value.constData());
+        if (result < 0) {
+            impl_->lastError = QStringLiteral("mpv refused option %1=%2: %3")
+                                   .arg(it.key(), it.value(), QString::fromUtf8(mpv_error_string(result)));
+            mpv_terminate_destroy(handle);
+            if (error != nullptr) *error = impl_->lastError;
+            return false;
+        }
+    }
+    const int initResult = mpv_initialize(handle);
+    if (initResult < 0) {
+        impl_->lastError = QStringLiteral("mpv initialization failed: %1")
+                               .arg(QString::fromUtf8(mpv_error_string(initResult)));
+        mpv_terminate_destroy(handle);
+        if (error != nullptr) *error = impl_->lastError;
+        return false;
+    }
+    impl_->handle = handle;
+    impl_->initialized = true;
+    const QStringList observed = {
+        QStringLiteral("time-pos"), QStringLiteral("duration"), QStringLiteral("pause"),
+        QStringLiteral("idle-active"), QStringLiteral("track-list"), QStringLiteral("video-params"),
+        QStringLiteral("container-fps"), QStringLiteral("estimated-vf-fps"),
+        QStringLiteral("frame-drop-count"), QStringLiteral("decoder-frame-drop-count"),
+        QStringLiteral("hwdec-current"), QStringLiteral("video-codec"),
+        QStringLiteral("width"), QStringLiteral("height"), QStringLiteral("media-title"),
+    };
+    for (const QString &name : observed) {
+        const QByteArray encoded = name.toUtf8();
+        mpv_observe_property(handle, 0, encoded.constData(), MPV_FORMAT_NODE);
+    }
+    mpv_set_wakeup_callback(handle, wakeupCallback, this);
+    return true;
+}
+
+bool MpvPlayer::command(const QStringList &arguments, QString *error)
+{
+    if (impl_->handle == nullptr) {
+        impl_->lastError = QStringLiteral("mpv is not initialized.");
+        if (error != nullptr) *error = impl_->lastError;
+        return false;
+    }
+    if (arguments.isEmpty()) return false;
+    QList<QByteArray> encoded;
+    encoded.reserve(arguments.size());
+    for (const QString &argument : arguments) encoded.append(argument.toUtf8());
+    std::vector<const char *> argv;
+    argv.reserve(encoded.size() + 1);
+    for (const QByteArray &argument : encoded) argv.push_back(argument.constData());
+    argv.push_back(nullptr);
+    const int result = mpv_command(impl_->handle, argv.data());
+    if (result < 0) {
+        impl_->lastError = QString::fromUtf8(mpv_error_string(result));
+        if (error != nullptr) *error = impl_->lastError;
+        return false;
+    }
+    return true;
+}
+
+QString MpvPlayer::loadOptions(double startSeconds)
+{
+    if (!std::isfinite(startSeconds) || startSeconds < 0) startSeconds = 0;
+    return QStringLiteral("start=%1").arg(startSeconds, 0, 'f', 3);
+}
+
+bool MpvPlayer::load(const QString &url, double startSeconds, bool paused)
+{
+    if (impl_->handle == nullptr) return false;
+    if (paused) setPaused(true);
+    const QStringList arguments = {
+        QStringLiteral("loadfile"), url, QStringLiteral("replace"), QStringLiteral("-1"), loadOptions(startSeconds),
+    };
+    QString error;
+    if (!command(arguments, &error)) return false;
+    if (!paused) setPaused(false);
+    return true;
+}
+
+void MpvPlayer::stop()
+{
+    if (impl_->handle != nullptr) command({QStringLiteral("stop")});
+}
+
+void MpvPlayer::setPaused(bool paused)
+{
+    if (impl_->handle == nullptr) return;
+    int flag = paused ? 1 : 0;
+    mpv_set_property(impl_->handle, "pause", MPV_FORMAT_FLAG, &flag);
+}
+
+void MpvPlayer::togglePaused()
+{
+    if (impl_->handle != nullptr) command({QStringLiteral("cycle"), QStringLiteral("pause")});
+}
+
+void MpvPlayer::seek(double seconds)
+{
+    if (impl_->handle != nullptr) {
+        command({QStringLiteral("seek"), QString::number(seconds, 'f', 3), QStringLiteral("absolute")});
+    }
+}
+
+void MpvPlayer::seekRelative(double seconds)
+{
+    if (impl_->handle != nullptr) {
+        command({QStringLiteral("seek"), QString::number(seconds, 'f', 3), QStringLiteral("relative")});
+    }
+}
+
+QVariantList MpvPlayer::tracks() const
+{
+#ifdef BAANDER_QT_HAVE_MPV
+    return impl_->tracks;
+#else
+    return {};
+#endif
+}
+
+bool MpvPlayer::selectSubtitleTrack(int trackId)
+{
+    if (impl_->handle == nullptr) return false;
+    const QByteArray encoded = trackId < 0 ? QByteArrayLiteral("no") : QByteArray::number(trackId);
+    return mpv_set_property_string(impl_->handle, "sid", encoded.constData()) >= 0;
+}
+
+bool MpvPlayer::selectTrackByStreamIndex(const QString &type, int streamIndex)
+{
+    if (impl_->handle == nullptr) return false;
+    const int trackId = mpvTrackIdForStreamIndex(impl_->tracks, type, streamIndex);
+    if (trackId < 0) return false;
+    if (type == QStringLiteral("audio")) {
+        return mpv_set_property_string(impl_->handle, "aid", QByteArray::number(trackId).constData()) >= 0;
+    }
+    if (type == QStringLiteral("video")) {
+        return mpv_set_property_string(impl_->handle, "vid", QByteArray::number(trackId).constData()) >= 0;
+    }
+    return selectSubtitleTrack(trackId);
+}
+
+double MpvPlayer::position() const
+{
+    return propertyDouble(QStringLiteral("time-pos"), 0.0);
+}
+
+double MpvPlayer::duration() const
+{
+    return propertyDouble(QStringLiteral("duration"), 0.0);
+}
+
+bool MpvPlayer::isPaused() const
+{
+    if (impl_->handle == nullptr) return false;
+    int flag = 0;
+    if (mpv_get_property(impl_->handle, "pause", MPV_FORMAT_FLAG, &flag) < 0) return false;
+    return flag != 0;
+}
+
+QString MpvPlayer::propertyString(const QString &name) const
+{
+    if (impl_->handle == nullptr) return {};
+    char *value = mpv_get_property_string(impl_->handle, name.toUtf8().constData());
+    if (value == nullptr) return {};
+    const QString result = QString::fromUtf8(value);
+    mpv_free(value);
+    return result;
+}
+
+double MpvPlayer::propertyDouble(const QString &name, double fallback) const
+{
+    if (impl_->handle == nullptr) return fallback;
+    double value = 0;
+    if (mpv_get_property(impl_->handle, name.toUtf8().constData(), MPV_FORMAT_DOUBLE, &value) >= 0) return value;
+    const qint64 integer = propertyInt64(name, std::numeric_limits<qint64>::min());
+    if (integer != std::numeric_limits<qint64>::min()) return static_cast<double>(integer);
+    const QVariant cached = impl_->properties.value(name);
+    return cached.isValid() ? cached.toDouble() : fallback;
+}
+
+qint64 MpvPlayer::propertyInt64(const QString &name, qint64 fallback) const
+{
+    if (impl_->handle == nullptr) return fallback;
+    int64_t value = 0;
+    if (mpv_get_property(impl_->handle, name.toUtf8().constData(), MPV_FORMAT_INT64, &value) >= 0) {
+        return static_cast<qint64>(value);
+    }
+    bool ok = false;
+    const QByteArray text = propertyString(name).toUtf8();
+    if (text.isEmpty()) return fallback;
+    const qlonglong parsed = text.toLongLong(&ok);
+    return ok ? parsed : fallback;
+}
+
+bool MpvPlayer::setPropertyString(const QString &name, const QString &value)
+{
+    if (impl_->handle == nullptr) return false;
+    return mpv_set_property_string(impl_->handle, name.toUtf8().constData(), value.toUtf8().constData()) >= 0;
+}
+
+void MpvPlayer::processEvents()
+{
+    if (impl_->handle == nullptr) return;
+    for (;;) {
+        mpv_event *event = mpv_wait_event(impl_->handle, 0);
+        if (event == nullptr || event->event_id == MPV_EVENT_NONE) break;
+        switch (event->event_id) {
+        case MPV_EVENT_PROPERTY_CHANGE: {
+            auto *property = static_cast<mpv_event_property *>(event->data);
+            if (property == nullptr || property->name == nullptr) break;
+            const QString name = QString::fromUtf8(property->name);
+            QVariant value;
+            if (property->format == MPV_FORMAT_NODE && property->data != nullptr) {
+                value = nodeToVariant(static_cast<mpv_node *>(property->data));
+            } else if (property->data == nullptr) {
+                value = QVariant();
+            }
+            impl_->properties.insert(name, value);
+            if (name == QStringLiteral("time-pos")) {
+                emit positionChanged(value.toDouble());
+            } else if (name == QStringLiteral("duration")) {
+                emit durationChanged(value.toDouble());
+            } else if (name == QStringLiteral("pause")) {
+                emit pauseChanged(value.toBool());
+            } else if (name == QStringLiteral("track-list")) {
+                if (value.isValid()) {
+                    impl_->tracks = normalizeTrackList(value.toList());
+                    emit tracksChanged(impl_->tracks);
+                }
+            }
+            emit propertyChanged(name, value);
+            break;
+        }
+        case MPV_EVENT_FILE_LOADED:
+            emit fileLoaded();
+            break;
+        case MPV_EVENT_END_FILE: {
+            auto *end = static_cast<mpv_event_end_file *>(event->data);
+            emit endFile(endFileReason(end != nullptr ? end->reason : MPV_END_FILE_REASON_ERROR));
+            break;
+        }
+        case MPV_EVENT_CLIENT_MESSAGE: {
+            auto *message = static_cast<mpv_event_client_message *>(event->data);
+            if (message == nullptr || message->num_args <= 0) break;
+            const QString name = QString::fromUtf8(message->args[0]);
+            QStringList arguments;
+            for (int i = 1; i < message->num_args; ++i) arguments.append(QString::fromUtf8(message->args[i]));
+            emit clientMessage(name, arguments);
+            break;
+        }
+        default:
+            break;
+        }
+    }
+}
+
+#else
+
+bool MpvPlayer::initialize(const QMap<QString, QString> &, QString *error)
+{
+    impl_->lastError = QStringLiteral("libmpv is not available in this build.");
+    if (error != nullptr) *error = impl_->lastError;
+    return false;
+}
+
+QString MpvPlayer::loadOptions(double startSeconds)
+{
+    if (!std::isfinite(startSeconds) || startSeconds < 0) startSeconds = 0;
+    return QStringLiteral("start=%1").arg(startSeconds, 0, 'f', 3);
+}
+
+bool MpvPlayer::command(const QStringList &, QString *error)
+{
+    impl_->lastError = QStringLiteral("libmpv is not available in this build.");
+    if (error != nullptr) *error = impl_->lastError;
+    return false;
+}
+
+bool MpvPlayer::load(const QString &, double, bool) { return false; }
+void MpvPlayer::stop() {}
+void MpvPlayer::setPaused(bool) {}
+void MpvPlayer::togglePaused() {}
+void MpvPlayer::seek(double) {}
+void MpvPlayer::seekRelative(double) {}
+QVariantList MpvPlayer::tracks() const { return {}; }
+bool MpvPlayer::selectSubtitleTrack(int) { return false; }
+bool MpvPlayer::selectTrackByStreamIndex(const QString &, int) { return false; }
+double MpvPlayer::position() const { return 0.0; }
+double MpvPlayer::duration() const { return 0.0; }
+bool MpvPlayer::isPaused() const { return false; }
+QString MpvPlayer::propertyString(const QString &) const { return {}; }
+double MpvPlayer::propertyDouble(const QString &, double fallback) const { return fallback; }
+qint64 MpvPlayer::propertyInt64(const QString &, qint64 fallback) const { return fallback; }
+bool MpvPlayer::setPropertyString(const QString &, const QString &) { return false; }
+void MpvPlayer::processEvents() {}
+
+#endif
+
+} // namespace baander::playback

@@ -17,7 +17,22 @@ the 10-foot mode: a TV interface driven by a remote.
 without a scene graph. `core` holds the application identity, the DPoP proof builder and signed HTTP client,
 the DPoP key stores (an OpenSSL Ed25519 file backend and a TPM 2.0 ES256 backend built when `tpm2-tss` is
 found), member sign-in and storage, and the per-member live WebSocket and `tv` playback endpoint with its
-offline report queue. `playback` and `input` hold no code yet.
+offline report queue. `input` holds no code yet.
+
+`playback` negotiates delivery for a video, loads the resulting signed URL in an in-process libmpv handle with
+`start=` for resume, selects tracks by FFmpeg stream index, reports viewing progress at the web player's cadence
+(offline reports stay queued with their original `reportedAt`), matches the output refresh rate through
+`kscreen-doctor`, and renegotiates when a signature expires or an encoded stream ends. The box capability profile
+declares Matroska, MP4, WebM, HEVC, AV1, ten-bit HDR and passthrough codecs (`ac3`, `eac3`, `dts`, `truehd`);
+disc titles request the `source` quality tier. mpv runs with `demuxer-max-bytes` set to 1 GiB, `gpu-next` over
+Vulkan with `target-colorspace-hint`, and the Bånder app id and title. Without KWin colour management and Vulkan it
+plays SDR and says why in the information line. The app overlay uses LayerShellQt when available (keyboard mode
+Exclusive while browsing and None during playback, with mpv's `input.conf` forwarding keys as `script-message`);
+without LayerShellQt it keeps the same state on a plain window.
+
+The box configuration file accepts `refresh_rate_matching=off` (also `false`, `no`, `0`) to turn refresh-rate
+switching off; it defaults on. `kscreen-doctor` supplies the output modes and switches them within a 0.05 % relative
+match of the video frame rate, restoring the previous mode on stop.
 
 The app id `app.baander` names the desktop file and is the Wayland app id of the app's windows. The display name is
 Bånder. The application name `baander` names the data directory, `~/.local/share/baander`.
@@ -25,7 +40,7 @@ Bånder. The application name `baander` names the data directory, `~/.local/shar
 ## Build and test
 
 Install the Qt 6.12 development packages, OpenSSL development headers, CMake, Ninja, a C++20 compiler and Node.js.
-On openSUSE Tumbleweed:
+On openSUSE Tumbleweed (`layer-shell-qt6-devel` is optional; without it the overlay runs as a plain window):
 
 ```sh
 zypper install git-core cmake ninja gcc-c++ nodejs-default libopenssl-devel tpm2-0-tss-devel qt6-base-devel qt6-declarative-devel qt6-quicktest-devel qt6-test-devel qt6-websockets-devel

@@ -21,6 +21,8 @@ public:
     bool isValid() const { return valid_; }
     QUrl serverBaseUrl() const { return serverBaseUrl_; }
     QString deviceName() const { return deviceName_; }
+    /** Whether the box matches the TV's refresh rate to the video (default on). */
+    bool refreshRateMatching() const { return refreshRateMatching_; }
     QString path() const { return path_; }
     QString error() const { return error_; }
 
@@ -28,6 +30,7 @@ private:
     bool valid_ = false;
     QUrl serverBaseUrl_;
     QString deviceName_;
+    bool refreshRateMatching_ = true;
     QString path_;
     QString error_;
 };

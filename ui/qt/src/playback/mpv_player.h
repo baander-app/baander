@@ -1,0 +1,65 @@
+#pragma once
+
+#include "playback/media_backend.h"
+
+#include <QMap>
+#include <QString>
+#include <QStringList>
+#include <QVariant>
+#include <QVariantList>
+
+#include <memory>
+
+namespace baander::playback {
+
+/**
+ * One in-process libmpv handle. mpv owns its own fullscreen video output window (Wayland
+ * app id and title carry Bånder's identity); the QML interface sits above it in the app's
+ * overlay. Built without the pinned libmpv the handle is unavailable and every call fails
+ * cleanly, so the client still builds and its non-mpv tests run.
+ */
+class MpvPlayer : public MediaBackend
+{
+    Q_OBJECT
+
+public:
+    explicit MpvPlayer(QObject *parent = nullptr);
+    ~MpvPlayer() override;
+
+    static bool available();
+    static QString libraryVersion();
+
+    bool isAvailable() const override { return available(); }
+    bool initialize(const QMap<QString, QString> &options, QString *error = nullptr) override;
+    bool load(const QString &url, double startSeconds, bool paused) override;
+    void stop() override;
+    void setPaused(bool paused) override;
+    void seek(double seconds) override;
+    bool selectTrackByStreamIndex(const QString &type, int streamIndex) override;
+    bool selectSubtitleTrack(int trackId) override;
+    double position() const override;
+    double duration() const override;
+    bool isPaused() const override;
+    QVariantList tracks() const override;
+    QString propertyString(const QString &name) const override;
+    double propertyDouble(const QString &name, double fallback = 0.0) const override;
+    qint64 propertyInt64(const QString &name, qint64 fallback = 0) const;
+
+    void togglePaused();
+    void seekRelative(double seconds);
+    bool setPropertyString(const QString &name, const QString &value);
+    bool command(const QStringList &arguments, QString *error = nullptr);
+    QString lastError() const;
+
+    /** mpv's loadfile option string, including `start=` for a resume position. */
+    static QString loadOptions(double startSeconds);
+
+public slots:
+    void processEvents();
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+} // namespace baander::playback

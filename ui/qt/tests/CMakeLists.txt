@@ -53,5 +53,34 @@ set_target_properties(tst_qml PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 target_compile_definitions(tst_qml PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
 add_test(NAME tst_qml COMMAND tst_qml)
 
+qt_add_executable(tst_media_delivery playback/tst_media_delivery.cpp)
+target_link_libraries(tst_media_delivery PRIVATE playback core Qt6::Test)
+add_test(NAME tst_media_delivery COMMAND tst_media_delivery)
+
+qt_add_executable(tst_viewing_progress playback/tst_viewing_progress.cpp)
+target_link_libraries(tst_viewing_progress PRIVATE playback core Qt6::Test)
+add_test(NAME tst_viewing_progress COMMAND tst_viewing_progress)
+
+qt_add_executable(tst_refresh_rate playback/tst_refresh_rate.cpp)
+target_link_libraries(tst_refresh_rate PRIVATE playback core Qt6::Test)
+add_test(NAME tst_refresh_rate COMMAND tst_refresh_rate)
+
+qt_add_executable(tst_output_options playback/tst_output_options.cpp)
+target_link_libraries(tst_output_options PRIVATE playback core Qt6::Test)
+add_test(NAME tst_output_options COMMAND tst_output_options)
+
+qt_add_executable(tst_playback_engine playback/tst_playback_engine.cpp)
+target_link_libraries(tst_playback_engine PRIVATE playback core Qt6::Test)
+add_test(NAME tst_playback_engine COMMAND tst_playback_engine)
+
+qt_add_executable(tst_mpv playback/tst_mpv.cpp)
+target_link_libraries(tst_mpv PRIVATE playback core Qt6::Test)
+add_test(NAME tst_mpv COMMAND tst_mpv)
+
+qt_add_executable(tst_mpv_resilience playback/tst_mpv_resilience.cpp)
+target_link_libraries(tst_mpv_resilience PRIVATE playback core Qt6::Test)
+add_test(NAME tst_mpv_resilience COMMAND tst_mpv_resilience)
+
 set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client tst_box_config tst_qr_code
-    tst_device_flow tst_member_store tst_live_playback tst_catalog_models tst_viewing_model tst_viewing_client tst_qml PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+    tst_device_flow tst_member_store tst_live_playback tst_catalog_models tst_viewing_model tst_viewing_client tst_qml
+    tst_media_delivery tst_viewing_progress tst_refresh_rate tst_output_options tst_playback_engine tst_mpv tst_mpv_resilience PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)

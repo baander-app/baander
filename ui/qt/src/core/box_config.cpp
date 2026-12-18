@@ -97,6 +97,24 @@ BoxConfig BoxConfig::load(const QString &path, QString *error)
     const QString deviceName = values.value(QStringLiteral("device_name"));
     config.serverBaseUrl_ = server;
     config.deviceName_ = deviceName.isEmpty() ? defaultDeviceName() : deviceName;
+    QString refreshText = values.value(QStringLiteral("refresh_rate_matching"));
+    if (refreshText.isEmpty()) refreshText = values.value(QStringLiteral("refresh_rate_switching"));
+    if (!refreshText.isEmpty()) {
+        const QString normalized = refreshText.trimmed().toLower();
+        if (normalized == QStringLiteral("true") || normalized == QStringLiteral("yes")
+            || normalized == QStringLiteral("on") || normalized == QStringLiteral("1")) {
+            config.refreshRateMatching_ = true;
+        } else if (normalized == QStringLiteral("false") || normalized == QStringLiteral("no")
+                   || normalized == QStringLiteral("off") || normalized == QStringLiteral("0")) {
+            config.refreshRateMatching_ = false;
+        } else {
+            const QString message = QStringLiteral("The box configuration %1 has an invalid refresh_rate_matching: %2")
+                                        .arg(path, refreshText);
+            config.error_ = message;
+            setError(error, message);
+            return config;
+        }
+    }
     config.valid_ = true;
     config.error_.clear();
     setError(error, {});
