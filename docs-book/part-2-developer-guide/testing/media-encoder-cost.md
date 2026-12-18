@@ -41,8 +41,8 @@ The recorded runs on 2026-12-07 used an AMD Ryzen 7 5800X3D (8 cores, 16 threads
 project's own FFmpeg 8.1 build in the worker image, with no unit or container
 limits. Other heavy host work was paused, and the one-minute load average was
 2.1–2.6 before each run. One H.264 run and one HEVC run each measured every
-phase with the production thread settings; the table gives the range across both
-runs:
+phase with the production thread settings of that day; the table gives the range
+across both runs:
 
 | Job (1080p30 source) | Peak RSS | Threads | CPU-s per output s: alone / 3 slots / 8 replayed | Speed: alone / 3 slots / 8 replayed |
 |---|---|---|---|---|
@@ -56,7 +56,7 @@ runs:
 The copy's second column is four copies at once, not three slots, and its 2.0x
 speed is the commanded pace, not a CPU limit: the copy command reads its input
 at twice real time through `-readrate 2.0` with a 48-second initial burst. Both
-encoders keep their production thread settings — `-threads:v 2` for `libx264`,
+encoders kept the thread settings of that day — `-threads:v 2` for `libx264`,
 `pools=6:frame-threads=2` for `libx265` — and the FFmpeg process as a whole
 peaked at 15 threads for H.264 and 20 for HEVC, including decode, filter, audio
 and muxing threads. In an H.264 job's steady window the two encoder threads
@@ -72,6 +72,12 @@ production GOP of 180 frames: with four pool threads every excerpt missed real t
 4.7–5.5 CPU-s per output second. SegmentEncoder has kept that setting; the
 December runs above measure it directly on the synthetic source, where it
 reaches 1.70x alone but 0.94–0.97x with three slots busy.
+
+`libx264` stream encodes also use six encoder threads. On a 1080p30 H.264
+source on the 16-thread host above (FFmpeg 8.1, 20-second encodes), `libx264`
+reached 0.72x with two threads, 1.22x with four and 1.62x with six; the
+six-thread encode used 3.18 CPU-s per output second against 2.97 with two or
+four. The December H.264 row above remains its two-thread measurement.
 
 Each media job child in the control unit peaked at 118 MiB with two threads for
 video and 83 MiB with one thread for audio. No separate helper process appeared.

@@ -148,8 +148,11 @@ final class SegmentEncoderStreamArgsTest extends TestCase
 
     public function testSoftwareEncoderBoundsItsInternalWorkerPool(): void
     {
+        foreach (['libx264', 'libx265'] as $codec) {
+            $args = $this->encoder(codec: $codec)->buildStreamArgs(VideoSourceInput::file('/video/source.mkv'), QualityTier::p720(), '', '/output');
+            self::assertSame('6', $args[array_search('-threads:v', $args, true) + 1], $codec);
+        }
         $args = $this->encoder()->buildStreamArgs(VideoSourceInput::file('/video/source.mkv'), QualityTier::p720(), '', '/output');
-        self::assertSame('6', $args[array_search('-threads:v', $args, true) + 1]);
         $parameters = $args[array_search('-x265-params', $args, true) + 1];
         self::assertStringContainsString('pools=6', $parameters);
         self::assertStringContainsString('frame-threads=2', $parameters);
@@ -578,7 +581,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
         }
         self::assertSame('mp4', $args[array_search('-dash_segment_type', $args, true) + 1]);
         self::assertSame('movflags=+negative_cts_offsets', $args[array_search('-format_options', $args, true) + 1]);
-        self::assertSame($codec === 'libx265' ? '6' : '2', $args[array_search('-threads:v', $args, true) + 1]);
+        self::assertSame(in_array($codec, ['libx264', 'libx265'], true) ? '6' : '2', $args[array_search('-threads:v', $args, true) + 1]);
         self::assertSame('1', $args[array_search('-threads', $args, true) + 1]);
     }
 

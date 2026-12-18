@@ -19,7 +19,13 @@ use App\Transcode\Domain\ValueObject\SubtitleBurnIn;
 final class SegmentEncoder
 {
     private const float SEGMENT_DURATION = 6.0; // seconds per CMAF segment
-    private const int X265_POOL_THREADS = 6;
+    /**
+     * The encoder threads a software encoder needs for a 1080p encode of film content to stay
+     * ahead of real time. libx264 reached 0.72x with two threads and 1.22x with four, while
+     * libx265 reached 0.70x with two pool threads and 0.76-0.87x with four; six give libx264
+     * 1.62x and libx265 1.07-1.21x.
+     */
+    private const int SOFTWARE_VIDEO_THREADS = 6;
     /** Leads a VAAPI chain: a decoded surface passes, a software frame is uploaded in the format given. */
     private const string VAAPI_UPLOAD = 'format=%s|vaapi,hwupload';
 
@@ -210,8 +216,8 @@ final class SegmentEncoder
                 . ($audioEnd === null ? '' : sprintf(':whole_dur=%1$.6f,atrim=end=%1$.6f', $audioEnd));
         }
         $encoderFlags = self::streamEncoderFlags($this->encoderProfile->encoder, $sparse);
-        // libx264 keeps two encoder threads.
-        $videoThreads = $this->encoderProfile->encoder === 'libx265' ? self::X265_POOL_THREADS : 2;
+        // libx264 and libx265 each run their own encoder pool.
+        $videoThreads = in_array($this->encoderProfile->encoder, ['libx264', 'libx265'], true) ? self::SOFTWARE_VIDEO_THREADS : 2;
         $segmentDuration = (int) ceil(self::SEGMENT_DURATION);
 
         $args = [
@@ -371,12 +377,12 @@ final class SegmentEncoder
 
     /**
      * The encoder's codec flags with the thread pools a stream encode bounds. libx265 and SVT maintain
-     * pools independently of FFmpeg's thread limit. A 1080p libx265 encode of film content needs six
-     * pool threads to stay ahead of real time on its own (1.07-1.21x); four reach only 0.76-0.87x.
+     * pools independently of FFmpeg's thread limit. Six encoder threads keep both libx264 and libx265
+     * encodes of 1080p film content ahead of real time; four reach only 0.76-1.22x and two 0.70-0.72x.
      */
     public static function streamEncoderFlags(string $encoder, bool $sparse = false): string
     {
-        $x265Limits = sprintf('pools=%d:frame-threads=2:log-level=error', self::X265_POOL_THREADS);
+        $x265Limits = sprintf('pools=%d:frame-threads=2:log-level=error', self::SOFTWARE_VIDEO_THREADS);
         if ($sparse && $encoder === 'libx265') {
             $x265Limits .= ':rc-lookahead=0';
         }
