@@ -42,6 +42,226 @@
         "200": ["payload", "version"],
         "204": []
       }
+    },
+    {
+      "method": "get",
+      "path": "/api/user/continue-watching",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.items",
+          "data.items.titleKind",
+          "data.items.titleId",
+          "data.items.videoId",
+          "data.items.title",
+          "data.items.posterUrl",
+          "data.items.seriesTitle",
+          "data.items.seasonNumber",
+          "data.items.episodeNumber",
+          "data.items.positionSeconds",
+          "data.items.lastPlayedAt",
+          "data.items.expiresAt",
+          "data.nextOffset",
+          "data.expiresAt"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/user/up-next",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.items",
+          "data.items.titleKind",
+          "data.items.titleId",
+          "data.items.videoId",
+          "data.items.title",
+          "data.items.posterUrl",
+          "data.items.seriesTitle",
+          "data.items.seasonNumber",
+          "data.items.episodeNumber",
+          "data.items.positionSeconds",
+          "data.items.lastPlayedAt",
+          "data.items.expiresAt",
+          "data.nextOffset",
+          "data.expiresAt"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/movies/",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.title",
+          "data.year",
+          "data.overview",
+          "data.summary",
+          "data.posterUrl",
+          "data.backdropUrl",
+          "data.runtime",
+          "data.rating",
+          "data.genres.slug",
+          "data.genres.name",
+          "data.videos.publicId",
+          "data.videos.duration",
+          "data.videos.positionSeconds",
+          "data.videos.source.kind",
+          "data.videos.source.format",
+          "data.videos.source.menu",
+          "data.videos.source.playable",
+          "data.videos.source.unavailableReason",
+          "data.defaultVideoPublicId",
+          "data.watched",
+          "data.progress",
+          "data.libraryPublicId",
+          "data.metadataSource"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/movies/{publicId}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.title",
+          "data.year",
+          "data.releaseDate",
+          "data.overview",
+          "data.summary",
+          "data.tagline",
+          "data.posterUrl",
+          "data.backdropUrl",
+          "data.runtime",
+          "data.rating",
+          "data.genres.slug",
+          "data.genres.name",
+          "data.videos.publicId",
+          "data.videos.duration",
+          "data.videos.positionSeconds",
+          "data.videos.source.kind",
+          "data.videos.source.format",
+          "data.videos.source.menu",
+          "data.videos.source.playable",
+          "data.videos.source.unavailableReason",
+          "data.defaultVideoPublicId",
+          "data.watched",
+          "data.progress",
+          "data.libraryPublicId",
+          "data.metadataSource"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/movies/{publicId}/credits",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.personPublicId",
+          "data.name",
+          "data.profileUrl",
+          "data.role.role",
+          "data.role.job",
+          "data.role.characterName",
+          "data.role.department"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/tv/series",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.name",
+          "data.overview",
+          "data.posterUrl",
+          "data.backdropUrl",
+          "data.libraryPublicId",
+          "data.metadataSource",
+          "data.unseasonedCount",
+          "data.seasons.publicId",
+          "data.seasons.number",
+          "data.seasons.name",
+          "data.seasons.ownedCount",
+          "data.seasons.totalCount",
+          "data.seasons.watchedCount"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/tv/series/{publicId}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.name",
+          "data.overview",
+          "data.posterUrl",
+          "data.backdropUrl",
+          "data.libraryPublicId",
+          "data.metadataSource",
+          "data.unseasonedCount",
+          "data.seasons.publicId",
+          "data.seasons.number",
+          "data.seasons.name",
+          "data.seasons.ownedCount",
+          "data.seasons.totalCount",
+          "data.seasons.watchedCount"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/tv/series/{publicId}/episodes",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.name",
+          "data.overview",
+          "data.stillUrl",
+          "data.airDate",
+          "data.seasonNumber",
+          "data.episodeNumber",
+          "data.absoluteNumber",
+          "data.seriesPublicId",
+          "data.seriesName",
+          "data.seasonPublicId",
+          "data.defaultVideoPublicId",
+          "data.watched",
+          "data.progress",
+          "data.videos.publicId",
+          "data.videos.duration",
+          "data.videos.positionSeconds"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/tv/series/{publicId}/credits",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.personPublicId",
+          "data.name",
+          "data.profileUrl",
+          "data.role.role",
+          "data.role.job",
+          "data.role.characterName",
+          "data.role.department"
+        ]
+      }
     }
   ]
 }

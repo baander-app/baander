@@ -15,6 +15,8 @@ qt_add_library(core STATIC
     member_store.cpp member_store.h
     member_manager.cpp member_manager.h
     device_flow.cpp device_flow.h
+    viewing_model.cpp viewing_model.h
+    viewing_client.cpp viewing_client.h
 )
 target_include_directories(core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_link_libraries(core PUBLIC Qt6::Core Qt6::Network PRIVATE OpenSSL::Crypto)

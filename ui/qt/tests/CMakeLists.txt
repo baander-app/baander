@@ -30,6 +30,14 @@ qt_add_executable(tst_member_store core/tst_member_store.cpp)
 target_link_libraries(tst_member_store PRIVATE core Qt6::Test)
 add_test(NAME tst_member_store COMMAND tst_member_store)
 
+qt_add_executable(tst_viewing_model core/tst_viewing_model.cpp)
+target_link_libraries(tst_viewing_model PRIVATE core Qt6::Test)
+add_test(NAME tst_viewing_model COMMAND tst_viewing_model)
+
+qt_add_executable(tst_viewing_client core/tst_viewing_client.cpp)
+target_link_libraries(tst_viewing_client PRIVATE core Qt6::Test)
+add_test(NAME tst_viewing_client COMMAND tst_viewing_client)
+
 qt_add_executable(tst_qml qml/tst_qml.cpp)
 target_link_libraries(tst_qml PRIVATE themeplugin componentsplugin screensplugin Qt6::Quick Qt6::QuickTest)
 # tst_qml.cpp imports the static Theme plugin; the import scan would only look for Qt's shared plugins.
@@ -38,4 +46,4 @@ target_compile_definitions(tst_qml PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURREN
 add_test(NAME tst_qml COMMAND tst_qml)
 
 set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client tst_box_config tst_qr_code
-    tst_device_flow tst_member_store tst_qml PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+    tst_device_flow tst_member_store tst_viewing_model tst_viewing_client tst_qml PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
