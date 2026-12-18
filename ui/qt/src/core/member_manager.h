@@ -13,6 +13,8 @@
 
 namespace baander::core {
 
+class PinStore;
+
 /**
  * Member lifecycle beside the key store and member store: removing a member revokes its
  * token chain on the server and then deletes its key and token files; a token refresh
@@ -30,6 +32,8 @@ public:
 
     QUrl serverBaseUrl() const { return serverBaseUrl_; }
     void setServerBaseUrl(const QUrl &url) { serverBaseUrl_ = url; }
+    /** When set, removing a member also removes that member's entry PIN. */
+    void setPinStore(PinStore *pins) { pins_ = pins; }
 
     void removeMember(const QString &memberId, RemovedCallback callback = {});
 
@@ -49,6 +53,7 @@ private:
     KeyStorage &keys_;
     QUrl serverBaseUrl_;
     QNetworkAccessManager *manager_ = nullptr;
+    PinStore *pins_ = nullptr;
 };
 
 } // namespace baander::core

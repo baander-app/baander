@@ -14,6 +14,11 @@ qt_add_library(core STATIC
     qrcodegen/qrcodegen.cpp qrcodegen/qrcodegen.hpp
     member_store.cpp member_store.h
     member_manager.cpp member_manager.h
+    pin_store.cpp pin_store.h
+    pin_service.cpp pin_service.h
+    active_member.cpp active_member.h
+    member_picker_model.cpp member_picker_model.h
+    member_settings_model.cpp member_settings_model.h
     member_api.cpp member_api.h
     device_flow.cpp device_flow.h
     playback_adapter.cpp playback_adapter.h

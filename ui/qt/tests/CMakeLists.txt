@@ -30,6 +30,14 @@ qt_add_executable(tst_member_store core/tst_member_store.cpp)
 target_link_libraries(tst_member_store PRIVATE core Qt6::Test)
 add_test(NAME tst_member_store COMMAND tst_member_store)
 
+qt_add_executable(tst_member_pin core/tst_member_pin.cpp)
+target_link_libraries(tst_member_pin PRIVATE core Qt6::Test OpenSSL::Crypto)
+add_test(NAME tst_member_pin COMMAND tst_member_pin)
+
+qt_add_executable(tst_member_switch core/tst_member_switch.cpp)
+target_link_libraries(tst_member_switch PRIVATE core Qt6::Test Qt6::WebSockets)
+add_test(NAME tst_member_switch COMMAND tst_member_switch)
+
 qt_add_executable(tst_live_playback core/tst_live_playback.cpp)
 target_link_libraries(tst_live_playback PRIVATE core Qt6::Test Qt6::WebSockets)
 add_test(NAME tst_live_playback COMMAND tst_live_playback)
@@ -82,5 +90,6 @@ target_link_libraries(tst_mpv_resilience PRIVATE playback core Qt6::Test)
 add_test(NAME tst_mpv_resilience COMMAND tst_mpv_resilience)
 
 set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client tst_box_config tst_qr_code
-    tst_device_flow tst_member_store tst_live_playback tst_catalog_models tst_viewing_model tst_viewing_client tst_qml
+    tst_device_flow tst_member_store tst_member_pin tst_member_switch tst_live_playback tst_catalog_models
+    tst_viewing_model tst_viewing_client tst_qml
     tst_media_delivery tst_viewing_progress tst_refresh_rate tst_output_options tst_playback_engine tst_mpv tst_mpv_resilience PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)

@@ -12,8 +12,11 @@ qt_add_qml_module(screens
         MoviesHome.qml
         MusicHomeScreen.qml
         NowPlayingScreen.qml
+        PickerScreen.qml
+        PinEntryScreen.qml
         QrCodeView.qml
         SearchScreen.qml
+        MemberSettingsScreen.qml
         SeriesDetailScreen.qml
         SeriesGrid.qml
         SignInScreen.qml

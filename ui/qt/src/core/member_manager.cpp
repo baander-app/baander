@@ -1,6 +1,7 @@
 #include "core/member_manager.h"
 
 #include "core/device_flow.h"
+#include "core/pin_store.h"
 
 #include <QJsonObject>
 #include <QPointer>
@@ -20,7 +21,9 @@ MemberManager::MemberManager(MemberStore &store, KeyStorage &keys, QUrl serverBa
 bool MemberManager::deleteLocal(const Member &member, QString *error)
 {
     if (!keys_.removeKey(member.keyId, member.keyBackend, error)) return false;
-    return store_.remove(member.id, error);
+    if (!store_.remove(member.id, error)) return false;
+    if (pins_ != nullptr && !pins_->erasePin(member.id, error)) return false;
+    return true;
 }
 
 void MemberManager::removeMember(const QString &memberId, RemovedCallback callback)

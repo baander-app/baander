@@ -16,8 +16,12 @@ the 10-foot mode: a TV interface driven by a remote.
 `core`, `playback` and `input` are static libraries. `core` and `playback` stay free of QML, so their Qt Tests run
 without a scene graph. `core` holds the application identity, the DPoP proof builder and signed HTTP client,
 the DPoP key stores (an OpenSSL Ed25519 file backend and a TPM 2.0 ES256 backend built when `tpm2-tss` is
-found), member sign-in and storage, and the per-member live WebSocket and `tv` playback endpoint with its
-offline report queue. `input` holds no code yet.
+found), member sign-in, storage and entry PINs (salted Argon2id hashes through OpenSSL's `ARGON2ID` KDF in
+`0600` files, with a 60-second lock after five wrong entries), the active member whose switch releases the
+previous member's live session, the picker and member settings models, and the per-member live WebSocket
+and `tv` playback endpoint with its offline report queue. The `Baander.Screens` module holds the picker,
+PIN entry and member settings screens beside the catalog, sign-in and playback screens. `input` holds no
+code yet.
 
 `playback` negotiates delivery for a video, loads the resulting signed URL in an in-process libmpv handle with
 `start=` for resume, selects tracks by FFmpeg stream index, reports viewing progress at the web player's cadence
@@ -39,7 +43,8 @@ Bånder. The application name `baander` names the data directory, `~/.local/shar
 
 ## Build and test
 
-Install the Qt 6.12 development packages, OpenSSL development headers, CMake, Ninja, a C++20 compiler and Node.js.
+Install the Qt 6.12 development packages, OpenSSL development headers (3.2 or newer for the `ARGON2ID` KDF
+used by member PINs), CMake, Ninja, a C++20 compiler and Node.js.
 On openSUSE Tumbleweed (`layer-shell-qt6-devel` is optional; without it the overlay runs as a plain window):
 
 ```sh
