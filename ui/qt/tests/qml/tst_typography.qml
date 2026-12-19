@@ -113,6 +113,18 @@ TestCase {
         const tvLatin = createTemporaryObject(tvText, this, { text: "Bånder", typeRole: Theme.text.body });
         compare(tvLatin.font.family, Theme.font.ui);
         compare(tvLatin.font.features.tnum, undefined);
+
+        const forcedMono = createTemporaryObject(desktopText, this, {
+            text: "user-public-id-123456", typeRole: DesktopTheme.text.bodySm, mono: true
+        });
+        compare(forcedMono.font.family, DesktopTheme.font.mono);
+        compare(forcedMono.font.pixelSize, DesktopTheme.text.bodySm.size);
+        compare(forcedMono.font.weight, DesktopTheme.text.bodySm.weight);
+        compare(forcedMono.font.features.tnum, 1);
+
+        const forcedMonoTv = createTemporaryObject(tvText, this, { text: "12:34", typeRole: Theme.text.body, mono: true });
+        compare(forcedMonoTv.font.family, Theme.font.mono);
+        compare(forcedMonoTv.font.pixelSize, Theme.text.body.size);
     }
 
     function test_input_rules_apply_zero_tracking_line_height_two_and_body_role() {
@@ -143,6 +155,13 @@ TestCase {
         compare(area.area.font.pixelSize, DesktopTheme.text.body.size);
         compare(area.area.font.weight, DesktopTheme.text.body.weight);
         compare(area.area.font.letterSpacing, 0);
+
+        const monoRules = Typography.inputRules(DesktopTheme.text.monoSm);
+        compare(monoRules.mono, true);
+        const monoFont = Typography.inputFont(DesktopTheme.text.monoSm, DesktopTheme.font);
+        compare(monoFont.family, DesktopTheme.font.mono);
+        compare(monoFont.pixelSize, DesktopTheme.text.monoSm.size);
+        compare(monoFont.letterSpacing, 0);
     }
 
     function test_bundled_font_families_load_and_resolve_weights() {

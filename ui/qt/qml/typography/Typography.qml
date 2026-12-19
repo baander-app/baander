@@ -192,7 +192,7 @@ QtObject {
             letterSpacing: root.inputLetterSpacing,
             lineHeight: root.inputLineHeight,
             capitalization: Font.MixedCase,
-            mono: false,
+            mono: role.mono === true,
         };
     }
 
@@ -200,7 +200,7 @@ QtObject {
     function inputFont(role, fonts) {
         const rules = inputRules(role);
         return Qt.font({
-            family: fonts.ui,
+            family: rules.mono ? fonts.mono : fonts.ui,
             pixelSize: rules.size,
             weight: rules.weight,
             letterSpacing: rules.letterSpacing,

@@ -377,7 +377,7 @@ FocusScope {
                         DesktopText {
                             text: root.transcodeLoading ? "…" : String(root.failedTranscodes)
                             typeRole: DesktopTheme.text.title
-                            font.weight: 600
+                            fontWeight: 600
                             color: root.failedTranscodes > 0 ? DesktopTheme.color.warning : DesktopTheme.color.foreground
                         }
                         DesktopText {
@@ -414,7 +414,7 @@ FocusScope {
                         DesktopText {
                             text: root.freshnessLoading ? "…" : (root.freshness ? (root.recsStale ? "Stale" : "Fresh") : "—")
                             typeRole: DesktopTheme.text.title
-                            font.weight: 600
+                            fontWeight: 600
                             color: root.recsStale ? DesktopTheme.color.warning : DesktopTheme.color.foreground
                         }
                         DesktopText {
@@ -454,7 +454,7 @@ FocusScope {
                             text: root.storageLoading ? "…"
                                 : (root.storageStats && root.storageStats.totalSize != null ? fmt.bytes(root.storageStats.totalSize) : "—")
                             typeRole: DesktopTheme.text.title
-                            font.weight: 600
+                            fontWeight: 600
                             color: DesktopTheme.color.foreground
                         }
                         DesktopText {

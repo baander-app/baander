@@ -99,7 +99,7 @@ Rectangle {
                         width: parent.width
                         text: playback.title.length > 0 ? playback.title : "Nothing playing"
                         typeRole: DesktopTheme.text.bodySm
-                        font.weight: 500
+                        fontWeight: 500
                         color: playback.title.length > 0 ? DesktopTheme.color.foreground : DesktopTheme.color.mutedForeground
                         elide: Text.ElideRight
                     }

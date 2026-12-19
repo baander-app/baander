@@ -362,7 +362,7 @@ Column {
                 width: parent.width
                 text: "Customize Sidebar"
                 typeRole: DesktopTheme.text.body
-                font.weight: 500
+                fontWeight: 500
                 color: DesktopTheme.color.cardForeground
             }
 
@@ -410,28 +410,28 @@ Column {
                 elide: Text.ElideNone
             }
 
-            Text {
+            DesktopText {
                 id: errorLabel
                 objectName: "settingsSidebarError"
                 width: parent.width
                 visible: root.errorMessage.length > 0
                 text: root.errorMessage
-                font.family: DesktopTheme.font.ui
-                font.pixelSize: DesktopTheme.text.caption.size
+                typeRole: DesktopTheme.text.caption
                 color: DesktopTheme.color.destructive
                 wrapMode: Text.WordWrap
+                elide: Text.ElideNone
             }
 
-            Text {
+            DesktopText {
                 id: statusLabel
                 objectName: "settingsSidebarStatus"
                 width: parent.width
                 visible: root.statusMessage.length > 0
                 text: root.statusMessage
-                font.family: DesktopTheme.font.ui
-                font.pixelSize: DesktopTheme.text.caption.size
+                typeRole: DesktopTheme.text.caption
                 color: DesktopTheme.color.success
                 wrapMode: Text.WordWrap
+                elide: Text.ElideNone
             }
 
             Column {
@@ -537,7 +537,7 @@ Column {
                                                 anchors.verticalCenter: parent.verticalCenter
                                                 text: String(item.label || "")
                                                 typeRole: DesktopTheme.text.bodySm
-                                                font.weight: 500
+                                                fontWeight: 500
                                                 color: DesktopTheme.color.foreground
                                                 elide: Text.ElideRight
                                             }
@@ -610,7 +610,7 @@ Column {
                         text: "Add item to " + (root.sectionLabelFor(root.addTargetSectionId).length > 0
                             ? root.sectionLabelFor(root.addTargetSectionId) : "sidebar")
                         typeRole: DesktopTheme.text.bodySm
-                        font.weight: 500
+                        fontWeight: 500
                         color: DesktopTheme.color.foreground
                     }
 

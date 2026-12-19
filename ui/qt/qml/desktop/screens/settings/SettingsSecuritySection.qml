@@ -43,7 +43,7 @@ Column {
                 width: parent.width
                 text: "Account security"
                 typeRole: DesktopTheme.text.body
-                font.weight: 500
+                fontWeight: 500
                 color: DesktopTheme.color.cardForeground
             }
 

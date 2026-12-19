@@ -34,7 +34,7 @@ Item {
             text: root.value
             typeRole: DesktopTheme.text.bodySm
             color: root.valueColor
-            font.family: root.mono ? DesktopTheme.font.mono : DesktopTheme.font.ui
+            mono: root.mono
             wrapMode: Text.WrapAnywhere
             elide: Text.ElideNone
         }

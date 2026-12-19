@@ -480,7 +480,7 @@ FocusScope {
                                         width: Math.min(implicitWidth, parent.width - badges.width - 8)
                                         text: String(playlist.name || "Playlist")
                                         typeRole: DesktopTheme.text.bodySm
-                                        font.weight: 500
+                                        fontWeight: 500
                                         color: DesktopTheme.color.foreground
                                         elide: Text.ElideRight
                                     }

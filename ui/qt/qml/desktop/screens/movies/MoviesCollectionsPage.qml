@@ -360,7 +360,7 @@ FocusScope {
                                     width: parent.width
                                     text: modelData && modelData.name ? String(modelData.name) : "Collection"
                                     typeRole: DesktopTheme.text.bodySm
-                                    font.weight: 500
+                                    fontWeight: 500
                                     color: DesktopTheme.color.foreground
                                     elide: Text.ElideRight
                                 }
@@ -480,7 +480,7 @@ FocusScope {
                                     width: parent.width
                                     text: modelData && modelData.name ? String(modelData.name) : "Franchise"
                                     typeRole: DesktopTheme.text.bodySm
-                                    font.weight: 500
+                                    fontWeight: 500
                                     color: DesktopTheme.color.foreground
                                     elide: Text.ElideRight
                                 }

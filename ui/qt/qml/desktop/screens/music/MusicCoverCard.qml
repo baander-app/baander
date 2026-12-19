@@ -77,7 +77,7 @@ FocusScope {
         width: parent.width
         text: root.title
         typeRole: DesktopTheme.text.bodySm
-        font.weight: 500
+        fontWeight: 500
         color: root.dimmed ? DesktopTheme.color.mutedForeground : DesktopTheme.color.foreground
         elide: Text.ElideRight
     }

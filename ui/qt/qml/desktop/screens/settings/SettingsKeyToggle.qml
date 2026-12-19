@@ -125,7 +125,7 @@ Rectangle {
                     width: parent.width
                     text: root.label
                     typeRole: DesktopTheme.text.body
-                    font.weight: 500
+                    fontWeight: 500
                     color: DesktopTheme.color.cardForeground
                     wrapMode: Text.WordWrap
                     elide: Text.ElideNone

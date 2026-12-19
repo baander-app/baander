@@ -140,7 +140,7 @@ Column {
                 width: parent.width
                 text: "Subtitle preference"
                 typeRole: DesktopTheme.text.body
-                font.weight: 500
+                fontWeight: 500
                 color: DesktopTheme.color.cardForeground
             }
 
@@ -167,7 +167,7 @@ Column {
                 visible: root.mode === "language"
                 text: "Subtitle language"
                 typeRole: DesktopTheme.text.caption
-                font.weight: 500
+                fontWeight: 500
                 color: DesktopTheme.color.mutedForeground
             }
 

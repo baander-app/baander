@@ -243,7 +243,7 @@ FocusScope {
                                             ? String(notification.title)
                                             : String(notification.eventType || "Notification")
                                         typeRole: DesktopTheme.text.bodySm
-                                        font.weight: notification.isRead ? 400 : 600
+                                        fontWeight: notification.isRead ? 400 : 600
                                         color: DesktopTheme.color.foreground
                                         elide: Text.ElideRight
                                     }

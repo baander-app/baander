@@ -640,7 +640,7 @@ FocusScope {
                             DesktopText {
                                 text: root.selectedJob ? String(root.selectedJob.public_id || "") : ""
                                 typeRole: DesktopTheme.text.bodySm
-                                font.family: DesktopTheme.font.mono
+                                mono: true
                                 color: DesktopTheme.color.foreground
                             }
                         }

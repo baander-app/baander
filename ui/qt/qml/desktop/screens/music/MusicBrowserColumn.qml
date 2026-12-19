@@ -150,7 +150,7 @@ FocusScope {
                             width: parent.width
                             text: String(modelData.label || "")
                             typeRole: DesktopTheme.text.bodySm
-                            font.weight: entry.selected ? 600 : 400
+                            fontWeight: entry.selected ? 600 : 400
                             color: DesktopTheme.color.foreground
                             elide: Text.ElideRight
                         }

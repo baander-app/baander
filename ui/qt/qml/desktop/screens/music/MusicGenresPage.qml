@@ -231,7 +231,7 @@ FocusScope {
                                 width: parent.width - 20
                                 text: String(genre.name || genre.slug || "Unknown")
                                 typeRole: DesktopTheme.text.body
-                                font.weight: 500
+                                fontWeight: 500
                                 color: DesktopTheme.color.foreground
                                 horizontalAlignment: Text.AlignHCenter
                                 elide: Text.ElideRight

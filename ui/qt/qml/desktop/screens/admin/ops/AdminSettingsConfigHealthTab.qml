@@ -225,7 +225,7 @@ FocusScope {
                                                 width: parent.width - 70
                                                 text: String(modelData.component || "")
                                                 typeRole: DesktopTheme.text.bodySm
-                                                font.family: DesktopTheme.font.mono
+                                                mono: true
                                                 color: DesktopTheme.color.foreground
                                                 elide: Text.ElideRight
                                             }

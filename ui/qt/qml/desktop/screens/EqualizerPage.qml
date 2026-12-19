@@ -1305,7 +1305,7 @@ FocusScope {
                                 width: 64
                                 text: (equalizerModel.preampDb >= 0 ? "+" : "") + equalizerModel.preampDb.toFixed(1) + " dB"
                                 typeRole: DesktopTheme.text.bodySm
-                                font.family: DesktopTheme.font.mono
+                                mono: true
                                 horizontalAlignment: Text.AlignRight
                                 anchors.verticalCenter: parent.verticalCenter
                             }
@@ -1376,7 +1376,7 @@ FocusScope {
                                                 width: parent.width
                                                 text: (modelData.gain >= 0 ? "+" : "") + Number(modelData.gain).toFixed(1)
                                                 typeRole: DesktopTheme.text.caption
-                                                font.family: DesktopTheme.font.mono
+                                                mono: true
                                                 horizontalAlignment: Text.AlignHCenter
                                                 color: modelData.gain > 0 ? DesktopTheme.color.accentText
                                                     : (modelData.gain < 0 ? DesktopTheme.color.mutedForeground : DesktopTheme.color.foreground)
@@ -1570,7 +1570,7 @@ FocusScope {
                                 spacing: 4
                                 Row {
                                     spacing: 8
-                                    DesktopText { text: "EQ"; typeRole: DesktopTheme.text.bodySm; font.weight: 500 }
+                                    DesktopText { text: "EQ"; typeRole: DesktopTheme.text.bodySm; fontWeight: 500 }
                                     DesktopBadge { text: "Supported"; variant: "success" }
                                     DesktopBadge { text: equalizerModel.eqMode === "parametric" ? "Parametric" : "10-band graphic"; variant: "outline" }
                                 }
@@ -1602,7 +1602,7 @@ FocusScope {
 
                                 Row {
                                     spacing: 8
-                                    DesktopText { text: "Master gain & loudness normalization"; typeRole: DesktopTheme.text.bodySm; font.weight: 500 }
+                                    DesktopText { text: "Master gain & loudness normalization"; typeRole: DesktopTheme.text.bodySm; fontWeight: 500 }
                                     DesktopBadge { text: "Supported"; variant: "success" }
                                 }
 
@@ -1630,7 +1630,7 @@ FocusScope {
                                         width: 64
                                         text: (equalizerModel.masterGain >= 0 ? "+" : "") + equalizerModel.masterGain.toFixed(1) + " dB"
                                         typeRole: DesktopTheme.text.bodySm
-                                        font.family: DesktopTheme.font.mono
+                                        mono: true
                                         horizontalAlignment: Text.AlignRight
                                         anchors.verticalCenter: parent.verticalCenter
                                     }
@@ -1742,7 +1742,7 @@ FocusScope {
                                     DesktopText {
                                         text: "Unsupported by the Qt music engine"
                                         typeRole: DesktopTheme.text.bodySm
-                                        font.weight: 500
+                                        fontWeight: 500
                                     }
                                     DesktopBadge { text: "Disabled"; variant: "warning" }
                                 }
@@ -2149,7 +2149,7 @@ FocusScope {
                                                 text: String(modelData.name || "")
                                                 width: Math.max(80, parent.width - 260)
                                                 typeRole: DesktopTheme.text.bodySm
-                                                font.weight: 500
+                                                fontWeight: 500
                                                 elide: Text.ElideRight
                                             }
                                             DesktopBadge {
@@ -2550,7 +2550,7 @@ FocusScope {
                                     width: parent.width
                                     text: root.playback.filterGraph.length > 0 ? root.playback.filterGraph : "No active audio filters (bit-perfect path when supported)"
                                     typeRole: DesktopTheme.text.caption
-                                    font.family: DesktopTheme.font.mono
+                                    mono: true
                                     color: DesktopTheme.color.mutedForeground
                                     wrapMode: Text.WrapAnywhere
                                     elide: Text.ElideNone
@@ -2604,7 +2604,7 @@ FocusScope {
                                 width: 64
                                 text: Math.round(root.playback.volume * 100) + "%"
                                 typeRole: DesktopTheme.text.bodySm
-                                font.family: DesktopTheme.font.mono
+                                mono: true
                                 horizontalAlignment: Text.AlignRight
                                 anchors.verticalCenter: parent.verticalCenter
                             }

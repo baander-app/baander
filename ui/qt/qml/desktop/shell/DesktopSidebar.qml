@@ -226,7 +226,7 @@ Rectangle {
                                 anchors.centerIn: parent
                                 text: "B"
                                 typeRole: DesktopTheme.text.subtitle
-                                font.weight: 700
+                                fontWeight: 700
                                 color: DesktopTheme.color.primaryForeground
                             }
                         }
@@ -236,7 +236,7 @@ Rectangle {
                             anchors.verticalCenter: parent.verticalCenter
                             text: "Bånder"
                             typeRole: DesktopTheme.text.subtitle
-                            font.weight: 600
+                            fontWeight: 600
                             color: DesktopTheme.color.sidebarForeground
                         }
                     }
@@ -285,8 +285,8 @@ Rectangle {
                             id: badgeText
                             anchors.centerIn: parent
                             text: root.unreadCount > 99 ? "99+" : String(root.unreadCount)
-                            font.pixelSize: 10
-                            font.weight: 600
+                            typeRole: DesktopTheme.text.caption
+                            fontWeight: 600
                             color: DesktopTheme.color.destructiveForeground
                         }
                     }

@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import Baander.DesktopTheme
 import Baander.Desktop.Components
+import Baander.Typography
 
 /** Owner sharing controls for a playlist: collaborative toggle, collaborators, add/remove. */
 Popup {
@@ -245,8 +246,7 @@ Popup {
                 readOnly: true
                 selectByMouse: true
                 color: DesktopTheme.color.foreground
-                font.family: DesktopTheme.font.mono
-                font.pixelSize: DesktopTheme.text.caption.size
+                font: Typography.inputFont(DesktopTheme.text.monoSm, DesktopTheme.font)
                 text: root.ownerPublicId
                 wrapMode: TextEdit.NoWrap
                 clip: true

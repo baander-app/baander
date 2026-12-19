@@ -8,10 +8,6 @@
  * override, not a literal pixelSize. Icon glyphs and the typography helper are
  * the only allowlisted files.
  *
- * Desktop screens and the desktop shell are owned by parallel screen workers
- * while the desktop typography migration runs, so they are skipped unless
- * --include-pending is passed. Run with --include-pending after those screens
- * land to audit and fix them too.
  */
 
 import { readFileSync, readdirSync, statSync } from 'node:fs';
@@ -31,10 +27,7 @@ export const ALLOWED_FILES = new Map([
   ['../design-tokens/build/qml/DesktopTheme.qml', 'generated desktop theme'],
 ]);
 
-export const PENDING_DIRECTORIES = [
-  'qml/desktop/screens/',
-  'qml/desktop/shell/',
-];
+
 
 const FONT_WEIGHT_NAMES = {
   Thin: 100,
@@ -197,11 +190,6 @@ export function auditSource(relativeFile, source) {
   return violations;
 }
 
-export function isPending(relativeFile) {
-  const file = normalizeFile(relativeFile);
-  return PENDING_DIRECTORIES.some(prefix => file.startsWith(prefix));
-}
-
 export function collectQmlFiles(directory) {
   const files = [];
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -215,35 +203,27 @@ export function collectQmlFiles(directory) {
   return files;
 }
 
-export function auditDirectory(directory = join(qtRoot, 'qml'), options = {}) {
-  const includePending = options.includePending === true;
+export function auditDirectory(directory = join(qtRoot, 'qml')) {
   const files = collectQmlFiles(directory);
   const violations = [];
   let checked = 0;
-  let skipped = 0;
   for (const path of files) {
     const relativeFile = normalizeFile(relative(qtRoot, path));
-    if (!includePending && isPending(relativeFile)) {
-      ++skipped;
-      continue;
-    }
     ++checked;
     const source = readFileSync(path, 'utf8');
     violations.push(...auditSource(relativeFile, source));
   }
-  return { checked, skipped, violations };
+  return { checked, violations };
 }
 
 function parseArgs(argv) {
-  const options = { includePending: false, root: join(qtRoot, 'qml') };
+  const options = { root: join(qtRoot, 'qml') };
   for (let i = 0; i < argv.length; ++i) {
-    if (argv[i] === '--include-pending') {
-      options.includePending = true;
-    } else if (argv[i] === '--root' && argv[i + 1]) {
+    if (argv[i] === '--root' && argv[i + 1]) {
       options.root = resolve(argv[i + 1]);
       ++i;
     } else if (argv[i] === '--help' || argv[i] === '-h') {
-      console.log('Usage: node ui/qt/scripts/check-typography.mjs [--include-pending] [--root DIR]');
+      console.log('Usage: node ui/qt/scripts/check-typography.mjs [--root DIR]');
       process.exit(0);
     } else {
       console.error(`check-typography: unknown argument ${argv[i]}`);
@@ -261,8 +241,7 @@ function main() {
     for (const violation of result.violations) console.error(`  ${violation}`);
     process.exit(1);
   }
-  const skipped = result.skipped > 0 ? `, ${result.skipped} pending screen files skipped` : '';
-  console.log(`typography audit passed (${result.checked} QML files checked${skipped})`);
+  console.log(`typography audit passed (${result.checked} QML files checked)`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

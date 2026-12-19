@@ -896,7 +896,7 @@ FocusScope {
                                         width: Math.max(0, parent.width - 30)
                                         text: (countryData && countryData.name ? String(countryData.name) : "") + " (" + countryCode + ")"
                                         typeRole: DesktopTheme.text.bodySm
-                                        font.weight: 500
+                                        fontWeight: 500
                                         color: DesktopTheme.color.foreground
                                         elide: Text.ElideRight
                                     }

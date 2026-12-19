@@ -840,7 +840,7 @@ OpsPage {
                                                     anchors.verticalCenter: parent.verticalCenter
                                                     text: modelData.timestamp ? String(modelData.timestamp).slice(11, 23) : "Unknown"
                                                     typeRole: DesktopTheme.text.caption
-                                                    font.family: DesktopTheme.font.mono
+                                                    mono: true
                                                     color: isSelected ? DesktopTheme.color.primaryForeground : DesktopTheme.color.mutedForeground
                                                     elide: Text.ElideRight
                                                 }
@@ -849,7 +849,7 @@ OpsPage {
                                                     anchors.verticalCenter: parent.verticalCenter
                                                     text: String(modelData.level || "")
                                                     typeRole: DesktopTheme.text.caption
-                                                    font.family: DesktopTheme.font.mono
+                                                    mono: true
                                                     color: isSelected ? DesktopTheme.color.primaryForeground : DesktopTheme.color.foreground
                                                     elide: Text.ElideRight
                                                 }
@@ -858,7 +858,7 @@ OpsPage {
                                                     anchors.verticalCenter: parent.verticalCenter
                                                     text: String(modelData.service || modelData.node || "")
                                                     typeRole: DesktopTheme.text.caption
-                                                    font.family: DesktopTheme.font.mono
+                                                    mono: true
                                                     color: isSelected ? DesktopTheme.color.primaryForeground : DesktopTheme.color.mutedForeground
                                                     elide: Text.ElideRight
                                                 }
@@ -867,7 +867,7 @@ OpsPage {
                                                     anchors.verticalCenter: parent.verticalCenter
                                                     text: fmt.safeText(String(modelData.message || ""))
                                                     typeRole: DesktopTheme.text.caption
-                                                    font.family: DesktopTheme.font.mono
+                                                    mono: true
                                                     color: isSelected ? DesktopTheme.color.primaryForeground : DesktopTheme.color.foreground
                                                     elide: Text.ElideRight
                                                 }
@@ -951,7 +951,7 @@ OpsPage {
                                         width: parent.width
                                         text: root.selectedRecord ? fmt.safeText(String(root.selectedRecord.message || "")) : ""
                                         typeRole: DesktopTheme.text.bodySm
-                                        font.family: DesktopTheme.font.mono
+                                        mono: true
                                         color: DesktopTheme.color.foreground
                                         wrapMode: Text.WrapAnywhere
                                         elide: Text.ElideNone
@@ -990,7 +990,7 @@ OpsPage {
                                         width: parent.width
                                         text: root.selectedRecord ? fmt.safeText(fmt.json(root.selectedRecord.context)) : ""
                                         typeRole: DesktopTheme.text.caption
-                                        font.family: DesktopTheme.font.mono
+                                        mono: true
                                         color: DesktopTheme.color.mutedForeground
                                         wrapMode: Text.WrapAnywhere
                                         elide: Text.ElideNone
@@ -1006,7 +1006,7 @@ OpsPage {
                                         width: parent.width
                                         text: root.selectedRecord ? fmt.safeText(fmt.json(root.selectedRecord.extra)) : ""
                                         typeRole: DesktopTheme.text.caption
-                                        font.family: DesktopTheme.font.mono
+                                        mono: true
                                         color: DesktopTheme.color.mutedForeground
                                         wrapMode: Text.WrapAnywhere
                                         elide: Text.ElideNone
@@ -1022,7 +1022,7 @@ OpsPage {
                                         width: parent.width
                                         text: root.selectedRecord ? fmt.safeText(String(root.selectedRecord.raw || "")) : ""
                                         typeRole: DesktopTheme.text.caption
-                                        font.family: DesktopTheme.font.mono
+                                        mono: true
                                         color: DesktopTheme.color.foreground
                                         wrapMode: Text.WrapAnywhere
                                         elide: Text.ElideNone

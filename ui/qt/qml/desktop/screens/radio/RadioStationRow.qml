@@ -101,7 +101,7 @@ Rectangle {
                     width: Math.max(0, parent.width - (activeBadge.visible ? activeBadge.width + 6 : 0))
                     text: root.stationName
                     typeRole: DesktopTheme.text.bodySm
-                    font.weight: 500
+                    fontWeight: 500
                     color: DesktopTheme.color.foreground
                     elide: Text.ElideRight
                 }

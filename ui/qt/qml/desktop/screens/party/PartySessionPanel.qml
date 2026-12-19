@@ -718,7 +718,7 @@ FocusScope {
                                             DesktopText {
                                                 text: memberData ? String(memberData.displayName || "Member") : "Member"
                                                 typeRole: DesktopTheme.text.bodySm
-                                                font.weight: 500
+                                                fontWeight: 500
                                                 color: DesktopTheme.color.foreground
                                                 elide: Text.ElideRight
                                             }

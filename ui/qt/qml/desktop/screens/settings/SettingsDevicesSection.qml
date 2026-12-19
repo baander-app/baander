@@ -257,7 +257,7 @@ Column {
                 width: parent.width
                 text: "Devices"
                 typeRole: DesktopTheme.text.body
-                font.weight: 500
+                fontWeight: 500
                 color: DesktopTheme.color.cardForeground
             }
 
@@ -343,7 +343,7 @@ Column {
                                     width: parent.width
                                     text: device.name ? String(device.name) : "Unknown Device"
                                     typeRole: DesktopTheme.text.bodySm
-                                    font.weight: 500
+                                    fontWeight: 500
                                     color: DesktopTheme.color.foreground
                                     elide: Text.ElideRight
                                 }
@@ -404,7 +404,7 @@ Column {
                 width: parent.width
                 text: "Signed-in TVs and apps"
                 typeRole: DesktopTheme.text.body
-                font.weight: 500
+                fontWeight: 500
                 color: DesktopTheme.color.cardForeground
             }
 
@@ -497,7 +497,7 @@ Column {
                                     width: parent.width
                                     text: device.deviceName ? String(device.deviceName) : "Unknown Device"
                                     typeRole: DesktopTheme.text.bodySm
-                                    font.weight: 500
+                                    fontWeight: 500
                                     color: DesktopTheme.color.foreground
                                     elide: Text.ElideRight
                                 }

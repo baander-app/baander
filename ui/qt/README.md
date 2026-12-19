@@ -474,8 +474,9 @@ The Qt client follows the typography rules in `ui/DESIGN.md`. Both `TypeText` (`
 `DesktopText` (`Baander.Desktop.Components`, desktop) bind each `Text` to a generated `TextRole`: size, weight,
 tracking (already scaled from em to pixels by the generator), capitalization, the UI or mono family, proportional
 line height and the variable font weight. The mono roles (`timecode` and `monoSm`) select Geist Mono and enable the
-OpenType `tnum` feature so digits keep their width. Components use the theme's weight tokens for the button, badge
-and active-row weights instead of literal values.
+OpenType `tnum` feature so digits keep their width; a primitive's `mono: true` applies the mono family and `tnum`
+while keeping its role's size and weight, and `fontWeight` overrides semantic emphasis within 400–700. Components
+use the theme's weight tokens for the button, badge and active-row weights instead of literal values.
 
 The client bundles ten OFL variable fonts under `ui/qt/fonts/` as WOFF2 resources under `:/baander/fonts/`: Geist,
 Geist Mono, Noto Sans, Noto Sans Mono, Noto Sans Thai, Noto Sans Myanmar, Noto Sans SC, Noto Sans TC, Noto Sans JP
@@ -492,10 +493,10 @@ text primitives. It detects Thai, Burmese, Hangul, kana, Han and Cyrillic from c
 no Unicode property-escape regexes. Any Thai, Burmese, Hangul or CJK character sets tracking to zero for the whole
 element; line height takes the larger of the role's line height and the script minimum (CJK and Korean 1.6, Thai
 1.8, Burmese 2.0); wholly Burmese text, apart from digits, spaces and punctuation, adds 2 px to the role size; Latin
-text keeps the role's tracking, size and line height. Inputs and text areas use the shared input rule: body role size
-and weight, Geist, zero tracking and line height 2, exposed as `inputRules` and `inputLineHeight` on the input
-primitives. Qt Quick `TextInput` and `TextEdit` have no `lineHeight` property; the single-line field heights cover a
-line-height-2 box while multi-line line spacing follows the font's metrics.
+text keeps the role's tracking, size and line height. Inputs and text areas use the shared input rule: role size and
+weight, Geist (or Geist Mono for a mono role), zero tracking and line height 2, exposed as `inputRules` and
+`inputLineHeight` on the input primitives. Qt Quick `TextInput` and `TextEdit` have no `lineHeight` property; the
+single-line field heights cover a line-height-2 box while multi-line line spacing follows the font's metrics.
 
 QML's `font.family` accepts one family name, not an ordered fallback list. Every text item keeps Geist first, so
 Latin, Latin Extended, Vietnamese and Cyrillic stay in Geist, and Qt's font fallback reaches the bundled Noto faces
@@ -507,9 +508,9 @@ registered default order with Noto Sans SC first. The bundled set includes all f
 `font.letterSpacing`, `font.capitalization`, `lineHeight` and raw `Qt.font()` calls in QML outside the typography
 primitives, the shared typography helper and the icon glyph allowlist, and rejects weights outside 400–700. It runs as
 the `tst_typography_audit` CTest and its self-test as `tst_typography_audit_self`; run it directly with
-`node ui/qt/scripts/check-typography.mjs` (pass `--include-pending` to include the desktop screens and shell, which
-parallel screen workers replace). `tst_fonts` verifies the resource families load and resolve variable weights
-400–700, and `tst_typography.qml` covers roles, script rules, inputs and mono tabular numerals.
+`node ui/qt/scripts/check-typography.mjs` across the whole QML tree, including the desktop screens and shell.
+`tst_fonts` verifies the resource families load and resolve variable weights 400–700, and `tst_typography.qml`
+covers roles, script rules, inputs, mono overrides and tabular numerals.
 
 ## Desktop mode
 

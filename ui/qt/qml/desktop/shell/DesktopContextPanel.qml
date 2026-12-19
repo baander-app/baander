@@ -478,7 +478,7 @@ Rectangle {
                             width: parent.width
                             text: playback.lyricLineText(modelData)
                             typeRole: index === playback.activeLyricIndex ? DesktopTheme.text.body : DesktopTheme.text.bodySm
-                            font.weight: index === playback.activeLyricIndex ? 600 : 400
+                            fontWeight: index === playback.activeLyricIndex ? 600 : 400
                             color: index === playback.activeLyricIndex
                                 ? DesktopTheme.color.foreground : DesktopTheme.color.mutedForeground
                             horizontalAlignment: Text.AlignHCenter

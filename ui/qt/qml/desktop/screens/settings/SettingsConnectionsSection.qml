@@ -170,7 +170,7 @@ Column {
                 width: parent.width
                 text: "Connections"
                 typeRole: DesktopTheme.text.body
-                font.weight: 500
+                fontWeight: 500
                 color: DesktopTheme.color.cardForeground
             }
 
@@ -297,7 +297,7 @@ Column {
                                     width: parent.width
                                     text: client.name ? String(client.name) : "Unnamed client"
                                     typeRole: DesktopTheme.text.bodySm
-                                    font.weight: 500
+                                    fontWeight: 500
                                     color: DesktopTheme.color.foreground
                                     elide: Text.ElideRight
                                 }

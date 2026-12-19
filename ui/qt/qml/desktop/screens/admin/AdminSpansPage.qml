@@ -629,7 +629,7 @@ OpsPage {
                                     horizontalAlignment: Text.AlignRight
                                     text: root._durationText(modelData.durationUs)
                                     typeRole: DesktopTheme.text.caption
-                                    font.family: DesktopTheme.font.mono
+                                    mono: true
                                     color: root.isErrorSpan(span) ? DesktopTheme.color.destructive : DesktopTheme.color.mutedForeground
                                 }
                             }
@@ -744,7 +744,7 @@ OpsPage {
                                     text: root.selectedSpan && root.selectedSpan.attributes
                                         ? root._attributeText(root.selectedSpan.attributes[modelData]) : ""
                                     typeRole: DesktopTheme.text.caption
-                                    font.family: DesktopTheme.font.mono
+                                    mono: true
                                     color: DesktopTheme.color.foreground
                                     wrapMode: Text.WrapAnywhere
                                     elide: Text.ElideNone

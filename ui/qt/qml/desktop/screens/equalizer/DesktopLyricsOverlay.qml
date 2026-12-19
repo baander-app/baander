@@ -286,7 +286,7 @@ FocusScope {
                     text: root.effectivePlayback.lyricLineText(modelData).length > 0
                         ? root.effectivePlayback.lyricLineText(modelData) : "\u00A0"
                     typeRole: parent.active ? DesktopTheme.text.title : DesktopTheme.text.subtitle
-                    font.weight: parent.active ? 600 : 500
+                    fontWeight: parent.active ? 600 : 500
                     color: parent.active ? DesktopTheme.color.foreground
                         : (index < root.effectivePlayback.activeLyricIndex
                             ? DesktopTheme.color.mutedForeground : DesktopTheme.color.mutedForeground)

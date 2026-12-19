@@ -631,7 +631,7 @@ FocusScope {
                                         width: parent.width
                                         text: modelData && modelData.name ? String(modelData.name) : "Artist"
                                         typeRole: DesktopTheme.text.bodySm
-                                        font.weight: 500
+                                        fontWeight: 500
                                         color: DesktopTheme.color.foreground
                                         horizontalAlignment: Text.AlignHCenter
                                         elide: Text.ElideRight
@@ -700,7 +700,7 @@ FocusScope {
                                         text: modelData && modelData.title
                                             ? String(modelData.title) : "Untitled"
                                         typeRole: DesktopTheme.text.bodySm
-                                        font.weight: 500
+                                        fontWeight: 500
                                         color: DesktopTheme.color.foreground
                                         elide: Text.ElideRight
                                     }

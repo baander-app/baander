@@ -80,7 +80,7 @@ FocusScope {
                     anchors.centerIn: parent
                     text: "B"
                     typeRole: DesktopTheme.text.title
-                    font.weight: 700
+                    fontWeight: 700
                     color: DesktopTheme.color.primaryForeground
                 }
             }

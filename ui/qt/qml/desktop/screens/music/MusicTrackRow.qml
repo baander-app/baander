@@ -116,7 +116,7 @@ FocusScope {
                         width: Math.min(implicitWidth, parent.width - badgeSlot.width)
                         text: root.title
                         typeRole: DesktopTheme.text.bodySm
-                        font.weight: 500
+                        fontWeight: 500
                         color: root.available ? DesktopTheme.color.foreground : DesktopTheme.color.mutedForeground
                         elide: Text.ElideRight
                     }

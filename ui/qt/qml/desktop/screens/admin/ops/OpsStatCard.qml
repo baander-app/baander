@@ -47,7 +47,7 @@ Rectangle {
             width: parent.width
             text: root.value
             typeRole: DesktopTheme.text.title
-            font.weight: 600
+            fontWeight: 600
             color: root.accentColor()
             elide: Text.ElideRight
         }

@@ -8,8 +8,11 @@ Text {
     property QtObject typeRole: Theme.text.body
     /** Semantic weight override for emphasis; defaults to the role's weight. */
     property int fontWeight: root.typeRole.weight
+    /** Render this text in the mono family while keeping the role's size and weight. */
+    property bool mono: false
+    readonly property bool monoFont: root.typeRole.mono || root.mono
     readonly property var scriptRules: Typography.textRules(root.text, root.typeRole)
-    readonly property string family: root.typeRole.mono ? Theme.font.mono : Theme.font.ui
+    readonly property string family: root.monoFont ? Theme.font.mono : Theme.font.ui
 
     color: Theme.color.foreground
     font.family: root.family
@@ -17,7 +20,7 @@ Text {
     font.weight: root.fontWeight
     font.letterSpacing: root.scriptRules.letterSpacing
     font.capitalization: root.typeRole.capitalization
-    font.features: root.typeRole.mono ? ({ "tnum": 1 }) : ({})
+    font.features: root.monoFont ? ({ "tnum": 1 }) : ({})
     lineHeight: root.scriptRules.lineHeight
     lineHeightMode: Text.ProportionalHeight
     wrapMode: Text.NoWrap

@@ -97,7 +97,7 @@ Column {
                 width: parent.width
                 text: "Theme"
                 typeRole: DesktopTheme.text.body
-                font.weight: 500
+                fontWeight: 500
                 color: DesktopTheme.color.cardForeground
             }
 
@@ -154,7 +154,7 @@ Column {
                                 width: parent.width
                                 text: String(option.label)
                                 typeRole: DesktopTheme.text.caption
-                                font.weight: 500
+                                fontWeight: 500
                                 color: DesktopTheme.color.foreground
                                 horizontalAlignment: Text.AlignHCenter
                             }
@@ -193,7 +193,7 @@ Column {
                 width: parent.width
                 text: "Accent Color"
                 typeRole: DesktopTheme.text.body
-                font.weight: 500
+                fontWeight: 500
                 color: DesktopTheme.color.cardForeground
             }
 
