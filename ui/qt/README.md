@@ -601,6 +601,19 @@ access, login-block deletion and super-admin OAuth client creation/secret rotati
 Destructive actions confirm first and every tab keeps loading, empty, error and retry states. Genre membership
 takes public IDs because the genre API exposes no member listing.
 
+The admin operations pages cover `/admin` with Dashboard, Jobs, Scheduler and Rate limits tabs plus
+Diagnostics for super admins; `/admin/logs` with retained source/entry filters, snapshots, tail sampling
+and read-only SQL; `/admin/spans` with filters, timeline and span inspection; `/admin/parties` with running
+watch parties, member removal and room deletion; `/admin/radio` with station filters and country metadata;
+`/admin/media` with Transcode sessions and super-admin Storage checks/pruning; `/admin/analytics` with
+Activity summary/engagement/top lists and Recommendations coverage, quality, freshness, job details,
+generation and job actions; and `/admin/settings` with system-setting definitions/editing plus super-admin
+config health. Super-admin-only pages and actions stay hidden or denied for other admins, and every view
+keeps loading, empty, error, retry and confirmation states. `tst_desktop_admin_ops_overview.qml`,
+`tst_desktop_admin_ops_logs_spans_parties.qml`,
+`tst_desktop_admin_ops_media_radio_analytics.qml` and `tst_desktop_admin_ops_settings.qml` exercise
+these screens through the shared API bridge.
+
 ### Settings, account and notifications
 
 `SettingsPage` and `qml/desktop/screens/settings/` provide audio, video, party and subtitle preferences,

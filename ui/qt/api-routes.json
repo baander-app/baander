@@ -2532,7 +2532,10 @@
       "responses": {
         "200": [
           "data.key",
-          "data.value"
+          "data.value",
+          "data.storedValue",
+          "data.isExplicit",
+          "data.storedValueValid"
         ]
       }
     },
@@ -3830,6 +3833,1050 @@
           "meta.current_page",
           "meta.last_page",
           "meta.total"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/activity/summary",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.total_plays",
+          "data.unique_tracks",
+          "data.unique_artists",
+          "data.total_listening_time"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/activity/engagement",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.active_users",
+          "data.avg_plays_per_user",
+          "data.avg_session_length"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/activity/top-tracks",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.track_name",
+          "data.artist_name",
+          "data.album_name",
+          "data.play_count"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/activity/top-artists",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.artist_name",
+          "data.play_count"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/recommendations/coverage",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.total_tracks",
+          "data.tracks_with_recommendations",
+          "data.tracks_without_recommendations",
+          "data.coverage_percentage"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/recommendations/source-quality",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.by_source_type",
+          "data.avg_confidence_score"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/recommendations/freshness",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.avg_age_seconds",
+          "data.last_generated_at"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/recommendations/jobs",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.public_id",
+          "data.status",
+          "data.is_full",
+          "data.total_songs",
+          "data.completed_songs",
+          "data.current_strategy",
+          "data.strategy_counts",
+          "data.progress_percentage",
+          "data.created_at",
+          "data.started_at",
+          "data.completed_at",
+          "data.fail_reason",
+          "data.metadata",
+          "data.original_job_id"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/recommendations/generate",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.job_id",
+          "data.public_id",
+          "data.mode",
+          "data.status",
+          "data.counts",
+          "data.execution"
+        ],
+        "202": [
+          "data.job_id",
+          "data.public_id",
+          "data.mode",
+          "data.status",
+          "data.execution"
+        ]
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/admin/recommendations/jobs/{publicId}",
+      "request": [],
+      "responses": {
+        "204": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/recommendations/jobs/{publicId}/requeue",
+      "request": [],
+      "responses": {
+        "201": [
+          "data.job_id",
+          "data.public_id",
+          "data.mode",
+          "data.status",
+          "data.execution",
+          "data.counts"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/recommendations/jobs/{publicId}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.public_id",
+          "data.status",
+          "data.is_full",
+          "data.total_songs",
+          "data.completed_songs",
+          "data.current_strategy",
+          "data.strategy_counts",
+          "data.progress_percentage",
+          "data.created_at",
+          "data.started_at",
+          "data.completed_at",
+          "data.fail_reason",
+          "data.metadata",
+          "data.original_job_id"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/debug/stats",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.workers",
+          "data.missing_workers",
+          "data.worker_errors.worker_id",
+          "data.worker_errors.error",
+          "data.redis"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/monitor/status",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.counts",
+          "data.running.jobId",
+          "data.running.name",
+          "data.running.queue",
+          "data.running.startedAt",
+          "data.running.progress"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/transcode/sessions/",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.status"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/media/storage-stats",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.totalImages",
+          "data.totalSize",
+          "data.byType.type",
+          "data.byType.count",
+          "data.byType.size"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/debug/health",
+      "request": [],
+      "responses": {
+        "200": [
+          "status",
+          "checks.component",
+          "checks.status",
+          "checks.responseTimeMs",
+          "checks.details"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/monitor/transport/failed/flush",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.flushed"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/debug/coroutines",
+      "request": [],
+      "responses": {
+        "200": [
+          "workers",
+          "missing_workers",
+          "worker_errors.worker_id",
+          "worker_errors.error"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/debug/workers",
+      "request": [],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/debug/spans",
+      "request": [],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/debug/spans",
+      "request": [],
+      "responses": {
+        "200": [
+          "status"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/monitor/jobs",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.items.jobId",
+          "data.items.name",
+          "data.items.queue",
+          "data.items.status",
+          "data.items.progress",
+          "data.items.attempt",
+          "data.items.retried",
+          "data.items.startedAt",
+          "data.items.finishedAt",
+          "data.items.createdAt",
+          "data.items.updatedAt",
+          "data.items.exceptionClass",
+          "data.next_cursor",
+          "data.has_next_page",
+          "data.per_page"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/monitor/jobs/{jobId}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.jobId",
+          "data.name",
+          "data.queue",
+          "data.status",
+          "data.progress",
+          "data.attempt",
+          "data.retried",
+          "data.startedAt",
+          "data.finishedAt",
+          "data.createdAt",
+          "data.updatedAt",
+          "data.exceptionClass",
+          "data.duration",
+          "data.cancellable"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/monitor/jobs/{jobId}/retry",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.newJobId"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/monitor/jobs/{jobId}/cancel",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.cancelled"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/monitor/analytics/summary",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.statusCounts",
+          "data.jobTypeBreakdown.name",
+          "data.jobTypeBreakdown.count",
+          "data.successRate",
+          "data.throughputPerHour"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/monitor/analytics/timing",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.executionTimes.name",
+          "data.executionTimes.avg",
+          "data.executionTimes.median",
+          "data.executionTimes.p95",
+          "data.queueLatency.name",
+          "data.queueLatency.avg"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/monitor/analytics/failures",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.topFailingTypes.name",
+          "data.topFailingTypes.count",
+          "data.topExceptionClasses.class",
+          "data.topExceptionClasses.count",
+          "data.retryFrequency.retried",
+          "data.retryFrequency.total",
+          "data.retryFrequency.rate",
+          "data.recentFailures.jobId",
+          "data.recentFailures.name",
+          "data.recentFailures.exceptionClass",
+          "data.recentFailures.exceptionMessage",
+          "data.recentFailures.failedAt"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/monitor/transport/status",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.asyncQueueDepth",
+          "data.failedQueueDepth",
+          "data.consumerName",
+          "data.consumerRunning"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/monitor/transport/failed",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.id",
+          "data.messageClass",
+          "data.originalTransport",
+          "data.errorClass",
+          "data.errorMessage",
+          "data.failedAt",
+          "data.retryCount",
+          "meta.current_page",
+          "meta.last_page",
+          "meta.per_page",
+          "meta.total"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/monitor/transport/failed/{id}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.id",
+          "data.messageClass",
+          "data.originalTransport",
+          "data.errorClass",
+          "data.errorMessage",
+          "data.failedAt",
+          "data.retryCount"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/monitor/transport/failed/{id}/retry",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.retried"
+        ]
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/monitor/transport/failed/{id}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.removed"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/media/missing-check",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.totalImages",
+          "data.missingCount",
+          "data.missingImages.publicId",
+          "data.missingImages.path",
+          "data.missingImages.type"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/media/prune-missing",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.dispatched"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/monitor/rate-limiters",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.limiters",
+          "data.count"
+        ]
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/monitor/rate-limiters/clear",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.cleared",
+          "data.limiters"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/scheduler/jobs",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.name",
+          "data.expression",
+          "data.jobType",
+          "data.command",
+          "data.status",
+          "data.description",
+          "data.parameters",
+          "data.lastRunAt",
+          "data.nextRunAt",
+          "data.lastResult",
+          "data.runCount",
+          "data.lastFailureAt",
+          "data.lastError",
+          "data.createdAt",
+          "data.updatedAt"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/scheduler/jobs/commands",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.messenger",
+          "data.console"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/scheduler/jobs/{id}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.name",
+          "data.expression",
+          "data.jobType",
+          "data.command",
+          "data.status",
+          "data.description",
+          "data.parameters",
+          "data.lastRunAt",
+          "data.nextRunAt",
+          "data.lastResult",
+          "data.runCount",
+          "data.lastFailureAt",
+          "data.lastError",
+          "data.createdAt",
+          "data.updatedAt"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/scheduler/jobs",
+      "request": [
+        "name",
+        "expression",
+        "jobType",
+        "command",
+        "description",
+        "parameters"
+      ],
+      "responses": {
+        "201": [
+          "data.publicId",
+          "data.name",
+          "data.expression",
+          "data.jobType",
+          "data.command",
+          "data.status",
+          "data.description",
+          "data.parameters",
+          "data.lastRunAt",
+          "data.nextRunAt",
+          "data.lastResult",
+          "data.runCount",
+          "data.lastFailureAt",
+          "data.lastError",
+          "data.createdAt",
+          "data.updatedAt"
+        ]
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/admin/scheduler/jobs/{id}",
+      "request": [
+        "name",
+        "expression",
+        "jobType",
+        "command",
+        "description",
+        "parameters"
+      ],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.name",
+          "data.expression",
+          "data.jobType",
+          "data.command",
+          "data.status",
+          "data.description",
+          "data.parameters",
+          "data.lastRunAt",
+          "data.nextRunAt",
+          "data.lastResult",
+          "data.runCount",
+          "data.lastFailureAt",
+          "data.lastError",
+          "data.createdAt",
+          "data.updatedAt"
+        ]
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/admin/scheduler/jobs/{id}",
+      "request": [],
+      "responses": {
+        "204": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/scheduler/jobs/{id}/trigger",
+      "request": [],
+      "responses": {
+        "202": [
+          "data.occurrenceId",
+          "data.jobId"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/scheduler/jobs/{id}/pause",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.name",
+          "data.expression",
+          "data.jobType",
+          "data.command",
+          "data.status",
+          "data.description",
+          "data.parameters",
+          "data.lastRunAt",
+          "data.nextRunAt",
+          "data.lastResult",
+          "data.runCount",
+          "data.lastFailureAt",
+          "data.lastError",
+          "data.createdAt",
+          "data.updatedAt"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/scheduler/jobs/{id}/resume",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.name",
+          "data.expression",
+          "data.jobType",
+          "data.command",
+          "data.status",
+          "data.description",
+          "data.parameters",
+          "data.lastRunAt",
+          "data.nextRunAt",
+          "data.lastResult",
+          "data.runCount",
+          "data.lastFailureAt",
+          "data.lastError",
+          "data.createdAt",
+          "data.updatedAt"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/scheduler/jobs/{id}/enable",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.name",
+          "data.expression",
+          "data.jobType",
+          "data.command",
+          "data.status",
+          "data.description",
+          "data.parameters",
+          "data.lastRunAt",
+          "data.nextRunAt",
+          "data.lastResult",
+          "data.runCount",
+          "data.lastFailureAt",
+          "data.lastError",
+          "data.createdAt",
+          "data.updatedAt"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/scheduler/jobs/{id}/disable",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.name",
+          "data.expression",
+          "data.jobType",
+          "data.command",
+          "data.status",
+          "data.description",
+          "data.parameters",
+          "data.lastRunAt",
+          "data.nextRunAt",
+          "data.lastResult",
+          "data.runCount",
+          "data.lastFailureAt",
+          "data.lastError",
+          "data.createdAt",
+          "data.updatedAt"
+        ]
+      }
+    },
+    {
+      "method": "patch",
+      "path": "/api/admin/settings",
+      "request": [
+        "settings"
+      ],
+      "responses": {
+        "200": [
+          "data.key",
+          "data.value",
+          "data.storedValue",
+          "data.isExplicit",
+          "data.storedValueValid"
+        ]
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/admin/settings/{key}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.key",
+          "data.value",
+          "data.storedValue",
+          "data.isExplicit",
+          "data.storedValueValid"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/settings/definitions",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.key",
+          "data.type",
+          "data.scope",
+          "data.label",
+          "data.description",
+          "data.group",
+          "data.default",
+          "data.options",
+          "data.min",
+          "data.max",
+          "data.editRole",
+          "data.userVisible",
+          "data.enforced",
+          "data.fallbackKey"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/debug/config-check",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.results",
+          "data.summary.errors",
+          "data.summary.warnings",
+          "data.summary.passed"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/logs/sources",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.items.id",
+          "data.items.node",
+          "data.items.name",
+          "data.items.service",
+          "data.items.kind",
+          "data.items.format",
+          "data.items.size",
+          "data.items.status",
+          "data.items.available",
+          "data.items.lastCollectedAt",
+          "data.items.retainedFrom",
+          "data.items.issues",
+          "data.nodes.id",
+          "data.nodes.status",
+          "data.channels",
+          "data.coverage.complete",
+          "data.coverage.reasons"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/logs/entries",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.items.id",
+          "data.items.sourceId",
+          "data.items.timestamp",
+          "data.items.level",
+          "data.items.channel",
+          "data.items.message",
+          "data.items.context",
+          "data.items.extra",
+          "data.items.raw",
+          "data.items.correlationId",
+          "data.items.node",
+          "data.items.service",
+          "data.items.stream",
+          "data.items.truncated",
+          "data.items.format",
+          "data.nextCursor",
+          "data.snapshot.id",
+          "data.snapshot.createdAt",
+          "data.snapshot.expiresAt",
+          "data.snapshot.filters",
+          "data.snapshot.nodeSnapshots",
+          "data.coverage.complete",
+          "data.coverage.reasons"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/logs/entries/{id}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.id",
+          "data.sourceId",
+          "data.timestamp",
+          "data.level",
+          "data.channel",
+          "data.message",
+          "data.context",
+          "data.extra",
+          "data.raw",
+          "data.correlationId",
+          "data.node",
+          "data.service",
+          "data.stream",
+          "data.truncated",
+          "data.format"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/logs/query",
+      "request": [
+        "sql",
+        "allowPartial",
+        "filter"
+      ],
+      "responses": {
+        "200": [
+          "data.columns",
+          "data.rows",
+          "data.truncated",
+          "data.snapshot.id",
+          "data.snapshot.createdAt",
+          "data.snapshot.expiresAt",
+          "data.snapshot.filters",
+          "data.snapshot.nodeSnapshots",
+          "data.coverage.complete",
+          "data.coverage.reasons"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/parties",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.kind",
+          "data.hostUserId",
+          "data.hostName",
+          "data.currentItem.publicId",
+          "data.currentItem.mediaKind",
+          "data.currentItem.mediaId",
+          "data.currentItem.title",
+          "data.currentItem.subtitle",
+          "data.playbackState",
+          "data.members",
+          "data.maxMembers",
+          "data.startedAt",
+          "data.endedAt",
+          "data.endedByAdministrator",
+          "data.runningSeconds",
+          "data.transcodeSlotsInUse",
+          "data.roomId",
+          "data.roomName"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/party-rooms",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.name",
+          "data.ownerUserId",
+          "data.ownerName",
+          "data.runningPartyId",
+          "data.createdAt",
+          "data.updatedAt"
+        ]
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/admin/parties/{publicId}",
+      "request": [],
+      "responses": {
+        "204": []
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/admin/parties/{publicId}/members/{userPublicId}",
+      "request": [],
+      "responses": {
+        "204": []
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/admin/party-rooms/{publicId}",
+      "request": [],
+      "responses": {
+        "204": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/radio/stations",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.sourceId",
+          "data.externalId",
+          "data.name",
+          "data.country",
+          "data.language",
+          "data.genres",
+          "data.tags",
+          "data.streams",
+          "data.logo",
+          "data.website",
+          "data.lastCheckedAt",
+          "data.createdAt",
+          "data.updatedAt",
+          "meta.total",
+          "meta.limit",
+          "meta.offset"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/radio/countries",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.code",
+          "data.name"
         ]
       }
     }
