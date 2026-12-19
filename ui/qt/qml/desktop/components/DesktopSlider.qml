@@ -1,0 +1,96 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import Baander.DesktopTheme
+
+/**
+ * Slider styled for the desktop kit. Bind `value`; drag or keyboard changes emit `moved(real)`
+ * and `committed(real)` on release (or immediately for keyboard steps). `pressed` is true while
+ * dragging, and `control` exposes the underlying Controls Slider.
+ */
+Item {
+    id: root
+    property real from: 0
+    property real to: 100
+    property real value: 0
+    property real stepSize: 1
+    property int orientation: Qt.Horizontal
+    property bool live: false
+
+    readonly property alias pressed: control.pressed
+    readonly property alias hovered: control.hovered
+    readonly property alias control: control
+
+    signal moved(real value)
+    signal committed(real value)
+
+    implicitWidth: orientation === Qt.Horizontal ? 160 : 24
+    implicitHeight: orientation === Qt.Horizontal ? 22 : 160
+    width: implicitWidth
+    height: implicitHeight
+
+    Binding {
+        target: control
+        property: "value"
+        value: root.value
+        when: !control.pressed
+        restoreMode: Binding.RestoreBindingOrValue
+    }
+
+    Slider {
+        id: control
+        anchors.fill: parent
+        from: root.from
+        to: root.to
+        stepSize: root.stepSize
+        orientation: root.orientation
+        enabled: root.enabled
+        onMoved: {
+            root.moved(value)
+            if (root.live || !pressed) {
+                if (!pressed) root.committed(value)
+            }
+        }
+        onPressedChanged: {
+            if (!pressed) root.committed(value)
+        }
+
+        background: Rectangle {
+            x: control.orientation === Qt.Horizontal
+                ? control.leftPadding
+                : control.leftPadding + control.availableWidth / 2 - width / 2
+            y: control.orientation === Qt.Horizontal
+                ? control.topPadding + control.availableHeight / 2 - height / 2
+                : control.topPadding
+            width: control.orientation === Qt.Horizontal ? control.availableWidth : 4
+            height: control.orientation === Qt.Horizontal ? 4 : control.availableHeight
+            radius: 2
+            color: DesktopTheme.color.muted
+
+            Rectangle {
+                width: control.orientation === Qt.Horizontal
+                    ? control.visualPosition * parent.width
+                    : parent.width
+                height: control.orientation === Qt.Horizontal
+                    ? parent.height
+                    : control.visualPosition * parent.height
+                y: control.orientation === Qt.Horizontal ? 0 : parent.height - height
+                radius: 2
+                color: DesktopTheme.color.foreground
+            }
+        }
+
+        handle: Rectangle {
+            x: control.orientation === Qt.Horizontal
+                ? control.leftPadding + control.visualPosition * (control.availableWidth - width)
+                : control.leftPadding + control.availableWidth / 2 - width / 2
+            y: control.orientation === Qt.Horizontal
+                ? control.topPadding + control.availableHeight / 2 - height / 2
+                : control.topPadding + (1.0 - control.visualPosition) * (control.availableHeight - height)
+            width: 12
+            height: 12
+            radius: 6
+            color: DesktopTheme.color.foreground
+            opacity: root.enabled ? 1.0 : 0.5
+        }
+    }
+}

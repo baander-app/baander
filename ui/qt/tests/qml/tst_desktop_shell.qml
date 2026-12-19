@@ -1,0 +1,389 @@
+import QtQuick
+import QtTest
+import Baander.DesktopTheme
+import Baander.Desktop.Shell
+
+TestCase {
+    id: testCase
+    name: "DesktopShell"
+    when: windowShown
+    width: 1440
+    height: 900
+
+    Component {
+        id: fakeUiModeComponent
+        QtObject {
+            property string mode: "desktop"
+            property bool isDesktop: mode === "desktop"
+            property int switchTvCalls: 0
+            property int switchDesktopCalls: 0
+            function switchToTv() { switchTvCalls += 1; mode = "tv"; }
+            function switchToDesktop() { switchDesktopCalls += 1; mode = "desktop"; }
+        }
+    }
+
+    Component {
+        id: fakeControllerComponent
+        QtObject {
+            property QtObject playbackQueue: QtObject {
+                id: queue
+                property var queue: [
+                    { title: "Track One", artistName: "ABBA", albumName: "Gold", length: 200, publicId: "song-1" },
+                    { title: "Track Two", artistName: "ABBA", albumName: "Arrival", length: 180, publicId: "song-2" }
+                ]
+                property int currentIndex: 0
+                property var currentTrack: queue.length > 0 ? queue[0] : ({})
+                property string currentTitle: queue.length > 0 ? queue[0].title : ""
+                property string currentSubtitle: queue.length > 0 ? queue[0].artistName : ""
+                property string sourceTitle: "Gold"
+                property bool playing: true
+                property bool hasQueue: queue.length > 0
+                property int playAtCalls: 0
+                property int previousCalls: 0
+                property int nextCalls: 0
+                function playAt(index) { playAtCalls += 1; currentIndex = index; }
+                function previous() { previousCalls += 1; if (currentIndex > 0) currentIndex -= 1; }
+                function next() { nextCalls += 1; if (currentIndex + 1 < queue.length) currentIndex += 1; }
+                function togglePlaying() { playing = !playing; }
+            }
+            property QtObject musicEngine: QtObject {
+                property var currentTrack: ({ title: "Track One", artistName: "ABBA", albumName: "Gold", publicId: "song-1", length: 200 })
+                property int currentIndex: 0
+                property real position: 30
+                property real duration: 200
+                property bool paused: false
+                property real volume: 0.8
+                property string state: "playing"
+                property string outputMode: "bit-perfect"
+                property int toggleCount: 0
+                property int previousCount: 0
+                property int nextCount: 0
+                property int seekCount: 0
+                property real lastSeek: -1
+                property int volumeCalls: 0
+                property real lastVolume: -1
+                function togglePause() { toggleCount += 1; paused = !paused; }
+                function previous() { previousCount += 1; }
+                function next() { nextCount += 1; }
+                function seek(seconds) { seekCount += 1; lastSeek = seconds; position = seconds; }
+                function setVolume(level) { volumeCalls += 1; lastVolume = level; volume = level; }
+            }
+            property QtObject videoEngine: QtObject {
+                property string title: ""
+                property string state: "idle"
+                property bool paused: true
+                property real position: 0
+                property real duration: 0
+                property real volume: 0.8
+                property int toggleCount: 0
+                function togglePause() { toggleCount += 1; paused = !paused; }
+                function seek(seconds) { position = seconds; }
+                function setVolume(level) { volume = level; }
+            }
+            property QtObject lyricsModel: QtObject {
+                property string songId: ""
+                property string state: "ready"
+                property string errorMessage: ""
+                property var lines: [{ text: "First line" }, { text: "Second line" }]
+                property string plainLyrics: ""
+                property bool instrumental: false
+                property int currentLine: 1
+                property int position: 0
+                property int loadCount: 0
+                property int reloadCount: 0
+                function load(id) { songId = id; loadCount += 1; }
+                function setPosition(value) { position = value; }
+                function lineIndexForPosition(value) { return currentLine; }
+                function reload() { reloadCount += 1; }
+            }
+            property bool playerOpen: false
+            property string noticeMessage: ""
+        }
+    }
+
+    Component {
+        id: shellComponent
+        DesktopShell { anchors.fill: parent }
+    }
+
+    function createShell(extra) {
+        const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
+        const uiMode = createTemporaryObject(fakeUiModeComponent, testCase.Window.window.contentItem);
+        const shell = createTemporaryObject(shellComponent, testCase.Window.window.contentItem, {
+            controller: controller, uiMode: uiMode, auth: ({ authenticated: true })
+        });
+        wait(0);
+        return { controller: controller, uiMode: uiMode, shell: shell };
+    }
+
+    function test_shell_layout_route_view_and_sidebar_navigation() {
+        const f = createShell();
+        const shell = f.shell;
+        verify(shell !== null);
+        verify(shell.visible);
+        tryVerify(function() {
+            return shell.routeView.currentScreen !== null
+                && shell.routeView.currentScreen.routeName === "music.home";
+        });
+        compare(shell.router.path, "/music");
+        compare(shell.sidebar.width, 224);
+        compare(shell.sidebar.activeNavRoute, "/music");
+        compare(shell.sidebar.sectionsRepeater.count, 4);
+        compare(shell.sidebar.mediaRepeater.count, 6);
+        compare(shell.contextPanel.visible, true);
+        compare(shell.contextPanel.width, 360);
+        compare(shell.nowPlayingBar.visible, true);
+        compare(shell.routeView.currentScreen.title, "Music");
+        compare(shell.routeView.currentScreen.routeName, "music.home");
+
+        const moviesButton = shell.sidebar.mediaRepeater.itemAt(1);
+        compare(moviesButton.media, "movies");
+        moviesButton.activate();
+        wait(0);
+        compare(shell.router.path, "/movies");
+        compare(shell.router.mediaMode, "movies");
+        compare(shell.sidebar.activeNavRoute, "/movies");
+        tryVerify(function() {
+            return shell.routeView.currentScreen !== null;
+        });
+        tryCompare(shell.routeView.currentScreen, "routeName", "movies.home");
+
+        shell.navigate("/music/albums");
+        wait(0);
+        compare(shell.router.path, "/music/albums");
+        compare(shell.sidebar.activeNavRoute, "/music/albums");
+        tryCompare(shell.routeView.currentScreen, "routeName", "music.albums");
+
+        shell.navigate("/music/albums/album-1");
+        wait(0);
+        compare(shell.routeView.currentMatch.params.publicId, "album-1");
+        tryCompare(shell.routeView.currentScreen, "routeName", "music.album");
+        compare(shell.routeView.currentScreen.param("publicId"), "album-1");
+
+        shell.navigate("/unknown/route");
+        wait(0);
+        tryCompare(shell.routeView.currentScreen, "routeName", "notFound");
+
+        shell.sidebar.searchInput.text = "abba";
+        shell.sidebar.searchInput.accepted();
+        wait(0);
+        compare(shell.router.route, "/search?q=abba&scope=music");
+        tryCompare(shell.routeView.currentScreen, "routeName", "search");
+
+        shell.sidebar.collapseButton.activate();
+        wait(0);
+        compare(shell.sidebar.collapsed, true);
+        compare(shell.sidebar.width, 56);
+        shell.sidebar.collapseButton.activate();
+        wait(0);
+        compare(shell.sidebar.collapsed, false);
+        compare(shell.sidebar.width, 224);
+    }
+
+    function test_every_route_manifest_entry_loads_its_placeholder_screen() {
+        const f = createShell();
+        const shell = f.shell;
+        const routes = shell.routeView.routes;
+        verify(routes.length >= 70);
+        let staticCount = 0;
+        for (let i = 0; i < routes.length; ++i) {
+            const route = routes[i];
+            if (route.pattern === "*") continue;
+            staticCount += 1;
+            const path = route.pattern.replace(/:[A-Za-z]+/g, "sample");
+            shell.navigate(path);
+            wait(0);
+            tryCompare(shell.routeView.currentScreen, "routeName", route.name);
+            compare(shell.routeView.currentMatch.path, path);
+        }
+        verify(staticCount >= 70);
+        shell.navigate("/sample-unknown-path");
+        wait(0);
+        tryCompare(shell.routeView.currentScreen, "routeName", "notFound");
+    }
+
+    function test_pinned_footer_and_mode_switch() {
+        const f = createShell();
+        const shell = f.shell;
+        const footer = shell.sidebar.footerRepeater;
+        compare(footer.count, 4);
+        compare(footer.itemAt(0).entry.key, "partyRooms");
+        compare(footer.itemAt(1).entry.key, "settings");
+        compare(footer.itemAt(2).entry.key, "equalizer");
+        compare(footer.itemAt(3).entry.key, "tvMode");
+
+        footer.itemAt(1).activate();
+        wait(0);
+        compare(shell.router.path, "/settings");
+        tryCompare(shell.routeView.currentScreen, "routeName", "settings");
+
+        footer.itemAt(3).activate();
+        wait(0);
+        compare(f.uiMode.switchTvCalls, 1);
+        compare(f.uiMode.mode, "tv");
+        f.uiMode.switchToDesktop();
+
+        shell.isAdmin = true;
+        wait(0);
+        compare(footer.count, 5);
+        compare(footer.itemAt(3).entry.key, "admin");
+        footer.itemAt(3).activate();
+        wait(0);
+        compare(shell.router.path, "/admin");
+        tryCompare(shell.routeView.currentScreen, "routeName", "admin.overview");
+        shell.switchToDesktop();
+        compare(f.uiMode.switchDesktopCalls, 2);
+    }
+
+    function test_context_panel_tabs_queue_details_and_lyrics() {
+        const f = createShell();
+        const shell = f.shell;
+        const panel = shell.contextPanel;
+        const bar = shell.nowPlayingBar;
+        compare(panel.activeTab, "nowPlaying");
+        compare(bar.titleText.text, "Track One");
+        compare(bar.artistText.text, "ABBA");
+        tryCompare(panel.nowPlayingTitle, "text", "Track One");
+        tryCompare(panel.nowPlayingArtist, "text", "ABBA");
+        compare(panel.queueList.listView.count, 2);
+        compare(panel.playbackState.currentIndex, 0);
+
+        bar.queueButton.activate();
+        wait(0);
+        compare(shell.activeContextTab, "queue");
+        compare(panel.visible, true);
+        compare(panel.tabs.currentKey, "queue");
+
+        panel.playbackState.playQueueIndex(1);
+        compare(f.controller.playbackQueue.playAtCalls, 1);
+        compare(f.controller.playbackQueue.currentIndex, 1);
+        compare(panel.playbackState.queueTracks[1].title, "Track Two");
+
+        panel.tabs.select("details");
+        wait(0);
+        compare(panel.activeTab, "details");
+        compare(panel.detailsTitle.text, "Track One");
+        compare(panel.detailsArtist.text, "ABBA");
+        compare(panel.detailsAlbum.text, "Gold");
+        compare(panel.detailsSource.text, "Gold");
+        compare(panel.detailsOutputMode.text, "Bit-perfect");
+
+        bar.lyricsButton.activate();
+        wait(0);
+        compare(panel.activeTab, "lyrics");
+        compare(panel.playbackState.hasLyrics, true);
+        compare(panel.playbackState.activeLyricIndex, 1);
+        compare(panel.lyricsScroll.visible, true);
+        compare(panel.lyricsEmptyState.visible, false);
+        compare(panel.lyricsErrorState.visible, false);
+
+        f.controller.lyricsModel.state = "error";
+        f.controller.lyricsModel.errorMessage = "Lyrics service unavailable";
+        wait(0);
+        compare(panel.lyricsErrorState.visible, true);
+        compare(panel.lyricsScroll.visible, false);
+        panel.lyricsErrorState.retryButton.activate();
+        compare(f.controller.lyricsModel.reloadCount, 1);
+
+        f.controller.lyricsModel.state = "loading";
+        wait(0);
+        compare(panel.lyricsLoadingIndicator.visible, true);
+        compare(panel.lyricsErrorState.visible, false);
+
+        f.controller.lyricsModel.state = "ready";
+        f.controller.lyricsModel.lines = [];
+        f.controller.lyricsModel.plainLyrics = "";
+        wait(0);
+        compare(panel.lyricsEmptyState.visible, true);
+
+        panel.closeButton.activate();
+        wait(0);
+        compare(shell.contextPanelOpen, false);
+        compare(panel.visible, false);
+        bar.contextButton.activate();
+        wait(0);
+        compare(shell.contextPanelOpen, true);
+        compare(panel.visible, true);
+    }
+
+    function test_now_playing_bar_transport_progress_and_volume() {
+        const f = createShell();
+        const shell = f.shell;
+        const bar = shell.nowPlayingBar;
+        const engine = f.controller.musicEngine;
+        compare(bar.playbackState.playing, true);
+        compare(bar.progressSlider.value, 30);
+        compare(bar.progressSlider.to, 200);
+        compare(Math.round(bar.volumeSlider.value * 100), 80);
+
+        bar.playPauseButton.activate();
+        wait(0);
+        compare(engine.toggleCount, 1);
+        compare(engine.paused, true);
+        compare(bar.playbackState.playing, false);
+        bar.playPauseButton.activate();
+        compare(engine.toggleCount, 2);
+        compare(engine.paused, false);
+
+        bar.nextButton.activate();
+        compare(engine.nextCount, 1);
+        bar.previousButton.activate();
+        compare(engine.previousCount, 1);
+
+        engine.position = 45;
+        wait(0);
+        compare(bar.progressSlider.value, 45);
+        compare(bar.positionLabel.text, "0:45");
+        compare(bar.durationLabel.text, "3:20");
+        bar.seekTo(120);
+        compare(engine.seekCount, 1);
+        compare(engine.lastSeek, 120);
+
+        bar.volumeButton.activate();
+        compare(engine.volumeCalls, 1);
+        compare(engine.lastVolume, 0);
+        compare(bar.playbackState.muted, true);
+        bar.volumeButton.activate();
+        compare(engine.volumeCalls, 2);
+        compare(engine.lastVolume, 0.8);
+        bar.setVolume(0.5);
+        compare(engine.volumeCalls, 3);
+        compare(engine.lastVolume, 0.5);
+        compare(bar.playbackState.volume, 0.5);
+
+        verify(bar.queueButton !== null);
+        verify(bar.lyricsButton !== null);
+        verify(bar.fullscreenButton !== null);
+    }
+
+    function test_toasts_and_shortcut_hooks() {
+        const f = createShell();
+        const shell = f.shell;
+        shell.notify("Saved to playlist", "success");
+        wait(0);
+        compare(shell.toasts.count, 1);
+        compare(shell.toasts.toastModel.get(0).toastText, "Saved to playlist");
+        compare(shell.toasts.toastModel.get(0).toastKind, "success");
+        shell.notify("", "info");
+        compare(shell.toasts.count, 1);
+        shell.toasts.dismissAt(0);
+        compare(shell.toasts.count, 0);
+
+        shell.openShortcutsHelp();
+        wait(0);
+        compare(shell.shortcutsOpen, true);
+        verify(shell.shortcutsOverlay.visible);
+        shell.shortcutsOverlay.closeButton.activate();
+        wait(0);
+        compare(shell.shortcutsOpen, false);
+
+        shell.toggleSidebar();
+        compare(shell.sidebar.collapsed, true);
+        shell.toggleSidebar();
+        compare(shell.sidebar.collapsed, false);
+        shell.toggleContextPanel();
+        compare(shell.contextPanelOpen, false);
+        shell.toggleContextPanel();
+        compare(shell.contextPanelOpen, true);
+    }
+}

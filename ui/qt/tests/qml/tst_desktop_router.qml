@@ -1,0 +1,93 @@
+import QtQuick
+import QtTest
+import Baander.Desktop.Shell
+
+TestCase {
+    id: testCase
+    name: "DesktopRouter"
+    when: windowShown
+
+    Component {
+        id: routerComponent
+        DesktopRouter {}
+    }
+
+    function test_navigation_history_and_media_sync() {
+        const router = createTemporaryObject(routerComponent, testCase.Window.window.contentItem);
+        verify(router !== null);
+        compare(router.route, "/music");
+        compare(router.path, "/music");
+        compare(router.mediaMode, "music");
+        compare(router.historyLength, 1);
+        verify(!router.canGoBack);
+        verify(!router.canGoForward);
+
+        router.navigate("/music/albums");
+        compare(router.route, "/music/albums");
+        compare(router.mediaMode, "music");
+        compare(router.historyLength, 2);
+        verify(router.canGoBack);
+        verify(!router.canGoForward);
+
+        router.navigate("/movies/browse");
+        compare(router.route, "/movies/browse");
+        compare(router.mediaMode, "movies");
+        compare(router.historyLength, 3);
+
+        verify(router.back());
+        compare(router.route, "/music/albums");
+        compare(router.mediaMode, "music");
+        verify(router.canGoForward);
+        verify(router.forward());
+        compare(router.route, "/movies/browse");
+        compare(router.mediaMode, "movies");
+
+        router.navigate("/movies/arrival");
+        compare(router.mediaMode, "movies");
+        verify(!router.canGoForward);
+        compare(router.historyLength, 4);
+
+        // Leaving the media roots keeps the active media mode, matching the web shell.
+        router.navigate("/settings");
+        compare(router.mediaMode, "movies");
+        compare(router.path, "/settings");
+
+        router.replace("/equalizer");
+        compare(router.route, "/equalizer");
+        compare(router.historyLength, 5);
+    }
+
+    function test_switch_media_navigates_to_root_and_query_helpers() {
+        const router = createTemporaryObject(routerComponent, testCase.Window.window.contentItem);
+        verify(router.switchMedia("music"));
+        router.navigate("/music/playlists/one");
+        verify(router.switchMedia("podcasts"));
+        compare(router.route, "/podcasts");
+        compare(router.mediaMode, "podcasts");
+        verify(!router.switchMedia("cinema"));
+
+        router.navigate("/search?q=neon%20indian&scope=music");
+        compare(router.path, "/search");
+        compare(router.query.q, "neon indian");
+        compare(router.query.scope, "music");
+        compare(router.searchPath("echoes", "tv"), "/search?q=echoes&scope=tv");
+        compare(router.normalizePath("music//albums/"), "/music/albums");
+        compare(router.routeForMedia("ebooks"), "/ebooks");
+    }
+
+    function test_duplicate_navigation_is_ignored() {
+        const router = createTemporaryObject(routerComponent, testCase.Window.window.contentItem);
+        router.navigate("/music");
+        compare(router.historyLength, 1);
+        router.navigate("/settings");
+        router.navigate("/settings");
+        compare(router.historyLength, 2);
+        verify(router.back());
+        compare(router.route, "/music");
+        verify(router.forward());
+        compare(router.route, "/settings");
+        compare(router.forward(), false);
+        verify(router.back());
+        compare(router.back(), false);
+    }
+}

@@ -4,5 +4,9 @@
 Q_IMPORT_QML_PLUGIN(Baander_ThemePlugin)
 Q_IMPORT_QML_PLUGIN(Baander_ComponentsPlugin)
 Q_IMPORT_QML_PLUGIN(Baander_ScreensPlugin)
+Q_IMPORT_QML_PLUGIN(Baander_DesktopThemePlugin)
+Q_IMPORT_QML_PLUGIN(Baander_Desktop_ComponentsPlugin)
+Q_IMPORT_QML_PLUGIN(Baander_Desktop_ShellPlugin)
+Q_IMPORT_QML_PLUGIN(Baander_Desktop_ScreensPlugin)
 
 QUICK_TEST_MAIN(baander)

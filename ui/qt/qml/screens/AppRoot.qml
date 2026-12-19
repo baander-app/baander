@@ -11,6 +11,7 @@ FocusScope {
     objectName: "appRoot"
     property var controller: null
     property var playbackOverlay: null
+    property var uiMode: typeof uiModeController !== "undefined" ? uiModeController : null
     property var workspaceScreen: null
     property var focusBeforePlayer: null
     property var focusBeforeRailPin: null
@@ -28,6 +29,14 @@ FocusScope {
     property alias tvFailureOverlay: tvFailureOverlay
     property alias railPinEntry: railPinEntry
     property alias playbackFailureOverlay: playbackFailureOverlay
+
+    function switchToDesktop() {
+        if (root.uiMode && typeof root.uiMode.switchToDesktop === "function") root.uiMode.switchToDesktop();
+    }
+
+    function switchToTv() {
+        if (root.uiMode && typeof root.uiMode.switchToTv === "function") root.uiMode.switchToTv();
+    }
 
     function focusRail() {
         if (!appShell.rail) return;
@@ -331,6 +340,7 @@ FocusScope {
             ? String(root.controller.boxServerUrl) : ""
         configPath: root.controller && root.controller.boxConfigPath !== undefined
             ? String(root.controller.boxConfigPath) : ""
+        uiMode: root.uiMode
         statusMessage: root.controller && root.controller.boxSettingsStatusMessage !== undefined
             ? String(root.controller.boxSettingsStatusMessage) : ""
         onRefreshRateMatchingToggled: function(enabled) {

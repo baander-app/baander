@@ -1,7 +1,10 @@
 #include "app/app_controller.h"
 #include "app/playback_overlay.h"
+#include "app/ui_mode_store.h"
 #include "core/box_config.h"
 #include "core/identity.h"
+#include "desktop/desktop_auth_controller.h"
+#include "desktop/desktop_api.h"
 
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -12,6 +15,11 @@
 #include <QQuickWindow>
 
 Q_IMPORT_QML_PLUGIN(Baander_ThemePlugin)
+Q_IMPORT_QML_PLUGIN(Baander_DesktopThemePlugin)
+Q_IMPORT_QML_PLUGIN(Baander_Desktop_ComponentsPlugin)
+Q_IMPORT_QML_PLUGIN(Baander_Desktop_ScreensPlugin)
+Q_IMPORT_QML_PLUGIN(Baander_Desktop_ShellPlugin)
+Q_IMPORT_QML_PLUGIN(Baander_Desktop_AuthPlugin)
 
 namespace identity = baander::core::identity;
 
@@ -28,10 +36,20 @@ int main(int argc, char *argv[])
         ? installedInputConf : QStringLiteral(BAANDER_QT_INPUT_CONF_PATH);
     qputenv("BAANDER_QT_INPUT_CONF", inputConf.toLocal8Bit());
     QGuiApplication application(argc, argv);
+    baander::desktop::DesktopAuthController authController;
+    baander::desktop::DesktopApi desktopApi(&authController);
+
+    QString modeError;
+    const QString cliMode = baander::app::UiModeStore::parseCliMode(application.arguments(), nullptr, &modeError);
+    if (!modeError.isEmpty()) {
+        qCritical().noquote() << modeError;
+        return EXIT_FAILURE;
+    }
+    baander::app::UiModeStore uiMode(QString(), cliMode, QProcessEnvironment::systemEnvironment());
 
     QString configError;
     const baander::core::BoxConfig config = baander::core::BoxConfig::load(baander::core::BoxConfig::defaultPath(), &configError);
-    if (!configError.isEmpty()) qWarning("%s", qPrintable(configError));
+    if (!configError.isEmpty()) qWarning().noquote() << configError;
     const baander::app::AppOptions options = baander::app::AppOptions::fromBoxConfig(config);
     baander::app::AppController controller(options);
 
@@ -39,14 +57,20 @@ int main(int argc, char *argv[])
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("appController"), &controller);
     engine.rootContext()->setContextProperty(QStringLiteral("playbackOverlay"), &overlay);
+    engine.rootContext()->setContextProperty(QStringLiteral("uiModeController"), &uiMode);
+    engine.rootContext()->setContextProperty(QStringLiteral("desktopAuth"), &authController);
+    engine.rootContext()->setContextProperty(QStringLiteral("desktopApi"), &desktopApi);
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &application,
         [] { QCoreApplication::exit(EXIT_FAILURE); }, Qt::QueuedConnection);
     engine.loadFromModule("Baander.App", "Main");
     if (!engine.rootObjects().isEmpty()) {
-        if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first())) {
-            overlay.attach(window);
-        }
+        QObject *root = engine.rootObjects().first();
+        QQuickWindow *tvWindow = nullptr;
+        const QVariant tvProperty = root->property("tvWindow");
+        if (tvProperty.canConvert<QObject *>()) tvWindow = qobject_cast<QQuickWindow *>(tvProperty.value<QObject *>());
+        if (tvWindow == nullptr) tvWindow = root->findChild<QQuickWindow *>(QStringLiteral("tvWindow"));
+        if (tvWindow != nullptr) overlay.attach(tvWindow);
     }
-    return QGuiApplication::exec();
+    return application.exec();
 }

@@ -1,0 +1,17 @@
+qt_add_library(desktop_shell STATIC)
+qt_add_qml_module(desktop_shell
+    URI Baander.Desktop.Shell
+    VERSION 1.0
+    QML_FILES
+        DesktopContextPanel.qml
+        DesktopNowPlayingBar.qml
+        DesktopPlaybackState.qml
+        DesktopRoot.qml
+        DesktopRouter.qml
+        DesktopShell.qml
+        DesktopShortcutsOverlay.qml
+        DesktopSidebar.qml
+        DesktopSidebarModel.qml
+        DesktopToastOverlay.qml
+)
+target_link_libraries(desktop_shell PUBLIC desktop_componentsplugin desktop_screensplugin desktop_themeplugin Qt6::Quick Qt6::QuickControls2)

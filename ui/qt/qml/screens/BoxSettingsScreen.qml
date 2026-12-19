@@ -16,6 +16,8 @@ FocusScope {
     property string serverBaseUrl: ""
     property string configPath: ""
     property string statusMessage: ""
+    property string modeSwitchText: "Switch to desktop mode"
+    property var uiMode: typeof uiModeController !== "undefined" ? uiModeController : null
 
     readonly property string backendLabel: keyStorageBackend === "tpm" ? "TPM" : "Files"
     readonly property string refreshRateStateText: refreshRateMatching ? "On" : "Off"
@@ -31,9 +33,11 @@ FocusScope {
     property alias refreshRateStatusText: refreshRateStatusLabel
     property alias statusTextLabel: statusLabel
     property alias backButton: backControl
+    property alias modeSwitchButton: modeSwitchControl
 
     signal refreshRateMatchingToggled(bool enabled)
     signal backRequested()
+    signal switchToDesktopRequested()
 
     function focusInitial() {
         if (refreshRateControl.visible) refreshRateControl.forceActiveFocus();
@@ -56,6 +60,15 @@ FocusScope {
         root.backRequested();
     }
 
+    function requestSwitchToDesktop() {
+        if (root.uiMode && typeof root.uiMode.switchToDesktop === "function") root.uiMode.switchToDesktop();
+        else root.switchToDesktopRequested();
+    }
+
+    function switchToDesktop() {
+        root.requestSwitchToDesktop();
+    }
+
     onVisibleChanged: {
         if (visible) Qt.callLater(root.focusInitial);
     }
@@ -72,17 +85,21 @@ FocusScope {
         }
         if (event.key === Qt.Key_Down) {
             if (refreshRateControl.activeFocus) backControl.forceActiveFocus();
+            else if (backControl.activeFocus) modeSwitchControl.forceActiveFocus();
+            else if (modeSwitchControl.activeFocus) refreshRateControl.forceActiveFocus();
             event.accepted = true;
             return;
         }
         if (event.key === Qt.Key_Up) {
             if (backControl.activeFocus) refreshRateControl.forceActiveFocus();
+            else if (modeSwitchControl.activeFocus) backControl.forceActiveFocus();
             event.accepted = true;
             return;
         }
         if (event.key === Qt.Key_Right || event.key === Qt.Key_Left) {
             if (refreshRateControl.activeFocus) backControl.forceActiveFocus();
             else if (backControl.activeFocus) refreshRateControl.forceActiveFocus();
+            else if (modeSwitchControl.activeFocus) backControl.forceActiveFocus();
             event.accepted = true;
         }
     }
@@ -272,6 +289,14 @@ FocusScope {
             text: "Back"
             variant: "ghost"
             onActivated: root.requestBack()
+        }
+
+        FocusButton {
+            id: modeSwitchControl
+            objectName: "boxSwitchToDesktopButton"
+            text: root.modeSwitchText
+            variant: "secondary"
+            onActivated: root.requestSwitchToDesktop()
         }
     }
 }

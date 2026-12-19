@@ -1,5 +1,6 @@
 qt_add_library(appsupport STATIC
     app_controller.cpp app_controller.h
+    ui_mode_store.cpp ui_mode_store.h
     playback_adapter.cpp playback_adapter.h
     viewing_bridge.cpp viewing_bridge.h)
 target_include_directories(appsupport PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
@@ -18,4 +19,4 @@ if(TARGET LayerShellQt::Interface)
 else()
     message(STATUS "baander-qt app: LayerShellQt not found; desktop fallback")
 endif()
-target_link_libraries(app PRIVATE appsupport core playback input themeplugin screensplugin componentsplugin Qt6::Gui Qt6::Quick)
+target_link_libraries(app PRIVATE appsupport core playback input themeplugin screensplugin componentsplugin desktop_themeplugin desktop_componentsplugin desktop_screensplugin desktop_shellplugin desktop desktopauthplugin Qt6::Gui Qt6::Quick Qt6::QuickControls2)

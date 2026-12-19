@@ -1,0 +1,278 @@
+import QtQuick
+
+/**
+ * Read/write projection of the shared AppController playback objects (PlaybackQueue,
+ * MusicEngine, VideoPlaybackEngine and LyricsModel) for the desktop shell panels and bar.
+ */
+QtObject {
+    id: root
+    property var controller: null
+    property real fallbackVolume: 1.0
+    property real previousVolume: 1.0
+
+    readonly property var playbackQueue: controller && controller.playbackQueue !== undefined ? controller.playbackQueue : null
+    readonly property var musicEngine: controller && controller.musicEngine !== undefined ? controller.musicEngine : null
+    readonly property var videoEngine: controller && controller.videoEngine !== undefined ? controller.videoEngine : null
+    readonly property var lyricsModel: controller && controller.lyricsModel !== undefined ? controller.lyricsModel : null
+
+    readonly property bool videoActive: {
+        if (!controller || controller.playerOpen !== true || !videoEngine) return false;
+        if (videoEngine.title !== undefined && String(videoEngine.title).length > 0) return true;
+        return videoEngine.state === "playing" || videoEngine.state === "paused"
+            || videoEngine.state === "loading" || videoEngine.state === "negotiating";
+    }
+
+    readonly property var queueTrack: playbackQueue && playbackQueue.currentTrack ? playbackQueue.currentTrack : ({})
+    readonly property var track: {
+        if (musicEngine && musicEngine.currentTrack
+                && musicEngine.currentTrack.title !== undefined
+                && musicEngine.currentTrack.title !== null
+                && String(musicEngine.currentTrack.title).length > 0) {
+            return musicEngine.currentTrack;
+        }
+        return queueTrack;
+    }
+    readonly property string trackId: {
+        const item = root.track;
+        return item && item.publicId ? String(item.publicId) : (item && item.songId ? String(item.songId) : "")
+    }
+    readonly property string title: {
+        if (root.videoActive) return String(videoEngine.title !== undefined ? videoEngine.title : "");
+        const item = root.track;
+        if (item && item.title !== undefined && item.title !== null && String(item.title).length > 0) return String(item.title);
+        if (root.playbackQueue && root.playbackQueue.currentTitle) return String(root.playbackQueue.currentTitle);
+        return "";
+    }
+    readonly property string artist: {
+        if (root.videoActive) return "Video";
+        const item = root.track;
+        if (item && item.artistName) return String(item.artistName);
+        if (item && item.artist) return String(item.artist);
+        if (item && item.subtitle) return String(item.subtitle);
+        if (root.playbackQueue && root.playbackQueue.currentSubtitle) return String(root.playbackQueue.currentSubtitle);
+        return "";
+    }
+    readonly property string album: {
+        if (root.videoActive) return root.describeVideoState();
+        const item = root.track;
+        if (item && item.albumName) return String(item.albumName);
+        if (item && item.album) return String(item.album);
+        return "";
+    }
+    readonly property string artworkSource: {
+        if (root.videoActive) {
+            if (videoEngine && videoEngine.posterUrl) return String(videoEngine.posterUrl);
+        }
+        const item = root.track;
+        if (!item) return "";
+        if (item.artworkUrl) return String(item.artworkUrl);
+        if (item.artworkSource) return String(item.artworkSource);
+        if (item.coverUrl) return String(item.coverUrl);
+        if (item.albumCoverUrl) return String(item.albumCoverUrl);
+        if (item.coverImage && item.coverImage.url) return String(item.coverImage.url);
+        if (item.posterUrl) return String(item.posterUrl);
+        return "";
+    }
+    readonly property string sourceTitle: playbackQueue && playbackQueue.sourceTitle ? String(playbackQueue.sourceTitle) : ""
+    readonly property var queueTracks: playbackQueue && playbackQueue.queue ? playbackQueue.queue : []
+    readonly property int queueCount: queueTracks ? queueTracks.length : 0
+    readonly property int currentIndex: {
+        if (root.videoActive) return -1;
+        if (musicEngine && typeof musicEngine.currentIndex === "number" && musicEngine.currentIndex >= 0) return musicEngine.currentIndex;
+        if (playbackQueue && typeof playbackQueue.currentIndex === "number") return playbackQueue.currentIndex;
+        return 0;
+    }
+    readonly property bool hasTrack: root.title.length > 0 || root.queueCount > 0
+    readonly property bool playing: {
+        if (!root.hasTrack) return false;
+        if (root.videoActive) {
+            if (videoEngine && typeof videoEngine.paused === "boolean") return !videoEngine.paused;
+            return videoEngine && (videoEngine.state === "playing" || videoEngine.state === "negotiating" || videoEngine.state === "loading");
+        }
+        if (musicEngine && typeof musicEngine.paused === "boolean") return !musicEngine.paused;
+        return playbackQueue ? playbackQueue.playing === true : false;
+    }
+    readonly property real position: {
+        if (root.videoActive) return videoEngine && isFinite(Number(videoEngine.position)) ? Math.max(0, Number(videoEngine.position)) : 0;
+        if (musicEngine && musicEngine.position !== undefined && isFinite(Number(musicEngine.position))) return Math.max(0, Number(musicEngine.position));
+        return 0;
+    }
+    readonly property real duration: {
+        if (root.videoActive) return videoEngine && isFinite(Number(videoEngine.duration)) ? Math.max(0, Number(videoEngine.duration)) : 0;
+        if (musicEngine && isFinite(Number(musicEngine.duration)) && Number(musicEngine.duration) > 0) return Number(musicEngine.duration);
+        const item = root.track;
+        if (item && isFinite(Number(item.length)) && Number(item.length) > 0) return Number(item.length);
+        if (item && isFinite(Number(item.duration)) && Number(item.duration) > 0) return Number(item.duration);
+        return 0;
+    }
+    readonly property real volume: {
+        const engine = root.videoActive ? root.videoEngine : root.musicEngine;
+        if (engine && typeof engine.volume === "number" && isFinite(engine.volume)) return Math.max(0, Math.min(1, engine.volume));
+        return root.fallbackVolume;
+    }
+    readonly property bool muted: root.volume <= 0.0001
+    readonly property string outputMode: musicEngine && musicEngine.outputMode !== undefined ? String(musicEngine.outputMode) : ""
+    readonly property string outputModeText: root.outputMode === "bit-perfect" ? "Bit-perfect"
+        : (root.outputMode === "processed" ? "Processed" : "")
+    onTrackIdChanged: {
+        Qt.callLater(root.syncLyrics)
+    }
+    Component.onCompleted: {
+        root.syncLyrics()
+        root.syncLyricsPosition()
+    }
+
+    readonly property string lyricsState: lyricsModel && lyricsModel.state !== undefined ? String(lyricsModel.state) : (lyricsModel ? "ready" : "idle")
+    readonly property string lyricsError: lyricsModel && lyricsModel.errorMessage ? String(lyricsModel.errorMessage) : ""
+    readonly property string plainLyrics: lyricsModel && lyricsModel.plainLyrics !== undefined ? String(lyricsModel.plainLyrics) : ""
+    readonly property string syncedLyrics: lyricsModel && lyricsModel.syncedLyrics !== undefined ? String(lyricsModel.syncedLyrics) : ""
+    readonly property var lyricLines: {
+        if (lyricsModel && lyricsModel.lines && lyricsModel.lines.length > 0) return lyricsModel.lines;
+        return [];
+    }
+    readonly property bool instrumental: lyricsModel && lyricsModel.instrumental === true
+    readonly property bool hasLyrics: lyricLines.length > 0 || plainLyrics.trim().length > 0
+    readonly property int activeLyricIndex: {
+        if (!lyricsModel) return -1;
+        if (lyricLines.length === 0) return -1;
+        if (typeof lyricsModel.currentLine === "number" && lyricsModel.currentLine >= 0) return lyricsModel.currentLine;
+        if (typeof lyricsModel.lineIndexForPosition === "function") {
+            const fromModel = lyricsModel.lineIndexForPosition(root.position);
+            if (typeof fromModel === "number") return fromModel;
+        }
+        return -1;
+    }
+
+    property QtObject controllerConnection: Connections {
+        target: root.controller
+        enabled: root.controller !== null
+        ignoreUnknownSignals: true
+        function onPlayerOpenChanged() { root.syncLyrics() }
+    }
+    property QtObject queueConnection: Connections {
+        target: root.playbackQueue
+        enabled: root.playbackQueue !== null
+        ignoreUnknownSignals: true
+        function onCurrentIndexChanged() { Qt.callLater(root.syncLyrics) }
+        function onQueueChanged() { Qt.callLater(root.syncLyrics) }
+    }
+    property QtObject engineConnection: Connections {
+        target: root.musicEngine
+        enabled: root.musicEngine !== null
+        ignoreUnknownSignals: true
+        function onPositionChanged() { root.syncLyricsPosition() }
+        function onStateChanged() { root.syncLyrics() }
+    }
+    property QtObject videoConnection: Connections {
+        target: root.videoEngine
+        enabled: root.videoEngine !== null
+        ignoreUnknownSignals: true
+        function onPositionChanged() {
+            if (root.lyricsModel && typeof root.lyricsModel.setPosition === "function") root.lyricsModel.setPosition(root.position)
+        }
+    }
+
+    function describeVideoState() {
+        if (!root.videoEngine) return "";
+        const state = root.videoEngine.state !== undefined ? String(root.videoEngine.state) : "";
+        if (state === "playing") return "Playing";
+        if (state === "paused") return "Paused";
+        if (state === "loading" || state === "negotiating") return "Loading";
+        return state;
+    }
+
+    function formatTime(seconds) {
+        if (typeof seconds !== "number" || !isFinite(seconds) || seconds < 0) return "0:00";
+        const total = Math.round(seconds);
+        const hours = Math.floor(total / 3600);
+        const minutes = Math.floor((total % 3600) / 60);
+        const secs = total % 60;
+        const pad = value => value < 10 ? "0" + value : String(value);
+        if (hours > 0) return hours + ":" + pad(minutes) + ":" + pad(secs);
+        return minutes + ":" + pad(secs);
+    }
+
+    function lyricLineText(line) {
+        if (line === null || line === undefined) return "";
+        if (typeof line === "string") return line;
+        if (line.text !== undefined) return String(line.text);
+        if (line.line !== undefined) return String(line.line);
+        return String(line);
+    }
+
+    function togglePlayPause() {
+        if (!root.hasTrack) return;
+        if (root.videoActive) {
+            if (videoEngine && typeof videoEngine.togglePause === "function") videoEngine.togglePause();
+            return;
+        }
+        if (musicEngine && typeof musicEngine.togglePause === "function") {
+            musicEngine.togglePause();
+            return;
+        }
+        if (playbackQueue && typeof playbackQueue.togglePlaying === "function") playbackQueue.togglePlaying();
+    }
+
+    function playPrevious() {
+        if (root.videoActive) return;
+        if (musicEngine && typeof musicEngine.previous === "function") musicEngine.previous();
+        else if (playbackQueue && typeof playbackQueue.previous === "function") playbackQueue.previous();
+    }
+
+    function playNext() {
+        if (root.videoActive) return;
+        if (musicEngine && typeof musicEngine.next === "function") musicEngine.next();
+        else if (playbackQueue && typeof playbackQueue.next === "function") playbackQueue.next();
+    }
+
+    function seekTo(seconds) {
+        const target = Math.max(0, Math.min(root.duration > 0 ? root.duration : Number.MAX_SAFE_INTEGER, Number(seconds)));
+        if (root.videoActive) {
+            if (videoEngine && typeof videoEngine.seek === "function") videoEngine.seek(target);
+            return;
+        }
+        if (musicEngine && typeof musicEngine.seek === "function") musicEngine.seek(target);
+        else if (playbackQueue && typeof playbackQueue.seek === "function") playbackQueue.seek(target);
+    }
+
+    function setVolume(value) {
+        const level = Math.max(0, Math.min(1, Number(value)));
+        if (isFinite(level)) root.fallbackVolume = level;
+        const engine = root.videoActive ? videoEngine : (musicEngine && typeof musicEngine.setVolume === "function" ? musicEngine : videoEngine);
+        if (engine && typeof engine.setVolume === "function") engine.setVolume(level);
+    }
+
+    function toggleMute() {
+        if (root.muted) root.setVolume(root.previousVolume > 0 ? root.previousVolume : 1.0);
+        else {
+            root.previousVolume = root.volume > 0 ? root.volume : 1.0;
+            root.setVolume(0);
+        }
+    }
+
+    function playQueueIndex(index) {
+        if (musicEngine && typeof musicEngine.playAt === "function") musicEngine.playAt(index);
+        else if (playbackQueue && typeof playbackQueue.playAt === "function") playbackQueue.playAt(index);
+    }
+
+    function syncLyrics() {
+        if (!root.musicEngine && !root.playbackQueue) return;
+        if (!lyricsModel || typeof lyricsModel.load !== "function") return;
+        const id = root.trackId;
+        if (id.length === 0) return;
+        const loadedId = lyricsModel.songId !== undefined ? String(lyricsModel.songId) : "";
+        const state = lyricsModel.state !== undefined ? String(lyricsModel.state) : "";
+        if (loadedId !== id || state === "idle") lyricsModel.load(id);
+    }
+
+    function syncLyricsPosition() {
+        if (!lyricsModel || typeof lyricsModel.setPosition !== "function") return;
+        lyricsModel.setPosition(root.position);
+    }
+
+    function reloadLyrics() {
+        if (!lyricsModel) return;
+        if (typeof lyricsModel.reload === "function") lyricsModel.reload();
+        else if (typeof lyricsModel.load === "function" && root.trackId.length > 0) lyricsModel.load(root.trackId);
+    }
+}

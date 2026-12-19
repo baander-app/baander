@@ -1,7 +1,8 @@
 # Bånder Qt client
 
-Bånder's native client, written in C++20 with Qt 6.12 Quick and built with CMake. It runs on Linux. Its first mode is
-the 10-foot mode: a TV interface driven by a remote.
+Bånder's native client, written in C++20 with Qt 6.12 Quick and built with CMake. It runs on Linux in two modes:
+the 10-foot TV mode driven by a remote, and a resizable desktop window with the web app's layout. One process hosts
+both and switches live between them without restarting playback or live sessions.
 
 ## Layers
 
@@ -11,9 +12,15 @@ the 10-foot mode: a TV interface driven by a remote.
 | `desktop` (`src/desktop`) | Desktop-mode server settings, first-party auth/session controller and authenticated QML API bridge | `core`, Qt Qml |
 | `playback` (`src/playback`) | libmpv video, music engine, delivery, refresh rate matching | `core` |
 | `input` (`src/input`) | HDMI-CEC, gamepad and remote keys, delivered as Qt key events | Qt Gui |
-| `theme` (`qml/Theme`) | the `Baander.Theme` QML singleton | Qt Quick |
+| `theme` (`qml/Theme`) | the `Baander.Theme` QML singleton for the TV scale | Qt Quick |
+| `components` (`qml/components`) | `Baander.Components` TV controls and layout pieces | `theme` |
+| `screens` (`qml/screens`) | `Baander.Screens` TV picker, settings, catalog, playback and overlays | `components` |
+| `desktop_theme` (`qml/desktop/theme`) | the generated `Baander.DesktopTheme` singleton at web scale | Qt Quick |
+| `desktop_components` (`qml/desktop/components`) | `Baander.Desktop.Components` web-like UI kit (Controls Basic) | `desktop_theme`, Qt Quick Controls 2 |
 | `desktopauth` (`qml/desktop/auth`) | the `Baander.Desktop.Auth` QML module: desktop auth gate and screens | `theme` |
-| `app` (`src/app`) | `main`, the window and QML registration; builds the `baander` executable | all of the above |
+| `desktop_screens` (`qml/desktop/screens`) | `Baander.Desktop.Screens` route table and placeholder page files | `desktop_components` |
+| `desktop_shell` (`qml/desktop/shell`) | `Baander.Desktop.Shell` sidebar, routed content, context panel, now-playing bar, toasts, router and auth gate | `desktop_screens`, `desktop_components` |
+| `app` (`src/app`) | `main`, `UiModeStore`, the TV/desktop windows and QML registration; builds the `baander` executable | all of the above |
 
 `core`, `playback` and `input` are static libraries. `core` and `playback` stay free of QML, so their Qt Tests run
 without a scene graph. The `desktop` library links Qt Qml for the JS callback types of its API bridge; its session
@@ -121,10 +128,13 @@ picker, and picking a member (with PIN entry or member settings when needed) swi
 shell. The controller starts `MemberLiveSessions` for every signed-in member, gates their transfer prepares through
 `SendArbitrator` and `WatchTogether` with the TV prompt and failure overlays, and binds the active member's catalog,
 viewing and lyrics models to that member's client. `EnginePlaybackAdapter` maps playback endpoint commands onto `MusicEngine` and
-`VideoPlayerSession`/`VideoPlaybackEngine`, so local screens and remote sends share the same player. `Main.qml` binds the
-window to the controller; `AppRoot` and `AppWorkspace` in `Baander.Screens` route the screen seams, rail entries, player
-overlay, prompts, member settings, box settings and rail-PIN prompt. Closing the window shuts the live sessions down so every member receives a close
-report.
+`VideoPlayerSession`/`VideoPlaybackEngine`, so local screens and remote sends share the same player. `main.cpp`
+creates `DesktopAuthController` and `DesktopApi`, exposes them as `desktopAuth` and `desktopApi`, and `Main.qml`
+passes `DesktopAuthRoot` as the desktop window's auth component. `Main.qml` owns the
+TV and desktop windows, binding `appController`, `uiModeController`, `playbackOverlay` and the desktop auth bridge
+from the context; `AppRoot` and `AppWorkspace` in `Baander.Screens` route the TV screen seams, rail entries, player overlay,
+prompts, member settings, box settings and rail-PIN prompt. Closing either window shuts the live sessions down so every
+member receives a close report.
 
 ## Desktop authentication and API bridge
 
@@ -228,7 +238,7 @@ used by member PINs), CMake, Ninja, a C++20 compiler and Node.js.
 On openSUSE Tumbleweed (`layer-shell-qt6-devel` is optional; without it the overlay runs as a plain window):
 
 ```sh
-zypper install git-core cmake ninja gcc-c++ nodejs-default libopenssl-devel tpm2-0-tss-devel qt6-base-devel qt6-declarative-devel qt6-quicktest-devel qt6-test-devel qt6-websockets-devel SDL3-devel
+zypper install git-core cmake ninja gcc-c++ nodejs-default libopenssl-devel tpm2-0-tss-devel qt6-base-devel qt6-declarative-devel qt6-declarative-imports qt6-quickcontrols2-devel qt6-quicktest-devel qt6-test-devel qt6-websockets-devel SDL3-devel
 ```
 
 CMake enables the TPM 2.0 key store when `pkg-config` finds `tss2-esys` and `tss2-tctildr`; install `tpm2-0-tss-devel` to
@@ -371,9 +381,9 @@ bit-perfect and box-session hardware were not exercised in the repository build.
 
 ## Theme
 
-`Baander.Theme` is generated by `ui/design-tokens`, which also generates the web theme. After a token change, run
-`node build.mjs` in `ui/design-tokens` and commit `build/qml/Theme.qml` with the tokens. `node build.mjs --check`
-fails when that file is stale.
+`Baander.Theme` and `Baander.DesktopTheme` are generated by `ui/design-tokens`, which also generates the web theme.
+After a token change, run `node build.mjs` in `ui/design-tokens` and commit both `build/qml/Theme.qml` and
+`build/qml/DesktopTheme.qml` with the tokens. `node build.mjs --check` fails when either file is stale.
 
 The singleton carries the web app's default theme, the dark mood with the violet accent, on a 1920 × 1080 canvas. The
 TV values live in `ui/design-tokens/tokens/tv/scale.json`:
@@ -389,6 +399,116 @@ TV values live in `ui/design-tokens/tokens/tv/scale.json`:
 
 The tile gap (32 px), the row gap (64 px) and the list row height (96 px) are the web's grid gap, section gap and
 standard list row, doubled.
+
+`Baander.DesktopTheme` carries the same semantic colours at the web's scale: the default `color` group is the dark
+mood with the violet accent, `moodPalettes` holds the dark, warm, cool and balanced palettes with the violet accent,
+and `accent` holds the accent palette. `text` roles keep the CSS pixel sizes (15 px body, 24 px title, 40 px hero,
+11 px dense floor), `space` and `radius` are the web pixel values (4–64 px and 6–26 px), `duration` is in
+milliseconds, and `focus` is the 2 px ring with a 2 px offset. `font` keeps Geist and Geist Mono, and `layout`
+provides the default 1440 × 900 window, 1024 × 680 minimum, 224 px sidebar (56 px collapsed), 360 px context panel
+and 72 px now-playing bar.
+
+## Desktop mode
+
+### Mode selection and live switching
+
+`UiModeStore` (`src/app`) owns the `mode` property (`desktop` or `tv`) and a `QSettings` instance in
+`QSettings(QSettings::IniFormat, QSettings::UserScope, "baander", "desktop")` key `uiMode`. A normal desktop
+session defaults to `desktop`; a TV box session whose environment has `BAANDER_TV_KIOSK=1` or
+`XDG_SESSION_DESKTOP=baander-tv` defaults to `tv`. A persisted `uiMode` beats the environment default, and an
+explicit `--mode tv` or `--mode desktop` overrides both for that start without being written to disk. The QML
+context property `uiModeController` exposes `mode`, `desktop`, `tv`, `setMode()`, `switchToDesktop()`,
+`switchToTv()` and `toggleMode()`; `setMode()` and the switch methods persist the chosen value.
+
+`Main.qml` owns two `Window` objects: `tvWindow` hosts the existing `AppRoot` and is attached to the
+`PlaybackOverlay`, while `desktopWindow` hosts `DesktopRoot` as a normal resizable decorated window. The
+`desktop` property of `uiModeController` toggles their `visible` state in place, so the `AppController`, member
+store, live sockets, queues, engines and desktop route history stay alive. Closing either window enters the same
+`handleClosing()` path, which calls `AppController::shutdown()` once, waits for `shutdownFinished`, and quits the
+process. The desktop shell's pinned sidebar footer has a "TV mode" action, and the TV box settings screen has a
+"Switch to desktop mode" button and `switchToDesktop()`/`switchToTv()` hooks.
+
+### Desktop shell, routes and screens
+
+`DesktopRoot` (`Baander.Desktop.Shell`) is the auth gate. It reads the `desktopAuth` context property
+(when `desktopAuth.authenticated === true` it shows `DesktopShell`) and otherwise loads `authComponent`.
+`Main.qml` supplies `DesktopAuthRoot` from `Baander.Desktop.Auth` as that component, so the desktop window shows
+the signed-out server setup and authentication screens until sign-in succeeds. `DesktopRoot` reads `isAdmin` or
+`roles`/`memberRoles` from the auth object to show the Admin footer link; the shell itself holds no credentials.
+
+`DesktopShell` lays out the sidebar, the routed content area, the collapsible context panel and the bottom
+now-playing bar. The sidebar has the Bånder logo, global search, the Music/Movies/TV/Podcasts/Concerts/Ebooks
+media-type switcher, the default web navigation sections per media type, and a pinned footer with Party rooms,
+Settings, Equalizer, Admin when allowed, and the TV mode action; it collapses to a 56 px icon rail. Search and
+`DesktopRouter.searchPath()` navigate to `/search?q=...&scope=<media>`. The context panel has Now Playing, Queue,
+Details and Lyrics tabs; the Queue tab plays entries through the shared queue/engine, and the Lyrics tab uses the
+shared `LyricsModel` (loading, error with retry, empty/instrumental, synced lines with active-line highlight).
+The now-playing bar binds artwork, title, artist, transport, progress, volume, mute, queue, lyrics, context-panel
+and fullscreen controls to the shared `AppController` playback objects through `DesktopPlaybackState`.
+`DesktopToastOverlay` shows dismissible toasts (`DesktopShell.notify(text, kind)`), and
+`DesktopShortcutsOverlay` lists the keyboard shortcuts: `Ctrl+K`/`Ctrl+F` search, `Ctrl+B` toggle sidebar,
+`Ctrl+J` toggle context panel, `F1` help and `Ctrl+Shift+M` switch mode.
+
+`DesktopRouter` (`qml/desktop/shell/DesktopRouter.qml`) holds `route` (path plus query), `path`, parsed `query`,
+`history`/`historyIndex`, `canGoBack`/`canGoForward`, `mediaMode`, and `navigate()`, `replace()`, `back()`,
+`forward()`, `switchMedia()` and `searchPath()`. `mediaMode` follows the first path segment when it is a media
+type and otherwise keeps its value, matching the web shell. The router starts at `/music`.
+
+Routes and screens meet in `DesktopRouteView` (`qml/desktop/screens/DesktopRouteView.qml`). Its `routes` list maps
+patterns such as `/music`, `/music/albums`, `/music/albums/:publicId`, `/music/artists`, `/movies`,
+`/movies/:publicId`, `/tv`, `/tv/series/:publicId`, `/search`, `/settings`, `/equalizer`, `/admin`,
+`/admin/library`, party routes and the rest of the web route tree to one QML file under
+`qml/desktop/screens/`. Static segments win over `:param` segments by specificity, query strings stay in
+`router.query`, and unmatched paths load `NotFoundPage.qml`. Each placeholder page file is a small
+`DesktopPlaceholderPage` that shows the page title, route and parameters, with a button back to `/music`. A
+feature replaces a placeholder file with the real screen, keeping the screen contract: a root
+`Item`/`FocusScope` with `controller`, `params`, `route` properties (the shell also passes `router`), and an
+optional `focusInitial()` function. All placeholder route entries load through `DesktopRouteView`.
+
+### Auth seam
+
+The desktop authentication layer supplies `DesktopAuthController` and its QML screens. `DesktopRoot` accepts the context
+property `desktopAuth` (any object with `authenticated`, optionally `isAdmin`/`roles`) and `authComponent`
+(`Component`) for the signed-out flow; `Main.qml` wires `DesktopAuthRoot` as that component. The loaded auth
+component inherits the engine context properties, including `desktopAuth`, `desktopApi` and `appController`. When
+`authenticated` changes to true, the shell replaces the auth screen; logging out or an unauthenticated startup swaps
+back without touching the shell's controller or playback state.
+
+### Desktop components
+
+`Baander.Desktop.Components` (`qml/desktop/components`) provides the web-like kit on Qt Quick Controls Basic and
+plain Qt Quick items. All items use `Baander.DesktopTheme` tokens and expose `objectName` for tests and screen
+composition:
+
+| Component | API |
+|---|---|
+| `DesktopButton` | `text`, `variant` (`primary`, `secondary`, `ghost`, `outline`, `destructive`, `link`), `size` (`sm`, `md`, `lg`, `iconSm`, `icon`, `iconLg`, `iconXs`), `iconName`, `iconOnly`, `alignment`, `checkable`/`checked`, `enabled`; signals `clicked()`, `activated()`; `activate()` |
+| `DesktopIconButton` | icon-only button with `iconName`, `tooltip`, `accessibleName`, optional `size`/`variant` |
+| `DesktopIcon`, `DesktopText`, `DesktopArtwork` | glyph icon (`name`, `size`, `color`), text with `typeRole`, artwork with `source`, `iconName`, fallback |
+| `DesktopTextField`, `DesktopTextArea` | `text`, `placeholderText`, `label`, `errorText`, `readOnly`, `echoMode`, `input`/`area`, `focusInput()`, signals `accepted()`/`escapePressed()` (text field) |
+| `DesktopComboBox` | `options` (strings or `{label, value, disabled}`), `value`, `optionSelected(value)`, `open()`/`close()`, `selectIndex()` |
+| `DesktopCheckBox`, `DesktopSwitch` | `checked`, `text`, `toggled(checked)`, `toggle()` |
+| `DesktopSlider` | `from`, `to`, `value`, `stepSize`, `orientation`, `pressed`, `moved(value)`, `committed(value)`, `control` |
+| `DesktopTabs` | `model` of `{key, label, icon}`, `currentKey`, `tabSelected(key)`, `select(key)`, `compact` |
+| `DesktopMenu`, `DesktopDropdown` | `model` entries `{id, label, icon, shortcut, enabled, danger, separator}`; `triggered(id)`, `showAt(x, y)`, `triggerIndex()`; dropdown wraps a button and menu |
+| `DesktopDialog` | `title`, `message`, `confirmText`, `cancelText`, `showCancel`, `danger`, `contentComponent`; `accepted()`/`rejected()`, `accept()`/`reject()` |
+| `DesktopCard`, `DesktopPanel` | padded card/panel with optional `title`, `subtitle` and default content children |
+| `DesktopBadge` | `text`, `variant` (`default`, `primary`, `success`, `warning`, `danger`, `info`, `outline`) |
+| `DesktopTooltip` | `text`, `shown`, `target` |
+| `DesktopSkeleton`, `DesktopSpinner` | loading placeholder (`animated`) and rotating indicator (`running`) |
+| `DesktopEmptyState`, `DesktopErrorState` | `title`, `description`/`message`, `iconName`, `actionText`/`retryText`; `actionActivated()`/`retryRequested()`, `focusInitial()` |
+| `DesktopScrollArea` | Basic `ScrollView` wrapper with `availableWidth`, `flickableItem` |
+| `DesktopListRow`, `DesktopListView`, `DesktopTable` | clickable row (`title`, `subtitle`, `iconName`, `trailingText`, `selected`, `clicked()`), list helper with `model`/`delegate`/`emptyTitle`, table helper with `columns`/`rows`/`rowClicked(index)` |
+
+### Desktop tests
+
+`tst_ui_mode_store` covers defaults, persistence, CLI override and invalid input; `tst_desktop_integration` loads
+`Main.qml` with a real `AppController`, switches TV/desktop live and checks member, queue, volume, route and live
+session state plus persisted mode, and checks that closing either window requests one shutdown. `tst_qml` adds
+`tst_desktop_theme.qml`, `tst_desktop_components.qml`, `tst_desktop_router.qml`, `tst_desktop_root.qml`,
+`tst_desktop_shell.qml` (shell layout, media selector, navigation, footer, context panel, now-playing bar, toasts,
+shortcuts and every route manifest entry) and `tst_desktop_mode_ui.qml` (TV box settings mode action).
+`ui/design-tokens` adds `desktop-theme.test.mjs` beside the existing token tests.
 
 ## Sends and the TV prompt
 
@@ -536,7 +656,8 @@ The `ffmpeg.yaml` workflow builds the `qt-media-dist` stage and publishes the pr
 and GitHub cache on `master`; run it (or push a change under `docker/ffmpeg/` or `packages/baander-audio-core/`)
 before a Qt CI run that has no matching cache, because the Tumbleweed client job does not build the Docker stage
 itself. The job needs `libopenssl-devel` for `core`, `qt6-websockets-devel` for the live member sockets,
-`tpm2-0-tss-devel` to build the TPM backend, `SDL3-devel` for the gamepad backend, and the FFmpeg/libmpv runtime packages listed in the job's zypper
+`tpm2-0-tss-devel` to build the TPM backend, `SDL3-devel` for the gamepad backend, `qt6-quickcontrols2-devel` and
+`qt6-declarative-imports` for the desktop Qt Quick Controls Basic kit, and the FFmpeg/libmpv runtime packages listed in the job's zypper
 install step (matching `docker/ffmpeg/qt-media-runtime-packages.txt`). The CI selection (`php scripts/test.php select`)
 assigns changes under `ui/qt` to this job alone, and changes under `ui/design-tokens` or to `openapi.json` select it
 along with the jobs that already read them.

@@ -81,6 +81,23 @@ qt_add_executable(tst_engine_playback_adapter app/tst_engine_playback_adapter.cp
 target_link_libraries(tst_engine_playback_adapter PRIVATE appsupport core playback Qt6::Test)
 add_test(NAME tst_engine_playback_adapter COMMAND tst_engine_playback_adapter)
 
+qt_add_executable(tst_ui_mode_store app/tst_ui_mode_store.cpp)
+target_link_libraries(tst_ui_mode_store PRIVATE appsupport Qt6::Test)
+add_test(NAME tst_ui_mode_store COMMAND tst_ui_mode_store)
+
+qt_add_executable(tst_desktop_integration qml/tst_desktop_integration.cpp)
+target_link_libraries(tst_desktop_integration
+    PRIVATE appsupport core playback input
+    themeplugin componentsplugin screensplugin
+    desktop_themeplugin desktop_componentsplugin desktop_screensplugin desktop_shellplugin desktopauthplugin
+    Qt6::Quick Qt6::QuickControls2 Qt6::Test Qt6::WebSockets)
+target_include_directories(tst_desktop_integration PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/app" "${CMAKE_CURRENT_SOURCE_DIR}/core" "${CMAKE_CURRENT_SOURCE_DIR}/../src")
+target_compile_definitions(tst_desktop_integration PRIVATE
+    BAANDER_QT_MAIN_QML_PATH="${CMAKE_CURRENT_SOURCE_DIR}/../src/app/Main.qml")
+set_target_properties(tst_desktop_integration PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
+add_test(NAME tst_desktop_integration COMMAND tst_desktop_integration)
+
 qt_add_executable(tst_catalog_models core/tst_catalog_models.cpp)
 target_link_libraries(tst_catalog_models PRIVATE core Qt6::Test)
 add_test(NAME tst_catalog_models COMMAND tst_catalog_models)
@@ -98,7 +115,7 @@ target_link_libraries(tst_lyrics_model PRIVATE core Qt6::Test)
 add_test(NAME tst_lyrics_model COMMAND tst_lyrics_model)
 
 qt_add_executable(tst_qml qml/tst_qml.cpp)
-target_link_libraries(tst_qml PRIVATE themeplugin componentsplugin screensplugin Qt6::Quick Qt6::QuickTest)
+target_link_libraries(tst_qml PRIVATE themeplugin componentsplugin screensplugin desktop_themeplugin desktop_componentsplugin desktop_shellplugin desktop_screensplugin Qt6::Quick Qt6::QuickTest)
 # tst_qml.cpp imports the static Theme plugin; the import scan would only look for Qt's shared plugins.
 set_target_properties(tst_qml PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 target_compile_definitions(tst_qml PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
@@ -227,7 +244,7 @@ add_test(NAME tst_packaging COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/../packagi
 set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client tst_box_config tst_qr_code
     tst_device_flow tst_member_store tst_member_pin tst_member_switch tst_live_playback tst_send_arbitrator
     tst_watch_together tst_playback_overlay tst_input_mapping tst_input_manager
-    tst_app_controller tst_engine_playback_adapter tst_catalog_models
+    tst_app_controller tst_engine_playback_adapter tst_ui_mode_store tst_desktop_integration tst_catalog_models
     tst_viewing_model tst_viewing_client tst_lyrics_model tst_qml tst_now_playing_integration tst_app_integration
     tst_media_delivery tst_subtitle_assets tst_viewing_progress tst_refresh_rate tst_output_options tst_playback_engine tst_mpv tst_mpv_resilience
     tst_media_preferences tst_series_preferences tst_player_session tst_equalizer_chain tst_loudness tst_music_engine tst_music_mpv

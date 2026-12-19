@@ -1,0 +1,34 @@
+qt_add_library(desktop_components STATIC)
+qt_add_qml_module(desktop_components
+    URI Baander.Desktop.Components
+    VERSION 1.0
+    QML_FILES
+        DesktopArtwork.qml
+        DesktopBadge.qml
+        DesktopButton.qml
+        DesktopCard.qml
+        DesktopCheckBox.qml
+        DesktopComboBox.qml
+        DesktopDialog.qml
+        DesktopDropdown.qml
+        DesktopEmptyState.qml
+        DesktopErrorState.qml
+        DesktopIcon.qml
+        DesktopIconButton.qml
+        DesktopListRow.qml
+        DesktopListView.qml
+        DesktopMenu.qml
+        DesktopPanel.qml
+        DesktopScrollArea.qml
+        DesktopSkeleton.qml
+        DesktopSlider.qml
+        DesktopSpinner.qml
+        DesktopSwitch.qml
+        DesktopTable.qml
+        DesktopTabs.qml
+        DesktopText.qml
+        DesktopTextArea.qml
+        DesktopTextField.qml
+        DesktopTooltip.qml
+)
+target_link_libraries(desktop_components PUBLIC desktop_themeplugin Qt6::Quick Qt6::QuickControls2)

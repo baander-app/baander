@@ -1,0 +1,310 @@
+import QtQuick
+import QtTest
+import Baander.DesktopTheme
+import Baander.Desktop.Components
+
+TestCase {
+    id: testCase
+    name: "DesktopComponents"
+    when: windowShown
+    width: 1024
+    height: 768
+
+    function create(component, properties) {
+        return createTemporaryObject(component, testCase.Window.window.contentItem, properties);
+    }
+
+    function pressKey(key) {
+        keyClick(key);
+        wait(0);
+    }
+
+    Component {
+        id: buttonComponent
+        DesktopButton { text: "Save" }
+    }
+
+    function test_button_clicks_and_focuses_with_keyboard() {
+        const button = create(buttonComponent, { variant: "primary", iconName: "check" });
+        verify(button !== null);
+        let clicks = 0;
+        button.clicked.connect(function() { clicks += 1; });
+        button.forceActiveFocus();
+        wait(0);
+        verify(button.activeFocus);
+        verify(button.focusRing.visible);
+        pressKey(Qt.Key_Return);
+        compare(clicks, 1);
+        button.enabled = false;
+        pressKey(Qt.Key_Return);
+        compare(clicks, 1);
+        compare(button.variant, "primary");
+    }
+
+    function test_checkable_button_and_icon_button_tooltip() {
+        const button = create(buttonComponent, { checkable: true, text: "Mute" });
+        let clicks = 0;
+        button.clicked.connect(function() { clicks += 1; });
+        button.activate();
+        compare(button.checked, true);
+        compare(clicks, 1);
+        const icon = create(iconComponent, { iconName: "search", tooltip: "Search" });
+        verify(icon.iconOnly);
+        compare(icon.tooltip, "Search");
+    }
+
+    Component {
+        id: iconComponent
+        DesktopIconButton { tooltip: "Search" }
+    }
+
+    function test_text_field_accepts_text_and_escape() {
+        const field = create(textFieldComponent, { placeholderText: "Search..." });
+        let accepted = 0;
+        let escaped = 0;
+        field.accepted.connect(function() { accepted += 1; });
+        field.escapePressed.connect(function() { escaped += 1; });
+        field.focusInput();
+        wait(0);
+        keyClick(Qt.Key_A);
+        keyClick(Qt.Key_B);
+        compare(field.text, "ab");
+        pressKey(Qt.Key_Return);
+        compare(accepted, 1);
+        pressKey(Qt.Key_Escape);
+        compare(escaped, 1);
+        field.errorText = "Required";
+        wait(0);
+        verify(field.hasError);
+    }
+
+    Component {
+        id: textFieldComponent
+        DesktopTextField { width: 200 }
+    }
+
+    function test_text_area_holds_multiline_text() {
+        const area = create(textAreaComponent, { text: "line one\nline two" });
+        verify(area !== null);
+        area.focusInput();
+        wait(0);
+        compare(area.text, "line one\nline two");
+        compare(area.scrollView.visible, true);
+    }
+
+    Component {
+        id: textAreaComponent
+        DesktopTextArea { width: 220; height: 120 }
+    }
+
+    function test_checkbox_and_switch_toggle() {
+        const check = create(checkboxComponent, { text: "Remember me" });
+        let toggles = 0;
+        check.toggled.connect(function(value) { toggles += value ? 1 : -1; });
+        check.forceActiveFocus();
+        wait(0);
+        pressKey(Qt.Key_Space);
+        compare(check.checked, true);
+        compare(toggles, 1);
+        check.toggle();
+        compare(check.checked, false);
+
+        const toggle = create(switchComponent, { text: "Enabled" });
+        let changes = 0;
+        toggle.toggled.connect(function() { changes += 1; });
+        toggle.forceActiveFocus();
+        wait(0);
+        pressKey(Qt.Key_Return);
+        compare(toggle.checked, true);
+        compare(changes, 1);
+    }
+
+    Component { id: checkboxComponent; DesktopCheckBox {} }
+    Component { id: switchComponent; DesktopSwitch {} }
+
+    function test_slider_and_combobox() {
+        const slider = create(sliderComponent, { from: 0, to: 100, value: 42 });
+        verify(slider !== null);
+        compare(slider.value, 42);
+        compare(slider.control.value, 42);
+        slider.value = 64;
+        wait(0);
+        compare(slider.control.value, 64);
+
+        const combo = create(comboComponent, {
+            options: [{ label: "Albums", value: "albums" }, { label: "Artists", value: "artists" }],
+            value: "albums"
+        });
+        compare(combo.currentLabel, "Albums");
+        let selected = "";
+        combo.optionSelected.connect(function(value) { selected = value; });
+        combo.selectIndex(1);
+        compare(selected, "artists");
+        compare(combo.value, "artists");
+        compare(combo.currentLabel, "Artists");
+        combo.open();
+        wait(0);
+        compare(combo.popup.opened, true);
+        combo.close();
+        wait(0);
+        compare(combo.popup.opened, false);
+    }
+
+    Component { id: sliderComponent; DesktopSlider { width: 200 } }
+    Component { id: comboComponent; DesktopComboBox { width: 180 } }
+
+    function test_tabs_select_and_emit() {
+        const tabs = create(tabsComponent, {
+            model: [
+                { key: "nowPlaying", label: "Now Playing", icon: "music" },
+                { key: "queue", label: "Queue", icon: "queue" },
+                { key: "lyrics", label: "Lyrics", icon: "lyrics" }
+            ],
+            currentKey: "nowPlaying"
+        });
+        let selected = "";
+        tabs.tabSelected.connect(function(key) { selected = key; });
+        compare(tabs.count, 3);
+        tabs.select("queue");
+        compare(tabs.currentKey, "queue");
+        compare(selected, "queue");
+        tabs.selectIndex(2);
+        compare(selected, "lyrics");
+        verify(tabs.itemAt(2).text === "Lyrics");
+    }
+
+    Component { id: tabsComponent; DesktopTabs { width: 320 } }
+
+    function test_menu_and_dropdown_trigger() {
+        const menu = create(menuComponent, {
+            model: [
+                { id: "play", label: "Play now", icon: "play" },
+                { separator: true },
+                { id: "queue", label: "Add to queue", shortcut: "Ctrl+Q" }
+            ]
+        });
+        let triggered = "";
+        menu.triggered.connect(function(id) { triggered = id; });
+        menu.showAt(10, 10);
+        wait(0);
+        compare(menu.opened, true);
+        menu.triggerIndex(2);
+        wait(0);
+        compare(triggered, "queue");
+        compare(menu.opened, false);
+
+        const dropdown = create(dropdownComponent, {
+            label: "Options",
+            model: [{ id: "one", label: "One" }, { id: "two", label: "Two" }]
+        });
+        compare(dropdown.button.text, "Options");
+        dropdown.menu.showAt(0, dropdown.height + 4);
+        wait(0);
+        compare(dropdown.menu.opened, true);
+        dropdown.menu.close();
+    }
+
+    Component { id: menuComponent; DesktopMenu {} }
+    Component { id: dropdownComponent; DesktopDropdown {} }
+
+    function test_dialog_accepts_and_rejects() {
+        const dialog = create(dialogComponent, { title: "Delete playlist?", message: "This cannot be undone.", confirmText: "Delete", danger: true });
+        let accepted = 0;
+        let rejected = 0;
+        dialog.accepted.connect(function() { accepted += 1; });
+        dialog.rejected.connect(function() { rejected += 1; });
+        dialog.open();
+        wait(0);
+        compare(dialog.opened, true);
+        dialog.confirmButton.activate();
+        wait(0);
+        compare(accepted, 1);
+        compare(dialog.opened, false);
+        dialog.open();
+        wait(0);
+        dialog.cancelButton.activate();
+        wait(0);
+        compare(rejected, 1);
+        compare(accepted, 1);
+    }
+
+    Component { id: dialogComponent; DesktopDialog { width: 420 } }
+
+    function test_card_panel_badge_tooltip_and_states() {
+        const card = create(cardComponent, { title: "Card", width: 240, height: 100 });
+        compare(card.title, "Card");
+        const panel = create(panelComponent, { title: "Panel", subtitle: "Sub", width: 240, height: 120 });
+        compare(panel.title, "Panel");
+        const badge = create(badgeComponent, { text: "New", variant: "primary" });
+        verify(badge.implicitWidth > 0);
+        const tooltip = create(tooltipComponent, { text: "Help", shown: true });
+        verify(tooltip.visible);
+        const empty = create(emptyComponent, { title: "Queue is empty", actionText: "Browse", width: 400, height: 220 });
+        let acted = 0;
+        empty.actionActivated.connect(function() { acted += 1; });
+        empty.focusInitial();
+        wait(0);
+        compare(empty.actionButton.activeFocus, true);
+        pressKey(Qt.Key_Return);
+        compare(acted, 1);
+        const error = create(errorComponent, { title: "Unavailable", message: "Try later", width: 400, height: 220 });
+        let retried = 0;
+        error.retryRequested.connect(function() { retried += 1; });
+        error.retryButton.activate();
+        compare(retried, 1);
+        const skeleton = create(skeletonComponent, { animated: false });
+        verify(skeleton !== null);
+        const spinner = create(spinnerComponent, { running: false });
+        verify(spinner !== null);
+    }
+
+    Component { id: cardComponent; DesktopCard {} }
+    Component { id: panelComponent; DesktopPanel {} }
+    Component { id: badgeComponent; DesktopBadge {} }
+    Component { id: tooltipComponent; DesktopTooltip { target: parent } }
+    Component { id: emptyComponent; DesktopEmptyState {} }
+    Component { id: errorComponent; DesktopErrorState {} }
+    Component { id: skeletonComponent; DesktopSkeleton {} }
+    Component { id: spinnerComponent; DesktopSpinner {} }
+
+    function test_list_row_list_view_table_and_scroll_area() {
+        const row = create(listRowComponent, { title: "Row one", subtitle: "Subtitle", iconName: "music", trailingText: "1" });
+        let clicked = 0;
+        row.clicked.connect(function() { clicked += 1; });
+        row.forceActiveFocus();
+        wait(0);
+        pressKey(Qt.Key_Space);
+        compare(clicked, 1);
+        compare(row.titleText.text, "Row one");
+
+        const list = create(listViewComponent, {
+            width: 260, height: 200,
+            model: [{ title: "One" }, { title: "Two" }],
+            delegate: listDelegate
+        });
+        tryCompare(list.listView, "count", 2);
+        const table = create(tableComponent, {
+            width: 320, height: 200,
+            columns: ["Title", "Artist"],
+            rows: [["One", "ABBA"], ["Two", "Queen"]]
+        });
+        compare(table.columns.length, 2);
+        tryCompare(table.rowsView, "count", 2);
+        const scroll = create(scrollComponent, { width: 300, height: 150 });
+        verify(scroll !== null);
+        compare(scroll.contentWidth, scroll.availableWidth);
+    }
+
+    Component { id: listRowComponent; DesktopListRow { width: 240 } }
+    Component { id: listViewComponent; DesktopListView {} }
+    Component {
+        id: listDelegate
+        DesktopListRow {
+            width: ListView.view ? ListView.view.width : 240
+            height: 40
+            title: modelData.title
+        }
+    }
+    Component { id: tableComponent; DesktopTable {} }
+    Component { id: scrollComponent; DesktopScrollArea {} }
+}
