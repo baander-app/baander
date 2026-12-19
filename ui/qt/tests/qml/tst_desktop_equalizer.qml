@@ -67,7 +67,7 @@ TestCase {
                 property bool bitPerfect: false
                 property string filterGraph: "volume='0.94':eval=frame"
                 property real normalizationGainDb: -2.5
-                property var unavailableSettings: ["compressionEnabled"]
+                property var unavailableSettings: []
                 property bool crossfadeActive: false
                 property real crossfadeProgress: 0
                 property int refreshCount: 0
@@ -497,36 +497,69 @@ TestCase {
         verify(findNamed(page, "equalizerParametricCurve") !== null);
     }
 
-    function test_unsupported_processing_controls_are_visible_and_disabled() {
+    function test_custom_dsp_controls_edit_chain_and_save() {
         const f = createPage();
         const page = f.page;
         const model = page.model;
         tryVerify(function() { return model.prefsLoaded; });
-        compare(model.featureSupported("compressionEnabled"), false);
-        compare(model.featureSupported("stereoEnabled"), false);
-        compare(model.featureSupported("crossfeedEnabled"), false);
-        compare(model.featureSupported("loudnessContourEnabled"), false);
-        compare(model.featureSupported("chainOrder"), false);
+        compare(model.featureSupported("compressionEnabled"), true);
+        compare(model.featureSupported("stereoEnabled"), true);
+        compare(model.featureSupported("crossfeedEnabled"), true);
+        compare(model.featureSupported("loudnessContourEnabled"), true);
+        compare(model.featureSupported("chainOrder"), true);
         compare(model.featureSupported("normalizationEnabled"), true);
         compare(model.featureSupported("masterGain"), true);
-        compare(findNamed(page, "equalizerCompressionSwitch").enabled, false);
-        compare(findNamed(page, "equalizerStereoSwitch").enabled, false);
-        compare(findNamed(page, "equalizerCrossfeedSwitch").enabled, false);
-        compare(findNamed(page, "equalizerLoudnessContourSwitch").enabled, false);
+        compare(findNamed(page, "equalizerCompressionSwitch").enabled, true);
+        compare(findNamed(page, "equalizerStereoSwitch").enabled, true);
+        compare(findNamed(page, "equalizerCrossfeedSwitch").enabled, true);
+        compare(findNamed(page, "equalizerLoudnessContourSwitch").enabled, true);
         compare(findNamed(page, "equalizerNormalizationSwitch").enabled, true);
         compare(findNamed(page, "equalizerMasterGainSlider").enabled, true);
-        compare(findNamed(page, "equalizerProcessingNote").text.indexOf("no lavfi stage") >= 0, true);
-        compare(findNamed(page, "equalizerUnsupportedProcessing").visible, true);
-        // Saved account values for unsupported stages are preserved rather than spoofed.
+        compare(findNamed(page, "equalizerCompressorThresholdSlider").value, -30);
+        compare(findNamed(page, "equalizerCompressorRatioSlider").value, 4);
+        compare(findNamed(page, "equalizerCompressorKneeSlider").value, 20);
+        compare(findNamed(page, "equalizerCompressorAttackSlider").value, 5);
+        compare(findNamed(page, "equalizerCompressorReleaseSlider").value, 200);
+        compare(findNamed(page, "equalizerStereoWidthSlider").value, 1.4);
+        compare(findNamed(page, "equalizerProcessingNote").text.indexOf("full processing chain") >= 0, true);
+        compare(findNamed(page, "equalizerProcessingStages").visible, true);
+
+        findNamed(page, "equalizerChainDown-0").activate();
+        wait(0);
+        compare(model.chainOrder[0], "eq");
+        compare(model.chainOrder[1], "stereo");
+        compare(model.dirty, true);
+
+        model.setCompressionEnabled(true);
+        model.setCompressorThreshold(-18);
+        model.setCompressorRatio(6);
+        model.setCompressorKnee(12);
+        model.setCompressorAttack(10);
+        model.setCompressorRelease(300);
+        model.setStereoEnabled(true);
+        model.setStereoWidth(0.8);
+        model.setStereoMode("normal");
+        model.setCrossfeedEnabled(true);
+        model.setCrossfeedPreset("light");
+        model.setLoudnessContourEnabled(false);
         model.setMasterGain(3.5);
         page.savePreferences();
         wait(0);
         const call = lastCall(f.api, "PUT", "/api/user/audio-preferences/");
         compare(call.body.payload.compressionEnabled, true);
+        compare(call.body.payload.compressorThreshold, -18);
+        compare(call.body.payload.compressorRatio, 6);
+        compare(call.body.payload.compressorKnee, 12);
+        compare(call.body.payload.compressorAttack, 10);
+        compare(call.body.payload.compressorRelease, 300);
         compare(call.body.payload.stereoEnabled, true);
-        compare(call.body.payload.crossfeedPreset, "heavy");
-        compare(call.body.payload.loudnessContourEnabled, true);
-        compare(call.body.payload.chainOrder[0], "stereo");
+        compare(call.body.payload.stereoWidth, 0.8);
+        compare(call.body.payload.stereoMode, "normal");
+        compare(call.body.payload.crossfeedEnabled, true);
+        compare(call.body.payload.crossfeedPreset, "light");
+        compare(call.body.payload.loudnessContourEnabled, false);
+        compare(call.body.payload.chainOrder[0], "eq");
+        compare(call.body.payload.chainOrder[1], "stereo");
         compare(call.body.payload.masterGain, 3.5);
         compare(call.body.payload.normalizationEnabled, true);
         compare(call.body.payload.targetLufs, -18);

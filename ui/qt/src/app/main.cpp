@@ -67,6 +67,9 @@ int main(int argc, char *argv[])
                      &controller, syncDesktopSession);
 
     baander::app::PlaybackOverlay overlay;
+    baander::app::PlaybackOverlay desktopPlayerOverlay;
+    desktopPlayerOverlay.setScope(QStringLiteral("baander-desktop-player"));
+    desktopPlayerOverlay.setKeyboardMode(baander::playback::KeyboardMode::None);
     QQmlApplicationEngine engine;
     engine.addImageProvider(QStringLiteral("desktop"),
                             new baander::app::DesktopImageProvider(&authController));
@@ -86,6 +89,15 @@ int main(int argc, char *argv[])
         if (tvProperty.canConvert<QObject *>()) tvWindow = qobject_cast<QQuickWindow *>(tvProperty.value<QObject *>());
         if (tvWindow == nullptr) tvWindow = root->findChild<QQuickWindow *>(QStringLiteral("tvWindow"));
         if (tvWindow != nullptr) overlay.attach(tvWindow);
+        QQuickWindow *desktopPlayerWindow = nullptr;
+        const QVariant desktopPlayerProperty = root->property("desktopPlayerWindow");
+        if (desktopPlayerProperty.canConvert<QObject *>()) {
+            desktopPlayerWindow = qobject_cast<QQuickWindow *>(desktopPlayerProperty.value<QObject *>());
+        }
+        if (desktopPlayerWindow == nullptr) {
+            desktopPlayerWindow = root->findChild<QQuickWindow *>(QStringLiteral("desktopPlayerWindow"));
+        }
+        if (desktopPlayerWindow != nullptr) desktopPlayerOverlay.attach(desktopPlayerWindow);
     }
     return application.exec();
 }

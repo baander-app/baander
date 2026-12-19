@@ -59,12 +59,8 @@ QtObject {
         { name: "Balanced", value: -16 },
         { name: "Louder", value: -14 }
     ]
-    // The Qt music engine builds a fixed lavfi chain: EQ biquads, master gain,
-    // loudness normalisation and a limiter. These settings have no lavfi stage.
-    readonly property var unsupportedFeatures: [
-        "compressionEnabled", "stereoEnabled", "crossfeedEnabled",
-        "loudnessContourEnabled", "chainOrder"
-    ]
+    // Every processing stage has a lavfi implementation in MusicEngine.
+    readonly property var unsupportedFeatures: []
     readonly property var legacyKeys: [
         "enabled", "bands", "preset", "visualizerMode", "compressionEnabled",
         "compressorThreshold", "compressorRatio", "compressorKnee", "compressorAttack",
@@ -532,6 +528,118 @@ QtObject {
         if (!isFinite(next) || root.masterGain === next) return;
         root.masterGain = next;
         root.markDirty();
+    }
+
+    function setCompressionEnabled(value) {
+        const next = !!value;
+        if (root.compressionEnabled === next) return;
+        root.compressionEnabled = next;
+        root.markDirty();
+    }
+
+    function setCompressorThreshold(value) {
+        const next = Math.max(-50, Math.min(0, Number(value)));
+        if (!isFinite(next) || root.compressorThreshold === next) return;
+        root.compressorThreshold = next;
+        root.markDirty();
+    }
+
+    function setCompressorRatio(value) {
+        const next = Math.max(1, Math.min(20, Number(value)));
+        if (!isFinite(next) || root.compressorRatio === next) return;
+        root.compressorRatio = next;
+        root.markDirty();
+    }
+
+    function setCompressorKnee(value) {
+        const next = Math.max(0, Math.min(40, Number(value)));
+        if (!isFinite(next) || root.compressorKnee === next) return;
+        root.compressorKnee = next;
+        root.markDirty();
+    }
+
+    function setCompressorAttack(value) {
+        const next = Math.max(0.1, Math.min(100, Number(value)));
+        if (!isFinite(next) || root.compressorAttack === next) return;
+        root.compressorAttack = next;
+        root.markDirty();
+    }
+
+    function setCompressorRelease(value) {
+        const next = Math.max(10, Math.min(1000, Number(value)));
+        if (!isFinite(next) || root.compressorRelease === next) return;
+        root.compressorRelease = next;
+        root.markDirty();
+    }
+
+    function setStereoEnabled(value) {
+        const next = !!value;
+        if (root.stereoEnabled === next) return;
+        root.stereoEnabled = next;
+        root.markDirty();
+    }
+
+    function setStereoWidth(value) {
+        const next = Math.max(0, Math.min(2, Number(value)));
+        if (!isFinite(next) || root.stereoWidth === next) return;
+        root.stereoWidth = next;
+        root.markDirty();
+    }
+
+    function setStereoMode(mode) {
+        const next = String(mode);
+        if (["normal", "mid", "side"].indexOf(next) < 0 || root.stereoMode === next) return;
+        root.stereoMode = next;
+        root.markDirty();
+    }
+
+    function setCrossfeedEnabled(value) {
+        const next = !!value;
+        if (root.crossfeedEnabled === next) return;
+        root.crossfeedEnabled = next;
+        root.markDirty();
+    }
+
+    function setCrossfeedPreset(preset) {
+        const next = String(preset);
+        if (["light", "normal", "heavy"].indexOf(next) < 0 || root.crossfeedPreset === next) return;
+        root.crossfeedPreset = next;
+        root.markDirty();
+    }
+
+    function setLoudnessContourEnabled(value) {
+        const next = !!value;
+        if (root.loudnessContourEnabled === next) return;
+        root.loudnessContourEnabled = next;
+        root.markDirty();
+    }
+
+    function setChainOrder(order) {
+        const next = root.normalizeChain(order, root.chainOrder);
+        if (!Array.isArray(order) || next.length !== order.length) return false;
+        for (let i = 0; i < order.length; ++i) {
+            if (String(order[i]) !== next[i]) return false;
+        }
+        let same = true;
+        for (let i = 0; i < next.length; ++i) {
+            if (root.chainOrder[i] !== next[i]) same = false;
+        }
+        if (same) return true;
+        root.chainOrder = next;
+        root.markDirty();
+        return true;
+    }
+
+    function moveChainStage(index, delta) {
+        const target = Number(index) + Number(delta);
+        if (!Number.isInteger(Number(index)) || !Number.isInteger(Number(delta))
+                || index < 0 || index >= root.chainOrder.length
+                || target < 0 || target >= root.chainOrder.length) return false;
+        const next = root.chainOrder.slice();
+        const moved = next[index];
+        next[index] = next[target];
+        next[target] = moved;
+        return root.setChainOrder(next);
     }
 
     function setNormalizationEnabled(value) {

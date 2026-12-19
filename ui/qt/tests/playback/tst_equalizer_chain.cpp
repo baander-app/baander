@@ -264,7 +264,7 @@ private slots:
         QCOMPARE(EqualizerChain::normalizationGainDb(preferences, silence), 0.0);
     }
 
-    void parsesPreferencesAndReportsUnavailableStages()
+    void parsesPreferencesAndChainOrder()
     {
         const QJsonObject payload{
             {u"schemaVersion"_s, 1},
@@ -291,6 +291,8 @@ private slots:
             {u"crossfeedEnabled"_s, false},
             {u"crossfeedPreset"_s, u"light"_s},
             {u"loudnessContourEnabled"_s, false},
+            {u"chainOrder"_s, QJsonArray{u"masterGain"_s, u"eq"_s, u"compressor"_s,
+                                          u"stereo"_s, u"crossfeed"_s, u"loudness"_s}},
         };
         const MusicAudioPreferences preferences = MusicAudioPreferences::fromPayload(payload);
         QCOMPARE(preferences.eqMode, u"parametric"_s);
@@ -300,8 +302,23 @@ private slots:
         QCOMPARE(preferences.masterGain, 1.5);
         QCOMPARE(preferences.targetLufs, -16.0);
         QCOMPARE(preferences.bands.size(), 10);
-        QCOMPARE(preferences.unavailableSettings(),
-                 QStringList({u"compressionEnabled"_s, u"stereoEnabled"_s}));
+        QVERIFY(preferences.compressionEnabled);
+        QVERIFY(preferences.stereoEnabled);
+        QVERIFY(preferences.crossfeedPreset == u"light"_s);
+        QCOMPARE(preferences.chainOrder,
+                 QStringList({u"masterGain"_s, u"eq"_s, u"compressor"_s,
+                              u"stereo"_s, u"crossfeed"_s, u"loudness"_s}));
+        QVERIFY(preferences.unavailableSettings().isEmpty());
+        const QJsonArray serializedChain = preferences.toPayload().value(u"chainOrder"_s).toArray();
+        QCOMPARE(serializedChain.size(), 6);
+        QCOMPARE(serializedChain.at(0).toString(), u"masterGain"_s);
+        QCOMPARE(serializedChain.at(5).toString(), u"loudness"_s);
+
+        QJsonObject invalid = payload;
+        invalid.insert(u"chainOrder"_s, QJsonArray{u"eq"_s, u"eq"_s, u"stereo"_s,
+                                                   u"crossfeed"_s, u"loudness"_s, u"masterGain"_s});
+        QCOMPARE(MusicAudioPreferences::fromPayload(invalid).chainOrder,
+                 MusicAudioPreferences::defaultChainOrder());
 
         const PlayerPreferences player = PlayerPreferences::fromPayload(QJsonObject{
             {u"crossfadeEnabled"_s, true},
@@ -311,6 +328,86 @@ private slots:
         });
         QVERIFY(player.crossfadeEnabled);
         QCOMPARE(player.crossfadeDuration, 5.0);
+    }
+
+    void customProcessingStagesFollowChainOrder()
+    {
+        MusicAudioPreferences preferences = MusicAudioPreferences::defaults();
+        preferences.eqEnabled = true;
+        preferences.preampDb = 2.0;
+        preferences.compressionEnabled = true;
+        preferences.compressorThreshold = -24;
+        preferences.compressorRatio = 3;
+        preferences.compressorKnee = 30;
+        preferences.compressorAttack = 3;
+        preferences.compressorRelease = 250;
+        preferences.stereoEnabled = true;
+        preferences.stereoWidth = 0.5;
+        preferences.stereoMode = u"normal"_s;
+        preferences.crossfeedEnabled = true;
+        preferences.crossfeedPreset = u"heavy"_s;
+        preferences.loudnessContourEnabled = true;
+        preferences.masterGain = 3.0;
+        preferences.normalizationEnabled = true;
+        preferences.targetLufs = -14;
+        preferences.chainOrder = {u"stereo"_s, u"masterGain"_s, u"eq"_s, u"crossfeed"_s,
+                                  u"compressor"_s, u"loudness"_s};
+
+        LoudnessMeasurement measurement;
+        measurement.valid = true;
+        measurement.integratedLufs = -8.0;
+        measurement.sampleRate = 48000;
+        measurement.channels = 2;
+        const FilterGraph graph = EqualizerChain::build(preferences, measurement, 48000, 20.0);
+        QVERIFY(graph.hasEqualizer);
+        QVERIFY(graph.hasCompressor);
+        QVERIFY(graph.hasStereo);
+        QVERIFY(graph.hasCrossfeed);
+        QVERIFY(graph.hasLoudnessContour);
+        QVERIFY(graph.hasMasterGain);
+        QVERIFY(graph.hasLimiter);
+        QVERIFY(!graph.liveVolumeControllable);
+        const QStringList parts = graph.lavfi.split(QLatin1Char(','));
+        const auto indexOf = [&parts](const QString &prefix) {
+            for (qsizetype i = 0; i < parts.size(); ++i) {
+                if (parts.at(i).startsWith(prefix)) return i;
+            }
+            return qsizetype(-1);
+        };
+        const qsizetype preamp = indexOf(u"volume="_s);
+        const qsizetype stereo = indexOf(u"aformat=channel_layouts=stereo"_s);
+        const qsizetype stereoMatrix = indexOf(u"pan=stereo|c0=0.75*c0+0.25*c1|c1=0.75*c1+0.25*c0"_s);
+        const qsizetype master = indexOf(u"volume=1.41253754462"_s);
+        const qsizetype eq = indexOf(u"biquad="_s);
+        const qsizetype crossfeed = indexOf(u"pan=stereo|c0=1*c0+0.7*c1|c1=1*c1+0.7*c0"_s);
+        const qsizetype compressor = indexOf(u"acompressor=threshold="_s);
+        const qsizetype loudness = indexOf(u"volume=1.3"_s);
+        const qsizetype normalization = indexOf(u"volume=0.501187233627"_s);
+        const qsizetype limiter = indexOf(u"alimiter=limit="_s);
+        QVERIFY(preamp >= 0);
+        QVERIFY(stereo > preamp);
+        QVERIFY(stereoMatrix > stereo);
+        QVERIFY(master > stereoMatrix);
+        QVERIFY(eq > master);
+        QVERIFY(crossfeed > eq);
+        QVERIFY(compressor > crossfeed);
+        QVERIFY(loudness > compressor);
+        QVERIFY(normalization > loudness);
+        QVERIFY(limiter > normalization);
+        QCOMPARE(parts.count(u"aformat=channel_layouts=stereo"_s), 1);
+        QVERIFY(parts.at(compressor).contains(u"ratio=3"_s));
+        QVERIFY(parts.at(compressor).contains(u"attack=3"_s));
+        QVERIFY(parts.at(compressor).contains(u"release=250"_s));
+        QVERIFY(std::abs(graph.loudnessGainDb - 20.0 * std::log10(1.3)) < 1e-9);
+        QVERIFY(std::abs(graph.totalGainDb - (2.0 + 3.0 - 6.0 + graph.loudnessGainDb)) < 1e-6);
+
+        // A lone gain stage stays live-controllable; multiple gain stages replace the graph.
+        MusicAudioPreferences single = MusicAudioPreferences::defaults();
+        single.eqEnabled = false;
+        single.normalizationEnabled = true;
+        QVERIFY(EqualizerChain::build(single, measurement, 48000).liveVolumeControllable);
+        single.masterGain = 3.0;
+        QVERIFY(!EqualizerChain::build(single, measurement, 48000).liveVolumeControllable);
     }
 
     void mpvFilterStringCarriesLabelAndGraph()

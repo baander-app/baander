@@ -124,6 +124,25 @@ MusicAudioPreferences MusicAudioPreferences::fromPayload(const QJsonObject &payl
                                               preferences.crossfeedPreset);
     preferences.loudnessContourEnabled = boolValue(payload.value(QStringLiteral("loudnessContourEnabled")),
                                                    preferences.loudnessContourEnabled);
+    const QJsonArray chain = payload.value(QStringLiteral("chainOrder")).toArray();
+    const QStringList order = MusicAudioPreferences::defaultChainOrder();
+    if (chain.size() == order.size()) {
+        QStringList parsed;
+        bool valid = true;
+        for (const QJsonValue &entry : chain) {
+            if (!entry.isString()) {
+                valid = false;
+                break;
+            }
+            const QString module = entry.toString();
+            if (!order.contains(module) || parsed.contains(module)) {
+                valid = false;
+                break;
+            }
+            parsed.append(module);
+        }
+        if (valid) preferences.chainOrder = parsed;
+    }
     return preferences;
 }
 
@@ -146,6 +165,8 @@ QJsonObject MusicAudioPreferences::toPayload() const
             {QStringLiteral("q"), band.q},
         });
     }
+    QJsonArray chainOrderArray;
+    for (const QString &module : chainOrder) chainOrderArray.append(module);
     return QJsonObject{
         {QStringLiteral("schemaVersion"), 1},
         {QStringLiteral("eqMode"), eqMode},
@@ -169,17 +190,14 @@ QJsonObject MusicAudioPreferences::toPayload() const
         {QStringLiteral("crossfeedEnabled"), crossfeedEnabled},
         {QStringLiteral("crossfeedPreset"), crossfeedPreset},
         {QStringLiteral("loudnessContourEnabled"), loudnessContourEnabled},
+        {QStringLiteral("chainOrder"), chainOrderArray},
     };
 }
 
 QStringList MusicAudioPreferences::unavailableSettings() const
 {
-    QStringList unavailable;
-    if (compressionEnabled) unavailable.append(QStringLiteral("compressionEnabled"));
-    if (stereoEnabled) unavailable.append(QStringLiteral("stereoEnabled"));
-    if (crossfeedEnabled) unavailable.append(QStringLiteral("crossfeedEnabled"));
-    if (loudnessContourEnabled) unavailable.append(QStringLiteral("loudnessContourEnabled"));
-    return unavailable;
+    // Every processing stage has a lavfi implementation in MusicEngine.
+    return {};
 }
 
 PlayerPreferences PlayerPreferences::defaults()

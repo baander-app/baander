@@ -20,17 +20,9 @@ constexpr int kPrefetchAhead = 2;
 
 QString topologyKey(const FilterGraph &graph)
 {
-    QString key = QStringLiteral("limit=%1;eq=%2;").arg(graph.hasLimiter ? 1 : 0)
-                      .arg(graph.hasEqualizer ? 1 : 0);
-    for (const BiquadCoefficients &coefficient : graph.biquads) {
-        key += QStringLiteral("%1,%2,%3,%4,%5;")
-                   .arg(EqualizerChain::formatNumber(coefficient.b0),
-                        EqualizerChain::formatNumber(coefficient.b1),
-                        EqualizerChain::formatNumber(coefficient.b2),
-                        EqualizerChain::formatNumber(coefficient.a1),
-                        EqualizerChain::formatNumber(coefficient.a2));
-    }
-    return key;
+    if (!graph.liveVolumeControllable) return graph.lavfi;
+    const qsizetype comma = graph.lavfi.indexOf(QLatin1Char(','));
+    return QStringLiteral("volume=*") + (comma >= 0 ? graph.lavfi.mid(comma) : QString());
 }
 
 QString loadfileOptions(double startSeconds)
@@ -289,7 +281,9 @@ QVariantMap MusicEngine::currentTrack() const
 bool MusicEngine::processingRequested() const
 {
     return audioPreferences_.eqEnabled || audioPreferences_.normalizationEnabled
-        || playerPreferences_.crossfadeEnabled || !audioPreferences_.unavailableSettings().isEmpty()
+        || audioPreferences_.compressionEnabled || audioPreferences_.stereoEnabled
+        || audioPreferences_.crossfeedEnabled || audioPreferences_.loudnessContourEnabled
+        || playerPreferences_.crossfadeEnabled
         || std::abs(audioPreferences_.masterGain) > 1e-9;
 }
 
@@ -306,7 +300,7 @@ FilterGraph MusicEngine::graphForTrack(int index, double sampleRate) const
         }();
     double rate = sampleRate;
     if (measurement && measurement->sampleRate > 0) rate = measurement->sampleRate;
-    return EqualizerChain::build(audioPreferences_, measurement, rate);
+    return EqualizerChain::build(audioPreferences_, measurement, rate, playbackVolumePercent());
 }
 
 FilterGraph MusicEngine::currentGraph() const
@@ -535,7 +529,7 @@ void MusicEngine::applyProcessingGraph(bool forceProperty, bool allowCommand)
         }
         const QString topology = topologyKey(graph);
         const bool sameTopology = !appliedMpvFilter_.isEmpty() && topology == appliedTopology_;
-        if (!forceProperty && sameTopology && allowCommand
+        if (!forceProperty && sameTopology && allowCommand && graph.liveVolumeControllable
             && std::abs(graph.volumeLinear - appliedVolume_) > 1e-9) {
             const bool updated = mainBackend_->command({
                 QStringLiteral("af-command"), QStringLiteral("baander"), QStringLiteral("volume"),
@@ -1219,6 +1213,7 @@ void MusicEngine::setVolume(double volume)
     if (crossfadeActive_) applyCrossfadeVolumes(crossfadeProgress_);
     else if (mainBackend_) setBackendVolume(mainBackend_.get(), playbackVolumePercent());
     emit volumeChanged();
+    if (audioPreferences_.loudnessContourEnabled) applyProcessingGraph(false, true);
     updateBitPerfectState();
 }
 

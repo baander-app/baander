@@ -14,7 +14,12 @@ Item {
     property Item target: parent
 
     readonly property bool active: shown && text.length > 0
-    readonly property Item host: DesktopTooltipLayer.host
+    readonly property Item host: {
+        const candidate = DesktopTooltipLayer.host;
+        const window = root.Window.window;
+        if (candidate === null || candidate === undefined || window === null || window === undefined) return null;
+        return candidate.Window.window === window ? candidate : null;
+    }
     readonly property Item overlayHost: root.host !== null && root.host !== undefined ? root.host : root
     property alias bubble: bubble
 

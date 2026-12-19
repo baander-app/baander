@@ -238,6 +238,55 @@ private slots:
                                 .arg(measuredGainDb).arg(6.0).arg(outputRms).arg(expectedRms)));
     }
 
+    void customProcessingChainRunsInMpv()
+    {
+        if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const Tone tone = sineWav(0.08, 997.0, 1.0);
+        MediaHttpServer media(tone.wav);
+        const QString output = directory.filePath(u"custom.pcm"_s);
+
+        MusicAudioPreferences preferences = MusicAudioPreferences::defaults();
+        preferences.eqEnabled = true;
+        preferences.bands[5].gain = 2.0;
+        preferences.compressionEnabled = true;
+        preferences.compressorThreshold = -18;
+        preferences.compressorRatio = 4;
+        preferences.compressorKnee = 30;
+        preferences.compressorAttack = 5;
+        preferences.compressorRelease = 120;
+        preferences.stereoEnabled = true;
+        preferences.stereoWidth = 0.6;
+        preferences.stereoMode = u"normal"_s;
+        preferences.crossfeedEnabled = true;
+        preferences.crossfeedPreset = u"normal"_s;
+        preferences.loudnessContourEnabled = true;
+        preferences.masterGain = -2.0;
+        preferences.chainOrder = {u"compressor"_s, u"eq"_s, u"stereo"_s, u"crossfeed"_s,
+                                  u"masterGain"_s, u"loudness"_s};
+        const FilterGraph graph = EqualizerChain::build(preferences, std::nullopt, 48000, 20.0);
+        QVERIFY(graph.lavfi.contains(u"acompressor="_s));
+        QVERIFY(graph.lavfi.contains(u"pan=stereo"_s));
+        QVERIFY(graph.lavfi.contains(u"volume=1.3"_s));
+        QVERIFY(graph.lavfi.contains(u"volume=0.794328234724"_s));
+        QVERIFY(graph.lavfi.indexOf(u"acompressor="_s) < graph.lavfi.indexOf(u"biquad="_s));
+
+        QMap<QString, QString> options = pcmOptions(output, graph.mpvAudioFilter);
+        options.insert(QStringLiteral("audio-format"), QStringLiteral("float"));
+        auto player = std::make_unique<MpvPlayer>();
+        QString error;
+        QVERIFY2(player->initialize(options, &error), qPrintable(error));
+        QVERIFY(playToEnd(*player, media.url()));
+        player.reset();
+
+        const std::vector<float> samples = readFloatPcm(output);
+        QVERIFY(!samples.empty());
+        QVERIFY(peakOf(samples) < 1.0);
+        const double outputRms = rmsOf(samples, 48000 / 2, 48000 * 9 / 10, 2, 0);
+        QVERIFY(outputRms > 0.01);
+    }
+
     void normalizationGainMinusSixDbKeepsPeaksBelowFullScale()
     {
         if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);

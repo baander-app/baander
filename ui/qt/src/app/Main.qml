@@ -3,6 +3,7 @@ import Baander.Theme
 import Baander.Screens
 import Baander.DesktopTheme
 import Baander.Desktop.Shell
+import Baander.Desktop.Screens
 import Baander.Desktop.Auth
 
 /**
@@ -109,7 +110,6 @@ QtObject {
             anchors.bottom: parent.bottom
             controller: app.controller
             uiMode: app.uiMode
-            playbackOverlay: app.overlay
             authComponent: Component {
                 DesktopAuthRoot {
                     anchors.fill: parent
@@ -118,5 +118,34 @@ QtObject {
         }
 
         onClosing: function(close) { app.handleClosing(close); }
+    }
+
+    property Window desktopPlayerWindow: Window {
+        id: desktopPlayerWindowObject
+        objectName: "desktopPlayerWindow"
+        screen: desktopWindowObject.screen
+        visible: app.desktopMode && app.controller && app.controller.playerOpen === true
+        title: Qt.application.displayName
+        color: "transparent"
+        flags: Qt.Window | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
+        x: desktopWindowObject.x
+        y: desktopWindowObject.y
+        width: desktopWindowObject.width
+        height: desktopWindowObject.height
+
+        DesktopVideoPlayerOverlay {
+            id: desktopPlayerOverlay
+            objectName: "desktopVideoPlayer"
+            anchors.fill: parent
+            controller: app.controller
+            targetWindow: desktopWindowObject
+        }
+
+        onClosing: function(close) {
+            close.accepted = false;
+            if (app.controller && typeof app.controller.requestLeavePlayer === "function") {
+                app.controller.requestLeavePlayer();
+            }
+        }
     }
 }

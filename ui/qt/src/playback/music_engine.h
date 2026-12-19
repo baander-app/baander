@@ -29,10 +29,11 @@ class LoudnessWorker;
 
 /**
  * The box's music playback engine: mirrors the member's PlaybackQueue into mpv's playlist
- * with gapless prefetch, applies the member's equalizer and loudness normalisation through
- * a lavfi chain, measures upcoming tracks with Bånder Audio Core on a worker thread and
- * caches the result on the box, runs a second handle for crossfades, and switches the
- * output to the exclusive bit-perfect path whenever equalizer, normalisation and crossfade
+ * with gapless prefetch, applies the member's custom DSP chain (EQ and preamp, compressor,
+ * stereo width, crossfeed, loudness contour, master gain and loudness normalisation) in the
+ * saved order through lavfi, measures upcoming tracks with Bånder Audio Core on a worker
+ * thread and caches the result on the box, runs a second handle for crossfades, and switches
+ * the output to the exclusive bit-perfect path whenever every processing stage and crossfade
  * are off and the output format matches the source.
  */
 class MusicEngine : public QObject

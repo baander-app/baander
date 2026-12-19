@@ -20,6 +20,39 @@ QString filterTypeName(int index)
     return QStringLiteral("peaking");
 }
 
+QString signedTerm(double value, const QString &channel)
+{
+    if (value < 0) return QStringLiteral("-%1*%2").arg(EqualizerChain::formatNumber(-value), channel);
+    return QStringLiteral("+%1*%2").arg(EqualizerChain::formatNumber(value), channel);
+}
+
+QString stereoMatrix(double direct, double cross)
+{
+    return QStringLiteral("pan=stereo|c0=") + EqualizerChain::formatNumber(direct)
+        + QStringLiteral("*c0") + signedTerm(cross, QStringLiteral("c1"))
+        + QStringLiteral("|c1=") + EqualizerChain::formatNumber(direct)
+        + QStringLiteral("*c1") + signedTerm(cross, QStringLiteral("c0"));
+}
+
+double crossfeedAmount(const QString &preset)
+{
+    if (preset == QStringLiteral("light")) return 0.2;
+    if (preset == QStringLiteral("heavy")) return 0.7;
+    return 0.4;
+}
+
+QStringList validChainOrder(const QStringList &requested)
+{
+    const QStringList defaults = MusicAudioPreferences::defaultChainOrder();
+    if (requested.size() != defaults.size()) return defaults;
+    QStringList result;
+    for (const QString &module : requested) {
+        if (!defaults.contains(module) || result.contains(module)) return defaults;
+        result.append(module);
+    }
+    return result;
+}
+
 } // namespace
 
 QList<double> EqualizerChain::bandFrequencies()
@@ -154,35 +187,106 @@ QString EqualizerChain::mpvAudioFilter(const QString &lavfiGraph)
 
 FilterGraph EqualizerChain::build(const MusicAudioPreferences &preferences,
                                   const std::optional<LoudnessMeasurement> &measurement,
-                                  double sampleRate)
+                                  double sampleRate, double playbackVolumePercent)
 {
     FilterGraph graph;
     if (!std::isfinite(sampleRate) || sampleRate <= 0) sampleRate = 48000.0;
     graph.normalizationGainDb = normalizationGainDb(preferences, measurement);
     graph.preampMasterDb = (preferences.eqEnabled ? preferences.preampDb : 0.0) + preferences.masterGain;
-    graph.totalGainDb = graph.preampMasterDb + graph.normalizationGainDb;
+    double loudnessLinear = 1.0;
+    if (preferences.loudnessContourEnabled) {
+        const double volume = std::clamp(playbackVolumePercent, 0.0, 100.0);
+        const double boost = std::max(0.0, (50.0 - volume) / 100.0);
+        loudnessLinear = 1.0 + boost;
+    }
+    graph.loudnessGainDb = 20.0 * std::log10(loudnessLinear);
+    graph.totalGainDb = graph.preampMasterDb + graph.normalizationGainDb + graph.loudnessGainDb;
     graph.volumeLinear = std::pow(10.0, graph.totalGainDb / 20.0);
 
     const QList<EqualizerFilter> filters = activeFilters(preferences);
     graph.hasEqualizer = preferences.eqEnabled;
     graph.hasLimiter = preferences.normalizationEnabled;
-    for (const EqualizerFilter &filter : filters) {
-        graph.biquads.append(biquad(filter, sampleRate));
-    }
 
     QStringList parts;
-    parts.append(QStringLiteral("volume=%1").arg(formatNumber(graph.volumeLinear)));
-    for (const BiquadCoefficients &coefficients : graph.biquads) {
-        parts.append(QStringLiteral("biquad=a0=1:b0=%1:b1=%2:b2=%3:a1=%4:a2=%5:precision=f64")
-                         .arg(formatNumber(coefficients.b0), formatNumber(coefficients.b1),
-                              formatNumber(coefficients.b2), formatNumber(coefficients.a1),
-                              formatNumber(coefficients.a2)));
+    int volumeFilters = 0;
+    const auto appendVolume = [&](double linear) {
+        parts.append(QStringLiteral("volume=%1").arg(formatNumber(linear)));
+        ++volumeFilters;
+    };
+    // The preamp precedes the reorderable stages in the web processor.
+    if (preferences.eqEnabled) appendVolume(std::pow(10.0, preferences.preampDb / 20.0));
+
+    bool stereoLayout = false;
+    for (const QString &module : validChainOrder(preferences.chainOrder)) {
+        if (module == QStringLiteral("eq")) {
+            if (!preferences.eqEnabled) continue;
+            for (const EqualizerFilter &filter : filters) {
+                const BiquadCoefficients coefficients = biquad(filter, sampleRate);
+                graph.biquads.append(coefficients);
+                parts.append(QStringLiteral("biquad=a0=1:b0=%1:b1=%2:b2=%3:a1=%4:a2=%5:precision=f64")
+                                 .arg(formatNumber(coefficients.b0), formatNumber(coefficients.b1),
+                                      formatNumber(coefficients.b2), formatNumber(coefficients.a1),
+                                      formatNumber(coefficients.a2)));
+            }
+        } else if (module == QStringLiteral("compressor")) {
+            if (!preferences.compressionEnabled) continue;
+            graph.hasCompressor = true;
+            const double threshold = std::clamp(std::pow(10.0, std::clamp(preferences.compressorThreshold, -50.0, 0.0) / 20.0),
+                                                0.000976563, 1.0);
+            const double ratio = std::clamp(preferences.compressorRatio, 1.0, 20.0);
+            // libavfilter's acompressor knee option spans 1..8; web values above that clamp to the softest knee.
+            const double knee = std::clamp(preferences.compressorKnee, 1.0, 8.0);
+            const double attack = std::clamp(preferences.compressorAttack, 0.01, 2000.0);
+            const double release = std::clamp(preferences.compressorRelease, 0.01, 9000.0);
+            parts.append(QStringLiteral("acompressor=threshold=%1:ratio=%2:knee=%3:attack=%4:release=%5:detection=rms:link=average")
+                             .arg(formatNumber(threshold), formatNumber(ratio), formatNumber(knee),
+                                  formatNumber(attack), formatNumber(release)));
+        } else if (module == QStringLiteral("stereo")) {
+            if (!preferences.stereoEnabled) continue;
+            graph.hasStereo = true;
+            double mid = 1.0;
+            double side = std::clamp(preferences.stereoWidth, 0.0, 2.0);
+            if (preferences.stereoMode == QStringLiteral("mid")) {
+                mid = 1.0;
+                side = 0.0;
+            } else if (preferences.stereoMode == QStringLiteral("side")) {
+                mid = 0.0;
+                side = 1.0;
+            }
+            if (!stereoLayout) {
+                parts.append(QStringLiteral("aformat=channel_layouts=stereo"));
+                stereoLayout = true;
+            }
+            parts.append(stereoMatrix((mid + side) / 2.0, (mid - side) / 2.0));
+        } else if (module == QStringLiteral("crossfeed")) {
+            if (!preferences.crossfeedEnabled) continue;
+            graph.hasCrossfeed = true;
+            if (!stereoLayout) {
+                parts.append(QStringLiteral("aformat=channel_layouts=stereo"));
+                stereoLayout = true;
+            }
+            parts.append(stereoMatrix(1.0, crossfeedAmount(preferences.crossfeedPreset)));
+        } else if (module == QStringLiteral("loudness")) {
+            if (!preferences.loudnessContourEnabled) continue;
+            graph.hasLoudnessContour = true;
+            appendVolume(loudnessLinear);
+        } else if (module == QStringLiteral("masterGain")) {
+            if (std::abs(preferences.masterGain) <= 1e-9) continue;
+            graph.hasMasterGain = true;
+            appendVolume(std::pow(10.0, preferences.masterGain / 20.0));
+        }
     }
-    if (graph.hasLimiter) {
+
+    if (preferences.normalizationEnabled) {
+        appendVolume(std::pow(10.0, graph.normalizationGainDb / 20.0));
         parts.append(QStringLiteral("alimiter=limit=%1:level=0:asc=0").arg(formatNumber(kLimiterLimit)));
     }
+    if (parts.isEmpty()) appendVolume(1.0);
+
     graph.lavfi = parts.join(QLatin1Char(','));
     graph.mpvAudioFilter = mpvAudioFilter(graph.lavfi);
+    graph.liveVolumeControllable = volumeFilters == 1 && !parts.isEmpty()
+        && parts.first().startsWith(QStringLiteral("volume="));
     return graph;
 }
 

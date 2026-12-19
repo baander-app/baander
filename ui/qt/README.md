@@ -58,15 +58,18 @@ without LayerShellQt it keeps the same state on a plain window.
 
 `MusicEngine` drives the member's `PlaybackQueue` in mpv with `gapless-audio` and `prefetch-playlist`: the next
 queued tracks are resolved and appended ahead, and mpv's playlist advances the queue. The member's audio preferences
-build a lavfi `biquad` chain from the same RBJ coefficients as the web player (`filter-response.ts`), using the ten
-graphic bands or the enabled parametric filters at the source sample rate, with preamp and master gain on the
-identity `volume` filter. Loudness normalisation measures upcoming tracks with Bånder Audio Core's BS.1770 meter on
-a worker thread, caches the result in `~/.local/share/baander/loudness-cache.json`, and applies target minus measured
-gain (clamped like the web player) through the live volume filter, ending in `alimiter` at -1 dBFS; unmeasured tracks
-play at 0 dB until the measurement finishes. Settings without a lavfi equivalent (`compressionEnabled`,
-`stereoEnabled`, `crossfeedEnabled`, `loudnessContourEnabled`) are reported as unavailable. With crossfade on, a
+build the full custom DSP chain in the saved stage order: the EQ uses the same RBJ `biquad` coefficients as the web
+player (`filter-response.ts`), using the ten graphic bands or the enabled parametric filters at the source sample
+rate, with preamp applied before the stages; the compressor uses `acompressor`, stereo width and crossfeed use
+two-channel `pan` matrices matching the web `StereoMatrix` coefficients, loudness contour applies the web
+low-volume gain from the current playback volume, master gain uses a `volume` stage, and loudness normalisation
+measures upcoming tracks with Bånder Audio Core's BS.1770 meter on a worker thread, caches the result in
+`~/.local/share/baander/loudness-cache.json`, and applies target minus measured gain (clamped like the web player)
+through the live volume filter, ending in `alimiter` at -1 dBFS; unmeasured tracks play at 0 dB until the
+measurement finishes. When only one leading gain filter is present, its value is updated live through
+`af-command`; other stage changes replace mpv's `af` property. With crossfade on, a
 second mpv handle starts the next track `crossfadeDuration` before the end and both volumes ramp down and up over the
-fade. With equalizer, normalisation and crossfade off, `MusicEngine` removes the audio filters and sets
+fade. With every processing stage, normalisation and crossfade off, `MusicEngine` removes the audio filters and sets
 `audio-exclusive=yes` on the configured output; `outputMode` reports `bit-perfect` only while mpv's
 `audio-params` equal its `audio-out-params`, the device reports the source rate, and mpv's volume is 100 with mute and
 replaygain off. `MusicEngine` links `packages/baander-audio-core` as a static subproject with its exact-arithmetic
@@ -530,11 +533,13 @@ explicit `--mode tv` or `--mode desktop` overrides both for that start without b
 context property `uiModeController` exposes `mode`, `desktop`, `tv`, `setMode()`, `switchToDesktop()`,
 `switchToTv()` and `toggleMode()`; `setMode()` and the switch methods persist the chosen value.
 
-`Main.qml` owns two `Window` objects: `tvWindow` hosts the existing `AppRoot` and is attached to the
-`PlaybackOverlay`, while `desktopWindow` hosts `DesktopRoot` as a resizable window with its own frameless title
-bar and system resize grips on Linux and Windows; macOS keeps the native frame and traffic lights. The `desktop`
-property of `uiModeController` toggles their `visible` state in place, so the `AppController`, member store,
-live sockets, queues, engines and desktop route history stay alive. Closing either window enters the same
+`Main.qml` owns three `Window` objects: `tvWindow` hosts the existing `AppRoot` and is attached to the
+`PlaybackOverlay`, `desktopWindow` hosts `DesktopRoot` as a resizable window with its own frameless title
+bar and system resize grips on Linux and Windows (macOS keeps the native frame and traffic lights), and
+`desktopPlayerWindow` is a transparent top-layer window that hosts `DesktopVideoPlayerOverlay` above mpv's
+full-screen video output while desktop playback is active. The `desktop`
+property of `uiModeController` toggles the shell windows' `visible` state in place, so the `AppController`, member store,
+live sockets, queues, engines and desktop route history stay alive. Closing either shell window enters the same
 `handleClosing()` path, which calls `AppController::shutdown()` once, waits for `shutdownFinished`, and quits the
 process. The desktop shell's pinned sidebar footer has a "TV mode" action, and the TV box settings screen has a
 "Switch to desktop mode" button and `switchToDesktop()`/`switchToTv()` hooks. The TV sign-in screen also offers
@@ -646,9 +651,9 @@ Bånder JSON or Equalizer APO import/export text. Preference saves send `{payloa
 reloading the server version or overwriting it. The page calls `MusicEngine::refreshPreferences()` after an
 account-preference save and `MusicEngine::applyAudioPreferencesPayload()` to apply a named profile or the remembered
 account payload locally, so profile activation and "Use account settings" do not overwrite the server's account
-preferences. The shared `MusicEngine` has a fixed lavfi stage chain: compression, stereo width, crossfeed, loudness
-contour, chain reordering and output-device routing are shown disabled with their reason, and output assignments
-remain account records rather than a device switch.
+preferences. The page edits every processing stage (compressor parameters, stereo width and mode, crossfeed preset,
+loudness contour and stage order) and the shared `MusicEngine` renders the custom chain in that order; output
+assignments remain account records rather than a device switch.
 
 `DesktopVisualizer` offers the seven web visualizer modes as QML Canvas scenery driven by playback and equalizer
 state; the shared engine reports no FFT or output-level samples, so the visualizer marks those modes as previews
@@ -709,11 +714,13 @@ event source. Passkey management and TOTP setup are not exposed, matching the we
 The Movies, TV, People and Search routes implement discovery/browse/lists and detail pages with genres, people,
 collections and franchises, favorites, recently watched, directors, series seasons/episodes, credits, extras,
 watched/loved/resume actions, collection editing, intro-segment reads and global search across movie/global results
-plus album/artist/song music results. The shell hosts `DesktopVideoPlayerOverlay` and `DesktopDiscMenuOverlay` over
-the shared AppController/video engine/session/disc-menu seam, so movie, episode and disc playback keeps controls,
-progress, skip-intro and up-next behavior across route navigation. The mpv video output remains its own window:
-the Qt overlay provides the controls, status and disc-menu layer rather than embedding video frames. The web has no
-TV genre route and the desktop overlay does not surface a rail-PIN prompt when leaving playback requests one;
+plus album/artist/song music results. `desktopPlayerWindow` hosts `DesktopVideoPlayerOverlay` and
+`DesktopDiscMenuOverlay` over the shared AppController/video engine/session/disc-menu seam, attached as a
+LayerShellQt overlay on Wayland (and a frameless always-on-top window elsewhere), so movie, episode and disc
+playback keeps controls, progress, skip-intro and up-next behavior visible above mpv across route navigation. The
+mpv video output remains its own window: the Qt overlay provides the controls, status and disc-menu layer rather
+than embedding video frames, uses gradient scrims over the video, and only dims the surface for loading or errors.
+The web has no TV genre route and the desktop overlay does not surface a rail-PIN prompt when leaving playback requests one;
 search song results navigate to song detail rather than enqueueing.
 
 ### Radio, party, media homes and downloads

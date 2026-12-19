@@ -14,7 +14,6 @@ FocusScope {
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var uiMode: typeof uiModeController !== "undefined" ? uiModeController : null
-    property var playbackOverlay: null
     property Component authComponent: null
 
     readonly property bool authenticated: root.auth !== null && root.auth !== undefined
@@ -113,7 +112,6 @@ FocusScope {
         enabled: visible
         controller: root.controller
         uiMode: root.uiMode
-        playbackOverlay: root.playbackOverlay
         auth: root.auth
         api: root.api
         isAdmin: root.isAdmin

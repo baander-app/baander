@@ -101,7 +101,7 @@ class ShutdownControllerStub : public QObject
     Q_PROPERTY(QObject *videoSession READ nullObject CONSTANT)
     Q_PROPERTY(QObject *discMenu READ nullObject CONSTANT)
     Q_PROPERTY(QObject *sendArbitrator READ nullObject CONSTANT)
-    Q_PROPERTY(bool playerOpen READ falseValue CONSTANT)
+    Q_PROPERTY(bool playerOpen READ playerOpen NOTIFY playerOpenChanged)
     Q_PROPERTY(QString playerTitle READ emptyString CONSTANT)
     Q_PROPERTY(QString videoError READ emptyString CONSTANT)
     Q_PROPERTY(QString playbackCreditWarning READ emptyString CONSTANT)
@@ -135,6 +135,14 @@ public:
     int zeroValue() const { return 0; }
     bool shutdownComplete() const { return shutdownComplete_; }
     bool shuttingDown() const { return shuttingDown_; }
+    bool playerOpen() const { return playerOpen_; }
+
+    void setPlayerOpen(bool open)
+    {
+        if (playerOpen_ == open) return;
+        playerOpen_ = open;
+        emit playerOpenChanged();
+    }
 
     Q_INVOKABLE void shutdown()
     {
@@ -148,10 +156,12 @@ public:
 
 signals:
     void stateChanged();
+    void playerOpenChanged();
 
 private:
     bool shuttingDown_ = false;
     bool shutdownComplete_ = false;
+    bool playerOpen_ = false;
 };
 
 bool isVisible(QObject *object)
@@ -293,6 +303,54 @@ private slots:
         // The process still stops through the controller once.
         desktopWindow->hide();
         Q_UNUSED(tvWindow);
+    }
+
+    void desktopPlayerWindowFollowsPlaybackAboveTheShell()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        ShutdownControllerStub controller;
+        AuthStub auth;
+        OverlayStub overlay;
+        QProcessEnvironment desktopEnv;
+        UiModeStore uiMode(QDir(directory.path()).filePath(u"desktop.ini"_s), QString(), desktopEnv);
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty(u"appController"_s, &controller);
+        engine.rootContext()->setContextProperty(u"playbackOverlay"_s, &overlay);
+        engine.rootContext()->setContextProperty(u"uiModeController"_s, &uiMode);
+        engine.rootContext()->setContextProperty(u"desktopAuth"_s, &auth);
+        QQmlComponent component(&engine, QUrl::fromLocalFile(QStringLiteral(BAANDER_QT_MAIN_QML_PATH)));
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root != nullptr, qPrintable(component.errorString()));
+        auto *desktopWindow = qobject_cast<QQuickWindow *>(root->property("desktopWindow").value<QObject *>());
+        auto *playerWindow = qobject_cast<QQuickWindow *>(root->property("desktopPlayerWindow").value<QObject *>());
+        QVERIFY(desktopWindow != nullptr);
+        QVERIFY(playerWindow != nullptr);
+        QTest::qWait(50);
+        QVERIFY(desktopWindow->isVisible());
+        QVERIFY(!playerWindow->isVisible());
+        QVERIFY(playerWindow->flags().testFlag(Qt::FramelessWindowHint));
+        QVERIFY(playerWindow->flags().testFlag(Qt::WindowStaysOnTopHint));
+        QObject *overlayItem = playerWindow->findChild<QObject *>(u"desktopVideoPlayer"_s);
+        QVERIFY(overlayItem != nullptr);
+        QCOMPARE(playerWindow->color().alpha(), 0);
+
+        controller.setPlayerOpen(true);
+        QTRY_VERIFY_WITH_TIMEOUT(playerWindow->isVisible(), 2000);
+        QVERIFY(desktopWindow->isVisible());
+        QObject *desktopRoot = root->findChild<QObject *>(u"desktopRoot"_s);
+        QVERIFY(desktopRoot != nullptr);
+        QObject *shell = desktopRoot->property("shell").value<QObject *>();
+        QVERIFY(shell != nullptr);
+        QVERIFY(QMetaObject::invokeMethod(shell, "navigate",
+                                          Q_ARG(QVariant, QVariant(QStringLiteral("/movies/browse")))));
+        QTest::qWait(20);
+        QVERIFY(playerWindow->isVisible());
+
+        controller.setPlayerOpen(false);
+        QTRY_VERIFY_WITH_TIMEOUT(!playerWindow->isVisible(), 2000);
+        QVERIFY(desktopWindow->isVisible());
     }
 
     void closingEitherWindowRequestsOneShutdown()

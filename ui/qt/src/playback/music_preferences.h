@@ -28,11 +28,17 @@ struct EqualizerFilter
 
 /**
  * The member's audio settings from `GET /api/user/audio-preferences/`. The box applies the
- * equalizer (graphic or parametric), preamp and master gain, and loudness normalisation;
- * stages without a lavfi equivalent stay visible as unavailable.
+ * full processing chain: EQ and preamp, compressor, stereo matrix, crossfeed, loudness
+ * contour, master gain and loudness normalisation in the saved stage order.
  */
 struct MusicAudioPreferences
 {
+    static QStringList defaultChainOrder()
+    {
+        return {QStringLiteral("eq"), QStringLiteral("compressor"), QStringLiteral("stereo"),
+                QStringLiteral("crossfeed"), QStringLiteral("loudness"), QStringLiteral("masterGain")};
+    }
+
     bool eqEnabled = true;
     QString eqMode = QStringLiteral("graphic");
     double preampDb = 0;
@@ -53,6 +59,7 @@ struct MusicAudioPreferences
     bool crossfeedEnabled = false;
     QString crossfeedPreset = QStringLiteral("normal");
     bool loudnessContourEnabled = false;
+    QStringList chainOrder = defaultChainOrder();
     QString preset = QStringLiteral("FLAT");
 
     static MusicAudioPreferences defaults();

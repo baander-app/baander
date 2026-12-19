@@ -14,7 +14,6 @@ FocusScope {
     id: root
     property var controller: typeof appController !== "undefined" ? appController : null
     property var uiMode: typeof uiModeController !== "undefined" ? uiModeController : null
-    property var playbackOverlay: null
     property var auth: null
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property bool isAdmin: false
@@ -36,7 +35,6 @@ FocusScope {
     property alias notificationsPanel: notificationsPanel
     property alias notificationCenter: notificationCenter
     property alias preferencesSync: preferencesSync
-    property alias videoPlayer: videoPlayerOverlay
     readonly property bool isSuperAdmin: {
         const auth = root.auth;
         if (!auth) return false;
@@ -355,13 +353,5 @@ FocusScope {
         function onActiveTabChanged() {
             if (root.ready && !root.applyingLayout && root.layoutReady) root.saveLayoutPreferences()
         }
-    }
-
-    DesktopVideoPlayerOverlay {
-        id: videoPlayerOverlay
-        objectName: "desktopVideoPlayer"
-        anchors.fill: parent
-        z: 1400
-        controller: root.controller
     }
 }

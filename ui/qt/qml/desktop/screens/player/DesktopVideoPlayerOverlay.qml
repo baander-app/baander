@@ -16,6 +16,7 @@ FocusScope {
     objectName: "desktopVideoPlayerOverlay"
 
     property var controller: typeof appController !== "undefined" ? appController : null
+    property var targetWindow: null
     property var engine: root.controller && root.controller.videoEngine !== undefined
         ? root.controller.videoEngine : null
     property var session: root.controller && root.controller.videoSession !== undefined
@@ -332,7 +333,8 @@ FocusScope {
     }
 
     function toggleFullscreen() {
-        const window = root.Window.window;
+        const window = root.targetWindow !== null && root.targetWindow !== undefined
+            ? root.targetWindow : root.Window.window;
         if (window) {
             if (window.visibility === Window.FullScreen) window.visibility = Window.Windowed;
             else window.visibility = Window.FullScreen;
@@ -451,8 +453,33 @@ FocusScope {
 
     Rectangle {
         anchors.fill: parent
+        visible: root.loading || root.hasError
         color: "#000000"
         opacity: 0.94
+    }
+
+    Rectangle {
+        visible: root.chromeVisible && !root.hasError && !root.loading
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        height: Math.min(120, Math.max(64, root.height * 0.18))
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.62) }
+            GradientStop { position: 1.0; color: "transparent" }
+        }
+    }
+
+    Rectangle {
+        visible: root.chromeVisible && !root.hasError && !root.loading
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: Math.min(210, Math.max(120, root.height * 0.28))
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: "transparent" }
+            GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.82) }
+        }
     }
 
     Rectangle {

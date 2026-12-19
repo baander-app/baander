@@ -430,6 +430,55 @@ private slots:
         fixture.engine.stop();
     }
 
+    void customDspStagesStayProcessedAndLoudnessContourTracksVolume()
+    {
+        MusicFixture fixture;
+        MusicAudioPreferences preferences = transparentPreferences();
+        preferences.compressionEnabled = true;
+        preferences.compressorThreshold = -18;
+        preferences.compressorRatio = 4;
+        preferences.stereoEnabled = true;
+        preferences.stereoWidth = 1.5;
+        preferences.crossfeedEnabled = true;
+        preferences.crossfeedPreset = u"heavy"_s;
+        preferences.masterGain = 1.5;
+        preferences.chainOrder = {u"compressor"_s, u"stereo"_s, u"crossfeed"_s,
+                                  u"eq"_s, u"masterGain"_s, u"loudness"_s};
+        fixture.engine.setAudioPreferences(preferences);
+        fixture.mainBackend->setAudioFormat(u"s16"_s);
+        QVERIFY(fixture.queue.startPlaylist(u"album"_s, u"Album"_s, fixture.twoTracks()));
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        QCOMPARE(fixture.engine.outputMode(), u"processed"_s);
+        QVERIFY(!fixture.engine.bitPerfect());
+        const QString graph = fixture.engine.filterGraph();
+        QVERIFY(graph.contains(u"acompressor="_s));
+        QVERIFY(graph.contains(u"pan=stereo"_s));
+        QVERIFY(graph.contains(u"volume=1.18850222744"_s));
+        QVERIFY(fixture.engine.audioPreferences().chainOrder.first() == u"compressor"_s);
+        QCOMPARE(fixture.engine.unavailableSettings(), QStringList());
+
+        MusicAudioPreferences contour = transparentPreferences();
+        contour.loudnessContourEnabled = true;
+        fixture.engine.setAudioPreferences(contour);
+        QVERIFY(fixture.engine.filterGraph().contains(u"volume=1"_s));
+        fixture.engine.setVolume(0.2);
+        QVERIFY(fixture.engine.filterGraph().contains(u"volume=1.3"_s));
+        bool loudnessCommand = false;
+        for (const QStringList &command : fixture.mainBackend->afCommands()) {
+            if (command.size() >= 5 && command.at(2) == u"volume"_s
+                && command.at(4) == u"volume"_s
+                && std::abs(command.at(3).toDouble() - 1.3) < 1e-6) {
+                loudnessCommand = true;
+            }
+        }
+        QVERIFY(loudnessCommand);
+        fixture.engine.setVolume(1.0);
+        fixture.engine.setAudioPreferences(transparentPreferences());
+        QTRY_COMPARE(fixture.engine.outputMode(), u"bit-perfect"_s);
+        QVERIFY(fixture.engine.filterGraph().isEmpty());
+        fixture.engine.stop();
+    }
+
     void playsRadioStreamDirectlyWithoutClearingTheQueue()
     {
         MusicFixture fixture;

@@ -1547,7 +1547,7 @@ FocusScope {
                         DesktopText {
                             objectName: "equalizerProcessingNote"
                             width: parent.width
-                            text: "The Qt music engine applies the EQ, preamp, master gain and loudness normalisation. Compressor, stereo width, crossfeed, loudness contour and chain reordering have no lavfi stage in this engine: they are kept from your account settings but disabled here."
+                            text: "The Qt music engine applies the full processing chain in your saved stage order through mpv's lavfi filters: EQ and preamp, compressor, stereo width, crossfeed, loudness contour, master gain and loudness normalisation."
                             typeRole: DesktopTheme.text.caption
                             color: DesktopTheme.color.mutedForeground
                             wrapMode: Text.WordWrap
@@ -1720,31 +1720,89 @@ FocusScope {
                             }
                         }
 
-                        // Unsupported processing stages
+                        // Custom DSP chain
                         Rectangle {
-                            objectName: "equalizerUnsupportedProcessing"
+                            objectName: "equalizerProcessingStages"
                             width: parent.width
-                            height: unsupportedColumn.implicitHeight + 20
+                            height: processingStagesColumn.implicitHeight + 20
                             radius: DesktopTheme.radius.md
                             color: DesktopTheme.color.background
                             border.color: DesktopTheme.color.border
                             border.width: 1
 
                             Column {
-                                id: unsupportedColumn
+                                id: processingStagesColumn
                                 x: 12
                                 y: 8
                                 width: parent.width - 24
-                                spacing: 8
+                                spacing: 10
 
                                 Row {
                                     spacing: 8
                                     DesktopText {
-                                        text: "Unsupported by the Qt music engine"
+                                        text: "Custom DSP chain"
                                         typeRole: DesktopTheme.text.bodySm
                                         fontWeight: 500
                                     }
-                                    DesktopBadge { text: "Disabled"; variant: "warning" }
+                                    DesktopBadge { text: "Supported"; variant: "success" }
+                                }
+
+                                DesktopText {
+                                    text: "Stages run in this order; each enabled stage is rendered by mpv's lavfi audio filter graph."
+                                    width: parent.width
+                                    typeRole: DesktopTheme.text.caption
+                                    color: DesktopTheme.color.mutedForeground
+                                    wrapMode: Text.WordWrap
+                                    elide: Text.ElideNone
+                                }
+
+                                DesktopText {
+                                    text: "Stage order"
+                                    typeRole: DesktopTheme.text.label
+                                    color: DesktopTheme.color.mutedForeground
+                                }
+
+                                Column {
+                                    width: parent.width
+                                    spacing: 4
+                                    Repeater {
+                                        model: equalizerModel.chainOrder
+                                        delegate: Row {
+                                            width: processingStagesColumn.width
+                                            height: 30
+                                            spacing: 6
+                                            DesktopText {
+                                                width: 24
+                                                text: String(index + 1) + "."
+                                                typeRole: DesktopTheme.text.caption
+                                                color: DesktopTheme.color.mutedForeground
+                                                anchors.verticalCenter: parent.verticalCenter
+                                            }
+                                            DesktopText {
+                                                width: 190
+                                                text: equalizerModel.chainLabels[String(modelData)] || String(modelData)
+                                                typeRole: DesktopTheme.text.bodySm
+                                                color: DesktopTheme.color.foreground
+                                                anchors.verticalCenter: parent.verticalCenter
+                                            }
+                                            DesktopButton {
+                                                objectName: "equalizerChainUp-" + index
+                                                text: "Up"
+                                                size: "sm"
+                                                variant: "outline"
+                                                enabled: index > 0
+                                                onClicked: equalizerModel.moveChainStage(index, -1)
+                                            }
+                                            DesktopButton {
+                                                objectName: "equalizerChainDown-" + index
+                                                text: "Down"
+                                                size: "sm"
+                                                variant: "outline"
+                                                enabled: index < equalizerModel.chainOrder.length - 1
+                                                onClicked: equalizerModel.moveChainStage(index, 1)
+                                            }
+                                        }
+                                    }
                                 }
 
                                 // Compressor
@@ -1755,18 +1813,118 @@ FocusScope {
                                         objectName: "equalizerCompressionSwitch"
                                         checked: equalizerModel.compressionEnabled
                                         text: "Compressor"
-                                        enabled: false
+                                        onToggled: function(checked) { equalizerModel.setCompressionEnabled(checked) }
                                     }
-                                    DesktopBadge { text: "Unavailable"; variant: "warning" }
+                                    DesktopBadge { text: "lavfi acompressor"; variant: "outline" }
+                                }
+                                Row {
+                                    width: parent.width
+                                    spacing: 8
+                                    DesktopText { text: "Threshold"; width: 100; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground; anchors.verticalCenter: parent.verticalCenter }
+                                    DesktopSlider {
+                                        objectName: "equalizerCompressorThresholdSlider"
+                                        width: Math.max(120, parent.width - 190)
+                                        from: -50
+                                        to: 0
+                                        stepSize: 1
+                                        value: equalizerModel.compressorThreshold
+                                        onMoved: function(value) { equalizerModel.setCompressorThreshold(value) }
+                                    }
                                     DesktopText {
-                                        width: Math.max(0, parent.width - 260)
-                                        text: "Threshold " + equalizerModel.compressorThreshold + " dB · Ratio "
-                                            + equalizerModel.compressorRatio + ":1 · Knee " + equalizerModel.compressorKnee
-                                            + " dB · Attack " + equalizerModel.compressorAttack + " ms · Release "
-                                            + equalizerModel.compressorRelease + " ms"
-                                        typeRole: DesktopTheme.text.caption
-                                        color: DesktopTheme.color.mutedForeground
-                                        elide: Text.ElideRight
+                                        width: 70
+                                        text: Number(equalizerModel.compressorThreshold).toFixed(0) + " dB"
+                                        typeRole: DesktopTheme.text.bodySm
+                                        mono: true
+                                        horizontalAlignment: Text.AlignRight
+                                        anchors.verticalCenter: parent.verticalCenter
+                                    }
+                                }
+                                Row {
+                                    width: parent.width
+                                    spacing: 8
+                                    DesktopText { text: "Ratio"; width: 100; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground; anchors.verticalCenter: parent.verticalCenter }
+                                    DesktopSlider {
+                                        objectName: "equalizerCompressorRatioSlider"
+                                        width: Math.max(120, parent.width - 190)
+                                        from: 1
+                                        to: 20
+                                        stepSize: 0.5
+                                        value: equalizerModel.compressorRatio
+                                        onMoved: function(value) { equalizerModel.setCompressorRatio(value) }
+                                    }
+                                    DesktopText {
+                                        width: 70
+                                        text: Number(equalizerModel.compressorRatio).toFixed(1) + ":1"
+                                        typeRole: DesktopTheme.text.bodySm
+                                        mono: true
+                                        horizontalAlignment: Text.AlignRight
+                                        anchors.verticalCenter: parent.verticalCenter
+                                    }
+                                }
+                                Row {
+                                    width: parent.width
+                                    spacing: 8
+                                    DesktopText { text: "Knee"; width: 100; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground; anchors.verticalCenter: parent.verticalCenter }
+                                    DesktopSlider {
+                                        objectName: "equalizerCompressorKneeSlider"
+                                        width: Math.max(120, parent.width - 190)
+                                        from: 0
+                                        to: 40
+                                        stepSize: 1
+                                        value: equalizerModel.compressorKnee
+                                        onMoved: function(value) { equalizerModel.setCompressorKnee(value) }
+                                    }
+                                    DesktopText {
+                                        width: 70
+                                        text: Number(equalizerModel.compressorKnee).toFixed(0) + " dB"
+                                        typeRole: DesktopTheme.text.bodySm
+                                        mono: true
+                                        horizontalAlignment: Text.AlignRight
+                                        anchors.verticalCenter: parent.verticalCenter
+                                    }
+                                }
+                                Row {
+                                    width: parent.width
+                                    spacing: 8
+                                    DesktopText { text: "Attack"; width: 100; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground; anchors.verticalCenter: parent.verticalCenter }
+                                    DesktopSlider {
+                                        objectName: "equalizerCompressorAttackSlider"
+                                        width: Math.max(120, parent.width - 190)
+                                        from: 0.1
+                                        to: 100
+                                        stepSize: 0.1
+                                        value: equalizerModel.compressorAttack
+                                        onMoved: function(value) { equalizerModel.setCompressorAttack(value) }
+                                    }
+                                    DesktopText {
+                                        width: 70
+                                        text: Number(equalizerModel.compressorAttack).toFixed(1) + " ms"
+                                        typeRole: DesktopTheme.text.bodySm
+                                        mono: true
+                                        horizontalAlignment: Text.AlignRight
+                                        anchors.verticalCenter: parent.verticalCenter
+                                    }
+                                }
+                                Row {
+                                    width: parent.width
+                                    spacing: 8
+                                    DesktopText { text: "Release"; width: 100; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground; anchors.verticalCenter: parent.verticalCenter }
+                                    DesktopSlider {
+                                        objectName: "equalizerCompressorReleaseSlider"
+                                        width: Math.max(120, parent.width - 190)
+                                        from: 10
+                                        to: 1000
+                                        stepSize: 10
+                                        value: equalizerModel.compressorRelease
+                                        onMoved: function(value) { equalizerModel.setCompressorRelease(value) }
+                                    }
+                                    DesktopText {
+                                        width: 70
+                                        text: Number(equalizerModel.compressorRelease).toFixed(0) + " ms"
+                                        typeRole: DesktopTheme.text.bodySm
+                                        mono: true
+                                        horizontalAlignment: Text.AlignRight
+                                        anchors.verticalCenter: parent.verticalCenter
                                     }
                                 }
 
@@ -1778,13 +1936,40 @@ FocusScope {
                                         objectName: "equalizerStereoSwitch"
                                         checked: equalizerModel.stereoEnabled
                                         text: "Stereo width"
-                                        enabled: false
+                                        onToggled: function(checked) { equalizerModel.setStereoEnabled(checked) }
                                     }
-                                    DesktopBadge { text: "Unavailable"; variant: "warning" }
+                                    DesktopText { text: "Mode"; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground; anchors.verticalCenter: parent.verticalCenter }
+                                    Repeater {
+                                        model: ["normal", "mid", "side"]
+                                        delegate: DesktopButton {
+                                            objectName: "equalizerStereoMode-" + String(modelData)
+                                            text: String(modelData)
+                                            size: "sm"
+                                            variant: equalizerModel.stereoMode === String(modelData) ? "secondary" : "ghost"
+                                            onClicked: equalizerModel.setStereoMode(String(modelData))
+                                        }
+                                    }
+                                }
+                                Row {
+                                    width: parent.width
+                                    spacing: 8
+                                    DesktopText { text: "Width"; width: 100; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground; anchors.verticalCenter: parent.verticalCenter }
+                                    DesktopSlider {
+                                        objectName: "equalizerStereoWidthSlider"
+                                        width: Math.max(120, parent.width - 190)
+                                        from: 0
+                                        to: 2
+                                        stepSize: 0.05
+                                        value: equalizerModel.stereoWidth
+                                        onMoved: function(value) { equalizerModel.setStereoWidth(value) }
+                                    }
                                     DesktopText {
-                                        text: "Width " + Number(equalizerModel.stereoWidth).toFixed(2) + " · mode " + equalizerModel.stereoMode
-                                        typeRole: DesktopTheme.text.caption
-                                        color: DesktopTheme.color.mutedForeground
+                                        width: 70
+                                        text: Number(equalizerModel.stereoWidth).toFixed(2)
+                                        typeRole: DesktopTheme.text.bodySm
+                                        mono: true
+                                        horizontalAlignment: Text.AlignRight
+                                        anchors.verticalCenter: parent.verticalCenter
                                     }
                                 }
 
@@ -1796,13 +1981,18 @@ FocusScope {
                                         objectName: "equalizerCrossfeedSwitch"
                                         checked: equalizerModel.crossfeedEnabled
                                         text: "Crossfeed"
-                                        enabled: false
+                                        onToggled: function(checked) { equalizerModel.setCrossfeedEnabled(checked) }
                                     }
-                                    DesktopBadge { text: "Unavailable"; variant: "warning" }
-                                    DesktopText {
-                                        text: "Preset " + equalizerModel.crossfeedPreset
-                                        typeRole: DesktopTheme.text.caption
-                                        color: DesktopTheme.color.mutedForeground
+                                    DesktopText { text: "Preset"; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground; anchors.verticalCenter: parent.verticalCenter }
+                                    Repeater {
+                                        model: ["light", "normal", "heavy"]
+                                        delegate: DesktopButton {
+                                            objectName: "equalizerCrossfeedPreset-" + String(modelData)
+                                            text: String(modelData)
+                                            size: "sm"
+                                            variant: equalizerModel.crossfeedPreset === String(modelData) ? "secondary" : "ghost"
+                                            onClicked: equalizerModel.setCrossfeedPreset(String(modelData))
+                                        }
                                     }
                                 }
 
@@ -1814,36 +2004,16 @@ FocusScope {
                                         objectName: "equalizerLoudnessContourSwitch"
                                         checked: equalizerModel.loudnessContourEnabled
                                         text: "Loudness contour"
-                                        enabled: false
+                                        onToggled: function(checked) { equalizerModel.setLoudnessContourEnabled(checked) }
                                     }
-                                    DesktopBadge { text: "Unavailable"; variant: "warning" }
                                     DesktopText {
-                                        text: "ISO 226 bass/treble contour is not implemented in the Qt engine."
-                                        typeRole: DesktopTheme.text.caption
-                                        color: DesktopTheme.color.mutedForeground
-                                    }
-                                }
-
-                                // Chain order
-                                Row {
-                                    width: parent.width
-                                    spacing: 8
-                                    DesktopText {
-                                        text: "Chain order"
-                                        width: 100
-                                        typeRole: DesktopTheme.text.label
-                                        color: DesktopTheme.color.mutedForeground
-                                    }
-                                    DesktopBadge { text: "Fixed in Qt engine"; variant: "warning" }
-                                    DesktopText {
-                                        width: Math.max(0, parent.width - 250)
-                                        text: equalizerModel.chainOrder.map(function(key) {
-                                            return equalizerModel.chainLabels[key] || key;
-                                        }).join(" → ") + " (saved for web clients; Qt applies EQ → master gain → limiter)"
+                                        width: Math.max(0, parent.width - 180)
+                                        text: "Low-volume loudness gain follows the playback volume (web ISO 226 approximation)."
                                         typeRole: DesktopTheme.text.caption
                                         color: DesktopTheme.color.mutedForeground
                                         wrapMode: Text.WordWrap
                                         elide: Text.ElideNone
+                                        anchors.verticalCenter: parent.verticalCenter
                                     }
                                 }
                             }
@@ -2564,7 +2734,7 @@ FocusScope {
                                 DesktopText {
                                     objectName: "equalizerEngineUnavailable"
                                     width: parent.width
-                                    text: "Live FFT, level meters, stereo phase and compressor/stereo/crossfeed stages are not exposed by the Qt music engine."
+                                    text: "Live FFT, level meters and stereo phase are not exposed by the Qt music engine; the processing chain stages are."
                                     typeRole: DesktopTheme.text.caption
                                     color: DesktopTheme.color.mutedForeground
                                     wrapMode: Text.WordWrap

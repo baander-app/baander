@@ -26,10 +26,17 @@ struct FilterGraph
     QString mpvAudioFilter;
     double preampMasterDb = 0;
     double normalizationGainDb = 0;
+    double loudnessGainDb = 0;
     double totalGainDb = 0;
     double volumeLinear = 1;
+    bool liveVolumeControllable = false;
     bool hasEqualizer = false;
     bool hasLimiter = false;
+    bool hasCompressor = false;
+    bool hasStereo = false;
+    bool hasCrossfeed = false;
+    bool hasLoudnessContour = false;
+    bool hasMasterGain = false;
     QList<BiquadCoefficients> biquads;
 };
 
@@ -58,7 +65,7 @@ public:
 
     static FilterGraph build(const MusicAudioPreferences &preferences,
                              const std::optional<LoudnessMeasurement> &measurement,
-                             double sampleRate);
+                             double sampleRate, double playbackVolumePercent = 100.0);
 
     static QString mpvAudioFilter(const QString &lavfiGraph);
     static QString formatNumber(double value);
