@@ -112,7 +112,7 @@ void CatalogSearchModel::search(const QString &query)
         {0, queryPath(QStringLiteral("/api/albums/"), trimmed, QStringLiteral("limit=20&sort=title&order=asc"))},
         {1, queryPath(QStringLiteral("/api/artists/"), trimmed, QStringLiteral("limit=20&sort=name&order=asc"))},
         {2, queryPath(QStringLiteral("/api/songs/"), trimmed, QStringLiteral("limit=20&sort=title&order=asc"))},
-        {3, queryPath(QStringLiteral("/api/movies/search"), trimmed)},
+        {3, queryPath(QStringLiteral("/api/movies/"), trimmed, QStringLiteral("limit=20"))},
         {4, queryPath(QStringLiteral("/api/tv/series"), trimmed, QStringLiteral("limit=20"))},
     };
     QPointer<CatalogSearchModel> self(this);
@@ -153,12 +153,7 @@ void CatalogSearchModel::finishGroup(int index, const ApiResponse &response)
             break;
         }
         case 3: {
-            const QJsonArray movies = response.json.object()
-                                          .value(QStringLiteral("data"))
-                                          .toObject()
-                                          .value(QStringLiteral("movies"))
-                                          .toArray();
-            for (const QJsonValue &value : movies) {
+            for (const QJsonValue &value : response.json.object().value(QStringLiteral("data")).toArray()) {
                 if (value.isObject()) result.items.append(movieItemFromJson(value.toObject()));
             }
             break;

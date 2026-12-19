@@ -489,14 +489,9 @@ private slots:
                         : QJsonArray{songJson(u"song-abba"_s, u"Dancing Queen"_s, u"album-abba"_s)}},
                 });
             }
-            if (request.path == "/api/movies/search") {
-                return jsonResponse(200, QJsonObject{{u"data"_s, QJsonObject{
-                    {u"movies"_s, emptyQuery ? QJsonArray{}
-                        : QJsonArray{QJsonObject{{u"publicId"_s, u"movie-mamma"_s}, {u"title"_s, u"Mamma Mia!"_s}, {u"year"_s, 2008}}}},
-                    {u"people"_s, QJsonArray{}},
-                    {u"franchises"_s, QJsonArray{}},
-                    {u"collections"_s, QJsonArray{}},
-                }}});
+            if (request.path == "/api/movies/") {
+                return jsonResponse(200, paginated(emptyQuery ? QJsonArray{}
+                    : QJsonArray{QJsonObject{{u"publicId"_s, u"movie-mamma"_s}, {u"title"_s, u"Mamma Mia!"_s}, {u"year"_s, 2008}}}));
             }
             if (request.path == "/api/tv/series") {
                 return jsonResponse(200, paginated(emptyQuery ? QJsonArray{}
@@ -529,7 +524,7 @@ private slots:
         QVERIFY(paths.contains(u"/api/albums/"_s));
         QVERIFY(paths.contains(u"/api/artists/"_s));
         QVERIFY(paths.contains(u"/api/songs/"_s));
-        QVERIFY(paths.contains(u"/api/movies/search"_s));
+        QVERIFY(paths.contains(u"/api/movies/"_s));
         QVERIFY(paths.contains(u"/api/tv/series"_s));
 
         search.search(u"zzzz"_s);

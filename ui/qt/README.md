@@ -100,6 +100,30 @@ ctest --test-dir ui/qt/build --output-on-failure
 `ctest` runs every test on Qt's offscreen platform, so the tests open no window. Qt Tests live under `tests/` in a
 directory per layer, such as `tests/core`, and Qt Quick Tests in `tests/qml`.
 
+### Preview-server integration tests
+
+`tst_preview_integration` runs the client's sign-in, DPoP requests, live sockets and
+empty-catalog screens against an isolated preview server. It skips unless
+`BAANDER_QT_PREVIEW_URL` names the preview origin from `make preview-url`; the
+persistent `https://baander.test` host and non-preview origins are refused. The test
+signs in `user@baander.test` and `admin@baander.test` through the device flow, so it
+adds sign-in chains and device registrations to the preview database and needs the
+seeded development credentials.
+
+Trust the preview certificate with the host's mkcert CA instead of disabling
+verification, and give a container host networking to reach the preview subdomain:
+
+```sh
+BAANDER_QT_PREVIEW_URL="$(make preview-url)" \
+SSL_CERT_FILE="${XDG_STATE_HOME:-$HOME/.local/state}/baander/development/host-setup/ca/rootCA.pem" \
+QT_QPA_PLATFORM=offscreen ctest --test-dir ui/qt/build -R tst_preview_integration --output-on-failure
+```
+
+Without `BAANDER_QT_PREVIEW_URL` the test skips, so CI needs no running preview. A new
+preview starts with an empty catalog, so the catalog assertions cover the empty Music
+home, grids, search and viewing rows; seeding a catalog or driving sends from the web
+app is not part of this target.
+
 `ui/qt/build` is the build directory. Git ignores it, and the Docker build context leaves out all of `ui/qt`.
 
 ## LGPL FFmpeg and libmpv

@@ -462,18 +462,6 @@
       }
     },
     {
-      "method": "get",
-      "path": "/api/movies/search",
-      "request": [],
-      "responses": {
-        "200": [
-          "data.movies.publicId",
-          "data.movies.title",
-          "data.movies.year"
-        ]
-      }
-    },
-    {
       "method": "post",
       "path": "/api/ws/tickets",
       "request": [],
@@ -1012,6 +1000,86 @@
         "404": [
           "error.message"
         ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/auth/login",
+      "request": [
+        "email",
+        "password"
+      ],
+      "responses": {
+        "200": [
+          "data.accessToken",
+          "data.refreshToken",
+          "data.expiresIn",
+          "data.user.publicId",
+          "data.user.name"
+        ],
+        "401": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/oauth/device/verify",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.userCode",
+          "data.clientId",
+          "data.clientName",
+          "data.scopes"
+        ],
+        "400": [],
+        "401": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/oauth/device/approve",
+      "request": [
+        "userCode",
+        "decision"
+      ],
+      "responses": {
+        "200": [
+          "data.decision",
+          "data.message"
+        ],
+        "400": [],
+        "401": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/user/signed-in-devices",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.chainId",
+          "data.clientName",
+          "data.deviceName",
+          "data.lastUsedAt"
+        ],
+        "401": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/session/snapshot",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.revision",
+          "data.activeIncarnationId",
+          "data.destinations.destinationId",
+          "data.destinations.incarnationId",
+          "data.destinations.epoch",
+          "data.destinations.available",
+          "data.destinations.observedState"
+        ],
+        "401": []
       }
     }
   ]
