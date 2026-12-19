@@ -74,6 +74,7 @@ Item {
         case "edit": return "✎"
         case "trash": return "⌫"
         case "more": return "⋯"
+        case "bell": case "notifications": return "🔔"
        default: return "•"
         }
     }

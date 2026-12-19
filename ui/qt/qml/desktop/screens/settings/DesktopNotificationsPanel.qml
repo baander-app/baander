@@ -1,0 +1,310 @@
+import QtQuick
+import Baander.DesktopTheme
+import Baander.Desktop.Components
+
+/** Floating notifications panel opened by the desktop sidebar bell. */
+FocusScope {
+    id: root
+
+    property var center: null
+    property real panelX: 236
+    property real panelY: 64
+    property real panelWidth: 340
+    property real panelMaxHeight: 440
+
+    readonly property bool open: root.center ? root.center.panelOpen : false
+
+    readonly property alias panel: panel
+    readonly property alias closeButton: closeButton
+    readonly property alias markAllButton: markAllButton
+    readonly property alias retryButton: retryButton
+    readonly property alias emptyLabel: emptyLabel
+    readonly property alias errorLabel: errorLabel
+    readonly property alias loadingLabel: loadingLabel
+    readonly property alias actionErrorLabel: actionErrorLabel
+    readonly property alias notificationsRepeater: notificationsRepeater
+    readonly property alias loadMoreButton: loadMoreButton
+
+    signal closeRequested()
+
+    anchors.fill: parent
+    visible: root.open
+    enabled: root.open
+    z: 1800
+
+    function closePanel() {
+        root.closeRequested()
+        if (root.center) root.center.closePanel()
+    }
+
+    function formatRelative(iso) {
+        if (!iso) return ""
+        const parsed = Date.parse(String(iso))
+        if (isNaN(parsed)) return ""
+        const days = Math.floor((Date.now() - parsed) / 86400000)
+        if (days < 1) return "today"
+        if (days === 1) return "yesterday"
+        if (days < 30) return days + "d ago"
+        return new Date(parsed).toLocaleDateString(Qt.locale(), "MMM d, yyyy")
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        color: "#66000000"
+        MouseArea {
+            anchors.fill: parent
+            onClicked: root.closePanel()
+        }
+    }
+
+    Rectangle {
+        id: panel
+        objectName: "desktopNotificationsPanel"
+        x: root.panelX
+        y: root.panelY
+        width: Math.min(root.panelWidth, Math.max(220, root.width - root.panelX - 16))
+        height: Math.min(root.panelMaxHeight, root.height - root.panelY - 16)
+        radius: DesktopTheme.radius.xl
+        color: DesktopTheme.color.popover
+        border.color: DesktopTheme.color.border
+        border.width: 1
+
+        MouseArea {
+            anchors.fill: parent
+        }
+
+        Column {
+            anchors.fill: parent
+            anchors.margins: 12
+            spacing: 8
+
+            Item {
+                width: parent.width
+                height: headerRow.implicitHeight
+
+                Row {
+                    id: headerRow
+                    anchors.left: parent.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 8
+
+                    DesktopText {
+                        text: "Notifications"
+                        typeRole: DesktopTheme.text.label
+                        color: DesktopTheme.color.mutedForeground
+                    }
+
+                    DesktopBadge {
+                        visible: root.center ? root.center.unreadCount > 0 : false
+                        text: root.center ? String(root.center.unreadCount) : "0"
+                        variant: "danger"
+                    }
+                }
+
+                Row {
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 4
+
+                    DesktopButton {
+                        id: markAllButton
+                        objectName: "desktopNotificationsMarkAll"
+                        visible: root.center ? root.center.unreadCount > 0 : false
+                        text: "Mark all read"
+                        variant: "ghost"
+                        size: "sm"
+                        onClicked: if (root.center) root.center.markAllRead()
+                    }
+
+                    DesktopIconButton {
+                        id: closeButton
+                        objectName: "desktopNotificationsClose"
+                        iconName: "close"
+                        tooltip: "Close notifications"
+                        size: "iconSm"
+                        variant: "ghost"
+                        onClicked: root.closePanel()
+                    }
+                }
+            }
+
+            Rectangle {
+                width: parent.width
+                height: 1
+                color: DesktopTheme.color.border
+            }
+
+            DesktopText {
+                id: actionErrorLabel
+                objectName: "desktopNotificationsActionError"
+                width: parent.width
+                visible: root.center ? root.center.actionError.length > 0 : false
+                text: root.center ? root.center.actionError : ""
+                typeRole: DesktopTheme.text.caption
+                color: DesktopTheme.color.destructive
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+            }
+
+            DesktopScrollArea {
+                width: parent.width
+                height: Math.max(80, parent.height - headerRow.height - 24)
+
+                Column {
+                    width: parent.width
+                    spacing: 6
+
+                    DesktopText {
+                        id: loadingLabel
+                        objectName: "desktopNotificationsLoading"
+                        width: parent.width
+                        visible: root.center ? (root.center.loading && root.center.notifications.length === 0) : false
+                        text: "Loading notifications…"
+                        typeRole: DesktopTheme.text.caption
+                        color: DesktopTheme.color.mutedForeground
+                        horizontalAlignment: Text.AlignHCenter
+                    }
+
+                    Row {
+                        width: parent.width
+                        visible: root.center ? (root.center.errorMessage.length > 0 && root.center.notifications.length === 0) : false
+                        spacing: 8
+
+                        DesktopText {
+                            id: errorLabel
+                            objectName: "desktopNotificationsError"
+                            width: Math.max(80, parent.width - retryButton.width - 8)
+                            text: root.center ? root.center.errorMessage : ""
+                            typeRole: DesktopTheme.text.caption
+                            color: DesktopTheme.color.destructive
+                            wrapMode: Text.WordWrap
+                            elide: Text.ElideNone
+                        }
+
+                        DesktopButton {
+                            id: retryButton
+                            objectName: "desktopNotificationsRetry"
+                            text: "Retry"
+                            variant: "ghost"
+                            size: "sm"
+                            onClicked: if (root.center) root.center.refresh()
+                        }
+                    }
+
+                    DesktopText {
+                        id: emptyLabel
+                        objectName: "desktopNotificationsEmpty"
+                        width: parent.width
+                        visible: root.center ? (!root.center.loading && root.center.errorMessage.length === 0
+                            && root.center.notifications.length === 0) : false
+                        text: "No notifications"
+                        typeRole: DesktopTheme.text.bodySm
+                        color: DesktopTheme.color.mutedForeground
+                        horizontalAlignment: Text.AlignHCenter
+                    }
+
+                    Repeater {
+                        id: notificationsRepeater
+                        model: root.center ? root.center.notifications : []
+
+                        delegate: Rectangle {
+                            readonly property var notification: modelData
+                            objectName: "desktopNotification-" + String(notification.publicId || index)
+                            width: parent.width
+                            height: rowColumn.implicitHeight + 16
+                            radius: DesktopTheme.radius.md
+                            color: notification.isRead ? DesktopTheme.color.secondary : DesktopTheme.color.highlight
+                            border.width: 1
+                            border.color: DesktopTheme.color.border
+
+                            Column {
+                                id: rowColumn
+                                x: 10
+                                y: 8
+                                width: parent.width - 20
+                                spacing: 4
+
+                                Row {
+                                    width: parent.width
+                                    spacing: 6
+
+                                    Rectangle {
+                                        visible: !notification.isRead
+                                        width: 6
+                                        height: 6
+                                        radius: 3
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        color: DesktopTheme.color.primary
+                                    }
+
+                                    DesktopText {
+                                        width: Math.max(40, parent.width - 60)
+                                        text: notification.title
+                                            ? String(notification.title)
+                                            : String(notification.eventType || "Notification")
+                                        typeRole: DesktopTheme.text.bodySm
+                                        font.weight: notification.isRead ? 400 : 600
+                                        color: DesktopTheme.color.foreground
+                                        elide: Text.ElideRight
+                                    }
+                                }
+
+                                DesktopText {
+                                    width: parent.width
+                                    visible: notification.body !== null && notification.body !== undefined
+                                        && String(notification.body).length > 0
+                                    text: notification.body ? String(notification.body) : ""
+                                    typeRole: DesktopTheme.text.caption
+                                    color: DesktopTheme.color.mutedForeground
+                                    wrapMode: Text.Wrap
+                                    maximumLineCount: 2
+                                    elide: Text.ElideRight
+                                }
+
+                                DesktopText {
+                                    width: parent.width
+                                    text: root.formatRelative(notification.createdAt)
+                                    typeRole: DesktopTheme.text.caption
+                                    color: DesktopTheme.color.mutedForeground
+                                }
+
+                                Row {
+                                    spacing: 6
+
+                                    DesktopButton {
+                                        objectName: "desktopNotificationMarkRead-" + String(notification.publicId || index)
+                                        visible: !notification.isRead
+                                        text: "Mark read"
+                                        variant: "ghost"
+                                        size: "sm"
+                                        onClicked: if (root.center) root.center.markRead(notification.publicId)
+                                    }
+
+                                    DesktopButton {
+                                        objectName: "desktopNotificationDelete-" + String(notification.publicId || index)
+                                        text: "Delete"
+                                        variant: "ghost"
+                                        size: "sm"
+                                        onClicked: if (root.center) root.center.deleteNotification(notification.publicId)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    DesktopButton {
+                        id: loadMoreButton
+                        objectName: "desktopNotificationsLoadMore"
+                        visible: root.center ? root.center.nextCursor.length > 0 : false
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: root.center && root.center.loadingMore ? "Loading…" : "Load more"
+                        variant: "ghost"
+                        size: "sm"
+                        enabled: root.center ? !root.center.loadingMore : false
+                        onClicked: if (root.center) root.center.loadMore()
+                    }
+                }
+            }
+        }
+    }
+}

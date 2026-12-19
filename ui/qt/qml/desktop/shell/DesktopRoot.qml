@@ -12,6 +12,7 @@ FocusScope {
     id: root
     property var controller: typeof appController !== "undefined" ? appController : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
+    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var uiMode: typeof uiModeController !== "undefined" ? uiModeController : null
     property var playbackOverlay: null
     property Component authComponent: null
@@ -116,6 +117,7 @@ FocusScope {
         uiMode: root.uiMode
         playbackOverlay: root.playbackOverlay
         auth: root.auth
+        api: root.api
         isAdmin: root.isAdmin
     }
 }

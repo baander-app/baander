@@ -544,6 +544,17 @@ access, login-block deletion and super-admin OAuth client creation/secret rotati
 Destructive actions confirm first and every tab keeps loading, empty, error and retry states. Genre membership
 takes public IDs because the genre API exposes no member listing.
 
+### Settings, account and notifications
+
+`SettingsPage` and `qml/desktop/screens/settings/` provide audio, video, party and subtitle preferences,
+appearance mood/accent controls that apply to `DesktopTheme` immediately, account profile/email/password
+step-up dialogs, security status with the passkey/TOTP limitations, registered-device rename/forget,
+signed-in-device revocation, personal OAuth connection management, sidebar configuration editing and
+application per media type, and a notifications panel with unread badge, pagination, mark-read and delete.
+The shell loads player/layout preferences and sidebar config at startup; notifications refresh on open,
+after actions and by explicit refresh because the shared controller currently exposes no notification live
+event source. Passkey management and TOTP setup are not exposed, matching the web client's paths.
+
 ### Desktop tests
 
 `tst_ui_mode_store` covers defaults, persistence, CLI override and invalid input; `tst_desktop_integration` loads

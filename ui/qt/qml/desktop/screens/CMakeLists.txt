@@ -78,6 +78,23 @@ qt_add_qml_module(desktop_screens
         equalizer/DesktopVisualizer.qml
         equalizer/DesktopLyricsOverlay.qml
         SettingsPage.qml
+        settings/SettingsController.qml
+        settings/SettingsKeyToggle.qml
+        settings/SettingsAudioSection.qml
+        settings/SettingsSubtitleDefaults.qml
+        settings/SettingsAppearanceSection.qml
+        settings/SettingsEmailDialog.qml
+        settings/SettingsPasswordDialog.qml
+        settings/SettingsAccountSection.qml
+        settings/SettingsSecuritySection.qml
+        settings/SettingsDevicesSection.qml
+        settings/SettingsConnectionsSection.qml
+        settings/SettingsSidebarSchemas.qml
+        settings/SettingsSidebarEditor.qml
+        settings/SettingsAboutSection.qml
+        settings/DesktopNotificationCenter.qml
+        settings/DesktopNotificationsPanel.qml
+        settings/DesktopPreferencesSync.qml
         party/PartyInvitationsPage.qml
         party/PartyRoomsPage.qml
         party/PartyRoomPage.qml

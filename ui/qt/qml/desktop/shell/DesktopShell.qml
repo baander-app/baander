@@ -16,10 +16,14 @@ FocusScope {
     property var uiMode: typeof uiModeController !== "undefined" ? uiModeController : null
     property var playbackOverlay: null
     property var auth: null
+    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property bool isAdmin: false
     property bool contextPanelOpen: true
     property bool shortcutsOpen: false
     property bool lyricsFullscreenOpen: false
+    property bool applyingLayout: false
+    property bool ready: false
+    readonly property bool layoutReady: preferencesSync ? (preferencesSync.layoutLoaded || root.api === null) : true
     property alias activeContextTab: contextPanel.activeTab
     property alias router: router
     property alias sidebar: sidebar
@@ -29,6 +33,9 @@ FocusScope {
     property alias toasts: toasts
     property alias shortcutsOverlay: shortcutsOverlay
     property alias lyricsOverlay: lyricsOverlay
+    property alias notificationsPanel: notificationsPanel
+    property alias notificationCenter: notificationCenter
+    property alias preferencesSync: preferencesSync
 
     signal searchRequested()
     signal toggleSidebarRequested()
@@ -44,6 +51,21 @@ FocusScope {
     DesktopRouter {
         id: router
     }
+
+    DesktopNotificationCenter {
+        id: notificationCenter
+        api: root.api
+        controller: root.controller
+    }
+
+    DesktopPreferencesSync {
+        id: preferencesSync
+        api: root.api
+        controller: root.controller
+        onLayoutLoadedSignal: function(payload) { root.applyLayoutPreferences(payload) }
+    }
+
+    Component.onCompleted: { root.ready = true }
 
     function navigate(path) { router.navigate(path); }
     function replace(path) { router.replace(path); }
@@ -89,11 +111,41 @@ FocusScope {
     function toggleContextPanel() {
         root.contextPanelOpen = !root.contextPanelOpen;
         root.toggleContextPanelRequested();
+        root.saveLayoutPreferences();
+    }
+
+    function layoutTabIn(tab) {
+        if (tab === "info") return "nowPlaying";
+        if (tab === "queue" || tab === "lyrics" || tab === "details" || tab === "nowPlaying") return tab;
+        return "nowPlaying";
+    }
+
+    function layoutTabOut(tab) {
+        if (tab === "nowPlaying") return "info";
+        if (tab === "queue" || tab === "lyrics" || tab === "details") return tab;
+        return "queue";
+    }
+
+    function applyLayoutPreferences(payload) {
+        if (!payload) return;
+        root.applyingLayout = true;
+        if (payload.mode === "compact") root.contextPanelOpen = false;
+        else if (payload.mode === "expanded") root.contextPanelOpen = true;
+        if (payload.activeTab !== undefined) contextPanel.activeTab = root.layoutTabIn(String(payload.activeTab));
+        root.applyingLayout = false;
+    }
+
+    function saveLayoutPreferences() {
+        if (root.applyingLayout || !root.layoutReady || !preferencesSync) return;
+        preferencesSync.saveLayout(root.contextPanelOpen ? "expanded" : "compact", root.layoutTabOut(contextPanel.activeTab));
     }
 
     function showContextTab(tab) {
-        contextPanel.activeTab = tab;
+        root.applyingLayout = true;
+        contextPanel.activeTab = root.layoutTabIn(tab);
         root.contextPanelOpen = true;
+        root.applyingLayout = false;
+        root.saveLayoutPreferences();
     }
 
     function openShortcutsHelp() {
@@ -182,8 +234,12 @@ FocusScope {
             anchors.bottom: parent.bottom
             router: router
             controller: root.controller
+            api: root.api
+            notificationCenter: notificationCenter
             isAdmin: root.isAdmin
             onSwitchToTvRequested: root.switchToTv()
+            onNotificationsRequested: notificationCenter.togglePanel()
+            onPanelActionRequested: function(tab) { root.showContextTab(tab) }
         }
 
         Item {
@@ -253,5 +309,19 @@ FocusScope {
         anchors.fill: parent
         open: root.shortcutsOpen
         onCloseRequested: root.closeShortcutsHelp()
+    }
+
+    DesktopNotificationsPanel {
+        id: notificationsPanel
+        center: notificationCenter
+        onCloseRequested: notificationCenter.closePanel()
+    }
+
+    Connections {
+        target: contextPanel
+        ignoreUnknownSignals: true
+        function onActiveTabChanged() {
+            if (root.ready && !root.applyingLayout && root.layoutReady) root.saveLayoutPreferences()
+        }
     }
 }

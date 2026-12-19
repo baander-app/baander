@@ -3,19 +3,33 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * Web-like left navigation sidebar: logo, global search, media-type switcher, sectioned
- * navigation from the default web schemas, pinned footer links, and an optional collapsed state.
+ * Web-like left navigation sidebar: logo, notifications bell, global search, media-type
+ * switcher, navigation from the default or saved web sidebar schemas per media type, pinned
+ * footer links, and an optional collapsed state.
  */
 Rectangle {
     id: root
     property var router: null
     property var controller: null
+    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
+    property var notificationCenter: null
     property bool collapsed: false
     property bool isAdmin: false
+    property bool ready: false
+    property bool loadingConfig: false
+    property bool configUnavailable: false
+    property string configError: ""
+    property string lastPath: ""
+    property var fetchedMedia: ({})
+    property var fetchingMedia: ({})
 
     readonly property var model: sidebarModel
-    readonly property var sections: sidebarModel.sectionsFor(root.router ? root.router.mediaMode : "music")
+    readonly property var sections: {
+        sidebarModel.revision
+        return sidebarModel.sectionsFor(root.router ? root.router.mediaMode : "music")
+    }
     readonly property string activeNavRoute: root.resolveActiveNavRoute()
+    readonly property int unreadCount: root.notificationCenter ? root.notificationCenter.unreadCount : 0
     readonly property var footerItems: {
         const items = [
             { key: "partyRooms", label: "Party rooms", icon: "party", route: "/party/rooms" },
@@ -32,11 +46,16 @@ Rectangle {
     property alias sectionsRepeater: sectionsRepeater
     property alias footerRepeater: footerRepeater
     property alias collapseButton: collapseButton
+    property alias notificationsButton: notificationsButton
+    property alias notificationsBell: notificationsButton
+    property alias unreadBadge: unreadBadge
     property alias logo: logoItem
     property alias mediaSelector: mediaSelectorBox
     property alias footer: footerArea
 
     signal switchToTvRequested()
+    signal notificationsRequested()
+    signal panelActionRequested(string tab)
 
     implicitWidth: collapsed ? DesktopTheme.layout.sidebarCollapsedWidth : DesktopTheme.layout.sidebarWidth
     width: implicitWidth
@@ -68,7 +87,7 @@ Rectangle {
         for (let s = 0; s < list.length; ++s) {
             const items = list[s].items || [];
             for (let i = 0; i < items.length; ++i) {
-                const route = items[i].route;
+                const route = sidebarModel.routeForItem(items[i]);
                 if (root.routeMatches(route, path) && route.length > best.length) best = route;
             }
         }
@@ -96,6 +115,77 @@ Rectangle {
         Qt.callLater(function() { root.searchInput.focusInput(); });
     }
 
+    function applyConfigResponse(media, response) {
+        root.loadingConfig = false
+        const pending = {}
+        for (const key in root.fetchingMedia) {
+            if (key !== String(media)) pending[key] = root.fetchingMedia[key]
+        }
+        root.fetchingMedia = pending
+        if (!response || !response.ok) {
+            const status = response ? Number(response.status || 0) : 0
+            if (status === 403 || status === 404) {
+                root.configUnavailable = true
+                root.configError = "Sidebar access unavailable"
+            } else {
+                root.configError = response && response.error && String(response.error).length > 0
+                    ? String(response.error) : "Unable to load sidebar configuration."
+            }
+            sidebarModel.resetSchema(media)
+            return
+        }
+        const schema = response.data && response.data.data ? response.data.data : response.data
+        const sections = schema && Array.isArray(schema.sections) ? schema.sections : []
+        if (sections.length > 0) sidebarModel.applySchema(media, schema)
+        else sidebarModel.resetSchema(media)
+        root.configError = ""
+        root.configUnavailable = false
+        const fetched = {}
+        for (const key in root.fetchedMedia) fetched[key] = root.fetchedMedia[key]
+        fetched[String(media)] = true
+        root.fetchedMedia = fetched
+    }
+
+    function loadConfig(media, force) {
+        const target = media ? String(media) : (root.router ? root.router.mediaMode : "music")
+        if (!root.api || typeof root.api.get !== "function") return
+        if (!force && (root.fetchedMedia[target] || root.fetchingMedia[target])) return
+        const pending = {}
+        for (const key in root.fetchingMedia) pending[key] = root.fetchingMedia[key]
+        pending[target] = true
+        root.fetchingMedia = pending
+        root.loadingConfig = true
+        root.api.get("/api/user/sidebar-config/" + encodeURIComponent(target), function(response) {
+            root.applyConfigResponse(target, response)
+        })
+    }
+
+    function reloadConfig(media) {
+        root.loadConfig(media, true)
+    }
+
+    Connections {
+        target: root.router
+        enabled: root.router !== null
+        ignoreUnknownSignals: true
+        function onMediaModeChanged() {
+            if (root.router) root.loadConfig(root.router.mediaMode, false)
+        }
+        function onRouteChanged() {
+            if (!root.router) return
+            const path = root.router.path
+            if (root.lastPath.indexOf("/settings") === 0 && path.indexOf("/settings") !== 0) {
+                root.reloadConfig(root.router.mediaMode)
+            }
+            root.lastPath = path
+        }
+    }
+
+    Component.onCompleted: {
+        root.lastPath = root.router ? root.router.path : ""
+        if (root.router && root.router.mediaMode) root.loadConfig(root.router.mediaMode, false)
+    }
+
     Item {
         id: topContent
         anchors.left: parent.left
@@ -111,7 +201,7 @@ Rectangle {
             Item {
                 id: headerRow
                 width: parent.width
-                height: root.collapsed ? 84 : 48
+                height: root.collapsed ? 116 : 48
 
                 Item {
                     id: logoItem
@@ -155,6 +245,57 @@ Rectangle {
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: root.navigate("/music")
+                    }
+                }
+
+                DesktopIconButton {
+                    id: notificationsButton
+                    objectName: "desktopNotificationsButton"
+                    x: root.collapsed ? Math.round((headerRow.width - width) / 2) : headerRow.width - width - 8 - 28 - 4
+                    y: root.collapsed ? 82 : 10
+                    width: 28
+                    height: 28
+                    size: "iconSm"
+                    iconOnly: true
+                    iconName: "bell"
+                    tooltip: root.unreadCount > 0
+                        ? root.unreadCount + " unread notifications"
+                        : "Notifications"
+                    accessibleName: root.unreadCount > 0
+                        ? root.unreadCount + " unread notifications"
+                        : "Notifications"
+                    variant: "ghost"
+                    onClicked: root.notificationsRequested()
+
+                    Rectangle {
+                        id: unreadBadge
+                        objectName: "desktopNotificationsBadge"
+                        visible: root.unreadCount > 0
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.rightMargin: -2
+                        anchors.topMargin: -2
+                        width: Math.max(14, badgeText.implicitWidth + 6)
+                        height: 14
+                        radius: 7
+                        color: DesktopTheme.color.destructive
+
+                        DesktopText {
+                            id: badgeText
+                            anchors.centerIn: parent
+                            text: root.unreadCount > 99 ? "99+" : String(root.unreadCount)
+                            font.pixelSize: 10
+                            font.weight: 600
+                            color: DesktopTheme.color.destructiveForeground
+                        }
+                    }
+
+                    DesktopTooltip {
+                        target: notificationsButton
+                        shown: notificationsButton.hovered
+                        text: root.unreadCount > 0
+                            ? root.unreadCount + " unread notifications"
+                            : "Notifications"
                     }
                 }
 
@@ -274,43 +415,58 @@ Rectangle {
                 model: root.sections
 
                 delegate: Column {
+                    readonly property var section: modelData
+                    readonly property var sectionItems: section.items || []
+                    visible: sectionItems.length > 0
                     width: parent.width
                     spacing: 2
 
                     DesktopText {
-                        visible: !root.collapsed && String(modelData.label || "").length > 0
+                        visible: !root.collapsed && String(section.label || "").length > 0
                         x: 12
                         width: Math.max(0, parent.width - 24)
                         height: 24
-                        text: String(modelData.label || "").toUpperCase()
+                        text: String(section.label || "").toUpperCase()
                         typeRole: DesktopTheme.text.label
                         color: DesktopTheme.color.mutedForeground
                         elide: Text.ElideNone
                     }
 
                     Repeater {
-                        model: modelData.items || []
+                        model: sectionItems
 
                         delegate: DesktopButton {
                             id: navItem
                             readonly property var entry: modelData
-                            objectName: "desktopNavItem-" + entry.route
+                            readonly property string entryRoute: sidebarModel.routeForItem(entry)
+                            readonly property string entryLabel: String(entry.label || "")
+                            readonly property string entryIcon: sidebarModel.displayIcon(entry.icon)
+                            readonly property string entryId: entry.id !== undefined ? String(entry.id) : entryRoute
+                            objectName: "desktopNavItem-" + (entryRoute.length > 0 ? entryRoute : entryId)
                             x: root.collapsed ? 4 : 8
                             width: parent.width - (root.collapsed ? 8 : 16)
                             height: 32
                             size: "sm"
-                            variant: root.activeNavRoute === entry.route ? "secondary" : "ghost"
-                            iconName: entry.icon || "disc"
-                            text: root.collapsed ? "" : String(entry.label || "")
+                            variant: root.activeNavRoute === entryRoute && entryRoute.length > 0 ? "secondary" : "ghost"
+                            iconName: entryIcon
+                            text: root.collapsed ? "" : entryLabel
                             iconOnly: root.collapsed
                             alignment: Text.AlignLeft
                             horizontalPaddingOverride: root.collapsed ? -1 : 8
-                            onClicked: root.navigate(entry.route)
+                            enabled: entry.type !== "panel_action" || (entry.config && entry.config.tab !== undefined)
+                            onClicked: {
+                                if (entry.type === "panel_action") {
+                                    const tab = entry.config && entry.config.tab !== undefined ? String(entry.config.tab) : ""
+                                    if (tab.length > 0) root.panelActionRequested(tab)
+                                    return
+                                }
+                                if (entryRoute.length > 0) root.navigate(entryRoute)
+                            }
 
                             DesktopTooltip {
                                 target: navItem
                                 shown: root.collapsed && navItem.hovered
-                                text: String(entry.label || "")
+                                text: entryLabel
                             }
                         }
                     }

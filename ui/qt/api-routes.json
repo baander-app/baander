@@ -2992,6 +2992,286 @@
           "data.song.available"
         ]
       }
+    },
+    {
+      "method": "put",
+      "path": "/api/user/settings/{key}",
+      "request": [
+        "value"
+      ],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/user/settings/{key}",
+      "request": [],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/user/theme-mood/",
+      "request": [],
+      "responses": {
+        "200": [
+          "mood"
+        ]
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/user/theme-mood/",
+      "request": [
+        "mood"
+      ],
+      "responses": {
+        "200": [
+          "mood"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/user/accent-color/",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.color"
+        ]
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/user/accent-color/",
+      "request": [
+        "color"
+      ],
+      "responses": {
+        "200": [
+          "data.color"
+        ]
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/user/player-preferences/",
+      "request": [
+        "payload",
+        "version"
+      ],
+      "responses": {
+        "200": [
+          "payload",
+          "version"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/user/layout-preferences/",
+      "request": [],
+      "responses": {
+        "200": [
+          "payload",
+          "version"
+        ]
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/user/layout-preferences/",
+      "request": [
+        "payload",
+        "version"
+      ],
+      "responses": {
+        "200": [
+          "payload",
+          "version"
+        ]
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/auth/me",
+      "request": [
+        "name"
+      ],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/auth/me/email",
+      "request": [
+        "email",
+        "currentPassword",
+        "totpCode"
+      ],
+      "responses": {
+        "202": [
+          "data.message"
+        ]
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/auth/me/password",
+      "request": [
+        "newPassword",
+        "currentPassword",
+        "totpCode"
+      ],
+      "responses": {
+        "200": [
+          "data.message"
+        ]
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/user/signed-in-devices/{chainId}",
+      "request": [],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/oauth/clients/",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.name",
+          "data.redirect",
+          "data.personalAccessClient",
+          "data.confidential",
+          "data.createdAt"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/oauth/clients/",
+      "request": [
+        "name"
+      ],
+      "responses": {
+        "201": [
+          "data.publicId",
+          "data.name"
+        ]
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/oauth/clients/{publicId}",
+      "request": [],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/user/sidebar-config/{mediaType}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.mediaType",
+          "data.sections",
+          "data.updatedAt"
+        ]
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/user/sidebar-config/{mediaType}",
+      "request": [
+        "sections"
+      ],
+      "responses": {
+        "200": [
+          "data.mediaType",
+          "data.sections",
+          "data.updatedAt"
+        ]
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/user/sidebar-config/{mediaType}",
+      "request": [],
+      "responses": {
+        "204": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/notifications/",
+      "request": [],
+      "responses": {
+        "200": [
+          "data",
+          "nextCursor"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/notifications/unread-count",
+      "request": [],
+      "responses": {
+        "200": [
+          "count"
+        ]
+      }
+    },
+    {
+      "method": "patch",
+      "path": "/api/notifications/{publicId}/read",
+      "request": [],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "patch",
+      "path": "/api/notifications/read-all",
+      "request": [],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/notifications/{publicId}",
+      "request": [],
+      "responses": {
+        "204": []
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/devices/{deviceId}",
+      "request": [
+        "name"
+      ],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/devices/{deviceId}",
+      "request": [],
+      "responses": {
+        "200": []
+      }
     }
   ]
 }

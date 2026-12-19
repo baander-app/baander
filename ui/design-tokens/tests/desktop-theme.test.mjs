@@ -75,7 +75,8 @@ test('spacing, radii, durations, and fonts are the web scale', () => {
 
 test('focus and layout metrics fit a resizable desktop window', () => {
   const focus = group('focus');
-  assert.equal(focus.ringColor, THEMES.dark.violet.colors.ring);
+  const ring = focus.ringColor === 'desktopTheme.color.ring' ? THEMES.dark.violet.colors.ring : focus.ringColor;
+  assert.equal(ring, THEMES.dark.violet.colors.ring);
   assert.equal(focus.ringWidth, 2);
   assert.equal(focus.ringOffset, 2);
   const layout = group('layout');
@@ -102,4 +103,19 @@ test('stale checking covers DesktopTheme.qml too and never writes', () => {
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test('the desktop theme applies mood and accent palettes at runtime', () => {
+  assert.match(qml, /property string mood: "dark"/);
+  assert.match(qml, /property string accentName: "violet"/);
+  assert.match(qml, /function applyTheme\(nextMood, nextAccent\)/);
+  const paletteLine = qml.split('\n').find(line => line.trim().startsWith('readonly property var palettes:'));
+  assert.ok(paletteLine, 'palettes table');
+  const palettes = JSON.parse(paletteLine.slice(paletteLine.indexOf(': ') + 2).replace(/;$/, ''));
+  for (const mood of VALID_MOODS) {
+    for (const accent of Object.keys(THEMES[mood])) {
+      assert.deepEqual(palettes[mood][accent], THEMES[mood][accent].colors, `${mood}/${accent}`);
+    }
+  }
+  assert.ok(qml.includes('readonly property color ringColor: desktopTheme.color.ring'));
 });

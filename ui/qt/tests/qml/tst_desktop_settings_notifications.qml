@@ -1,0 +1,357 @@
+import QtQuick
+import QtTest
+import Baander.DesktopTheme
+import Baander.Desktop.Screens
+import Baander.Desktop.Shell
+
+TestCase {
+    id: testCase
+    name: "DesktopSettingsNotifications"
+    when: windowShown
+    width: 1440
+    height: 900
+
+    Component {
+        id: fakeApiComponent
+        QtObject {
+            id: api
+            property var calls: []
+            property var routes: ({})
+            property int nextId: 1
+            function record(method, path, body, query) {
+                const entry = {
+                    method: method,
+                    path: path,
+                    body: body ? JSON.parse(JSON.stringify(body)) : null,
+                    query: query ? JSON.parse(JSON.stringify(query)) : null
+                }
+                const list = api.calls.slice()
+                list.push(entry)
+                api.calls = list
+            }
+            function dispatch(method, path, body, query, callback) {
+                api.record(method, path, body, query)
+                const handler = api.routes[method + " " + path]
+                let response
+                if (typeof handler === "function") response = handler(body || {}, query || {})
+                else if (handler !== undefined) response = handler
+                else response = { ok: false, status: 404, data: null, error: "Unexpected request " + method + " " + path, errorCode: "not_found", errorReason: "", retryAfterSeconds: 0, networkError: 0 }
+                response = JSON.parse(JSON.stringify(response))
+                const id = api.nextId++
+                if (callback && typeof callback === "function") callback(response)
+                api.responseReady(id, response)
+                return id
+            }
+            function get(path, callback) { return api.dispatch("GET", path, {}, {}, callback) }
+            function getWithQuery(path, query, callback) { return api.dispatch("GET", path, {}, query || {}, callback) }
+            function post(path, body, callback) { return api.dispatch("POST", path, body || {}, {}, callback) }
+            function postWithQuery(path, body, query, callback) { return api.dispatch("POST", path, body || {}, query || {}, callback) }
+            function put(path, body, callback) { return api.dispatch("PUT", path, body || {}, {}, callback) }
+            function putWithQuery(path, body, query, callback) { return api.dispatch("PUT", path, body || {}, query || {}, callback) }
+            function patch(path, body, callback) { return api.dispatch("PATCH", path, body || {}, {}, callback) }
+            function patchWithQuery(path, body, query, callback) { return api.dispatch("PATCH", path, body || {}, query || {}, callback) }
+            function remove(path, body, callback) { return api.dispatch("DELETE", path, body || {}, {}, callback) }
+            function del(path, body, callback) { return api.dispatch("DELETE", path, body || {}, {}, callback) }
+            function request(method, path, body, query, callback) { return api.dispatch(String(method).toUpperCase(), path, body || {}, query || {}, callback) }
+            signal responseReady(int id, var response)
+        }
+    }
+
+    Component {
+        id: centerComponent
+        DesktopNotificationCenter {}
+    }
+
+    Component {
+        id: fakeControllerComponent
+        QtObject {
+            property QtObject playbackQueue: QtObject {
+                property var queue: []
+                property int currentIndex: 0
+                property var currentTrack: ({})
+                property string currentTitle: ""
+                property string currentSubtitle: ""
+                property string sourceTitle: ""
+                property bool playing: false
+                property bool hasQueue: false
+                function playAt(index) {}
+                function previous() {}
+                function next() {}
+                function togglePlaying() {}
+            }
+            property QtObject musicEngine: QtObject {
+                property var currentTrack: ({})
+                property int currentIndex: 0
+                property real position: 0
+                property real duration: 0
+                property bool paused: true
+                property real volume: 0.8
+                property string state: "idle"
+                property string outputMode: ""
+                function togglePause() {}
+                function previous() {}
+                function next() {}
+                function seek(seconds) {}
+                function setVolume(level) {}
+                function refreshPreferences() {}
+            }
+            property QtObject videoEngine: QtObject {
+                property string title: ""
+                property string state: "idle"
+                property bool paused: true
+                property real position: 0
+                property real duration: 0
+                property real volume: 0.8
+                function togglePause() {}
+                function seek(seconds) {}
+                function setVolume(level) {}
+            }
+            property QtObject lyricsModel: QtObject {
+                property string songId: ""
+                property string state: "ready"
+                property string errorMessage: ""
+                property var lines: []
+                property string plainLyrics: ""
+                property bool instrumental: false
+                property int currentLine: -1
+                property int position: 0
+                function load(id) {}
+                function setPosition(value) {}
+                function lineIndexForPosition(value) { return -1 }
+                function reload() {}
+            }
+            property bool playerOpen: false
+        }
+    }
+
+    Component {
+        id: shellComponent
+        DesktopShell { anchors.fill: parent }
+    }
+
+    function ok(data, status) {
+        return { ok: true, status: status || 200, data: data, error: "", errorCode: "", errorReason: "", retryAfterSeconds: 0, networkError: 0 }
+    }
+
+    function fail(status, error) {
+        return { ok: false, status: status, data: null, error: error, errorCode: "error", errorReason: "", retryAfterSeconds: 0, networkError: 0 }
+    }
+
+    function notification(id, title, isRead) {
+        return {
+            publicId: id,
+            category: "security",
+            eventType: "security.new_login",
+            title: title,
+            body: "Details for " + title,
+            parameters: null,
+            party: null,
+            isRead: isRead,
+            createdAt: "2026-12-19T08:00:00+00:00"
+        }
+    }
+
+    function callsFor(api, method, path) {
+        const result = []
+        for (let i = 0; i < api.calls.length; ++i) {
+            const call = api.calls[i]
+            if (call.method === method && call.path === path) result.push(call)
+        }
+        return result
+    }
+
+    function test_notification_center_unread_list_mark_read_all_and_delete() {
+        let items = [
+            notification("n1", "New sign-in", false),
+            notification("n2", "Library scan finished", false),
+            notification("n3", "Already read", true)
+        ]
+        let unread = 2
+        const routes = {
+            "GET /api/notifications/unread-count": function() { return ok({ count: unread }) },
+            "GET /api/notifications/": function(body, query) {
+                if (query && query.cursor) {
+                    return ok({ data: [notification("n4", "More notifications", false)], nextCursor: null })
+                }
+                return ok({ data: items, nextCursor: null })
+            },
+            "PATCH /api/notifications/n1/read": function() {
+                items = items.map(item => item.publicId === "n1" ? Object.assign({}, item, { isRead: true }) : item)
+                unread = Math.max(0, unread - 1)
+                return ok({ data: { publicId: "n1", isRead: true } })
+            },
+            "PATCH /api/notifications/read-all": function() {
+                items = items.map(item => Object.assign({}, item, { isRead: true }))
+                unread = 0
+                return ok({ marked: true })
+            },
+            "DELETE /api/notifications/n2": function() {
+                items = items.filter(item => item.publicId !== "n2")
+                unread = Math.max(0, unread - 1)
+                return ok(null, 204)
+            }
+        }
+        const api = createTemporaryObject(fakeApiComponent, testCase.Window.window.contentItem)
+        api.routes = routes
+        const center = createTemporaryObject(centerComponent, testCase.Window.window.contentItem, { api: api })
+        wait(0)
+        compare(center.unreadCount, 2)
+        compare(callsFor(api, "GET", "/api/notifications/unread-count").length, 1)
+
+        center.openPanel()
+        wait(0)
+        compare(center.panelOpen, true)
+        compare(callsFor(api, "GET", "/api/notifications/").length, 1)
+        compare(center.notifications.length, 3)
+        compare(center.unreadCount, 2)
+
+        center.markRead("n1")
+        wait(0)
+        const patches = callsFor(api, "PATCH", "/api/notifications/n1/read")
+        compare(patches.length, 1)
+        compare(center.notifications[0].isRead, true)
+        compare(center.unreadCount, 1)
+
+        center.deleteNotification("n2")
+        wait(0)
+        compare(callsFor(api, "DELETE", "/api/notifications/n2").length, 1)
+        compare(center.notifications.length, 2)
+        compare(center.unreadCount, 0)
+
+        unread = 1
+        items = [notification("n1", "New sign-in", false), notification("n3", "Already read", true)]
+        center.markAllRead()
+        wait(0)
+        compare(callsFor(api, "PATCH", "/api/notifications/read-all").length, 1)
+        compare(center.unreadCount, 0)
+        for (let i = 0; i < center.notifications.length; ++i) compare(center.notifications[i].isRead, true)
+    }
+
+    function test_notification_center_loads_more_and_reports_errors() {
+        let pages = 0
+        const routes = {
+            "GET /api/notifications/unread-count": ok({ data: { count: 3 } }),
+            "GET /api/notifications/": function(body, query) {
+                if (query && query.cursor) {
+                    return ok({ data: [
+                        notification("n2", "Second page", false),
+                        notification("n1", "First item", false)
+                    ], nextCursor: null })
+                }
+                pages += 1
+                return ok({ data: [notification("n1", "First item", false)], nextCursor: "cursor-1" })
+            }
+        }
+        const api = createTemporaryObject(fakeApiComponent, testCase.Window.window.contentItem)
+        api.routes = routes
+        const center = createTemporaryObject(centerComponent, testCase.Window.window.contentItem, { api: api })
+        wait(0)
+        compare(center.unreadCount, 3) // supports both data.count and count roots
+
+        center.openPanel()
+        wait(0)
+        compare(center.notifications.length, 1)
+        compare(center.nextCursor, "cursor-1")
+        center.loadMore()
+        wait(0)
+        compare(center.notifications.length, 2)
+        compare(center.nextCursor, "")
+        const listCalls = callsFor(api, "GET", "/api/notifications/")
+        compare(listCalls.length, 2)
+        compare(listCalls[1].query.cursor, "cursor-1")
+
+        api.routes = {
+            "GET /api/notifications/unread-count": ok({ count: 0 }),
+            "GET /api/notifications/": fail(500, "Notifications unavailable")
+        }
+        const before = callsFor(api, "GET", "/api/notifications/").length
+        center.panelOpen = false
+        center.openPanel()
+        wait(0)
+        verify(center.errorMessage.length > 0)
+        center.refresh()
+        wait(0)
+        compare(callsFor(api, "GET", "/api/notifications/").length, before + 2)
+    }
+
+    function test_shell_sidebar_bell_opens_notifications_panel_and_marks_all_read() {
+        const items = [notification("n1", "New sign-in", false), notification("n2", "Party invite", false)]
+        const routes = {
+            "GET /api/user/theme-mood/": ok({ mood: "dark" }),
+            "GET /api/user/accent-color/": ok({ data: { color: "violet" } }),
+            "GET /api/user/player-preferences/": ok({ payload: {}, version: 0 }, 204),
+            "GET /api/user/layout-preferences/": ok({ payload: {}, version: 0 }, 204),
+            "GET /api/user/sidebar-config/music": fail(404, "Not found"),
+            "GET /api/notifications/unread-count": ok({ count: 2 }),
+            "GET /api/notifications/": ok({ data: items, nextCursor: null }),
+            "PATCH /api/notifications/read-all": ok({ marked: true })
+        }
+        const api = createTemporaryObject(fakeApiComponent, testCase.Window.window.contentItem)
+        const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem)
+        api.routes = routes
+        const shell = createTemporaryObject(shellComponent, testCase.Window.window.contentItem, {
+            api: api, controller: controller, auth: ({ authenticated: true })
+        })
+        wait(0)
+        verify(shell !== null)
+        compare(shell.sidebar.unreadCount, 2)
+        verify(shell.sidebar.unreadBadge.visible)
+        verify(shell.sidebar.notificationsButton !== null)
+        verify(shell.notificationsPanel !== null)
+        verify(!shell.notificationsPanel.visible)
+
+        shell.sidebar.notificationsButton.activate()
+        wait(0)
+        compare(shell.notificationCenter.panelOpen, true)
+        verify(shell.notificationsPanel.visible)
+        compare(shell.notificationsPanel.notificationsRepeater.count, 2)
+        compare(callsFor(api, "GET", "/api/notifications/").length, 1)
+
+        verify(shell.notificationsPanel.markAllButton.visible)
+        shell.notificationsPanel.markAllButton.activate()
+        wait(0)
+        compare(callsFor(api, "PATCH", "/api/notifications/read-all").length, 1)
+
+        shell.notificationsPanel.closeButton.activate()
+        wait(0)
+        compare(shell.notificationCenter.panelOpen, false)
+        verify(!shell.notificationsPanel.visible)
+    }
+
+    function test_shell_layout_preferences_load_apply_and_save() {
+        let layout = { mode: "compact", activeTab: "lyrics" }
+        let version = 3
+        const routes = {
+            "GET /api/user/theme-mood/": ok({ mood: "dark" }),
+            "GET /api/user/accent-color/": ok({ data: { color: "violet" } }),
+            "GET /api/user/player-preferences/": ok({ payload: {}, version: 0 }, 204),
+            "GET /api/user/layout-preferences/": function() { return ok({ payload: layout, version: version }) },
+            "PUT /api/user/layout-preferences/": function(body) {
+                layout = body.payload
+                version = body.version + 1
+                return ok({ payload: layout, version: version })
+            },
+            "GET /api/user/sidebar-config/music": fail(404, "Not found"),
+            "GET /api/notifications/unread-count": ok({ count: 0 })
+        }
+        const api = createTemporaryObject(fakeApiComponent, testCase.Window.window.contentItem)
+        const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem)
+        api.routes = routes
+        const shell = createTemporaryObject(shellComponent, testCase.Window.window.contentItem, {
+            api: api, controller: controller, auth: ({ authenticated: true })
+        })
+        wait(0)
+        compare(shell.contextPanelOpen, false)
+        compare(shell.activeContextTab, "lyrics")
+        compare(shell.preferencesSync.layoutVersion, 3)
+
+        shell.showContextTab("queue")
+        wait(0)
+        const puts = callsFor(api, "PUT", "/api/user/layout-preferences/")
+        compare(puts.length, 1)
+        compare(puts[0].body.version, 3)
+        compare(puts[0].body.payload.mode, "expanded")
+        compare(puts[0].body.payload.activeTab, "queue")
+        compare(shell.preferencesSync.layoutVersion, 4)
+    }
+}

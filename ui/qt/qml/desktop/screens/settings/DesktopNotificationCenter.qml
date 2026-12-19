@@ -1,0 +1,241 @@
+import QtQuick
+
+/**
+ * Desktop notification state for the sidebar bell and notifications panel. AppController and
+ * the shared live session expose no notification events yet, so the center refreshes on panel
+ * open, after every read/delete action, and on explicit refresh; a future live notification
+ * event source can call refresh().
+ */
+QtObject {
+    id: root
+
+    property var api: null
+    property var controller: null
+
+    property var notifications: []
+    property int unreadCount: 0
+    property string nextCursor: ""
+    property bool loading: false
+    property bool loadingMore: false
+    property bool refreshing: false
+    property string errorMessage: ""
+    property string actionError: ""
+    property bool panelOpen: false
+    property int loadedCount: 0
+    property bool ready: false
+
+    signal changed()
+
+    function hasApi() {
+        return root.api !== null && root.api !== undefined && typeof root.api.get === "function"
+    }
+
+    function errorText(response, fallback) {
+        if (response && response.error && String(response.error).length > 0) return String(response.error)
+        if (response && response.status > 0) return fallback + " (HTTP " + response.status + ")."
+        return fallback
+    }
+
+    onApiChanged: if (root.ready && root.hasApi()) root.loadUnreadCount()
+    Component.onCompleted: {
+        root.ready = true
+        if (root.hasApi()) root.loadUnreadCount()
+    }
+
+    function getList(query, done) {
+        if (!root.hasApi()) {
+            done({ ok: false, error: "The desktop API bridge is not connected." })
+            return
+        }
+        if (typeof root.api.getWithQuery === "function") root.api.getWithQuery("/api/notifications/", query, done)
+        else root.api.get("/api/notifications/", done)
+    }
+
+    function loadUnreadCount() {
+        if (!root.hasApi()) return
+        root.api.get("/api/notifications/unread-count", function(response) {
+            if (!response || !response.ok) return
+            const payload = response.data || {}
+            let count = 0
+            if (payload.data && typeof payload.data.count === "number") count = payload.data.count
+            else if (typeof payload.count === "number") count = payload.count
+            root.unreadCount = Math.max(0, count)
+            root.changed()
+        })
+    }
+
+    function refreshList() {
+        if (!root.hasApi()) return
+        root.loading = true
+        root.errorMessage = ""
+        root.getList({ limit: 50 }, function(response) {
+            root.loading = false
+            if (!response || !response.ok) {
+                root.errorMessage = root.errorText(response, "Could not load notifications.")
+                root.changed()
+                return
+            }
+            const payload = response.data || {}
+            root.notifications = Array.isArray(payload.data) ? payload.data : []
+            root.nextCursor = payload.nextCursor ? String(payload.nextCursor) : ""
+            root.errorMessage = ""
+            root.loadedCount = root.notifications.length
+            root.changed()
+        })
+    }
+
+    function refresh() {
+        if (!root.hasApi()) return
+        root.refreshing = true
+        root.actionError = ""
+        root.loadUnreadCount()
+        root.refreshList()
+        root.refreshing = false
+    }
+
+    function loadMore() {
+        if (!root.hasApi() || root.loadingMore || root.nextCursor.length === 0) return
+        root.loadingMore = true
+        const query = { limit: 50, cursor: root.nextCursor }
+        root.getList(query, function(response) {
+            root.loadingMore = false
+            if (!response || !response.ok) {
+                root.errorMessage = root.errorText(response, "Could not load more notifications.")
+                root.changed()
+                return
+            }
+            const payload = response.data || {}
+            const incoming = Array.isArray(payload.data) ? payload.data : []
+            const merged = root.notifications.slice()
+            for (let i = 0; i < incoming.length; ++i) {
+                const item = incoming[i]
+                let exists = false
+                for (let j = 0; j < merged.length; ++j) {
+                    if (merged[j] && item && merged[j].publicId === item.publicId) { exists = true; break }
+                }
+                if (!exists) merged.push(item)
+            }
+            root.notifications = merged
+            root.nextCursor = payload.nextCursor ? String(payload.nextCursor) : ""
+            root.loadedCount = root.notifications.length
+            root.changed()
+        })
+    }
+
+    function openPanel() {
+        root.panelOpen = true
+        root.refresh()
+        root.changed()
+    }
+
+    function closePanel() {
+        root.panelOpen = false
+        root.changed()
+    }
+
+    function togglePanel() {
+        if (root.panelOpen) root.closePanel()
+        else root.openPanel()
+    }
+
+    function updateLocalRead(publicId) {
+        const next = []
+        let wasUnread = false
+        for (let i = 0; i < root.notifications.length; ++i) {
+            const original = root.notifications[i]
+            const item = original && typeof original === "object" ? JSON.parse(JSON.stringify(original)) : original
+            if (item && item.publicId === publicId) {
+                if (!item.isRead) wasUnread = true
+                item.isRead = true
+            }
+            next.push(item)
+        }
+        root.notifications = next
+        if (wasUnread) root.unreadCount = Math.max(0, root.unreadCount - 1)
+        root.changed()
+    }
+
+    function markRead(publicId, done) {
+        if (!publicId || !root.api || typeof root.api.patch !== "function") {
+            if (done) done(false, "The desktop API bridge is not connected.")
+            return
+        }
+        root.actionError = ""
+        root.api.patch("/api/notifications/" + encodeURIComponent(publicId) + "/read", {}, function(response) {
+            if (!response || !response.ok) {
+                const message = root.errorText(response, "Could not mark notification as read. Try again.")
+                root.actionError = message
+                root.changed()
+                if (done) done(false, message)
+                return
+            }
+            root.updateLocalRead(publicId)
+            root.refresh()
+            if (done) done(true, "")
+        })
+    }
+
+    function markAllRead(done) {
+        if (!root.api || typeof root.api.patch !== "function") {
+            if (done) done(false, "The desktop API bridge is not connected.")
+            return
+        }
+        root.actionError = ""
+        root.api.patch("/api/notifications/read-all", {}, function(response) {
+            if (!response || !response.ok) {
+                const message = root.errorText(response, "Could not mark notifications as read. Try again.")
+                root.actionError = message
+                root.changed()
+                if (done) done(false, message)
+                return
+            }
+            const next = []
+            for (let i = 0; i < root.notifications.length; ++i) {
+                const item = JSON.parse(JSON.stringify(root.notifications[i]))
+                item.isRead = true
+                next.push(item)
+            }
+            root.notifications = next
+            root.unreadCount = 0
+            root.changed()
+            root.refresh()
+            if (done) done(true, "")
+        })
+    }
+
+    function deleteNotification(publicId, done) {
+        if (!publicId) return
+        const send = function(doneResponse) {
+            if (typeof root.api.remove === "function") root.api.remove("/api/notifications/" + encodeURIComponent(publicId), {}, doneResponse)
+            else if (typeof root.api.del === "function") root.api.del("/api/notifications/" + encodeURIComponent(publicId), {}, doneResponse)
+            else doneResponse({ ok: false, error: "The desktop API bridge is not connected." })
+        }
+        if (!root.api) {
+            if (done) done(false, "The desktop API bridge is not connected.")
+            return
+        }
+        root.actionError = ""
+        send(function(response) {
+            if (!response || !response.ok) {
+                const message = root.errorText(response, "Could not delete the notification.")
+                root.actionError = message
+                root.changed()
+                if (done) done(false, message)
+                return
+            }
+            const next = []
+            for (let i = 0; i < root.notifications.length; ++i) {
+                const item = root.notifications[i]
+                if (item && item.publicId === publicId) {
+                    if (!item.isRead) root.unreadCount = Math.max(0, root.unreadCount - 1)
+                    continue
+                }
+                next.push(item)
+            }
+            root.notifications = next
+            root.changed()
+            root.refresh()
+            if (done) done(true, "")
+        })
+    }
+}
