@@ -573,10 +573,12 @@ context property `uiModeController` exposes `mode`, `desktop`, `tv`, `setMode()`
 `PlaybackOverlay`, `desktopWindow` hosts `DesktopRoot` as a resizable window with its own frameless title
 bar and system resize grips on Linux and Windows (macOS keeps the native frame and traffic lights), and
 `desktopPlayerWindow` is a transparent top-layer window that hosts `DesktopVideoPlayerOverlay` above mpv's
-full-screen video output while desktop playback is active. The player's full-screen button emits
-`fullscreenRequested` to `Main.qml`, which expands `desktopPlayerWindow` to the active screen's geometry and hides
-`desktopWindow`; it does not toggle the shell window to `FullScreen`, so the app shell cannot rise over the video and
-the controls keep a small window size. Leaving playback or switching to TV mode restores the shell window. The
+full-screen video output while desktop playback is active. Playback opens as a full-screen takeover: `Main.qml`
+sets `playerFullscreen` when `playerOpen` starts in desktop mode, expands `desktopPlayerWindow` to the active
+screen's geometry and hides `desktopWindow`, so the transparent overlay never appears as a small window spawning
+over the shell. The full-screen button emits `fullscreenRequested` and toggles the overlay back to the shell-window
+geometry; it never puts `desktopWindow` into `FullScreen`, so the app shell cannot rise over the video. Leaving
+playback or switching to TV mode restores the shell window. The
 `desktop` property of `uiModeController` toggles the shell windows' `visible` state in place, so the `AppController`, member store,
 live sockets, queues, engines and desktop route history stay alive. Closing either shell window enters the same
 `handleClosing()` path, which calls `AppController::shutdown()` once, waits for `shutdownFinished`, and quits the
@@ -759,9 +761,12 @@ LayerShellQt overlay on Wayland (and a frameless always-on-top window elsewhere)
 playback keeps controls, progress, skip-intro and up-next behavior visible above mpv across route navigation.
 On Linux with LayerShellQt the mpv video output remains its own window and the Qt overlay provides the controls,
 status and disc-menu layer; on render-context platforms the same overlay hosts `MpvVideoSurface` below its chrome.
-It uses gradient scrims over the video and only dims the surface for loading or errors. While video plays, player
-chrome hides itself after three seconds without pointer or keyboard activity; pointer movement or a forwarded key
-shows it again. Paused playback keeps it visible, while loading, error and disc-menu states replace it.
+The chrome follows the web movie player layout with a card-colored header bar (close/back and title) and a
+card-colored footer console carrying the time readout, remaining time, information line, seek timeline, centered
+transport controls, audio and subtitle selectors, volume and full-screen toggle, with the Skip Intro and Up Next
+notice cards above it. While video plays, the chrome hides after three seconds without pointer or keyboard
+activity; pointer movement or a forwarded key shows it again. Paused playback keeps it visible, while loading,
+error and disc-menu states replace it.
 The web has no TV genre route and the desktop overlay does not surface a rail-PIN prompt when leaving playback requests one;
 search song results navigate to song detail rather than enqueueing.
 

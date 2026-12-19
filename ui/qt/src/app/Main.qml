@@ -64,7 +64,14 @@ QtObject {
         ignoreUnknownSignals: true
         function onShutdownFinished() { app.finishShutdown(); }
         function onPlayerOpenChanged() {
-            if (!app.playerOpen) app.playerFullscreen = false;
+            const open = app.controller ? app.controller.playerOpen === true : false;
+            if (!open) {
+                app.playerFullscreen = false;
+            } else if (app.desktopMode) {
+                // Enter playback as a full-screen takeover so the transparent top-layer player
+                // window never spawns as a small window stacked over the app shell.
+                app.playerFullscreen = true;
+            }
         }
     }
 

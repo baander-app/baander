@@ -341,7 +341,9 @@ private slots:
 
         controller.setPlayerOpen(true);
         QTRY_VERIFY_WITH_TIMEOUT(playerWindow->isVisible(), 2000);
-        QVERIFY(desktopWindow->isVisible());
+        QTRY_VERIFY_WITH_TIMEOUT(!desktopWindow->isVisible(), 2000);
+        QTRY_COMPARE_WITH_TIMEOUT(playerWindow->width(), playerWindow->screen()->geometry().width(), 2000);
+        QTRY_COMPARE_WITH_TIMEOUT(playerWindow->height(), playerWindow->screen()->geometry().height(), 2000);
         QObject *desktopRoot = root->findChild<QObject *>(u"desktopRoot"_s);
         QVERIFY(desktopRoot != nullptr);
         QObject *shell = desktopRoot->property("shell").value<QObject *>();
@@ -356,7 +358,7 @@ private slots:
         QVERIFY(desktopWindow->isVisible());
     }
 
-    void playerFullscreenExpandsOverlayAndHidesTheShell()
+    void playerFullscreenStartsExpandedAndTogglesBackWithoutShellFullScreen()
     {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
@@ -380,15 +382,22 @@ private slots:
         QVERIFY(playerWindow != nullptr);
         controller.setPlayerOpen(true);
         QTRY_VERIFY_WITH_TIMEOUT(playerWindow->isVisible(), 2000);
-        QVERIFY(desktopWindow->isVisible());
-        QObject *overlayItem = playerWindow->findChild<QObject *>(u"desktopVideoPlayer"_s);
-        QVERIFY(overlayItem != nullptr);
-        QVERIFY(QMetaObject::invokeMethod(overlayItem, "toggleFullscreen"));
         QTRY_VERIFY_WITH_TIMEOUT(root->property("playerFullscreen").toBool(), 2000);
         QTRY_VERIFY_WITH_TIMEOUT(!desktopWindow->isVisible(), 2000);
         QTRY_COMPARE_WITH_TIMEOUT(playerWindow->width(), playerWindow->screen()->geometry().width(), 2000);
         QTRY_COMPARE_WITH_TIMEOUT(playerWindow->height(), playerWindow->screen()->geometry().height(), 2000);
         QVERIFY(desktopWindow->visibility() != QWindow::FullScreen);
+        QObject *overlayItem = playerWindow->findChild<QObject *>(u"desktopVideoPlayer"_s);
+        QVERIFY(overlayItem != nullptr);
+
+        QVERIFY(QMetaObject::invokeMethod(overlayItem, "toggleFullscreen"));
+        QTRY_VERIFY_WITH_TIMEOUT(!root->property("playerFullscreen").toBool(), 2000);
+        QTRY_VERIFY_WITH_TIMEOUT(desktopWindow->isVisible(), 2000);
+        QTRY_COMPARE_WITH_TIMEOUT(playerWindow->width(), desktopWindow->width(), 2000);
+        QVERIFY(desktopWindow->visibility() != QWindow::FullScreen);
+        QVERIFY(QMetaObject::invokeMethod(overlayItem, "toggleFullscreen"));
+        QTRY_VERIFY_WITH_TIMEOUT(root->property("playerFullscreen").toBool(), 2000);
+        QTRY_VERIFY_WITH_TIMEOUT(!desktopWindow->isVisible(), 2000);
 
         controller.setPlayerOpen(false);
         QTRY_VERIFY_WITH_TIMEOUT(!playerWindow->isVisible(), 2000);

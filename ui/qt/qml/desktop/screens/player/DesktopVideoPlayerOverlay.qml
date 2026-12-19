@@ -554,270 +554,330 @@ FocusScope {
         opacity: 0.94
     }
 
-    Rectangle {
-        visible: root.chromeVisible && !root.hasError && !root.loading && !root.discMenuVisible
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        height: Math.min(120, Math.max(64, root.height * 0.18))
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.62) }
-            GradientStop { position: 1.0; color: "transparent" }
-        }
-    }
-
-    Rectangle {
-        visible: root.chromeVisible && !root.hasError && !root.loading && !root.discMenuVisible
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        height: Math.min(210, Math.max(120, root.height * 0.28))
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: "transparent" }
-            GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.82) }
-        }
-    }
-
-    Rectangle {
-        visible: root.creditWarning.length > 0 && !root.hasError
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        height: 32
-        color: DesktopTheme.color.warning
-
-        DesktopText {
-            anchors.fill: parent
-            anchors.leftMargin: 16
-            anchors.rightMargin: 16
-            text: root.creditWarning
-            typeRole: DesktopTheme.text.caption
-            color: DesktopTheme.color.warningForeground
-            verticalAlignment: Text.AlignVCenter
-            elide: Text.ElideRight
-        }
-    }
-
     Item {
         id: chromeLayerItem
         anchors.fill: parent
+        z: 3
         visible: root.chromeVisible && !root.hasError && !root.loading && !root.discMenuVisible
 
-        Row {
-            id: topRow
-            x: 20
-            y: 16
-            spacing: 12
-
-            DesktopButton {
-                id: backControl
-                objectName: "desktopPlayerBackButton"
-                text: "Back"
-                iconName: "chevron-left"
-                variant: "ghost"
-                size: "sm"
-                onClicked: root.close()
-            }
-
-            DesktopText {
-                id: titleLabel
-                objectName: "desktopPlayerTitle"
-                anchors.verticalCenter: parent.verticalCenter
-                width: Math.max(160, Math.min(root.width - 20 - 460, root.width * 0.42))
-                text: root.title
-                typeRole: DesktopTheme.text.title
-                color: DesktopTheme.color.foreground
-                elide: Text.ElideRight
-            }
-        }
-
-        Column {
+        Rectangle {
+            id: headerBar
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            anchors.leftMargin: 20
-            anchors.rightMargin: 20
-            anchors.bottomMargin: 20
-            spacing: 10
+            anchors.top: parent.top
+            height: 56
+            color: DesktopTheme.color.card
 
-            Item {
-                id: progressBarItem
-                objectName: "desktopPlayerProgress"
-                width: parent.width
-                height: 20
-
-                Rectangle {
-                    anchors.fill: parent
-                    anchors.verticalCenter: parent.verticalCenter
-                    height: 6
-                    radius: 3
-                    color: DesktopTheme.color.muted
-
-                    Rectangle {
-                        width: parent.width * root.progressFraction
-                        height: parent.height
-                        radius: 3
-                        color: DesktopTheme.color.primary
-                    }
-                }
-
-                DesktopSlider {
-                    id: seekSliderItem
-                    anchors.fill: parent
-                    from: 0
-                    to: root.duration > 0 ? root.duration : 1
-                    value: Math.max(0, Math.min(root.duration > 0 ? root.duration : 1, root.position))
-                    stepSize: 0.5
-                    enabled: root.duration > 0 && !root.hasError
-                    onCommitted: function(value) { root.seekTo(value); }
-                }
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: 1
+                color: DesktopTheme.color.border
             }
 
             Row {
-                width: parent.width
-                spacing: 8
+                anchors.fill: parent
+                anchors.leftMargin: 16
+                anchors.rightMargin: 16
+                spacing: 10
+
+                DesktopIconButton {
+                    id: backControl
+                    objectName: "desktopPlayerBackButton"
+                    anchors.verticalCenter: parent.verticalCenter
+                    iconName: "close"
+                    tooltip: "Back"
+                    variant: "ghost"
+                    size: "iconSm"
+                    onClicked: root.close()
+                }
 
                 DesktopText {
-                    id: positionLabel
+                    id: titleLabel
+                    objectName: "desktopPlayerTitle"
                     anchors.verticalCenter: parent.verticalCenter
-                    text: root.positionText
-                    typeRole: DesktopTheme.text.caption
+                    width: Math.min(implicitWidth, Math.max(160, parent.width - 60))
+                    text: root.title
+                    typeRole: DesktopTheme.text.body
+                    fontWeight: DesktopTheme.font.weightSemiBold
                     color: DesktopTheme.color.foreground
-                }
-
-                DesktopText {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: "/"
-                    typeRole: DesktopTheme.text.caption
-                    color: DesktopTheme.color.mutedForeground
-                }
-
-                DesktopText {
-                    id: durationLabel
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: root.durationText
-                    typeRole: DesktopTheme.text.caption
-                    color: DesktopTheme.color.mutedForeground
-                }
-
-                Item { width: 8; height: 1 }
-
-                DesktopButton {
-                    id: playPauseControl
-                    objectName: "desktopPlayerPlayPause"
-                    iconOnly: true
-                    iconName: root.playing ? "pause" : "play"
-                    variant: "secondary"
-                    size: "md"
-                    enabled: root.engine !== null && !root.hasError
-                    onClicked: root.togglePlayPause()
-                }
-
-                Item { width: 4; height: 1 }
-
-                DesktopButton {
-                    id: skipIntroControl
-                    objectName: "desktopPlayerSkipIntro"
-                    visible: root.skipIntroVisible
-                    text: "Skip Intro"
-                    variant: "primary"
-                    size: "sm"
-                    onClicked: root.activateSkipIntro()
-                }
-
-                Item { width: Math.max(0, parent.width - 760); height: 1 }
-
-                DesktopComboBox {
-                    id: audioComboItem
-                    objectName: "desktopPlayerAudioTracks"
-                    width: 150
-                    height: 34
-                    label: ""
-                    placeholderText: "Audio"
-                    options: root.audioOptions
-                    value: root.selectedAudioKey
-                    enabled: root.audioOptions.length > 0
-                    onOptionSelected: function(value) { root.chooseAudioKey(value); }
-                }
-
-                DesktopComboBox {
-                    id: subtitleComboItem
-                    objectName: "desktopPlayerSubtitleTracks"
-                    width: 160
-                    height: 34
-                    placeholderText: "Subtitles"
-                    options: root.subtitleOptions
-                    value: root.selectedSubtitleKey
-                    enabled: root.subtitleOptions.length > 1 || root.selectedSubtitleKey !== "off"
-                    onOptionSelected: function(value) { root.chooseSubtitleKey(value); }
-                }
-
-                Item { width: 6; height: 1 }
-
-                DesktopIconButton {
-                    id: muteControl
-                    objectName: "desktopPlayerMute"
-                    iconName: root.muted ? "mute" : "volume"
-                    tooltip: root.muted ? "Unmute" : "Mute"
-                    variant: "ghost"
-                    size: "iconSm"
-                    onClicked: root.toggleMute()
-                }
-
-                DesktopSlider {
-                    id: volumeSliderItem
-                    objectName: "desktopPlayerVolume"
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 84
-                    height: 22
-                    from: 0
-                    to: 1
-                    stepSize: 0.01
-                    value: root.volume
-                    onCommitted: function(value) { root.setVolume(value); }
-                }
-
-                DesktopText {
-                    id: volumeLabel
-                    objectName: "desktopPlayerVolumeText"
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 72
-                    text: root.volumeText
-                    typeRole: DesktopTheme.text.caption
-                    color: DesktopTheme.color.mutedForeground
-                }
-
-                DesktopIconButton {
-                    id: fullscreenControl
-                    objectName: "desktopPlayerFullscreen"
-                    iconName: "fullscreen"
-                    tooltip: root.fullscreen ? "Exit full screen" : "Full screen"
-                    variant: "ghost"
-                    size: "iconSm"
-                    onClicked: root.toggleFullscreen()
+                    elide: Text.ElideRight
                 }
             }
+        }
 
-            DesktopText {
-                id: creditWarningLabel
-                objectName: "desktopPlayerCreditWarning"
-                width: parent.width
-                visible: text.length > 0
-                text: root.creditWarning
-                typeRole: DesktopTheme.text.bodySm
-                color: DesktopTheme.color.warning
-                elide: Text.ElideRight
+        Rectangle {
+            id: consoleBar
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            height: consoleColumn.implicitHeight + 28
+            color: DesktopTheme.color.card
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                height: 1
+                color: DesktopTheme.color.border
             }
 
-            DesktopText {
-                id: infoLine
-                objectName: "desktopPlayerInformation"
-                width: parent.width
-                visible: text.length > 0
-                text: root.informationLine
-                typeRole: DesktopTheme.text.caption
-                color: DesktopTheme.color.mutedForeground
-                elide: Text.ElideRight
+            Column {
+                id: consoleColumn
+                x: 20
+                y: 14
+                width: parent.width - 40
+                spacing: 10
+
+                Item {
+                    width: parent.width
+                    height: visible ? skipRow.implicitHeight : 0
+                    visible: root.skipIntroVisible || root.creditWarning.length > 0
+
+                    Row {
+                        id: skipRow
+                        width: parent.width
+                        spacing: 12
+
+                        DesktopButton {
+                            id: skipIntroControl
+                            objectName: "desktopPlayerSkipIntro"
+                            visible: root.skipIntroVisible
+                            text: "Skip Intro"
+                            variant: "primary"
+                            size: "sm"
+                            onClicked: root.activateSkipIntro()
+                        }
+
+                        DesktopText {
+                            id: creditWarningLabel
+                            objectName: "desktopPlayerCreditWarning"
+                            visible: text.length > 0
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Math.max(0, parent.width
+                                - (skipIntroControl.visible ? skipIntroControl.width + skipRow.spacing : 0))
+                            text: root.creditWarning
+                            typeRole: DesktopTheme.text.bodySm
+                            color: DesktopTheme.color.warning
+                            elide: Text.ElideRight
+                        }
+                    }
+                }
+
+                Item {
+                    width: parent.width
+                    height: Math.max(18, readoutRow.implicitHeight)
+
+                    Row {
+                        id: readoutRow
+                        anchors.left: parent.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 4
+
+                        DesktopText {
+                            id: positionLabel
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: root.positionText
+                            typeRole: DesktopTheme.text.caption
+                            color: DesktopTheme.color.foreground
+                        }
+
+                        DesktopText {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "/"
+                            typeRole: DesktopTheme.text.caption
+                            color: DesktopTheme.color.mutedForeground
+                        }
+
+                        DesktopText {
+                            id: durationLabel
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: root.durationText
+                            typeRole: DesktopTheme.text.caption
+                            color: DesktopTheme.color.mutedForeground
+                        }
+
+                        DesktopText {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: root.duration > 0
+                            text: " · −" + root.formatTime(Math.max(0, root.duration - root.position)) + " remaining"
+                            typeRole: DesktopTheme.text.caption
+                            color: DesktopTheme.color.mutedForeground
+                        }
+                    }
+
+                    DesktopText {
+                        id: infoLine
+                        objectName: "desktopPlayerInformation"
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Math.min(implicitWidth, Math.max(0, parent.width * 0.5))
+                        visible: text.length > 0
+                        text: root.informationLine
+                        typeRole: DesktopTheme.text.caption
+                        color: DesktopTheme.color.mutedForeground
+                        horizontalAlignment: Text.AlignRight
+                        elide: Text.ElideRight
+                    }
+                }
+
+                Item {
+                    id: progressBarItem
+                    objectName: "desktopPlayerProgress"
+                    width: parent.width
+                    height: 24
+
+                    Rectangle {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        height: 4
+                        radius: 2
+                        color: DesktopTheme.color.muted
+
+                        Rectangle {
+                            width: parent.width * root.progressFraction
+                            height: parent.height
+                            radius: 2
+                            color: DesktopTheme.color.primary
+                        }
+                    }
+
+                    DesktopSlider {
+                        id: seekSliderItem
+                        anchors.fill: parent
+                        from: 0
+                        to: root.duration > 0 ? root.duration : 1
+                        value: Math.max(0, Math.min(root.duration > 0 ? root.duration : 1, root.position))
+                        stepSize: 0.5
+                        enabled: root.duration > 0 && !root.hasError
+                        onCommitted: function(value) { root.seekTo(value); }
+                    }
+                }
+
+                Item {
+                    width: parent.width
+                    height: 40
+
+                    Row {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 10
+
+                        DesktopIconButton {
+                            id: seekBackControl
+                            objectName: "desktopPlayerSeekBack"
+                            anchors.verticalCenter: parent.verticalCenter
+                            iconName: "rotate-ccw"
+                            tooltip: "Back 10 seconds"
+                            variant: "ghost"
+                            size: "iconSm"
+                            enabled: root.engine !== null && !root.hasError
+                            onClicked: root.seekBy(-root.seekStepSeconds)
+                        }
+
+                        DesktopIconButton {
+                            id: playPauseControl
+                            objectName: "desktopPlayerPlayPause"
+                            anchors.verticalCenter: parent.verticalCenter
+                            iconName: root.playing ? "pause" : "play"
+                            tooltip: root.playing ? "Pause" : "Play"
+                            variant: "secondary"
+                            size: "md"
+                            enabled: root.engine !== null && !root.hasError
+                            onClicked: root.togglePlayPause()
+                        }
+
+                        DesktopIconButton {
+                            id: seekForwardControl
+                            objectName: "desktopPlayerSeekForward"
+                            anchors.verticalCenter: parent.verticalCenter
+                            iconName: "chevron-right"
+                            tooltip: "Forward 10 seconds"
+                            variant: "ghost"
+                            size: "iconSm"
+                            enabled: root.engine !== null && !root.hasError
+                            onClicked: root.seekBy(root.seekStepSeconds)
+                        }
+
+                        Item { width: 6; height: 1 }
+
+                        DesktopComboBox {
+                            id: audioComboItem
+                            objectName: "desktopPlayerAudioTracks"
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 148
+                            height: 32
+                            label: ""
+                            placeholderText: "Audio"
+                            options: root.audioOptions
+                            value: root.selectedAudioKey
+                            enabled: root.audioOptions.length > 0
+                            onOptionSelected: function(value) { root.chooseAudioKey(value); }
+                        }
+
+                        DesktopComboBox {
+                            id: subtitleComboItem
+                            objectName: "desktopPlayerSubtitleTracks"
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 148
+                            height: 32
+                            placeholderText: "Subtitles"
+                            options: root.subtitleOptions
+                            value: root.selectedSubtitleKey
+                            enabled: root.subtitleOptions.length > 1 || root.selectedSubtitleKey !== "off"
+                            onOptionSelected: function(value) { root.chooseSubtitleKey(value); }
+                        }
+
+                        Item { width: 4; height: 1 }
+
+                        DesktopIconButton {
+                            id: muteControl
+                            objectName: "desktopPlayerMute"
+                            anchors.verticalCenter: parent.verticalCenter
+                            iconName: root.muted ? "mute" : "volume"
+                            tooltip: root.muted ? "Unmute" : "Mute"
+                            variant: "ghost"
+                            size: "iconSm"
+                            onClicked: root.toggleMute()
+                        }
+
+                        DesktopSlider {
+                            id: volumeSliderItem
+                            objectName: "desktopPlayerVolume"
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 84
+                            height: 22
+                            from: 0
+                            to: 1
+                            stepSize: 0.01
+                            value: root.volume
+                            onCommitted: function(value) { root.setVolume(value); }
+                        }
+
+                        DesktopText {
+                            id: volumeLabel
+                            objectName: "desktopPlayerVolumeText"
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 72
+                            text: root.volumeText
+                            typeRole: DesktopTheme.text.caption
+                            color: DesktopTheme.color.mutedForeground
+                        }
+
+                        DesktopIconButton {
+                            id: fullscreenControl
+                            objectName: "desktopPlayerFullscreen"
+                            anchors.verticalCenter: parent.verticalCenter
+                            iconName: "fullscreen"
+                            tooltip: root.fullscreen ? "Exit full screen" : "Full screen"
+                            variant: "ghost"
+                            size: "iconSm"
+                            onClicked: root.toggleFullscreen()
+                        }
+                    }
+                }
             }
         }
     }
@@ -915,7 +975,7 @@ FocusScope {
         anchors.right: parent.right
         anchors.rightMargin: 20
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 168
+        anchors.bottomMargin: root.chromeVisible ? 184 : 20
         width: 320
         height: countdownColumn.implicitHeight + 28
         radius: DesktopTheme.radius.lg
