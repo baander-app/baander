@@ -12,6 +12,8 @@ qt_add_qml_module(desktop_screens
         music/MusicColumnBrowser.qml
         music/MusicCoverCard.qml
         music/MusicEditPlaylistDialog.qml
+        common/ExtrasPageHeader.qml
+        common/ExtrasRecentHomePage.qml
         media/MediaStateView.qml
         media/DesktopAddToCollectionDialog.qml
         media/DesktopMovieCard.qml
@@ -38,11 +40,11 @@ qt_add_qml_module(desktop_screens
         music/MusicPlaylistDetailPage.qml
         music/MusicFavoritesPage.qml
         music/MusicRadioPage.qml
-        music/MusicRecommendedPage.qml
         music/MusicShareDialog.qml
         music/MusicSmartRuleEditor.qml
         music/MusicStatePanel.qml
         music/MusicTrackRow.qml
+        radio/RadioStationRow.qml
         movies/MoviesHomePage.qml
         movies/MoviesBrowsePage.qml
         movies/MoviesGenresPage.qml
@@ -62,24 +64,8 @@ qt_add_qml_module(desktop_screens
         tv/TvSeriesDetailPage.qml
         tv/TvEpisodeDetailPage.qml
         podcasts/PodcastsHomePage.qml
-        podcasts/PodcastsBrowsePage.qml
-        podcasts/PodcastsEpisodesPage.qml
-        podcasts/PodcastsSubscriptionsPage.qml
-        podcasts/PodcastsDiscoverPage.qml
-        podcasts/PodcastsTrendingPage.qml
         concerts/ConcertsHomePage.qml
-        concerts/ConcertsBrowsePage.qml
-        concerts/ConcertsVenuesPage.qml
-        concerts/ConcertsArtistsPage.qml
-        concerts/ConcertsNearbyPage.qml
-        concerts/ConcertsRecommendedPage.qml
         ebooks/EbooksHomePage.qml
-        ebooks/EbooksBrowsePage.qml
-        ebooks/EbooksAuthorsPage.qml
-        ebooks/EbooksSeriesPage.qml
-        ebooks/EbooksShelvesPage.qml
-        ebooks/EbooksReadingListsPage.qml
-        ebooks/EbooksRecommendedPage.qml
         PeoplePage.qml
         PersonDetailPage.qml
         SearchPage.qml
@@ -107,10 +93,14 @@ qt_add_qml_module(desktop_screens
         settings/DesktopNotificationCenter.qml
         settings/DesktopNotificationsPanel.qml
         settings/DesktopPreferencesSync.qml
+        downloads/DownloadsPage.qml
         party/PartyInvitationsPage.qml
         party/PartyRoomsPage.qml
         party/PartyRoomPage.qml
         party/PartyLinkPage.qml
+        party/PartySessionPanel.qml
+        party/PartyStandingPanel.qml
+        party/PartyRecapPanel.qml
         admin/ops/OpsPage.qml
         admin/ops/OpsApi.qml
         admin/ops/OpsFormat.qml
@@ -154,6 +144,5 @@ qt_add_qml_module(desktop_screens
         admin/AdminLogsPage.qml
         admin/AdminSpansPage.qml
         admin/AdminPartiesPage.qml
-        NotFoundPage.qml
 )
 target_link_libraries(desktop_screens PUBLIC desktop_componentsplugin desktop_themeplugin Qt6::Quick)

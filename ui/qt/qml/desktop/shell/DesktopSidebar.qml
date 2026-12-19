@@ -33,6 +33,7 @@ Rectangle {
     readonly property var footerItems: {
         const items = [
             { key: "partyRooms", label: "Party rooms", icon: "party", route: "/party/rooms" },
+            { key: "downloads", label: "Downloads", icon: "download", route: "/downloads" },
             { key: "settings", label: "Settings", icon: "settings", route: "/settings" },
             { key: "equalizer", label: "Equalizer", icon: "equalizer", route: "/equalizer" }
         ];

@@ -53,6 +53,8 @@ class MusicEngine : public QObject
     Q_PROPERTY(QStringList unavailableSettings READ unavailableSettings NOTIFY preferencesChanged)
     Q_PROPERTY(bool crossfadeActive READ crossfadeActive NOTIFY crossfadeActiveChanged)
     Q_PROPERTY(double crossfadeProgress READ crossfadeProgress NOTIFY crossfadeProgressChanged)
+    Q_PROPERTY(bool radioActive READ isRadioActive NOTIFY currentTrackChanged)
+    Q_PROPERTY(QString radioStationId READ radioStationId NOTIFY currentTrackChanged)
 
 public:
     explicit MusicEngine(QObject *parent = nullptr);
@@ -99,9 +101,15 @@ public:
     QStringList unavailableSettings() const { return audioPreferences_.unavailableSettings(); }
     bool crossfadeActive() const { return crossfadeActive_; }
     double crossfadeProgress() const { return crossfadeProgress_; }
+    bool isRadioActive() const { return radioActive_; }
+    QString radioStationId() const { return radioStationId_; }
 
     Q_INVOKABLE void play();
     Q_INVOKABLE void playAt(int index);
+    /** Plays an internet radio stream URL directly, pausing the queue without clearing it. */
+    Q_INVOKABLE bool playRadioStream(const QString &url, const QString &title,
+                                     const QString &stationId = {});
+    Q_INVOKABLE void stopRadioStream();
     Q_INVOKABLE void pause();
     Q_INVOKABLE void resume();
     Q_INVOKABLE void togglePause();
@@ -248,6 +256,10 @@ private:
     bool crossfadeActive_ = false;
     bool crossfadeStartedForTrack_ = false;
     int crossfadeTargetIndex_ = -1;
+    bool radioActive_ = false;
+    QString radioStationId_;
+    QString radioTitle_;
+    QString radioStreamUrl_;
     QDateTime crossfadeStart_;
     double crossfadeFadeSeconds_ = 5.0;
     double crossfadeProgress_ = 0;

@@ -260,7 +260,7 @@ void MusicEngine::onPlayerPreferencesResponse(const core::ApiResponse &response)
 
 QString MusicEngine::currentTrackId() const
 {
-    if (queue_ == nullptr || activeQueueIndex_ < 0) return {};
+    if (radioActive_ || queue_ == nullptr || activeQueueIndex_ < 0) return {};
     const QVariantList tracks = queue_->queue();
     if (activeQueueIndex_ >= tracks.size()) return {};
     return tracks.at(activeQueueIndex_).toMap().value(QStringLiteral("publicId")).toString();
@@ -268,6 +268,18 @@ QString MusicEngine::currentTrackId() const
 
 QVariantMap MusicEngine::currentTrack() const
 {
+    if (radioActive_) {
+        QVariantMap radio;
+        radio.insert(QStringLiteral("publicId"),
+                     radioStationId_.isEmpty() ? QStringLiteral("radio") : QStringLiteral("radio:") + radioStationId_);
+        radio.insert(QStringLiteral("title"), radioTitle_);
+        radio.insert(QStringLiteral("artistName"), QStringLiteral("Radio"));
+        radio.insert(QStringLiteral("albumName"), QStringLiteral("Live radio"));
+        radio.insert(QStringLiteral("subtitle"), QStringLiteral("Radio"));
+        radio.insert(QStringLiteral("isRadio"), true);
+        radio.insert(QStringLiteral("stationId"), radioStationId_);
+        return radio;
+    }
     if (queue_ == nullptr || activeQueueIndex_ < 0) return {};
     const QVariantList tracks = queue_->queue();
     if (activeQueueIndex_ >= tracks.size()) return {};
@@ -591,7 +603,7 @@ void MusicEngine::onPlaylistStarted(const QString &, const QString &, const QVar
 void MusicEngine::onQueueChanged()
 {
     if (applyingQueueEdit_) return;
-    if (queue_ == nullptr) return;
+    if (queue_ == nullptr || radioActive_) return;
     if (!queue_->hasQueue()) {
         pendingPlaylistStart_ = false;
         stop();
@@ -603,7 +615,7 @@ void MusicEngine::onQueueChanged()
 void MusicEngine::onQueueIndexChanged()
 {
     if (applyingQueueEdit_) return;
-    if (syncingFromEngine_ || pendingPlaylistStart_ || queue_ == nullptr || !queue_->hasQueue()) return;
+    if (radioActive_ || syncingFromEngine_ || pendingPlaylistStart_ || queue_ == nullptr || !queue_->hasQueue()) return;
     const int index = queue_->currentIndex();
     if (index == activeQueueIndex_ && state_ != QStringLiteral("idle")
         && state_ != QStringLiteral("error")) {
@@ -615,7 +627,7 @@ void MusicEngine::onQueueIndexChanged()
 void MusicEngine::onQueuePlayingChanged()
 {
     if (applyingQueueEdit_) return;
-    if (syncingFromEngine_ || pendingPlaylistStart_ || queue_ == nullptr || !queue_->hasQueue()) return;
+    if (radioActive_ || syncingFromEngine_ || pendingPlaylistStart_ || queue_ == nullptr || !queue_->hasQueue()) return;
     if (queue_->isPlaying()) {
         if (state_ == QStringLiteral("idle") || state_ == QStringLiteral("error")
             || activeQueueIndex_ < 0) {
@@ -767,6 +779,12 @@ void MusicEngine::startTrackAt(int index, double startSeconds, bool paused)
     const QVariantList tracks = queue_->queue();
     if (index < 0 || index >= tracks.size()) return;
     cancelCrossfade();
+    if (radioActive_) {
+        radioActive_ = false;
+        radioStationId_.clear();
+        radioTitle_.clear();
+        radioStreamUrl_.clear();
+    }
     const int generation = ++playGeneration_;
     ++prefetchGeneration_;
     activeQueueIndex_ = index;
@@ -938,6 +956,16 @@ void MusicEngine::onBackendPause(MediaBackend *backend, bool paused)
 void MusicEngine::onBackendFileLoaded(MediaBackend *backend)
 {
     if (backend != mainBackend_.get()) return;
+    if (radioActive_) {
+        nextFileLoadedSlot_ = 1;
+        currentMpvSlot_ = 0;
+        paused_ = backend->isPaused();
+        state_ = paused_ ? QStringLiteral("paused") : QStringLiteral("playing");
+        emit stateChanged();
+        emit pausedChanged();
+        updateBitPerfectState();
+        return;
+    }
     int slot = -1;
     const QVariant posValue = backendProperty(QStringLiteral("playlist-pos"));
     if (posValue.isValid()) {
@@ -978,6 +1006,13 @@ void MusicEngine::onBackendFileLoaded(MediaBackend *backend)
 void MusicEngine::onBackendEndFile(MediaBackend *backend, const QString &reason)
 {
     if (backend != mainBackend_.get()) return;
+    if (radioActive_) {
+        if (state_ == QStringLiteral("idle") || state_ == QStringLiteral("error")) return;
+        if (reason == QStringLiteral("stop") && state_ == QStringLiteral("loading")) return;
+        fail(reason == QStringLiteral("error") ? QStringLiteral("The radio stream could not be played.")
+                                               : QStringLiteral("The radio stream ended."));
+        return;
+    }
     if (crossfadeActive_ || state_ == QStringLiteral("idle") || state_ == QStringLiteral("error")) return;
     if (reason == QStringLiteral("error")) {
         fail(QStringLiteral("The track could not be played."));
@@ -1295,16 +1330,83 @@ void MusicEngine::finishPlayback()
 
 void MusicEngine::play()
 {
+    if (radioActive_) {
+        if (paused_) resume();
+        return;
+    }
     if (queue_ == nullptr || !queue_->hasQueue()) return;
     const int index = queue_->currentIndex() >= 0 && queue_->currentIndex() < queue_->queue().size()
         ? queue_->currentIndex() : 0;
     startTrackAt(index, 0, false);
 }
 
+bool MusicEngine::playRadioStream(const QString &url, const QString &title, const QString &stationId)
+{
+    if (url.trimmed().isEmpty()) {
+        fail(QStringLiteral("The radio station has no stream URL."));
+        return false;
+    }
+    cancelCrossfade();
+    const int generation = ++playGeneration_;
+    ++prefetchGeneration_;
+    radioActive_ = true;
+    radioStationId_ = stationId;
+    radioTitle_ = title.trimmed().isEmpty() ? url : title.trimmed();
+    radioStreamUrl_ = url;
+    activeQueueIndex_ = -1;
+    mpvQueueIndices_.clear();
+    currentMpvSlot_ = 0;
+    nextFileLoadedSlot_ = 0;
+    errorMessage_.clear();
+    paused_ = false;
+    position_ = 0;
+    duration_ = 0;
+    state_ = QStringLiteral("loading");
+    emit currentTrackChanged();
+    emit positionChanged();
+    emit durationChanged();
+    emit pausedChanged();
+    emit stateChanged();
+    if (!ensureMainBackend(&errorMessage_)) {
+        fail(errorMessage_.isEmpty() ? QStringLiteral("The playback backend could not be initialized.")
+                                     : errorMessage_);
+        return false;
+    }
+    if (generation != playGeneration_) return false;
+    applyOutputMode();
+    applyProcessingGraph(true, false);
+    if (generation != playGeneration_) return false;
+    if (!mainBackend_->load(url, 0, false)) {
+        fail(QStringLiteral("The radio stream could not be played."));
+        return false;
+    }
+    syncQueuePlaying(false);
+    return true;
+}
+
+void MusicEngine::stopRadioStream()
+{
+    if (!radioActive_) {
+        stop();
+        return;
+    }
+    radioActive_ = false;
+    radioStationId_.clear();
+    radioTitle_.clear();
+    radioStreamUrl_.clear();
+    stop();
+}
+
 void MusicEngine::playAt(int index)
 {
     if (queue_ == nullptr || !queue_->hasQueue()) return;
     if (index < 0 || index >= queue_->queue().size()) return;
+    if (radioActive_) {
+        radioActive_ = false;
+        radioStationId_.clear();
+        radioTitle_.clear();
+        radioStreamUrl_.clear();
+    }
     if (queue_->currentIndex() == index) {
         startTrackAt(index, 0, false);
         return;
@@ -1345,7 +1447,7 @@ void MusicEngine::togglePause()
 
 void MusicEngine::next()
 {
-    if (queue_ == nullptr || !queue_->hasQueue()) return;
+    if (radioActive_ || queue_ == nullptr || !queue_->hasQueue()) return;
     if (queue_->currentIndex() + 1 < queue_->queue().size()) {
         queue_->next();
     }
@@ -1353,7 +1455,7 @@ void MusicEngine::next()
 
 void MusicEngine::previous()
 {
-    if (queue_ == nullptr || !queue_->hasQueue()) return;
+    if (radioActive_ || queue_ == nullptr || !queue_->hasQueue()) return;
     if (queue_->currentIndex() > 0) queue_->previous();
 }
 
@@ -1362,6 +1464,10 @@ void MusicEngine::stop()
     cancelCrossfade();
     ++playGeneration_;
     ++prefetchGeneration_;
+    radioActive_ = false;
+    radioStationId_.clear();
+    radioTitle_.clear();
+    radioStreamUrl_.clear();
     state_ = QStringLiteral("idle");
     activeQueueIndex_ = -1;
     mpvQueueIndices_.clear();
@@ -1384,7 +1490,7 @@ void MusicEngine::stop()
 
 void MusicEngine::seek(double seconds)
 {
-    if (!mainBackend_ || !std::isfinite(seconds)) return;
+    if (radioActive_ || !mainBackend_ || !std::isfinite(seconds)) return;
     const double target = duration_ > 0 ? std::clamp(seconds, 0.0, duration_) : std::max(0.0, seconds);
     position_ = target;
     mainBackend_->seek(target);

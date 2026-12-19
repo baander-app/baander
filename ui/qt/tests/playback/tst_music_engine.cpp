@@ -430,6 +430,37 @@ private slots:
         fixture.engine.stop();
     }
 
+    void playsRadioStreamDirectlyWithoutClearingTheQueue()
+    {
+        MusicFixture fixture;
+        QVERIFY(fixture.queue.startPlaylist(u"playlist-1"_s, u"Mix"_s, fixture.twoTracks()));
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        const int loadsBefore = fixture.mainBackend->loads.size();
+        QVERIFY(fixture.engine.playRadioStream(u"https://radio.baander.app/stream"_s,
+                                               u"Radio One"_s, u"station-1"_s));
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        QCOMPARE(fixture.mainBackend->loads.size(), loadsBefore + 1);
+        QCOMPARE(fixture.mainBackend->loads.last().url, u"https://radio.baander.app/stream"_s);
+        QVERIFY(fixture.engine.isRadioActive());
+        QCOMPARE(fixture.engine.radioStationId(), u"station-1"_s);
+        QCOMPARE(fixture.engine.currentTrack().value(QStringLiteral("title")).toString(), u"Radio One"_s);
+        QVERIFY(fixture.engine.currentTrack().value(QStringLiteral("isRadio")).toBool());
+        QCOMPARE(fixture.engine.currentIndex(), -1);
+        QVERIFY(fixture.queue.hasQueue());
+        QVERIFY(!fixture.queue.isPlaying());
+
+        fixture.engine.pause();
+        QCOMPARE(fixture.engine.state(), u"paused"_s);
+        fixture.engine.resume();
+        QCOMPARE(fixture.engine.state(), u"playing"_s);
+        fixture.engine.next();
+        QCOMPARE(fixture.queue.currentIndex(), 0);
+        fixture.engine.stopRadioStream();
+        QCOMPARE(fixture.engine.state(), u"idle"_s);
+        QVERIFY(!fixture.engine.isRadioActive());
+        QVERIFY(fixture.queue.hasQueue());
+    }
+
     void queuesTracksIntoMpvPlaylistWithPrefetchAndAdvancesTheQueue()
     {
         MusicFixture fixture;

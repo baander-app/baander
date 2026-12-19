@@ -162,7 +162,8 @@ TestCase {
 
         shell.navigate("/unknown/route");
         wait(0);
-        tryCompare(shell.routeView.currentScreen, "routeName", "notFound");
+        compare(shell.router.path, "/music");
+        tryCompare(shell.routeView.currentScreen, "routeName", "music.home");
 
         shell.sidebar.searchInput.text = "abba";
         shell.sidebar.searchInput.accepted();
@@ -184,40 +185,87 @@ TestCase {
         const f = createShell();
         const shell = f.shell;
         const routes = shell.routeView.routes;
-        verify(routes.length >= 70);
+        compare(routes.length, 54);
         let staticCount = 0;
         for (let i = 0; i < routes.length; ++i) {
             const route = routes[i];
-            if (route.pattern === "*") continue;
             staticCount += 1;
             const path = route.pattern.replace(/:[A-Za-z]+/g, "sample");
             shell.navigate(path);
             wait(0);
             tryCompare(shell.routeView.currentScreen, "routeName", route.name);
             compare(shell.routeView.currentMatch.path, path);
+            if (route.name !== "music.home") verify(shell.router.path === path);
         }
-        verify(staticCount >= 70);
-        shell.navigate("/sample-unknown-path");
+        compare(staticCount, routes.length);
+        const routeNames = routes.map(function(route) { return route.name; });
+        const removed = [
+            "music.recommended", "podcasts.browse", "podcasts.episodes", "podcasts.subscriptions",
+            "podcasts.discover", "podcasts.trending", "concerts.browse", "concerts.venues",
+            "concerts.artists", "concerts.nearby", "concerts.recommended", "ebooks.browse",
+            "ebooks.authors", "ebooks.series", "ebooks.shelves", "ebooks.readingLists",
+            "ebooks.recommended", "notFound"
+        ];
+        for (let r = 0; r < removed.length; ++r) verify(routeNames.indexOf(removed[r]) < 0);
+        verify(routeNames.indexOf("music.radio") >= 0);
+        verify(routeNames.indexOf("downloads") >= 0);
+
+        const deadPaths = [
+            "/music/recommended", "/podcasts/browse", "/podcasts/episodes", "/podcasts/subscriptions",
+            "/podcasts/discover", "/podcasts/trending", "/concerts/browse", "/concerts/venues",
+            "/concerts/artists", "/concerts/nearby", "/concerts/recommended", "/ebooks/browse",
+            "/ebooks/authors", "/ebooks/series", "/ebooks/shelves", "/ebooks/reading-lists",
+            "/ebooks/recommended"
+        ];
+        for (let p = 0; p < deadPaths.length; ++p) {
+            shell.navigate("/music");
+            wait(0);
+            shell.navigate(deadPaths[p]);
+            wait(0);
+            compare(shell.router.path, "/music");
+            tryCompare(shell.routeView.currentScreen, "routeName", "music.home");
+        }
+
+        shell.navigate("/music/radio");
         wait(0);
-        tryCompare(shell.routeView.currentScreen, "routeName", "notFound");
+        tryCompare(shell.routeView.currentScreen, "routeName", "music.radio");
+        verify(shell.routeView.currentScreen.routeName === "music.radio");
+
+        const podcastSchemas = shell.sidebar.model.sectionsFor("podcasts");
+        compare(podcastSchemas.length, 1);
+        compare(podcastSchemas[0].items.length, 1);
+        compare(podcastSchemas[0].items[0].route, "/podcasts");
+        const musicItems = [];
+        const musicSchemas = shell.sidebar.model.sectionsFor("music");
+        for (let s = 0; s < musicSchemas.length; ++s) {
+            for (let ii = 0; ii < musicSchemas[s].items.length; ++ii) musicItems.push(musicSchemas[s].items[ii].route);
+        }
+        verify(musicItems.indexOf("/music/recommended") < 0);
+        verify(musicItems.indexOf("/music/radio") >= 0);
     }
 
     function test_pinned_footer_and_mode_switch() {
         const f = createShell();
         const shell = f.shell;
         const footer = shell.sidebar.footerRepeater;
-        compare(footer.count, 4);
+        compare(footer.count, 5);
         compare(footer.itemAt(0).entry.key, "partyRooms");
-        compare(footer.itemAt(1).entry.key, "settings");
-        compare(footer.itemAt(2).entry.key, "equalizer");
-        compare(footer.itemAt(3).entry.key, "tvMode");
+        compare(footer.itemAt(1).entry.key, "downloads");
+        compare(footer.itemAt(2).entry.key, "settings");
+        compare(footer.itemAt(3).entry.key, "equalizer");
+        compare(footer.itemAt(4).entry.key, "tvMode");
 
         footer.itemAt(1).activate();
+        wait(0);
+        compare(shell.router.path, "/downloads");
+        tryCompare(shell.routeView.currentScreen, "routeName", "downloads");
+
+        footer.itemAt(2).activate();
         wait(0);
         compare(shell.router.path, "/settings");
         tryCompare(shell.routeView.currentScreen, "routeName", "settings");
 
-        footer.itemAt(3).activate();
+        footer.itemAt(4).activate();
         wait(0);
         compare(f.uiMode.switchTvCalls, 1);
         compare(f.uiMode.mode, "tv");
@@ -225,9 +273,10 @@ TestCase {
 
         shell.isAdmin = true;
         wait(0);
-        compare(footer.count, 5);
-        compare(footer.itemAt(3).entry.key, "admin");
-        footer.itemAt(3).activate();
+        compare(footer.count, 6);
+        compare(footer.itemAt(4).entry.key, "admin");
+        compare(footer.itemAt(5).entry.key, "tvMode");
+        footer.itemAt(4).activate();
         wait(0);
         compare(shell.router.path, "/admin");
         tryCompare(shell.routeView.currentScreen, "routeName", "admin.overview");

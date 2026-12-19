@@ -4879,6 +4879,531 @@
           "data.name"
         ]
       }
+    },
+    {
+      "method": "get",
+      "path": "/api/radio/subscriptions",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.sourceId",
+          "data.countryCode"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/radio/subscriptions",
+      "request": [
+        "countryCode"
+      ],
+      "responses": {
+        "201": []
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/radio/subscriptions/{countryCode}",
+      "request": [],
+      "responses": {
+        "204": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/radio/subscriptions/{countryCode}/refresh",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.synced"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/radio/starred",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.stationId"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/radio/starred",
+      "request": [
+        "stationId"
+      ],
+      "responses": {
+        "201": []
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/radio/starred/{stationId}",
+      "request": [],
+      "responses": {
+        "204": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/radio/session/start",
+      "request": [
+        "stationId",
+        "streamUrl"
+      ],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/radio/session/stop",
+      "request": [],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/party/sessions/invitations",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.partyId",
+          "data.kind",
+          "data.hostDisplayName",
+          "data.invitedAt"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/party/sessions/{publicId}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.kind",
+          "data.hostUserId",
+          "data.controlShared",
+          "data.waitForEveryone",
+          "data.playbackState",
+          "data.revision",
+          "data.currentItem.publicId",
+          "data.currentItem.state",
+          "data.members.publicId",
+          "data.members.userId",
+          "data.members.displayName",
+          "data.members.role",
+          "data.members.state",
+          "data.queue.publicId",
+          "data.queue.mediaKind",
+          "data.queue.mediaId",
+          "data.queue.state",
+          "data.queue.title",
+          "data.queue.subtitle"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/party/sessions/{publicId}/preview",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.kind",
+          "data.hostDisplayName",
+          "data.status",
+          "data.recap",
+          "data.endedByAdministrator"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/party/sessions/{publicId}/join",
+      "request": [],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/party/sessions/{publicId}/leave",
+      "request": [],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/party/sessions/{publicId}/step-out",
+      "request": [],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/party/sessions/{publicId}/return",
+      "request": [],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/party/sessions/{publicId}/commands",
+      "request": [],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/party/sessions/{publicId}/queue/{itemId}/move",
+      "request": [],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/party/sessions/{publicId}/queue/{itemId}/remove",
+      "request": [],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/party/sessions/{publicId}/members/transfer-host",
+      "request": [],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/party/sessions/{publicId}/requests/{userPublicId}/admit",
+      "request": [],
+      "responses": {
+        "204": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/party/sessions/{publicId}/requests/{userPublicId}/decline",
+      "request": [],
+      "responses": {
+        "204": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/party/sessions/{publicId}/requests/",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.userId",
+          "data.displayName",
+          "data.requestedAt",
+          "data.expiresAt"
+        ]
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/party/sessions/{publicId}/requests/me",
+      "request": [],
+      "responses": {
+        "204": []
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/party/sessions/{publicId}/members/{userPublicId}",
+      "request": [],
+      "responses": {
+        "204": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/party/sessions/{publicId}/recap",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.kind",
+          "data.endedAt",
+          "data.items.publicId",
+          "data.items.mediaKind",
+          "data.items.mediaId",
+          "data.items.state",
+          "data.items.title",
+          "data.items.subtitle"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/party/sessions/{publicId}/recap/playlist",
+      "request": [],
+      "responses": {
+        "201": [
+          "data.playlistId",
+          "data.saved",
+          "data.unavailable"
+        ]
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/party/sessions/{publicId}",
+      "request": [],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/party/rooms",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.name",
+          "data.ownerUserId",
+          "data.ownerName",
+          "data.runningPartyId",
+          "data.createdAt",
+          "data.updatedAt"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/party/rooms",
+      "request": [
+        "name"
+      ],
+      "responses": {
+        "201": [
+          "data.publicId",
+          "data.name"
+        ]
+      }
+    },
+    {
+      "method": "patch",
+      "path": "/api/party/rooms/{publicId}",
+      "request": [
+        "name"
+      ],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.name"
+        ]
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/party/rooms/{publicId}",
+      "request": [],
+      "responses": {
+        "204": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/party/rooms/{publicId}/preview",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.name",
+          "data.ownerName",
+          "data.status"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/party/rooms/{publicId}/members",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.userId",
+          "data.displayName",
+          "data.rememberedAt"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/party/rooms/{publicId}/recaps",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.kind",
+          "data.startedAt",
+          "data.endedAt",
+          "data.endedByAdministrator"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/downloads",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.id",
+          "data.video",
+          "data.device",
+          "data.state",
+          "data.stage",
+          "data.reason",
+          "data.progressPercent",
+          "data.queuePosition",
+          "data.fileBytes",
+          "data.createdAt",
+          "data.readyAt",
+          "data.purgeAfter"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/downloads",
+      "request": [
+        "requestId",
+        "video",
+        "deviceId",
+        "device",
+        "selection"
+      ],
+      "responses": {
+        "200": [
+          "data.id",
+          "data.video",
+          "data.device",
+          "data.state",
+          "data.stage",
+          "data.reason",
+          "data.progressPercent"
+        ]
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/downloads/{download}",
+      "request": [],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/downloads/{download}/retry",
+      "request": [],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/downloads/choices",
+      "request": [
+        "video",
+        "device"
+      ],
+      "responses": {
+        "200": [
+          "data.video",
+          "data.original.available",
+          "data.original.reason",
+          "data.resolutions.id",
+          "data.resolutions.width",
+          "data.resolutions.height",
+          "data.resolutions.available",
+          "data.codecs.codec",
+          "data.codecs.available",
+          "data.codecs.reason",
+          "data.codecs.rateModes.mode",
+          "data.codecs.rateModes.available",
+          "data.audioTracks.streamIndex",
+          "data.audioTracks.codec",
+          "data.audioTracks.channels",
+          "data.audioTracks.language",
+          "data.audioTracks.title",
+          "data.audioTracks.default",
+          "data.audioTracks.action",
+          "data.subtitleTracks.key",
+          "data.subtitleTracks.codec",
+          "data.subtitleTracks.language",
+          "data.subtitleTracks.title",
+          "data.subtitleTracks.default",
+          "data.subtitleTracks.forced",
+          "data.subtitleTracks.sdh",
+          "data.subtitleTracks.delivery",
+          "data.subtitleTracks.reason"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/downloads/estimates",
+      "request": [
+        "video",
+        "device"
+      ],
+      "responses": {
+        "200": [
+          "data.id",
+          "data.state",
+          "data.estimatedBytes",
+          "data.queuePosition",
+          "data.progressPercent",
+          "data.reason"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/downloads/estimates/{estimate}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.id",
+          "data.state",
+          "data.estimatedBytes",
+          "data.quality.model",
+          "data.quality.meanScore",
+          "data.quality.lowScore",
+          "data.quality.samples",
+          "data.quality.basis",
+          "data.queuePosition",
+          "data.progressPercent",
+          "data.reason"
+        ]
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/party/rooms/{publicId}/members/{userPublicId}",
+      "request": [],
+      "responses": {
+        "204": []
+      }
     }
   ]
 }

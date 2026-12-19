@@ -637,6 +637,19 @@ the Qt overlay provides the controls, status and disc-menu layer rather than emb
 TV genre route and the desktop overlay does not surface a rail-PIN prompt when leaving playback requests one;
 search song results navigate to song detail rather than enqueueing.
 
+### Radio, party, media homes and downloads
+
+`MusicRadioPage` lists countries and subscriptions, stations with search/country filters, starring and a starred
+tab, starts/stops radio sessions and plays the chosen stream through the shared engine. Podcasts, Concerts and
+Ebooks have recent-item home pages backed by `/api/user/recent` because the server has no richer media endpoints.
+Party invitations, rooms and session pages cover previews, joining, requests, host controls, queue skip/move/remove,
+step out/return, leave and recap playlist saving; without party WebSocket wiring the pages refresh by polling and
+manual reload, and host invitation search/revoke is not exposed. Dead sidebar routes for podcasts, concerts, ebooks
+and music recommendations were removed from the default schemas and router; unhandled paths redirect to `/music`.
+The `/downloads` page manages devices, choices, estimates, starting/cancelling/retrying downloads and shows server
+states/reasons. Local transfer, fetch confirmation, presets and offline playback are not in the server API on master
+yet and are shown as unavailable rather than simulated.
+
 ### Desktop tests
 
 `tst_ui_mode_store` covers defaults, persistence, CLI override and invalid input; `tst_desktop_integration` loads

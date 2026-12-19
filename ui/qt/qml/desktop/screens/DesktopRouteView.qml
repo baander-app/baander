@@ -31,7 +31,6 @@ FocusScope {
         { name: "music.playlist", pattern: "/music/playlists/:publicId", source: "music/MusicPlaylistDetailPage.qml" },
         { name: "music.favorites", pattern: "/music/favorites", source: "music/MusicFavoritesPage.qml" },
         { name: "music.radio", pattern: "/music/radio", source: "music/MusicRadioPage.qml" },
-        { name: "music.recommended", pattern: "/music/recommended", source: "music/MusicRecommendedPage.qml" },
         { name: "movies.home", pattern: "/movies", source: "movies/MoviesHomePage.qml" },
         { name: "movies.browse", pattern: "/movies/browse", source: "movies/MoviesBrowsePage.qml" },
         { name: "movies.genres", pattern: "/movies/genres", source: "movies/MoviesGenresPage.qml" },
@@ -50,29 +49,14 @@ FocusScope {
         { name: "tv.series", pattern: "/tv/series/:publicId", source: "tv/TvSeriesDetailPage.qml" },
         { name: "tv.episode", pattern: "/tv/episodes/:publicId", source: "tv/TvEpisodeDetailPage.qml" },
         { name: "podcasts.home", pattern: "/podcasts", source: "podcasts/PodcastsHomePage.qml" },
-        { name: "podcasts.browse", pattern: "/podcasts/browse", source: "podcasts/PodcastsBrowsePage.qml" },
-        { name: "podcasts.episodes", pattern: "/podcasts/episodes", source: "podcasts/PodcastsEpisodesPage.qml" },
-        { name: "podcasts.subscriptions", pattern: "/podcasts/subscriptions", source: "podcasts/PodcastsSubscriptionsPage.qml" },
-        { name: "podcasts.discover", pattern: "/podcasts/discover", source: "podcasts/PodcastsDiscoverPage.qml" },
-        { name: "podcasts.trending", pattern: "/podcasts/trending", source: "podcasts/PodcastsTrendingPage.qml" },
         { name: "concerts.home", pattern: "/concerts", source: "concerts/ConcertsHomePage.qml" },
-        { name: "concerts.browse", pattern: "/concerts/browse", source: "concerts/ConcertsBrowsePage.qml" },
-        { name: "concerts.venues", pattern: "/concerts/venues", source: "concerts/ConcertsVenuesPage.qml" },
-        { name: "concerts.artists", pattern: "/concerts/artists", source: "concerts/ConcertsArtistsPage.qml" },
-        { name: "concerts.nearby", pattern: "/concerts/nearby", source: "concerts/ConcertsNearbyPage.qml" },
-        { name: "concerts.recommended", pattern: "/concerts/recommended", source: "concerts/ConcertsRecommendedPage.qml" },
         { name: "ebooks.home", pattern: "/ebooks", source: "ebooks/EbooksHomePage.qml" },
-        { name: "ebooks.browse", pattern: "/ebooks/browse", source: "ebooks/EbooksBrowsePage.qml" },
-        { name: "ebooks.authors", pattern: "/ebooks/authors", source: "ebooks/EbooksAuthorsPage.qml" },
-        { name: "ebooks.series", pattern: "/ebooks/series", source: "ebooks/EbooksSeriesPage.qml" },
-        { name: "ebooks.shelves", pattern: "/ebooks/shelves", source: "ebooks/EbooksShelvesPage.qml" },
-        { name: "ebooks.readingLists", pattern: "/ebooks/reading-lists", source: "ebooks/EbooksReadingListsPage.qml" },
-        { name: "ebooks.recommended", pattern: "/ebooks/recommended", source: "ebooks/EbooksRecommendedPage.qml" },
         { name: "people.list", pattern: "/people", source: "PeoplePage.qml" },
         { name: "people.person", pattern: "/people/:publicId", source: "PersonDetailPage.qml" },
         { name: "search", pattern: "/search", source: "SearchPage.qml" },
         { name: "equalizer", pattern: "/equalizer", source: "EqualizerPage.qml" },
         { name: "settings", pattern: "/settings", source: "SettingsPage.qml" },
+        { name: "downloads", pattern: "/downloads", source: "downloads/DownloadsPage.qml" },
         { name: "party.invitations", pattern: "/party/invitations", source: "party/PartyInvitationsPage.qml" },
         { name: "party.rooms", pattern: "/party/rooms", source: "party/PartyRoomsPage.qml" },
         { name: "party.room", pattern: "/party/rooms/:publicId", source: "party/PartyRoomPage.qml" },
@@ -87,8 +71,7 @@ FocusScope {
         { name: "admin.settings", pattern: "/admin/settings", source: "admin/AdminSettingsPage.qml" },
         { name: "admin.logs", pattern: "/admin/logs", source: "admin/AdminLogsPage.qml" },
         { name: "admin.spans", pattern: "/admin/spans", source: "admin/AdminSpansPage.qml" },
-        { name: "admin.parties", pattern: "/admin/parties", source: "admin/AdminPartiesPage.qml" },
-        { name: "notFound", pattern: "*", source: "NotFoundPage.qml" }
+        { name: "admin.parties", pattern: "/admin/parties", source: "admin/AdminPartiesPage.qml" }
     ]
 
     function decodeSegment(value) {
@@ -103,7 +86,6 @@ FocusScope {
     }
 
     function matchRoute(route, path) {
-        if (route.pattern === "*") return { params: {}, score: -1 };
         const patternParts = splitPath(route.pattern);
         const pathParts = splitPath(path);
         if (patternParts.length !== pathParts.length) return null;
@@ -133,7 +115,7 @@ FocusScope {
                 bestRoute = routes[i];
             }
         }
-        if (bestRoute === null) bestRoute = routes[routes.length - 1];
+        if (bestRoute === null) return null;
         const params = best !== null ? best.params : {};
         return {
             name: bestRoute.name,
@@ -147,6 +129,11 @@ FocusScope {
     function loadRoute() {
         if (!root.router) return;
         const match = root.resolve(root.router.path);
+        if (match === null) {
+            if (typeof root.router.replace === "function") root.router.replace("/music");
+            else if (typeof root.router.navigate === "function") root.router.navigate("/music");
+            return;
+        }
         root.currentMatch = match;
         routeLoader.setSource(Qt.resolvedUrl(match.source), {
             controller: root.controller,

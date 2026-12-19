@@ -40,8 +40,7 @@ QtObject {
                     { id: "music-favorites", type: "page_link", label: "Favorites", icon: "favorites", config: { route: "/music/favorites" } }
                 ] },
                 { id: "music-discover", label: "Discover", type: "navigation", items: [
-                    { id: "music-radio", type: "page_link", label: "Radio", icon: "radio", config: { route: "/music/radio" } },
-                    { id: "music-recommended", type: "page_link", label: "Recommended", icon: "recommended", config: { route: "/music/recommended" } }
+                    { id: "music-radio", type: "page_link", label: "Radio", icon: "radio", config: { route: "/music/radio" } }
                 ] }
             ]
         },
@@ -84,19 +83,7 @@ QtObject {
             mediaType: "podcasts",
             sections: [
                 { id: "podcasts-quick-jump", label: "Quick Jump", type: "navigation", items: [
-                    { id: "podcasts-home", type: "page_link", label: "Home", icon: "home", config: { route: "/podcasts" } },
-                    { id: "podcasts-browse", type: "page_link", label: "Browse", icon: "browse", config: { route: "/podcasts/browse" } }
-                ] },
-                { id: "podcasts-library", label: "Library", type: "navigation", items: [
-                    { id: "podcasts-items", type: "page_link", label: "Podcasts", icon: "podcasts", config: { route: "/podcasts" } },
-                    { id: "podcasts-episodes", type: "page_link", label: "Episodes", icon: "play", config: { route: "/podcasts/episodes" } }
-                ] },
-                { id: "podcasts-collections", label: "Collections", type: "navigation", items: [
-                    { id: "podcasts-subscriptions", type: "page_link", label: "Subscriptions", icon: "playlists", config: { route: "/podcasts/subscriptions" } }
-                ] },
-                { id: "podcasts-discover", label: "Discover", type: "navigation", items: [
-                    { id: "podcasts-discover", type: "page_link", label: "Discover", icon: "recommended", config: { route: "/podcasts/discover" } },
-                    { id: "podcasts-trending", type: "page_link", label: "Trending", icon: "trending-up", config: { route: "/podcasts/trending" } }
+                    { id: "podcasts-home", type: "page_link", label: "Home", icon: "home", config: { route: "/podcasts" } }
                 ] }
             ]
         },
@@ -104,17 +91,7 @@ QtObject {
             mediaType: "concerts",
             sections: [
                 { id: "concerts-quick-jump", label: "Quick Jump", type: "navigation", items: [
-                    { id: "concerts-home", type: "page_link", label: "Home", icon: "home", config: { route: "/concerts" } },
-                    { id: "concerts-browse", type: "page_link", label: "Browse", icon: "browse", config: { route: "/concerts/browse" } }
-                ] },
-                { id: "concerts-library", label: "Library", type: "navigation", items: [
-                    { id: "concerts-items", type: "page_link", label: "Concerts", icon: "concerts", config: { route: "/concerts" } },
-                    { id: "concerts-venues", type: "page_link", label: "Venues", icon: "browse", config: { route: "/concerts/venues" } },
-                    { id: "concerts-artists", type: "page_link", label: "Artists", icon: "artists", config: { route: "/concerts/artists" } }
-                ] },
-                { id: "concerts-discover", label: "Discover", type: "navigation", items: [
-                    { id: "concerts-nearby", type: "page_link", label: "Nearby", icon: "browse", config: { route: "/concerts/nearby" } },
-                    { id: "concerts-recommended", type: "page_link", label: "Recommended", icon: "recommended", config: { route: "/concerts/recommended" } }
+                    { id: "concerts-home", type: "page_link", label: "Home", icon: "home", config: { route: "/concerts" } }
                 ] }
             ]
         },
@@ -122,20 +99,7 @@ QtObject {
             mediaType: "ebooks",
             sections: [
                 { id: "ebooks-quick-jump", label: "Quick Jump", type: "navigation", items: [
-                    { id: "ebooks-home", type: "page_link", label: "Home", icon: "home", config: { route: "/ebooks" } },
-                    { id: "ebooks-browse", type: "page_link", label: "Browse", icon: "browse", config: { route: "/ebooks/browse" } }
-                ] },
-                { id: "ebooks-library", label: "Library", type: "navigation", items: [
-                    { id: "ebooks-items", type: "page_link", label: "Books", icon: "ebooks", config: { route: "/ebooks" } },
-                    { id: "ebooks-authors", type: "page_link", label: "Authors", icon: "artists", config: { route: "/ebooks/authors" } },
-                    { id: "ebooks-series", type: "page_link", label: "Series", icon: "layers", config: { route: "/ebooks/series" } }
-                ] },
-                { id: "ebooks-collections", label: "Collections", type: "navigation", items: [
-                    { id: "ebooks-shelves", type: "page_link", label: "Shelves", icon: "playlists", config: { route: "/ebooks/shelves" } },
-                    { id: "ebooks-reading-lists", type: "page_link", label: "Reading Lists", icon: "book-open", config: { route: "/ebooks/reading-lists" } }
-                ] },
-                { id: "ebooks-discover", label: "Discover", type: "navigation", items: [
-                    { id: "ebooks-recommended", type: "page_link", label: "Recommended", icon: "recommended", config: { route: "/ebooks/recommended" } }
+                    { id: "ebooks-home", type: "page_link", label: "Home", icon: "home", config: { route: "/ebooks" } }
                 ] }
             ]
         }

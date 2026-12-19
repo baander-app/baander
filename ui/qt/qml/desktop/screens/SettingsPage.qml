@@ -51,6 +51,7 @@ FocusScope {
     readonly property alias connectionsSection: connectionsSection
     readonly property alias sidebarSection: sidebarSection
     readonly property alias aboutSection: aboutSection
+    readonly property alias downloadsButton: downloadsButton
 
     signal equalizerRequested()
     signal adminRequested()
@@ -344,6 +345,47 @@ FocusScope {
                     objectName: "settingsSidebarSection"
                     width: parent.width
                     store: settingsController
+                }
+            }
+
+            // Downloads
+            Column {
+                width: parent.width
+                spacing: 10
+
+                DesktopText {
+                    width: parent.width
+                    text: "Downloads"
+                    typeRole: DesktopTheme.text.label
+                    color: DesktopTheme.color.mutedForeground
+                }
+
+                DesktopCard {
+                    width: parent.width
+                    title: "Offline downloads"
+
+                    Row {
+                        width: parent.width
+                        spacing: 12
+
+                        DesktopText {
+                            width: Math.max(0, parent.width - downloadsButton.width - 12)
+                            text: "Manage offline download choices, estimates and queued downloads."
+                            typeRole: DesktopTheme.text.bodySm
+                            color: DesktopTheme.color.cardForeground
+                            wrapMode: Text.WordWrap
+                            elide: Text.ElideNone
+                        }
+
+                        DesktopButton {
+                            id: downloadsButton
+                            objectName: "settingsDownloadsButton"
+                            text: "Open Downloads"
+                            size: "sm"
+                            variant: "secondary"
+                            onClicked: root.navigate("/downloads")
+                        }
+                    }
                 }
             }
 
