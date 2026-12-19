@@ -55,6 +55,36 @@ QString ApiResponse::oauthErrorDescription() const
     return json.object().value(QStringLiteral("error_description")).toString();
 }
 
+std::optional<TokenPair> tokenPairFromFirstPartyJson(const QJsonObject &json, const QDateTime &now,
+                                                     const QString &previousRefreshToken, QString *error)
+{
+    QJsonObject data = json.value(QStringLiteral("data")).toObject();
+    if (data.isEmpty()) data = json;
+    const QString accessToken = data.value(QStringLiteral("accessToken")).toString();
+    if (accessToken.isEmpty()) {
+        setError(error, QStringLiteral("The token response has no accessToken."));
+        return std::nullopt;
+    }
+    if (!data.value(QStringLiteral("expiresIn")).isDouble()) {
+        setError(error, QStringLiteral("The token response has no expiresIn."));
+        return std::nullopt;
+    }
+    const int expiresIn = data.value(QStringLiteral("expiresIn")).toInt();
+    if (expiresIn <= 0) {
+        setError(error, QStringLiteral("The token response has an invalid expiresIn."));
+        return std::nullopt;
+    }
+    QString refreshToken = data.value(QStringLiteral("refreshToken")).toString();
+    if (refreshToken.isEmpty()) refreshToken = previousRefreshToken;
+
+    TokenPair pair;
+    pair.accessToken = accessToken;
+    pair.refreshToken = refreshToken;
+    pair.expiresAt = now.addSecs(expiresIn);
+    pair.scope = data.value(QStringLiteral("scope")).toString();
+    return pair;
+}
+
 std::optional<TokenPair> tokenPairFromJson(const QJsonObject &json, const QDateTime &now,
                                            const QString &previousRefreshToken, QString *error)
 {
@@ -147,6 +177,16 @@ void ApiClient::setRefreshLeewaySeconds(int seconds)
 int ApiClient::refreshLeewaySeconds() const
 {
     return refreshLeewaySeconds_;
+}
+
+void ApiClient::setFirstPartyRefresh(bool enabled)
+{
+    firstPartyRefresh_ = enabled;
+}
+
+bool ApiClient::firstPartyRefresh() const
+{
+    return firstPartyRefresh_;
 }
 
 void ApiClient::setClock(std::function<QDateTime()> clock)
@@ -299,6 +339,7 @@ void ApiClient::handleReply(const std::shared_ptr<RequestState> &state, QNetwork
     const QString networkErrorString = reply->error() == QNetworkReply::NoError ? QString() : reply->errorString();
     const QByteArray body = reply->readAll();
     const QByteArray nextNonce = headerValue(reply, "DPoP-Nonce");
+    const QList<QPair<QByteArray, QByteArray>> headers = reply->rawHeaderPairs();
     reply->deleteLater();
 
     if (!nextNonce.isEmpty()) nonce_ = QString::fromLatin1(nextNonce);
@@ -308,6 +349,7 @@ void ApiClient::handleReply(const std::shared_ptr<RequestState> &state, QNetwork
     response.body = body;
     response.networkError = networkError;
     response.error = networkErrorString;
+    response.headers = headers;
     if (!body.isEmpty()) {
         QJsonParseError parseError{};
         response.json = QJsonDocument::fromJson(body, &parseError);
@@ -363,19 +405,17 @@ void ApiClient::requestRefresh(RefreshDone done)
     refreshInFlight_ = true;
     refreshWaiters_.append(std::move(done));
 
-    QJsonObject parameters{
-        {QStringLiteral("grant_type"), QStringLiteral("refresh_token")},
-        {QStringLiteral("refresh_token"), tokens_.refreshToken},
-    };
-    if (!clientId_.isEmpty()) parameters.insert(QStringLiteral("client_id"), clientId_);
-
-    tokenRequest(parameters, [this](const ApiResponse &response) {
+    const auto finish = [this](const ApiResponse &response) {
         ApiResponse result = response;
         bool ok = false;
         if (response.ok) {
             const QDateTime now = clock_ ? clock_() : QDateTime::currentDateTimeUtc();
             QString parseError;
-            const auto pair = tokenPairFromJson(response.json.object(), now, tokens_.refreshToken, &parseError);
+            const auto pair = firstPartyRefresh_
+                                  ? tokenPairFromFirstPartyJson(response.json.object(), now,
+                                                                tokens_.refreshToken, &parseError)
+                                  : tokenPairFromJson(response.json.object(), now,
+                                                      tokens_.refreshToken, &parseError);
             if (pair) {
                 tokens_ = *pair;
                 ok = true;
@@ -386,9 +426,34 @@ void ApiClient::requestRefresh(RefreshDone done)
             }
         } else {
             const QString oauthError = response.oauthError();
-            if (oauthError == QStringLiteral("invalid_grant") || oauthError == QStringLiteral("invalid_client")
-                || oauthError == QStringLiteral("unauthorized_client")) {
-                emit refreshRejected(oauthError, response.oauthErrorDescription());
+            const bool rejected = firstPartyRefresh_
+                                      ? (response.status == 401
+                                         || (response.status == 400 && !oauthError.isEmpty()
+                                             && oauthError != QStringLiteral("use_dpop_nonce")))
+                                      : (oauthError == QStringLiteral("invalid_grant")
+                                         || oauthError == QStringLiteral("invalid_client")
+                                         || oauthError == QStringLiteral("unauthorized_client"));
+            if (rejected) {
+                const QJsonObject root = response.json.object();
+                const QJsonObject projectError = root.value(QStringLiteral("error")).toObject();
+                const QString description = !response.oauthErrorDescription().isEmpty()
+                                                ? response.oauthErrorDescription()
+                                                : projectError.value(QStringLiteral("message")).toString();
+                emit refreshRejected(firstPartyRefresh_
+                                         ? QStringLiteral("refresh_rejected")
+                                         : oauthError,
+                                     description);
+            }
+            if (result.error.isEmpty()) {
+                const QJsonObject root = response.json.object();
+                const QJsonObject projectError = root.value(QStringLiteral("error")).toObject();
+                result.error = !response.oauthErrorDescription().isEmpty()
+                                   ? response.oauthErrorDescription()
+                                   : !projectError.value(QStringLiteral("message")).toString().isEmpty()
+                                         ? projectError.value(QStringLiteral("message")).toString()
+                                         : !oauthError.isEmpty()
+                                               ? oauthError
+                                               : QStringLiteral("The refresh request failed.");
             }
         }
 
@@ -396,7 +461,33 @@ void ApiClient::requestRefresh(RefreshDone done)
         const QList<RefreshDone> waiters = std::move(refreshWaiters_);
         refreshWaiters_.clear();
         for (const RefreshDone &waiter : waiters) waiter(ok, result);
-    });
+    };
+
+    if (firstPartyRefresh_) {
+        ApiRequest request;
+        request.method = "POST";
+        request.path = QStringLiteral("/api/auth/refresh");
+        request.body = QJsonDocument(QJsonObject{
+            {QStringLiteral("refreshToken"), tokens_.refreshToken},
+        }).toJson(QJsonDocument::Compact);
+        request.contentType = "application/json";
+        request.authenticated = false;
+        request.dpop = true;
+
+        auto state = std::make_shared<RequestState>();
+        state->request = request;
+        state->url = resolveUrl(request.path);
+        state->callback = finish;
+        startRequest(state);
+        return;
+    }
+
+    QJsonObject parameters{
+        {QStringLiteral("grant_type"), QStringLiteral("refresh_token")},
+        {QStringLiteral("refresh_token"), tokens_.refreshToken},
+    };
+    if (!clientId_.isEmpty()) parameters.insert(QStringLiteral("client_id"), clientId_);
+    tokenRequest(parameters, finish);
 }
 
 } // namespace baander::core

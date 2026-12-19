@@ -117,6 +117,27 @@ target_include_directories(tst_app_integration PRIVATE "${CMAKE_CURRENT_SOURCE_D
 set_target_properties(tst_app_integration PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 add_test(NAME tst_app_integration COMMAND tst_app_integration)
 
+
+qt_add_executable(tst_desktop_server_config desktop/tst_desktop_server_config.cpp)
+target_link_libraries(tst_desktop_server_config PRIVATE desktop core Qt6::Test)
+add_test(NAME tst_desktop_server_config COMMAND tst_desktop_server_config)
+
+qt_add_executable(tst_desktop_auth desktop/tst_desktop_auth.cpp desktop/desktop_test_helpers.h)
+target_link_libraries(tst_desktop_auth PRIVATE desktop core Qt6::Test)
+add_test(NAME tst_desktop_auth COMMAND tst_desktop_auth)
+
+qt_add_executable(tst_desktop_api desktop/tst_desktop_api.cpp desktop/desktop_test_helpers.h)
+target_link_libraries(tst_desktop_api PRIVATE desktop core Qt6::Test Qt6::Qml)
+add_test(NAME tst_desktop_api COMMAND tst_desktop_api)
+
+qt_add_executable(tst_desktop_auth_qml desktop/tst_desktop_auth_qml.cpp)
+target_link_libraries(tst_desktop_auth_qml
+    PRIVATE desktop core themeplugin desktopauthplugin Qt6::Quick Qt6::QuickTest Qt6::Qml)
+target_compile_definitions(tst_desktop_auth_qml PRIVATE
+    QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/desktop/qml")
+set_target_properties(tst_desktop_auth_qml PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
+add_test(NAME tst_desktop_auth_qml COMMAND tst_desktop_auth_qml)
+
 qt_add_executable(tst_media_delivery playback/tst_media_delivery.cpp)
 target_link_libraries(tst_media_delivery PRIVATE playback core Qt6::Test)
 add_test(NAME tst_media_delivery COMMAND tst_media_delivery)
@@ -210,7 +231,9 @@ set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client 
     tst_viewing_model tst_viewing_client tst_lyrics_model tst_qml tst_now_playing_integration tst_app_integration
     tst_media_delivery tst_subtitle_assets tst_viewing_progress tst_refresh_rate tst_output_options tst_playback_engine tst_mpv tst_mpv_resilience
     tst_media_preferences tst_series_preferences tst_player_session tst_equalizer_chain tst_loudness tst_music_engine tst_music_mpv
-    tst_disc_menu tst_qualify tst_qualify_qml tst_preview_integration PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+    tst_disc_menu tst_qualify tst_qualify_qml tst_preview_integration
+    tst_desktop_server_config tst_desktop_auth tst_desktop_api tst_desktop_auth_qml
+    PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 if(TARGET tst_sdl3_gamepad)
     set_tests_properties(tst_sdl3_gamepad PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 endif()

@@ -33,6 +33,11 @@ std::optional<TokenPair> tokenPairFromJson(const QJsonObject &json, const QDateT
                                            const QString &previousRefreshToken = {},
                                            QString *error = nullptr);
 
+/** Parses a first-party token response shaped {data:{accessToken, refreshToken, expiresIn}}. */
+std::optional<TokenPair> tokenPairFromFirstPartyJson(const QJsonObject &json, const QDateTime &now,
+                                                     const QString &previousRefreshToken = {},
+                                                     QString *error = nullptr);
+
 struct ApiResponse {
     bool ok = false;
     int status = 0;
@@ -40,6 +45,7 @@ struct ApiResponse {
     QJsonDocument json;
     QString error;
     int networkError = 0;
+    QList<QPair<QByteArray, QByteArray>> headers;
 
     QString oauthError() const;
     QString oauthErrorDescription() const;
@@ -86,6 +92,13 @@ public:
     void setRefreshLeewaySeconds(int seconds);
     int refreshLeewaySeconds() const;
 
+    /**
+     * Refreshes through the first-party /api/auth/refresh endpoint with the refreshToken body
+     * field and a DPoP proof without an access token, instead of the delegated OAuth grant.
+     */
+    void setFirstPartyRefresh(bool enabled);
+    bool firstPartyRefresh() const;
+
     void setClock(std::function<QDateTime()> clock);
 
     void setDpopNonce(const QString &nonce);
@@ -124,6 +137,7 @@ private:
     int refreshLeewaySeconds_ = 30;
     std::function<QDateTime()> clock_;
     bool refreshInFlight_ = false;
+    bool firstPartyRefresh_ = false;
     QList<RefreshDone> refreshWaiters_;
 };
 

@@ -8,13 +8,17 @@ the 10-foot mode: a TV interface driven by a remote.
 | Target and directory | Scope | Links |
 |---|---|---|
 | `core` (`src/core`) | API client, DPoP, key storage, sign-ins, socket, models, application identity | Qt Core |
+| `desktop` (`src/desktop`) | Desktop-mode server settings, first-party auth/session controller and authenticated QML API bridge | `core`, Qt Qml |
 | `playback` (`src/playback`) | libmpv video, music engine, delivery, refresh rate matching | `core` |
 | `input` (`src/input`) | HDMI-CEC, gamepad and remote keys, delivered as Qt key events | Qt Gui |
 | `theme` (`qml/Theme`) | the `Baander.Theme` QML singleton | Qt Quick |
+| `desktopauth` (`qml/desktop/auth`) | the `Baander.Desktop.Auth` QML module: desktop auth gate and screens | `theme` |
 | `app` (`src/app`) | `main`, the window and QML registration; builds the `baander` executable | all of the above |
 
 `core`, `playback` and `input` are static libraries. `core` and `playback` stay free of QML, so their Qt Tests run
-without a scene graph. `core` holds the application identity, the DPoP proof builder and signed HTTP client,
+without a scene graph. The `desktop` library links Qt Qml for the JS callback types of its API bridge; its session
+controller uses the same core DPoP and key-store types as the TV box flows.
+`core` holds the application identity, the DPoP proof builder and signed HTTP client,
 the DPoP key stores (an OpenSSL Ed25519 file backend and a TPM 2.0 ES256 backend built when `tpm2-tss` is
 found), member sign-in, storage and entry PINs (salted Argon2id hashes through OpenSSL's `ARGON2ID` KDF in
 `0600` files, with a 60-second lock after five wrong entries), the active member whose switch releases the
@@ -121,6 +125,101 @@ viewing and lyrics models to that member's client. `EnginePlaybackAdapter` maps 
 window to the controller; `AppRoot` and `AppWorkspace` in `Baander.Screens` route the screen seams, rail entries, player
 overlay, prompts, member settings, box settings and rail-PIN prompt. Closing the window shuts the live sessions down so every member receives a close
 report.
+
+## Desktop authentication and API bridge
+
+The desktop mode's first-party session lives in `src/desktop` and is driven through two context properties:
+`desktopAuth` (a `DesktopAuthController`) and `desktopApi` (a `DesktopApi`). `DesktopAuthController` exposes the
+signed-in profile as `authenticated`, `initializing`, `loading`, `user`/`profile` (`publicId`, `name`, `email`,
+`roles`, `guest`, `hasPassword`, `emailVerified`/`emailVerifiedAt`, `totpEnabled`, `pendingEmail`,
+`guestExpiresAt`, `isAdmin`, `isSuperAdmin`), `errorMessage`/`errorCode`/`errorReason`/`retryAfterSeconds`,
+`notice`, `totpRequired` and `serverUrl`, plus registration, guest-setup, device-authorization and OAuth-consent
+state properties. Its invokables are `initialize`, `login(email, password, totpCode, honeypot)`,
+`registerUser(name, email, password)`, `checkRegistrationOpen`, `requestPasswordReset`, `resetPassword`,
+`verifyEmail`, `resendVerificationEmail`, `guestSetupInspect`, `guestSetupPassword`, `logout`, `refreshProfile`,
+`retry`, `setServerUrl`, `clearError`, `clearNotice`, `hasRole`, `verifyDeviceCode`,
+`decideDeviceAuthorization`, `lookupAuthorization`, `decideAuthorization` and their reset helpers. State and
+operation results are announced with `authenticatedChanged`, `initializingChanged`, `loadingChanged`,
+`profileChanged`, `sessionChanged`, `serverUrlChanged`, `errorMessageChanged`, `noticeChanged`,
+`operationFinished(operation, ok, message)`, `sessionExpired` and the page-specific changed signals.
+
+The server address is stored under `serverUrl` in the shared
+`QSettings(QSettings::IniFormat, QSettings::UserScope, "baander", "desktop")` file (`~/.config/baander/desktop.ini`
+on Linux), beside the desktop foundation's `uiMode` key. Without a saved value it reads `BAANDER_SERVER_URL`, then
+`server_url` from the box configuration at `/etc/baander/box.conf` (or `BAANDER_BOX_CONFIG`). Addresses must be
+`http` or `https` with no path, credentials, query or fragment; `setServerUrl` saves a new address and clears any
+local session for the previous server. Qt's normal TLS verification and `SSL_CERT_FILE` trust, which the preview
+setup uses, apply to the API client.
+
+Signing in creates a fresh DPoP key (TPM when the startup probe finds a usable TPM, otherwise an OpenSSL Ed25519
+file) and posts `/api/auth/login`; `totpCode` is sent when provided and the hidden honeypot field as `username`. A
+`400 use_dpop_nonce` challenge is retried once with the challenge's `DPoP-Nonce`, and `AUTH_TOTP_REQUIRED` sets
+`totpRequired` so the login screen reveals the code field. The token pair, full profile and current nonce are
+written to a 0600 `session.json` in `QStandardPaths::AppDataLocation/desktop` beside the key files. Relaunch
+restores the cached session immediately, then validates it with `GET /api/auth/me` using the saved nonce; a
+network failure keeps the cached session and reports the connection error, while a rejected session clears the
+local file and key. After a successful password reset, the current session is cleared as the server has revoked
+its chain.
+
+Access tokens refresh through the first-party `POST /api/auth/refresh` body `{refreshToken}` with a DPoP proof that
+has no access token or `ath` claim. The refresh answers `400 use_dpop_nonce` until a nonce is included; the client
+handles that retry through the same nonce handling as other requests, and concurrent expired or 401 requests wait
+for one refresh. Rotated tokens and the response nonce are persisted; a 401 or OAuth rejection of the refresh clears
+the session and key, while a transport failure or 503 leaves the session and fails only that request. `logout` posts
+`/api/auth/logout` and then clears the local session and key even when the server cannot be reached, leaving a
+notice when the server-side session may remain active.
+
+The QML module `Baander.Desktop.Auth` provides `AuthPage`, the local form/alert/button primitives and the screens
+`LoginScreen`, `RegisterScreen`, `ForgotPasswordScreen`, `ResetPasswordScreen`, `VerifyEmailScreen`,
+`GuestSetupScreen`, `OAuthConsentScreen`, `DeviceAuthorizationScreen` and `ServerSetupScreen`. `DesktopAuthRoot`
+is the embeddable auth gate: add `Baander.Desktop.Auth`, place `DesktopAuthRoot` in the shell (or set its `auth`
+property to a controller), and call `openLogin()`, `openRegister()`, `openForgotPassword()`,
+`openResetPassword(token)`, `openVerifyEmail(token)`, `openGuestSetup(token)`, `openDeviceAuthorization(code)`,
+`openOAuthConsent(clientId, requestUri)` or `openServerSetup()`. Its `currentRoute` and `currentPage` properties
+and `authenticated`/`continueRequested` signals let the shell show or hide the signed-in desktop surface. Without a
+server address the gate shows the server setup; otherwise it shows login, registration, reset, verification,
+guest password setup, consent and device screens. `openVerifyEmail` passes its token to the signed-in
+verification screen, while `openGuestSetup` inspects that token and sets up the guest's password while signed out. The OAuth consent decision shows its validated return address
+and opens it only from its button, never automatically. Wire the objects before loading `DesktopAuthRoot`:
+
+```cpp
+engine.rootContext()->setContextProperty(QStringLiteral("desktopAuth"), &authController);
+engine.rootContext()->setContextProperty(QStringLiteral("desktopApi"), &desktopApi);
+```
+
+`DesktopApi` wraps the session's `ApiClient` for QML screens. Its invokables are `get(path, callback)`,
+`getWithQuery(path, query, callback)`, `post`/`postWithQuery`, `put`/`putWithQuery`, `patch`/`patchWithQuery`,
+`remove`/`del`/`removeWithQuery`, and `request(method, path, body, query, callback)`. The callback is optional;
+every call also emits `responseReady(requestId, response)`. A response map carries `ok`, `status`, `data` (the
+parsed JSON root, or null for an empty/non-JSON body), `error`, `errorCode`, `errorReason`, `retryAfterSeconds`
+and `networkError`; HTTP validation envelopes become a readable message, and a transport failure reports status 0.
+Query maps may carry strings, numbers, booleans or lists (repeated query keys); an empty body map sends no body.
+All calls use the stored session and its DPoP proof, so expiry or a 401 triggers one shared refresh and retry.
+Login, logout and server changes reset the bridge (`resetOccurred`, `sessionChanged`, `readyChanged`), and an
+in-flight request from the previous session answers `ok: false` with `errorCode: session_changed` instead of
+applying stale data. Example:
+
+```qml
+Component.onCompleted: desktopApi.getWithQuery("/api/songs/", { "limit": 50 }, function(response) {
+    if (!response.ok) {
+        console.warn(response.status, response.error);
+        return;
+    }
+    // response.data.data is the API envelope's data array
+})
+```
+
+Platform WebAuthn passkeys have no Qt implementation in this client: passkey sign-in and guest passkey setup
+are not called, and the screens show the password paths with a note that passkeys require the web app in a
+browser. An account with only a passkey must use the web app. Saved tokens are protected by the 0600 session file
+permissions, not by an OS keychain; the TPM protects only a TPM-backed DPoP key, not the token file. Logout
+failures are not queued for retry, so a server that is unreachable at logout may keep the session until it is
+revoked elsewhere or expires.
+
+`tst_desktop_server_config`, `tst_desktop_auth`, `tst_desktop_api` and `tst_desktop_auth_qml` cover the server URL
+defaults and persistence, password/TOTP/nonce login, refresh rotation and 401 retry, rejected refresh, logout,
+registration/reset/verification/guest/device/OAuth endpoints with request shapes and errors, the QML bridge's
+methods and callbacks, and the auth screens' state transitions using a local HTTP server and a QML auth stub.
 
 ## Build and test
 

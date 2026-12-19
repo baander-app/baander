@@ -30,7 +30,19 @@
       "responses": {
         "200": [
           "data.publicId",
-          "data.name"
+          "data.name",
+          "data.email",
+          "data.emailVerifiedAt",
+          "data.createdAt",
+          "data.roles",
+          "data.totpEnabled",
+          "data.hasPassword",
+          "data.guest",
+          "data.guestExpiresAt",
+          "data.pendingEmail"
+        ],
+        "401": [
+          "error.message"
         ]
       }
     },
@@ -1038,17 +1050,34 @@
       "path": "/api/auth/login",
       "request": [
         "email",
-        "password"
+        "password",
+        "totpCode"
       ],
       "responses": {
         "200": [
           "data.accessToken",
-          "data.refreshToken",
+          "data.tokenType",
           "data.expiresIn",
+          "data.refreshToken",
           "data.user.publicId",
-          "data.user.name"
+          "data.user.name",
+          "data.user.email",
+          "data.user.emailVerifiedAt",
+          "data.user.createdAt",
+          "data.user.roles",
+          "data.user.totpEnabled",
+          "data.user.hasPassword",
+          "data.user.guest",
+          "data.user.guestExpiresAt",
+          "data.user.pendingEmail"
         ],
-        "401": []
+        "401": [
+          "error.message",
+          "error.code"
+        ],
+        "503": [
+          "error.message"
+        ]
       }
     },
     {
@@ -1060,10 +1089,15 @@
           "data.userCode",
           "data.clientId",
           "data.clientName",
-          "data.scopes"
+          "data.scopes",
+          "data.expiresAt"
         ],
-        "400": [],
-        "401": []
+        "400": [
+          "error.message"
+        ],
+        "401": [
+          "error.message"
+        ]
       }
     },
     {
@@ -1078,8 +1112,15 @@
           "data.decision",
           "data.message"
         ],
-        "400": [],
-        "401": []
+        "400": [
+          "error.message"
+        ],
+        "401": [
+          "error.message"
+        ],
+        "422": [
+          "error.message"
+        ]
       }
     },
     {
@@ -1282,6 +1323,263 @@
       "request": [],
       "responses": {
         "204": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/auth/refresh",
+      "request": [
+        "refreshToken"
+      ],
+      "responses": {
+        "200": [
+          "data.accessToken",
+          "data.tokenType",
+          "data.expiresIn",
+          "data.refreshToken"
+        ],
+        "401": [
+          "error.message"
+        ],
+        "422": [
+          "error.message"
+        ],
+        "503": [
+          "error.message"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/auth/logout",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.message"
+        ],
+        "401": [
+          "error.message"
+        ],
+        "503": [
+          "error.message"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/auth/register",
+      "request": [
+        "name",
+        "email",
+        "password"
+      ],
+      "responses": {
+        "202": [
+          "data.message"
+        ],
+        "400": [
+          "error.message"
+        ],
+        "403": [
+          "error.message"
+        ],
+        "422": [
+          "error.message"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/auth/registration",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.open"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/auth/password/reset-request",
+      "request": [
+        "email"
+      ],
+      "responses": {
+        "200": [
+          "data.message"
+        ],
+        "422": [
+          "error.message"
+        ],
+        "429": [
+          "error.message"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/auth/password/reset",
+      "request": [
+        "token",
+        "password"
+      ],
+      "responses": {
+        "200": [
+          "data.message"
+        ],
+        "400": [
+          "error.message"
+        ],
+        "422": [
+          "error.message"
+        ],
+        "429": [
+          "error.message"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/auth/email/verify",
+      "request": [
+        "token"
+      ],
+      "responses": {
+        "200": [
+          "data.message",
+          "data.emailChanged"
+        ],
+        "400": [
+          "error.message"
+        ],
+        "401": [
+          "error.message"
+        ],
+        "403": [
+          "error.message"
+        ],
+        "422": [
+          "error.message"
+        ],
+        "429": [
+          "error.message"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/auth/me/email/verification",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.message"
+        ],
+        "401": [
+          "error.message"
+        ],
+        "429": [
+          "error.message"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/auth/guest-setup/inspect",
+      "request": [
+        "token"
+      ],
+      "responses": {
+        "200": [
+          "data.name",
+          "data.expiresAt"
+        ],
+        "410": [
+          "error.message"
+        ],
+        "422": [
+          "error.message"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/auth/guest-setup/password",
+      "request": [
+        "token",
+        "email",
+        "password"
+      ],
+      "responses": {
+        "200": [
+          "data.accessToken",
+          "data.tokenType",
+          "data.expiresIn",
+          "data.refreshToken",
+          "data.user.publicId",
+          "data.user.name",
+          "data.user.email",
+          "data.user.emailVerifiedAt",
+          "data.user.createdAt",
+          "data.user.roles",
+          "data.user.totpEnabled",
+          "data.user.hasPassword",
+          "data.user.guest",
+          "data.user.guestExpiresAt",
+          "data.user.pendingEmail"
+        ],
+        "400": [
+          "error.message"
+        ],
+        "410": [
+          "error.message"
+        ],
+        "422": [
+          "error.message"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/oauth/authorize",
+      "request": [],
+      "responses": {
+        "200": [
+          "client_id",
+          "client_name",
+          "client_type",
+          "scopes",
+          "redirect_uri"
+        ],
+        "400": [
+          "error",
+          "error_description",
+          "redirect_uri"
+        ],
+        "401": [
+          "error.message"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/oauth/authorize",
+      "request": [
+        "client_id",
+        "request_uri",
+        "decision"
+      ],
+      "responses": {
+        "200": [
+          "redirect_uri"
+        ],
+        "400": [
+          "error",
+          "error_description",
+          "redirect_uri"
+        ],
+        "401": [
+          "error.message"
+        ]
       }
     }
   ]

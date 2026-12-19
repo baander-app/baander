@@ -1,0 +1,181 @@
+import QtQuick
+import Baander.Theme
+
+AuthPage {
+    id: root
+    objectName: "loginScreen"
+    property var auth: null
+    property string serverUrl: ""
+    property string localError: ""
+    signal registerRequested()
+    signal forgotPasswordRequested()
+    signal changeServerRequested()
+    property alias emailInput: emailField
+    property alias passwordInput: passwordField
+    property alias totpInput: totpField
+    property alias loginButton: loginButton
+    property alias honeypotInput: honeypotField
+
+    title: "Log in"
+    subtitle: "Sign in to your Bånder account on this desktop."
+    contentItem: Column {
+        spacing: 12
+
+        AuthAlert {
+            objectName: "loginErrorAlert"
+            text: root.localError.length > 0 ? root.localError
+                  : (root.auth && root.auth.errorMessage ? root.auth.errorMessage : "")
+        }
+
+        AuthAlert {
+            objectName: "loginNoticeAlert"
+            tone: "success"
+            text: root.auth && root.auth.notice ? root.auth.notice : ""
+        }
+
+        AuthTextField {
+            id: emailField
+            objectName: "loginEmailField"
+            label: "Email"
+            placeholder: "you@baander.app"
+            inputMethodHints: Qt.ImhEmailCharactersOnly | Qt.ImhNoPredictiveText
+            onAccepted: root.submit()
+        }
+
+        AuthTextField {
+            id: passwordField
+            objectName: "loginPasswordField"
+            label: "Password"
+            echoMode: TextInput.Password
+            inputMethodHints: Qt.ImhHiddenText | Qt.ImhNoPredictiveText
+            onAccepted: root.submit()
+        }
+
+        AuthTextField {
+            id: totpField
+            objectName: "loginTotpField"
+            visible: root.auth !== null && root.auth.totpRequired === true
+            label: "Authentication code"
+            placeholder: "123456"
+            inputMethodHints: Qt.ImhDigitsOnly
+            onAccepted: root.submit()
+        }
+
+        Item {
+            width: parent.width
+            height: forgotLink.implicitHeight
+
+            AuthLink {
+                id: forgotLink
+                anchors.left: parent.left
+                text: "Forgot password?"
+                onClicked: root.forgotPasswordRequested()
+            }
+        }
+
+        AuthButton {
+            id: loginButton
+            objectName: "loginButton"
+            text: root.auth && root.auth.loading ? "Signing in…" : "Log in"
+            enabled: !root.auth || root.auth.loading !== true
+            onClicked: root.submit()
+        }
+
+        AuthLink {
+            alignCenter: true
+            text: "Create an account"
+            onClicked: root.registerRequested()
+        }
+
+        Rectangle {
+            width: parent.width
+            height: 1
+            color: Theme.color.border
+        }
+
+        AuthButton {
+            objectName: "passkeyLoginButton"
+            text: "Sign in with a passkey"
+            primary: false
+            enabled: false
+        }
+
+        Text {
+            width: parent.width
+            text: "Passkeys are not available in the Qt desktop app yet. Use your password here, or sign in with a passkey in the web app in a browser."
+            color: Theme.color.mutedForeground
+            font.family: Theme.font.ui
+            font.pixelSize: 12
+            wrapMode: Text.WordWrap
+        }
+
+        Item {
+            width: parent.width
+            height: serverRow.implicitHeight
+
+            Row {
+                id: serverRow
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: 8
+
+                Text {
+                    text: "Server: " + (root.serverUrl.length > 0 ? root.serverUrl
+                                     : (root.auth && root.auth.serverUrl ? root.auth.serverUrl : "not set"))
+                    color: Theme.color.mutedForeground
+                    font.family: Theme.font.ui
+                    font.pixelSize: 12
+                }
+
+                AuthLink {
+                    text: "Change"
+                    onClicked: root.changeServerRequested()
+                }
+            }
+        }
+
+        // Hidden from people, like the web form's honeypot field.
+        TextInput {
+            id: honeypotField
+            objectName: "loginUsernameHoneypot"
+            visible: false
+            width: 0
+            height: 0
+            opacity: 0
+        }
+    }
+
+    Connections {
+        target: root.auth
+        ignoreUnknownSignals: true
+        function onOperationFinished(operation, ok, message) {
+            if (operation === "login" && ok) {
+                passwordField.text = "";
+                totpField.text = "";
+                root.localError = "";
+            } else if (operation === "login" && !ok && root.auth && root.auth.totpRequired) {
+                totpField.forceActiveFocus();
+            }
+        }
+        function onServerUrlChanged() {
+            root.localError = "";
+        }
+    }
+
+    function submit() {
+        if (!root.auth || root.auth.loading) return;
+        const email = emailField.text.trim();
+        if (email.length === 0) {
+            root.localError = "Enter your email address.";
+            emailField.forceActiveFocus();
+            return;
+        }
+        if (passwordField.text.length === 0) {
+            root.localError = "Enter your password.";
+            passwordField.forceActiveFocus();
+            return;
+        }
+        root.localError = "";
+        const code = root.auth.totpRequired === true ? totpField.text.trim() : "";
+        root.auth.login(email, passwordField.text, code, honeypotField.text);
+    }
+}
