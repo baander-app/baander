@@ -20,6 +20,7 @@
 #include <optional>
 
 Q_IMPORT_QML_PLUGIN(Baander_ThemePlugin)
+Q_IMPORT_QML_PLUGIN(Baander_TypographyPlugin)
 Q_IMPORT_QML_PLUGIN(Baander_ComponentsPlugin)
 Q_IMPORT_QML_PLUGIN(Baander_QualifyPlugin)
 

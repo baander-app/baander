@@ -1,23 +1,24 @@
 import QtQuick
 import QtTest
 import Baander.DesktopTheme
+import Baander.Desktop.Components
 
 TestCase {
     name: "DesktopTheme"
 
     Component {
         id: label
-        Text {
-            property QtObject typeRole: DesktopTheme.text.body
+        DesktopText {
             text: "Bånder"
-            color: DesktopTheme.color.foreground
-            font.family: DesktopTheme.font.ui
-            font.pixelSize: typeRole.size
-            font.weight: typeRole.weight
-            font.letterSpacing: typeRole.letterSpacing
-            font.capitalization: typeRole.capitalization
-            lineHeight: typeRole.lineHeight
-            lineHeightMode: Text.ProportionalHeight
+            typeRole: DesktopTheme.text.body
+        }
+    }
+
+    Component {
+        id: timecode
+        DesktopText {
+            text: "1:23:45"
+            typeRole: DesktopTheme.text.timecode
         }
     }
 
@@ -26,6 +27,8 @@ TestCase {
         verify(item !== null);
         compare(item.font.pixelSize, 15);
         compare(item.font.weight, Font.Normal);
+        compare(item.font.family, DesktopTheme.font.ui);
+        compare(item.lineHeight, DesktopTheme.text.body.lineHeight);
         verify(Qt.colorEqual(item.color, "#f0f0f2"));
         verify(Qt.colorEqual(DesktopTheme.color.primary, "#a78bfa"));
         verify(Qt.colorEqual(DesktopTheme.color.primaryForeground, "#000000"));
@@ -34,6 +37,29 @@ TestCase {
         compare(DesktopTheme.text.minimumSize, 11);
         compare(DesktopTheme.text.label.capitalization, Font.AllUppercase);
         compare(DesktopTheme.text.label.letterSpacing, 1.44);
+
+        const mono = createTemporaryObject(timecode, this);
+        compare(mono.font.family, DesktopTheme.font.mono);
+        compare(mono.font.pixelSize, DesktopTheme.text.timecode.size);
+        compare(mono.font.weight, DesktopTheme.text.timecode.weight);
+        compare(mono.font.features.tnum, 1);
+        compare(mono.lineHeight, DesktopTheme.text.timecode.lineHeight);
+    }
+
+    function test_all_ten_roles_are_present_and_carry_the_family_selection() {
+        const roles = ["hero", "titleLg", "title", "subtitle", "body", "bodySm", "caption", "label", "timecode", "monoSm"];
+        for (const name of roles) {
+            const role = DesktopTheme.text[name];
+            verify(role !== undefined, name);
+            verify(role.weight >= 400 && role.weight <= 700, name + ": " + role.weight);
+            compare(role.mono, name === "timecode" || name === "monoSm", name);
+        }
+        compare(DesktopTheme.font.weightRegular, 400);
+        compare(DesktopTheme.font.weightMedium, 500);
+        compare(DesktopTheme.font.weightSemiBold, 600);
+        compare(DesktopTheme.font.weightBold, 700);
+        compare(DesktopTheme.text.label.capitalization, Font.AllUppercase);
+        compare(DesktopTheme.text.body.capitalization, Font.MixedCase);
     }
 
     function test_spacing_radii_durations_match_the_web_scale() {

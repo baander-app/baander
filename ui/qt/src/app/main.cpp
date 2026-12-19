@@ -5,6 +5,7 @@
 #include "core/identity.h"
 #include "desktop/desktop_auth_controller.h"
 #include "desktop/desktop_api.h"
+#include "typography/fonts.h"
 
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -15,6 +16,7 @@
 #include <QQuickWindow>
 
 Q_IMPORT_QML_PLUGIN(Baander_ThemePlugin)
+Q_IMPORT_QML_PLUGIN(Baander_TypographyPlugin)
 Q_IMPORT_QML_PLUGIN(Baander_DesktopThemePlugin)
 Q_IMPORT_QML_PLUGIN(Baander_Desktop_ComponentsPlugin)
 Q_IMPORT_QML_PLUGIN(Baander_Desktop_ScreensPlugin)
@@ -36,6 +38,8 @@ int main(int argc, char *argv[])
         ? installedInputConf : QStringLiteral(BAANDER_QT_INPUT_CONF_PATH);
     qputenv("BAANDER_QT_INPUT_CONF", inputConf.toLocal8Bit());
     QGuiApplication application(argc, argv);
+    QString fontError;
+    if (!baander::typography::registerBundledFonts(&fontError)) qWarning().noquote() << fontError;
     baander::desktop::DesktopAuthController authController;
     baander::desktop::DesktopApi desktopApi(&authController);
 

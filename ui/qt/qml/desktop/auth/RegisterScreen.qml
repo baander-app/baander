@@ -1,5 +1,6 @@
 import QtQuick
-import Baander.Theme
+import Baander.Desktop.Components
+import Baander.DesktopTheme
 
 AuthPage {
     id: root
@@ -83,12 +84,12 @@ AuthPage {
                 onAccepted: root.submit()
             }
 
-            Text {
+            DesktopText {
                 width: parent.width
                 text: "Use 8 to 255 characters."
-                color: Theme.color.mutedForeground
-                font.family: Theme.font.ui
-                font.pixelSize: 12
+                typeRole: DesktopTheme.text.caption
+                color: DesktopTheme.color.mutedForeground
+                elide: Text.ElideNone
             }
 
             AuthButton {

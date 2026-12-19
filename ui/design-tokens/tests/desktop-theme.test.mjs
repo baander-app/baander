@@ -12,6 +12,8 @@ const qml = readFileSync(join(root, 'build/qml/DesktopTheme.qml'), 'utf8');
 
 function literal(value) {
   if (/^".*"$/.test(value)) return JSON.parse(value);
+  if (value === 'true') return true;
+  if (value === 'false') return false;
   if (/^-?\d+(\.\d+)?$/.test(value)) return Number(value);
   return value;
 }
@@ -63,6 +65,10 @@ test('type roles keep the web text sizes and line metrics', () => {
   }
   assert.equal(text.label.capitalization, 'Font.AllUppercase');
   assert.equal(text.body.capitalization, 'Font.MixedCase');
+  for (const [role, values] of Object.entries(text)) {
+    assert.equal(values.mono, role === 'timecode' || role === 'monoSm', role);
+    assert.ok(values.weight >= 400 && values.weight <= 700, `${role}: ${values.weight}`);
+  }
   assert.match(qml, /readonly property int minimumSize: 11\n/);
 });
 
@@ -70,7 +76,14 @@ test('spacing, radii, durations, and fonts are the web scale', () => {
   assert.deepEqual(group('space'), { xs: 4, sm: 8, md: 16, lg: 24, xl: 32, xl2: 48, xl3: 64 });
   assert.deepEqual(group('radius'), { sm: 6, md: 8, lg: 12, xl: 16, xl2: 18, xl3: 22, xl4: 26 });
   assert.deepEqual(group('duration'), { hover: 60, fast: 150, normal: 200, slow: 350 });
-  assert.deepEqual(group('font'), { ui: 'Geist', mono: 'Geist Mono' });
+  assert.deepEqual(group('font'), {
+    ui: 'Geist',
+    mono: 'Geist Mono',
+    weightRegular: 400,
+    weightMedium: 500,
+    weightSemiBold: 600,
+    weightBold: 700,
+  });
 });
 
 test('focus and layout metrics fit a resizable desktop window', () => {

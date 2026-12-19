@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import Baander.Theme
+import Baander.Components
 
 TestCase {
     name: "Theme"
@@ -8,16 +9,9 @@ TestCase {
     Component {
         id: label
 
-        Text {
+        TypeText {
             text: "Bånder"
-            color: Theme.color.foreground
-            font.family: Theme.font.ui
-            font.pixelSize: Theme.text.label.size
-            font.weight: Theme.text.label.weight
-            font.letterSpacing: Theme.text.label.letterSpacing
-            font.capitalization: Theme.text.label.capitalization
-            lineHeight: Theme.text.label.lineHeight
-            lineHeightMode: Text.ProportionalHeight
+            typeRole: Theme.text.label
         }
     }
 
@@ -26,7 +20,27 @@ TestCase {
         compare(item.font.pixelSize, 24);
         compare(item.font.weight, Font.DemiBold);
         compare(item.font.capitalization, Font.AllUppercase);
+        compare(item.font.family, Theme.font.ui);
+        verify(Math.abs(item.font.letterSpacing - Theme.text.label.letterSpacing) < 0.01);
+        compare(item.lineHeight, Theme.text.label.lineHeight);
+        compare(item.lineHeightMode, Text.ProportionalHeight);
         verify(Qt.colorEqual(item.color, "#f0f0f2"));
+    }
+
+    function test_all_ten_roles_are_present_and_use_only_weights_400_to_700() {
+        const roles = ["hero", "titleLg", "title", "subtitle", "body", "bodySm", "caption", "label", "timecode", "monoSm"];
+        for (const name of roles) {
+            const role = Theme.text[name];
+            verify(role !== undefined, name);
+            verify(role.weight >= 400 && role.weight <= 700, name + ": " + role.weight);
+            compare(role.mono, name === "timecode" || name === "monoSm", name);
+        }
+        compare(Theme.font.weightRegular, 400);
+        compare(Theme.font.weightMedium, 500);
+        compare(Theme.font.weightSemiBold, 600);
+        compare(Theme.font.weightBold, 700);
+        compare(Theme.text.label.capitalization, Font.AllUppercase);
+        compare(Theme.text.body.capitalization, Font.MixedCase);
     }
 
     function test_body_text_is_at_least_the_couch_distance_minimum() {

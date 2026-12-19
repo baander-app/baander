@@ -19,4 +19,4 @@ qt_add_qml_module(desktopauth
         ServerSetupScreen.qml
         VerifyEmailScreen.qml
 )
-target_link_libraries(desktopauth PUBLIC themeplugin Qt6::Quick)
+target_link_libraries(desktopauth PUBLIC desktop_themeplugin desktop_componentsplugin typographyplugin Qt6::Quick)

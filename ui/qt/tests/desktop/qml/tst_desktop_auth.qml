@@ -449,4 +449,19 @@ TestCase {
         device.startOverButton.clicked();
         compare(stub.lastCallName, "resetDeviceAuthorization");
     }
+
+    function test_auth_inputs_use_the_shared_input_typography() {
+        const stub = makeStub();
+        const root = createRoot(stub);
+        wait(0);
+        const login = root.currentPage;
+        compare(login.emailInput.inputLineHeight, 2);
+        compare(login.emailInput.inputRules.lineHeight, 2);
+        compare(login.emailInput.inputRules.letterSpacing, 0);
+        compare(login.emailInput.input.font.family, "Geist");
+        compare(login.emailInput.input.font.pixelSize, 15);
+        compare(login.emailInput.input.font.weight, 400);
+        compare(login.emailInput.input.font.letterSpacing, 0);
+        verify(login.emailInput.input.height >= 15 * 2);
+    }
 }

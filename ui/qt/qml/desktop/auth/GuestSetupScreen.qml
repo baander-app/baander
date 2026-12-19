@@ -1,5 +1,6 @@
 import QtQuick
-import Baander.Theme
+import Baander.Desktop.Components
+import Baander.DesktopTheme
 
 AuthPage {
     id: root
@@ -106,15 +107,15 @@ AuthPage {
             width: parent.width
             spacing: 12
 
-            Text {
+            DesktopText {
                 visible: root.auth && root.auth.guestSetupName
                 width: parent.width
                 text: root.auth && root.auth.guestSetupName ? root.auth.guestSetupName : ""
-                color: Theme.color.foreground
-                font.family: Theme.font.ui
-                font.pixelSize: 18
-                font.weight: Font.DemiBold
+                typeRole: DesktopTheme.text.subtitle
+                fontWeight: DesktopTheme.font.weightSemiBold
+                color: DesktopTheme.color.foreground
                 horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideNone
             }
 
             // Another account is signed in: ask to sign out first, as the web page does.
@@ -143,13 +144,13 @@ AuthPage {
                 width: parent.width
                 spacing: 12
 
-                Text {
+                DesktopText {
                     width: parent.width
                     text: "This guest account was created for you. Choose how you will sign in."
-                    color: Theme.color.mutedForeground
-                    font.family: Theme.font.ui
-                    font.pixelSize: 13
+                    typeRole: DesktopTheme.text.bodySm
+                    color: DesktopTheme.color.mutedForeground
                     wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
                 }
 
                 AuthButton {
@@ -158,13 +159,13 @@ AuthPage {
                     enabled: false
                 }
 
-                Text {
+                DesktopText {
                     width: parent.width
                     text: "Passkeys are not available in the Qt desktop app yet. Continue with a password and email address here, or open the setup link in a browser to use a passkey."
-                    color: Theme.color.mutedForeground
-                    font.family: Theme.font.ui
-                    font.pixelSize: 12
+                    typeRole: DesktopTheme.text.caption
+                    color: DesktopTheme.color.mutedForeground
                     wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
                 }
 
                 AuthButton {
@@ -186,13 +187,13 @@ AuthPage {
                     text: root.errorText
                 }
 
-                Text {
+                DesktopText {
                     width: parent.width
                     text: "Choose a password and the email address you will sign in with. We will send a link to this address. Once you open it, you can sign in with this address and your password."
-                    color: Theme.color.mutedForeground
-                    font.family: Theme.font.ui
-                    font.pixelSize: 12
+                    typeRole: DesktopTheme.text.caption
+                    color: DesktopTheme.color.mutedForeground
                     wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
                 }
 
                 AuthTextField {
@@ -221,12 +222,12 @@ AuthPage {
                     onAccepted: root.submitPassword()
                 }
 
-                Text {
+                DesktopText {
                     width: parent.width
                     text: "Use 8 to 255 characters."
-                    color: Theme.color.mutedForeground
-                    font.family: Theme.font.ui
-                    font.pixelSize: 12
+                    typeRole: DesktopTheme.text.caption
+                    color: DesktopTheme.color.mutedForeground
+                    elide: Text.ElideNone
                 }
 
                 AuthButton {

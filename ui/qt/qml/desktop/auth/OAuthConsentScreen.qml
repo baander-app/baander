@@ -1,5 +1,6 @@
 import QtQuick
-import Baander.Theme
+import Baander.Desktop.Components
+import Baander.DesktopTheme
 
 AuthPage {
     id: root
@@ -34,44 +35,44 @@ AuthPage {
             width: parent.width
             spacing: 10
 
-            Text {
+            DesktopText {
                 width: parent.width
                 text: (root.request && root.request.clientName ? root.request.clientName : "This app")
                       + " wants to use your Bånder account."
-                color: Theme.color.foreground
-                font.family: Theme.font.ui
-                font.pixelSize: 15
-                font.weight: Font.DemiBold
+                typeRole: DesktopTheme.text.body
+                fontWeight: DesktopTheme.font.weightSemiBold
+                color: DesktopTheme.color.foreground
                 wrapMode: Text.WordWrap
+                elide: Text.ElideNone
             }
 
-            Text {
+            DesktopText {
                 width: parent.width
                 visible: root.request && root.request.clientType && root.request.clientType.length > 0
                 text: root.clientTypeText(root.request ? root.request.clientType : "")
-                color: Theme.color.mutedForeground
-                font.family: Theme.font.ui
-                font.pixelSize: 12
+                typeRole: DesktopTheme.text.caption
+                color: DesktopTheme.color.mutedForeground
                 wrapMode: Text.WordWrap
+                elide: Text.ElideNone
             }
 
-            Text {
+            DesktopText {
                 width: parent.width
                 visible: root.request && root.request.clientType === "personal_access"
                 text: "Returns to " + (root.request && root.request.redirectUri ? root.request.redirectUri : "")
                       + " on this device."
-                color: Theme.color.mutedForeground
-                font.family: Theme.font.ui
-                font.pixelSize: 12
+                typeRole: DesktopTheme.text.caption
+                color: DesktopTheme.color.mutedForeground
                 wrapMode: Text.WrapAnywhere
+                elide: Text.ElideNone
             }
 
-            Text {
+            DesktopText {
                 width: parent.width
                 text: "It will be able to:"
-                color: Theme.color.mutedForeground
-                font.family: Theme.font.ui
-                font.pixelSize: 13
+                typeRole: DesktopTheme.text.bodySm
+                color: DesktopTheme.color.mutedForeground
+                elide: Text.ElideNone
             }
 
             Column {
@@ -79,26 +80,26 @@ AuthPage {
                 spacing: 4
                 Repeater {
                     model: root.request && root.request.scopes ? root.request.scopes : []
-                    delegate: Text {
+                    delegate: DesktopText {
                         required property var modelData
                         width: parent.width
                         visible: root.scopeText(String(modelData)).length > 0
                         text: "• " + root.scopeText(String(modelData))
-                        color: Theme.color.foreground
-                        font.family: Theme.font.ui
-                        font.pixelSize: 13
+                        typeRole: DesktopTheme.text.bodySm
+                        color: DesktopTheme.color.foreground
                         wrapMode: Text.WordWrap
+                        elide: Text.ElideNone
                     }
                 }
             }
 
-            Text {
+            DesktopText {
                 width: parent.width
                 text: "Allow access only if you started this sign-in and trust this app."
-                color: Theme.color.mutedForeground
-                font.family: Theme.font.ui
-                font.pixelSize: 12
+                typeRole: DesktopTheme.text.caption
+                color: DesktopTheme.color.mutedForeground
                 wrapMode: Text.WordWrap
+                elide: Text.ElideNone
             }
 
             AuthAlert {
@@ -132,13 +133,13 @@ AuthPage {
                 text: "Returning you to the app…"
             }
 
-            Text {
+            DesktopText {
                 width: parent.width
                 text: root.redirectUri
-                color: Theme.color.mutedForeground
-                font.family: Theme.font.mono
-                font.pixelSize: 12
+                typeRole: DesktopTheme.text.monoSm
+                color: DesktopTheme.color.mutedForeground
                 wrapMode: Text.WrapAnywhere
+                elide: Text.ElideNone
             }
 
             AuthButton {

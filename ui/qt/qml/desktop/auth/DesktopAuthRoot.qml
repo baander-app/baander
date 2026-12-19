@@ -1,5 +1,6 @@
 import QtQuick
-import Baander.Theme
+import Baander.Desktop.Components
+import Baander.DesktopTheme
 
 FocusScope {
     id: root
@@ -142,21 +143,21 @@ FocusScope {
                     tone: "success"
                     text: "You are signed in to Bånder."
                 }
-                Text {
+                DesktopText {
                     width: parent.width
                     visible: signedInPage.auth && signedInPage.auth.guest === true
                     text: "Guest account"
-                    color: Theme.color.mutedForeground
-                    font.family: Theme.font.ui
-                    font.pixelSize: 12
+                    typeRole: DesktopTheme.text.caption
+                    color: DesktopTheme.color.mutedForeground
+                    elide: Text.ElideNone
                 }
-                Text {
+                DesktopText {
                     width: parent.width
                     visible: signedInPage.auth && signedInPage.auth.isSuperAdmin === true
                     text: "Super admin"
-                    color: Theme.color.mutedForeground
-                    font.family: Theme.font.ui
-                    font.pixelSize: 12
+                    typeRole: DesktopTheme.text.caption
+                    color: DesktopTheme.color.mutedForeground
+                    elide: Text.ElideNone
                 }
                 AuthButton {
                     objectName: "signedInContinueButton"

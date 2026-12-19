@@ -1,5 +1,5 @@
 import QtQuick
-import Baander.Theme
+import Baander.DesktopTheme
 
 AuthPage {
     id: root

@@ -31,4 +31,4 @@ qt_add_qml_module(desktop_components
         DesktopTextField.qml
         DesktopTooltip.qml
 )
-target_link_libraries(desktop_components PUBLIC desktop_themeplugin Qt6::Quick Qt6::QuickControls2)
+target_link_libraries(desktop_components PUBLIC desktop_themeplugin typographyplugin Qt6::Quick Qt6::QuickControls2)

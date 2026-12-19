@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import Baander.DesktopTheme
+import Baander.Typography
 
 /**
  * Single-line text input on the desktop kit. Properties: `text`, `placeholderText`, `label`,
@@ -22,6 +23,8 @@ FocusScope {
     readonly property alias input: input
     readonly property alias background: background
     readonly property bool hasError: errorText.length > 0
+    readonly property var inputRules: Typography.inputRules(DesktopTheme.text.body)
+    readonly property real inputLineHeight: Typography.inputLineHeight
 
     signal accepted()
     signal escapePressed()
@@ -58,14 +61,13 @@ FocusScope {
         TextField {
             id: input
             width: parent.width
-            height: 34
+            height: Math.max(34, Math.ceil(DesktopTheme.text.body.size * Typography.inputLineHeight))
             activeFocusOnTab: false
             color: DesktopTheme.color.foreground
             placeholderTextColor: DesktopTheme.color.mutedForeground
             selectionColor: DesktopTheme.color.primary
             selectedTextColor: DesktopTheme.color.primaryForeground
-            font.family: DesktopTheme.font.ui
-            font.pixelSize: DesktopTheme.text.bodySm.size
+            font: Typography.inputFont(DesktopTheme.text.body, DesktopTheme.font)
             leftPadding: 10
             rightPadding: 10
             topPadding: 0

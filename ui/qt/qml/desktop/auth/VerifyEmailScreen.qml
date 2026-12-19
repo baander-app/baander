@@ -1,5 +1,6 @@
 import QtQuick
-import Baander.Theme
+import Baander.Desktop.Components
+import Baander.DesktopTheme
 
 AuthPage {
     id: root
@@ -90,14 +91,14 @@ AuthPage {
                 onClicked: root.submit()
             }
 
-            Text {
+            DesktopText {
                 width: parent.width
                 visible: !root.otherAccount
                 text: "Not verified yet? Open the link in the email, or send a new one."
-                color: Theme.color.mutedForeground
-                font.family: Theme.font.ui
-                font.pixelSize: 12
+                typeRole: DesktopTheme.text.caption
+                color: DesktopTheme.color.mutedForeground
                 wrapMode: Text.WordWrap
+                elide: Text.ElideNone
             }
 
             AuthButton {

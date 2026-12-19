@@ -41,9 +41,8 @@ Rectangle {
         id: badgeText
         anchors.centerIn: parent
         text: root.text
+        typeRole: DesktopTheme.text.caption
+        fontWeight: DesktopTheme.font.weightMedium
         color: root.foregroundColor
-        font.family: DesktopTheme.font.ui
-        font.pixelSize: DesktopTheme.text.caption.size
-        font.weight: 500
     }
 }

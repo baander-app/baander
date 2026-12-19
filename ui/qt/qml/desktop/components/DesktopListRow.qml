@@ -58,7 +58,7 @@ FocusScope {
             width: parent.width
             text: root.title
             typeRole: DesktopTheme.text.bodySm
-            font.weight: root.selected ? 600 : 400
+            fontWeight: root.selected ? DesktopTheme.font.weightSemiBold : DesktopTheme.font.weightRegular
             color: DesktopTheme.color.foreground
             elide: Text.ElideRight
         }

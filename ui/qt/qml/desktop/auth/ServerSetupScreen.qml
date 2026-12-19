@@ -1,5 +1,6 @@
 import QtQuick
-import Baander.Theme
+import Baander.Desktop.Components
+import Baander.DesktopTheme
 
 AuthPage {
     id: root
@@ -47,23 +48,23 @@ AuthPage {
             text: root.auth && root.auth.notice ? root.auth.notice : ""
         }
 
-        Text {
+        DesktopText {
             width: parent.width
             visible: root.auth !== null && root.auth.serverUrl && root.auth.serverUrl.length > 0
             text: "Current server: " + (root.auth && root.auth.serverUrl ? root.auth.serverUrl : "")
-            color: Theme.color.mutedForeground
-            font.family: Theme.font.ui
-            font.pixelSize: 12
+            typeRole: DesktopTheme.text.caption
+            color: DesktopTheme.color.mutedForeground
             wrapMode: Text.WordWrap
+            elide: Text.ElideNone
         }
 
-        Text {
+        DesktopText {
             width: parent.width
             text: "Use http or https. The address is saved for the desktop app and can be changed here at any time."
-            color: Theme.color.mutedForeground
-            font.family: Theme.font.ui
-            font.pixelSize: 12
+            typeRole: DesktopTheme.text.caption
+            color: DesktopTheme.color.mutedForeground
             wrapMode: Text.WordWrap
+            elide: Text.ElideNone
         }
     }
 

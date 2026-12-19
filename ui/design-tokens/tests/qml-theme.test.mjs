@@ -29,6 +29,8 @@ function roles() {
 
 function literal(value) {
   if (/^".*"$/.test(value)) return JSON.parse(value);
+  if (value === 'true') return true;
+  if (value === 'false') return false;
   if (/^-?\d+(\.\d+)?$/.test(value)) return Number(value);
   return value;
 }
@@ -55,6 +57,10 @@ test('TV type doubles the desktop roles and keeps each role\'s weight, line heig
   }
   assert.equal(text.label.capitalization, 'Font.AllUppercase');
   assert.equal(text.body.capitalization, 'Font.MixedCase');
+  for (const [role, values] of Object.entries(text)) {
+    assert.equal(values.mono, role === 'timecode' || role === 'monoSm', role);
+    assert.ok(values.weight >= 400 && values.weight <= 700, `${role}: ${values.weight}`);
+  }
 });
 
 test('no role is below the minimum text size readable at couch distance', () => {
@@ -63,8 +69,15 @@ test('no role is below the minimum text size readable at couch distance', () => 
   for (const [role, values] of Object.entries(roles())) assert.ok(values.size >= minimum, `${role}: ${values.size}`);
 });
 
-test('the native families drop the web font loader\'s Variable suffix', () => {
-  assert.deepEqual(group('font'), { ui: 'Geist', mono: 'Geist Mono' });
+test('the native families drop the web font loader\'s Variable suffix and carry the weight scale', () => {
+  assert.deepEqual(group('font'), {
+    ui: 'Geist',
+    mono: 'Geist Mono',
+    weightRegular: 400,
+    weightMedium: 500,
+    weightSemiBold: 600,
+    weightBold: 700,
+  });
 });
 
 test('spacing and radii double the web scale', () => {

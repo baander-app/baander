@@ -23,6 +23,7 @@ Q_IMPORT_QML_PLUGIN(Baander_Desktop_ComponentsPlugin)
 Q_IMPORT_QML_PLUGIN(Baander_Desktop_ScreensPlugin)
 Q_IMPORT_QML_PLUGIN(Baander_Desktop_ShellPlugin)
 Q_IMPORT_QML_PLUGIN(Baander_Desktop_AuthPlugin)
+Q_IMPORT_QML_PLUGIN(Baander_TypographyPlugin)
 
 using namespace Qt::StringLiterals;
 using baander::app::AppController;

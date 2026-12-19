@@ -1,5 +1,7 @@
 import QtQuick
-import Baander.Theme
+import Baander.DesktopTheme
+import Baander.Desktop.Components
+import Baander.Typography
 
 AuthPage {
     id: root
@@ -90,7 +92,7 @@ AuthPage {
         Rectangle {
             width: parent.width
             height: 1
-            color: Theme.color.border
+            color: DesktopTheme.color.border
         }
 
         AuthButton {
@@ -100,13 +102,13 @@ AuthPage {
             enabled: false
         }
 
-        Text {
+        DesktopText {
             width: parent.width
             text: "Passkeys are not available in the Qt desktop app yet. Use your password here, or sign in with a passkey in the web app in a browser."
-            color: Theme.color.mutedForeground
-            font.family: Theme.font.ui
-            font.pixelSize: 12
+            typeRole: DesktopTheme.text.caption
+            color: DesktopTheme.color.mutedForeground
             wrapMode: Text.WordWrap
+            elide: Text.ElideNone
         }
 
         Item {
@@ -118,12 +120,12 @@ AuthPage {
                 anchors.horizontalCenter: parent.horizontalCenter
                 spacing: 8
 
-                Text {
+                DesktopText {
                     text: "Server: " + (root.serverUrl.length > 0 ? root.serverUrl
                                      : (root.auth && root.auth.serverUrl ? root.auth.serverUrl : "not set"))
-                    color: Theme.color.mutedForeground
-                    font.family: Theme.font.ui
-                    font.pixelSize: 12
+                    typeRole: DesktopTheme.text.caption
+                    color: DesktopTheme.color.mutedForeground
+                    elide: Text.ElideNone
                 }
 
                 AuthLink {
@@ -141,6 +143,7 @@ AuthPage {
             width: 0
             height: 0
             opacity: 0
+            font: Typography.inputFont(DesktopTheme.text.body, DesktopTheme.font)
         }
     }
 

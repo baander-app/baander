@@ -163,15 +163,12 @@ FocusScope {
                             matrix: root.qrMatrix
                         }
 
-                        Text {
+                        TypeText {
                             id: codeLabel
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: root.userCode
+                            typeRole: Theme.text.timecode
                             color: Theme.color.foreground
-                            font.family: Theme.font.mono
-                            font.pixelSize: Theme.text.hero.size
-                            font.weight: Theme.text.hero.weight
-                            font.letterSpacing: Theme.text.hero.letterSpacing
                             horizontalAlignment: Text.AlignHCenter
                         }
 

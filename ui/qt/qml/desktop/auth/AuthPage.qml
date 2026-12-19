@@ -1,6 +1,7 @@
 import QtQuick
+import Baander.Desktop.Components
 import QtQuick.Layouts
-import Baander.Theme
+import Baander.DesktopTheme
 
 /**
  * Shared desktop authentication card: brand, title, subtitle and a 460 px form card that
@@ -15,7 +16,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: Theme.color.background
+        color: DesktopTheme.color.background
     }
 
     Flickable {
@@ -31,9 +32,9 @@ Item {
             height: Math.max(120, column.implicitHeight + 48)
             x: (flick.width - width) / 2
             y: Math.max(24, (flick.height - height) / 2)
-            color: Theme.color.card
+            color: DesktopTheme.color.card
             radius: 16
-            border.color: Theme.color.border
+            border.color: DesktopTheme.color.border
             border.width: 1
 
             Column {
@@ -44,37 +45,36 @@ Item {
                 anchors.margins: 24
                 spacing: 12
 
-                Text {
+                DesktopText {
                     width: parent.width
                     text: root.heading
-                    color: Theme.color.accentText
-                    font.family: Theme.font.ui
-                    font.pixelSize: 15
-                    font.weight: Font.DemiBold
+                    typeRole: DesktopTheme.text.body
+                    fontWeight: DesktopTheme.font.weightSemiBold
+                    color: DesktopTheme.color.accentText
                     horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideNone
                 }
 
-                Text {
+                DesktopText {
                     width: parent.width
                     visible: root.title.length > 0
                     text: root.title
-                    color: Theme.color.foreground
-                    font.family: Theme.font.ui
-                    font.pixelSize: 24
-                    font.weight: Font.DemiBold
+                    typeRole: DesktopTheme.text.title
+                    color: DesktopTheme.color.foreground
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
                 }
 
-                Text {
+                DesktopText {
                     width: parent.width
                     visible: root.subtitle.length > 0
                     text: root.subtitle
-                    color: Theme.color.mutedForeground
-                    font.family: Theme.font.ui
-                    font.pixelSize: 13
+                    typeRole: DesktopTheme.text.bodySm
+                    color: DesktopTheme.color.mutedForeground
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
                 }
 
                 Item {

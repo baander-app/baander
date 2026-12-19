@@ -25,6 +25,17 @@ function component(name, properties) {
   ];
 }
 
+/** Roles that set code, durations and technical metadata in Geist Mono. */
+const MONO_TEXT_ROLES = new Set(['timecode', 'monoSm']);
+
+/** Font weights from the typography rules; both Geist and Noto are variable across 400 to 700. */
+const FONT_WEIGHTS = [
+  ['weightRegular', 400],
+  ['weightMedium', 500],
+  ['weightSemiBold', 600],
+  ['weightBold', 700],
+];
+
 /** Text roles are the keys with a weight; the dense size is a size override, and the TV floor lifts it to the caption size. */
 function textRoles(text, scale) {
   const roles = Object.keys(text).filter(key => key.endsWith('Weight')).map(key => key.slice(0, -'Weight'.length));
@@ -36,6 +47,7 @@ function textRoles(text, scale) {
       letterSpacing: round(parseFloat(text[`${role}Tracking`].value) * size),
       lineHeight: Number(text[`${role}LineHeight`].value),
       capitalization: text[`${role}Transform`]?.value === 'uppercase' ? 'Font.AllUppercase' : 'Font.MixedCase',
+      mono: MONO_TEXT_ROLES.has(role),
     };
     const fields = Object.entries(values).map(([key, value]) => `${key}: ${value}`).join('; ');
     return `        readonly property TextRole ${role}: TextRole { ${fields} }`;
@@ -49,7 +61,11 @@ export function generateQml(base, colors, tv) {
   const wideWidth = 2 * tv.tileWidth + space;
   const groups = [
     ['color', 'Colors', Object.entries(colors).map(([key, value]) => ['color', key, value])],
-    ['font', 'Fonts', [['string', 'ui', nativeFamily(base.font.ui.value)], ['string', 'mono', nativeFamily(base.font.mono.value)]]],
+    ['font', 'Fonts', [
+      ['string', 'ui', nativeFamily(base.font.ui.value)],
+      ['string', 'mono', nativeFamily(base.font.mono.value)],
+      ...FONT_WEIGHTS.map(([key, value]) => ['int', key, value]),
+    ]],
     ['space', 'Spacing', scaled(base.space)],
     ['radius', 'Radii', scaled(base.radius)],
     ['duration', 'Durations', Object.entries(base.duration).map(([key, token]) => ['int', key, parseInt(token.value, 10)])],
@@ -99,6 +115,7 @@ export function generateQml(base, colors, tv) {
     '        property real letterSpacing',
     '        property real lineHeight',
     '        property int capitalization',
+    '        property bool mono',
     '    }',
     '}',
     '',
@@ -187,6 +204,7 @@ export function generateDesktopQml(base, themes, accent) {
     '    readonly property QtObject font: QtObject {',
     `        readonly property string ui: ${JSON.stringify(font.ui)}`,
     `        readonly property string mono: ${JSON.stringify(font.mono)}`,
+    ...FONT_WEIGHTS.map(([key, value]) => `        readonly property int ${key}: ${value}`),
     '    }',
     '    readonly property QtObject space: QtObject {',
     ...space.map(([key, value]) => `        readonly property int ${key}: ${value}`),
@@ -226,6 +244,7 @@ export function generateDesktopQml(base, themes, accent) {
     '        property real letterSpacing',
     '        property real lineHeight',
     '        property int capitalization',
+    '        property bool mono',
     '    }',
     '}',
     '',

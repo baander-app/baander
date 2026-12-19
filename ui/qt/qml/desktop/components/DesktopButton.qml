@@ -36,7 +36,9 @@ FocusScope {
         return 34
     }
     readonly property int horizontalPadding: horizontalPaddingOverride >= 0 ? horizontalPaddingOverride : (size === "sm" || iconButton ? 10 : (size === "lg" ? 18 : 14))
-    readonly property int fontSize: size === "lg" ? DesktopTheme.text.body.size : DesktopTheme.text.bodySm.size
+    readonly property QtObject typeRole: root.size === "sm" ? DesktopTheme.text.bodySm : DesktopTheme.text.body
+    readonly property int labelWeight: root.variant === "primary" || root.variant === "destructive"
+        ? DesktopTheme.font.weightSemiBold : DesktopTheme.font.weightMedium
     readonly property color foregroundColor: {
         if (!root.enabled) return DesktopTheme.color.mutedForeground
         if (variant === "primary") return DesktopTheme.color.primaryForeground
@@ -130,10 +132,9 @@ FocusScope {
             id: labelText
             visible: !root.iconOnly && root.text.length > 0
             text: root.text
+            typeRole: root.typeRole
+            fontWeight: root.labelWeight
             color: root.foregroundColor
-            font.family: DesktopTheme.font.ui
-            font.pixelSize: root.fontSize
-            font.weight: 500
             anchors.verticalCenter: parent.verticalCenter
         }
     }

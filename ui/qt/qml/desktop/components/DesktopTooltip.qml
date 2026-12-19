@@ -26,9 +26,8 @@ Rectangle {
         id: label
         anchors.centerIn: parent
         text: root.text
+        typeRole: DesktopTheme.text.caption
         color: DesktopTheme.color.popoverForeground
-        font.family: DesktopTheme.font.ui
-        font.pixelSize: DesktopTheme.text.caption.size
         elide: Text.ElideNone
     }
 }

@@ -24,12 +24,12 @@ qt_add_qml_module(qualifyui
         qml/QualifyScreen.qml
         qml/QualifyWindow.qml
 )
-target_link_libraries(qualifyui PUBLIC themeplugin componentsplugin Qt6::Quick)
+target_link_libraries(qualifyui PUBLIC themeplugin componentsplugin typographyplugin Qt6::Quick)
 
 qt_add_executable(qualify main.cpp)
 set_target_properties(qualify PROPERTIES
     OUTPUT_NAME baander-qualify
     QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 target_link_libraries(qualify PRIVATE
-    qualifycore qualifyuiplugin themeplugin componentsplugin
+    qualifycore qualifyuiplugin themeplugin componentsplugin typographyplugin
     Qt6::Gui Qt6::Quick Qt6::Qml)

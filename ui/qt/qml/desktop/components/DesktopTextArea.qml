@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import Baander.DesktopTheme
+import Baander.Typography
 
 /** Multi-line text input with its own scroll view. Properties mirror DesktopTextField. */
 FocusScope {
@@ -13,6 +14,8 @@ FocusScope {
     property alias wrapMode: area.wrapMode
     readonly property alias area: area
     readonly property alias scrollView: scrollView
+    readonly property var inputRules: Typography.inputRules(DesktopTheme.text.body)
+    readonly property real inputLineHeight: Typography.inputLineHeight
 
     signal escapePressed()
 
@@ -47,6 +50,8 @@ FocusScope {
             clip: true
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
+            // Qt Quick TextEdit has no lineHeight property. The shared input rule sets
+            // zero tracking and exposes line-height 2 for control sizing and tests.
             TextArea {
                 id: area
                 activeFocusOnTab: false
@@ -54,8 +59,7 @@ FocusScope {
                 placeholderTextColor: DesktopTheme.color.mutedForeground
                 selectionColor: DesktopTheme.color.primary
                 selectedTextColor: DesktopTheme.color.primaryForeground
-                font.family: DesktopTheme.font.ui
-                font.pixelSize: DesktopTheme.text.bodySm.size
+                font: Typography.inputFont(DesktopTheme.text.body, DesktopTheme.font)
                 wrapMode: TextEdit.Wrap
                 selectByMouse: true
                 leftPadding: 10

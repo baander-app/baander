@@ -11,8 +11,10 @@ both and switches live between them without restarting playback or live sessions
 | `core` (`src/core`) | API client, DPoP, key storage, sign-ins, socket, models, application identity | Qt Core |
 | `desktop` (`src/desktop`) | Desktop-mode server settings, first-party auth/session controller and authenticated QML API bridge | `core`, Qt Qml |
 | `playback` (`src/playback`) | libmpv video, music engine, delivery, refresh rate matching | `core` |
+| `typographycore` (`src/typography`) | bundled Geist and Noto variable fonts loaded from Qt resources | Qt Gui |
 | `input` (`src/input`) | HDMI-CEC, gamepad and remote keys, delivered as Qt key events | Qt Gui |
 | `theme` (`qml/Theme`) | the `Baander.Theme` QML singleton for the TV scale | Qt Quick |
+| `typography` (`qml/typography`) | the `Baander.Typography` QML singleton with the shared script and input rules | Qt Quick |
 | `components` (`qml/components`) | `Baander.Components` TV controls and layout pieces | `theme` |
 | `screens` (`qml/screens`) | `Baander.Screens` TV picker, settings, catalog, playback and overlays | `components` |
 | `desktop_theme` (`qml/desktop/theme`) | the generated `Baander.DesktopTheme` singleton at web scale | Qt Quick |
@@ -461,9 +463,53 @@ standard list row, doubled.
 mood with the violet accent, `moodPalettes` holds the dark, warm, cool and balanced palettes with the violet accent,
 and `accent` holds the accent palette. `text` roles keep the CSS pixel sizes (15 px body, 24 px title, 40 px hero,
 11 px dense floor), `space` and `radius` are the web pixel values (4–64 px and 6–26 px), `duration` is in
-milliseconds, and `focus` is the 2 px ring with a 2 px offset. `font` keeps Geist and Geist Mono, and `layout`
-provides the default 1440 × 900 window, 1024 × 680 minimum, 224 px sidebar (56 px collapsed), 360 px context panel
-and 72 px now-playing bar.
+milliseconds, and `focus` is the 2 px ring with a 2 px offset. `font` keeps Geist and Geist Mono with the 400–700
+weight tokens (`weightRegular`, `weightMedium`, `weightSemiBold`, `weightBold`), every `TextRole` records `mono` for
+the timecode and mono-sm roles, and `layout` provides the default 1440 × 900 window, 1024 × 680 minimum, 224 px
+sidebar (56 px collapsed), 360 px context panel and 72 px now-playing bar.
+
+### Typography
+
+The Qt client follows the typography rules in `ui/DESIGN.md`. Both `TypeText` (`Baander.Components`, TV) and
+`DesktopText` (`Baander.Desktop.Components`, desktop) bind each `Text` to a generated `TextRole`: size, weight,
+tracking (already scaled from em to pixels by the generator), capitalization, the UI or mono family, proportional
+line height and the variable font weight. The mono roles (`timecode` and `monoSm`) select Geist Mono and enable the
+OpenType `tnum` feature so digits keep their width. Components use the theme's weight tokens for the button, badge
+and active-row weights instead of literal values.
+
+The client bundles ten OFL variable fonts under `ui/qt/fonts/` as WOFF2 resources under `:/baander/fonts/`: Geist,
+Geist Mono, Noto Sans, Noto Sans Mono, Noto Sans Thai, Noto Sans Myanmar, Noto Sans SC, Noto Sans TC, Noto Sans JP
+and Noto Sans KR. `ui/qt/src/typography/fonts.cpp` registers them with `QFontDatabase` from the application resource
+before QML loads in `main.cpp`, so the client needs no host font installation. The fonts come from the Google Fonts
+repository and were compressed with fonttools and brotli: Geist is 69,760 bytes, Geist Mono 71,124, Noto Sans
+889,484, Noto Sans Mono 734,432, Noto Sans Thai 107,932, Noto Sans Myanmar 358,928, Noto Sans SC 7,782,072, Noto Sans
+TC 5,424,160, Noto Sans JP 4,350,080 and Noto Sans KR 3,908,716. The OFL texts are in
+`ui/qt/fonts/licenses/Geist-OFL.txt` and `ui/qt/fonts/licenses/Noto-OFL.txt`; the RPM installs them under
+`/usr/share/licenses/baander-tv/`.
+
+`Baander.Typography` (`ui/qt/qml/typography/Typography.qml`) holds the shared script and input rules used by both
+text primitives. It detects Thai, Burmese, Hangul, kana, Han and Cyrillic from code points because the QML engine has
+no Unicode property-escape regexes. Any Thai, Burmese, Hangul or CJK character sets tracking to zero for the whole
+element; line height takes the larger of the role's line height and the script minimum (CJK and Korean 1.6, Thai
+1.8, Burmese 2.0); wholly Burmese text, apart from digits, spaces and punctuation, adds 2 px to the role size; Latin
+text keeps the role's tracking, size and line height. Inputs and text areas use the shared input rule: body role size
+and weight, Geist, zero tracking and line height 2, exposed as `inputRules` and `inputLineHeight` on the input
+primitives. Qt Quick `TextInput` and `TextEdit` have no `lineHeight` property; the single-line field heights cover a
+line-height-2 box while multi-line line spacing follows the font's metrics.
+
+QML's `font.family` accepts one family name, not an ordered fallback list. Every text item keeps Geist first, so
+Latin, Latin Extended, Vietnamese and Cyrillic stay in Geist, and Qt's font fallback reaches the bundled Noto faces
+for the other scripts. The web app's per-language Han order (Noto Sans JP for Japanese, KR for Korean and TC for
+Traditional Chinese) cannot be selected per text item through `font.family`; Han-only text therefore uses the
+registered default order with Noto Sans SC first. The bundled set includes all four CJK faces.
+
+`ui/qt/scripts/check-typography.mjs` fails on literal `font.family`, `font.pixelSize`, `font.weight`,
+`font.letterSpacing`, `font.capitalization`, `lineHeight` and raw `Qt.font()` calls in QML outside the typography
+primitives, the shared typography helper and the icon glyph allowlist, and rejects weights outside 400–700. It runs as
+the `tst_typography_audit` CTest and its self-test as `tst_typography_audit_self`; run it directly with
+`node ui/qt/scripts/check-typography.mjs` (pass `--include-pending` to include the desktop screens and shell, which
+parallel screen workers replace). `tst_fonts` verifies the resource families load and resolve variable weights
+400–700, and `tst_typography.qml` covers roles, script rules, inputs and mono tabular numerals.
 
 ## Desktop mode
 
@@ -657,9 +703,11 @@ yet and are shown as unavailable rather than simulated.
 session state plus persisted mode, and checks that closing either window requests one shutdown. `tst_qml` adds
 `tst_desktop_theme.qml`, `tst_desktop_components.qml`, `tst_desktop_router.qml`, `tst_desktop_root.qml`,
 `tst_desktop_shell.qml` (shell layout, media selector, navigation, footer, context panel, now-playing bar, toasts,
-shortcuts and every route manifest entry), `tst_desktop_mode_ui.qml` (TV box settings mode action),
+shortcuts and every route manifest entry), `tst_typography.qml` (role metadata, script rules, input rules, mono
+tabular numerals and bundled fonts), `tst_desktop_mode_ui.qml` (TV box settings mode action),
 `tst_desktop_equalizer.qml` and `tst_desktop_equalizer_lyrics.qml`. `tst_music_engine` covers
-`applyAudioPreferencesPayload()` applying settings locally without an HTTP preference request.
+`applyAudioPreferencesPayload()` applying settings locally without an HTTP preference request; `tst_fonts` checks
+the bundled font resources and variable weights from C++.
 `ui/design-tokens` adds `desktop-theme.test.mjs` beside the existing token tests.
 
 ## Sends and the TV prompt
@@ -761,6 +809,8 @@ The package installs:
 
 - `/usr/bin/baander` and `/usr/libexec/baander-tv/baander`, the client launcher and binary.
 - `/usr/share/baander-tv/input.conf`, which mpv loads for the playback keys forwarded to the overlay.
+- `/usr/share/licenses/baander-tv/Geist-OFL.txt` and `/usr/share/licenses/baander-tv/Noto-OFL.txt`, the OFL texts
+  for the bundled fonts.
 - `/usr/share/applications/app.baander.desktop` and `/usr/share/icons/hicolor/scalable/apps/app.baander.svg` for
   the `app.baander` identity, `Bånder` name and icon used by the process, QML window and mpv video window.
 - `/usr/share/wayland-sessions/baander-tv-session.desktop`, `/usr/libexec/baander-tv-session` and

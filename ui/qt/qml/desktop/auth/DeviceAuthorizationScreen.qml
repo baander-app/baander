@@ -1,5 +1,6 @@
 import QtQuick
-import Baander.Theme
+import Baander.Desktop.Components
+import Baander.DesktopTheme
 
 AuthPage {
     id: root
@@ -30,13 +31,13 @@ AuthPage {
             width: parent.width
             spacing: 12
 
-            Text {
+            DesktopText {
                 width: parent.width
                 text: "Enter the code shown on your device."
-                color: Theme.color.mutedForeground
-                font.family: Theme.font.ui
-                font.pixelSize: 13
+                typeRole: DesktopTheme.text.bodySm
+                color: DesktopTheme.color.mutedForeground
                 wrapMode: Text.WordWrap
+                elide: Text.ElideNone
             }
 
             AuthAlert {
@@ -70,15 +71,15 @@ AuthPage {
             width: parent.width
             spacing: 10
 
-            Text {
+            DesktopText {
                 width: parent.width
                 text: (root.request && root.request.clientName ? root.request.clientName : "This device")
                       + " wants to use your Bånder account."
-                color: Theme.color.foreground
-                font.family: Theme.font.ui
-                font.pixelSize: 15
-                font.weight: Font.DemiBold
+                typeRole: DesktopTheme.text.body
+                fontWeight: DesktopTheme.font.weightSemiBold
+                color: DesktopTheme.color.foreground
                 wrapMode: Text.WordWrap
+                elide: Text.ElideNone
             }
 
             AuthAlert {
@@ -93,15 +94,15 @@ AuthPage {
                 spacing: 4
                 Repeater {
                     model: root.request && root.request.scopes ? root.request.scopes : []
-                    delegate: Text {
+                    delegate: DesktopText {
                         required property var modelData
                         width: parent.width
                         visible: root.scopeText(String(modelData)).length > 0
                         text: "• " + root.scopeText(String(modelData))
-                        color: Theme.color.foreground
-                        font.family: Theme.font.ui
-                        font.pixelSize: 13
+                        typeRole: DesktopTheme.text.bodySm
+                        color: DesktopTheme.color.foreground
                         wrapMode: Text.WordWrap
+                        elide: Text.ElideNone
                     }
                 }
             }

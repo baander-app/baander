@@ -1,5 +1,6 @@
 import QtQuick
-import Baander.Theme
+import Baander.Desktop.Components
+import Baander.DesktopTheme
 
 Rectangle {
     id: root
@@ -13,10 +14,10 @@ Rectangle {
     height: 40
     width: parent ? parent.width : 160
     radius: 8
-    color: primary ? (mouse.pressed ? Theme.color.primaryPressed : mouse.containsMouse ? Theme.color.primaryHover : Theme.color.primary)
-                   : (mouse.pressed ? Theme.color.highlight : mouse.containsMouse ? Theme.color.muted : Theme.color.secondary)
+    color: primary ? (mouse.pressed ? DesktopTheme.color.primaryPressed : mouse.containsMouse ? DesktopTheme.color.primaryHover : DesktopTheme.color.primary)
+                   : (mouse.pressed ? DesktopTheme.color.highlight : mouse.containsMouse ? DesktopTheme.color.muted : DesktopTheme.color.secondary)
     border.width: primary ? 0 : 1
-    border.color: Theme.color.border
+    border.color: DesktopTheme.color.border
     opacity: enabled ? 1.0 : 0.5
     activeFocusOnTab: true
 
@@ -24,17 +25,16 @@ Rectangle {
     Keys.onEnterPressed: if (enabled) root.clicked()
     Keys.onSpacePressed: if (enabled) root.clicked()
 
-    Text {
+    DesktopText {
         anchors.fill: parent
         anchors.leftMargin: 12
         anchors.rightMargin: 12
         verticalAlignment: Text.AlignVCenter
         horizontalAlignment: Text.AlignHCenter
         text: root.text
-        color: root.primary ? Theme.color.primaryForeground : Theme.color.foreground
-        font.family: Theme.font.ui
-        font.pixelSize: 14
-        font.weight: Font.DemiBold
+        typeRole: DesktopTheme.text.body
+        fontWeight: root.primary ? DesktopTheme.font.weightSemiBold : DesktopTheme.font.weightMedium
+        color: root.primary ? DesktopTheme.color.primaryForeground : DesktopTheme.color.foreground
         elide: Text.ElideRight
     }
 

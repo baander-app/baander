@@ -1,0 +1,209 @@
+pragma Singleton
+import QtQuick
+
+/**
+ * Script and input typography rules from the design language. The web app reads
+ * the same rules from its token CSS custom properties; the Qt client applies
+ * them to each text item from the characters its text contains.
+ *
+ * Qt's QML font value accepts one family name per item. Geist is always first so
+ * Latin, Latin Extended, Vietnamese and Cyrillic stay in Geist; every other script
+ * falls back through the bundled Noto faces registered by the application.
+ */
+QtObject {
+    id: root
+
+    readonly property real cjkLineHeight: 1.6
+    readonly property real thaiLineHeight: 1.8
+    readonly property real burmeseLineHeight: 2
+    readonly property real burmeseSizeBoost: 2
+    readonly property real inputLineHeight: 2
+    readonly property real inputLetterSpacing: 0
+
+    function isThai(cp) {
+        return cp >= 0x0E00 && cp <= 0x0E7F;
+    }
+
+    function isMyanmar(cp) {
+        return (cp >= 0x1000 && cp <= 0x109F)
+            || (cp >= 0xA9E0 && cp <= 0xA9FF)
+            || (cp >= 0xAA60 && cp <= 0xAA7F)
+            || (cp >= 0x116D0 && cp <= 0x116FF);
+    }
+
+    function isHangul(cp) {
+        return (cp >= 0x1100 && cp <= 0x11FF)
+            || (cp >= 0x3130 && cp <= 0x318F)
+            || (cp >= 0xA960 && cp <= 0xA97F)
+            || (cp >= 0xAC00 && cp <= 0xD7FF);
+    }
+
+    function isKana(cp) {
+        return (cp >= 0x3040 && cp <= 0x30FF)
+            || (cp >= 0x31F0 && cp <= 0x31FF)
+            || (cp >= 0x1B000 && cp <= 0x1B16F);
+    }
+
+    function isHan(cp) {
+        return (cp >= 0x2E80 && cp <= 0x2EFF)
+            || (cp >= 0x3005 && cp <= 0x3007)
+            || (cp >= 0x3021 && cp <= 0x3029)
+            || (cp >= 0x3038 && cp <= 0x303B)
+            || (cp >= 0x3400 && cp <= 0x4DBF)
+            || (cp >= 0x4E00 && cp <= 0x9FFF)
+            || (cp >= 0xF900 && cp <= 0xFAFF)
+            || (cp >= 0x20000 && cp <= 0x2EBEF)
+            || (cp >= 0x2F800 && cp <= 0x2FA1F)
+            || (cp >= 0x30000 && cp <= 0x323AF);
+    }
+
+    function isCyrillic(cp) {
+        return (cp >= 0x0400 && cp <= 0x052F)
+            || (cp >= 0x1C80 && cp <= 0x1C8F)
+            || (cp >= 0x2DE0 && cp <= 0x2DFF)
+            || (cp >= 0xA640 && cp <= 0xA69F);
+    }
+
+    function isDigit(cp) {
+        return (cp >= 0x0030 && cp <= 0x0039)
+            || (cp >= 0x0660 && cp <= 0x0669)
+            || (cp >= 0x06F0 && cp <= 0x06F9)
+            || (cp >= 0x0966 && cp <= 0x096F)
+            || (cp >= 0x09E6 && cp <= 0x09EF)
+            || (cp >= 0x0A66 && cp <= 0x0A6F)
+            || (cp >= 0x0AE6 && cp <= 0x0AEF)
+            || (cp >= 0x0B66 && cp <= 0x0B6F)
+            || (cp >= 0x0BE6 && cp <= 0x0BEF)
+            || (cp >= 0x0C66 && cp <= 0x0C6F)
+            || (cp >= 0x0CE6 && cp <= 0x0CEF)
+            || (cp >= 0x0D66 && cp <= 0x0D6F)
+            || (cp >= 0x0E50 && cp <= 0x0E59)
+            || (cp >= 0x0ED0 && cp <= 0x0ED9)
+            || (cp >= 0x0F20 && cp <= 0x0F29)
+            || (cp >= 0x1040 && cp <= 0x1049)
+            || (cp >= 0x1090 && cp <= 0x1099)
+            || (cp >= 0x17E0 && cp <= 0x17E9)
+            || (cp >= 0x1810 && cp <= 0x1819)
+            || (cp >= 0xFF10 && cp <= 0xFF19);
+    }
+
+    function isSpace(cp) {
+        return cp === 0x0009 || cp === 0x000A || cp === 0x000B || cp === 0x000C || cp === 0x000D
+            || cp === 0x0020 || cp === 0x00A0 || cp === 0x1680
+            || (cp >= 0x2000 && cp <= 0x200D)
+            || cp === 0x2028 || cp === 0x2029 || cp === 0x202F || cp === 0x205F
+            || cp === 0x3000 || cp === 0xFEFF;
+    }
+
+    function isPunctuation(cp) {
+        return (cp >= 0x0021 && cp <= 0x002F)
+            || (cp >= 0x003A && cp <= 0x0040)
+            || (cp >= 0x005B && cp <= 0x0060)
+            || (cp >= 0x007B && cp <= 0x007E)
+            || (cp >= 0x00A1 && cp <= 0x00BF)
+            || (cp >= 0x2000 && cp <= 0x206F)
+            || (cp >= 0x2E00 && cp <= 0x2E7F)
+            || (cp >= 0x3001 && cp <= 0x3003)
+            || (cp >= 0x3008 && cp <= 0x301F)
+            || cp === 0x30FB
+            || (cp >= 0xFF01 && cp <= 0xFF0F)
+            || (cp >= 0xFF1A && cp <= 0xFF20)
+            || (cp >= 0xFF3B && cp <= 0xFF40)
+            || (cp >= 0xFF5B && cp <= 0xFF65);
+    }
+
+    function isBurmeseNeutral(cp) {
+        return isSpace(cp) || isDigit(cp) || isPunctuation(cp);
+    }
+
+    /** Which scripts a string contains, as far as the typography rules care. */
+    function scriptProfile(text) {
+        const value = text === null || text === undefined ? "" : String(text);
+        const profile = {
+            thai: false,
+            burmese: false,
+            burmeseOnly: false,
+            hangul: false,
+            kana: false,
+            han: false,
+            cyrillic: false,
+        };
+        let hasBurmese = false;
+        let hasOther = false;
+        for (let i = 0; i < value.length; ++i) {
+            const cp = value.codePointAt(i);
+            if (cp > 0xFFFF) ++i;
+            if (isThai(cp)) profile.thai = true;
+            if (isMyanmar(cp)) hasBurmese = true;
+            else if (!isBurmeseNeutral(cp)) hasOther = true;
+            if (isHangul(cp)) profile.hangul = true;
+            if (isKana(cp)) profile.kana = true;
+            if (isHan(cp)) profile.han = true;
+            if (isCyrillic(cp)) profile.cyrillic = true;
+        }
+        profile.burmese = hasBurmese;
+        profile.burmeseOnly = hasBurmese && !hasOther;
+        return profile;
+    }
+
+    /** Script adjustments encoded as tokens, one decision for the whole element. */
+    function scriptTokens(profile) {
+        const cjk = profile.han || profile.kana || profile.hangul;
+        const tokens = [];
+        if (cjk || profile.thai || profile.burmese) tokens.push("no-tracking");
+        if (cjk) tokens.push("cjk");
+        if (profile.thai) tokens.push("thai");
+        if (profile.burmese) tokens.push("burmese");
+        if (profile.burmeseOnly) tokens.push("burmese-only");
+        return tokens;
+    }
+
+    /**
+     * Resolves a role's text rules for the scripts present in the text. The most
+     * demanding script sets the line-height minimum, any Thai, Burmese, Hangul or
+     * CJK character removes tracking for the whole element, and wholly Burmese
+     * text adds the two-pixel size step.
+     */
+    function textRules(text, role) {
+        const profile = scriptProfile(text);
+        const cjk = profile.han || profile.kana || profile.hangul;
+        const noTracking = cjk || profile.thai || profile.burmese;
+        let minimumLineHeight = 0;
+        if (cjk) minimumLineHeight = root.cjkLineHeight;
+        if (profile.thai) minimumLineHeight = Math.max(minimumLineHeight, root.thaiLineHeight);
+        if (profile.burmese) minimumLineHeight = Math.max(minimumLineHeight, root.burmeseLineHeight);
+        return {
+            profile: profile,
+            tokens: scriptTokens(profile),
+            size: role.size + (profile.burmeseOnly ? root.burmeseSizeBoost : 0),
+            weight: role.weight,
+            letterSpacing: noTracking ? 0 : role.letterSpacing,
+            lineHeight: Math.max(role.lineHeight, minimumLineHeight),
+            capitalization: role.capitalization,
+            mono: role.mono === true,
+        };
+    }
+
+    /** Typed values carry no language, so inputs take zero tracking and line-height 2. */
+    function inputRules(role) {
+        return {
+            size: role.size,
+            weight: role.weight,
+            letterSpacing: root.inputLetterSpacing,
+            lineHeight: root.inputLineHeight,
+            capitalization: Font.MixedCase,
+            mono: false,
+        };
+    }
+
+    /** Builds the font value for a text input or text area from the body role. */
+    function inputFont(role, fonts) {
+        const rules = inputRules(role);
+        return Qt.font({
+            family: fonts.ui,
+            pixelSize: rules.size,
+            weight: rules.weight,
+            letterSpacing: rules.letterSpacing,
+        });
+    }
+}

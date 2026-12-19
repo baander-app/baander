@@ -26,6 +26,7 @@
 Q_IMPORT_QML_PLUGIN(Baander_ThemePlugin)
 Q_IMPORT_QML_PLUGIN(Baander_ComponentsPlugin)
 Q_IMPORT_QML_PLUGIN(Baander_ScreensPlugin)
+Q_IMPORT_QML_PLUGIN(Baander_TypographyPlugin)
 
 using namespace Qt::StringLiterals;
 using namespace baander::core;

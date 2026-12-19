@@ -20,4 +20,4 @@ qt_add_qml_module(components
         Rail.qml
         TypeText.qml
 )
-target_link_libraries(components PUBLIC themeplugin Qt6::Quick)
+target_link_libraries(components PUBLIC themeplugin typographyplugin Qt6::Quick)

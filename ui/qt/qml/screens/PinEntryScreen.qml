@@ -140,15 +140,14 @@ FocusScope {
             border.color: Theme.color.border
             border.width: 2
 
-            Text {
+            TypeText {
                 id: dotsLabel
                 objectName: "pinDots"
                 anchors.fill: parent
                 anchors.margins: Theme.space.sm
                 text: root.pinDisplay.length > 0 ? root.pinDisplay : "Enter a 4 to 12 digit PIN"
+                typeRole: Theme.text.timecode
                 color: root.pinDisplay.length > 0 ? Theme.color.foreground : Theme.color.mutedForeground
-                font.family: Theme.font.mono
-                font.pixelSize: Theme.text.timecode.size
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 elide: Text.ElideRight

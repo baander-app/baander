@@ -88,7 +88,7 @@ add_test(NAME tst_ui_mode_store COMMAND tst_ui_mode_store)
 qt_add_executable(tst_desktop_integration qml/tst_desktop_integration.cpp)
 target_link_libraries(tst_desktop_integration
     PRIVATE appsupport core playback input
-    themeplugin componentsplugin screensplugin
+    themeplugin typographyplugin componentsplugin screensplugin
     desktop_themeplugin desktop_componentsplugin desktop_screensplugin desktop_shellplugin desktopauthplugin
     Qt6::Quick Qt6::QuickControls2 Qt6::Test Qt6::WebSockets)
 target_include_directories(tst_desktop_integration PRIVATE
@@ -114,8 +114,12 @@ qt_add_executable(tst_lyrics_model core/tst_lyrics_model.cpp)
 target_link_libraries(tst_lyrics_model PRIVATE core Qt6::Test)
 add_test(NAME tst_lyrics_model COMMAND tst_lyrics_model)
 
+qt_add_executable(tst_fonts typography/tst_fonts.cpp)
+target_link_libraries(tst_fonts PRIVATE typographycore Qt6::Test Qt6::Gui)
+add_test(NAME tst_fonts COMMAND tst_fonts)
+
 qt_add_executable(tst_qml qml/tst_qml.cpp)
-target_link_libraries(tst_qml PRIVATE themeplugin componentsplugin screensplugin desktop_themeplugin desktop_componentsplugin desktop_shellplugin desktop_screensplugin Qt6::Quick Qt6::QuickTest)
+target_link_libraries(tst_qml PRIVATE typographycore themeplugin typographyplugin componentsplugin screensplugin desktop_themeplugin desktop_componentsplugin desktop_shellplugin desktop_screensplugin Qt6::Quick Qt6::QuickTest)
 # tst_qml.cpp imports the static Theme plugin; the import scan would only look for Qt's shared plugins.
 set_target_properties(tst_qml PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 target_compile_definitions(tst_qml PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
@@ -123,13 +127,13 @@ add_test(NAME tst_qml COMMAND tst_qml)
 
 qt_add_executable(tst_now_playing_integration qml/tst_now_playing_integration.cpp)
 target_link_libraries(tst_now_playing_integration
-    PRIVATE themeplugin componentsplugin screensplugin core playback Qt6::Quick Qt6::Test)
+    PRIVATE themeplugin typographyplugin componentsplugin screensplugin core playback Qt6::Quick Qt6::Test)
 set_target_properties(tst_now_playing_integration PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 add_test(NAME tst_now_playing_integration COMMAND tst_now_playing_integration)
 
 qt_add_executable(tst_app_integration qml/tst_app_integration.cpp)
 target_link_libraries(tst_app_integration
-    PRIVATE themeplugin componentsplugin screensplugin appsupport core playback Qt6::Quick Qt6::Test Qt6::WebSockets)
+    PRIVATE themeplugin typographyplugin componentsplugin screensplugin appsupport core playback Qt6::Quick Qt6::Test Qt6::WebSockets)
 target_include_directories(tst_app_integration PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/app" "${CMAKE_CURRENT_SOURCE_DIR}/core" "${CMAKE_CURRENT_SOURCE_DIR}/../src")
 set_target_properties(tst_app_integration PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 add_test(NAME tst_app_integration COMMAND tst_app_integration)
@@ -149,7 +153,7 @@ add_test(NAME tst_desktop_api COMMAND tst_desktop_api)
 
 qt_add_executable(tst_desktop_auth_qml desktop/tst_desktop_auth_qml.cpp)
 target_link_libraries(tst_desktop_auth_qml
-    PRIVATE desktop core themeplugin desktopauthplugin Qt6::Quick Qt6::QuickTest Qt6::Qml)
+    PRIVATE desktop core themeplugin desktop_themeplugin desktop_componentsplugin typographyplugin desktopauthplugin Qt6::Quick Qt6::QuickTest Qt6::Qml)
 target_compile_definitions(tst_desktop_auth_qml PRIVATE
     QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/desktop/qml")
 set_target_properties(tst_desktop_auth_qml PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
@@ -228,7 +232,7 @@ add_test(NAME tst_qualify COMMAND tst_qualify)
 
 qt_add_executable(tst_qualify_qml qualify/tst_qualify_qml.cpp)
 target_link_libraries(tst_qualify_qml PRIVATE
-    qualifyuiplugin themeplugin componentsplugin Qt6::Quick Qt6::QuickTest)
+    qualifyuiplugin themeplugin typographyplugin componentsplugin Qt6::Quick Qt6::QuickTest)
 target_compile_definitions(tst_qualify_qml PRIVATE
     QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qualify/qml")
 set_target_properties(tst_qualify_qml PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
@@ -241,6 +245,14 @@ set_tests_properties(tst_preview_integration PROPERTIES TIMEOUT 240)
 
 add_test(NAME tst_packaging COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/../packaging/tests/check-packaging.sh")
 
+find_program(BAANDER_NODE_EXECUTABLE NAMES node nodejs)
+if(BAANDER_NODE_EXECUTABLE)
+    add_test(NAME tst_typography_audit
+        COMMAND "${BAANDER_NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/check-typography.mjs")
+    add_test(NAME tst_typography_audit_self
+        COMMAND "${BAANDER_NODE_EXECUTABLE}" --test "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/check-typography.test.mjs")
+endif()
+
 set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client tst_box_config tst_qr_code
     tst_device_flow tst_member_store tst_member_pin tst_member_switch tst_live_playback tst_send_arbitrator
     tst_watch_together tst_playback_overlay tst_input_mapping tst_input_manager
@@ -249,7 +261,7 @@ set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client 
     tst_media_delivery tst_subtitle_assets tst_viewing_progress tst_refresh_rate tst_output_options tst_playback_engine tst_mpv tst_mpv_resilience
     tst_media_preferences tst_series_preferences tst_player_session tst_equalizer_chain tst_loudness tst_music_engine tst_music_mpv
     tst_disc_menu tst_qualify tst_qualify_qml tst_preview_integration
-    tst_desktop_server_config tst_desktop_auth tst_desktop_api tst_desktop_auth_qml
+    tst_desktop_server_config tst_desktop_auth tst_desktop_api tst_desktop_auth_qml tst_fonts
     PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 if(TARGET tst_sdl3_gamepad)
     set_tests_properties(tst_sdl3_gamepad PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)

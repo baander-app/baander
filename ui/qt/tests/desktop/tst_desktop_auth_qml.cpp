@@ -2,6 +2,9 @@
 #include <QtQuickTest>
 
 Q_IMPORT_QML_PLUGIN(Baander_ThemePlugin)
+Q_IMPORT_QML_PLUGIN(Baander_DesktopThemePlugin)
+Q_IMPORT_QML_PLUGIN(Baander_Desktop_ComponentsPlugin)
+Q_IMPORT_QML_PLUGIN(Baander_TypographyPlugin)
 Q_IMPORT_QML_PLUGIN(Baander_Desktop_AuthPlugin)
 
 QUICK_TEST_MAIN(desktopAuth)

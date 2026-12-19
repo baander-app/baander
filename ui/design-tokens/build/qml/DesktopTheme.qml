@@ -233,6 +233,10 @@ QtObject {
     readonly property QtObject font: QtObject {
         readonly property string ui: "Geist"
         readonly property string mono: "Geist Mono"
+        readonly property int weightRegular: 400
+        readonly property int weightMedium: 500
+        readonly property int weightSemiBold: 600
+        readonly property int weightBold: 700
     }
     readonly property QtObject space: QtObject {
         readonly property int xs: 4
@@ -332,16 +336,16 @@ QtObject {
     component TextRoles: QtObject {
         readonly property int minimumSize: 11
         readonly property int denseSize: 11
-        readonly property TextRole hero: TextRole { size: 40; weight: 700; letterSpacing: -0.8; lineHeight: 1.1; capitalization: Font.MixedCase }
-        readonly property TextRole titleLg: TextRole { size: 30; weight: 700; letterSpacing: -0.45; lineHeight: 1.2; capitalization: Font.MixedCase }
-        readonly property TextRole title: TextRole { size: 24; weight: 600; letterSpacing: -0.24; lineHeight: 1.25; capitalization: Font.MixedCase }
-        readonly property TextRole subtitle: TextRole { size: 18; weight: 500; letterSpacing: 0; lineHeight: 1.35; capitalization: Font.MixedCase }
-        readonly property TextRole body: TextRole { size: 15; weight: 400; letterSpacing: 0; lineHeight: 1.5; capitalization: Font.MixedCase }
-        readonly property TextRole bodySm: TextRole { size: 13; weight: 400; letterSpacing: 0; lineHeight: 1.5; capitalization: Font.MixedCase }
-        readonly property TextRole caption: TextRole { size: 12; weight: 400; letterSpacing: 0; lineHeight: 1.4; capitalization: Font.MixedCase }
-        readonly property TextRole label: TextRole { size: 12; weight: 600; letterSpacing: 1.44; lineHeight: 1.3; capitalization: Font.AllUppercase }
-        readonly property TextRole timecode: TextRole { size: 15; weight: 500; letterSpacing: 0; lineHeight: 1.2; capitalization: Font.MixedCase }
-        readonly property TextRole monoSm: TextRole { size: 13; weight: 400; letterSpacing: 0; lineHeight: 1.3; capitalization: Font.MixedCase }
+        readonly property TextRole hero: TextRole { size: 40; weight: 700; letterSpacing: -0.8; lineHeight: 1.1; capitalization: Font.MixedCase; mono: false }
+        readonly property TextRole titleLg: TextRole { size: 30; weight: 700; letterSpacing: -0.45; lineHeight: 1.2; capitalization: Font.MixedCase; mono: false }
+        readonly property TextRole title: TextRole { size: 24; weight: 600; letterSpacing: -0.24; lineHeight: 1.25; capitalization: Font.MixedCase; mono: false }
+        readonly property TextRole subtitle: TextRole { size: 18; weight: 500; letterSpacing: 0; lineHeight: 1.35; capitalization: Font.MixedCase; mono: false }
+        readonly property TextRole body: TextRole { size: 15; weight: 400; letterSpacing: 0; lineHeight: 1.5; capitalization: Font.MixedCase; mono: false }
+        readonly property TextRole bodySm: TextRole { size: 13; weight: 400; letterSpacing: 0; lineHeight: 1.5; capitalization: Font.MixedCase; mono: false }
+        readonly property TextRole caption: TextRole { size: 12; weight: 400; letterSpacing: 0; lineHeight: 1.4; capitalization: Font.MixedCase; mono: false }
+        readonly property TextRole label: TextRole { size: 12; weight: 600; letterSpacing: 1.44; lineHeight: 1.3; capitalization: Font.AllUppercase; mono: false }
+        readonly property TextRole timecode: TextRole { size: 15; weight: 500; letterSpacing: 0; lineHeight: 1.2; capitalization: Font.MixedCase; mono: true }
+        readonly property TextRole monoSm: TextRole { size: 13; weight: 400; letterSpacing: 0; lineHeight: 1.3; capitalization: Font.MixedCase; mono: true }
     }
 
     component TextRole: QtObject {
@@ -350,5 +354,6 @@ QtObject {
         property real letterSpacing
         property real lineHeight
         property int capitalization
+        property bool mono
     }
 }
