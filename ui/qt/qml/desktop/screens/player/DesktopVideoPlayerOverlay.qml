@@ -25,6 +25,7 @@ FocusScope {
         ? root.controller.discMenu : null
     property bool active: root.controller ? root.controller.playerOpen === true : false
     property bool chromeVisible: true
+    property int chromeAutoHideMs: 3000
     property real fallbackVolume: 1.0
     property real previousVolume: 1.0
     property real seekStepSeconds: 10
@@ -155,16 +156,101 @@ FocusScope {
     onActiveChanged: {
         if (root.active) {
             root.chromeVisible = true;
+            root.noteActivity();
             Qt.callLater(function() { if (root.active) root.focusInitial(); });
+        } else {
+            chromeHideTimer.stop();
+        }
+    }
+    onChromeAutoHideMsChanged: Qt.callLater(root.scheduleChromeHide)
+    onPlayingChanged: Qt.callLater(root.scheduleChromeHide)
+    onPausedChanged: {
+        if (root.paused && root.active && !root.discMenuVisible) root.chromeVisible = true;
+        Qt.callLater(root.scheduleChromeHide);
+    }
+    onDiscMenuVisibleChanged: {
+        if (root.discMenuVisible) {
+            chromeHideTimer.stop();
+        } else {
+            root.noteActivity();
+        }
+    }
+    onSkipIntroVisibleChanged: {
+        if (root.skipIntroVisible) root.chromeVisible = true;
+        Qt.callLater(root.scheduleChromeHide);
+    }
+    onCountdownVisibleChanged: {
+        if (root.countdownVisible) root.chromeVisible = true;
+        Qt.callLater(root.scheduleChromeHide);
+    }
+
+    Timer {
+        id: chromeHideTimer
+        interval: root.chromeAutoHideMs
+        repeat: false
+        onTriggered: {
+            if (root.chromeCanAutoHide()) root.chromeVisible = false;
+        }
+    }
+
+    HoverHandler {
+        id: pointerActivity
+        property real lastX: NaN
+        property real lastY: NaN
+        onPointChanged: {
+            const x = point.position.x;
+            const y = point.position.y;
+            if (Math.abs(x - lastX) < 0.5 && Math.abs(y - lastY) < 0.5) return;
+            lastX = x;
+            lastY = y;
+            root.noteActivity();
+        }
+    }
+
+    MouseArea {
+        id: backgroundActivity
+        anchors.fill: parent
+        z: -1
+        hoverEnabled: true
+        acceptedButtons: Qt.LeftButton
+        onPositionChanged: root.noteActivity()
+        onPressed: function(mouse) {
+            root.noteActivity();
+            mouse.accepted = false;
         }
     }
 
     Component.onCompleted: {
-        if (root.active) root.focusInitial();
+        if (root.active) {
+            root.focusInitial();
+            root.noteActivity();
+        }
     }
 
     function focusInitial() {
         root.forceActiveFocus();
+    }
+
+    function chromeCanAutoHide() {
+        return root.active && root.chromeVisible && root.playing && !root.paused
+            && !root.hasError && !root.loading && !root.discMenuVisible
+            && !(audioComboItem.popup && audioComboItem.popup.opened)
+            && !(subtitleComboItem.popup && subtitleComboItem.popup.opened);
+    }
+
+    function scheduleChromeHide() {
+        chromeHideTimer.stop();
+        if (root.chromeCanAutoHide()) chromeHideTimer.restart();
+    }
+
+    function noteActivity() {
+        if (!root.active || root.discMenuVisible) return;
+        if (!root.chromeVisible) root.chromeVisible = true;
+        root.scheduleChromeHide();
+    }
+
+    function showChrome() {
+        root.noteActivity();
     }
 
     function formatTime(seconds) {
@@ -386,20 +472,20 @@ FocusScope {
     }
 
     function handleKey(name) {
-        if (name === "volumeUp") { root.adjustVolume(root.volumeStep); return true; }
-        if (name === "volumeDown") { root.adjustVolume(-root.volumeStep); return true; }
+        if (name === "volumeUp") { root.adjustVolume(root.volumeStep); root.noteActivity(); return true; }
+        if (name === "volumeDown") { root.adjustVolume(-root.volumeStep); root.noteActivity(); return true; }
         if (root.handleDiscMenuKey(name)) return true;
-        if (name === "space" || name === "playPause") { root.togglePlayPause(); return true; }
-        if (name === "mediaPlay") { if (root.paused) root.togglePlayPause(); return true; }
-        if (name === "mediaPause") { if (!root.paused) root.togglePlayPause(); return true; }
+        if (name === "space" || name === "playPause") { root.togglePlayPause(); root.noteActivity(); return true; }
+        if (name === "mediaPlay") { if (root.paused) root.togglePlayPause(); root.noteActivity(); return true; }
+        if (name === "mediaPause") { if (!root.paused) root.togglePlayPause(); root.noteActivity(); return true; }
         if (name === "escape" || name === "back") {
             root.close();
             return true;
         }
-        if (name === "left") { root.seekBy(-root.seekStepSeconds); return true; }
-        if (name === "right") { root.seekBy(root.seekStepSeconds); return true; }
-        if (name === "up") { root.adjustVolume(root.volumeStep); return true; }
-        if (name === "down") { root.adjustVolume(-root.volumeStep); return true; }
+        if (name === "left") { root.seekBy(-root.seekStepSeconds); root.noteActivity(); return true; }
+        if (name === "right") { root.seekBy(root.seekStepSeconds); root.noteActivity(); return true; }
+        if (name === "up") { root.adjustVolume(root.volumeStep); root.noteActivity(); return true; }
+        if (name === "down") { root.adjustVolume(-root.volumeStep); root.noteActivity(); return true; }
         return false;
     }
 
@@ -424,11 +510,13 @@ FocusScope {
     Keys.onPressed: function(event) {
         if (event.key === Qt.Key_F) {
             root.toggleFullscreen();
+            root.noteActivity();
             event.accepted = true;
             return;
         }
         if (event.key === Qt.Key_M) {
             root.toggleMute();
+            root.noteActivity();
             event.accepted = true;
             return;
         }
@@ -459,7 +547,7 @@ FocusScope {
     }
 
     Rectangle {
-        visible: root.chromeVisible && !root.hasError && !root.loading
+        visible: root.chromeVisible && !root.hasError && !root.loading && !root.discMenuVisible
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
@@ -471,7 +559,7 @@ FocusScope {
     }
 
     Rectangle {
-        visible: root.chromeVisible && !root.hasError && !root.loading
+        visible: root.chromeVisible && !root.hasError && !root.loading && !root.discMenuVisible
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
@@ -505,7 +593,7 @@ FocusScope {
     Item {
         id: chromeLayerItem
         anchors.fill: parent
-        visible: !root.hasError
+        visible: root.chromeVisible && !root.hasError && !root.loading && !root.discMenuVisible
 
         Row {
             id: topRow

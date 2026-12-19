@@ -303,4 +303,36 @@ TestCase {
         controller.videoEngine.clientMessage("key", ["escape"]);
         compare(controller.leaveCalls, 1);
     }
+    function test_chrome_auto_hides_while_playing_and_returns_on_activity() {
+        const controller = makeController(testCase.Window.window.contentItem);
+        const overlay = makeOverlay(controller);
+        wait(0);
+        overlay.chromeAutoHideMs = 60;
+        verify(overlay.chromeLayer.visible);
+        tryVerify(function() { return !overlay.chromeVisible; }, 2000);
+        verify(!overlay.chromeLayer.visible);
+
+        mouseMove(overlay, 120, 120);
+        wait(0);
+        verify(overlay.chromeVisible);
+        verify(overlay.chromeLayer.visible);
+        tryVerify(function() { return !overlay.chromeVisible; }, 2000);
+
+        controller.videoEngine.clientMessage("key", ["left"]);
+        wait(0);
+        verify(overlay.chromeVisible);
+        tryVerify(function() { return !overlay.chromeVisible; }, 2000);
+
+        controller.videoEngine.paused = true;
+        wait(0);
+        verify(overlay.chromeVisible);
+        wait(120);
+        verify(overlay.chromeVisible);
+
+        controller.videoEngine.paused = false;
+        wait(0);
+        verify(overlay.chromeVisible);
+        tryVerify(function() { return !overlay.chromeVisible; }, 2000);
+    }
+
 }

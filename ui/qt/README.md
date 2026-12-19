@@ -720,6 +720,9 @@ LayerShellQt overlay on Wayland (and a frameless always-on-top window elsewhere)
 playback keeps controls, progress, skip-intro and up-next behavior visible above mpv across route navigation. The
 mpv video output remains its own window: the Qt overlay provides the controls, status and disc-menu layer rather
 than embedding video frames, uses gradient scrims over the video, and only dims the surface for loading or errors.
+While video plays, player chrome hides itself after three seconds without pointer or keyboard activity; pointer
+movement or a forwarded key shows it again. Paused playback keeps it visible, while loading, error and disc-menu
+states replace it.
 The web has no TV genre route and the desktop overlay does not surface a rail-PIN prompt when leaving playback requests one;
 search song results navigate to song detail rather than enqueueing.
 
