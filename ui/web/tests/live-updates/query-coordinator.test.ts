@@ -81,6 +81,30 @@ describe('live query coordination', () => {
     client.clear()
   })
 
+  it('invalidates each query once per hint across expanded families and pending refresh', async () => {
+    const { client, coordinator, baseline, stop } = setup([
+      { family: 'catalog', matches: key => key[0] === 'catalog' },
+      { family: 'activity', matches: key => key[0] === 'catalog' },
+    ])
+    const read = vi.fn(async () => 'fresh')
+    const observer = new QueryObserver(client, { queryKey: ['catalog'], queryFn: read })
+    const unsubscribe = observer.subscribe(() => undefined)
+    await vi.advanceTimersByTimeAsync(1)
+    baseline()
+    await vi.advanceTimersByTimeAsync(100)
+    const query = client.getQueryCache().find({ queryKey: ['catalog'] })
+    if (!query) throw new Error('catalog query missing')
+    const invalidate = vi.spyOn(query, 'invalidate')
+    coordinator.hint(['catalog'])
+    coordinator.hint(['catalog'])
+    expect(invalidate).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(100)
+    expect(client.getQueryData(['catalog'])).toBe('fresh')
+    unsubscribe()
+    stop()
+    client.clear()
+  })
+
   it('retries a failed read without another hint and keeps inactive variants stale', async () => {
     const { client, coordinator, recovery, baseline, stop } = setup()
     client.setQueryData(['catalog', 'inactive'], 'old')

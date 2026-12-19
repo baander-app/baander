@@ -264,20 +264,24 @@ export class LiveQueryCoordinator {
 
   private markDirty(sourceFamilies: readonly LiveFamily[], baseline = false): void {
     const families = expandLiveFamilies(sourceFamilies)
+    const familySet = new Set(families)
     const generation = ++this.generation
+    const deploymentChanged = sourceFamilies.includes('deployment-definitions')
+    for (const query of this.client.getQueryCache().getAll()) {
+      const affected = this.match(query.queryKey).some(descriptor => {
+        if (!familySet.has(descriptor.family) || descriptor.refreshPolicy === 'demand') return false
+        const deploymentFixed = descriptor.refreshPolicy === 'deployment' || descriptor.deploymentFixed
+        return baseline || !deploymentFixed || deploymentChanged
+      })
+      if (!affected) continue
+      const state = this.stateFor(query)
+      state.generation = generation
+      // A fetch already in flight keeps one invalidation pending; its completion re-invalidates
+      // when a newer hint arrived meanwhile. Repeated invalidation only cancels and restarts it.
+      if (!query.state.isInvalidated) query.invalidate()
+    }
     for (const family of families) {
       this.families.set(family, generation)
-      for (const query of this.client.getQueryCache().getAll()) {
-        const affected = this.match(query.queryKey).some(descriptor => {
-          if (descriptor.family !== family || descriptor.refreshPolicy === 'demand') return false
-          const deploymentFixed = descriptor.refreshPolicy === 'deployment' || descriptor.deploymentFixed
-          return baseline || !deploymentFixed || sourceFamilies.includes('deployment-definitions')
-        })
-        if (affected) {
-          this.stateFor(query).generation = generation
-          query.invalidate()
-        }
-      }
       for (const state of this.adapters.values()) {
         if (state.adapter.family === family) state.generation = generation
       }

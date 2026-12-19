@@ -236,6 +236,41 @@ describe('useImageBlob', () => {
     stop()
   })
 
+  it('keeps the loaded cover URL when a catalog hint refetches the same bytes', async () => {
+    const client = makeClient()
+    const snapshot: LiveSnapshot = {
+      status: 'current', authorityReady: true, families: ['catalog'],
+      authorizationFingerprint: 'a'.repeat(16),
+      health: { state: 'current', oldestPendingAgeMs: null },
+    }
+    const recovery = {
+      getSnapshot: () => snapshot, subscribe: () => () => undefined,
+      subscribeEvents: () => () => undefined, completeRecovery: () => undefined,
+      resourceReadFailed: vi.fn(),
+    }
+    const coordinator = new LiveQueryCoordinator(client, recovery, catalogLiveDescriptors)
+    client.setCoordinator(coordinator)
+    const stop = coordinator.start()
+    const first = new Blob(['stable cover'])
+    mockGet.mockResolvedValueOnce({ data: first }).mockResolvedValueOnce({ data: new Blob(['stable cover']) })
+    vi.mocked(URL.createObjectURL).mockReturnValue('blob:stable-cover')
+    const hook = renderBareHook(() => useImageBlob('/api/albums/album/cover'), {
+      wrapper: ({ children }) => createElement(QueryClientProvider, { client }, children),
+    })
+    await waitFor(() => expect(hook.result.current.src).toBe('blob:stable-cover'))
+    act(() => coordinator.hint(['catalog']))
+    await waitFor(() => {
+      expect(mockGet).toHaveBeenCalledTimes(2)
+      expect(client.getQueryCache().getAll()[0]?.state.fetchStatus).toBe('idle')
+    }, { timeout: 3000 })
+    expect(client.getQueryCache().getAll()[0]?.state.data).toBe(first)
+    expect(hook.result.current.src).toBe('blob:stable-cover')
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(1)
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled()
+    hook.unmount()
+    stop()
+  })
+
   it('purges the loaded source on same-principal authorization reset and ignores late old bytes', async () => {
     mockGet.mockResolvedValueOnce({ data: new Blob(['first']) })
     const client = makeClient()

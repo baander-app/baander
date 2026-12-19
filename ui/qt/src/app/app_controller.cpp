@@ -544,8 +544,8 @@ void AppController::bindActiveMemberClient(const QString &memberId)
     discMenu_.setApiClient(playbackApi);
     core::MemberLiveSession *session = liveSessions_.session(memberId);
     discMenu_.setLiveSocket(session != nullptr ? session->socket() : nullptr);
-    viewingClient_ = activeApi_ != nullptr ? std::make_unique<core::ViewingClient>(activeApi_)
-                                           : std::unique_ptr<core::ViewingClient>();
+    viewingClient_ = playbackApi != nullptr ? std::make_unique<core::ViewingClient>(playbackApi)
+                                            : std::unique_ptr<core::ViewingClient>();
 }
 
 void AppController::onActiveMemberChanged()

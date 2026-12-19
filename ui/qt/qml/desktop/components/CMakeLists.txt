@@ -1,4 +1,5 @@
 set_source_files_properties(LucideIcons.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(DesktopTooltipLayer.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_library(desktop_components STATIC)
 qt_add_qml_module(desktop_components
@@ -32,6 +33,7 @@ qt_add_qml_module(desktop_components
         DesktopTextArea.qml
         DesktopTextField.qml
         DesktopTooltip.qml
+        DesktopTooltipLayer.qml
         LucideIcons.qml
     RESOURCES
         logo.svg

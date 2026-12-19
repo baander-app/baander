@@ -1,5 +1,5 @@
 import { useMemo, useSyncExternalStore } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import { captureOwnership, isCurrentOwnership, subscribeOwnership, type OwnershipStamp } from '@/shared/live/ownership'
 
@@ -8,10 +8,24 @@ export interface UseImageBlobResult {
   isLoading: boolean
 }
 
+async function sameBytes(first: Blob, second: Blob, signal: AbortSignal): Promise<boolean> {
+  if (first.size !== second.size || first.type !== second.type) return false
+  const [left, right] = await Promise.all([first.arrayBuffer(), second.arrayBuffer()])
+  if (signal.aborted) return false
+  if (left.byteLength !== right.byteLength) return false
+  const a = new Uint8Array(left)
+  const b = new Uint8Array(right)
+  for (let index = 0; index < a.length; index++) {
+    if (a[index] !== b[index]) return false
+  }
+  return true
+}
+
 /** Authenticated bytes are shared; each renderer owns and releases its own object URL. */
 export function useAuthenticatedImage(imageUrl?: string | null) {
   const source = imageUrl || null
   const ownership = useSyncExternalStore(subscribeOwnership, captureOwnership)
+  const queryClient = useQueryClient()
   const query = useQuery({
     queryKey: ['catalog', 'binary-image', source, ownership.generation],
     enabled: source !== null,
@@ -20,7 +34,12 @@ export function useAuthenticatedImage(imageUrl?: string | null) {
       if (!source) return null
       try {
         const response = await AXIOS_INSTANCE.get<Blob>(source, { responseType: 'blob', signal })
-        return response.data
+        const next = response.data
+        const previous = queryClient.getQueryData<Blob | null>(['catalog', 'binary-image', source, ownership.generation])
+        if (previous instanceof Blob && next instanceof Blob && await sameBytes(previous, next, signal)) {
+          return previous
+        }
+        return next
       } catch (error) {
         const status = (error as { response?: { status?: number } } | null)?.response?.status
         if (status === 404) return null

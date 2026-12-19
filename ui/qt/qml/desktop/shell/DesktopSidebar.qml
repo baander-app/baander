@@ -15,6 +15,7 @@ Rectangle {
     property var notificationCenter: null
     property bool collapsed: false
     property bool isAdmin: false
+    property bool isSuperAdmin: false
     property bool ready: false
     property bool loadingConfig: false
     property bool configUnavailable: false
@@ -23,14 +24,42 @@ Rectangle {
     property var fetchedMedia: ({})
     property var fetchingMedia: ({})
 
+    readonly property bool adminMode: {
+        const path = root.router ? String(root.router.path || "") : "";
+        return path === "/admin" || path.indexOf("/admin/") === 0;
+    }
+    readonly property var adminSectionItems: {
+        const items = [
+            { id: "admin-overview", type: "page_link", label: "Overview", icon: "home", config: { route: "/admin" } },
+            { id: "admin-library", type: "page_link", label: "Library", icon: "albums", config: { route: "/admin/library" } },
+            { id: "admin-security", type: "page_link", label: "Security", icon: "shield", config: { route: "/admin/security" } },
+            { id: "admin-media", type: "page_link", label: "Media", icon: "movies", config: { route: "/admin/media" } },
+            { id: "admin-radio", type: "page_link", label: "Radio", icon: "radio", config: { route: "/admin/radio" } },
+            { id: "admin-analytics", type: "page_link", label: "Analytics", icon: "trending-up", config: { route: "/admin/analytics" } }
+        ];
+        if (root.isSuperAdmin) {
+            items.push({ id: "admin-parties", type: "page_link", label: "Parties", icon: "party", config: { route: "/admin/parties" } });
+            items.push({ id: "admin-logs", type: "page_link", label: "Logs", icon: "terminal", config: { route: "/admin/logs" } });
+            items.push({ id: "admin-spans", type: "page_link", label: "Spans", icon: "activity", config: { route: "/admin/spans" } });
+            items.push({ id: "admin-settings", type: "page_link", label: "Settings", icon: "settings", config: { route: "/admin/settings" } });
+        }
+        return items;
+    }
+    readonly property var adminSections: [
+        { id: "admin-navigation", label: "", type: "navigation", items: root.adminSectionItems }
+    ]
     readonly property var model: sidebarModel
     readonly property var sections: {
+        if (root.adminMode) return root.adminSections;
         sidebarModel.revision
         return sidebarModel.sectionsFor(root.router ? root.router.mediaMode : "music")
     }
     readonly property string activeNavRoute: root.resolveActiveNavRoute()
     readonly property int unreadCount: root.notificationCenter ? root.notificationCenter.unreadCount : 0
     readonly property var footerItems: {
+        if (root.adminMode) {
+            return [{ key: "backToApp", label: "Back to app", icon: "chevron-left", showIcon: true, action: "backToApp" }];
+        }
         const items = [
             { key: "partyRooms", label: "Party rooms", icon: "party", route: "/party/rooms" },
             { key: "downloads", label: "Downloads", icon: "download", route: "/downloads" },
@@ -43,6 +72,8 @@ Rectangle {
     }
 
     property alias searchInput: searchInput
+    property alias searchArea: searchArea
+    property alias brandText: brandText
     property alias mediaRepeater: mediaRepeater
     property alias sectionsRepeater: sectionsRepeater
     property alias footerRepeater: footerRepeater
@@ -228,9 +259,10 @@ Rectangle {
                         }
 
                         DesktopText {
+                            id: brandText
                             visible: !root.collapsed
                             anchors.verticalCenter: parent.verticalCenter
-                            text: "Bånder"
+                            text: root.adminMode ? "Admin" : "Bånder"
                             typeRole: DesktopTheme.text.subtitle
                             fontWeight: 600
                             color: DesktopTheme.color.sidebarForeground
@@ -311,6 +343,7 @@ Rectangle {
 
             Item {
                 id: searchArea
+                visible: !root.adminMode
                 width: parent.width
                 height: root.collapsed ? 38 : 50
 
@@ -346,6 +379,7 @@ Rectangle {
             Item {
                 id: mediaSelectorBox
                 objectName: "desktopMediaSelector"
+                visible: !root.adminMode
                 width: parent.width
                 height: root.collapsed ? (sidebarModel.mediaTypes.length * 28 + 8) : 48
 
@@ -414,6 +448,7 @@ Rectangle {
                 delegate: Column {
                     readonly property var section: modelData
                     readonly property var sectionItems: section.items || []
+                    property alias itemsRepeater: itemsRepeater
                     visible: sectionItems.length > 0
                     width: parent.width
                     spacing: 2
@@ -430,6 +465,7 @@ Rectangle {
                     }
 
                     Repeater {
+                        id: itemsRepeater
                         model: sectionItems
 
                         delegate: DesktopButton {
@@ -522,11 +558,14 @@ Rectangle {
                     fontWeightOverride: DesktopTheme.font.weightRegular
                     foregroundOverride: footerButton.hovered
                         ? DesktopTheme.color.foreground : DesktopTheme.color.mutedForeground
+                    iconName: entry.showIcon === true && entry.icon !== undefined ? String(entry.icon) : ""
                     text: String(entry.label)
                     alignment: Text.AlignLeft
                     horizontalPaddingOverride: 6
                     onClicked: {
                         if (entry.action === "switchMode") root.switchToTvRequested();
+                        else if (entry.action === "backToApp") root.navigate(root.router
+                            ? root.router.routeForMedia(root.router.mediaMode) : "/music");
                         else root.navigate(entry.route);
                     }
                 }

@@ -285,6 +285,61 @@ TestCase {
         compare(f.uiMode.switchDesktopCalls, 2);
     }
 
+    function test_admin_sidebar_menu_and_back_to_app() {
+        const f = createShell();
+        const shell = f.shell;
+        compare(shell.sidebar.adminMode, false);
+        shell.isAdmin = true;
+        shell.auth = { authenticated: true, isSuperAdmin: true };
+        wait(0);
+        compare(shell.sidebar.footerRepeater.count, 6);
+        const adminFooter = shell.sidebar.footerRepeater.itemAt(4);
+        compare(adminFooter.entry.key, "admin");
+        adminFooter.activate();
+        wait(0);
+        compare(shell.router.path, "/admin");
+        tryCompare(shell.routeView.currentScreen, "routeName", "admin.overview");
+        verify(shell.sidebar.adminMode);
+        compare(shell.sidebar.brandText.text, "Admin");
+        verify(!shell.sidebar.searchArea.visible);
+        verify(!shell.sidebar.mediaSelector.visible);
+        compare(shell.sidebar.sectionsRepeater.count, 1);
+        const sections = shell.sidebar.sectionsRepeater.itemAt(0);
+        compare(sections.itemsRepeater.count, 10);
+        compare(sections.itemsRepeater.count, sections.sectionItems.length);
+        compare(sections.itemsRepeater.itemAt(0).entryLabel, "Overview");
+        compare(sections.itemsRepeater.itemAt(0).entryRoute, "/admin");
+        compare(sections.itemsRepeater.itemAt(1).entryRoute, "/admin/library");
+        verify(sections.itemsRepeater.itemAt(0).active);
+        compare(shell.sidebar.footerRepeater.count, 1);
+        compare(shell.sidebar.footerRepeater.itemAt(0).entry.key, "backToApp");
+
+        sections.itemsRepeater.itemAt(1).activate();
+        wait(0);
+        compare(shell.router.path, "/admin/library");
+        tryCompare(shell.routeView.currentScreen, "routeName", "admin.library");
+        verify(!sections.itemsRepeater.itemAt(0).active);
+        verify(sections.itemsRepeater.itemAt(1).active);
+
+        shell.sidebar.footerRepeater.itemAt(0).activate();
+        wait(0);
+        compare(shell.router.path, "/music");
+        tryCompare(shell.routeView.currentScreen, "routeName", "music.home");
+        compare(shell.sidebar.adminMode, false);
+        compare(shell.sidebar.brandText.text, "Bånder");
+        verify(shell.sidebar.searchArea.visible);
+        verify(shell.sidebar.mediaSelector.visible);
+        compare(shell.sidebar.sectionsRepeater.count, 4);
+        compare(shell.sidebar.footerRepeater.count, 6);
+
+        shell.auth = { authenticated: true, isSuperAdmin: false };
+        wait(0);
+        shell.sidebar.footerRepeater.itemAt(4).activate();
+        wait(0);
+        compare(shell.router.path, "/admin");
+        compare(shell.sidebar.sectionsRepeater.itemAt(0).itemsRepeater.count, 6);
+    }
+
     function test_context_panel_tabs_queue_details_and_lyrics() {
         const f = createShell();
         const shell = f.shell;

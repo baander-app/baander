@@ -1979,7 +1979,7 @@
       "operations": ["INSERT", "UPDATE", "DELETE"],
       "relevant_columns": ["id", "song_id", "plain_lyrics", "synced_lyrics", "source", "source_url", "lrclib_id", "is_instrumental", "created_at"],
       "excluded_columns": ["updated_at"],
-      "families": ["lyrics", "catalog", "admin-metadata"],
+      "families": ["lyrics", "admin-metadata"],
       "scope_routes": ["song"],
       "readers": ["src/Lyrics/Infrastructure/Doctrine/Repository/LyricsAdminRepository.php"],
       "response_cache": "authoritative-read"

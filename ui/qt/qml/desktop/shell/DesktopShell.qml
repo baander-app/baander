@@ -37,6 +37,19 @@ FocusScope {
     property alias notificationCenter: notificationCenter
     property alias preferencesSync: preferencesSync
     property alias videoPlayer: videoPlayerOverlay
+    readonly property bool isSuperAdmin: {
+        const auth = root.auth;
+        if (!auth) return false;
+        if (auth.isSuperAdmin === true) return true;
+        const roles = auth.roles !== undefined ? auth.roles
+            : (auth.memberRoles !== undefined ? auth.memberRoles : null);
+        if (roles && roles.length !== undefined) {
+            for (let i = 0; i < roles.length; ++i) {
+                if (String(roles[i]) === "ROLE_SUPER_ADMIN") return true;
+            }
+        }
+        return auth.role !== undefined && String(auth.role) === "ROLE_SUPER_ADMIN";
+    }
 
     signal searchRequested()
     signal toggleSidebarRequested()
@@ -66,7 +79,20 @@ FocusScope {
         onLayoutLoadedSignal: function(payload) { root.applyLayoutPreferences(payload) }
     }
 
-    Component.onCompleted: { root.ready = true }
+    Item {
+        id: tooltipHost
+        objectName: "desktopTooltipHost"
+        anchors.fill: parent
+        z: 2000
+    }
+
+    Component.onCompleted: {
+        DesktopTooltipLayer.host = tooltipHost
+        root.ready = true
+    }
+    Component.onDestruction: {
+        if (DesktopTooltipLayer.host === tooltipHost) DesktopTooltipLayer.host = null
+    }
 
     function navigate(path) { router.navigate(path); }
     function replace(path) { router.replace(path); }
@@ -242,6 +268,7 @@ FocusScope {
             api: root.api
             notificationCenter: notificationCenter
             isAdmin: root.isAdmin
+            isSuperAdmin: root.isSuperAdmin
             onSwitchToTvRequested: root.switchToTv()
             onNotificationsRequested: notificationCenter.togglePanel()
             onPanelActionRequested: function(tab) { root.showContextTab(tab) }

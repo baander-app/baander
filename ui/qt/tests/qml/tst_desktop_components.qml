@@ -271,6 +271,24 @@ TestCase {
         verify(spinner !== null);
     }
 
+    function test_tooltip_uses_the_shell_layer_and_positions_below_its_target() {
+        const host = create(hostComponent, {});
+        DesktopTooltipLayer.host = host;
+        const target = createTemporaryObject(targetComponent, testCase.Window.window.contentItem, {});
+        const tooltip = create(tooltipComponent, { target: target, text: "Help", shown: true });
+        wait(0);
+        compare(tooltip.bubble.parent, host);
+        verify(tooltip.bubble.visible);
+        compare(tooltip.bubble.x, Math.round(10 + (80 - tooltip.bubble.width) / 2));
+        compare(tooltip.bubble.y, 20 + 30 + 6);
+        tooltip.shown = false;
+        wait(0);
+        verify(!tooltip.bubble.visible);
+        DesktopTooltipLayer.host = null;
+    }
+
+    Component { id: hostComponent; Item { width: 400; height: 300 } }
+    Component { id: targetComponent; Rectangle { x: 10; y: 20; width: 80; height: 30 } }
     Component { id: cardComponent; DesktopCard {} }
     Component { id: panelComponent; DesktopPanel {} }
     Component { id: badgeComponent; DesktopBadge {} }

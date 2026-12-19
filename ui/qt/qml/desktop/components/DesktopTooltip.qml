@@ -1,44 +1,60 @@
 import QtQuick
-import QtQuick.Controls.Basic
 import Baander.DesktopTheme
 
 /**
  * A small hover label positioned below its target. Set `shown` from a HoverHandler or
- * MouseArea, or use DesktopIconButton which wires it from hover. Implemented as a Popup so
- * labels over clipped regions such as the collapsed sidebar are not cut off.
+ * MouseArea, or use DesktopIconButton which wires it from hover. The label is drawn in the
+ * shell's window-level tooltip layer so labels over clipped regions such as the collapsed
+ * sidebar are not cut off, while staying in the main window surface.
  */
-Popup {
+Item {
     id: root
     property string text: ""
     property bool shown: false
     property Item target: parent
 
     readonly property bool active: shown && text.length > 0
+    readonly property Item host: DesktopTooltipLayer.host
+    readonly property Item overlayHost: root.host !== null && root.host !== undefined ? root.host : root
+    property alias bubble: bubble
 
     visible: root.active
-    modal: false
-    focus: false
-    // Basic's modeless popup overlay dims the whole window; tooltips must float alone.
-    Overlay.modeless: Item {}
-    padding: 0
-    closePolicy: Popup.NoAutoClose
-    width: label.implicitWidth + 16
-    height: label.implicitHeight + 8
-    x: target ? Math.round((target.width - width) / 2) : 0
-    y: target ? target.height + 6 : 0
+    width: 0
+    height: 0
 
-    background: Rectangle {
+    Rectangle {
+        id: bubble
+        parent: root.overlayHost
+        z: 2000
+        visible: root.active
+        width: label.implicitWidth + 16
+        height: label.implicitHeight + 8
         radius: DesktopTheme.radius.md
         color: DesktopTheme.color.popover
         border.color: DesktopTheme.color.border
         border.width: 1
+        x: {
+            if (!root.active || !root.target) return 0;
+            const point = root.target.mapToItem(root.overlayHost, 0, 0);
+            return Math.round(point.x + (root.target.width - width) / 2);
+        }
+        y: {
+            if (!root.active || !root.target) return 0;
+            const point = root.target.mapToItem(root.overlayHost, 0, 0);
+            return Math.round(point.y + root.target.height + 6);
+        }
+
+        DesktopText {
+            id: label
+            anchors.centerIn: parent
+            text: root.text
+            typeRole: DesktopTheme.text.caption
+            color: DesktopTheme.color.popoverForeground
+            elide: Text.ElideNone
+        }
     }
 
-    contentItem: DesktopText {
-        id: label
-        text: root.text
-        typeRole: DesktopTheme.text.caption
-        color: DesktopTheme.color.popoverForeground
-        elide: Text.ElideNone
+    Component.onDestruction: {
+        if (bubble && bubble.parent !== root) bubble.destroy();
     }
 }

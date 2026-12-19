@@ -546,8 +546,9 @@ the 10-foot Left/Right keys move between its visible actions.
 `DesktopRoot` (`Baander.Desktop.Shell`) is the auth gate. It reads the `desktopAuth` context property
 (when `desktopAuth.authenticated === true` it shows `DesktopShell`) and otherwise loads `authComponent`.
 `Main.qml` supplies `DesktopAuthRoot` from `Baander.Desktop.Auth` as that component, so the desktop window shows
-the signed-out server setup and authentication screens until sign-in succeeds. `DesktopRoot` reads `isAdmin` or
-`roles`/`memberRoles` from the auth object to show the Admin footer link; the shell itself holds no credentials.
+the signed-out server setup and authentication screens until sign-in succeeds. `DesktopRoot` reads `isAdmin`,
+`isSuperAdmin` or `roles`/`memberRoles` from the auth object to show the Admin footer link and the super-admin
+entries; the shell itself holds no credentials.
 
 `Main.qml` places `DesktopTitleBar` above `DesktopRoot`, so the title bar spans the window in both signed-out
 auth screens and the shell; it hides in full screen, letting `DesktopRoot` fill the screen. Dragging the empty bar
@@ -559,7 +560,10 @@ the routed content area, the collapsible context panel and the bottom now-playin
 button toggle full screen through the window's `FullScreen` visibility. The sidebar has the Bånder cassette logo, a search field with its leading search icon, the
 Music/Movies/TV/Podcasts/Concerts/Ebooks Lucide media-type switcher, the default web navigation sections per
 media type, and a compact caption-link footer with Party rooms, Downloads, Settings, Equalizer, Admin when allowed,
-and the TV mode action; it collapses to a 56 px icon rail. Search and
+and the TV mode action; it collapses to a 56 px icon rail. Under `/admin` the sidebar switches to the Admin menu
+(Overview, Library, Security, Media, Radio and Analytics, plus Parties, Logs, Spans and Settings for super admins)
+with a Back to app link back to the active media root; the search field, media switcher and app footer links are
+hidden there. Search and
 `DesktopRouter.searchPath()` navigate to `/search?q=...&scope=<media>`. The context panel has Now Playing, Queue,
 Details and Lyrics tabs; the Queue tab plays entries through the shared queue/engine, and the Lyrics tab uses the
 shared `LyricsModel` (loading, error with retry, empty/instrumental, synced lines with active-line highlight).
@@ -608,8 +612,9 @@ table and the generator are checked in, with the ISC license in `ui/qt/icons/Luc
 comboboxes, menus, badges and the now-playing bar follow the web primitives' metrics: 32 px default controls,
 10 px horizontal padding, 60 ms ease-out hover transitions, 0.5 disabled opacity, 16 px background rings, 6 px
 context-menu radius and a recessed muted centre well in the footer. The sidebar brand and the taskbar icon use
-`ui/qt/icons/app.baander.svg`. Tooltips are popups with a transparent modeless overlay, so labels over the
-collapsed sidebar are not clipped and hovering does not dim the rest of the window.
+`ui/qt/icons/app.baander.svg`. Tooltips render in a window-level layer owned by `DesktopShell`, so labels over the
+collapsed sidebar are not clipped, hovering does not dim the rest of the window, and opening a label creates no
+separate popup surface over the fullscreen shell.
 
 | Component | API |
 |---|---|
@@ -625,7 +630,7 @@ collapsed sidebar are not clipped and hovering does not dim the rest of the wind
 | `DesktopDialog` | `title`, `message`, `confirmText`, `cancelText`, `showCancel`, `danger`, `contentComponent`; `accepted()`/`rejected()`, `accept()`/`reject()` |
 | `DesktopCard`, `DesktopPanel` | padded card/panel with optional `title`, `subtitle` and default content children |
 | `DesktopBadge` | `text`, `variant` (`default`, `primary`, `success`, `warning`, `danger`, `info`, `outline`) |
-| `DesktopTooltip` | `text`, `shown`, `target` |
+| `DesktopTooltip` | `text`, `shown`, `target`, rendered in `DesktopTooltipLayer` |
 | `DesktopSkeleton`, `DesktopSpinner` | loading placeholder (`animated`) and rotating indicator (`running`) |
 | `DesktopEmptyState`, `DesktopErrorState` | `title`, `description`/`message`, `iconName`, `actionText`/`retryText`; `actionActivated()`/`retryRequested()`, `focusInitial()` |
 | `DesktopScrollArea` | Basic `ScrollView` wrapper with `availableWidth`, `flickableItem` |

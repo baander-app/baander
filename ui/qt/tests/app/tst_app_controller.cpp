@@ -192,6 +192,43 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(controller.videoEngine().state(), u"idle"_s, 5000);
     }
 
+    void desktopApiClientDrivesMovieDetailAndPlayback()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        FakeSessionServer server({});
+        server.extraHandler = [](const LocalHttpServer::Request &request) {
+            return mediaFixtureHandler(request);
+        };
+        AppController controller(fixtureOptions(directory.path(), server));
+        controller.musicEngine().setLoudnessMeasurer(nullptr);
+
+        FileKeyStore keys(QDir(directory.path()).filePath(u"keys"_s));
+        const auto key = keys.create(u"desktop-key"_s);
+        QVERIFY(key != nullptr);
+        ApiClient api;
+        api.setBaseUrl(server.baseUrl());
+        api.setClientId(u"baander_desktop_001"_s);
+        api.setDpopKey(key);
+        TokenPair tokens;
+        tokens.accessToken = u"access-desktop"_s;
+        tokens.refreshToken = u"refresh-desktop"_s;
+        tokens.expiresAt = QDateTime::currentDateTimeUtc().addSecs(3600);
+        api.setTokens(tokens);
+        controller.setDesktopApiClient(&api);
+
+        controller.openMovieDetail(u"movie-arrival"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.movieDetail().isEmpty(), 5000);
+        QCOMPARE(controller.movieDetail().value(u"title"_s).toString(), u"Arrival"_s);
+        QCOMPARE(controller.movieCredits().size(), 1);
+
+        controller.playMovieVideo(u"video-movie-arrival"_s, 0.0);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.playerOpen(), 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.videoEngine().state(), u"playing"_s, 5000);
+        controller.requestLeavePlayer();
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.playerOpen(), 5000);
+    }
+
     void remoteSendUsesAdapterAndAcceptedSwitchStartsPlayback()
     {
         QTemporaryDir directory;
