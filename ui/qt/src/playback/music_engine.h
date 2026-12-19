@@ -78,6 +78,7 @@ public:
     void setPlayerPreferences(const PlayerPreferences &preferences);
     PlayerPreferences playerPreferences() const { return playerPreferences_; }
     Q_INVOKABLE void refreshPreferences();
+    Q_INVOKABLE bool applyAudioPreferencesPayload(const QVariantMap &payload);
 
     QString state() const { return state_; }
     QString errorMessage() const { return errorMessage_; }

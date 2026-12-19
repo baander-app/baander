@@ -19,6 +19,7 @@ FocusScope {
     property bool isAdmin: false
     property bool contextPanelOpen: true
     property bool shortcutsOpen: false
+    property bool lyricsFullscreenOpen: false
     property alias activeContextTab: contextPanel.activeTab
     property alias router: router
     property alias sidebar: sidebar
@@ -27,6 +28,7 @@ FocusScope {
     property alias nowPlayingBar: nowPlayingBar
     property alias toasts: toasts
     property alias shortcutsOverlay: shortcutsOverlay
+    property alias lyricsOverlay: lyricsOverlay
 
     signal searchRequested()
     signal toggleSidebarRequested()
@@ -103,6 +105,23 @@ FocusScope {
         root.shortcutsOpen = false;
     }
 
+    function openFullscreenLyrics() {
+        root.lyricsFullscreenOpen = true;
+        Qt.callLater(function() {
+            if (lyricsOverlay && typeof lyricsOverlay.focusInitial === "function") lyricsOverlay.focusInitial();
+        });
+    }
+
+    function closeFullscreenLyrics() {
+        root.lyricsFullscreenOpen = false;
+        root.forceActiveFocus();
+    }
+
+    function toggleFullscreenLyrics() {
+        if (root.lyricsFullscreenOpen) root.closeFullscreenLyrics();
+        else root.openFullscreenLyrics();
+    }
+
     function toggleFullScreen() {
         const window = root.Window.window;
         if (!window) return;
@@ -137,6 +156,10 @@ FocusScope {
     Shortcut {
         sequence: "Ctrl+Shift+M"
         onActivated: root.toggleMode()
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+L"
+        onActivated: root.toggleFullscreenLyrics()
     }
 
     Rectangle {
@@ -189,6 +212,7 @@ FocusScope {
             enabled: visible
             controller: root.controller
             onCloseRequested: root.toggleContextPanel()
+            onFullscreenLyricsRequested: root.openFullscreenLyrics()
         }
     }
 
@@ -203,6 +227,17 @@ FocusScope {
         onLyricsRequested: root.showContextTab("lyrics")
         onContextToggleRequested: root.toggleContextPanel()
         onFullscreenRequested: root.toggleFullScreen()
+    }
+
+    DesktopLyricsOverlay {
+        id: lyricsOverlay
+        objectName: "desktopLyricsOverlay"
+        anchors.fill: parent
+        z: 1400
+        visible: root.lyricsFullscreenOpen
+        enabled: visible
+        controller: root.controller
+        onCloseRequested: root.closeFullscreenLyrics()
     }
 
     DesktopToastOverlay {

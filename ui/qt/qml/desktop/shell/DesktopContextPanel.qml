@@ -29,8 +29,10 @@ Rectangle {
     property alias detailsAlbum: detailsAlbumValue
     property alias detailsSource: detailsSourceValue
     property alias detailsOutputMode: detailsOutputModeValue
+    property alias fullscreenLyricsButton: lyricsFullscreenButton
 
     signal closeRequested()
+    signal fullscreenLyricsRequested()
 
     implicitWidth: panelWidth
     width: panelWidth
@@ -393,6 +395,20 @@ Rectangle {
             objectName: "contextLyricsTab"
             anchors.fill: parent
             visible: root.activeTab === "lyrics"
+
+            DesktopButton {
+                id: lyricsFullscreenButton
+                objectName: "contextLyricsFullscreenButton"
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 8
+                z: 20
+                text: "Fullscreen"
+                iconName: "fullscreen"
+                size: "sm"
+                variant: "outline"
+                onClicked: root.fullscreenLyricsRequested()
+            }
 
             Item {
                 id: lyricsLoading

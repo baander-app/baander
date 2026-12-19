@@ -231,6 +231,13 @@ void MusicEngine::refreshPreferences()
     });
 }
 
+bool MusicEngine::applyAudioPreferencesPayload(const QVariantMap &payload)
+{
+    if (payload.isEmpty()) return false;
+    setAudioPreferences(MusicAudioPreferences::fromPayload(QJsonObject::fromVariantMap(payload)));
+    return true;
+}
+
 void MusicEngine::onAudioPreferencesResponse(const core::ApiResponse &response)
 {
     audioPreferencesLoaded_ = true;

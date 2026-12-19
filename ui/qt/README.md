@@ -500,6 +500,26 @@ composition:
 | `DesktopScrollArea` | Basic `ScrollView` wrapper with `availableWidth`, `flickableItem` |
 | `DesktopListRow`, `DesktopListView`, `DesktopTable` | clickable row (`title`, `subtitle`, `iconName`, `trailingText`, `selected`, `clicked()`), list helper with `model`/`delegate`/`emptyTitle`, table helper with `columns`/`rows`/`rowClicked(index)` |
 
+### Equalizer, audio preferences and fullscreen lyrics
+
+`EqualizerPage` in `qml/desktop/screens/` owns the desktop equalizer and audio processing screen. It loads
+`/api/user/audio-preferences/` (204 means defaults), `/api/user/eq-profiles/`, `/api/user/eq-output-assignments/` and
+`/api/devices`. Its `EqualizerModel` validates the audio-preference payload and drives the graphic ten-band and
+parametric EQ controls, preamp, preset bands, A/B local snapshots, profile create/save/edit/delete/activate, and
+Bånder JSON or Equalizer APO import/export text. Preference saves send `{payload, version}` and resolve a 409 by
+reloading the server version or overwriting it. The page calls `MusicEngine::refreshPreferences()` after an
+account-preference save and `MusicEngine::applyAudioPreferencesPayload()` to apply a named profile or the remembered
+account payload locally, so profile activation and "Use account settings" do not overwrite the server's account
+preferences. The shared `MusicEngine` has a fixed lavfi stage chain: compression, stereo width, crossfeed, loudness
+contour, chain reordering and output-device routing are shown disabled with their reason, and output assignments
+remain account records rather than a device switch.
+
+`DesktopVisualizer` offers the seven web visualizer modes as QML Canvas scenery driven by playback and equalizer
+state; the shared engine reports no FFT or output-level samples, so the visualizer marks those modes as previews
+without live analysis. `DesktopLyricsOverlay` opens from the context panel's Lyrics tab Fullscreen button or
+`Ctrl+Shift+L` and shows synced or plain lyrics, seek and transport, the visualizer background, and
+loading/empty/instrumental/error/retry states. The fullscreen overlay's visualizer mode is local to the overlay.
+
 ### Desktop tests
 
 `tst_ui_mode_store` covers defaults, persistence, CLI override and invalid input; `tst_desktop_integration` loads
@@ -507,7 +527,9 @@ composition:
 session state plus persisted mode, and checks that closing either window requests one shutdown. `tst_qml` adds
 `tst_desktop_theme.qml`, `tst_desktop_components.qml`, `tst_desktop_router.qml`, `tst_desktop_root.qml`,
 `tst_desktop_shell.qml` (shell layout, media selector, navigation, footer, context panel, now-playing bar, toasts,
-shortcuts and every route manifest entry) and `tst_desktop_mode_ui.qml` (TV box settings mode action).
+shortcuts and every route manifest entry), `tst_desktop_mode_ui.qml` (TV box settings mode action),
+`tst_desktop_equalizer.qml` and `tst_desktop_equalizer_lyrics.qml`. `tst_music_engine` covers
+`applyAudioPreferencesPayload()` applying settings locally without an HTTP preference request.
 `ui/design-tokens` adds `desktop-theme.test.mjs` beside the existing token tests.
 
 ## Sends and the TV prompt

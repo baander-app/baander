@@ -584,6 +584,59 @@ private slots:
         fixture.engine.stop();
     }
 
+
+    void applyAudioPreferencesPayloadUpdatesEngineLocallyWithoutHttp()
+    {
+        MusicFixture fixture;
+        QTRY_VERIFY(fixture.server.requests().size() >= 2);
+        fixture.engine.setAudioPreferences(transparentPreferences());
+        fixture.mainBackend->setAudioFormat(u"s16"_s);
+        QVERIFY(fixture.queue.startPlaylist(u"playlist-1"_s, u"Mix"_s, fixture.twoTracks()));
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        QCOMPARE(fixture.engine.outputMode(), u"bit-perfect"_s);
+        QVERIFY(fixture.engine.bitPerfect());
+        QVERIFY(fixture.engine.filterGraph().isEmpty());
+
+        QJsonObject payload = transparentPreferences().toPayload();
+        payload.insert(u"enabled"_s, true);
+        payload.insert(u"eqMode"_s, u"graphic"_s);
+        QJsonArray bands;
+        for (int i = 0; i < 10; ++i) {
+            bands.append(QJsonObject{{u"gain"_s, i == 0 ? 4 : 0}, {u"q"_s, 0.7}});
+        }
+        payload.insert(u"bands"_s, bands);
+        payload.insert(u"normalizationEnabled"_s, true);
+        payload.insert(u"targetLufs"_s, -16);
+        const QVariantMap map = payload.toVariantMap();
+
+        const auto audioPreferenceRequests = [&fixture] {
+            int count = 0;
+            for (const LocalHttpServer::Request &request : fixture.server.requests()) {
+                if (request.path == QByteArrayLiteral("/api/user/audio-preferences/")) ++count;
+            }
+            return count;
+        };
+        const int audioRequestsBefore = audioPreferenceRequests();
+        QVERIFY(fixture.engine.metaObject()->indexOfMethod("applyAudioPreferencesPayload(QVariantMap)") >= 0);
+        QSignalSpy changedSpy(&fixture.engine, &MusicEngine::preferencesChanged);
+        QVERIFY(fixture.engine.applyAudioPreferencesPayload(map));
+        QCOMPARE(changedSpy.count(), 1);
+        QVERIFY(fixture.engine.audioPreferences().eqEnabled);
+        QCOMPARE(fixture.engine.audioPreferences().bands.first().gain, 4.0);
+        QVERIFY(fixture.engine.audioPreferences().normalizationEnabled);
+        QCOMPARE(fixture.engine.audioPreferences().targetLufs, -16.0);
+        QVERIFY(fixture.engine.filterGraph().contains(u"biquad="_s));
+        QCOMPARE(fixture.engine.outputMode(), u"processed"_s);
+        QVERIFY(!fixture.engine.bitPerfect());
+        QCOMPARE(audioPreferenceRequests(), audioRequestsBefore);
+
+        QVERIFY(!fixture.engine.applyAudioPreferencesPayload({}));
+        QCOMPARE(fixture.engine.audioPreferences().bands.first().gain, 4.0);
+        QCOMPARE(fixture.engine.audioPreferences().targetLufs, -16.0);
+        QCOMPARE(audioPreferenceRequests(), audioRequestsBefore);
+        fixture.engine.stop();
+    }
+
     void loadsPreferencesFromTheServer()
     {
         MusicFixture fixture;

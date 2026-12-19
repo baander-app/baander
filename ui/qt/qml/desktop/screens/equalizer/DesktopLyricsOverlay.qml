@@ -1,0 +1,443 @@
+import QtQuick
+import Baander.DesktopTheme
+import Baander.Desktop.Components
+
+/**
+ * Fullscreen lyrics and visualizer overlay opened from the desktop shell. Synced lines
+ * highlight and center on the shared lyrics model; clicking a timed line seeks the music
+ * engine. The background visualizer reports the Qt engine's missing FFT analysis instead of
+ * inventing spectrum data.
+ */
+FocusScope {
+    id: root
+    property var controller: null
+    property var model: null
+    property var playback: playbackProjection
+
+    readonly property var effectiveModel: root.model !== null ? root.model : fallbackModel
+    readonly property var effectivePlayback: playbackProjection
+    readonly property alias titleText: titleLabel
+    readonly property alias artistText: artistLabel
+    readonly property alias albumText: albumLabel
+    readonly property alias lyricsList: syncedList
+    readonly property alias lyricsScroll: plainScroll
+    readonly property alias errorState: lyricsError
+    readonly property alias emptyState: lyricsEmpty
+    readonly property alias loadingState: lyricsLoading
+    readonly property alias closeButton: closeButton
+    readonly property alias visualizer: backgroundVisualizer
+    readonly property alias modeRepeater: modeRepeater
+    readonly property alias playPauseButton: playPauseButton
+    readonly property alias previousButton: previousButton
+    readonly property alias nextButton: nextButton
+    readonly property alias progressSlider: progressSlider
+    readonly property alias positionLabel: positionLabel
+    readonly property alias durationLabel: durationLabel
+
+    signal closeRequested()
+
+    anchors.fill: parent
+    focus: true
+
+    EqualizerPlayback {
+        id: playbackProjection
+        controller: root.controller
+    }
+
+    EqualizerModel {
+        id: fallbackModel
+    }
+
+    function focusInitial() {
+        root.forceActiveFocus();
+    }
+
+    function seekToLine(index) {
+        const lines = root.effectivePlayback.lyricLines;
+        if (index < 0 || index >= lines.length) return;
+        const timestamp = root.effectivePlayback.lyricLineTimestamp(lines[index]);
+        if (timestamp >= 0) root.effectivePlayback.seekTo(timestamp);
+    }
+
+    function centerActiveLine() {
+        if (syncedList.count <= 0) return;
+        const active = root.effectivePlayback.activeLyricIndex;
+        const index = Math.max(0, Math.min(syncedList.count - 1, active >= 0 ? active : 0));
+        syncedList.positionViewAtIndex(index, ListView.Center);
+    }
+
+    onVisibleChanged: {
+        if (root.visible) {
+            root.forceActiveFocus();
+            Qt.callLater(root.centerActiveLine);
+        }
+    }
+
+    Keys.onEscapePressed: function(event) {
+        root.closeRequested();
+        event.accepted = true;
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        color: DesktopTheme.color.background
+    }
+
+    DesktopVisualizer {
+        id: backgroundVisualizer
+        objectName: "lyricsFullscreenVisualizer"
+        anchors.fill: parent
+        opacity: 0.48
+        model: root.effectiveModel
+        controller: root.controller
+        playback: root.effectivePlayback
+        compact: true
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        color: Qt.rgba(0, 0, 0, 0.5)
+    }
+
+    // Top bar
+    Item {
+        id: topBar
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        height: 72
+
+        Column {
+            anchors.left: parent.left
+            anchors.leftMargin: 28
+            anchors.right: modeButtons.left
+            anchors.rightMargin: 16
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 2
+
+            DesktopText {
+                id: titleLabel
+                objectName: "lyricsFullscreenTitle"
+                width: parent.width
+                text: root.effectivePlayback.title.length > 0 ? root.effectivePlayback.title : "Nothing playing"
+                typeRole: DesktopTheme.text.subtitle
+                color: DesktopTheme.color.foreground
+                elide: Text.ElideRight
+            }
+
+            DesktopText {
+                id: artistLabel
+                objectName: "lyricsFullscreenArtist"
+                width: parent.width
+                text: root.effectivePlayback.artist
+                typeRole: DesktopTheme.text.bodySm
+                color: DesktopTheme.color.mutedForeground
+                elide: Text.ElideRight
+            }
+
+            DesktopText {
+                id: albumLabel
+                objectName: "lyricsFullscreenAlbum"
+                width: parent.width
+                visible: root.effectivePlayback.album.length > 0
+                text: root.effectivePlayback.album
+                typeRole: DesktopTheme.text.caption
+                color: DesktopTheme.color.mutedForeground
+                elide: Text.ElideRight
+            }
+        }
+
+        Row {
+            id: modeButtons
+            anchors.right: closeButton.left
+            anchors.rightMargin: 12
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 4
+
+            Repeater {
+                id: modeRepeater
+                objectName: "lyricsFullscreenModeRepeater"
+                model: root.effectiveModel.visualizerModes
+                delegate: DesktopButton {
+                    readonly property string modeId: String(modelData.value)
+                    objectName: "lyricsFullscreenMode-" + modeId
+                    text: String(modelData.label)
+                    size: "sm"
+                    variant: root.effectiveModel.visualizerMode === modeId ? "secondary" : "ghost"
+                    onClicked: root.effectiveModel.setVisualizerMode(modeId)
+                }
+            }
+        }
+
+        DesktopButton {
+            id: closeButton
+            objectName: "lyricsFullscreenCloseButton"
+            anchors.right: parent.right
+            anchors.rightMargin: 24
+            anchors.verticalCenter: parent.verticalCenter
+            text: "Exit"
+            iconName: "close"
+            size: "sm"
+            variant: "outline"
+            onClicked: root.closeRequested()
+        }
+    }
+
+    Rectangle {
+        id: topDivider
+        anchors.top: topBar.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: 1
+        color: DesktopTheme.color.border
+    }
+
+    // Lyrics area
+    Item {
+        id: lyricsArea
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: topDivider.bottom
+        anchors.bottom: transport.top
+
+        Item {
+            id: lyricsLoading
+            objectName: "lyricsFullscreenLoading"
+            anchors.centerIn: parent
+            width: 180
+            height: 72
+            visible: root.effectivePlayback.lyricsState === "loading"
+            Column {
+                anchors.centerIn: parent
+                spacing: 8
+                DesktopSpinner {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: 22
+                    height: 22
+                }
+                DesktopText {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: "Loading lyrics…"
+                    typeRole: DesktopTheme.text.caption
+                    color: DesktopTheme.color.mutedForeground
+                }
+            }
+        }
+
+        DesktopErrorState {
+            id: lyricsError
+            objectName: "lyricsFullscreenError"
+            anchors.fill: parent
+            anchors.margins: 32
+            visible: root.effectivePlayback.lyricsState === "error"
+            title: "Lyrics unavailable"
+            message: root.effectivePlayback.lyricsError
+            onRetryRequested: root.effectivePlayback.reloadLyrics()
+        }
+
+        DesktopEmptyState {
+            id: lyricsEmpty
+            objectName: "lyricsFullscreenEmpty"
+            anchors.centerIn: parent
+            width: Math.min(parent.width - 64, 460)
+            visible: root.effectivePlayback.lyricsState !== "loading"
+                && root.effectivePlayback.lyricsState !== "error"
+                && !root.effectivePlayback.hasLyrics
+            iconName: "lyrics"
+            title: root.effectivePlayback.instrumental ? "Instrumental" : "No lyrics available"
+            description: root.effectivePlayback.instrumental ? "This track has no lyrics."
+                : "Lyrics appear here when the current track has them."
+        }
+
+        ListView {
+            id: syncedList
+            objectName: "lyricsFullscreenList"
+            anchors.fill: parent
+            anchors.leftMargin: 24
+            anchors.rightMargin: 24
+            visible: root.effectivePlayback.lyricsState !== "loading"
+                && root.effectivePlayback.lyricsState !== "error"
+                && root.effectivePlayback.lyricLines.length > 0
+            clip: true
+            spacing: 8
+            model: root.effectivePlayback.lyricLines
+            boundsBehavior: Flickable.StopAtBounds
+            header: Item { width: syncedList.width; height: Math.max(24, syncedList.height / 2 - 60) }
+            footer: Item { width: syncedList.width; height: Math.max(24, syncedList.height / 2 - 60) }
+            delegate: Item {
+                readonly property bool active: index === root.effectivePlayback.activeLyricIndex
+                readonly property real timestamp: root.effectivePlayback.lyricLineTimestamp(modelData)
+                width: syncedList.width
+                height: lineLabel.implicitHeight + 18
+
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: parent.active ? Math.min(lineLabel.implicitWidth + 48, parent.width) : 0
+                    height: parent.height
+                    radius: DesktopTheme.radius.md
+                    color: Qt.rgba(0.65, 0.55, 0.98, 0.12)
+                }
+
+                DesktopText {
+                    id: lineLabel
+                    objectName: "lyricsFullscreenLine-" + index
+                    anchors.centerIn: parent
+                    width: Math.min(parent.width - 40, 900)
+                    text: root.effectivePlayback.lyricLineText(modelData).length > 0
+                        ? root.effectivePlayback.lyricLineText(modelData) : "\u00A0"
+                    typeRole: parent.active ? DesktopTheme.text.title : DesktopTheme.text.subtitle
+                    font.weight: parent.active ? 600 : 500
+                    color: parent.active ? DesktopTheme.color.foreground
+                        : (index < root.effectivePlayback.activeLyricIndex
+                            ? DesktopTheme.color.mutedForeground : DesktopTheme.color.mutedForeground)
+                    opacity: parent.active ? 1.0 : (index < root.effectivePlayback.activeLyricIndex ? 0.55 : 0.35)
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    enabled: parent.timestamp >= 0
+                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onClicked: root.seekToLine(index)
+                }
+            }
+            Connections {
+                target: root.effectivePlayback
+                ignoreUnknownSignals: true
+                function onActiveLyricIndexChanged() { Qt.callLater(root.centerActiveLine) }
+                function onLyricLinesChanged() { Qt.callLater(root.centerActiveLine) }
+            }
+        }
+
+        DesktopScrollArea {
+            id: plainScroll
+            objectName: "lyricsFullscreenPlainScroll"
+            anchors.fill: parent
+            visible: root.effectivePlayback.lyricsState !== "loading"
+                && root.effectivePlayback.lyricsState !== "error"
+                && root.effectivePlayback.lyricLines.length === 0
+                && root.effectivePlayback.plainLyrics.trim().length > 0
+
+            Item {
+                width: parent.width
+                height: Math.max(parent.height, plainText.implicitHeight + 64)
+
+                DesktopText {
+                    id: plainText
+                    objectName: "lyricsFullscreenPlainText"
+                    anchors.centerIn: parent
+                    width: Math.min(parent.width - 96, 720)
+                    text: root.effectivePlayback.plainLyrics
+                    typeRole: DesktopTheme.text.subtitle
+                    color: DesktopTheme.color.foreground
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
+                }
+            }
+        }
+    }
+
+    // Transport
+    Rectangle {
+        id: transport
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: 112
+        color: Qt.rgba(0, 0, 0, 0.35)
+
+        Rectangle {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            height: 1
+            color: DesktopTheme.color.border
+        }
+
+        Column {
+            anchors.centerIn: parent
+            width: Math.min(parent.width - 48, 760)
+            spacing: 12
+
+            Row {
+                width: parent.width
+                spacing: 10
+
+                DesktopText {
+                    id: positionLabel
+                    objectName: "lyricsFullscreenPosition"
+                    width: 44
+                    text: root.effectivePlayback.formatTime(root.effectivePlayback.position)
+                    typeRole: DesktopTheme.text.caption
+                    color: DesktopTheme.color.mutedForeground
+                    horizontalAlignment: Text.AlignRight
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                DesktopSlider {
+                    id: progressSlider
+                    objectName: "lyricsFullscreenProgress"
+                    width: Math.max(80, parent.width - 118)
+                    height: 22
+                    from: 0
+                    to: root.effectivePlayback.duration > 0 ? root.effectivePlayback.duration : 1
+                    value: Math.max(0, Math.min(root.effectivePlayback.duration > 0 ? root.effectivePlayback.duration : 1,
+                        root.effectivePlayback.position))
+                    stepSize: 0.1
+                    enabled: root.effectivePlayback.hasTrack && root.effectivePlayback.duration > 0
+                    onCommitted: function(value) { root.effectivePlayback.seekTo(value) }
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                DesktopText {
+                    id: durationLabel
+                    objectName: "lyricsFullscreenDuration"
+                    width: 44
+                    text: root.effectivePlayback.formatTime(root.effectivePlayback.duration)
+                    typeRole: DesktopTheme.text.caption
+                    color: DesktopTheme.color.mutedForeground
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+            }
+
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: 10
+
+                DesktopIconButton {
+                    id: previousButton
+                    objectName: "lyricsFullscreenPrevious"
+                    iconName: "previous"
+                    tooltip: "Previous"
+                    size: "iconSm"
+                    enabled: root.effectivePlayback.hasTrack
+                    onClicked: root.effectivePlayback.playPrevious()
+                }
+
+                DesktopButton {
+                    id: playPauseButton
+                    objectName: "lyricsFullscreenPlayPause"
+                    iconOnly: true
+                    iconName: root.effectivePlayback.playing ? "pause" : "play"
+                    variant: "primary"
+                    size: "iconLg"
+                    enabled: root.effectivePlayback.hasTrack
+                    onClicked: root.effectivePlayback.togglePlayPause()
+                }
+
+                DesktopIconButton {
+                    id: nextButton
+                    objectName: "lyricsFullscreenNext"
+                    iconName: "next"
+                    tooltip: "Next"
+                    size: "iconSm"
+                    enabled: root.effectivePlayback.hasTrack
+                    onClicked: root.effectivePlayback.playNext()
+                }
+            }
+        }
+    }
+}

@@ -1581,6 +1581,205 @@
           "error.message"
         ]
       }
+    },
+    {
+      "method": "get",
+      "path": "/api/devices",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.deviceId",
+          "data.name",
+          "data.lastUsedAt"
+        ],
+        "401": []
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/user/audio-preferences/",
+      "request": [
+        "payload",
+        "version"
+      ],
+      "responses": {
+        "200": [
+          "payload",
+          "version"
+        ],
+        "409": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/user/eq-profiles/",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.profiles.publicId",
+          "data.profiles.name",
+          "data.profiles.icon",
+          "data.profiles.deviceId",
+          "data.profiles.payload",
+          "data.profiles.isDefault",
+          "data.profiles.sortOrder",
+          "data.profiles.superseded",
+          "data.profiles.version",
+          "data.profiles.createdAt",
+          "data.profiles.updatedAt"
+        ],
+        "401": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/user/eq-profiles/",
+      "request": [
+        "name",
+        "icon",
+        "payload"
+      ],
+      "responses": {
+        "201": [
+          "data.publicId",
+          "data.name",
+          "data.icon",
+          "data.deviceId",
+          "data.payload",
+          "data.isDefault",
+          "data.sortOrder",
+          "data.superseded",
+          "data.version",
+          "data.createdAt",
+          "data.updatedAt"
+        ],
+        "409": [],
+        "422": []
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/user/eq-profiles/{id}",
+      "request": [
+        "name",
+        "icon",
+        "payload",
+        "baselineRevision"
+      ],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.name",
+          "data.icon",
+          "data.deviceId",
+          "data.payload",
+          "data.isDefault",
+          "data.sortOrder",
+          "data.superseded",
+          "data.version",
+          "data.createdAt",
+          "data.updatedAt"
+        ],
+        "409": [],
+        "422": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/user/eq-profiles/{id}/activate",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.activeProfileId"
+        ],
+        "404": []
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/user/eq-profiles/{id}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.deleted"
+        ],
+        "404": [],
+        "422": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/user/eq-output-assignments/",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.assignments.publicId",
+          "data.assignments.devicePublicId",
+          "data.assignments.outputKey",
+          "data.assignments.label",
+          "data.assignments.profilePublicId",
+          "data.assignments.createdAt",
+          "data.assignments.updatedAt"
+        ],
+        "401": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/user/eq-output-assignments/",
+      "request": [
+        "devicePublicId",
+        "outputKey",
+        "label",
+        "profilePublicId"
+      ],
+      "responses": {
+        "201": [
+          "data.publicId",
+          "data.devicePublicId",
+          "data.outputKey",
+          "data.label",
+          "data.profilePublicId",
+          "data.createdAt",
+          "data.updatedAt"
+        ],
+        "409": [],
+        "422": []
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/user/eq-output-assignments/{id}",
+      "request": [
+        "outputKey",
+        "label",
+        "profilePublicId"
+      ],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.devicePublicId",
+          "data.outputKey",
+          "data.label",
+          "data.profilePublicId",
+          "data.createdAt",
+          "data.updatedAt"
+        ],
+        "409": [],
+        "422": []
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/user/eq-output-assignments/{id}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.deleted"
+        ],
+        "404": []
+      }
     }
   ]
 }

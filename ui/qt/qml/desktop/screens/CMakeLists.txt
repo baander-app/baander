@@ -59,6 +59,11 @@ qt_add_qml_module(desktop_screens
         PersonDetailPage.qml
         SearchPage.qml
         EqualizerPage.qml
+        equalizer/EqualizerModel.qml
+        equalizer/EqualizerCurve.qml
+        equalizer/EqualizerPlayback.qml
+        equalizer/DesktopVisualizer.qml
+        equalizer/DesktopLyricsOverlay.qml
         SettingsPage.qml
         party/PartyInvitationsPage.qml
         party/PartyRoomsPage.qml
