@@ -25,9 +25,17 @@ another member's playback transfer prepare with the TV prompt, member switch or 
 screens beside the catalog, sign-in and playback screens.
 
 `playback` negotiates delivery for a video, loads the resulting signed URL in an in-process libmpv handle with
-`start=` for resume, selects tracks by FFmpeg stream index, reports viewing progress at the web player's cadence
+`start=` for resume, selects embedded tracks by FFmpeg stream index, reports viewing progress at the web player's cadence
 (offline reports stay queued with their original `reportedAt`), matches the output refresh rate through
-`kscreen-doctor`, and renegotiates when a signature expires or an encoded stream ends. The box capability profile
+`kscreen-doctor`, and renegotiates when a signature expires or an encoded stream ends. An independent sidecar subtitle
+is fetched through the signed subtitle-asset route instead of the delivery URL: the engine signs
+`/api/videos/{videoPublicId}/subtitle-assets/{key}/sign`, retries `503` preparation answers, stores the VTT or ASS
+script and any attached ASS fonts in a temporary directory for the playback lifetime, and loads it into mpv with
+`sub-add`; switching tracks or stopping removes the old external track with `sub-remove` and deletes its files. The
+subtitle offset is applied with `sub-delay` and authored ASS styles are kept with `sub-ass-override=no`. Sidecar
+revision checks use the signed asset grant's revision; a stale listing revision is retried once without the stale
+expected value. Embedded stream selection stays available alongside sidecar tracks, and a missing or failed sidecar
+transitions the engine to its error state. The box capability profile
 declares Matroska, MP4, WebM, HEVC, AV1, ten-bit HDR and passthrough codecs (`ac3`, `eac3`, `dts`, `truehd`);
 disc titles request the `source` quality tier. mpv runs with `demuxer-max-bytes` set to 1 GiB, `gpu-next` over
 Vulkan with `target-colorspace-hint`, and the Bånder app id and title. Without KWin colour management and Vulkan it
@@ -52,7 +60,7 @@ replaygain off. `MusicEngine` links `packages/baander-audio-core` as a static su
 flags (`-ffp-contract=off`, no associative-math options) and measures through the same pinned LGPL FFmpeg libraries;
 the live `af-command` gain path and PipeWire exclusive output on the owner's desktop remain box-spike items.
 
-`DiscMenuClient` opens a disc title's menu session, follows its overlay revisions and presentation videos over the member's live socket with HTTP reads as fallback, serializes remote keys to the menu input route, hands a chosen title to the playback session, and releases the session on close. `DiscMenuOverlay` draws the current overlay image above the player and routes arrows and OK to the menu while it is shown.
+`DiscMenuClient` opens a disc title's menu session, follows its overlay revisions and presentation videos over the member's live socket with HTTP reads as fallback, serializes remote keys to the menu input route, hands a chosen title to the playback session, and releases the session on close. Downloaded presentation MP4s play through `VideoPlaybackEngine` in mpv; loop presentations set `loop-file=inf`, and mpv's end state reports completion so `DiscMenuClient` can advance, skip to the last ready presentation, or hand off between menu videos and disc titles. `DiscMenuOverlay` draws the current overlay image above the player and routes arrows and OK to the menu while it is shown, using a transparent backdrop while a presentation or a title behind a pop-up is drawn by mpv. Back from a disc title calls the disc root menu at the current position; Back or Close while the menu is shown closes the session and leaves the player.
 
 `NowPlayingScreen` shows the current track's artwork, title, artist, album and progress, a focusable queue, and lyrics from `core::LyricsModel`. The model fetches `GET /api/songs/{publicId}/lyrics` through the member's `ApiClient`, parses synced LRC lines with the web synchronizer's default offset and highlights the line for the engine's position; a song without synced lines shows its plain lyrics. The screen reads the bit-perfect or processed indicator from `MusicEngine::outputMode`. OK on a queue entry plays it, Space or the media play/pause keys toggle playback wherever focus is, and Back leaves playback running. `LibraryRoot` passes the same queue, engine and lyrics model to each `NowPlayingScreen` and exposes `handleRailEntry()` for the rail's Now playing entry, so reopening the screen keeps the queue and lyrics intact. The QML tests cover these scenarios with fakes, and `tst_now_playing_integration` drives the screen with the real `MusicEngine` and `LyricsModel`.
 

@@ -5,6 +5,7 @@
 #include "playback/media_delivery.h"
 #include "playback/refresh_rate.h"
 #include "playback/output_capabilities.h"
+#include "playback/subtitle_assets.h"
 #include "playback/viewing_progress.h"
 
 #include <QDateTime>
@@ -13,12 +14,15 @@
 #include <QString>
 #include <QStringList>
 #include <QTimer>
+#include <QUrl>
 #include <QVariantList>
 #include <QVariantMap>
 
 #include <functional>
 #include <memory>
 #include <optional>
+
+class QTemporaryDir;
 
 namespace baander::playback {
 
@@ -38,6 +42,9 @@ struct VideoPlaybackRequest
     std::optional<QString> qualityTier;
     QString selectedSubtitleKey;
     QString selectedSubtitleRevision;
+    QString subtitleTitle;
+    QString subtitleLanguage;
+    QStringList subtitleFontKeys;
     int subtitleOffsetMs = 0;
     bool subtitleRendererSupported = true;
     int audioOffsetMs = 0;
@@ -111,6 +118,8 @@ public:
 
     void play(const VideoPlaybackRequest &request);
     Q_INVOKABLE void playVideo(const QVariantMap &request);
+    /** Plays a disc-menu presentation file directly in mpv, without delivery negotiation. */
+    void playPresentation(const QUrl &source, bool loop, int sequence);
     Q_INVOKABLE void pause();
     Q_INVOKABLE void resume();
     Q_INVOKABLE void togglePause();
@@ -122,7 +131,13 @@ public:
     /** Selects an audio stream in the loaded file by FFmpeg stream index and remembers it for renegotiation. */
     Q_INVOKABLE bool selectAudioTrack(int streamIndex);
     /** Selects a subtitle stream in the loaded file; a negative index turns subtitles off. */
-    Q_INVOKABLE bool selectSubtitleTrack(int streamIndex, const QString &key = QString());
+    Q_INVOKABLE bool selectSubtitleTrack(int streamIndex, const QString &key = QString(),
+                                         const QStringList &fontKeys = {}, const QString &title = {},
+                                         const QString &language = {});
+    void setSubtitleRetryPolicy(int maxAttempts, int delayMs);
+    bool presentationActive() const { return presentationActive_; }
+    int presentationSequence() const { return presentationSequence_; }
+    bool presentationLoop() const { return presentationLoop_; }
 
 signals:
     void stateChanged();
@@ -136,6 +151,8 @@ signals:
     void finished();
     void clientMessage(const QString &name, const QStringList &args);
     void refreshRateChanged();
+    void presentationEnded(int sequence);
+    void presentationFailed(int sequence);
 
 private:
     enum class DeliveryPurpose {
@@ -157,6 +174,12 @@ private:
     void restoreRefreshRate();
     void beginRefreshRateSwitch(double videoFrameRate);
     void applyTrackSelection();
+    void startSubtitleForDelivery();
+    void startSidecarLoad(const QString &key, const QStringList &fontKeys, const QString &title,
+                          const QString &language, const QString &expectedRevision,
+                          bool allowRevisionFallback = true);
+    void clearSidecarSubtitle(bool removeTracks = true);
+    void applyReadySidecar();
     void refreshBackendDetails();
     void onBackendPosition(double position);
     void onBackendDuration(double duration);
@@ -214,6 +237,22 @@ private:
     bool trackSelectionPending_ = false;
     bool stopping_ = false;
     QStringList encodedJobIds_;
+
+    bool presentationActive_ = false;
+    int presentationSequence_ = 0;
+    bool presentationLoop_ = false;
+    bool mediaFileLoaded_ = false;
+    std::unique_ptr<SubtitleAssetLoader> subtitleLoader_;
+    std::unique_ptr<QTemporaryDir> sidecarDir_;
+    int sidecarSerial_ = 0;
+    bool sidecarLoaded_ = false;
+    bool sidecarReadyToApply_ = false;
+    QString sidecarKey_;
+    QString sidecarTitle_;
+    QString sidecarLanguage_;
+    QString sidecarPath_;
+    QString readySidecarPath_;
+    QString readySidecarFontsDir_;
 };
 
 } // namespace baander::playback

@@ -428,6 +428,58 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(second.server.deletes.size(), 1, 5000);
         QVERIFY(second.client.overlayVisible());
     }
+
+    void presentationHandlerReceivesMetadataAndSkipJumpsToLastReady()
+    {
+        Fixture fixture;
+        fixture.server.presentationBytes.insert(1, QByteArrayLiteral("mp4-one"));
+        fixture.server.presentationBytes.insert(3, QByteArrayLiteral("mp4-three"));
+        struct SeenPresentation
+        {
+            QUrl source;
+            DiscMenuPresentation presentation;
+        };
+        QList<SeenPresentation> seen;
+        fixture.client.setPresentationHandler([&](const QUrl &source, const DiscMenuPresentation &presentation) {
+            seen.append(SeenPresentation{source, presentation});
+        });
+        fixture.server.setSession(session(u"menu"_s, 2, QJsonValue::Null, QJsonArray{
+            presentation(1, u"once"_s, true),
+            presentation(2, u"loop"_s, false),
+            presentation(3, u"still"_s, true, 2.5),
+        }));
+        fixture.startSocket();
+        fixture.client.open(u"disc-video"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(seen.size(), 1, 5000);
+        QCOMPARE(fixture.client.currentPresentationSequence(), 1);
+        QCOMPARE(seen.first().presentation.sequence, 1);
+        QCOMPARE(seen.first().presentation.mode, u"once"_s);
+        QVERIFY(!fixture.client.presentationLoop());
+        QVERIFY(QFile::exists(seen.first().source.toLocalFile()));
+        QVERIFY(fixture.client.canSkip());
+
+        const QString firstPath = seen.first().source.toLocalFile();
+        QVERIFY(fixture.client.skipToMenu());
+        QTRY_COMPARE_WITH_TIMEOUT(seen.size(), 2, 5000);
+        QCOMPARE(fixture.client.currentPresentationSequence(), 3);
+        QCOMPARE(seen.last().presentation.sequence, 3);
+        QCOMPARE(seen.last().presentation.mode, u"still"_s);
+        QCOMPARE(seen.last().presentation.stillSeconds.value_or(0.0), 2.5);
+        QVERIFY(!fixture.client.presentationLoop());
+        QVERIFY(seen.last().source != seen.first().source);
+        QCOMPARE(readFile(seen.last().source), QByteArrayLiteral("mp4-three"));
+        QVERIFY(!QFile::exists(firstPath));
+        QVERIFY(!fixture.client.canSkip());
+
+        // The still has no ready successor; reporting its end keeps it on screen.
+        fixture.client.presentationEnded(3);
+        QTest::qWait(50);
+        QCOMPARE(seen.size(), 2);
+        QCOMPARE(fixture.client.currentPresentationSequence(), 3);
+        fixture.client.close();
+        QVERIFY(fixture.client.presentationSource().isEmpty());
+        QVERIFY(!QFile::exists(seen.last().source.toLocalFile()));
+    }
 };
 
 QTEST_GUILESS_MAIN(DiscMenuClientTest)

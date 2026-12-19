@@ -1,11 +1,16 @@
 #include "playback/mpv_player.h"
 #include "playback/output_capabilities.h"
+#include "playback/video_playback_engine.h"
 
 #include "media_http_server.h"
 
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
+#include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTest>
+#include <QUrl>
 
 #include <cmath>
 
@@ -139,6 +144,104 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(messageName, u"key"_s, 3000);
         QCOMPARE(messageArgs, QStringList{u"left"_s});
         player.stop();
+    }
+
+    void addsAppliesDelayAndRemovesExternalSidecarSubtitle()
+    {
+        if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString subtitlePath = directory.filePath(u"sidecar.vtt"_s);
+        QFile subtitle(subtitlePath);
+        QVERIFY(subtitle.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        subtitle.write("WEBVTT\n\n00:01.000 --> 00:02.000\nSidecar\n");
+        subtitle.close();
+
+        MediaHttpServer server(makeY4m(160, 90, 24, 96));
+        MpvPlayer player;
+        int loaded = 0;
+        connect(&player, &MediaBackend::fileLoaded, this, [&] { ++loaded; });
+        QString error;
+        const QMap<QString, QString> options = mpvTestOptions();
+        QVERIFY2(player.initialize(options, &error), qPrintable(error));
+        QCOMPARE(player.propertyString(u"sub-ass-override"_s), u"no"_s);
+        QVERIFY(player.load(server.url(), 0.0, true));
+        QTRY_VERIFY_WITH_TIMEOUT(loaded > 0, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(!player.tracks().isEmpty(), 5000);
+
+        QVERIFY(player.setPropertyString(u"sub-fonts-dir"_s, directory.path()));
+        QVERIFY(player.setPropertyString(u"sub-delay"_s, u"0.750"_s));
+        QCOMPARE(player.propertyDouble(u"sub-delay"_s, 0.0), 0.75);
+        QVERIFY(player.addSubtitleFile(subtitlePath, u"English"_s, u"en"_s));
+        QTRY_VERIFY_WITH_TIMEOUT([&] {
+            for (const QVariant &entry : player.tracks()) {
+                const QVariantMap track = entry.toMap();
+                if (track.value(u"type"_s).toString() == u"sub"_s
+                    && track.value(u"external"_s).toBool()) {
+                    return true;
+                }
+            }
+            return false;
+        }(), 5000);
+        bool sawExternal = false;
+        for (const QVariant &entry : player.tracks()) {
+            const QVariantMap track = entry.toMap();
+            if (track.value(u"type"_s).toString() != u"sub"_s || !track.value(u"external"_s).toBool()) continue;
+            sawExternal = true;
+            QCOMPARE(track.value(u"title"_s).toString(), u"English"_s);
+            QCOMPARE(track.value(u"lang"_s).toString(), u"en"_s);
+        }
+        QVERIFY(sawExternal);
+        QVERIFY(player.propertyString(u"sid"_s) != u"no"_s);
+        QVERIFY(player.removeExternalSubtitles());
+        QTRY_VERIFY_WITH_TIMEOUT([&] {
+            for (const QVariant &entry : player.tracks()) {
+                const QVariantMap track = entry.toMap();
+                if (track.value(u"type"_s).toString() == u"sub"_s
+                    && track.value(u"external"_s).toBool()) {
+                    return false;
+                }
+            }
+            return true;
+        }(), 5000);
+        player.stop();
+    }
+
+    void enginePresentationEndsLoopsAndFailsWithNullOutput()
+    {
+        if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString clipPath = directory.filePath(u"menu.y4m"_s);
+        QFile clip(clipPath);
+        QVERIFY(clip.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        clip.write(makeY4m(160, 90, 24, 24));
+        clip.close();
+
+        VideoPlaybackEngine engine;
+        engine.setMpvOptionOverrides({{u"vo"_s, u"null"_s}, {u"ao"_s, u"null"_s},
+                                      {u"config"_s, u"no"_s}, {u"fullscreen"_s, u"no"_s}});
+        QSignalSpy ended(&engine, &VideoPlaybackEngine::presentationEnded);
+        QSignalSpy failed(&engine, &VideoPlaybackEngine::presentationFailed);
+
+        engine.playPresentation(QUrl::fromLocalFile(clipPath), false, 42);
+        QTRY_VERIFY_WITH_TIMEOUT(ended.count() == 1, 10000);
+        QCOMPARE(ended.first().at(0).toInt(), 42);
+        QCOMPARE(engine.state(), u"ended"_s);
+
+        engine.playPresentation(QUrl::fromLocalFile(clipPath), true, 43);
+        QTRY_COMPARE_WITH_TIMEOUT(engine.state(), u"playing"_s, 5000);
+        QTest::qWait(1500);
+        QCOMPARE(ended.count(), 1);
+        QCOMPARE(engine.state(), u"playing"_s);
+        QCOMPARE(engine.presentationLoop(), true);
+
+        const QString missingPath = directory.filePath(u"missing.mp4"_s);
+        engine.playPresentation(QUrl::fromLocalFile(missingPath), false, 44);
+        QTRY_VERIFY_WITH_TIMEOUT(failed.count() >= 1, 5000);
+        QCOMPARE(failed.first().at(0).toInt(), 44);
+        QCOMPARE(engine.state(), u"idle"_s);
+        QCOMPARE(engine.presentationActive(), false);
     }
 };
 

@@ -3,7 +3,11 @@
 #include "playback/mpv_player.h"
 #include "playback/stream_signer.h"
 
+#include <QDir>
+#include <QFile>
+#include <QJsonArray>
 #include <QJsonValue>
+#include <QTemporaryDir>
 #include <QUuid>
 
 #include <algorithm>
@@ -36,6 +40,23 @@ std::optional<int> optionalInt(const QVariantMap &map, const QString &key)
     return ok ? std::optional<int>(number) : std::nullopt;
 }
 
+QStringList stringList(const QVariant &value)
+{
+    QStringList result;
+    if (value.typeId() == QMetaType::QStringList) {
+        return value.toStringList();
+    }
+    for (const QVariant &entry : value.toList()) {
+        if (entry.isValid() && !entry.toString().isEmpty()) result.append(entry.toString());
+    }
+    return result;
+}
+
+QString subtitleDelayText(int offsetMs)
+{
+    return QString::number(static_cast<double>(offsetMs) / 1000.0, 'f', 3);
+}
+
 } // namespace
 
 VideoPlaybackRequest VideoPlaybackRequest::fromVariantMap(const QVariantMap &map)
@@ -61,6 +82,9 @@ VideoPlaybackRequest VideoPlaybackRequest::fromVariantMap(const QVariantMap &map
     }
     request.selectedSubtitleKey = map.value(QStringLiteral("selectedSubtitleKey")).toString();
     request.selectedSubtitleRevision = map.value(QStringLiteral("selectedSubtitleRevision")).toString();
+    request.subtitleTitle = map.value(QStringLiteral("subtitleTitle")).toString();
+    request.subtitleLanguage = map.value(QStringLiteral("subtitleLanguage")).toString();
+    request.subtitleFontKeys = stringList(map.value(QStringLiteral("subtitleFontKeys")));
     request.subtitleOffsetMs = optionalInt(map, QStringLiteral("subtitleOffsetMs")).value_or(0);
     if (map.contains(QStringLiteral("subtitleRendererSupported"))) {
         request.subtitleRendererSupported = map.value(QStringLiteral("subtitleRendererSupported")).toBool();
@@ -74,6 +98,7 @@ VideoPlaybackRequest VideoPlaybackRequest::fromVariantMap(const QVariantMap &map
 VideoPlaybackEngine::VideoPlaybackEngine(QObject *parent)
     : QObject(parent)
     , clock_([] { return QDateTime::currentDateTimeUtc(); })
+    , subtitleLoader_(std::make_unique<SubtitleAssetLoader>())
 {
     backendFactory_ = [] { return std::make_unique<MpvPlayer>(); };
     expiryTimer_.setSingleShot(true);
@@ -85,6 +110,8 @@ VideoPlaybackEngine::~VideoPlaybackEngine()
 {
     stopping_ = true;
     clearExpiryTimer();
+    ++sidecarSerial_;
+    if (subtitleLoader_) subtitleLoader_->cancel();
     if (backend_) {
         backend_->stop();
     }
@@ -94,6 +121,12 @@ VideoPlaybackEngine::~VideoPlaybackEngine()
 void VideoPlaybackEngine::setApiClient(core::ApiClient *api)
 {
     api_ = api;
+    if (subtitleLoader_) subtitleLoader_->setApiClient(api);
+}
+
+void VideoPlaybackEngine::setSubtitleRetryPolicy(int maxAttempts, int delayMs)
+{
+    if (subtitleLoader_) subtitleLoader_->setRetryPolicy(maxAttempts, delayMs);
 }
 
 void VideoPlaybackEngine::setOutputCapabilities(const OutputCapabilities &capabilities)
@@ -187,10 +220,16 @@ void VideoPlaybackEngine::resetForPlayback()
     droppedFrames_ = 0;
     encodedJobIds_.clear();
     refreshObservedFromMpv_ = false;
+    presentationActive_ = false;
+    presentationSequence_ = 0;
+    presentationLoop_ = false;
+    mediaFileLoaded_ = false;
+    clearSidecarSubtitle(false);
     if (backend_) {
         stopping_ = true;
         backend_->stop();
         stopping_ = false;
+        backend_->setPropertyString(QStringLiteral("loop-file"), QStringLiteral("no"));
     }
     restoreRefreshRate();
 }
@@ -246,6 +285,53 @@ void VideoPlaybackEngine::play(const VideoPlaybackRequest &request)
 void VideoPlaybackEngine::playVideo(const QVariantMap &map)
 {
     play(VideoPlaybackRequest::fromVariantMap(map));
+}
+
+void VideoPlaybackEngine::playPresentation(const QUrl &source, bool loop, int sequence)
+{
+    if (source.isEmpty()) {
+        emit presentationFailed(sequence);
+        return;
+    }
+    resetForPlayback();
+    presentationActive_ = true;
+    presentationSequence_ = sequence;
+    presentationLoop_ = loop;
+    if (!injectedCapabilities_) outputCaps_ = detectOutputCapabilities();
+    else outputCaps_ = *injectedCapabilities_;
+    outputPlan_ = buildMpvOutputPlan(outputCaps_, inputConfPath_);
+    if (!backend_) backend_ = backendFactory_ ? backendFactory_() : nullptr;
+    if (!backend_) {
+        presentationActive_ = false;
+        emit presentationFailed(sequence);
+        return;
+    }
+    connectBackend();
+    const QMap<QString, QString> options = buildVideoMpvOptions(outputCaps_, mpvOverrides_, inputConfPath_);
+    QString backendError;
+    if (!backend_->initialize(options, &backendError)) {
+        presentationActive_ = false;
+        emit presentationFailed(sequence);
+        return;
+    }
+    backend_->setPropertyString(QStringLiteral("loop-file"), loop ? QStringLiteral("inf") : QStringLiteral("no"));
+    state_ = QStringLiteral("loading");
+    paused_ = false;
+    emit stateChanged();
+    emit pausedChanged();
+    emit positionChanged();
+    emit durationChanged();
+    emit informationLineChanged();
+    emit tracksChanged();
+    const QString target = source.isLocalFile() ? source.toLocalFile() : source.toString();
+    if (!backend_->load(target, 0.0, false)) {
+        presentationActive_ = false;
+        state_ = QStringLiteral("idle");
+        backend_->stop();
+        emit stateChanged();
+        emit presentationFailed(sequence);
+        return;
+    }
 }
 
 void VideoPlaybackEngine::negotiateDelivery(DeliveryPurpose purpose)
@@ -386,6 +472,8 @@ void VideoPlaybackEngine::loadUrl(const QString &url, qint64 expiresAtMs, double
     currentUrl_ = url;
     urlExpiresAtMs_ = expiresAtMs > 0 ? expiresAtMs : signedUrlExpiresAtMs(url);
     mediaStart_ = std::max(0.0, mediaStart);
+    clearSidecarSubtitle();
+    mediaFileLoaded_ = false;
     scheduleExpiryCheck();
     if (request_.frameRate > 0) beginRefreshRateSwitch(request_.frameRate);
     trackSelectionPending_ = true;
@@ -400,6 +488,7 @@ void VideoPlaybackEngine::loadUrl(const QString &url, qint64 expiresAtMs, double
         fail(QStringLiteral("mpv could not load the delivered media."));
         return;
     }
+    startSubtitleForDelivery();
     renegotiating_ = false;
     emit informationLineChanged();
 }
@@ -496,10 +585,16 @@ void VideoPlaybackEngine::stop()
     ++negotiationSerial_;
     negotiationInFlight_ = false;
     renegotiating_ = false;
+    presentationActive_ = false;
+    presentationSequence_ = 0;
+    presentationLoop_ = false;
+    mediaFileLoaded_ = false;
+    clearSidecarSubtitle(false);
     if (backend_) {
         stopping_ = true;
         backend_->stop();
         stopping_ = false;
+        backend_->setPropertyString(QStringLiteral("loop-file"), QStringLiteral("no"));
     }
     restoreRefreshRate();
     paused_ = false;
@@ -525,16 +620,36 @@ bool VideoPlaybackEngine::selectAudioTrack(int streamIndex)
     return true;
 }
 
-bool VideoPlaybackEngine::selectSubtitleTrack(int streamIndex, const QString &key)
+bool VideoPlaybackEngine::selectSubtitleTrack(int streamIndex, const QString &key,
+                                              const QStringList &fontKeys, const QString &title,
+                                              const QString &language)
 {
-    if (!backend_) return false;
-    request_.subtitleStreamIndex = streamIndex;
-    request_.selectedSubtitleKey = key;
-    if (streamIndex < 0) {
+    if (!backend_ || presentationActive_) return false;
+    const QString requestedKey = key == QStringLiteral("off") ? QString() : key;
+    const bool sidecar = isSidecarSubtitleKey(requestedKey);
+    const int resolvedIndex = (requestedKey.isEmpty() || sidecar) ? -1 : streamIndex;
+    request_.selectedSubtitleKey = requestedKey;
+    request_.selectedSubtitleRevision.clear();
+    request_.subtitleFontKeys = fontKeys;
+    request_.subtitleTitle = title;
+    request_.subtitleLanguage = language;
+    request_.subtitleStreamIndex = resolvedIndex;
+    delivery_.selectedSubtitleKey = requestedKey;
+    if (requestedKey.isEmpty()) delivery_.subtitleDelivery = QStringLiteral("off");
+    else if (!sidecar) delivery_.subtitleDelivery = QStringLiteral("independent");
+    clearSidecarSubtitle();
+    backend_->setPropertyString(QStringLiteral("sub-delay"), subtitleDelayText(request_.subtitleOffsetMs));
+    if (sidecar) {
         backend_->selectSubtitleTrack(-1);
+        startSidecarLoad(requestedKey, fontKeys, title, language, QString());
+        emit deliveryChanged();
         return true;
     }
-    return backend_->selectTrackByStreamIndex(QStringLiteral("sub"), streamIndex);
+    const bool selected = resolvedIndex < 0
+        ? (backend_->selectSubtitleTrack(-1), true)
+        : backend_->selectTrackByStreamIndex(QStringLiteral("sub"), resolvedIndex);
+    emit deliveryChanged();
+    return selected;
 }
 
 void VideoPlaybackEngine::restoreRefreshRate()
@@ -587,6 +702,10 @@ void VideoPlaybackEngine::beginRefreshRateSwitch(double videoFrameRate)
 
 void VideoPlaybackEngine::applyTrackSelection()
 {
+    if (presentationActive_) {
+        trackSelectionPending_ = false;
+        return;
+    }
     if (!trackSelectionPending_ || !backend_) return;
     bool selected = true;
     if (delivery_.selection && delivery_.selection->videoStreamIndex) {
@@ -603,12 +722,156 @@ void VideoPlaybackEngine::applyTrackSelection()
     if (audioIndex) {
         if (!backend_->selectTrackByStreamIndex(QStringLiteral("audio"), *audioIndex)) selected = false;
     }
-    if (request_.subtitleStreamIndex) {
+    backend_->setPropertyString(QStringLiteral("sub-delay"), subtitleDelayText(request_.subtitleOffsetMs));
+    const QString selectedKey = delivery_.selectedSubtitleKey.isEmpty()
+        ? request_.selectedSubtitleKey : delivery_.selectedSubtitleKey;
+    const bool burnIn = delivery_.subtitleDelivery == QStringLiteral("burn-in");
+    const bool sidecar = isSidecarSubtitleKey(selectedKey)
+        && (delivery_.subtitleDelivery.isEmpty() || delivery_.subtitleDelivery == QStringLiteral("independent"));
+    if (burnIn || delivery_.subtitleDelivery == QStringLiteral("off")) {
+        backend_->selectSubtitleTrack(-1);
+    } else if (sidecar) {
+        // The fetched sidecar selects itself once prepared; keep embedded subtitles off meanwhile.
+        backend_->selectSubtitleTrack(-1);
+    } else if (request_.subtitleStreamIndex) {
         const int subtitleIndex = *request_.subtitleStreamIndex;
         if (subtitleIndex < 0) backend_->selectSubtitleTrack(-1);
         else backend_->selectTrackByStreamIndex(QStringLiteral("sub"), subtitleIndex);
     }
     if (selected) trackSelectionPending_ = false;
+}
+
+void VideoPlaybackEngine::startSubtitleForDelivery()
+{
+    if (!backend_ || presentationActive_) return;
+    if (delivery_.subtitleDelivery == QStringLiteral("burn-in")
+        || delivery_.subtitleDelivery == QStringLiteral("off")) {
+        return;
+    }
+    const QString key = delivery_.selectedSubtitleKey.isEmpty()
+        ? request_.selectedSubtitleKey : delivery_.selectedSubtitleKey;
+    if (!isSidecarSubtitleKey(key)) return;
+    startSidecarLoad(key, request_.subtitleFontKeys, request_.subtitleTitle, request_.subtitleLanguage,
+                     request_.selectedSubtitleRevision);
+}
+
+void VideoPlaybackEngine::startSidecarLoad(const QString &key, const QStringList &fontKeys,
+                                           const QString &title, const QString &language,
+                                           const QString &expectedRevision, bool allowRevisionFallback)
+{
+    clearSidecarSubtitle();
+    const int serial = ++sidecarSerial_;
+    sidecarKey_ = key;
+    sidecarTitle_ = title;
+    sidecarLanguage_ = language;
+    if (api_ == nullptr) {
+        fail(QStringLiteral("No authenticated API client is available."));
+        return;
+    }
+    if (!subtitleLoader_) subtitleLoader_ = std::make_unique<SubtitleAssetLoader>(api_, this);
+    else subtitleLoader_->setApiClient(api_);
+    subtitleLoader_->load(request_.videoId, key, request_.party, expectedRevision, fontKeys,
+                          [this, serial, key, fontKeys, title, language, allowRevisionFallback,
+                           hadExpectedRevision = !expectedRevision.isEmpty()]
+                          (const SubtitleAssetBundle &bundle) {
+        if (serial != sidecarSerial_ || stopping_) return;
+        if (!bundle.ok) {
+            if (bundle.revisionChanged && hadExpectedRevision && allowRevisionFallback) {
+                // A listing or remote revision can name different bytes than the signed sidecar
+                // asset; sign the current asset once more without binding it to that stale value.
+                startSidecarLoad(key, fontKeys, title, language, QString(), false);
+                return;
+            }
+            fail(bundle.error.isEmpty()
+                     ? QStringLiteral("Subtitle preparation failed. Select the track to retry.")
+                     : bundle.error);
+            return;
+        }
+        auto directory = std::make_unique<QTemporaryDir>();
+        if (!directory || !directory->isValid()) {
+            fail(QStringLiteral("Subtitle preparation failed. Select the track to retry."));
+            return;
+        }
+        const QString extension = bundle.format == QStringLiteral("ass")
+            ? QStringLiteral(".ass") : QStringLiteral(".vtt");
+        const QString path = directory->filePath(QStringLiteral("subtitle-%1%2").arg(serial).arg(extension));
+        QFile subtitleFile(path);
+        if (!subtitleFile.open(QIODevice::WriteOnly | QIODevice::Truncate)
+            || subtitleFile.write(bundle.bytes) != bundle.bytes.size()) {
+            subtitleFile.close();
+            fail(QStringLiteral("Subtitle preparation failed. Select the track to retry."));
+            return;
+        }
+        subtitleFile.close();
+        QString fontsDirectory;
+        if (!bundle.fonts.isEmpty()) {
+            fontsDirectory = directory->filePath(QStringLiteral("fonts"));
+            if (!QDir().mkpath(fontsDirectory)) {
+                fail(QStringLiteral("Subtitle preparation failed. Select the track to retry."));
+                return;
+            }
+            for (const SubtitleFontAsset &font : bundle.fonts) {
+                const QString fontExtension = font.mimeType.contains(QStringLiteral("otf"), Qt::CaseInsensitive)
+                    || font.mimeType.contains(QStringLiteral("opentype"), Qt::CaseInsensitive)
+                    ? QStringLiteral(".otf") : QStringLiteral(".ttf");
+                QFile fontFile(QDir(fontsDirectory).filePath(font.key + fontExtension));
+                if (!fontFile.open(QIODevice::WriteOnly | QIODevice::Truncate)
+                    || fontFile.write(font.bytes) != font.bytes.size()) {
+                    fontFile.close();
+                    fail(QStringLiteral("Subtitle preparation failed. Select the track to retry."));
+                    return;
+                }
+                fontFile.close();
+            }
+        }
+        sidecarDir_ = std::move(directory);
+        sidecarPath_ = path;
+        readySidecarPath_ = path;
+        readySidecarFontsDir_ = fontsDirectory;
+        sidecarReadyToApply_ = true;
+        applyReadySidecar();
+    });
+}
+
+void VideoPlaybackEngine::clearSidecarSubtitle(bool removeTracks)
+{
+    ++sidecarSerial_;
+    if (subtitleLoader_) subtitleLoader_->cancel();
+    if (removeTracks && sidecarLoaded_ && backend_) {
+        backend_->removeExternalSubtitles();
+    }
+    sidecarLoaded_ = false;
+    sidecarReadyToApply_ = false;
+    sidecarKey_.clear();
+    sidecarTitle_.clear();
+    sidecarLanguage_.clear();
+    sidecarPath_.clear();
+    readySidecarPath_.clear();
+    readySidecarFontsDir_.clear();
+    sidecarDir_.reset();
+}
+
+void VideoPlaybackEngine::applyReadySidecar()
+{
+    if (!sidecarReadyToApply_ || !mediaFileLoaded_ || !backend_ || presentationActive_) return;
+    if (state_ == QStringLiteral("error") || state_ == QStringLiteral("idle")
+        || state_ == QStringLiteral("ended")) {
+        return;
+    }
+    if (sidecarLoaded_) {
+        backend_->removeExternalSubtitles();
+        sidecarLoaded_ = false;
+    }
+    if (!readySidecarFontsDir_.isEmpty()) {
+        backend_->setPropertyString(QStringLiteral("sub-fonts-dir"), readySidecarFontsDir_);
+    }
+    backend_->setPropertyString(QStringLiteral("sub-delay"), subtitleDelayText(request_.subtitleOffsetMs));
+    if (!backend_->addSubtitleFile(readySidecarPath_, sidecarTitle_, sidecarLanguage_)) {
+        fail(QStringLiteral("The selected subtitle could not be loaded."));
+        return;
+    }
+    sidecarLoaded_ = true;
+    sidecarReadyToApply_ = false;
 }
 
 void VideoPlaybackEngine::refreshBackendDetails()
@@ -646,6 +909,7 @@ void VideoPlaybackEngine::onBackendPosition(double position)
     if (!std::isfinite(position) || position < 0) return;
     position_ = mediaStart_ + position;
     emit positionChanged();
+    if (presentationActive_) return;
     const bool playing = state_ == QStringLiteral("playing") && !paused_ && backend_ && !backend_->isPaused();
     reporter_.tick(position_, playing);
 }
@@ -671,6 +935,7 @@ void VideoPlaybackEngine::onBackendPause(bool paused)
 void VideoPlaybackEngine::onBackendFileLoaded()
 {
     if (!backend_) return;
+    mediaFileLoaded_ = true;
     if (state_ == QStringLiteral("loading") || state_ == QStringLiteral("negotiating")) {
         state_ = paused_ ? QStringLiteral("paused") : QStringLiteral("playing");
         emit stateChanged();
@@ -686,6 +951,7 @@ void VideoPlaybackEngine::onBackendFileLoaded()
         emit positionChanged();
     }
     applyTrackSelection();
+    applyReadySidecar();
     refreshBackendDetails();
 }
 
@@ -700,6 +966,28 @@ void VideoPlaybackEngine::onBackendTracks(const QVariantList &tracks)
 void VideoPlaybackEngine::onBackendEndFile(const QString &reason)
 {
     if (stopping_ || state_ == QStringLiteral("idle") || state_ == QStringLiteral("error")) return;
+    if (presentationActive_) {
+        if (state_ == QStringLiteral("ended")) return;
+        if (presentationLoop_ && reason == QStringLiteral("eof")) return;
+        if (reason == QStringLiteral("stop") || reason == QStringLiteral("quit")) return;
+        const int endedSequence = presentationSequence_;
+        if (reason == QStringLiteral("error")) {
+            presentationActive_ = false;
+            state_ = QStringLiteral("idle");
+            if (backend_) backend_->stop();
+            emit stateChanged();
+            emit presentationFailed(endedSequence);
+            return;
+        }
+        position_ = duration_ > 0 ? duration_ : position_;
+        emit positionChanged();
+        state_ = QStringLiteral("ended");
+        paused_ = false;
+        emit pausedChanged();
+        emit stateChanged();
+        emit presentationEnded(endedSequence);
+        return;
+    }
     double endPosition = backend_ ? mediaStart_ + backend_->position() : position_;
     if (!std::isfinite(endPosition) || endPosition < 0) endPosition = position_;
     if (duration_ > 0 && endPosition > duration_) endPosition = duration_;
@@ -733,6 +1021,19 @@ void VideoPlaybackEngine::onBackendProperty(const QString &name, const QVariant 
             refreshObservedFromMpv_ = true;
             beginRefreshRateSwitch(fps);
         }
+    } else if (name == QStringLiteral("eof-reached")) {
+        if (value.toBool() && presentationActive_ && !presentationLoop_
+            && state_ != QStringLiteral("ended") && state_ != QStringLiteral("idle")
+            && state_ != QStringLiteral("error")) {
+            const int endedSequence = presentationSequence_;
+            position_ = duration_ > 0 ? duration_ : position_;
+            emit positionChanged();
+            state_ = QStringLiteral("ended");
+            paused_ = false;
+            emit pausedChanged();
+            emit stateChanged();
+            emit presentationEnded(endedSequence);
+        }
     } else if (name == QStringLiteral("hwdec-current") || name == QStringLiteral("frame-drop-count")) {
         refreshBackendDetails();
     }
@@ -743,6 +1044,15 @@ void VideoPlaybackEngine::fail(const QString &message)
     errorMessage_ = message;
     renegotiating_ = false;
     negotiationInFlight_ = false;
+    ++sidecarSerial_;
+    if (subtitleLoader_) subtitleLoader_->cancel();
+    sidecarLoaded_ = false;
+    sidecarReadyToApply_ = false;
+    sidecarKey_.clear();
+    sidecarPath_.clear();
+    readySidecarPath_.clear();
+    readySidecarFontsDir_.clear();
+    sidecarDir_.reset();
     if (backend_) {
         stopping_ = true;
         backend_->stop();

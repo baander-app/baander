@@ -10,6 +10,7 @@ qt_add_library(playback STATIC
     media_preferences.cpp media_preferences.h
     series_track_preferences.cpp series_track_preferences.h
     video_playback_engine.cpp video_playback_engine.h
+    subtitle_assets.cpp subtitle_assets.h
     video_player_session.cpp video_player_session.h
     disc_menu_client.cpp disc_menu_client.h
     music_preferences.cpp music_preferences.h

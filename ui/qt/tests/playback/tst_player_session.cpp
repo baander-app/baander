@@ -9,6 +9,8 @@
 #include "../core/local_http_server.h"
 
 #include <QDateTime>
+#include <QDir>
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -65,6 +67,23 @@ QJsonObject subtitleTrack(const QString &key, int index, const QString &language
         {u"codec"_s, u"subrip"_s}, {u"isDefault"_s, false}, {u"isForced"_s, false},
         {u"isSdh"_s, sdh}, {u"isText"_s, true},
     };
+}
+
+QJsonObject sidecarTrack(const QString &key, const QString &language, const QString &title,
+                         const QJsonArray &fontKeys = QJsonArray())
+{
+    return QJsonObject{
+        {u"key"_s, key}, {u"sourceKind"_s, u"sidecar"_s}, {u"listingRevision"_s, u"rev-listing"_s},
+        {u"fontKeys"_s, fontKeys},
+        {u"index"_s, QJsonValue::Null}, {u"language"_s, language}, {u"title"_s, title},
+        {u"codec"_s, u"webvtt"_s}, {u"isDefault"_s, false}, {u"isForced"_s, false},
+        {u"isSdh"_s, false}, {u"isText"_s, true},
+    };
+}
+
+QString testSidecarKey(QChar digit)
+{
+    return QStringLiteral("x") + QString(32, digit);
 }
 
 QJsonObject information(const QJsonArray &audio, const QJsonArray &subtitles)
@@ -188,6 +207,30 @@ public:
         return true;
     }
 
+    bool addSubtitleFile(const QString &filePath, const QString &title, const QString &language) override
+    {
+        QFile file(filePath);
+        QByteArray bytes;
+        if (file.open(QIODevice::ReadOnly)) bytes = file.readAll();
+        addedSubtitlePaths.append(filePath);
+        addedSubtitleBytes.append(bytes);
+        addedSubtitleTitles.append(title);
+        addedSubtitleLanguages.append(language);
+        return true;
+    }
+
+    bool removeExternalSubtitles() override
+    {
+        ++removeSubtitleCalls;
+        return true;
+    }
+
+    bool setPropertyString(const QString &name, const QString &value) override
+    {
+        properties.insert(name, value);
+        return true;
+    }
+
     double position() const override { return position_; }
     double duration() const override { return duration_; }
     bool isPaused() const override { return paused_; }
@@ -221,8 +264,14 @@ public:
     QList<LoadCall> loads;
     QList<QPair<QString, int>> selections;
     QList<int> subtitleSelections;
+    QList<QString> addedSubtitlePaths;
+    QList<QByteArray> addedSubtitleBytes;
+    QList<QString> addedSubtitleTitles;
+    QList<QString> addedSubtitleLanguages;
+    QMap<QString, QString> properties;
     QList<double> seeks;
     int stopCount = 0;
+    int removeSubtitleCalls = 0;
 
 private:
     double position_ = 0;
@@ -260,6 +309,8 @@ struct Fixture {
     QList<QJsonObject> deliveryRequests;
     QList<QJsonObject> audioPutBodies;
     QList<QJsonObject> subtitlePutBodies;
+    QStringList subSignRequests;
+    QStringList subAssetReads;
     std::function<LocalHttpServer::Response(const LocalHttpServer::Request &, const QJsonObject &)> onPutAudio;
     std::function<LocalHttpServer::Response(const LocalHttpServer::Request &, const QJsonObject &)> onPutSubtitle;
 
@@ -347,13 +398,18 @@ struct Fixture {
                 {u"audioStreamIndex"_s, body.contains(u"audioStreamIndex"_s)
                     ? body.value(u"audioStreamIndex"_s).toInt() : 1},
             };
-            return jsonResponse(200, QJsonObject{
+            QJsonObject answer{
                 {u"kind"_s, u"original"_s},
                 {u"url"_s, u"https://media.baander.app/api/stream/video?id=%1&sig=sig&exp=4102444800"_s.arg(body.value(u"id"_s).toString())},
                 {u"requestId"_s, body.value(u"requestId"_s).toString()},
                 {u"reason"_s, QJsonValue::Null},
                 {u"selection"_s, selection},
-            });
+                {u"subtitleDelivery"_s, body.contains(u"selectedSubtitleKey"_s) ? u"independent"_s : u"off"_s},
+            };
+            if (body.contains(u"selectedSubtitleKey"_s)) {
+                answer.insert(u"selectedSubtitleKey"_s, body.value(u"selectedSubtitleKey"_s));
+            }
+            return jsonResponse(200, answer);
         }
         if (path == "/api/user/settings" && method == "GET") {
             return jsonResponse(200, QJsonObject{{u"data"_s, QJsonArray{
@@ -396,6 +452,36 @@ struct Fixture {
                 key.isString() ? QJsonValue(subtitleChoice(u"dan"_s)) : QJsonValue(QJsonObject{{u"mode"_s, u"off"_s}, {u"language"_s, QJsonValue::Null}, {u"forced"_s, QJsonValue::Null}, {u"sdh"_s, QJsonValue::Null}, {u"title"_s, QJsonValue::Null}}))}});
         }
         const QString prefix = QStringLiteral("/api/videos/");
+        if (path.startsWith(prefix) && path.contains(QStringLiteral("/subtitle-assets/"))) {
+            QString rest = path.mid(prefix.size());
+            const qsizetype marker = rest.indexOf(QStringLiteral("/subtitle-assets/"));
+            const QString videoId = QUrl::fromPercentEncoding(rest.left(marker).toUtf8());
+            QString tail = rest.mid(marker + QStringLiteral("/subtitle-assets/").size());
+            const bool sign = tail.endsWith(QStringLiteral("/sign"));
+            if (sign) tail.chop(QStringLiteral("/sign").size());
+            const QString key = QUrl::fromPercentEncoding(tail.toUtf8());
+            if (sign && method == "POST") {
+                subSignRequests.append(videoId + QLatin1Char('|') + key);
+                const QString url = QStringLiteral("/api/videos/%1/subtitle-assets/%2?principal=user-1&revision=rev-1&format=vtt&sig=abc&exp=4102444800")
+                                        .arg(videoId, key);
+                return jsonResponse(200, QJsonObject{
+                    {u"url"_s, url},
+                    {u"sig"_s, u"abc"_s},
+                    {u"exp"_s, qint64{4102444800LL}},
+                    {u"revision"_s, u"rev-asset"_s},
+                    {u"sourceRevision"_s, u"src-1"_s},
+                    {u"format"_s, u"vtt"_s},
+                    {u"mimeType"_s, u"text/vtt"_s},
+                });
+            }
+            if (!sign && method == "GET") {
+                subAssetReads.append(videoId + QLatin1Char('|') + key);
+                return LocalHttpServer::Response{
+                    200, {{QByteArrayLiteral("Content-Type"), QByteArrayLiteral("text/vtt")}},
+                    QByteArrayLiteral("WEBVTT\n\n00:01.000 --> 00:02.000\n") + (videoId + QLatin1Char('|') + key).toUtf8()};
+            }
+            return jsonResponse(404, QJsonObject{});
+        }
         if (path.startsWith(prefix) && path.endsWith(QStringLiteral("/playback-information"))
             && method == "GET") {
             QString id = path.mid(prefix.size());
@@ -795,6 +881,95 @@ private slots:
             if (record.path.endsWith(u"/credits"_s) && record.memberId == u"member-b"_s) ++creditsCount;
         }
         QCOMPARE(creditsCount, 1);
+    }
+
+    void sidecarChoiceUsesAssetDeliveryAndCarriesToNextEpisode()
+    {
+        Fixture fixture;
+        const QString key1 = testSidecarKey(QChar('1'));
+        const QString key2 = testSidecarKey(QChar('2'));
+        fixture.info.insert(u"video-1"_s, information(
+            QJsonArray{audioTrack(u"a1-en"_s, 1, u"eng"_s, 6, true)},
+            QJsonArray{sidecarTrack(key1, u"en"_s, u"English"_s), subtitleTrack(u"s3"_s, 3, u"eng"_s)}));
+        fixture.info.insert(u"video-2"_s, information(
+            QJsonArray{audioTrack(u"a1-en"_s, 1, u"eng"_s, 6, true)},
+            QJsonArray{sidecarTrack(key2, u"da"_s, u"Dansk"_s)}));
+        fixture.audioPrefs.insert(u"video-1|ep-1"_s, audioSelection(1, u"a1-en"_s, u"source"_s));
+        fixture.subtitlePrefs.insert(u"video-1|ep-1"_s, subtitleSelection(1, key1, u"series"_s));
+        fixture.audioPrefs.insert(u"video-2|ep-2"_s, audioSelection(1, u"a1-en"_s, u"source"_s));
+        fixture.subtitlePrefs.insert(u"video-2|ep-2"_s, subtitleSelection(2, key2, u"series"_s));
+        fixture.intros.insert(u"ep-1|video-1"_s, QJsonObject{{u"segments"_s, QJsonArray{}}});
+        fixture.upNext.insert(u"ep-1|video-1"_s, successorData(
+            u"ep-1"_s, u"video-1"_s, 25.0, viewingRow(u"ep-2"_s, u"video-2"_s, u"Episode 2"_s)));
+
+        fixture.session.setCountdownDurationMs(100);
+        fixture.session.open(episodeRequest());
+        QTRY_COMPARE(fixture.session.state(), u"ready"_s);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        QCOMPARE(fixture.session.selectedSubtitleKey(), key1);
+        QTRY_COMPARE(fixture.backend->addedSubtitlePaths.size(), 1);
+        QVERIFY(fixture.backend->addedSubtitleBytes.first().contains((u"video-1|"_s + key1).toUtf8()));
+        QCOMPARE(fixture.backend->addedSubtitleTitles.first(), u"English"_s);
+        QCOMPARE(fixture.backend->addedSubtitleLanguages.first(), u"en"_s);
+        const QString firstPath = fixture.backend->addedSubtitlePaths.first();
+        QVERIFY(QFile::exists(firstPath));
+        QVERIFY(fixture.subSignRequests.contains(u"video-1|"_s + key1));
+        QVERIFY(fixture.subAssetReads.contains(u"video-1|"_s + key1));
+
+        QJsonObject firstDelivery;
+        for (const QJsonObject &body : fixture.deliveryRequests) {
+            if (body.value(u"id"_s).toString() == u"video-1"_s) firstDelivery = body;
+        }
+        QCOMPARE(firstDelivery.value(u"selectedSubtitleKey"_s).toString(), key1);
+        QVERIFY(!firstDelivery.contains(u"selectedSubtitleRevision"_s));
+
+        fixture.backend->emitPosition(30);
+        QTRY_VERIFY(fixture.session.countdownVisible());
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.session.videoId(), u"video-2"_s, 4000);
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.session.state(), u"ready"_s, 4000);
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.engine.state(), u"playing"_s, 4000);
+        QCOMPARE(fixture.session.selectedSubtitleKey(), key2);
+        QTRY_COMPARE(fixture.backend->addedSubtitlePaths.size(), 2);
+        QVERIFY(fixture.backend->addedSubtitleBytes.at(1).contains((u"video-2|"_s + key2).toUtf8()));
+        QVERIFY(!QFile::exists(firstPath));
+        QVERIFY(fixture.subSignRequests.contains(u"video-2|"_s + key2));
+
+        QJsonObject nextDelivery;
+        for (const QJsonObject &body : fixture.deliveryRequests) {
+            if (body.value(u"id"_s).toString() == u"video-2"_s) nextDelivery = body;
+        }
+        QCOMPARE(nextDelivery.value(u"selectedSubtitleKey"_s).toString(), key2);
+        QVERIFY(!nextDelivery.contains(u"selectedSubtitleRevision"_s));
+    }
+
+    void selectingSidecarTrackSavesSeriesChoiceAndReplacesAsset()
+    {
+        Fixture fixture;
+        const QString key1 = testSidecarKey(QChar('3'));
+        const QString key2 = testSidecarKey(QChar('4'));
+        fixture.info.insert(u"video-1"_s, information(
+            QJsonArray{audioTrack(u"a1-en"_s, 1, u"eng"_s, 6, true)},
+            QJsonArray{sidecarTrack(key1, u"en"_s, u"English"_s), sidecarTrack(key2, u"da"_s, u"Dansk"_s)}));
+        fixture.audioPrefs.insert(u"video-1|ep-1"_s, audioSelection(1, u"a1-en"_s, u"source"_s));
+        fixture.subtitlePrefs.insert(u"video-1|ep-1"_s, subtitleSelection(1, key1, u"series"_s));
+
+        fixture.session.open(episodeRequest());
+        QTRY_COMPARE(fixture.session.state(), u"ready"_s);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        QTRY_COMPARE(fixture.backend->addedSubtitlePaths.size(), 1);
+        const QString firstPath = fixture.backend->addedSubtitlePaths.first();
+
+        QVERIFY(fixture.session.selectSubtitleTrack(key2));
+        QTRY_COMPARE(fixture.subtitlePutBodies.size(), 1);
+        QCOMPARE(fixture.subtitlePutBodies.first().value(u"trackKey"_s).toString(), key2);
+        QCOMPARE(fixture.subtitlePutBodies.first().value(u"expectedVersion"_s).toInt(), 1);
+        QTRY_COMPARE(fixture.backend->addedSubtitlePaths.size(), 2);
+        QVERIFY(!QFile::exists(firstPath));
+        QVERIFY(fixture.backend->addedSubtitleBytes.last().contains((u"video-1|"_s + key2).toUtf8()));
+        QCOMPARE(fixture.backend->addedSubtitleTitles.last(), u"Dansk"_s);
+        QCOMPARE(fixture.backend->addedSubtitleLanguages.last(), u"da"_s);
+        QCOMPARE(fixture.engine.delivery().selectedSubtitleKey, key2);
+        QCOMPARE(fixture.session.selectedSubtitleKey(), key2);
     }
 };
 

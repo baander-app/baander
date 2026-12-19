@@ -5,6 +5,7 @@
 #include <QJsonObject>
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 #include <optional>
 
@@ -29,6 +30,7 @@ struct SubtitleTrackOption
     QString key;
     QString sourceKind;
     QString listingRevision;
+    QStringList fontKeys;
     std::optional<int> index;
     QString language;
     QString title;

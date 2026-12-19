@@ -96,6 +96,41 @@ private slots:
         QVERIFY(subtitles->effectiveTrackKey.isEmpty());
     }
 
+    void parsesSidecarTrackFontKeysAndMissingIndex()
+    {
+        const QString key = QStringLiteral("x") + QString(32, QLatin1Char('a'));
+        const QJsonObject root{{u"data"_s, QJsonObject{
+            {u"audioTracks"_s, QJsonArray{}},
+            {u"subtitleTracks"_s, QJsonArray{QJsonObject{
+                {u"key"_s, key},
+                {u"sourceKind"_s, u"sidecar"_s},
+                {u"listingRevision"_s, u"listing-rev"_s},
+                {u"fontKeys"_s, QJsonArray{u"f2"_s, u"f5"_s}},
+                {u"index"_s, QJsonValue::Null},
+                {u"language"_s, u"en"_s},
+                {u"title"_s, u"English"_s},
+                {u"codec"_s, u"ass"_s},
+                {u"isDefault"_s, false},
+                {u"isForced"_s, false},
+                {u"isSdh"_s, true},
+                {u"isText"_s, true},
+            }}},
+            {u"chapters"_s, QJsonArray{}},
+            {u"preview"_s, QJsonObject{}},
+        }}};
+        const VideoPlaybackInformation information = parseVideoPlaybackInformation(root);
+        QVERIFY(information.valid);
+        QCOMPARE(information.subtitleTracks.size(), 1);
+        const SubtitleTrackOption &track = information.subtitleTracks.first();
+        QCOMPARE(track.key, key);
+        QCOMPARE(track.sourceKind, u"sidecar"_s);
+        QVERIFY(!track.index.has_value());
+        QCOMPARE(track.fontKeys, QStringList({u"f2"_s, u"f5"_s}));
+        QCOMPARE(track.language, u"en"_s);
+        QVERIFY(track.isSdh);
+        QCOMPARE(track.listingRevision, u"listing-rev"_s);
+    }
+
     void effectiveTrackKeyAppliesSubstituteWithoutChangingRememberedChoice()
     {
         const VideoPlaybackInformation information = parseVideoPlaybackInformation(informationRoot());

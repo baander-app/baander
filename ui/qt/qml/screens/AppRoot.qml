@@ -312,6 +312,7 @@ FocusScope {
         objectName: "rootAppShell"
         anchors.fill: parent
         visible: root.route === "shell"
+            && !(root.controller && root.controller.playerOpen === true)
         enabled: visible
         musicPlaying: root.controller ? root.controller.musicPlaying === true : false
         members: root.controller ? root.controller.shellMembers : []

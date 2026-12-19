@@ -43,9 +43,15 @@ TestCase {
                 property string errorMessage: ""
                 property string notice: ""
                 property bool canSkip: false
+                property bool titlePlaying: false
+                property var presentationSource: ""
                 property var keyLog: []
                 property int closeCalls: 0
                 property int endedCalls: 0
+                property int skipCalls: 0
+                property int returnCalls: 0
+                property var returnSeconds: []
+                property bool returnResult: true
                 signal titleRequested(var request)
 
                 function key(name) {
@@ -58,7 +64,14 @@ TestCase {
                 function titleEnded() {
                     endedCalls += 1;
                 }
-                function skipToMenu() {}
+                function skipToMenu() {
+                    skipCalls += 1;
+                }
+                function returnToMenu(seconds) {
+                    returnCalls += 1;
+                    returnSeconds = returnSeconds.concat([seconds]);
+                    return returnResult;
+                }
             }
 
             QtObject {
@@ -142,6 +155,39 @@ TestCase {
         verify(!overlay.visible);
     }
 
+    function test_presentation_video_hides_loading_and_shows_skip_over_transparent_backdrop() {
+        const host = create(hostComponent, {});
+        verify(host !== null);
+        wait(0);
+        const overlay = host.player.discMenuOverlay;
+        verify(!overlay.hasPresentation);
+        compare(overlay.background.color.a, 1);
+
+        host.fake.presentationSource = "file:///tmp/menu-presentation.mp4";
+        host.fake.overlay = null;
+        host.fake.overlayImage = "";
+        host.fake.canSkip = true;
+        wait(0);
+        verify(overlay.hasPresentation);
+        verify(overlay.hasVideoBehind);
+        verify(!overlay.loadingText.visible);
+        compare(overlay.background.color.a, 0);
+        verify(overlay.skipButton.visible);
+        compare(overlay.skipButton.text, "Skip to menu");
+        overlay.skipButton.activated();
+        wait(0);
+        compare(host.fake.skipCalls, 1);
+
+        // The overlay image still draws above the presentation video and keeps replacing revisions.
+        host.fake.overlay = { revision: 3, width: 1920, height: 1080, popup: false };
+        host.fake.overlayImage = "file:///tmp/disc-overlay-3.png";
+        wait(0);
+        verify(overlay.hasImage);
+        verify(overlay.image.parent.visible);
+        verify(String(overlay.image.source).indexOf("disc-overlay-3.png") >= 0);
+        compare(overlay.background.color.a, 0);
+    }
+
     function test_arrows_ok_and_back_route_to_menu_or_player() {
         const host = create(hostComponent, {});
         verify(host !== null);
@@ -163,11 +209,6 @@ TestCase {
         compare(deltas.length, 0);
         verify(!host.player.chromeVisible);
 
-        pressKey(Qt.Key_Escape);
-        compare(host.fake.closeCalls, 1);
-        compare(leaves, 0);
-        compare(host.fake.keyLog.length, 5);
-
         // Once the menu is gone the same keys drive the player again.
         host.fake.state = "content";
         host.fake.overlayVisible = false;
@@ -185,12 +226,63 @@ TestCase {
         compare(host.fake.keyLog.length, 5);
         compare(leaves, 0);
 
-        // Leaving the player releases the disc menu session.
+        // Back while the menu is shown closes its session and leaves the player.
+        host.fake.state = "menu";
+        host.fake.overlayVisible = true;
+        host.fake.accepting = true;
         host.fake.closeCalls = 0;
         host.player.chromeVisible = false;
+        wait(0);
         host.player.forceActiveFocus();
         wait(0);
         pressKey(Qt.Key_Escape);
+        compare(host.fake.closeCalls, 1);
+        compare(leaves, 1);
+        compare(host.fake.keyLog.length, 5);
+
+        // The overlay Close button takes the same leave path.
+        host.fake.state = "menu";
+        host.fake.overlayVisible = true;
+        host.fake.accepting = true;
+        host.fake.closeCalls = 0;
+        wait(0);
+        overlay.close();
+        verify(host.fake.closeCalls >= 1);
+        compare(leaves, 2);
+    }
+
+    function test_title_back_and_disc_menu_action_return_to_menu_at_position() {
+        const host = create(hostComponent, {});
+        verify(host !== null);
+        let leaves = 0;
+        host.player.backRequested.connect(function() { leaves += 1; });
+        host.fake.state = "content";
+        host.fake.overlayVisible = false;
+        host.fake.accepting = false;
+        host.fake.titlePlaying = true;
+        host.player.chromeVisible = true;
+        wait(0);
+        verify(!host.player.discMenuVisible);
+        verify(host.player.discTitlePlaying);
+        verify(host.player.discMenuButton.visible);
+
+        // Back from a disc title calls the disc's root menu at the current position.
+        host.player.chromeVisible = false;
+        host.player.forceActiveFocus();
+        pressKey(Qt.Key_Escape);
+        compare(host.fake.returnCalls, 1);
+        compare(host.fake.returnSeconds[0], 25);
+        compare(leaves, 0);
+
+        // The explicit Disc menu action has the same route.
+        host.player.chromeVisible = true;
+        host.player.returnToDiscMenu();
+        compare(host.fake.returnCalls, 2);
+        compare(host.fake.returnSeconds[1], 25);
+
+        // A refused menu call leaves the player instead of trapping the remote.
+        host.fake.returnResult = false;
+        host.player.requestLeave();
         compare(host.fake.closeCalls, 1);
         compare(leaves, 1);
     }

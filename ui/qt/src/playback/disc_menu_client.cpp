@@ -543,10 +543,12 @@ void DiscMenuClient::fail(const QString &message)
     invalidate();
     halt();
     if (!id.isEmpty()) releaseSession(id);
+    clearPresentation();
     errorMessage_ = message;
     notice_.clear();
     state_ = QStringLiteral("failed");
     emit stateChanged();
+    emit presentationChanged();
     emit noticeChanged();
 }
 
@@ -579,6 +581,7 @@ bool DiscMenuClient::applySession(const QJsonObject &data)
         released_ = false;
         invalidate();
         halt();
+        clearPresentation();
         if (!next.id.isEmpty()) releaseSession(next.id);
         state_ = QStringLiteral("failed");
         emit stateChanged();
@@ -595,6 +598,7 @@ bool DiscMenuClient::applySession(const QJsonObject &data)
         errorMessage_ = closedMessage();
         invalidate();
         halt();
+        clearPresentation();
         if (next.title) handOffTitle(*next.title);
         emit stateChanged();
         emit sessionChanged();

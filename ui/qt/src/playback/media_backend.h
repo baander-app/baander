@@ -30,6 +30,17 @@ public:
     virtual void seek(double seconds) = 0;
     virtual bool selectTrackByStreamIndex(const QString &type, int streamIndex) = 0;
     virtual bool selectSubtitleTrack(int trackId) = 0;
+    /** Adds and selects an external subtitle file (for example a fetched sidecar asset). */
+    virtual bool addSubtitleFile(const QString &filePath, const QString &title = {},
+                                 const QString &language = {})
+    {
+        Q_UNUSED(filePath);
+        Q_UNUSED(title);
+        Q_UNUSED(language);
+        return false;
+    }
+    /** Removes every external subtitle track added through addSubtitleFile. */
+    virtual bool removeExternalSubtitles() { return true; }
     virtual double position() const = 0;
     virtual double duration() const = 0;
     virtual bool isPaused() const = 0;

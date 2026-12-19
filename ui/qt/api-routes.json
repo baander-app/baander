@@ -647,6 +647,36 @@
       }
     },
     {
+      "method": "post",
+      "path": "/api/videos/{videoPublicId}/subtitle-assets/{key}/sign",
+      "request": [],
+      "responses": {
+        "200": [
+          "url",
+          "sig",
+          "exp",
+          "revision",
+          "sourceRevision",
+          "format",
+          "mimeType"
+        ],
+        "404": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/videos/{videoPublicId}/subtitle-assets/{key}",
+      "request": [],
+      "responses": {
+        "200": [],
+        "403": [],
+        "404": [],
+        "503": [
+          "error.message"
+        ]
+      }
+    },
+    {
       "method": "get",
       "path": "/api/tv/episodes/{episodeId}/videos/{videoId}/intro-segments",
       "request": [],

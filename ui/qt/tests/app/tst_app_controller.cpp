@@ -274,6 +274,106 @@ private slots:
         QCOMPARE(cec->messages.at(1).bytes, QByteArray::fromHex("4f822100"));
     }
 
+    void discMenuPresentationsPlayAdvanceAndStopWithSessionFailure()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        seedMember(directory.path(), {u"member-a"_s, u"access-a"_s, u"Alice"_s});
+        FakeSessionServer server({{u"member-a"_s, u"access-a"_s}});
+        const QString menuId = u"0190a4e2-7c1d-7000-8000-000000000001"_s;
+        const QJsonObject session{
+            {u"id"_s, menuId},
+            {u"status"_s, u"menu"_s},
+            {u"revision"_s, 1},
+            {u"presentations"_s, QJsonArray{
+                QJsonObject{{u"sequence"_s, 1}, {u"mode"_s, u"once"_s}, {u"aspect"_s, u"16:9"_s},
+                            {u"width"_s, 1920}, {u"height"_s, 1080}, {u"ready"_s, true},
+                            {u"stillSeconds"_s, QJsonValue::Null}},
+                QJsonObject{{u"sequence"_s, 2}, {u"mode"_s, u"loop"_s}, {u"aspect"_s, u"16:9"_s},
+                            {u"width"_s, 1920}, {u"height"_s, 1080}, {u"ready"_s, true},
+                            {u"stillSeconds"_s, QJsonValue::Null}},
+            }},
+            {u"overlay"_s, QJsonValue::Null},
+            {u"title"_s, QJsonValue::Null},
+            {u"error"_s, QJsonValue::Null},
+        };
+        server.extraHandler = [&](const LocalHttpServer::Request &request) -> LocalHttpServer::Response {
+            const QString path = QString::fromUtf8(request.path);
+            if (request.method == "GET" && path == u"/api/movies/movie-arrival"_s) {
+                LocalHttpServer::Response response = mediaFixtureHandler(request);
+                if (response.status == 0) return response;
+                QJsonObject root = QJsonDocument::fromJson(response.body).object();
+                QJsonObject data = root.value(u"data"_s).toObject();
+                QJsonArray videos = data.value(u"videos"_s).toArray();
+                if (!videos.isEmpty()) {
+                    QJsonObject video = videos.at(0).toObject();
+                    QJsonObject source = video.value(u"source"_s).toObject();
+                    source.insert(u"menu"_s, true);
+                    video.insert(u"source"_s, source);
+                    videos[0] = video;
+                    data.insert(u"videos"_s, videos);
+                    root.insert(u"data"_s, data);
+                    response.body = QJsonDocument(root).toJson(QJsonDocument::Compact);
+                }
+                return response;
+            }
+            if (path == u"/api/disc-menus"_s && request.method == "POST") {
+                return jsonResponse(201, QJsonObject{{u"data"_s, session}});
+            }
+            if (path == u"/api/disc-menus/"_s + menuId && request.method == "DELETE") {
+                return noContent();
+            }
+            if (path == u"/api/disc-menus/"_s + menuId && request.method == "GET") {
+                return jsonResponse(200, QJsonObject{{u"data"_s, session}});
+            }
+            if (path == u"/api/disc-menus/"_s + menuId + u"/presentations/1"_s && request.method == "GET") {
+                return LocalHttpServer::Response{
+                    200, {{QByteArrayLiteral("Content-Type"), QByteArrayLiteral("video/mp4")}},
+                    QByteArrayLiteral("mp4-one")};
+            }
+            if (path == u"/api/disc-menus/"_s + menuId + u"/presentations/2"_s && request.method == "GET") {
+                return LocalHttpServer::Response{
+                    200, {{QByteArrayLiteral("Content-Type"), QByteArrayLiteral("video/mp4")}},
+                    QByteArrayLiteral("mp4-two")};
+            }
+            return mediaFixtureHandler(request);
+        };
+
+        AppController controller(fixtureOptions(directory.path(), server));
+        controller.musicEngine().setLoudnessMeasurer(nullptr);
+        controller.activateMember(u"member-a"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.route() == u"shell"_s, 5000);
+        controller.openMovieDetail(u"movie-arrival"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            controller.movieDetail().value(u"videos"_s).toList().value(0).toMap()
+                .value(u"source"_s).toMap().value(u"menu"_s).toBool(),
+            5000);
+
+        controller.playMovieVideo(u"video-movie-arrival"_s, 0.0);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.playerOpen(), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.videoEngine().presentationActive(), 5000);
+        QCOMPARE(controller.videoEngine().presentationSequence(), 1);
+        QCOMPARE(controller.videoEngine().presentationLoop(), false);
+        QCOMPARE(controller.videoEngine().state(), u"playing"_s);
+
+        // The engine's presentation end reaches DiscMenuClient, which starts the next presentation.
+        QVERIFY(QMetaObject::invokeMethod(&controller.videoEngine(), "presentationEnded",
+                                          Qt::DirectConnection, Q_ARG(int, 1)));
+        QTRY_COMPARE_WITH_TIMEOUT(controller.videoEngine().presentationSequence(), 2, 5000);
+        QCOMPARE(controller.videoEngine().presentationLoop(), true);
+        QCOMPARE(controller.videoEngine().state(), u"playing"_s);
+
+        // A disc menu failure clears the presentation and stops the engine.
+        controller.discMenu().failPlayback();
+        QTRY_COMPARE(controller.discMenu().state(), u"failed"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.videoEngine().presentationActive(), 5000);
+        QTRY_COMPARE(controller.videoEngine().state(), u"idle"_s);
+        QVERIFY(controller.discMenu().overlayVisible());
+
+        controller.requestLeavePlayer();
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.playerOpen(), 5000);
+    }
+
     void exitSendsCloseReportsForEveryMember()
     {
         QTemporaryDir directory;

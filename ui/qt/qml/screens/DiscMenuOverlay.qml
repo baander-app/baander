@@ -14,6 +14,8 @@ FocusScope {
     property var client: null
     property string title: ""
     property alias closeButton: closeControl
+    property alias skipButton: skipControl
+    property alias background: backdrop
     property alias image: overlayImage
     property alias loadingText: loadingLabel
     property alias errorText: errorLabel
@@ -32,13 +34,19 @@ FocusScope {
         if (root.actionActive) return root.urlString(root.client.overlayActionImage);
         return root.urlString(root.client.overlayImage);
     }
+    readonly property bool hasPresentation: root.client !== null
+        && root.urlString(root.client.presentationSource).length > 0
+    // The presentation video (or a disc title under a pop-up) is drawn by mpv behind the overlay.
+    readonly property bool hasVideoBehind: root.hasPresentation
+        || (root.client !== null && root.client.titlePlaying === true)
     readonly property real frameRatio: {
         const overlay = root.client ? root.client.overlay : null;
         if (overlay && overlay.width > 0 && overlay.height > 0) return overlay.width / overlay.height;
         return 16 / 9;
     }
     readonly property bool hasImage: root.imageSource.length > 0
-    readonly property bool loading: root.shown && root.errorMessage.length === 0 && !root.hasImage
+    readonly property bool loading: root.shown && root.errorMessage.length === 0
+        && !root.hasImage && !root.hasVideoBehind
     readonly property bool canSkip: root.client ? root.client.canSkip === true : false
 
     signal closeRequested()
@@ -87,8 +95,10 @@ FocusScope {
     }
 
     Rectangle {
+        id: backdrop
+        objectName: "discMenuBackdrop"
         anchors.fill: parent
-        color: "#000000"
+        color: root.hasVideoBehind ? "transparent" : "#000000"
     }
 
     Row {

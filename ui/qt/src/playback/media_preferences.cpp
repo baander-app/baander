@@ -88,6 +88,9 @@ VideoPlaybackInformation parseVideoPlaybackInformation(const QJsonObject &root)
         if (track.key.isEmpty()) continue;
         track.sourceKind = stringValue(object, QStringLiteral("sourceKind"));
         track.listingRevision = stringValue(object, QStringLiteral("listingRevision"));
+        for (const QJsonValue &font : object.value(QStringLiteral("fontKeys")).toArray()) {
+            if (font.isString() && !font.toString().isEmpty()) track.fontKeys.append(font.toString());
+        }
         track.index = optionalInt(object, QStringLiteral("index"));
         track.language = stringValue(object, QStringLiteral("language"));
         track.title = stringValue(object, QStringLiteral("title"));

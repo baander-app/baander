@@ -117,6 +117,10 @@ qt_add_executable(tst_media_delivery playback/tst_media_delivery.cpp)
 target_link_libraries(tst_media_delivery PRIVATE playback core Qt6::Test)
 add_test(NAME tst_media_delivery COMMAND tst_media_delivery)
 
+qt_add_executable(tst_subtitle_assets playback/tst_subtitle_assets.cpp)
+target_link_libraries(tst_subtitle_assets PRIVATE playback core Qt6::Test)
+add_test(NAME tst_subtitle_assets COMMAND tst_subtitle_assets)
+
 qt_add_executable(tst_viewing_progress playback/tst_viewing_progress.cpp)
 target_link_libraries(tst_viewing_progress PRIVATE playback core Qt6::Test)
 add_test(NAME tst_viewing_progress COMMAND tst_viewing_progress)
@@ -183,7 +187,7 @@ set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client 
     tst_watch_together tst_playback_overlay tst_input_mapping tst_input_manager
     tst_app_controller tst_catalog_models
     tst_viewing_model tst_viewing_client tst_lyrics_model tst_qml tst_now_playing_integration tst_app_integration
-    tst_media_delivery tst_viewing_progress tst_refresh_rate tst_output_options tst_playback_engine tst_mpv tst_mpv_resilience
+    tst_media_delivery tst_subtitle_assets tst_viewing_progress tst_refresh_rate tst_output_options tst_playback_engine tst_mpv tst_mpv_resilience
     tst_media_preferences tst_series_preferences tst_player_session tst_equalizer_chain tst_loudness tst_music_engine tst_music_mpv
     tst_disc_menu tst_preview_integration PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 if(TARGET tst_sdl3_gamepad)

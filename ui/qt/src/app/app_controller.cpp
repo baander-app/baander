@@ -147,6 +147,22 @@ AppController::AppController(const AppOptions &options, QObject *parent)
     discMenu_.setTitlePlaybackHandler([this](const playback::VideoPlaybackRequest &request) {
         onDiscMenuTitle(request);
     });
+    discMenu_.setPresentationHandler([this](const QUrl &source, const playback::DiscMenuPresentation &presentation) {
+        videoEngine_.playPresentation(source, presentation.mode == QStringLiteral("loop"),
+                                      presentation.sequence);
+    });
+    connect(&videoEngine_, &playback::VideoPlaybackEngine::presentationEnded, this,
+            [this](int sequence) { discMenu_.presentationEnded(sequence); });
+    connect(&videoEngine_, &playback::VideoPlaybackEngine::presentationFailed, this,
+            [this](int) { discMenu_.failPlayback(); });
+    connect(&discMenu_, &playback::DiscMenuClient::presentationChanged, this, [this] {
+        if (discMenu_.presentationSource().isEmpty() && videoEngine_.presentationActive()) {
+            videoEngine_.stop();
+        }
+    });
+    connect(&discMenu_, &playback::DiscMenuClient::menuReappeared, this, [this] {
+        if (!videoEngine_.presentationActive()) videoEngine_.stop();
+    });
 
     adapter_ = std::make_unique<EnginePlaybackAdapter>(&playbackQueue_, &musicEngine_, &videoEngine_,
                                                        &playerSession_, this);

@@ -178,6 +178,7 @@ bool MpvPlayer::initialize(const QMap<QString, QString> &options, QString *error
         QStringLiteral("volume"), QStringLiteral("mute"), QStringLiteral("replaygain"),
         QStringLiteral("audio-exclusive"), QStringLiteral("playlist-pos"),
         QStringLiteral("playlist-count"), QStringLiteral("idle-active"),
+        QStringLiteral("eof-reached"),
     };
     for (const QString &name : observed) {
         const QByteArray encoded = name.toUtf8();
@@ -289,6 +290,34 @@ bool MpvPlayer::selectTrackByStreamIndex(const QString &type, int streamIndex)
         return mpv_set_property_string(impl_->handle, "vid", QByteArray::number(trackId).constData()) >= 0;
     }
     return selectSubtitleTrack(trackId);
+}
+
+bool MpvPlayer::addSubtitleFile(const QString &filePath, const QString &title, const QString &language)
+{
+    if (impl_->handle == nullptr || filePath.isEmpty()) return false;
+    QStringList arguments{QStringLiteral("sub-add"), filePath, QStringLiteral("select")};
+    if (!title.isEmpty() || !language.isEmpty()) {
+        arguments.append(title);
+        if (!language.isEmpty()) arguments.append(language);
+    }
+    return command(arguments);
+}
+
+bool MpvPlayer::removeExternalSubtitles()
+{
+    if (impl_->handle == nullptr) return false;
+    const QVariantList tracks = normalizeTrackList(property(QStringLiteral("track-list")).toList());
+    bool ok = true;
+    for (const QVariant &entry : tracks) {
+        const QVariantMap track = entry.toMap();
+        if (track.value(QStringLiteral("type")).toString() != QStringLiteral("sub")
+            || !track.value(QStringLiteral("external")).toBool()) {
+            continue;
+        }
+        const int id = track.value(QStringLiteral("id")).toInt();
+        if (id >= 0 && !command({QStringLiteral("sub-remove"), QString::number(id)})) ok = false;
+    }
+    return ok;
 }
 
 double MpvPlayer::position() const
@@ -456,6 +485,8 @@ void MpvPlayer::seekRelative(double) {}
 QVariantList MpvPlayer::tracks() const { return {}; }
 bool MpvPlayer::selectSubtitleTrack(int) { return false; }
 bool MpvPlayer::selectTrackByStreamIndex(const QString &, int) { return false; }
+bool MpvPlayer::addSubtitleFile(const QString &, const QString &, const QString &) { return false; }
+bool MpvPlayer::removeExternalSubtitles() { return false; }
 double MpvPlayer::position() const { return 0.0; }
 double MpvPlayer::duration() const { return 0.0; }
 bool MpvPlayer::isPaused() const { return false; }

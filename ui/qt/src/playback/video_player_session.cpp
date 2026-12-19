@@ -262,10 +262,19 @@ void VideoPlayerSession::finalizeOpen()
         prepared.subtitleStreamIndex = subtitleStreamIndex_;
         if (subtitle) {
             prepared.selectedSubtitleKey = subtitle->key;
-            prepared.selectedSubtitleRevision = subtitle->listingRevision;
+            prepared.subtitleFontKeys = subtitle->fontKeys;
+            prepared.subtitleTitle = subtitle->title.isEmpty() ? subtitleTrackLabel(*subtitle) : subtitle->title;
+            prepared.subtitleLanguage = subtitle->language;
+            // Sidecar asset revisions bind the indexed bytes, which is newer than the listing
+            // revision the playback-information inventory reports; the sign grant carries it.
+            prepared.selectedSubtitleRevision = subtitle->sourceKind == QStringLiteral("sidecar")
+                ? QString() : subtitle->listingRevision;
         } else {
             prepared.selectedSubtitleKey.clear();
             prepared.selectedSubtitleRevision.clear();
+            prepared.subtitleFontKeys.clear();
+            prepared.subtitleTitle.clear();
+            prepared.subtitleLanguage.clear();
         }
         engine_->play(prepared);
         updatePlaybackUi();
@@ -561,7 +570,11 @@ bool VideoPlayerSession::selectSubtitleTrack(const QString &key)
         if (track.key != key) continue;
         selectedSubtitleKey_ = key;
         subtitleStreamIndex_ = track.index;
-        if (engine_) engine_->selectSubtitleTrack(track.index.value_or(-1), key);
+        if (engine_) {
+            engine_->selectSubtitleTrack(track.index.value_or(-1), key, track.fontKeys,
+                                         track.title.isEmpty() ? subtitleTrackLabel(track) : track.title,
+                                         track.language);
+        }
         rebuildTrackLists();
         emit tracksChanged();
         if (preferences_ && !episodeId_.isEmpty()) {

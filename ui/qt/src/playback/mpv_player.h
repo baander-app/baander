@@ -37,6 +37,9 @@ public:
     void seek(double seconds) override;
     bool selectTrackByStreamIndex(const QString &type, int streamIndex) override;
     bool selectSubtitleTrack(int trackId) override;
+    bool addSubtitleFile(const QString &filePath, const QString &title = {},
+                         const QString &language = {}) override;
+    bool removeExternalSubtitles() override;
     double position() const override;
     double duration() const override;
     bool isPaused() const override;
