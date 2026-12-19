@@ -73,6 +73,19 @@ qt_add_qml_module(desktop_screens
         admin/AdminLibraryPage.qml
         admin/AdminLibraryDetailPage.qml
         admin/AdminSecurityPage.qml
+        admin/library/LibraryListTab.qml
+        admin/library/MetadataTab.qml
+        admin/library/GenresTab.qml
+        admin/library/DuplicatesTab.qml
+        admin/library/LyricsTab.qml
+        admin/library/MusicBrainzMatchDialog.qml
+        admin/library/VideoMatchDialog.qml
+        admin/library/VideoMatchReviewSection.qml
+        admin/library/VideoLibrarySettingsPanel.qml
+        admin/library/IntroAnalysisPanel.qml
+        admin/security/UsersTab.qml
+        admin/security/LoginBlocksTab.qml
+        admin/security/OAuthClientsTab.qml
         admin/AdminMediaPage.qml
         admin/AdminRadioPage.qml
         admin/AdminAnalyticsPage.qml

@@ -520,6 +520,18 @@ without live analysis. `DesktopLyricsOverlay` opens from the context panel's Lyr
 `Ctrl+Shift+L` and shows synced or plain lyrics, seek and transport, the visualizer background, and
 loading/empty/instrumental/error/retry states. The fullscreen overlay's visualizer mode is local to the overlay.
 
+### Administrative screens
+
+`AdminLibraryPage`, `AdminLibraryDetailPage` and `AdminSecurityPage` cover the admin library and security routes.
+The library page has Libraries, Metadata, Genres, Duplicates and Lyrics tabs: library CRUD, scans, path validation
+and stats; metadata sync/providers, MusicBrainz match reviews and apply, video matching reviews, rematch preview and
+apply, provider ordering, episode/file assignment and intro-analysis panels; genre and duplicate maintenance; and
+lyrics coverage/bulk fetch gated to super admins. The security page has Users, Login blocks and OAuth clients tabs:
+user CRUD, roles, password/TOTP resets, disable/enable, guest setup links and expiry, per-user settings and library
+access, login-block deletion and super-admin OAuth client creation/secret rotation/key replacement/revocation.
+Destructive actions confirm first and every tab keeps loading, empty, error and retry states. Genre membership
+takes public IDs because the genre API exposes no member listing.
+
 ### Desktop tests
 
 `tst_ui_mode_store` covers defaults, persistence, CLI override and invalid input; `tst_desktop_integration` loads

@@ -1780,6 +1780,1032 @@
         ],
         "404": []
       }
+    },
+    {
+      "method": "get",
+      "path": "/api/libraries",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.name",
+          "data.slug",
+          "data.path",
+          "data.type",
+          "data.sortOrder",
+          "data.lastScan",
+          "data.scanStatus",
+          "data.createdAt",
+          "data.updatedAt"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/libraries",
+      "request": [
+        "name",
+        "path",
+        "type",
+        "slug"
+      ],
+      "responses": {
+        "201": [
+          "data.publicId",
+          "data.name",
+          "data.slug",
+          "data.path",
+          "data.type",
+          "data.sortOrder",
+          "data.lastScan",
+          "data.scanStatus",
+          "data.createdAt",
+          "data.updatedAt"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/libraries/{id}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.name",
+          "data.slug",
+          "data.path",
+          "data.type",
+          "data.sortOrder",
+          "data.lastScan",
+          "data.scanStatus",
+          "data.createdAt",
+          "data.updatedAt"
+        ]
+      }
+    },
+    {
+      "method": "patch",
+      "path": "/api/libraries/{id}",
+      "request": [
+        "name",
+        "sortOrder"
+      ],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.name",
+          "data.slug",
+          "data.path",
+          "data.type",
+          "data.sortOrder",
+          "data.lastScan",
+          "data.scanStatus"
+        ]
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/libraries/{id}",
+      "request": [],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/libraries/{id}/scan",
+      "request": [],
+      "responses": {
+        "202": [
+          "data.publicId",
+          "data.name",
+          "data.scanStatus",
+          "data.lastScan"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/libraries/{id}/stats",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.songs",
+          "data.albums",
+          "data.artists",
+          "data.genres",
+          "data.totalSize",
+          "data.totalDuration"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/libraries/validate-path",
+      "request": [
+        "path"
+      ],
+      "responses": {
+        "200": [
+          "data.valid",
+          "data.error",
+          "data.resolvedPath",
+          "data.exists",
+          "data.readable"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/libraries/scan-all",
+      "request": [],
+      "responses": {
+        "202": [
+          "data.dispatched",
+          "data.skipped"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/metadata/sync-status",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.lastSyncAt",
+          "data.totalTracks",
+          "data.syncedTracks",
+          "data.pendingTracks",
+          "data.failedTracks",
+          "data.sources.name",
+          "data.sources.synced",
+          "data.sources.failed"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/metadata/trigger-sync",
+      "request": [
+        "source"
+      ],
+      "responses": {
+        "200": [
+          "data.jobsDispatched"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/metadata/providers",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.id",
+          "data.name",
+          "data.enabled",
+          "data.configured",
+          "data.attributionText",
+          "data.attributionUrl"
+        ]
+      }
+    },
+    {
+      "method": "patch",
+      "path": "/api/admin/metadata/providers/{provider}",
+      "request": [
+        "enabled"
+      ],
+      "responses": {
+        "200": [
+          "data.id",
+          "data.name",
+          "data.enabled",
+          "data.configured"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/metadata/match/reviews",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.items.albumPublicId",
+          "data.items.title",
+          "data.items.reason",
+          "data.items.checkedAt",
+          "data.items.bestScore",
+          "data.next_cursor",
+          "data.has_next_page"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/metadata/match/{type}/{publicId}/candidates",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.type",
+          "data.publicId",
+          "data.title",
+          "data.artist",
+          "data.candidates.score",
+          "data.candidates.title",
+          "data.candidates.artistCredit",
+          "data.candidates.date",
+          "data.candidates.country",
+          "data.candidates.status",
+          "data.candidates.releaseGroupId",
+          "data.candidates.trackCount",
+          "data.candidates.mediumCount",
+          "data.candidates.hasFrontCover"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/metadata/match/{type}/{publicId}/comparison",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.type",
+          "data.publicId",
+          "data.candidateId",
+          "data.fields.key",
+          "data.fields.field",
+          "data.fields.current",
+          "data.fields.proposed",
+          "data.fields.ticked",
+          "data.fields.locked",
+          "data.fields.changes",
+          "data.credits.key",
+          "data.credits.current",
+          "data.credits.proposed",
+          "data.tracks.song",
+          "data.tracks.fields",
+          "data.artistActions.kind",
+          "data.artistActions.artistPublicId",
+          "data.artistActions.artistName",
+          "data.artistActions.requiredRows"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/metadata/match/{type}/{publicId}/apply",
+      "request": [
+        "candidate",
+        "fields",
+        "credits",
+        "artistActions",
+        "keptArtists"
+      ],
+      "responses": {
+        "200": [
+          "data.type",
+          "data.publicId",
+          "data.candidateId",
+          "data.fields",
+          "data.creditsChanged",
+          "data.songsChanged",
+          "data.mergedArtists",
+          "data.removedArtists"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/video-matches/reviews",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.items.kind",
+          "data.items.publicId",
+          "data.items.ownerKind",
+          "data.items.ownerPublicId",
+          "data.items.title",
+          "data.items.path",
+          "data.items.libraryPublicId",
+          "data.items.libraryName",
+          "data.items.reason",
+          "data.items.checkedAt",
+          "data.items.bestScore",
+          "data.nextCursor",
+          "data.hasNextPage",
+          "data.pausedProviders.provider",
+          "data.pausedProviders.retryAt"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/video-matches/{kind}/{publicId}/candidates",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.kind",
+          "data.publicId",
+          "data.providers.provider",
+          "data.providers.problem",
+          "data.providers.candidates.id",
+          "data.providers.candidates.title",
+          "data.providers.candidates.year",
+          "data.view",
+          "data.collection",
+          "data.currentOrdering",
+          "data.orderings.id",
+          "data.orderings.label",
+          "data.orderings.kind",
+          "data.episodes.items.publicId",
+          "data.episodes.items.seasonNumber",
+          "data.episodes.items.episodeNumber",
+          "data.episodes.items.title",
+          "data.episodes.total",
+          "data.files.items.publicId",
+          "data.files.items.path",
+          "data.files.items.assigned",
+          "data.files.items.episodePublicIds",
+          "data.files.items.extraKind",
+          "data.files.total"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/video-matches/{kind}/{publicId}/apply",
+      "request": [
+        "provider",
+        "candidateId"
+      ],
+      "responses": {
+        "200": [
+          "data.kind",
+          "data.publicId",
+          "data.provider",
+          "data.providerId",
+          "data.ordering"
+        ]
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/admin/video-matches/series/{publicId}/ordering",
+      "request": [
+        "ordering"
+      ],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.ordering"
+        ]
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/admin/video-matches/files/{publicId}/assignment",
+      "request": [
+        "episodePublicIds",
+        "extraKind"
+      ],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.episodes",
+          "data.extraKind"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/video-matches/libraries/{library}/provider-order",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.providers"
+        ]
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/admin/video-matches/libraries/{library}/provider-order",
+      "request": [
+        "providers"
+      ],
+      "responses": {
+        "200": [
+          "data.providers"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/video-matches/libraries/{library}/rematch-preview",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.libraryId",
+          "data.totalTitles",
+          "data.handMatchedTitles",
+          "data.handAssignedFiles"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/video-matches/libraries/{library}/rematch",
+      "request": [
+        "confirmed",
+        "force"
+      ],
+      "responses": {
+        "200": [
+          "data.libraryId",
+          "data.totalTitles",
+          "data.handMatchedTitles",
+          "data.handAssignedFiles",
+          "data.confirmed",
+          "data.force",
+          "data.queued",
+          "data.skipped"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/genres/",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.name",
+          "data.slug",
+          "data.parentId",
+          "data.mbid"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/genres/",
+      "request": [
+        "name",
+        "slug",
+        "parentId",
+        "mbid"
+      ],
+      "responses": {
+        "201": [
+          "data.publicId",
+          "data.name",
+          "data.slug"
+        ]
+      }
+    },
+    {
+      "method": "patch",
+      "path": "/api/genres/{slug}",
+      "request": [
+        "name",
+        "slug",
+        "parentId",
+        "mbid"
+      ],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.name",
+          "data.slug"
+        ]
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/genres/{slug}",
+      "request": []
+    },
+    {
+      "method": "post",
+      "path": "/api/genres/{slug}/songs",
+      "request": [
+        "songId"
+      ]
+    },
+    {
+      "method": "delete",
+      "path": "/api/genres/{slug}/songs/{songId}",
+      "request": []
+    },
+    {
+      "method": "post",
+      "path": "/api/genres/{slug}/albums",
+      "request": [
+        "albumId"
+      ]
+    },
+    {
+      "method": "delete",
+      "path": "/api/genres/{slug}/albums/{albumId}",
+      "request": []
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/albums/duplicates",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.albumIds",
+          "data.confidence",
+          "data.albumCount"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/albums/merge",
+      "request": [
+        "targetPublicId",
+        "sourcePublicId"
+      ],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.title"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/lyrics/coverage",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.totalTracks",
+          "data.tracksWithLyrics",
+          "data.tracksWithoutLyrics",
+          "data.coveragePercentage",
+          "data.bySource"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/lyrics/sync-status",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.lastSyncAt",
+          "data.recentJobs",
+          "data.completedJobs",
+          "data.failedJobs",
+          "data.latestRun.jobId",
+          "data.latestRun.finishedAt",
+          "data.latestRun.queued",
+          "data.latestRun.found",
+          "data.latestRun.noMatch",
+          "data.latestRun.unavailable"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/lyrics/bulk-fetch",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.jobsEnqueued",
+          "data.skippedNoArtist",
+          "data.skippedNoLength"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/library/{libraryId}/intro-analysis",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.enabled",
+          "data.seasons.seasonId",
+          "data.seasons.seasonNumber",
+          "data.seasons.seriesTitle"
+        ]
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/admin/library/{libraryId}/intro-analysis",
+      "request": [
+        "enabled"
+      ],
+      "responses": {
+        "200": [
+          "data.enabled",
+          "data.seasons"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/library/{libraryId}/season/{seasonId}/intro",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.episodes.placementId",
+          "data.episodes.episodeId",
+          "data.episodes.episodeNumber",
+          "data.episodes.episodeTitle",
+          "data.episodes.videoFileId",
+          "data.episodes.filePath",
+          "data.episodes.startSeconds",
+          "data.episodes.endSeconds",
+          "data.episodes.source",
+          "data.episodes.noIntro"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/library/{libraryId}/season/{seasonId}/intro/analyze",
+      "request": [],
+      "responses": {
+        "202": [
+          "data.queued"
+        ]
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/admin/library/{libraryId}/season/{seasonId}/intro/{episodeId}/placements/{placementId}",
+      "request": [
+        "noIntro",
+        "startSeconds",
+        "endSeconds"
+      ],
+      "responses": {
+        "200": [
+          "data.placementId",
+          "data.startSeconds",
+          "data.endSeconds",
+          "data.noIntro"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/users",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.email",
+          "data.name",
+          "data.roles",
+          "data.disabled",
+          "data.guest",
+          "data.guestExpiresAt",
+          "data.createdAt",
+          "data.updatedAt",
+          "meta.total",
+          "meta.limit",
+          "meta.offset"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/settings",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.key",
+          "data.value"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/users",
+      "request": [
+        "email",
+        "name",
+        "password",
+        "roles"
+      ],
+      "responses": {
+        "201": [
+          "data.publicId",
+          "data.email",
+          "data.name",
+          "data.roles"
+        ]
+      }
+    },
+    {
+      "method": "patch",
+      "path": "/api/admin/users/{publicId}",
+      "request": [
+        "name",
+        "email"
+      ],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.email",
+          "data.name",
+          "data.roles"
+        ]
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/admin/users/{publicId}",
+      "request": []
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/users/{publicId}/roles",
+      "request": [
+        "roles"
+      ],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.roles"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/users/{publicId}/reset-password",
+      "request": [
+        "password"
+      ],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/users/{publicId}/reset-totp",
+      "request": [],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/users/{publicId}/verify-email",
+      "request": [],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/users/{publicId}/disable",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.disabled"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/users/{publicId}/enable",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.disabled"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/users/guests",
+      "request": [
+        "name",
+        "expiry",
+        "libraries"
+      ],
+      "responses": {
+        "201": [
+          "data.user.publicId",
+          "data.setupUrl",
+          "data.setupLinkExpiresAt"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/users/{publicId}/setup-link",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.user",
+          "data.setupUrl",
+          "data.setupLinkExpiresAt"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/users/{publicId}/extend",
+      "request": [
+        "expiry"
+      ],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.guestExpiresAt"
+        ]
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/admin/users/{userId}/libraries/{libraryId}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.libraryId",
+          "data.granted"
+        ]
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/admin/users/{userId}/libraries/{libraryId}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.libraryId",
+          "data.granted"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/users/{publicId}/settings",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.key",
+          "data.label",
+          "data.type",
+          "data.options",
+          "data.userEditable",
+          "data.storedValue",
+          "data.storedValueValid",
+          "data.value",
+          "data.resetValue",
+          "data.source"
+        ]
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/admin/users/{publicId}/settings/{key}",
+      "request": [
+        "value"
+      ],
+      "responses": {
+        "200": [
+          "data.key",
+          "data.value"
+        ]
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/admin/users/{publicId}/settings/{key}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.key",
+          "data.value"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/login-blocks",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.ipAddress",
+          "data.email",
+          "data.fieldValue",
+          "data.userAgent",
+          "data.createdAt",
+          "meta.total",
+          "meta.limit",
+          "meta.offset"
+        ]
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/admin/login-blocks/{publicId}",
+      "request": []
+    },
+    {
+      "method": "delete",
+      "path": "/api/admin/login-blocks",
+      "request": []
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/oauth/clients",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.clientId",
+          "data.name",
+          "data.type",
+          "data.authMethod",
+          "data.jwksUri",
+          "data.redirectUris",
+          "data.revoked",
+          "data.createdAt",
+          "data.updatedAt"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/oauth/clients",
+      "request": [
+        "name",
+        "type",
+        "redirectUris",
+        "authMethod",
+        "jwks",
+        "jwksUri"
+      ],
+      "responses": {
+        "201": [
+          "data.clientId",
+          "data.name",
+          "data.type",
+          "data.clientSecret"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/oauth/clients/{clientId}/rotate-secret",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.clientId",
+          "data.clientSecret"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/oauth/clients/{clientId}/keys",
+      "request": [
+        "jwks",
+        "jwksUri"
+      ],
+      "responses": {
+        "200": [
+          "data.clientId",
+          "data.name",
+          "data.jwksUri"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/oauth/clients/{clientId}/revoke",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.clientId",
+          "data.revoked"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/users/{userId}/libraries",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.libraryId",
+          "data.name",
+          "data.slug",
+          "data.type",
+          "data.granted"
+        ]
+      }
     }
   ]
 }
