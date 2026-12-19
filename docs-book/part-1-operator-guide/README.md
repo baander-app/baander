@@ -19,6 +19,7 @@ before carrying a command from one environment to another.
 | [Configuration](configuration/README.md) | Deployment capability and size, media slots, PgBouncer pooler, environment variables, authentication limits, and live server/user settings |
 | [Workers and Background Work](workers/README.md) | Control/execution worker pair, queue and outbox flow, version 9 manifest, credentials, and host lifecycle controller |
 | [Media and Playback](media/README.md) | Library management, file watching, external metadata/lyrics APIs, video/audio transcoding, and watch parties |
+| [TV Box](tv-box/README.md) | Living-room TV setup, server address and `box.conf`, HDMI-CEC adapter, arrival HDR check, qualification tool, and recovery |
 | [Administration](administration/README.md) | User accounts, roles, passkeys, OAuth clients, notifications, and the optional server-discovery registry |
 | [Monitoring and Troubleshooting](operations/README.md) | Health probes, Prometheus metrics, Swoole stats, job and transport monitoring, logs, and symptom-led diagnostics |
 | [Maintenance and Security](maintenance/README.md) | Backups, isolated restore verification, upgrading, secret rotation, breach recovery, and host hardening |
@@ -53,6 +54,7 @@ before carrying a command from one environment to another.
 | Understand original playback or converted audio/video | [Transcoding](media/transcoding.md) |
 | Configure email, push or webhooks | [Notifications](administration/notifications.md) |
 | Use synchronized playback through the supported API | [Watch Parties](media/watch-parties.md) |
+| Set up a TV box, run the arrival check or qualify its HDR, audio and input hardware | [TV Box](tv-box/README.md) |
 | Provision, configure or run the worker pair from a host manifest | [Worker Deployment](workers/worker-deployment.md) |
 | Inspect, replace or recover background workers | [Background Work](workers/background-work.md) |
 | Preserve data or assess a restore | [Backup and Recovery](maintenance/backup-and-recovery.md) |
@@ -71,6 +73,7 @@ before carrying a command from one environment to another.
 | Redis, database, permissions or login checks fail | [Common Issues](operations/troubleshooting.md#common-issues) |
 | Email, push or webhooks do not arrive | [Notifications](administration/notifications.md) |
 | A worker operation has an uncertain outcome | [Stop, replace or recover workers](workers/background-work.md#stop-replace-or-recover-workers) |
+| The TV shows a desktop, the remote does not work or HDR disappears | [TV box recovery and troubleshooting](tv-box/README.md#recovery-and-troubleshooting) |
 | Registry lookup or readiness fails | [Registry readiness and failures](administration/registry.md#readiness-and-failures) |
 
 ## Components and reference

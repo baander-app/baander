@@ -181,6 +181,21 @@ qt_add_executable(tst_disc_menu playback/tst_disc_menu.cpp)
 target_link_libraries(tst_disc_menu PRIVATE playback core Qt6::Test Qt6::WebSockets)
 add_test(NAME tst_disc_menu COMMAND tst_disc_menu)
 
+qt_add_executable(tst_qualify qualify/tst_qualify.cpp)
+target_link_libraries(tst_qualify PRIVATE qualifycore core playback Qt6::Test)
+target_compile_definitions(tst_qualify PRIVATE
+    BAANDER_QUALIFY_BINARY="$<TARGET_FILE:qualify>")
+add_dependencies(tst_qualify qualify)
+add_test(NAME tst_qualify COMMAND tst_qualify)
+
+qt_add_executable(tst_qualify_qml qualify/tst_qualify_qml.cpp)
+target_link_libraries(tst_qualify_qml PRIVATE
+    qualifyuiplugin themeplugin componentsplugin Qt6::Quick Qt6::QuickTest)
+target_compile_definitions(tst_qualify_qml PRIVATE
+    QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qualify/qml")
+set_target_properties(tst_qualify_qml PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
+add_test(NAME tst_qualify_qml COMMAND tst_qualify_qml)
+
 qt_add_executable(tst_preview_integration preview/tst_preview_integration.cpp)
 target_link_libraries(tst_preview_integration PRIVATE core Qt6::Test Qt6::WebSockets)
 add_test(NAME tst_preview_integration COMMAND tst_preview_integration)
@@ -195,7 +210,7 @@ set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client 
     tst_viewing_model tst_viewing_client tst_lyrics_model tst_qml tst_now_playing_integration tst_app_integration
     tst_media_delivery tst_subtitle_assets tst_viewing_progress tst_refresh_rate tst_output_options tst_playback_engine tst_mpv tst_mpv_resilience
     tst_media_preferences tst_series_preferences tst_player_session tst_equalizer_chain tst_loudness tst_music_engine tst_music_mpv
-    tst_disc_menu tst_preview_integration PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+    tst_disc_menu tst_qualify tst_qualify_qml tst_preview_integration PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 if(TARGET tst_sdl3_gamepad)
     set_tests_properties(tst_sdl3_gamepad PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 endif()
