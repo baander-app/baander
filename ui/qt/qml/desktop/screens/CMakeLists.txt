@@ -145,4 +145,4 @@ qt_add_qml_module(desktop_screens
         admin/AdminSpansPage.qml
         admin/AdminPartiesPage.qml
 )
-target_link_libraries(desktop_screens PUBLIC desktop_componentsplugin desktop_themeplugin Qt6::Quick)
+target_link_libraries(desktop_screens PUBLIC desktop_componentsplugin desktop_themeplugin screensplugin Qt6::Quick)

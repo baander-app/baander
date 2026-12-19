@@ -2,6 +2,8 @@ qt_add_library(playback STATIC
     media_delivery.cpp media_delivery.h
     viewing_progress.cpp viewing_progress.h
     refresh_rate.cpp refresh_rate.h
+    display_mode_controller.cpp display_mode_controller.h
+    kscreen_display_mode_controller.cpp
     output_capabilities.cpp output_capabilities.h
     window_modes.h
     media_backend.cpp media_backend.h
@@ -20,6 +22,14 @@ qt_add_library(playback STATIC
 )
 target_include_directories(playback PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_link_libraries(playback PUBLIC core Qt6::Core PRIVATE baander-audio-core)
+if(APPLE)
+    target_sources(playback PRIVATE display_mode_controller_mac.cpp)
+    target_link_libraries(playback PRIVATE "-framework CoreGraphics" "-framework CoreFoundation" "-framework CoreVideo")
+endif()
+if(WIN32)
+    target_sources(playback PRIVATE display_mode_controller_win.cpp)
+    target_link_libraries(playback PRIVATE User32)
+endif()
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(playback PRIVATE -ffp-contract=off)
 endif()

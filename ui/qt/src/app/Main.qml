@@ -22,6 +22,8 @@ QtObject {
     readonly property bool customWindowChrome: Qt.platform.os !== "osx"
     property bool allowClose: false
     property bool shutdownInProgress: false
+    property bool playerFullscreen: false
+    readonly property bool playerOpen: app.controller ? app.controller.playerOpen === true : false
 
     function handleClosing(close) {
         if (app.allowClose) {
@@ -48,10 +50,22 @@ QtObject {
         Qt.quit();
     }
 
+    function togglePlayerFullscreen() {
+        if (!app.playerOpen) return;
+        app.playerFullscreen = !app.playerFullscreen;
+    }
+
+    onDesktopModeChanged: {
+        if (!app.desktopMode) app.playerFullscreen = false;
+    }
+
     property QtObject shutdownConnection: Connections {
         target: app.controller
         ignoreUnknownSignals: true
         function onShutdownFinished() { app.finishShutdown(); }
+        function onPlayerOpenChanged() {
+            if (!app.playerOpen) app.playerFullscreen = false;
+        }
     }
 
     property Window tvWindow: Window {
@@ -79,7 +93,7 @@ QtObject {
         height: DesktopTheme.layout.windowDefaultHeight
         minimumWidth: DesktopTheme.layout.windowMinWidth
         minimumHeight: DesktopTheme.layout.windowMinHeight
-        visible: app.desktopMode
+        visible: app.desktopMode && !(app.playerFullscreen && app.playerOpen)
         title: Qt.application.displayName
         flags: app.customWindowChrome ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window
         color: DesktopTheme.color.background
@@ -123,15 +137,17 @@ QtObject {
     property Window desktopPlayerWindow: Window {
         id: desktopPlayerWindowObject
         objectName: "desktopPlayerWindow"
+        readonly property bool expanded: app.playerFullscreen && app.playerOpen
+        readonly property var targetScreen: desktopWindowObject.screen
         screen: desktopWindowObject.screen
-        visible: app.desktopMode && app.controller && app.controller.playerOpen === true
+        visible: app.desktopMode && app.playerOpen
         title: Qt.application.displayName
         color: "transparent"
         flags: Qt.Window | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
-        x: desktopWindowObject.x
-        y: desktopWindowObject.y
-        width: desktopWindowObject.width
-        height: desktopWindowObject.height
+        x: expanded && targetScreen ? targetScreen.virtualX : desktopWindowObject.x
+        y: expanded && targetScreen ? targetScreen.virtualY : desktopWindowObject.y
+        width: expanded && targetScreen ? targetScreen.width : desktopWindowObject.width
+        height: expanded && targetScreen ? targetScreen.height : desktopWindowObject.height
 
         DesktopVideoPlayerOverlay {
             id: desktopPlayerOverlay
@@ -139,6 +155,8 @@ QtObject {
             anchors.fill: parent
             controller: app.controller
             targetWindow: desktopWindowObject
+            fullscreen: app.playerFullscreen
+            onFullscreenRequested: app.togglePlayerFullscreen()
         }
 
         onClosing: function(close) {

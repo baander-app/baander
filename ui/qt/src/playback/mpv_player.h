@@ -13,10 +13,11 @@
 namespace baander::playback {
 
 /**
- * One in-process libmpv handle. mpv owns its own fullscreen video output window (Wayland
- * app id and title carry Bånder's identity); the QML interface sits above it in the app's
- * overlay. Built without the pinned libmpv the handle is unavailable and every call fails
- * cleanly, so the client still builds and its non-mpv tests run.
+ * One in-process libmpv handle. In native-window mode mpv owns its own fullscreen video
+ * output window (Wayland app id and title carry Bånder's identity) with the QML interface
+ * above it; in render-context mode MpvVideoSurface draws libmpv frames into Qt Quick.
+ * Built without the pinned libmpv the handle is unavailable and every call fails cleanly,
+ * so the client still builds and its non-mpv tests run.
  */
 class MpvPlayer : public MediaBackend
 {
@@ -51,6 +52,11 @@ public:
     bool observeProperty(const QString &name) override;
     QVariant property(const QString &name) const override;
     qint64 propertyInt64(const QString &name, qint64 fallback = 0) const;
+    bool createRenderContext(mpv_render_param *params) override;
+    bool renderFrame(mpv_render_param *params) override;
+    void reportFlip() override;
+    void destroyRenderContext() override;
+    void processRenderUpdate();
 
     void togglePaused();
     void seekRelative(double seconds);

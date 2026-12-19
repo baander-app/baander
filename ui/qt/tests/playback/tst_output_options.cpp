@@ -93,6 +93,25 @@ private slots:
         QVERIFY(!desktop.compositorColorManagement);
     }
 
+    void renderContextPlanUsesLibmpvOpenGlAndHardwareInterop()
+    {
+        OutputCapabilities capabilities;
+        capabilities.compositorColorManagement = true;
+        capabilities.vulkan = true;
+        const QMap<QString, QString> options =
+            buildRenderContextVideoMpvOptions(capabilities, {{u"audio-spdif"_s, u"ac3"_s}},
+                                              u"/tmp/input.conf"_s);
+        QCOMPARE(options.value(u"vo"_s), u"libmpv"_s);
+        QCOMPARE(options.value(u"gpu-api"_s), u"opengl"_s);
+        QCOMPARE(options.value(u"hwdec"_s), u"auto-safe"_s);
+        QCOMPARE(options.value(u"gpu-hwdec-interop"_s), u"auto"_s);
+        QCOMPARE(options.value(u"target-colorspace-hint"_s), u"no"_s);
+        QCOMPARE(options.value(u"force-window"_s), u"no"_s);
+        QVERIFY(!options.contains(u"gpu-context"_s));
+        QCOMPARE(options.value(u"audio-spdif"_s), u"ac3"_s);
+        QCOMPARE(options.value(u"config"_s), u"no"_s);
+    }
+
     void keyboardModeIsNoneDuringPlaybackAndExclusiveOutside()
     {
         QCOMPARE(keyboardModeForPlayback(true), KeyboardMode::None);

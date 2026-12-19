@@ -110,6 +110,28 @@ public:
         return true;
     }
 
+    bool createRenderContext(mpv_render_param *) override
+    {
+        ++renderContextCreates;
+        if (!createRenderContextResult) return false;
+        renderContextActive = true;
+        return true;
+    }
+
+    bool renderFrame(mpv_render_param *) override
+    {
+        ++renderFrames;
+        return renderContextActive;
+    }
+
+    void reportFlip() override { ++flips; }
+
+    void destroyRenderContext() override
+    {
+        if (renderContextActive) ++renderContextDestroys;
+        renderContextActive = false;
+    }
+
     bool setPropertyString(const QString &name, const QString &value) override
     {
         properties.insert(name, value);
@@ -153,6 +175,12 @@ public:
     QList<QString> addedSubtitleTitles;
     QList<QString> addedSubtitleLanguages;
     int removeSubtitleCalls = 0;
+    int renderContextCreates = 0;
+    int renderFrames = 0;
+    int flips = 0;
+    int renderContextDestroys = 0;
+    bool renderContextActive = false;
+    bool createRenderContextResult = true;
 
 private:
     double position_ = 0;
@@ -187,6 +215,7 @@ struct EngineFixture
         backend = fake.get();
         engine.setApiClient(&api);
         engine.setBackend(std::move(fake));
+        engine.setRenderMode(VideoPlaybackEngine::VideoRenderMode::NativeWindow);
         engine.setMpvOptionOverrides({{QStringLiteral("vo"), QStringLiteral("null")},
                                       {QStringLiteral("ao"), QStringLiteral("null")}});
         OutputCapabilities capabilities;
@@ -442,6 +471,93 @@ private slots:
         QCOMPARE(fixture.engine.refreshRateSwitched(), false);
         fixture.engine.stop();
         QCOMPARE(commands.size(), 0);
+    }
+
+    void refreshRateSwitchesTheConfiguredDisplayAndRestoresOnStop()
+    {
+        EngineFixture fixture;
+        QStringList commands;
+        const QString outputs = QStringLiteral(
+            "Output: 1 DP-2\n\tModes: 1:3840x2160@60.00*!  2:3840x2160@23.976\n"
+            "Output: 2 HDMI-A-1\n\tModes: 1:1920x1080@60.00*!  2:1920x1080@24.00\n");
+        fixture.engine.setDisplayId(u"HDMI-A-1"_s);
+        fixture.engine.setRefreshRateRunner([&](const QStringList &arguments) {
+            commands.append(arguments.join(QLatin1Char(' ')));
+            CommandResult result;
+            result.started = true;
+            result.exitCode = 0;
+            if (arguments == QStringList{QStringLiteral("-o")}) result.standardOutput = outputs;
+            return result;
+        });
+        fixture.server.setHandler([](const LocalHttpServer::Request &request) {
+            if (request.path == "/api/stream/delivery") {
+                const QJsonObject body = requestBody(request);
+                return jsonResponse(200, deliveryAnswer(
+                    body.value(u"requestId"_s).toString(),
+                    u"https://media.baander.app/api/stream/video?id=video-arrival&sig=sig&exp=4102444800"_s));
+            }
+            return jsonResponse(404, QJsonObject{});
+        });
+        VideoPlaybackRequest request = videoRequest();
+        request.frameRate = 24.0;
+        fixture.engine.play(request);
+        QTRY_COMPARE(fixture.backend->loads.size(), 1);
+        QVERIFY2(commands.contains(u"output.HDMI-A-1.mode.2"_s), qPrintable(commands.join(u" | "_s)));
+        QCOMPARE(fixture.engine.refreshRateHz(), 24.0);
+        QVERIFY(fixture.engine.refreshRateSwitched());
+
+        fixture.engine.stop();
+        QVERIFY(commands.contains(u"output.HDMI-A-1.mode.1"_s));
+        QVERIFY(!fixture.engine.refreshRateSwitched());
+    }
+
+    void renderContextModeUsesLibmpvOptionsAndDelegatesHooksWithoutRestarting()
+    {
+        EngineFixture fixture;
+        fixture.engine.setMpvOptionOverrides({});
+        fixture.engine.setRenderMode(VideoPlaybackEngine::VideoRenderMode::RenderContext);
+        QVERIFY(fixture.engine.usesRenderContext());
+        fixture.engine.createRenderContext(nullptr);
+        QCOMPARE(fixture.backend->renderContextCreates, 1);
+        fixture.engine.destroyRenderContext();
+        QCOMPARE(fixture.backend->renderContextDestroys, 1);
+        QVERIFY(fixture.engine.renderMode() == VideoPlaybackEngine::VideoRenderMode::RenderContext);
+        // Resetting and recreating the context on a surface never restarts the mpv backend.
+        QCOMPARE(fixture.backend->initializeCount, 0);
+
+        fixture.server.setHandler([](const LocalHttpServer::Request &request) {
+            if (request.path == "/api/stream/delivery") {
+                const QJsonObject body = requestBody(request);
+                return jsonResponse(200, deliveryAnswer(
+                    body.value(u"requestId"_s).toString(),
+                    u"https://media.baander.app/api/stream/video?id=video-arrival&sig=sig&exp=4102444800"_s));
+            }
+            return jsonResponse(404, QJsonObject{});
+        });
+        fixture.engine.play(videoRequest());
+        QTRY_COMPARE(fixture.backend->loads.size(), 1);
+        QCOMPARE(fixture.backend->initializedOptions.value(u"vo"_s), u"libmpv"_s);
+        QCOMPARE(fixture.backend->initializedOptions.value(u"gpu-api"_s), u"opengl"_s);
+        QCOMPARE(fixture.backend->initializedOptions.value(u"hwdec"_s), u"auto-safe"_s);
+        QCOMPARE(fixture.backend->initializedOptions.value(u"gpu-hwdec-interop"_s), u"auto"_s);
+        QVERIFY(!fixture.backend->initializedOptions.contains(u"gpu-context"_s));
+        const int initializes = fixture.backend->initializeCount;
+        const int stops = fixture.backend->stopCount;
+
+        QVERIFY(fixture.engine.createRenderContext(nullptr));
+        QVERIFY(fixture.engine.renderFrame(nullptr));
+        fixture.engine.reportFlip();
+        QCOMPARE(fixture.backend->renderContextCreates, 2);
+        QCOMPARE(fixture.backend->renderFrames, 1);
+        QCOMPARE(fixture.backend->flips, 1);
+        fixture.engine.destroyRenderContext();
+        QCOMPARE(fixture.backend->renderContextDestroys, 2);
+
+        fixture.engine.setRenderMode(VideoPlaybackEngine::VideoRenderMode::NativeWindow);
+        fixture.engine.setRenderMode(VideoPlaybackEngine::VideoRenderMode::RenderContext);
+        QCOMPARE(fixture.backend->initializeCount, initializes);
+        QCOMPARE(fixture.backend->stopCount, stops);
+        fixture.engine.stop();
     }
 
     void signedUrlExpiryDuringPauseRenegotiatesAtSamePosition()

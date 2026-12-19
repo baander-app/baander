@@ -38,6 +38,9 @@ MpvOutputPlan buildMpvOutputPlan(const OutputCapabilities &capabilities,
 QMap<QString, QString> buildVideoMpvOptions(const OutputCapabilities &capabilities,
                                             const QMap<QString, QString> &overrides = {},
                                             const QString &inputConfPath = {});
+QMap<QString, QString> buildRenderContextVideoMpvOptions(const OutputCapabilities &capabilities,
+                                                         const QMap<QString, QString> &overrides = {},
+                                                         const QString &inputConfPath = {});
 QString informationLineHeadline(const OutputCapabilities &capabilities);
 
 } // namespace baander::playback

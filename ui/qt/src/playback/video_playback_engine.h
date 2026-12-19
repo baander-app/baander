@@ -3,7 +3,7 @@
 #include "core/box_config.h"
 #include "playback/media_backend.h"
 #include "playback/media_delivery.h"
-#include "playback/refresh_rate.h"
+#include "playback/display_mode_controller.h"
 #include "playback/output_capabilities.h"
 #include "playback/subtitle_assets.h"
 #include "playback/viewing_progress.h"
@@ -75,8 +75,16 @@ class VideoPlaybackEngine : public QObject
     Q_PROPERTY(QVariantList tracks READ tracks NOTIFY tracksChanged)
     Q_PROPERTY(double refreshRateHz READ refreshRateHz NOTIFY informationLineChanged)
     Q_PROPERTY(int droppedFrames READ droppedFrames NOTIFY informationLineChanged)
+    Q_PROPERTY(VideoRenderMode renderMode READ renderMode WRITE setRenderMode NOTIFY renderModeChanged)
+    Q_PROPERTY(bool usesRenderContext READ usesRenderContext NOTIFY renderModeChanged)
 
 public:
+    enum class VideoRenderMode {
+        NativeWindow,
+        RenderContext,
+    };
+    Q_ENUM(VideoRenderMode)
+
     explicit VideoPlaybackEngine(QObject *parent = nullptr);
     ~VideoPlaybackEngine() override;
 
@@ -89,6 +97,13 @@ public:
     void applyBoxConfig(const core::BoxConfig &config) { setRefreshRateMatchingEnabled(config.refreshRateMatching()); }
     bool refreshRateMatchingEnabled() const { return refreshRateMatchingEnabled_; }
     void setRefreshRateRunner(CommandRunner runner);
+    void setDisplayModeController(std::unique_ptr<DisplayModeController> controller);
+    DisplayModeController *displayModeController() const { return displayModeController_.get(); }
+    void setDisplayId(const QString &displayId);
+    QString displayId() const { return displayId_; }
+    void setRenderMode(VideoRenderMode mode);
+    VideoRenderMode renderMode() const { return renderMode_; }
+    bool usesRenderContext() const { return renderMode_ == VideoRenderMode::RenderContext; }
     void setBackendFactory(std::function<std::unique_ptr<MediaBackend>()> factory);
     void setBackend(std::unique_ptr<MediaBackend> backend);
     void setMpvOptionOverrides(const QMap<QString, QString> &overrides);
@@ -101,7 +116,7 @@ public:
     const MediaDelivery &delivery() const { return delivery_; }
     QString currentUrl() const { return currentUrl_; }
     QString lastRefreshCommand() const { return lastRefreshCommand_; }
-    bool refreshRateSwitched() const { return activeRefreshPlan_.has_value() && activeRefreshPlan_->needsSwitch(); }
+    bool refreshRateSwitched() const { return refreshRateSwitched_; }
 
     QString state() const { return state_; }
     QString videoId() const { return request_.videoId; }
@@ -119,6 +134,11 @@ public:
     double refreshRateHz() const { return refreshRateHz_; }
     int droppedFrames() const { return droppedFrames_; }
     QString decoderName() const { return decoder_; }
+
+    bool createRenderContext(mpv_render_param *params);
+    bool renderFrame(mpv_render_param *params);
+    void reportFlip();
+    void destroyRenderContext();
 
     void play(const VideoPlaybackRequest &request);
     Q_INVOKABLE void playVideo(const QVariantMap &request);
@@ -156,6 +176,8 @@ signals:
     void finished();
     void clientMessage(const QString &name, const QStringList &args);
     void refreshRateChanged();
+    void renderModeChanged();
+    void renderUpdateRequested();
     void presentationEnded(int sequence);
     void presentationFailed(int sequence);
 
@@ -228,9 +250,14 @@ private:
     QTimer expiryTimer_;
     std::function<QDateTime()> clock_;
     ViewingProgressReporter reporter_;
-    RefreshRateController refreshController_;
+    std::unique_ptr<DisplayModeController> displayModeController_;
+    QString displayId_;
     bool refreshRateMatchingEnabled_ = true;
-    std::optional<RefreshRatePlan> activeRefreshPlan_;
+    bool refreshRateSwitched_ = false;
+    QString activeDisplayId_;
+    QString activeModeId_;
+    double activeTargetFps_ = 0;
+    VideoRenderMode renderMode_ = VideoRenderMode::NativeWindow;
     bool refreshObservedFromMpv_ = false;
     double lastFrameRate_ = 0;
 

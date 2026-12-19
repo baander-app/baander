@@ -5,8 +5,10 @@
 
 #ifdef BAANDER_QT_HAVE_MPV
 #include <mpv/client.h>
+#include <mpv/render.h>
 #endif
 
+#include <atomic>
 #include <clocale>
 #include <cmath>
 #include <limits>
@@ -74,6 +76,7 @@ struct MpvPlayer::Impl
 {
 #ifdef BAANDER_QT_HAVE_MPV
     mpv_handle *handle = nullptr;
+    std::atomic<mpv_render_context *> renderContext{nullptr};
     bool initialized = false;
     QMap<QString, QVariant> properties;
     QVariantList tracks;
@@ -90,6 +93,7 @@ MpvPlayer::MpvPlayer(QObject *parent)
 MpvPlayer::~MpvPlayer()
 {
 #ifdef BAANDER_QT_HAVE_MPV
+    destroyRenderContext();
     if (impl_ && impl_->handle != nullptr) {
         mpv_set_wakeup_callback(impl_->handle, nullptr, nullptr);
         mpv_terminate_destroy(impl_->handle);
@@ -130,6 +134,12 @@ void wakeupCallback(void *context)
 {
     auto *player = static_cast<MpvPlayer *>(context);
     QMetaObject::invokeMethod(player, [player] { player->processEvents(); }, Qt::QueuedConnection);
+}
+
+void renderUpdateCallback(void *context)
+{
+    auto *player = static_cast<MpvPlayer *>(context);
+    QMetaObject::invokeMethod(player, [player] { player->processRenderUpdate(); }, Qt::QueuedConnection);
 }
 
 } // namespace
@@ -398,6 +408,65 @@ QVariant MpvPlayer::property(const QString &name) const
     return value;
 }
 
+bool MpvPlayer::createRenderContext(mpv_render_param *params)
+{
+#ifdef BAANDER_QT_HAVE_MPV
+    if (impl_ == nullptr || impl_->handle == nullptr || params == nullptr) return false;
+    if (impl_->renderContext.load() != nullptr) return true;
+    mpv_render_context *context = nullptr;
+    const int result = mpv_render_context_create(&context, impl_->handle, params);
+    if (result < 0 || context == nullptr) {
+        impl_->lastError = QStringLiteral("mpv_render_context_create failed: %1")
+                               .arg(QString::fromUtf8(mpv_error_string(result)));
+        return false;
+    }
+    impl_->renderContext.store(context);
+    mpv_render_context_set_update_callback(context, renderUpdateCallback, this);
+    return true;
+#else
+    Q_UNUSED(params);
+    return false;
+#endif
+}
+
+bool MpvPlayer::renderFrame(mpv_render_param *params)
+{
+#ifdef BAANDER_QT_HAVE_MPV
+    mpv_render_context *context = impl_ != nullptr ? impl_->renderContext.load() : nullptr;
+    if (context == nullptr || params == nullptr) return false;
+    const int result = mpv_render_context_render(context, params);
+    if (result < 0) impl_->lastError = QString::fromUtf8(mpv_error_string(result));
+    return result >= 0;
+#else
+    Q_UNUSED(params);
+    return false;
+#endif
+}
+
+void MpvPlayer::reportFlip()
+{
+#ifdef BAANDER_QT_HAVE_MPV
+    if (mpv_render_context *context = impl_ != nullptr ? impl_->renderContext.load() : nullptr) {
+        mpv_render_context_report_swap(context);
+    }
+#endif
+}
+
+void MpvPlayer::destroyRenderContext()
+{
+#ifdef BAANDER_QT_HAVE_MPV
+    mpv_render_context *context = impl_ != nullptr ? impl_->renderContext.exchange(nullptr) : nullptr;
+    if (context == nullptr) return;
+    mpv_render_context_set_update_callback(context, nullptr, nullptr);
+    mpv_render_context_free(context);
+#endif
+}
+
+void MpvPlayer::processRenderUpdate()
+{
+    emit renderUpdate();
+}
+
 void MpvPlayer::processEvents()
 {
     if (impl_->handle == nullptr) return;
@@ -496,6 +565,11 @@ qint64 MpvPlayer::propertyInt64(const QString &, qint64 fallback) const { return
 bool MpvPlayer::setPropertyString(const QString &, const QString &) { return false; }
 bool MpvPlayer::observeProperty(const QString &) { return false; }
 QVariant MpvPlayer::property(const QString &) const { return {}; }
+bool MpvPlayer::createRenderContext(mpv_render_param *) { return false; }
+bool MpvPlayer::renderFrame(mpv_render_param *) { return false; }
+void MpvPlayer::reportFlip() {}
+void MpvPlayer::destroyRenderContext() {}
+void MpvPlayer::processRenderUpdate() {}
 void MpvPlayer::processEvents() {}
 
 #endif

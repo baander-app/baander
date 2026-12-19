@@ -143,4 +143,22 @@ QMap<QString, QString> buildVideoMpvOptions(const OutputCapabilities &capabiliti
     return plan.options;
 }
 
+QMap<QString, QString> buildRenderContextVideoMpvOptions(const OutputCapabilities &capabilities,
+                                                         const QMap<QString, QString> &overrides,
+                                                         const QString &inputConfPath)
+{
+    MpvOutputPlan plan = buildMpvOutputPlan(capabilities, inputConfPath);
+    plan.options.remove(QStringLiteral("gpu-context"));
+    plan.options.insert(QStringLiteral("vo"), QStringLiteral("libmpv"));
+    plan.options.insert(QStringLiteral("gpu-api"), QStringLiteral("opengl"));
+    plan.options.insert(QStringLiteral("hwdec"), QStringLiteral("auto-safe"));
+    plan.options.insert(QStringLiteral("gpu-hwdec-interop"), QStringLiteral("auto"));
+    plan.options.insert(QStringLiteral("target-colorspace-hint"), QStringLiteral("no"));
+    plan.options.insert(QStringLiteral("force-window"), QStringLiteral("no"));
+    for (auto it = overrides.cbegin(); it != overrides.cend(); ++it) {
+        plan.options.insert(it.key(), it.value());
+    }
+    return plan.options;
+}
+
 } // namespace baander::playback

@@ -563,6 +563,15 @@ FocusScope {
         if (root.handleRemoteKey(name)) event.accepted = true;
     }
 
+    MpvVideoSurface {
+        id: videoSurface
+        objectName: "playerVideoSurface"
+        anchors.fill: parent
+        z: -1
+        engine: root.engine
+        active: root.visible && root.engine && root.engine.usesRenderContext === true
+    }
+
     Rectangle {
         anchors.fill: parent
         color: root.chromeVisible ? Qt.rgba(0, 0, 0, 0.55) : "transparent"

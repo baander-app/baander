@@ -2,6 +2,9 @@ qt_add_library(screens STATIC)
 qt_add_qml_module(screens
     URI Baander.Screens
     VERSION 1.0
+    SOURCES
+        ../../src/app/mpv_video_surface.cpp
+        ../../src/app/mpv_video_surface.h
     QML_FILES
         AppRoot.qml
         AppWorkspace.qml
@@ -30,4 +33,5 @@ qt_add_qml_module(screens
         TvSendFailureOverlay.qml
         ViewingHomeScreen.qml
 )
-target_link_libraries(screens PUBLIC componentsplugin themeplugin Qt6::Quick)
+target_include_directories(screens PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../src" "${CMAKE_CURRENT_SOURCE_DIR}/../../src/app")
+target_link_libraries(screens PUBLIC componentsplugin themeplugin playback Qt6::Quick Qt6::OpenGL)

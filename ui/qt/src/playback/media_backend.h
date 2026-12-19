@@ -7,6 +7,8 @@
 #include <QVariant>
 #include <QVariantList>
 
+struct mpv_render_param;
+
 namespace baander::playback {
 
 /**
@@ -48,6 +50,12 @@ public:
     virtual QString propertyString(const QString &name) const = 0;
     virtual double propertyDouble(const QString &name, double fallback = 0.0) const = 0;
 
+    /** Optional libmpv render-context hooks used when the video is drawn into a Qt Quick item. */
+    virtual bool createRenderContext(mpv_render_param *) { return false; }
+    virtual bool renderFrame(mpv_render_param *) { return false; }
+    virtual void reportFlip() {}
+    virtual void destroyRenderContext() {}
+
     /** Optional mpv stdin-like command interface used by the music engine's playlist and filters. */
     virtual bool command(const QStringList &arguments, QString *error = nullptr)
     {
@@ -81,6 +89,7 @@ signals:
     void tracksChanged(const QVariantList &tracks);
     void propertyChanged(const QString &name, const QVariant &value);
     void clientMessage(const QString &name, const QStringList &args);
+    void renderUpdate();
 };
 
 /** Maps an FFmpeg stream index to mpv's track id in a `track-list` value; -1 when absent. */

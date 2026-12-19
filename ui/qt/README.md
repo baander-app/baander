@@ -39,8 +39,8 @@ screens beside the catalog, sign-in and playback screens.
 
 `playback` negotiates delivery for a video, loads the resulting signed URL in an in-process libmpv handle with
 `start=` for resume, selects embedded tracks by FFmpeg stream index, reports viewing progress at the web player's cadence
-(offline reports stay queued with their original `reportedAt`), matches the output refresh rate through
-`kscreen-doctor`, and renegotiates when a signature expires or an encoded stream ends. An independent sidecar subtitle
+(offline reports stay queued with their original `reportedAt`), matches the output refresh rate through a
+`DisplayModeController` backend, and renegotiates when a signature expires or an encoded stream ends. An independent sidecar subtitle
 is fetched through the signed subtitle-asset route instead of the delivery URL: the engine signs
 `/api/videos/{videoPublicId}/subtitle-assets/{key}/sign`, retries `503` preparation answers, stores the VTT or ASS
 script and any attached ASS fonts in a temporary directory for the playback lifetime, and loads it into mpv with
@@ -50,11 +50,16 @@ revision checks use the signed asset grant's revision; a stale listing revision 
 expected value. Embedded stream selection stays available alongside sidecar tracks, and a missing or failed sidecar
 transitions the engine to its error state. The box capability profile
 declares Matroska, MP4, WebM, HEVC, AV1, ten-bit HDR and passthrough codecs (`ac3`, `eac3`, `dts`, `truehd`);
-disc titles request the `source` quality tier. mpv runs with `demuxer-max-bytes` set to 1 GiB, `gpu-next` over
-Vulkan with `target-colorspace-hint`, and the Bånder app id and title. Without KWin colour management and Vulkan it
-plays SDR and says why in the information line. The app overlay uses LayerShellQt when available (keyboard mode
-Exclusive while browsing and None during playback, with mpv's `input.conf` forwarding keys as `script-message`);
-without LayerShellQt it keeps the same state on a plain window.
+disc titles request the `source` quality tier. On Linux, mpv runs in `NativeWindow` mode with `demuxer-max-bytes`
+set to 1 GiB, `gpu-next` over Vulkan with `target-colorspace-hint`, and the Bånder app id and title. Without KWin
+colour management and Vulkan it plays SDR and says why in the information line. The app overlay uses LayerShellQt when
+available (keyboard mode Exclusive while browsing and None during playback, with mpv's `input.conf` forwarding keys
+as `script-message`); without LayerShellQt it keeps the same state on a plain window. On macOS, Windows and Linux
+without LayerShellQt, `VideoPlaybackEngine` selects `RenderContext` mode: mpv uses `vo=libmpv` with
+`gpu-api=opengl`, `hwdec=auto-safe` and `gpu-hwdec-interop=auto`, and `MpvVideoSurface` (a `QQuickFramebufferObject`
+in the `Baander.Screens` QML module) draws the frames behind the TV and desktop player overlays. `main.cpp` sets
+`QQuickWindow::setGraphicsApi(OpenGL)` before creating the QML engine on those platforms, and the render-context
+hooks stay in the QML-free `playback` library so live desktop/TV switching does not restart mpv.
 
 `MusicEngine` drives the member's `PlaybackQueue` in mpv with `gapless-audio` and `prefetch-playlist`: the next
 queued tracks are resolved and appended ahead, and mpv's playlist advances the queue. The member's audio preferences
@@ -91,8 +96,14 @@ mpv playlist entries. Clearing keeps the current track running until the stop co
 cursors or malformed queues are rejected without changing the queue.
 
 The box configuration file accepts `refresh_rate_matching=off` (also `false`, `no`, `0`) to turn refresh-rate
-switching off; it defaults on. `kscreen-doctor` supplies the output modes and switches them within a 0.05 % relative
-match of the video frame rate, restoring the previous mode on stop. It also accepts `cec_device` (default
+switching off; it defaults on. `DisplayModeController` switches displays within a 0.05 % relative match of the video
+frame rate, prefers the active resolution and the native 1x rate, accepts integer multiples such as `23.976 x 5 =
+119.88`, remembers the pre-playback mode per display and restores it on stop and shutdown. Linux uses
+`KScreenDisplayModeController` with `kscreen-doctor`, macOS uses CoreGraphics `CGDisplayCopyAllDisplayModes` and
+`CGDisplaySetDisplayMode` with a CoreVideo refresh-period fallback, and Windows uses `EnumDisplaySettingsExW` and
+`ChangeDisplaySettingsExW` with the NTSC refresh mappings (`23` to `23.976`, `59` to `59.94`, `119` to `119.88`).
+`main.cpp` passes the active window's screen identity (the kscreen output name, Win32 device name or CoreGraphics
+display id) so multi-monitor playback switches the right output. It also accepts `cec_device` (default
 `/dev/cec0`) and `cec_physical_address` (default `1.0.0.0`) for the HDMI-CEC wake device and the box's HDMI physical
 address. The rail's Box settings screen shows the server URL, key storage backend with TPM status, and the
 refresh-rate matching toggle; toggling applies to the running `VideoPlaybackEngine` immediately (switching or
@@ -537,8 +548,11 @@ context property `uiModeController` exposes `mode`, `desktop`, `tv`, `setMode()`
 `PlaybackOverlay`, `desktopWindow` hosts `DesktopRoot` as a resizable window with its own frameless title
 bar and system resize grips on Linux and Windows (macOS keeps the native frame and traffic lights), and
 `desktopPlayerWindow` is a transparent top-layer window that hosts `DesktopVideoPlayerOverlay` above mpv's
-full-screen video output while desktop playback is active. The `desktop`
-property of `uiModeController` toggles the shell windows' `visible` state in place, so the `AppController`, member store,
+full-screen video output while desktop playback is active. The player's full-screen button emits
+`fullscreenRequested` to `Main.qml`, which expands `desktopPlayerWindow` to the active screen's geometry and hides
+`desktopWindow`; it does not toggle the shell window to `FullScreen`, so the app shell cannot rise over the video and
+the controls keep a small window size. Leaving playback or switching to TV mode restores the shell window. The
+`desktop` property of `uiModeController` toggles the shell windows' `visible` state in place, so the `AppController`, member store,
 live sockets, queues, engines and desktop route history stay alive. Closing either shell window enters the same
 `handleClosing()` path, which calls `AppController::shutdown()` once, waits for `shutdownFinished`, and quits the
 process. The desktop shell's pinned sidebar footer has a "TV mode" action, and the TV box settings screen has a
@@ -717,12 +731,12 @@ watched/loved/resume actions, collection editing, intro-segment reads and global
 plus album/artist/song music results. `desktopPlayerWindow` hosts `DesktopVideoPlayerOverlay` and
 `DesktopDiscMenuOverlay` over the shared AppController/video engine/session/disc-menu seam, attached as a
 LayerShellQt overlay on Wayland (and a frameless always-on-top window elsewhere), so movie, episode and disc
-playback keeps controls, progress, skip-intro and up-next behavior visible above mpv across route navigation. The
-mpv video output remains its own window: the Qt overlay provides the controls, status and disc-menu layer rather
-than embedding video frames, uses gradient scrims over the video, and only dims the surface for loading or errors.
-While video plays, player chrome hides itself after three seconds without pointer or keyboard activity; pointer
-movement or a forwarded key shows it again. Paused playback keeps it visible, while loading, error and disc-menu
-states replace it.
+playback keeps controls, progress, skip-intro and up-next behavior visible above mpv across route navigation.
+On Linux with LayerShellQt the mpv video output remains its own window and the Qt overlay provides the controls,
+status and disc-menu layer; on render-context platforms the same overlay hosts `MpvVideoSurface` below its chrome.
+It uses gradient scrims over the video and only dims the surface for loading or errors. While video plays, player
+chrome hides itself after three seconds without pointer or keyboard activity; pointer movement or a forwarded key
+shows it again. Paused playback keeps it visible, while loading, error and disc-menu states replace it.
 The web has no TV genre route and the desktop overlay does not surface a rail-PIN prompt when leaving playback requests one;
 search song results navigate to song detail rather than enqueueing.
 

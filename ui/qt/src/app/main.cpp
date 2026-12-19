@@ -1,11 +1,13 @@
 #include "app/app_controller.h"
 #include "app/desktop_image_provider.h"
+#include "app/display_identifier.h"
 #include "app/playback_overlay.h"
 #include "app/ui_mode_store.h"
 #include "core/box_config.h"
 #include "core/identity.h"
 #include "desktop/desktop_auth_controller.h"
 #include "desktop/desktop_api.h"
+#include "playback/video_playback_engine.h"
 #include "typography/fonts.h"
 
 #include <QFileInfo>
@@ -15,6 +17,9 @@
 #include <QQmlContext>
 #include <QQmlEngineExtensionPlugin>
 #include <QQuickWindow>
+#include <QScreen>
+#include <QSGRendererInterface>
+#include <QWindow>
 
 Q_IMPORT_QML_PLUGIN(Baander_ThemePlugin)
 Q_IMPORT_QML_PLUGIN(Baander_TypographyPlugin)
@@ -40,7 +45,16 @@ int main(int argc, char *argv[])
     const QString inputConf = QFileInfo::exists(installedInputConf)
         ? installedInputConf : QStringLiteral(BAANDER_QT_INPUT_CONF_PATH);
     qputenv("BAANDER_QT_INPUT_CONF", inputConf.toLocal8Bit());
+    const bool useRenderContext =
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
+        true;
+#else
+        !baander::app::PlaybackOverlay::layerShellSupported();
+#endif
     QGuiApplication application(argc, argv);
+    // The libmpv render context uses the OpenGL backend, so the scene graph must create an
+    // OpenGL context before any QQuickWindow exists.
+    if (useRenderContext) QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
     QString fontError;
     if (!baander::typography::registerBundledFonts(&fontError)) qWarning().noquote() << fontError;
     baander::desktop::DesktopAuthController authController;
@@ -59,6 +73,9 @@ int main(int argc, char *argv[])
     if (!configError.isEmpty()) qWarning().noquote() << configError;
     const baander::app::AppOptions options = baander::app::AppOptions::fromBoxConfig(config);
     baander::app::AppController controller(options);
+    if (useRenderContext) {
+        controller.videoEngine().setRenderMode(baander::playback::VideoPlaybackEngine::VideoRenderMode::RenderContext);
+    }
     const auto syncDesktopSession = [&controller, &authController] {
         controller.setDesktopApiClient(authController.isAuthenticated() ? authController.apiClient() : nullptr);
     };
@@ -98,6 +115,29 @@ int main(int argc, char *argv[])
             desktopPlayerWindow = root->findChild<QQuickWindow *>(QStringLiteral("desktopPlayerWindow"));
         }
         if (desktopPlayerWindow != nullptr) desktopPlayerOverlay.attach(desktopPlayerWindow);
+        QQuickWindow *desktopWindow = nullptr;
+        const QVariant desktopProperty = root->property("desktopWindow");
+        if (desktopProperty.canConvert<QObject *>()) {
+            desktopWindow = qobject_cast<QQuickWindow *>(desktopProperty.value<QObject *>());
+        }
+        if (desktopWindow == nullptr) desktopWindow = root->findChild<QQuickWindow *>(QStringLiteral("desktopWindow"));
+        const auto syncDisplayId = [&controller, &uiMode, tvWindow, desktopWindow, desktopPlayerWindow] {
+            QQuickWindow *activeWindow = uiMode.isDesktop()
+                ? (desktopWindow != nullptr ? desktopWindow : desktopPlayerWindow)
+                : tvWindow;
+            if (activeWindow != nullptr && activeWindow->screen() != nullptr) {
+                controller.videoEngine().setDisplayId(
+                    baander::app::displayIdForScreen(activeWindow->screen()));
+            }
+        };
+        QObject::connect(&uiMode, &baander::app::UiModeStore::modeChanged, &controller, syncDisplayId);
+        const QList<QQuickWindow *> windows{tvWindow, desktopWindow, desktopPlayerWindow};
+        for (QQuickWindow *window : windows) {
+            if (window == nullptr) continue;
+            QObject::connect(window, &QWindow::screenChanged, &controller,
+                             [syncDisplayId](QScreen *) { syncDisplayId(); });
+        }
+        syncDisplayId();
     }
     return application.exec();
 }

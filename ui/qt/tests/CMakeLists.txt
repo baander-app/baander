@@ -175,6 +175,10 @@ qt_add_executable(tst_refresh_rate playback/tst_refresh_rate.cpp)
 target_link_libraries(tst_refresh_rate PRIVATE playback core Qt6::Test)
 add_test(NAME tst_refresh_rate COMMAND tst_refresh_rate)
 
+qt_add_executable(tst_display_mode_controller playback/tst_display_mode_controller.cpp)
+target_link_libraries(tst_display_mode_controller PRIVATE playback core Qt6::Test)
+add_test(NAME tst_display_mode_controller COMMAND tst_display_mode_controller)
+
 qt_add_executable(tst_output_options playback/tst_output_options.cpp)
 target_link_libraries(tst_output_options PRIVATE playback core Qt6::Test)
 add_test(NAME tst_output_options COMMAND tst_output_options)

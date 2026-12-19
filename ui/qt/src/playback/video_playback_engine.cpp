@@ -98,8 +98,12 @@ VideoPlaybackRequest VideoPlaybackRequest::fromVariantMap(const QVariantMap &map
 VideoPlaybackEngine::VideoPlaybackEngine(QObject *parent)
     : QObject(parent)
     , clock_([] { return QDateTime::currentDateTimeUtc(); })
+    , displayModeController_(createPlatformDisplayModeController())
     , subtitleLoader_(std::make_unique<SubtitleAssetLoader>())
 {
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
+    renderMode_ = VideoRenderMode::RenderContext;
+#endif
     backendFactory_ = [] { return std::make_unique<MpvPlayer>(); };
     expiryTimer_.setSingleShot(true);
     connect(&expiryTimer_, &QTimer::timeout, this, &VideoPlaybackEngine::checkDeliveryExpiry);
@@ -112,6 +116,7 @@ VideoPlaybackEngine::~VideoPlaybackEngine()
     clearExpiryTimer();
     ++sidecarSerial_;
     if (subtitleLoader_) subtitleLoader_->cancel();
+    destroyRenderContext();
     if (backend_) {
         backend_->stop();
     }
@@ -169,7 +174,55 @@ void VideoPlaybackEngine::applyVolumeToBackend()
 
 void VideoPlaybackEngine::setRefreshRateRunner(CommandRunner runner)
 {
-    refreshController_.setRunner(std::move(runner));
+    restoreRefreshRate();
+    displayModeController_ = std::make_unique<KScreenDisplayModeController>(std::move(runner));
+}
+
+void VideoPlaybackEngine::setDisplayModeController(std::unique_ptr<DisplayModeController> controller)
+{
+    restoreRefreshRate();
+    displayModeController_ = std::move(controller);
+}
+
+void VideoPlaybackEngine::setDisplayId(const QString &displayId)
+{
+    if (displayId_ == displayId) return;
+    const double frameRate = lastFrameRate_;
+    const bool playing = state_ == QStringLiteral("playing") || state_ == QStringLiteral("paused")
+        || state_ == QStringLiteral("loading");
+    restoreRefreshRate();
+    displayId_ = displayId;
+    if (playing && refreshRateMatchingEnabled_ && frameRate > 0) beginRefreshRateSwitch(frameRate);
+}
+
+void VideoPlaybackEngine::setRenderMode(VideoRenderMode mode)
+{
+    if (renderMode_ == mode) return;
+    renderMode_ = mode;
+    emit renderModeChanged();
+    emit informationLineChanged();
+}
+
+bool VideoPlaybackEngine::createRenderContext(mpv_render_param *params)
+{
+    if (renderMode_ != VideoRenderMode::RenderContext || backend_ == nullptr) return false;
+    return backend_->createRenderContext(params);
+}
+
+bool VideoPlaybackEngine::renderFrame(mpv_render_param *params)
+{
+    if (!usesRenderContext() || backend_ == nullptr) return false;
+    return backend_->renderFrame(params);
+}
+
+void VideoPlaybackEngine::reportFlip()
+{
+    if (backend_ != nullptr) backend_->reportFlip();
+}
+
+void VideoPlaybackEngine::destroyRenderContext()
+{
+    if (backend_ != nullptr) backend_->destroyRenderContext();
 }
 
 void VideoPlaybackEngine::setBackendFactory(std::function<std::unique_ptr<MediaBackend>()> factory)
@@ -215,6 +268,7 @@ void VideoPlaybackEngine::connectBackend()
     connect(backend_.get(), &MediaBackend::endFile, this, &VideoPlaybackEngine::onBackendEndFile);
     connect(backend_.get(), &MediaBackend::propertyChanged, this, &VideoPlaybackEngine::onBackendProperty);
     connect(backend_.get(), &MediaBackend::clientMessage, this, &VideoPlaybackEngine::clientMessage);
+    connect(backend_.get(), &MediaBackend::renderUpdate, this, &VideoPlaybackEngine::renderUpdateRequested);
 }
 
 void VideoPlaybackEngine::clearExpiryTimer()
@@ -282,7 +336,9 @@ void VideoPlaybackEngine::play(const VideoPlaybackRequest &request)
         return;
     }
     connectBackend();
-    const QMap<QString, QString> options = buildVideoMpvOptions(outputCaps_, mpvOverrides_, inputConfPath_);
+    const QMap<QString, QString> options = renderMode_ == VideoRenderMode::RenderContext
+        ? buildRenderContextVideoMpvOptions(outputCaps_, mpvOverrides_, inputConfPath_)
+        : buildVideoMpvOptions(outputCaps_, mpvOverrides_, inputConfPath_);
     QString backendError;
     if (!backend_->initialize(options, &backendError)) {
         fail(backendError.isEmpty() ? QStringLiteral("The playback backend could not be initialized.") : backendError);
@@ -332,7 +388,9 @@ void VideoPlaybackEngine::playPresentation(const QUrl &source, bool loop, int se
         return;
     }
     connectBackend();
-    const QMap<QString, QString> options = buildVideoMpvOptions(outputCaps_, mpvOverrides_, inputConfPath_);
+    const QMap<QString, QString> options = renderMode_ == VideoRenderMode::RenderContext
+        ? buildRenderContextVideoMpvOptions(outputCaps_, mpvOverrides_, inputConfPath_)
+        : buildVideoMpvOptions(outputCaps_, mpvOverrides_, inputConfPath_);
     QString backendError;
     if (!backend_->initialize(options, &backendError)) {
         presentationActive_ = false;
@@ -681,49 +739,80 @@ bool VideoPlaybackEngine::selectSubtitleTrack(int streamIndex, const QString &ke
 
 void VideoPlaybackEngine::restoreRefreshRate()
 {
-    if (!activeRefreshPlan_) return;
-    const RefreshRatePlan plan = *activeRefreshPlan_;
-    activeRefreshPlan_.reset();
-    QString error;
-    if (plan.needsSwitch()) {
-        if (!refreshController_.restore(plan, &error)) lastRefreshCommand_ = error;
+    if (displayModeController_ != nullptr && !activeModeId_.isEmpty()) {
+        QString error;
+        if (!displayModeController_->restoreOriginalMode(activeDisplayId_, &error)) {
+            lastRefreshCommand_ = error;
+        }
     }
+    const bool hadState = !activeModeId_.isEmpty() || refreshRateSwitched_ || refreshRateHz_ > 0;
+    activeDisplayId_.clear();
+    activeModeId_.clear();
+    activeTargetFps_ = 0;
+    refreshRateSwitched_ = false;
     refreshRateHz_ = 0;
-    emit refreshRateChanged();
-    emit informationLineChanged();
+    if (hadState) {
+        emit refreshRateChanged();
+        emit informationLineChanged();
+    }
 }
 
 void VideoPlaybackEngine::beginRefreshRateSwitch(double videoFrameRate)
 {
     if (std::isfinite(videoFrameRate) && videoFrameRate > 0) lastFrameRate_ = videoFrameRate;
     if (!refreshRateMatchingEnabled_ || !std::isfinite(videoFrameRate) || videoFrameRate <= 0) return;
-    if (activeRefreshPlan_) {
-        const double active = activeRefreshPlan_->target.rateHz;
-        if (active > 0 && std::abs(active - videoFrameRate) / videoFrameRate
-                <= RefreshRateController::kMaxRelativeDifference + 1e-12) {
+    if (displayModeController_ == nullptr || !displayModeController_->isSupported()) {
+        lastRefreshCommand_ = QStringLiteral("Refresh-rate matching is not supported by the %1 backend.")
+                                  .arg(displayModeController_ != nullptr
+                                           ? displayModeController_->backendName() : QStringLiteral("display"));
+        return;
+    }
+    if (!activeModeId_.isEmpty() || refreshRateSwitched_) {
+        const double activeTarget = activeTargetFps_;
+        if (activeTarget > 0 && std::abs(activeTarget - videoFrameRate) / videoFrameRate
+                <= DisplayModeController::kMaxRelativeDifference + 1e-12) {
             return;
         }
         restoreRefreshRate();
     }
+    const QList<DisplayMode> beforeModes = displayModeController_->availableModes(displayId_);
+    QString currentId;
+    for (const DisplayMode &mode : beforeModes) {
+        if (mode.isCurrent) {
+            currentId = mode.id;
+            break;
+        }
+    }
     QString error;
-    const auto plan = refreshController_.plan(videoFrameRate, {}, &error);
-    if (!plan) {
+    QString appliedId;
+    if (!displayModeController_->switchToRefreshRate(displayId_, videoFrameRate,
+                                                     DisplayModeController::kMaxRelativeDifference,
+                                                     &appliedId, &error)) {
         lastRefreshCommand_ = error;
         return;
     }
-    if (!plan->needsSwitch()) {
-        refreshRateHz_ = plan->target.rateHz;
-        emit refreshRateChanged();
-        emit informationLineChanged();
-        return;
+    double targetHz = videoFrameRate;
+    for (const DisplayMode &mode : beforeModes) {
+        if (mode.id == appliedId) {
+            targetHz = mode.refreshHz;
+            break;
+        }
     }
-    if (!refreshController_.switchTo(*plan, &error)) {
-        lastRefreshCommand_ = error;
-        return;
+    const bool changed = !appliedId.isEmpty() && appliedId != currentId;
+    if (changed) {
+        activeDisplayId_ = displayId_;
+        activeModeId_ = appliedId;
+        activeTargetFps_ = videoFrameRate;
+        refreshRateSwitched_ = true;
+        lastRefreshCommand_ = appliedId;
+    } else {
+        activeDisplayId_.clear();
+        activeModeId_.clear();
+        activeTargetFps_ = 0;
+        refreshRateSwitched_ = false;
+        lastRefreshCommand_ = appliedId;
     }
-    activeRefreshPlan_ = plan;
-    refreshRateHz_ = plan->target.rateHz;
-    lastRefreshCommand_ = QStringLiteral("output.%1.mode.%2").arg(plan->outputName, plan->target.id);
+    refreshRateHz_ = targetHz;
     emit refreshRateChanged();
     emit informationLineChanged();
 }

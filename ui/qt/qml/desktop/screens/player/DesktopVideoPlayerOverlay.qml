@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Window
 import Baander.DesktopTheme
 import Baander.Desktop.Components
+import Baander.Screens
 
 /**
  * Desktop video playback surface. Bound to the shared AppController's VideoPlaybackEngine,
@@ -25,6 +26,7 @@ FocusScope {
         ? root.controller.discMenu : null
     property bool active: root.controller ? root.controller.playerOpen === true : false
     property bool chromeVisible: true
+    property bool fullscreen: false
     property int chromeAutoHideMs: 3000
     property real fallbackVolume: 1.0
     property real previousVolume: 1.0
@@ -419,12 +421,9 @@ FocusScope {
     }
 
     function toggleFullscreen() {
-        const window = root.targetWindow !== null && root.targetWindow !== undefined
-            ? root.targetWindow : root.Window.window;
-        if (window) {
-            if (window.visibility === Window.FullScreen) window.visibility = Window.Windowed;
-            else window.visibility = Window.FullScreen;
-        }
+        // Main.qml owns the player window geometry and expands the top-layer player window
+        // to the active screen; mutating the shell window here would raise the app shell
+        // above mpv's fullscreen output and leave the controls at the old window size.
         root.fullscreenRequested();
     }
 
@@ -537,6 +536,15 @@ FocusScope {
                 root.discMenu.titleEnded();
             }
         }
+    }
+
+    MpvVideoSurface {
+        id: videoSurface
+        objectName: "desktopPlayerVideoSurface"
+        anchors.fill: parent
+        z: -2
+        engine: root.engine
+        active: root.visible && root.engine && root.engine.usesRenderContext === true
     }
 
     Rectangle {
@@ -783,7 +791,7 @@ FocusScope {
                     id: fullscreenControl
                     objectName: "desktopPlayerFullscreen"
                     iconName: "fullscreen"
-                    tooltip: "Full screen"
+                    tooltip: root.fullscreen ? "Exit full screen" : "Full screen"
                     variant: "ghost"
                     size: "iconSm"
                     onClicked: root.toggleFullscreen()

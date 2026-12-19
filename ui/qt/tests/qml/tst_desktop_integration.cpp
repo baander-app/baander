@@ -334,6 +334,9 @@ private slots:
         QVERIFY(playerWindow->flags().testFlag(Qt::WindowStaysOnTopHint));
         QObject *overlayItem = playerWindow->findChild<QObject *>(u"desktopVideoPlayer"_s);
         QVERIFY(overlayItem != nullptr);
+        QObject *videoSurface = playerWindow->findChild<QObject *>(u"desktopPlayerVideoSurface"_s);
+        QVERIFY(videoSurface != nullptr);
+        QVERIFY(videoSurface->property("z").toDouble() < 0);
         QCOMPARE(playerWindow->color().alpha(), 0);
 
         controller.setPlayerOpen(true);
@@ -351,6 +354,46 @@ private slots:
         controller.setPlayerOpen(false);
         QTRY_VERIFY_WITH_TIMEOUT(!playerWindow->isVisible(), 2000);
         QVERIFY(desktopWindow->isVisible());
+    }
+
+    void playerFullscreenExpandsOverlayAndHidesTheShell()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        ShutdownControllerStub controller;
+        AuthStub auth;
+        OverlayStub overlay;
+        QProcessEnvironment desktopEnv;
+        UiModeStore uiMode(QDir(directory.path()).filePath(u"desktop.ini"_s), QString(), desktopEnv);
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty(u"appController"_s, &controller);
+        engine.rootContext()->setContextProperty(u"playbackOverlay"_s, &overlay);
+        engine.rootContext()->setContextProperty(u"uiModeController"_s, &uiMode);
+        engine.rootContext()->setContextProperty(u"desktopAuth"_s, &auth);
+        QQmlComponent component(&engine, QUrl::fromLocalFile(QStringLiteral(BAANDER_QT_MAIN_QML_PATH)));
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root != nullptr, qPrintable(component.errorString()));
+        auto *desktopWindow = qobject_cast<QQuickWindow *>(root->property("desktopWindow").value<QObject *>());
+        auto *playerWindow = qobject_cast<QQuickWindow *>(root->property("desktopPlayerWindow").value<QObject *>());
+        QVERIFY(desktopWindow != nullptr);
+        QVERIFY(playerWindow != nullptr);
+        controller.setPlayerOpen(true);
+        QTRY_VERIFY_WITH_TIMEOUT(playerWindow->isVisible(), 2000);
+        QVERIFY(desktopWindow->isVisible());
+        QObject *overlayItem = playerWindow->findChild<QObject *>(u"desktopVideoPlayer"_s);
+        QVERIFY(overlayItem != nullptr);
+        QVERIFY(QMetaObject::invokeMethod(overlayItem, "toggleFullscreen"));
+        QTRY_VERIFY_WITH_TIMEOUT(root->property("playerFullscreen").toBool(), 2000);
+        QTRY_VERIFY_WITH_TIMEOUT(!desktopWindow->isVisible(), 2000);
+        QTRY_COMPARE_WITH_TIMEOUT(playerWindow->width(), playerWindow->screen()->geometry().width(), 2000);
+        QTRY_COMPARE_WITH_TIMEOUT(playerWindow->height(), playerWindow->screen()->geometry().height(), 2000);
+        QVERIFY(desktopWindow->visibility() != QWindow::FullScreen);
+
+        controller.setPlayerOpen(false);
+        QTRY_VERIFY_WITH_TIMEOUT(!playerWindow->isVisible(), 2000);
+        QTRY_VERIFY_WITH_TIMEOUT(desktopWindow->isVisible(), 2000);
+        QVERIFY(!root->property("playerFullscreen").toBool());
     }
 
     void closingEitherWindowRequestsOneShutdown()
