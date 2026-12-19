@@ -380,6 +380,47 @@ RUN set -xe \
        bash /usr/src/smoke/smoke.sh "$WORKSPACE/bin/ffmpeg" "$WORKSPACE/bin/ffprobe" /tmp/smoke
 
 # ============================================================
+# Qt media export: shared FFmpeg from the patched build and libmpv 0.42.0
+# ============================================================
+# Consumes ffmpeg-final's patched FFmpeg source, workspace libraries and
+# runtime Vulkan packages, rebuilds FFmpeg as shared libraries into
+# /opt/baander/qt-media, then links libmpv against those libraries and the
+# workspace's libplacebo. The runtime image below stays the Dockerfile's last
+# stage so an untargeted build still produces ffmpeg-baander-static.
+FROM ffmpeg-final AS qt-media-pic-deps
+RUN set -xe \
+    && DEBIAN_FRONTEND=noninteractive apt-get update -qq \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -yqq -o=Dpkg::Use-Pty=0 \
+        patchelf \
+        libwayland-dev libwayland-bin wayland-protocols libxkbcommon-dev \
+        libpipewire-0.3-dev libasound2-dev libvulkan-dev \
+    && rm -rf /var/lib/apt/lists/* \
+    && apt-get clean
+COPY --from=chromaprint-builder /build/chromaprint.tar.gz /build/qt-media-archives/
+COPY --from=libspeex-builder /build/speex.tar.gz /build/qt-media-archives/
+COPY --from=libtwolame-builder /build/twolame.tar.gz /build/qt-media-archives/
+COPY docker/ffmpeg/qt-media-pic-deps.sh /usr/local/bin/
+COPY packages/baander-audio-core /tmp/baander-audio-core
+RUN /usr/local/bin/qt-media-pic-deps.sh
+
+FROM qt-media-pic-deps AS qt-media-export
+RUN set -xe \
+    && DEBIAN_FRONTEND=noninteractive apt-get update -qq \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -yqq -o=Dpkg::Use-Pty=0 --no-install-recommends \
+        libegl-dev \
+    && rm -rf /var/lib/apt/lists/* \
+    && apt-get clean
+COPY docker/ffmpeg/qt-media-build.sh /usr/local/bin/
+RUN /usr/local/bin/qt-media-build.sh
+COPY docker/ffmpeg/qt-media-check.sh /usr/local/bin/
+RUN cp /usr/local/bin/qt-media-check.sh /opt/baander/qt-media/share/baander-qt-media/check-qt-media.sh \
+    && /usr/local/bin/qt-media-check.sh --prefix /opt/baander/qt-media
+
+# Small output stage so buildx --output type=local exports only the prefix.
+FROM scratch AS qt-media-dist
+COPY --from=qt-media-export /opt/baander/qt-media /opt/baander/qt-media
+
+# ============================================================
 # Runtime image
 # ============================================================
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0

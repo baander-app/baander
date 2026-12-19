@@ -57,8 +57,9 @@ fade. With equalizer, normalisation and crossfade off, `MusicEngine` removes the
 `audio-exclusive=yes` on the configured output; `outputMode` reports `bit-perfect` only while mpv's
 `audio-params` equal its `audio-out-params`, the device reports the source rate, and mpv's volume is 100 with mute and
 replaygain off. `MusicEngine` links `packages/baander-audio-core` as a static subproject with its exact-arithmetic
-flags (`-ffp-contract=off`, no associative-math options) and measures through the same pinned LGPL FFmpeg libraries;
-the live `af-command` gain path and PipeWire exclusive output on the owner's desktop remain box-spike items.
+flags (`-ffp-contract=off`, no associative-math options) and measures through the same exported FFmpeg libraries
+built from `docker/ffmpeg`; the live `af-command` gain path and PipeWire exclusive output on the owner's desktop
+remain box-spike items.
 `MusicEngine::volume` and `VideoPlaybackEngine::volume` carry the box volume from 0 to 1, mapped to mpv's 0 to 100
 volume scale; the server's `volume` control and the Now Playing and player controls all set the same engine seam.
 The level persists across tracks, episodes and idle playback, and a level below 100 keeps the music engine off the
@@ -185,50 +186,63 @@ these send tests.
 
 `ui/qt/build` is the build directory. Git ignores it, and the Docker build context leaves out all of `ui/qt`.
 
-## LGPL FFmpeg and libmpv
+## FFmpeg and libmpv
 
-When `BAANDER_QT_MEDIA_PREFIX` points at a built prefix, the `playback` target links a decode-only
-FFmpeg 8.1.3 and libmpv 0.42.0. FFmpeg is configured without `--enable-gpl` or `--enable-nonfree` and
-without encoders; it keeps its decoders and demuxers, VA-API and Vulkan hardware decoding, the `spdif`
-muxer, the `https` and `tls` protocols and the `equalizer`, `biquad`, `volume` and `alimiter` lavfi
-filters. libmpv is built with `-Dgpl=false` and enables Wayland, Vulkan, libplacebo, PipeWire, ALSA
-and VA-API. Both keep the client's Apache-2.0-compatible licensing.
+When `BAANDER_QT_MEDIA_PREFIX` points at a built prefix, the `playback` target links libmpv 0.42.0
+and the loudness worker links the shared FFmpeg 8.1 libraries from the same prefix. Both come
+from this repository's `docker/ffmpeg` build: the `qt-media-pic-deps` stage first rebuilds the
+workspace static libraries that lack position-independent code, then the `qt-media-export` stage
+rebuilds the patched `ffmpeg-final` FFmpeg source as shared libraries with its configuration
+(`libbac`, `libfdk_aac`, `libplacebo`, VA-API, Vulkan, OpenSSL and the GPL and non-free options the
+owner accepted for the project's FFmpeg build; the libx265 encoder, libbluray and libxml2 are
+disabled because the network client does not use them and their Debian sonames are absent on
+Tumbleweed), and builds libmpv 0.42.0 against that prefix and the
+workspace's static libplacebo with `-Dgpl=false` and the Wayland, Vulkan, libplacebo, PipeWire,
+ALSA, VA-API, VA-API Wayland and EGL/OpenGL features.
 
-The pinned source URLs and SHA-256 checksums are in `ui/qt/cmake/versions.env`. Build and check the
-libraries into a prefix:
+libmpv's `-Dgpl=false` disables mpv's own GPL code; the linked FFmpeg is the project's GPL/fdk-aac
+build intentionally used for the Qt client, so the exported prefix carries its terms rather than an
+LGPL claim. The built prefix includes `libmpv.so`, `include/mpv/client.h`, the shared FFmpeg
+libraries, headers, pkg-config files, `bin/ffmpeg`, `bin/ffprobe`, `bin/mpv` and
+`share/baander-qt-media/provenance.txt`.
+
+Build and export the prefix for local development with Docker and the local BuildKit cache:
 
 ```sh
-bash ui/qt/cmake/build-lgpl-media.sh --prefix /path/to/lgpl-media
-bash ui/qt/cmake/check-lgpl-media.sh --prefix /path/to/lgpl-media
+bash ui/qt/cmake/build-qt-media.sh --prefix /path/to/qt-media
+bash docker/ffmpeg/qt-media-check.sh --prefix /path/to/qt-media
 ```
 
-The build needs `make`, `meson`, `pkgconf`, `nasm`, `curl`, `libopenssl-devel`, `zlib-devel`,
-`dav1d-devel`, `libva-devel`, `vulkan-devel`, `libplacebo-devel`, `wayland-devel`,
-`wayland-protocols-devel`, `libxkbcommon-devel`, `pipewire-devel`, `alsa-devel` and `libass-devel`.
-The script skips a prefix whose stamp matches the pins and build script. The check fails when FFmpeg
-or libmpv reports a GPL or nonfree configuration, an encoder is present, or a required muxer,
-protocol, filter, decoder, hardware acceleration or libmpv feature is missing.
+The script builds the `qt-media-dist` stage with `docker buildx`, extracts its `/opt/baander/qt-media`
+directory, and records a stamp of the Dockerfile, scripts, patches and `packages/baander-audio-core`;
+a matching prefix is reused. The check verifies FFmpeg 8.1's configuration and required muxer,
+protocols, filters, decoders, hardware accelerations, `libbac`/`libfdk_aac` codecs and libmpv's
+feature list. The shared libraries carry `$ORIGIN` rpaths and the binaries `$ORIGIN/../lib`, so an
+extracted prefix finds its own libraries; the system runtime packages libmpv and FFmpeg need are
+listed with Debian and openSUSE Tumbleweed package names in
+`docker/ffmpeg/qt-media-runtime-packages.txt` for packaging and the Qt CI Tumbleweed package list.
 
 Pass the prefix to CMake; without one the client still builds and runs its tests without libmpv:
 
 ```sh
-cmake -S ui/qt -B ui/qt/build -G Ninja -DBAANDER_QT_MEDIA_PREFIX=/path/to/lgpl-media
+cmake -S ui/qt -B ui/qt/build -G Ninja -DBAANDER_QT_MEDIA_PREFIX=/path/to/qt-media
 cmake --build ui/qt/build
 ```
 
-`BAANDER_QT_REQUIRE_MPV=ON` makes a missing libmpv build a configure error. The `lgpl-media` and
-`lgpl-media-check` CMake targets run the two scripts; without a prefix, `lgpl-media` builds into
-`ui/qt/build/lgpl-media`. The music engine also links the decode-only FFmpeg libraries under the same prefix for
-loudness measurement and builds Bånder Audio Core's loudness meter from `packages/baander-audio-core` with encoder,
-decoder, tools and its test suite disabled. The playback tests cover the music engine with fakes and with real mpv
-output, including PCM capture for gapless boundaries, filter response and normalisation peaks; the box steps for
-PipeWire exclusive output and the owner's desktop live-filter gap remain unverified until box qualification.
+`BAANDER_QT_REQUIRE_MPV=ON` makes a missing libmpv build a configure error. The `qt-media` and
+`qt-media-check` CMake targets run the export and check scripts; without a prefix, `qt-media` builds
+into `ui/qt/build/qt-media`. The music engine links the exported shared FFmpeg libraries under the
+same prefix for loudness measurement and builds Bånder Audio Core's loudness meter from
+`packages/baander-audio-core` with encoder, decoder, tools and its test suite disabled. The playback
+tests cover the music engine with fakes and with real mpv output, including PCM capture for gapless
+boundaries, filter response and normalisation peaks; the box steps for PipeWire exclusive output and
+the owner's desktop live-filter gap remain unverified until box qualification.
 
 ## Box qualification
 
 `ui/qt/tools/qualify` builds `baander-qualify` (at
 `ui/qt/build/tools/qualify/baander-qualify`) beside the client. It links `core` and
-`playback` and, when the pinned media prefix is present, the LGPL FFmpeg libraries for
+`playback` and, when the pinned media prefix is present, the exported FFmpeg libraries from `docker/ffmpeg` for
 the libav decoder capability probe; without the media prefix it still builds and reports
 the libmpv and decoder checks as skipped. The tool probes HDR10 output at cold boot,
 after resume and across a 23.976 Hz switch back to 60 Hz through `kscreen-doctor` and the
@@ -415,10 +429,15 @@ the client and the box qualification run remain VM and box checks.
 ## CI
 
 The `qt-client-quality` job in `.github/workflows/ci.yaml` runs in an openSUSE Tumbleweed container, the distribution
-the TV box runs. It installs the build packages, restores the version-keyed LGPL media prefix cache, builds and
-checks the pinned FFmpeg and libmpv libraries, checks the route manifest, builds the client against the prefix and
-runs `ctest`. The job needs `libopenssl-devel` for `core`, `qt6-websockets-devel` for the live member sockets,
-`tpm2-0-tss-devel` to build the TPM backend, `SDL3-devel` for the gamepad backend, and the packages listed in the
-LGPL section for FFmpeg and libmpv. The CI selection (`php scripts/test.php select`) assigns
-changes under `ui/qt` to this job alone, and changes under `ui/design-tokens` or to `openapi.json` select it along
-with the jobs that already read them.
+the TV box runs. It installs the build packages and the runtime libraries FFmpeg and libmpv load, restores the
+exported media prefix from the `qt-media-ffmpeg` cache keyed by `docker/ffmpeg/**` and
+`packages/baander-audio-core/**`, checks the prefix's FFmpeg and libmpv features with
+`docker/ffmpeg/qt-media-check.sh`, checks the route manifest, builds the client against the prefix and runs `ctest`.
+The `ffmpeg.yaml` workflow builds the `qt-media-dist` stage and publishes the prefix to the Forgejo generic package
+and GitHub cache on `master`; run it (or push a change under `docker/ffmpeg/` or `packages/baander-audio-core/`)
+before a Qt CI run that has no matching cache, because the Tumbleweed client job does not build the Docker stage
+itself. The job needs `libopenssl-devel` for `core`, `qt6-websockets-devel` for the live member sockets,
+`tpm2-0-tss-devel` to build the TPM backend, `SDL3-devel` for the gamepad backend, and the FFmpeg/libmpv runtime packages listed in the job's zypper
+install step (matching `docker/ffmpeg/qt-media-runtime-packages.txt`). The CI selection (`php scripts/test.php select`)
+assigns changes under `ui/qt` to this job alone, and changes under `ui/design-tokens` or to `openapi.json` select it
+along with the jobs that already read them.

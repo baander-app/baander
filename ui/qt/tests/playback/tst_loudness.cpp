@@ -125,9 +125,9 @@ private slots:
         QVERIFY(!empty.measurement(u"song-one"_s).has_value());
     }
 
-    void decodesTracksThroughPinnedFfmpegWhenAvailable()
+    void decodesTracksThroughExportedFfmpegWhenAvailable()
     {
-        if (!FfmpegLoudnessMeasurer::available()) QSKIP("FFmpeg libraries are not linked.", SkipSingle);
+        if (!FfmpegLoudnessMeasurer::available()) QSKIP("Exported FFmpeg libraries are not linked.", SkipSingle);
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const QString path = directory.filePath(u"tone.wav"_s);

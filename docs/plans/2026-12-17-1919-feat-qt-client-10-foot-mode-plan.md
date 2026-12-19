@@ -387,7 +387,7 @@ ui/qt/
   CMakeLists.txt
   README.md
   api-routes.json            # routes and fields the client uses; checked against openapi.json
-  cmake/                     # FFmpeg and libmpv LGPL build, licence check
+  cmake/                     # docker/ffmpeg media prefix export and CMake integration
   src/
     core/                    # API client, DPoP, key storage, member store, socket
     playback/                # libmpv video, music engine, delivery, refresh rate
@@ -442,7 +442,7 @@ ui/qt/
 | U6 | Credits report for each member watching together | `src/Activity/`, `src/Session/Application/Service/EpisodeAdvance.php` | — |
 | U7 | Albums not played in a while | `src/Activity/` | — |
 | U8 | Client project, CI job and design tokens | `ui/qt/CMakeLists.txt`, `test-suites.json`, `.github/workflows/`, `ui/design-tokens/build.mjs` | — |
-| U9 | LGPL FFmpeg and libmpv build | `ui/qt/cmake/` | U8 |
+| U9 | FFmpeg and libmpv build from `docker/ffmpeg` | `ui/qt/cmake/` | U8 |
 | U10 | API client, DPoP and key storage | `ui/qt/src/core/` | U8 |
 | U11 | Sign-in by approval and the member store | `ui/qt/src/core/`, `ui/qt/qml/screens/` | U1, U10 |
 | U12 | Live sockets and playback endpoints | `ui/qt/src/core/` | U5, U11 |
@@ -699,22 +699,23 @@ ui/qt/
   - The tokens `--check` fails when the QML output is stale.
 - **Verification:** The CI job is green on a branch, and `CheckSelection` assigns `ui/qt/**` to it.
 
-### U9. Own FFmpeg build export and libmpv
+### U9. FFmpeg and libmpv build from `docker/ffmpeg`
 
-- **Goal:** The client links our own pinned FFmpeg build from `docker/ffmpeg` and a libmpv built against it, keeping VA-API, Vulkan `gpu-next`, libplacebo, PipeWire, ALSA and Wayland colour management.
+- **Goal:** The client links shared FFmpeg libraries and libmpv from the project's own `docker/ffmpeg` FFmpeg 8.1 build, keeping VA-API, Vulkan `gpu-next` and Wayland colour management.
 - **Requirements:** R20; KTD18.
 - **Dependencies:** U8.
-- **Files:** `docker/ffmpeg/Dockerfile` and export/check scripts, `.github/workflows/ffmpeg.yaml`, `ui/qt/cmake/` (export/consume scripts), the Qt CI job from U8, `ui/qt/README.md`.
+- **Files:** `docker/ffmpeg/` (export and check scripts, Dockerfile export stage), `ui/qt/cmake/` (prefix export script, CMake integration), the CI jobs from U8, `ui/qt/README.md` (build and licence notes).
 - **Approach:**
-  1. Add an export stage after `ffmpeg-final` in `docker/ffmpeg/Dockerfile` that exports our patched FFmpeg 8.1 headers, libraries, libbac and libplacebo into a Qt media prefix (keeping the existing `ffmpeg-baander-static` runtime image as the default final stage).
-  2. Build libmpv 0.42.0 pinned by SHA-256 against that prefix with `-Dlibmpv=true` and the Wayland, Vulkan, libplacebo, PipeWire, ALSA and VA-API outputs.
-  3. Export/publish the prefix for local dev and CI, keyed by our `docker/ffmpeg` pins and libmpv version; cache the build in CI.
-  4. Check the built prefix and libmpv for our required features (spdif muxer, https/tls protocols, equalizer/biquad/volume/alimiter filters, decoders, VA-API/Vulkan hardware decoding, libmpv outputs) and that libmpv links the exported FFmpeg.
+  1. Export the patched FFmpeg 8.1 build from `docker/ffmpeg`'s `ffmpeg-final` stage as shared libraries, headers, pkg-config files and tools under `/opt/baander/qt-media`, keeping the ffmpeg-final configuration (libbac, libfdk-aac, libplacebo, VA-API, Vulkan, OpenSSL and the GPL/non-free options the owner accepted) except the libx265 encoder, libbluray and libxml2, which the client does not use or which are unavailable with the same sonames on Tumbleweed.
+  2. Build libmpv 0.42.0 pinned by SHA-256 with `-Dgpl=false` against that prefix and the workspace's static libplacebo, with the Wayland, Vulkan, libplacebo, PipeWire, ALSA, VA-API and EGL/OpenGL outputs (the OpenGL path serves the SDR fallback).
+  3. Publish the exported prefix from the `docker/ffmpeg` workflow on master, keyed to the FFmpeg and mpv build inputs, and restore it in the Qt CI job; provide a Docker-backed local export script.
+  4. Check the prefix's FFmpeg configuration and required muxers, protocols, filters, decoders, hardware accelerations and libmpv features with `docker/ffmpeg/qt-media-check.sh`.
 - **Test scenarios:**
-  - The exported FFmpeg is our pinned FFmpeg 8.1 build (including libbac/fdk-aac/libplacebo) and offers the `spdif` muxer, the https protocol and the four filters.
-  - libmpv reports the required features and offers `gpu-next`, `vaapi` and the `pipewire` audio output.
-  - Qt CMake builds and runs its tests against the exported prefix, with no upstream FFmpeg download.
+  - The exported FFmpeg 8.1 reports libbac, libfdk-aac, libplacebo, VA-API, Vulkan and OpenSSL in its configuration, and offers the `spdif` muxer, the https and tls protocols and the `equalizer`, `biquad`, `volume`, `alimiter` and `libplacebo` filters.
+  - libmpv reports `-Dlibmpv=true`, `-Dgpl=false`, and offers `gpu-next`, vaapi and the `pipewire` audio output.
+  - The Qt build links the exported libmpv and shared FFmpeg libraries for the loudness worker and passes its tests against the prefix.
   - The prototype's HDR clip plays through the built libmpv on the owner's HDR desktop with PQ output.
+- **Verification:** The media prefix check and Qt tests pass in CI; the HDR clip plays on the desktop with the built libraries.
 
 ### U10. API client, DPoP and key storage
 
@@ -1039,7 +1040,7 @@ ui/qt/
 - **Dependencies:** U9, U13, U14.
 - **Files:** `ui/qt/packaging/` (RPM spec, Wayland session file, SDDM autologin drop-in, the box configuration file, systemd and udev files, desktop file and icon), the CI job from U8.
 - **Approach:**
-  1. Build the RPM in the Tumbleweed container with the LGPL libraries under the package's library directory.
+  1. Build the RPM in the Tumbleweed container with the shared FFmpeg and libmpv from the exported media prefix under the package's library directory.
   2. Install a session that runs `kwin_wayland` with the client and exits with it.
   3. Create the `baander` user, add it to the `tss` group (Tumbleweed's `/dev/tpmrm0` is `root:tss`, mode `0660`), and install the session and the SDDM autologin drop-in.
   4. Install the box configuration file whose server base URL the owner sets at install.
@@ -1116,7 +1117,7 @@ ui/qt/
 | Design tokens | `yarn build:check` and `yarn test` in `ui/design-tokens` | U8 |
 | Client build and tests | `cmake --build` and `ctest` in `ui/qt` with `QT_QPA_PLATFORM=offscreen`, in the client CI job | U8 to U25 |
 | Route manifest | the `ui/qt/api-routes.json` check against `openapi.json` | U8 onward |
-| Own media check | the CI step that inspects the exported `docker/ffmpeg` FFmpeg and our libmpv build | U9, U25 |
+| Media prefix check | the CI step that inspects the exported `docker/ffmpeg` FFmpeg and our libmpv build | U9, U25 |
 | Preview integration | client integration tests against `make preview-url`, passed as an explicit base URL | U10 to U12, U16, U22 to U24 |
 | Desktop HDR | the owner's HDR monitor on Plasma Wayland | U9, U13 |
 | Box arrival | on the day the box arrives: install Tumbleweed with Plasma on Wayland, turn HDR on with `kscreen-doctor`, and play the prototype's HDR10 HEVC 10-bit clip and an AV1 clip in standalone mpv 0.42 (`gpu-next`, Vulkan, `target-colorspace-hint`) at cold boot and after resume; record the TV's HDR state, hardware decoding and dropped frames | the HDR stop condition; no unit |
@@ -1130,7 +1131,7 @@ After each push, the session that pushed reports the full CI run on both remotes
 
 - Every unit's test scenarios exist and pass at the tier its Verification line names.
 - Phase A's server changes pass their suites and static gates, with `openapi.json` and the generated client regenerated and clean.
-- The client CI job is green, the route manifest and LGPL checks pass, and `CheckSelection` assigns `ui/qt/**` to the client job alone.
+- The client CI job is green, the route manifest and media prefix checks pass, and `CheckSelection` assigns `ui/qt/**` to the client job alone.
 - AE1 to AE10 each have a passing test that names them.
 - The box passes `ui/qt/tools/qualify` for R2, and the owner has confirmed HDR, passthrough and the TV remote on screen.
 - `CONCEPTS.md` carries the TV device client, the `tv` destination kind and the updated series audio choice entry.

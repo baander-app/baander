@@ -3198,12 +3198,14 @@ jobs:
             image: registry.opensuse.org/opensuse/tumbleweed@sha256:363dc54d36f6be98369d96620604d8c8b491b196206976176209bb244ba7cc4e
         permissions:
             contents: read
-            # Forgejo keeps the version-pinned media build as a generic package.
-            packages: write
+            # Forgejo restores the media prefix from its generic package registry.
+            packages: read
         env:
             QT_QPA_PLATFORM: offscreen
-            QT_MEDIA_CACHE_PREFIX: ui/qt/build/lgpl-media
-            QT_MEDIA_CACHE_PACKAGE: qt-media-lgpl
+            # Built and published by ffmpeg.yaml on master from docker/ffmpeg; the GitHub
+            # cache key and path match that workflow's save step.
+            QT_MEDIA_CACHE_PREFIX: ui/qt/build/qt-media
+            QT_MEDIA_CACHE_PACKAGE: qt-media-ffmpeg
         steps:
             -   name: Install the Qt and media build toolchain
                 run: |
@@ -3216,6 +3218,10 @@ jobs:
                       wayland-devel wayland-protocols-devel libxkbcommon-devel \
                       vulkan-devel libplacebo-devel libva-devel \
                       pipewire-devel alsa-devel libass-devel dav1d-devel zlib-devel \
+                      libva2 libva-drm2 libva-wayland2 libdrm2 libfftw3-3 \
+                      libdvdnav4 libdvdread8 libvulkan1 libglvnd \
+                      libwayland-client0 libwayland-cursor0 libwayland-egl1 libxkbcommon0 \
+                      libpipewire-0_3-0 libasound2 libfontconfig1 libfreetype6 libexpat1 \
                       php8 php-composer2 php8-bcmath php8-curl php8-dom php8-gd \
                       php8-iconv php8-intl php8-mbstring php8-openssl php8-phar \
                       php8-tokenizer php8-xmlreader php8-xmlwriter php8-zip
@@ -3237,22 +3243,27 @@ jobs:
             -   name: Prepare standalone PHP tooling on Forgejo
                 if: github.server_url != 'https://github.com'
                 run: composer --working-dir=scripts install --no-interaction --no-scripts --no-plugins
-            -   name: Restore LGPL media build cache on Forgejo
+            -   name: Restore media prefix cache on Forgejo
                 if: github.server_url != 'https://github.com'
                 env:
                     FORGEJO_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-                run: php scripts/ci-package-store.php restore "$QT_MEDIA_CACHE_PACKAGE" qt-media-lgpl.tar.zst "$PWD/$QT_MEDIA_CACHE_PREFIX"
-            -   name: Restore LGPL media build cache on GitHub
+                run: php scripts/ci-package-store.php restore "$QT_MEDIA_CACHE_PACKAGE" qt-media-ffmpeg.tar.zst "$PWD/$QT_MEDIA_CACHE_PREFIX"
+            -   name: Restore media prefix cache on GitHub
                 id: qt-media-cache
                 if: github.server_url == 'https://github.com'
                 uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
                 with:
-                    path: ui/qt/build/lgpl-media
-                    key: qt-lgpl-media-${{ hashFiles('ui/qt/cmake/versions.env', 'ui/qt/cmake/build-lgpl-media.sh', 'ui/qt/cmake/check-lgpl-media.sh') }}
-            -   name: Build LGPL FFmpeg and libmpv
-                run: bash ui/qt/cmake/build-lgpl-media.sh --prefix "$PWD/$QT_MEDIA_CACHE_PREFIX"
-            -   name: Check LGPL FFmpeg and libmpv configuration
-                run: bash ui/qt/cmake/check-lgpl-media.sh --prefix "$PWD/$QT_MEDIA_CACHE_PREFIX"
+                    path: ui/qt/build/qt-media
+                    key: qt-media-ffmpeg-${{ hashFiles('docker/ffmpeg/**', 'packages/baander-audio-core/**') }}
+            -   name: Check exported FFmpeg and libmpv prefix
+                # ffmpeg.yaml publishes this prefix from docker/ffmpeg on master. A missing
+                # cache means that workflow has not run for these build inputs yet.
+                run: |
+                    if [ ! -f "$PWD/$QT_MEDIA_CACHE_PREFIX/share/baander-qt-media/provenance.txt" ]; then
+                        echo "::error::The Qt media prefix cache is missing. Run the Build FFmpeg Image workflow on master for these FFmpeg inputs first."
+                        exit 1
+                    fi
+                    bash docker/ffmpeg/qt-media-check.sh --prefix "$PWD/$QT_MEDIA_CACHE_PREFIX"
             -   name: Route manifest against openapi.json
                 run: |
                     node ui/qt/scripts/check-api-routes.mjs
@@ -3265,17 +3276,6 @@ jobs:
                     cmake --build ui/qt/build
             -   name: Qt Test and Qt Quick Test
                 run: ctest --test-dir ui/qt/build --output-on-failure
-            -   name: Save LGPL media build cache (master only) on Forgejo
-                if: github.server_url != 'https://github.com' && github.ref == 'refs/heads/master' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-                env:
-                    FORGEJO_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-                run: php scripts/ci-package-store.php save "$QT_MEDIA_CACHE_PACKAGE" qt-media-lgpl.tar.zst "$PWD/$QT_MEDIA_CACHE_PREFIX"
-            -   name: Save LGPL media build cache (master only) on GitHub
-                if: github.server_url == 'https://github.com' && github.ref == 'refs/heads/master' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && steps.qt-media-cache.outputs.cache-hit != 'true'
-                uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-                with:
-                    path: ui/qt/build/lgpl-media
-                    key: ${{ steps.qt-media-cache.outputs.cache-primary-key }}
 
     dsp-quality:
         runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}

@@ -46,6 +46,6 @@ if(TARGET mpv::libmpv)
     add_executable(tst_mpv_link cmake/tst_mpv_link.cpp)
     target_link_libraries(tst_mpv_link PRIVATE mpv::libmpv)
     add_test(NAME tst_mpv_link COMMAND tst_mpv_link)
-    add_test(NAME lgpl_media_check COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/cmake/check-lgpl-media.sh"
+    add_test(NAME qt_media_check COMMAND bash "${BAANDER_QT_MEDIA_CHECK_SCRIPT}"
         --prefix "${BAANDER_QT_MEDIA_PREFIX_RESOLVED}")
 endif()

@@ -40,9 +40,9 @@ public:
 };
 
 /**
- * Decodes through the pinned LGPL FFmpeg libraries and measures each track in the caller's
- * worker thread. Without FFmpeg it returns an invalid measurement, so playback falls back to
- * 0 dB gain until a measurement exists.
+ * Decodes through the exported FFmpeg libraries built from docker/ffmpeg and measures each track in
+ * the caller's worker thread. Without FFmpeg it returns an invalid measurement, so playback falls
+ * back to 0 dB gain until a measurement exists.
  */
 class FfmpegLoudnessMeasurer : public LoudnessMeasurer
 {

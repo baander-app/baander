@@ -15,6 +15,12 @@ notices belonging to bundled or installed dependencies.
   encoder's allocation design follows the Fraunhofer FDK AAC encoder and
   3GPP TS 26.403 as published references without copying their code. The
   Node-API binding depends on `node-addon-api` (MIT) and `node-gyp` (MIT).
+- The Qt client's exported media prefix is built from this repository's own FFmpeg
+  8.1 build in `docker/ffmpeg/` (including libbac, libfdk-aac, libplacebo, OpenSSL and
+  the configured GPL and non-free options) and libmpv 0.42.0 built with `-Dgpl=false`
+  against it. The owner accepted the GPL and fdk-aac terms for this build on
+  2026-12-19, and the exported prefix is distributed under those terms. Its runtime
+  library packages are listed in `docker/ffmpeg/qt-media-runtime-packages.txt`.
 - Composer, Yarn, native codec/DSP toolchains, and registry dependencies retain
   their upstream licenses. Preserve their license files and notices in distributed
   artifacts, including source/binary bundles and container images.

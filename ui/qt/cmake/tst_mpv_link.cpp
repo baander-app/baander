@@ -29,14 +29,19 @@ int main()
     char *configuration = mpv_get_property_string(handle, "mpv-configuration");
     char *version = mpv_get_property_string(handle, "mpv-version");
     char *ffmpeg = mpv_get_property_string(handle, "ffmpeg-version");
-    const bool ok = configuration && std::strstr(configuration, "-Dgpl=false")
-        && version && std::strstr(version, "mpv ") && ffmpeg && *ffmpeg;
+    const bool ok = configuration && std::strstr(configuration, "-Dlibmpv=true")
+        && std::strstr(configuration, "-Dgpl=false")
+        && version && std::strstr(version, "mpv ")
+        && ffmpeg && std::strstr(ffmpeg, "8.1");
 
     if (!ok) {
-        std::fprintf(stderr, "mpv does not report the expected non-GPL build: %s\n",
-                     configuration ? configuration : "(no configuration)");
+        std::fprintf(stderr,
+                     "libmpv does not report the expected docker/ffmpeg media build: "
+                     "configuration %s, FFmpeg %s\n",
+                     configuration ? configuration : "(no configuration)",
+                     ffmpeg ? ffmpeg : "(no FFmpeg version)");
     } else {
-        std::printf("linked libmpv %s against FFmpeg %s\n", version, ffmpeg);
+        std::printf("linked docker/ffmpeg libmpv %s against FFmpeg %s\n", version, ffmpeg);
     }
 
     mpv_free(configuration);
