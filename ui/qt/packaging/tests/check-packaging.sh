@@ -144,5 +144,10 @@ fi
 require_text "$packaging_dir/build-rpm.sh" "--media-prefix"
 require_text "$packaging_dir/build-rpm.sh" "rpmbuild -bb"
 require_text "$packaging_dir/build-rpm.sh" "__requires_exclude"
+require_text "$packaging_dir/build-rpm.sh" "GPL/non-free"
+require_text "$spec" "License:        Apache-2.0 AND LGPL-2.1-or-later"
+if grep -Fq 'AND GPL-2.0-or-later' "$spec"; then
+    fail "the Qt box package must not declare GPL media"
+fi
 
 echo "packaging check passed"

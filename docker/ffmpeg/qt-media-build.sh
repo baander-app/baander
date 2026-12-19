@@ -1,24 +1,30 @@
 #!/usr/bin/env bash
-# Builds the Qt media prefix from this repository's patched FFmpeg build:
-# shared FFmpeg libraries and tools for the loudness worker and libmpv, and
+# Builds the Qt media prefix from this repository's patched FFmpeg source:
+# shared FFmpeg libraries and tools for the loudness worker and libmpv, plus
 # libmpv 0.42.0 linked against them and the workspace's static libplacebo.
 #
-# Runs in the qt-media-export Docker stage after qt-media-pic-deps, where
-# ffmpeg-final's source tree, patches and /usr/src/ffmpeg-build-script/workspace
-# already exist with its external static libraries rebuilt for PIC. The build
-# uses the full FFmpeg configuration (libbac, libfdk-aac, libplacebo, VA-API,
-# Vulkan and the rest of the static build's codecs and filters), including the
-# GPL and non-free options the project accepts for its own FFmpeg build.
+# Runs in the qt-media-export Docker stage after qt-media-pic-deps. The FFmpeg
+# configuration is explicitly LGPLv2.1+ and Apache-2.0 compatible: it enables
+# libbac, libplacebo, OpenSSL, VA-API/Vulkan and the LGPL decoder/demuxer/filter
+# set, with no --enable-gpl, --enable-nonfree, libfdk-aac or GPL-only library.
+# The server worker's GPL FFmpeg is built separately in ffmpeg-final.
 set -euo pipefail
 
 WORKSPACE=${FFMPEG_WORKSPACE:-/usr/src/ffmpeg-build-script/workspace}
 PACKAGES=${FFMPEG_PACKAGES:-/usr/src/ffmpeg-build-script/packages}
 PREFIX=${QT_MEDIA_PREFIX:-/opt/baander/qt-media}
+BAC_DIR=${BAC_PATCH_DIR:-/usr/src/bac}
+DISC_PATCH=${DISC_PATCH:-/usr/src/ffmpeg-disc-playlist.patch}
 MPV_VERSION=${MPV_VERSION:-0.42.0}
 MPV_URL=${MPV_URL:-https://github.com/mpv-player/mpv/archive/refs/tags/v${MPV_VERSION}.tar.gz}
 MPV_SHA256=${MPV_SHA256:-bcfebbfa2b65a6d88dc97ea18117831072373e38b5785a2afb874ed4df5070dd}
 JOBS=${JOBS:-$(nproc 2>/dev/null || echo 2)}
 BUILD_DIR=${QT_MEDIA_BUILD_DIR:-/build/qt-media}
+ARCH=$(uname -m)
+case "$ARCH" in
+    aarch64|arm64) ARCH=arm64 ;;
+    *) ARCH=x86_64 ;;
+esac
 
 export PKG_CONFIG_PATH="$WORKSPACE/lib/pkgconfig:/usr/local/lib/x86_64-linux-gnu/pkgconfig:/usr/local/lib/pkgconfig:/usr/local/share/pkgconfig:/usr/lib/x86_64-linux-gnu/pkgconfig:/usr/lib/pkgconfig:/usr/share/pkgconfig:/usr/lib64/pkgconfig"
 # Prefer the distribution's tools: the workspace's nasm 3.01 is not used for
@@ -26,61 +32,123 @@ export PKG_CONFIG_PATH="$WORKSPACE/lib/pkgconfig:/usr/local/lib/x86_64-linux-gnu
 export PATH="$PATH:$WORKSPACE/bin"
 
 rm -rf "$BUILD_DIR" "$PREFIX"
-mkdir -p "$BUILD_DIR" "$PREFIX"
+mkdir -p "$BUILD_DIR" "$PREFIX/lib/pkgconfig" "$PREFIX/include"
 
-# Build the same FFmpeg source and feature set as ffmpeg-final as shared
-# libraries, prefixing the export directory. The static workspace archives
-# stay in place for the external dependencies FFmpeg links into those shared
-# libraries and for libmpv's libplacebo.
-FFMPEG_SRC="$(ls -d "$PACKAGES"/FFmpeg-* | head -1)"
-cd "$FFMPEG_SRC"
-FFMPEG_CONFIGURATION="$(sed -n 's/^FFMPEG_CONFIGURATION=//p' ffbuild/config.mak)"
-if [ -z "$FFMPEG_CONFIGURATION" ]; then
-    echo "FFmpeg configuration was not found in $FFMPEG_SRC/ffbuild/config.mak" >&2
+# Install Bånder Audio Core's static PIC archive, public headers and pkg-config
+# file into the exported prefix so the prefix is self-contained.
+if [ ! -f "$WORKSPACE/lib/libbac.a" ] || [ ! -d "$WORKSPACE/include/bac" ]; then
+    echo "libbac static library or headers are missing from $WORKSPACE" >&2
     exit 1
 fi
+cp "$WORKSPACE/lib/libbac.a" "$PREFIX/lib/libbac.a"
+cp -a "$WORKSPACE/include/bac" "$PREFIX/include/bac"
+if [ -f "$WORKSPACE/lib/pkgconfig/bac.pc" ]; then
+    sed -E -e "s#^prefix=.*#prefix=$PREFIX#" \
+        -e "s#^libdir=.*#libdir=$PREFIX/lib#" \
+        -e "s#^includedir=.*#includedir=$PREFIX/include#" \
+        "$WORKSPACE/lib/pkgconfig/bac.pc" > "$PREFIX/lib/pkgconfig/bac.pc"
+fi
+export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig:$PKG_CONFIG_PATH"
+
+apply_patch() {
+    local patch="$1"
+    if [ ! -f "$patch" ]; then
+        echo "FFmpeg patch is missing: $patch" >&2
+        exit 1
+    fi
+    if git apply --reverse --check "$patch" >/dev/null 2>&1; then
+        echo "FFmpeg patch already applied: $(basename "$patch")"
+        return
+    fi
+    git apply --check "$patch"
+    git apply "$patch"
+}
+
+FFMPEG_SRC="$(ls -d "$PACKAGES"/FFmpeg-* | head -1)"
+cd "$FFMPEG_SRC"
 { make distclean || true; } >/dev/null
 printf '%s\n' 8.1 > VERSION
-# Defensive removal in case an earlier pic-deps layer left xvid's shared
-# library beside the static archive.
-rm -f "$WORKSPACE"/lib/libxvidcore.so* "$WORKSPACE"/lib/libxvidcore.*.dylib
 
-mapfile -d '' -t CONFIGURE_ARGS < <(
-    python3 - "$PREFIX" "$FFMPEG_CONFIGURATION" <<'PY'
-import shlex
-import sys
+# Apply the repository's FFmpeg patches in this stage rather than inheriting
+# ffmpeg-final's server configuration and binaries.
+if [ ! -d "$BAC_DIR/libavcodec" ]; then
+    echo "libbac wrapper sources are missing at $BAC_DIR/libavcodec" >&2
+    exit 1
+fi
+cp "$BAC_DIR"/libavcodec/*.c libavcodec/
+apply_patch "$BAC_DIR/ffmpeg-8.1-libbac.patch"
+apply_patch "$DISC_PATCH"
 
-prefix, configuration = sys.argv[1], sys.argv[2]
-arguments = shlex.split(configuration)
-converted = []
-for argument in arguments:
-    if argument == "--disable-shared":
-        argument = "--enable-shared"
-    elif argument == "--enable-static":
-        argument = "--disable-static"
-    elif argument == "--enable-libx265":
-        # The client decodes HEVC with FFmpeg's native decoder and never encodes;
-        # leave the slow static x265 encoder out of the shared export.
-        argument = "--disable-libx265"
-    elif argument == "--enable-libbluray":
-        # Disc playback runs on the server; the box client plays network streams.
-        # The Debian libbluray.so.2 soname is also absent on Tumbleweed.
-        argument = "--disable-libbluray"
-    elif argument == "--enable-libxml2":
-        # DASH manifest parsing is unused by the client and Tumbleweed ships a
-        # different libxml2 soname than the Debian build stage.
-        argument = "--disable-libxml2"
-    elif argument.startswith("--prefix="):
-        argument = "--prefix=" + prefix
-    elif argument.startswith("--pkgconfigdir="):
-        argument = "--pkgconfigdir=" + prefix + "/lib/pkgconfig"
-    converted.append(argument)
-# ffplay is not part of the client prefix and would link the workspace's
-# non-PIC SDL2 archive.
-converted.extend(["--disable-ffplay", "--disable-doc", "--disable-htmlpages",
-                  "--disable-manpages", "--disable-podpages", "--disable-txtpages"])
-sys.stdout.write("\0".join(converted) + "\0")
-PY
+# Workspace libraries copied from the builder stages were installed into /dist
+# before being merged here; point their pkg-config files at the workspace.
+sed -i "s#/dist#$WORKSPACE#g" "$WORKSPACE"/lib/pkgconfig/*.pc
+
+CONFIGURE_ARGS=(
+    "--prefix=$PREFIX"
+    "--pkgconfigdir=$PREFIX/lib/pkgconfig"
+    "--pkg-config-flags=--static"
+    "--enable-shared"
+    "--disable-static"
+    "--enable-pthreads"
+    "--disable-debug"
+    "--enable-version3"
+    "--enable-libbac"
+    "--enable-openssl"
+    "--enable-libdav1d"
+    "--enable-libsvtav1"
+    "--enable-librav1e"
+    "--enable-libvpx"
+    "--enable-libaom"
+    "--enable-libzimg"
+    "--enable-lv2"
+    "--enable-libopencore_amrnb"
+    "--enable-libopencore_amrwb"
+    "--enable-libmp3lame"
+    "--enable-libopus"
+    "--enable-libvorbis"
+    "--enable-libtheora"
+    "--enable-libsoxr"
+    "--enable-libjxl"
+    "--enable-libwebp"
+    "--enable-libfreetype"
+    "--enable-vapoursynth"
+    "--enable-libsrt"
+    "--enable-libzvbi"
+    "--enable-libzmq"
+    "--enable-vulkan"
+    "--enable-libglslang"
+    "--enable-amf"
+    "--enable-opencl"
+    "--enable-vaapi"
+    "--enable-libdrm"
+    "--disable-xlib"
+    "--disable-libxcb"
+    "--disable-libxml2"
+    "--disable-libbluray"
+    "--enable-cuda-llvm"
+    "--enable-ffnvcodec"
+    "--enable-nvenc"
+    "--enable-nvdec"
+    "--enable-cuvid"
+    "--enable-libvpl"
+    "--enable-libfribidi"
+    "--enable-libharfbuzz"
+    "--enable-libass"
+    "--enable-chromaprint"
+    "--enable-libspeex"
+    "--enable-libtwolame"
+    "--enable-libvmaf"
+    "--enable-libplacebo"
+    "--enable-librist"
+    "--disable-ffplay"
+    "--disable-doc"
+    "--disable-htmlpages"
+    "--disable-manpages"
+    "--disable-podpages"
+    "--disable-txtpages"
+    "--extra-cflags=-I$WORKSPACE/include -Wno-int-conversion -I$WORKSPACE/include/lilv-0"
+    "--extra-ldflags=-L$WORKSPACE/lib"
+    "--extra-libs=-ldl -lpthread -lm -lz -llcms2 -lstdc++"
 )
 "$FFMPEG_SRC/configure" "${CONFIGURE_ARGS[@]}"
 make -j"$JOBS"
@@ -187,14 +255,21 @@ done
 mkdir -p "$PREFIX/share/baander-qt-media"
 {
     echo "Bånder Qt media prefix"
-    echo "FFmpeg: 8.1 from docker/ffmpeg (libbac and disc playlist patches; ffmpeg-final configuration built shared, libx265/libbluray/libxml2 disabled for the client)"
-    "$PREFIX/bin/ffmpeg" -hide_banner -version | sed -n '1,4p'
-    echo "libmpv: $MPV_VERSION"
+    echo "Target: linux $ARCH"
+    echo "FFmpeg: 8.1 from docker/ffmpeg (libbac and disc playlist patches; shared LGPL-2.1-or-later client build)"
+    echo "FFmpeg configuration: --enable-shared --disable-static --enable-libbac --enable-libplacebo --enable-openssl --enable-vaapi --enable-vulkan --enable-version3"
+    echo "License manifest:"
+    echo "  - Bånder Audio Core (libbac): Apache-2.0"
+    echo "  - FFmpeg 8.1: LGPL-2.1-or-later (no GPL or non-free components)"
+    echo "  - libplacebo: LGPL-2.1-or-later"
+    echo "  - libmpv $MPV_VERSION: LGPL-2.1-or-later (-Dgpl=false, -Dlibmpv=true)"
+    echo "libbac: $(pkg-config --modversion bac)"
+    echo "libplacebo: $(pkg-config --modversion libplacebo)"
+    echo "libmpv: $MPV_VERSION (-Dgpl=false, -Dlibmpv=true)"
     echo "mpv source: $MPV_URL"
     echo "mpv sha256: $MPV_SHA256"
+    "$PREFIX/bin/ffmpeg" -hide_banner -version | sed -n '1,4p'
     "$PREFIX/bin/mpv" --no-config --version | sed -n '1,3p'
-    echo "libplacebo: $(pkg-config --modversion libplacebo)"
-    echo "libfdk-aac: $(pkg-config --modversion fdk-aac)"
 } > "$PREFIX/share/baander-qt-media/provenance.txt"
 
 echo "Qt media prefix installed at $PREFIX"

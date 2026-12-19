@@ -8,4 +8,4 @@ Description: Bånder Audio Core, the Bånder AAC and FLAC encoder and decoder li
 Version: @PROJECT_VERSION@
 Cflags: -I${includedir}
 Libs: -L${libdir} -lbac
-Libs.private: -lstdc++ -lm
+Libs.private: @BAC_PC_PRIVATE_LIBS@

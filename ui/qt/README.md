@@ -298,38 +298,89 @@ these send tests.
 ## FFmpeg and libmpv
 
 When `BAANDER_QT_MEDIA_PREFIX` points at a built prefix, the `playback` target links libmpv 0.42.0
-and the loudness worker links the shared FFmpeg 8.1 libraries from the same prefix. Both come
-from this repository's `docker/ffmpeg` build: the `qt-media-pic-deps` stage first rebuilds the
-workspace static libraries that lack position-independent code, then the `qt-media-export` stage
-rebuilds the patched `ffmpeg-final` FFmpeg source as shared libraries with its configuration
-(`libbac`, `libfdk_aac`, `libplacebo`, VA-API, Vulkan, OpenSSL and the GPL and non-free options the
-owner accepted for the project's FFmpeg build; the libx265 encoder, libbluray and libxml2 are
-disabled because the network client does not use them and their Debian sonames are absent on
-Tumbleweed), and builds libmpv 0.42.0 against that prefix and the
-workspace's static libplacebo with `-Dgpl=false` and the Wayland, Vulkan, libplacebo, PipeWire,
-ALSA, VA-API, VA-API Wayland and EGL/OpenGL features.
+and the loudness worker links the shared FFmpeg 8.1 libraries from the same prefix. The exported
+prefix contains `bin/`, `include/`, `lib/` (with `lib/pkgconfig/`) and
+`share/baander-qt-media/provenance.txt`: shared FFmpeg libraries, libplacebo, `libbac.a` and its
+`include/bac` headers and `bac.pc`, `include/mpv/client.h`, and `ffmpeg`/`ffprobe` binaries. The
+Docker export also builds the `mpv` command-line binary; native macOS/Windows builds use
+`-Dcplayer=false` and ship the shared library only.
 
-libmpv's `-Dgpl=false` disables mpv's own GPL code; the linked FFmpeg is the project's GPL/fdk-aac
-build intentionally used for the Qt client, so the exported prefix carries its terms rather than an
-LGPL claim. The built prefix includes `libmpv.so`, `include/mpv/client.h`, the shared FFmpeg
-libraries, headers, pkg-config files, `bin/ffmpeg`, `bin/ffprobe`, `bin/mpv` and
-`share/baander-qt-media/provenance.txt`.
+The client prefix is strictly LGPLv2.1+ and Apache-2.0 compatible. Its FFmpeg 8.1 is built with
+libbac (Apache-2.0), libplacebo (LGPL-2.1+), OpenSSL, Vulkan and the LGPL decoders, demuxers,
+protocols and filters the client needs, plus the platform hardware acceleration. The client
+configuration never enables GPL or non-free FFmpeg options or components: `--enable-gpl`,
+`--enable-nonfree`, `libfdk_aac`, libx264, libx265, libxvid, libvidstab, libdvdnav and libdvdread
+are excluded. libmpv is built with `-Dgpl=false`. The server worker's `ffmpeg-final` GPL/non-free
+FFmpeg build for server-side transcoding is separate and unchanged.
 
-Build and export the prefix for local development with Docker and the local BuildKit cache:
+### Linux Docker prefix
+
+The `qt-media-pic-deps` stage builds from `ffmpeg-prepared` before the server FFmpeg worker stage,
+rebuilds the PIC libraries the shared prefix needs (without fdk-aac or xvidcore), and
+`qt-media-export` applies the repository's FFmpeg patches, configures the explicit LGPL
+configuration into `/opt/baander/qt-media`, and builds libmpv against it. Build and export for
+local development:
 
 ```sh
 bash ui/qt/cmake/build-qt-media.sh --prefix /path/to/qt-media
 bash docker/ffmpeg/qt-media-check.sh --prefix /path/to/qt-media
 ```
 
-The script builds the `qt-media-dist` stage with `docker buildx`, extracts its `/opt/baander/qt-media`
-directory, and records a stamp of the Dockerfile, scripts, patches and `packages/baander-audio-core`;
-a matching prefix is reused. The check verifies FFmpeg 8.1's configuration and required muxer,
-protocols, filters, decoders, hardware accelerations, `libbac`/`libfdk_aac` codecs and libmpv's
-feature list. The shared libraries carry `$ORIGIN` rpaths and the binaries `$ORIGIN/../lib`, so an
-extracted prefix finds its own libraries; the system runtime packages libmpv and FFmpeg need are
-listed with Debian and openSUSE Tumbleweed package names in
-`docker/ffmpeg/qt-media-runtime-packages.txt` for packaging and the Qt CI Tumbleweed package list.
+`build-qt-media.sh` builds the `qt-media-dist` stage with `docker buildx`, extracts the prefix, and
+stamps it with the hashes of the Dockerfile, scripts, patches and `packages/baander-audio-core`; a
+matching prefix is reused. The exported shared libraries carry `$ORIGIN` rpaths and the binaries
+`$ORIGIN/../lib`. The system runtime packages FFmpeg and libmpv load are listed with Debian and
+openSUSE Tumbleweed package names in `docker/ffmpeg/qt-media-runtime-packages.txt` for packaging
+and the Qt CI Tumbleweed package list.
+
+### Native macOS, Windows and Linux prefix
+
+`docker/ffmpeg/build-qt-media-native.py` builds the same prefix layout natively with Python 3
+standard-library code. It builds Bånder Audio Core as a static PIC archive with exact
+floating-point flags (`-ffp-contract=off` on Clang/GCC, `/fp:precise` on MSVC), libplacebo with
+Vulkan/Shaderc, FFmpeg 8.1 shared libraries with `--enable-libbac --enable-libplacebo
+--enable-openssl` and no GPL/non-free flags, and libmpv 0.42.0 with `-Dgpl=false -Dlibmpv=true
+-Dcplayer=false -Dlibplacebo=enabled -Dvulkan=enabled`. macOS adds VideoToolbox, AudioToolbox and
+`--install-name-dir=@rpath`, and rewrites install names to `@rpath`/`@loader_path`, copying
+non-system dylib dependencies into `lib/`; Windows adds
+D3D11VA/DXVA2/Vulkan, copies `.lib` import libraries into `lib/`, and copies the required runtime
+DLLs beside the prefix libraries into `bin/` (and beside `baander.exe`/tests through CMake's DLL
+deployment helper). The script records target OS, architecture, toolchain versions, source-tree
+and archive hashes and the LGPLv2.1+/Apache-2.0 license manifest in `provenance.txt`; a matching
+`native-stamp` skips rebuilds unless `--force` or changed inputs require them.
+
+```sh
+python3 docker/ffmpeg/build-qt-media-native.py --prefix /path/to/qt-media --arch arm64 --jobs 8
+python3 docker/ffmpeg/build-qt-media-native.py --prefix /path/to/qt-media --arch x86_64
+python3 docker/ffmpeg/qt-media-check.py --prefix /path/to/qt-media
+```
+
+On macOS install the Python 3, CMake, Ninja, Meson, pkgconf, nasm, git, OpenSSL 3, shaderc,
+Vulkan headers, Vulkan loader and MoltenVK runtime dependencies (for example `brew install cmake ninja meson pkgconf nasm
+git openssl@3 shaderc spirv-cross vulkan-headers vulkan-loader molten-vk`). On Windows run the script from an MSYS2
+environment (UCRT64 or CLANG64/LLVM-MinGW; a compatible MSVC setup needs the same MSYS2 shell and
+pkg-config tools) with CMake, Ninja, Meson, pkgconf, nasm, git, make, OpenSSL, shaderc, Vulkan
+headers and loader installed, for example `pacman -S --needed base-devel git make mingw-w64-ucrt-x86_64-toolchain
+mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-meson
+mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-nasm mingw-w64-ucrt-x86_64-openssl
+mingw-w64-ucrt-x86_64-shaderc mingw-w64-ucrt-x86_64-spirv-cross mingw-w64-ucrt-x86_64-vulkan-headers
+mingw-w64-ucrt-x86_64-vulkan-loader`. Enable the relevant toolchain's Qt 6.12 packages for the
+smoke CMake configure/build.
+
+### Verification and CMake
+
+`docker/ffmpeg/qt-media-check.py` is the cross-platform checker; `qt-media-check.sh` is its POSIX
+wrapper. It checks required files and shared libraries, `ffmpeg -buildconf` for `libbac`,
+`libplacebo`, OpenSSL, platform accelerations and the absence of `--enable-gpl`, `--enable-nonfree`
+and `libfdk_aac` (and the other GPL-only components and linked libraries), required
+codecs/decoders/filters/protocols,
+`libbac` encode and filter probes, libmpv loading and features, platform linkage (`ldd` on Linux,
+`otool -L`/install names on macOS, PE import resolution on Windows) with no missing or absolute
+build-tree paths, and the provenance/license manifest. The CMake integration resolves `libmpv` and
+the shared FFmpeg libraries from `BAANDER_QT_MEDIA_PREFIX` on all three platforms: Linux uses
+`.so` libraries and `$ORIGIN` rpaths, macOS uses `.dylib` with `@loader_path/../lib` build/install
+rpaths and `MACOSX_RPATH`, and Windows uses `.lib` import libraries plus `bin/*.dll` deployment
+alongside executables and tests.
 
 Pass the prefix to CMake; without one the client still builds and runs its tests without libmpv:
 
@@ -338,14 +389,20 @@ cmake -S ui/qt -B ui/qt/build -G Ninja -DBAANDER_QT_MEDIA_PREFIX=/path/to/qt-med
 cmake --build ui/qt/build
 ```
 
-`BAANDER_QT_REQUIRE_MPV=ON` makes a missing libmpv build a configure error. The `qt-media` and
-`qt-media-check` CMake targets run the export and check scripts; without a prefix, `qt-media` builds
-into `ui/qt/build/qt-media`. The music engine links the exported shared FFmpeg libraries under the
-same prefix for loudness measurement and builds Bånder Audio Core's loudness meter from
+`BAANDER_QT_REQUIRE_MPV=ON` makes a missing libmpv prefix a configure error on every platform. The
+`qt-media` and `qt-media-check` CMake targets run the native builder (macOS/Windows) or Docker
+export (Linux) and the checker; without a prefix, `qt-media` builds into `ui/qt/build/qt-media`.
+`tst_mpv_link` checks libmpv's configuration and `tst_qt_media_link` links libmpv, shared FFmpeg and
+libbac together. The music engine links the exported shared FFmpeg libraries under the same prefix
+for loudness measurement and builds Bånder Audio Core's loudness meter from
 `packages/baander-audio-core` with encoder, decoder, tools and its test suite disabled. The playback
 tests cover the music engine with fakes and with real mpv output, including PCM capture for gapless
-boundaries, filter response and normalisation peaks; the box steps for PipeWire exclusive output and
-the owner's desktop live-filter gap remain unverified until box qualification.
+boundaries, filter response and normalisation peaks; the box steps for PipeWire exclusive output
+and the owner's desktop live-filter gap remain unverified until box qualification.
+
+`.github/workflows/qt-media-cross.yaml` builds this prefix on `macos-15` (arm64) and
+`windows-latest` (x64), caches it by `docker/ffmpeg/**` and `packages/baander-audio-core/**`, runs
+`qt-media-check.py` and builds the `tst_qt_media_link` smoke target against it.
 
 ## Box qualification
 

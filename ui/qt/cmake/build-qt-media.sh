@@ -59,6 +59,8 @@ stamp_value="$(
             docker/ffmpeg/qt-media-build.sh \
             docker/ffmpeg/qt-media-pic-deps.sh \
             docker/ffmpeg/qt-media-check.sh \
+            docker/ffmpeg/qt-media-check.py \
+            docker/ffmpeg/build-qt-media-native.py \
             docker/ffmpeg/disc/ffmpeg-8.1-explicit-bluray-playlist.patch
         find docker/ffmpeg/build-script docker/ffmpeg/bac packages/baander-audio-core -type f \
             ! -path '*/compile_commands.json' -print0 \

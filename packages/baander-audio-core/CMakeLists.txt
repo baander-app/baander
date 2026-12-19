@@ -104,6 +104,11 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         $<$<CONFIG:Release>:-fno-math-errno>
         $<$<CONFIG:Release>:-fno-trapping-math>)
     add_compile_definitions(BAC_EXACT_MATH=1)
+elseif(MSVC)
+    # MSVC's default is already precise, but state it explicitly so exact
+    # arithmetic does not depend on a project default or /fp:fast injection.
+    add_compile_options(/fp:precise)
+    add_compile_definitions(BAC_EXACT_MATH=1)
 endif()
 
 # BAC_FUZZ: the sanitizers over the whole tree and, when the compiler
@@ -236,6 +241,14 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     endif()
 endif()
 
+if(MSVC)
+    set(BAC_FLAC_STRICT_MATH "/fp:precise")
+    set_source_files_properties(src/flac_lpc.cpp src/flac_dsp.cpp src/flac_enc.cpp PROPERTIES
+        COMPILE_FLAGS "${BAC_FLAC_STRICT_MATH}")
+    set_source_files_properties(src/dsp.cpp src/simd/sse2.cpp src/simd/avx2.cpp
+        src/simd/flac_sse2.cpp src/simd/flac_avx2.cpp PROPERTIES COMPILE_FLAGS "/fp:precise")
+endif()
+
 set(CMAKE_C_VISIBILITY_PRESET hidden)
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
@@ -281,6 +294,13 @@ install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/bac
     FILES_MATCHING PATTERN "*.h")
 # pkg-config file for consumers that link the static library, such as the
 # FFmpeg wrapper: Libs.private names the C++ runtime a static link needs.
+if(MSVC)
+    set(BAC_PC_PRIVATE_LIBS "")
+elseif(APPLE)
+    set(BAC_PC_PRIVATE_LIBS "-lc++ -lm")
+else()
+    set(BAC_PC_PRIVATE_LIBS "-lstdc++ -lm")
+endif()
 configure_file(cmake/bac.pc.in ${CMAKE_CURRENT_BINARY_DIR}/bac.pc @ONLY)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/bac.pc
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/pkgconfig)

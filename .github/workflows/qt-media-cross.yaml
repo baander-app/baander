@@ -1,0 +1,129 @@
+name: Qt Media Prefix (macOS / Windows)
+
+on:
+    push:
+        branches: [ master ]
+        paths:
+            - 'docker/ffmpeg/**'
+            - 'packages/baander-audio-core/**'
+            - 'ui/qt/CMakeLists.txt'
+            - 'ui/qt/cmake/**'
+            - '.github/workflows/qt-media-cross.yaml'
+    pull_request:
+        paths:
+            - 'docker/ffmpeg/**'
+            - 'packages/baander-audio-core/**'
+            - 'ui/qt/CMakeLists.txt'
+            - 'ui/qt/cmake/**'
+            - '.github/workflows/qt-media-cross.yaml'
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+jobs:
+    qt-media-cross:
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - os: macos-15
+                      platform: macos
+                      arch: arm64
+                    - os: windows-latest
+                      platform: windows
+                      arch: x86_64
+        runs-on: ${{ matrix.os }}
+        timeout-minutes: 180
+        steps:
+            -   name: Checkout
+                uses: actions/checkout@v4
+
+            -   name: Set up Python (macOS)
+                if: runner.os == 'macOS'
+                uses: actions/setup-python@v5
+                with:
+                    python-version: '3.12'
+
+            -   name: Install native build dependencies (macOS)
+                if: runner.os == 'macOS'
+                run: |
+                    brew update
+                    brew install cmake ninja meson pkgconf nasm git openssl@3 shaderc spirv-cross vulkan-headers vulkan-loader molten-vk
+
+            -   name: Install Qt (macOS)
+                if: runner.os == 'macOS'
+                uses: jurplel/install-qt-action@v4
+                with:
+                    version: '6.12.*'
+                    modules: 'qtwebsockets'
+                    cache: true
+
+            -   name: Install MSYS2 toolchain and Qt (Windows)
+                if: runner.os == 'Windows'
+                uses: msys2/setup-msys2@v2
+                with:
+                    msystem: UCRT64
+                    update: true
+                    install: >-
+                        base-devel git make python
+                        mingw-w64-ucrt-x86_64-toolchain
+                        mingw-w64-ucrt-x86_64-cmake
+                        mingw-w64-ucrt-x86_64-ninja
+                        mingw-w64-ucrt-x86_64-meson
+                        mingw-w64-ucrt-x86_64-pkgconf
+                        mingw-w64-ucrt-x86_64-nasm
+                        mingw-w64-ucrt-x86_64-openssl
+                        mingw-w64-ucrt-x86_64-shaderc
+                        mingw-w64-ucrt-x86_64-spirv-cross
+                        mingw-w64-ucrt-x86_64-vulkan-headers
+                        mingw-w64-ucrt-x86_64-vulkan-loader
+                        mingw-w64-ucrt-x86_64-qt6-base
+                        mingw-w64-ucrt-x86_64-qt6-declarative
+                        mingw-w64-ucrt-x86_64-qt6-websockets
+
+            -   name: Cache qt-media prefix
+                id: cache
+                uses: actions/cache@v4
+                with:
+                    path: ui/qt/build/qt-media
+                    key: qt-media-${{ matrix.platform }}-${{ matrix.arch }}-${{ hashFiles('docker/ffmpeg/**', 'packages/baander-audio-core/**') }}
+
+            -   name: Build native qt-media prefix (macOS)
+                if: runner.os == 'macOS' && steps.cache.outputs.cache-hit != 'true'
+                run: python3 docker/ffmpeg/build-qt-media-native.py --prefix "$GITHUB_WORKSPACE/ui/qt/build/qt-media" --arch ${{ matrix.arch }} --jobs "$(sysctl -n hw.ncpu)"
+
+            -   name: Build native qt-media prefix (Windows)
+                if: runner.os == 'Windows' && steps.cache.outputs.cache-hit != 'true'
+                shell: msys2 {0}
+                run: python docker/ffmpeg/build-qt-media-native.py --prefix ui/qt/build/qt-media --arch ${{ matrix.arch }} --jobs "$(nproc)"
+
+            -   name: Verify qt-media prefix (macOS)
+                if: runner.os == 'macOS'
+                run: python3 docker/ffmpeg/qt-media-check.py --prefix "$GITHUB_WORKSPACE/ui/qt/build/qt-media"
+
+            -   name: Verify qt-media prefix (Windows)
+                if: runner.os == 'Windows'
+                shell: msys2 {0}
+                run: python docker/ffmpeg/qt-media-check.py --prefix ui/qt/build/qt-media
+
+            -   name: Smoke CMake configure and link (macOS)
+                if: runner.os == 'macOS'
+                run: |
+                    cmake -S ui/qt -B ui/qt/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+                      -DBAANDER_QT_MEDIA_PREFIX="$GITHUB_WORKSPACE/ui/qt/build/qt-media" \
+                      -DBAANDER_QT_REQUIRE_MPV=ON \
+                      -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
+                    cmake --build ui/qt/build --target tst_qt_media_link tst_mpv_link
+                    ctest --test-dir ui/qt/build -R '^(tst_qt_media_link|tst_mpv_link)$' --output-on-failure
+
+            -   name: Smoke CMake configure and link (Windows)
+                if: runner.os == 'Windows'
+                shell: msys2 {0}
+                run: |
+                    cmake -S ui/qt -B ui/qt/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+                      -DBAANDER_QT_MEDIA_PREFIX="$PWD/ui/qt/build/qt-media" \
+                      -DBAANDER_QT_REQUIRE_MPV=ON \
+                      -DCMAKE_PREFIX_PATH=/ucrt64
+                    cmake --build ui/qt/build --target tst_qt_media_link tst_mpv_link
+                    ctest --test-dir ui/qt/build -R '^(tst_qt_media_link|tst_mpv_link)$' --output-on-failure

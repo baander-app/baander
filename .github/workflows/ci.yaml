@@ -3210,7 +3210,7 @@ jobs:
             -   name: Install the Qt and media build toolchain
                 run: |
                     zypper --non-interactive install --no-recommends \
-                      git-core cmake ninja make gcc-c++ nasm nodejs-default \
+                      git-core cmake ninja make gcc-c++ nasm nodejs-default python3 \
                       libopenssl-devel tpm2-0-tss-devel \
                       qt6-base-devel qt6-declarative-devel qt6-declarative-imports qt6-quickcontrols2-devel qt6-quicktest-devel qt6-test-devel qt6-websockets-devel \
                       SDL3-devel \
@@ -3219,7 +3219,7 @@ jobs:
                       vulkan-devel libplacebo-devel libva-devel \
                       pipewire-devel alsa-devel libass-devel dav1d-devel zlib-devel \
                       libva2 libva-drm2 libva-wayland2 libdrm2 libfftw3-3 \
-                      libdvdnav4 libdvdread8 libvulkan1 libglvnd \
+                      libvulkan1 libglvnd \
                       libwayland-client0 libwayland-cursor0 libwayland-egl1 libxkbcommon0 \
                       libpipewire-0_3-0 libasound2 libfontconfig1 libfreetype6 libexpat1 \
                       php8 php-composer2 php8-bcmath php8-curl php8-dom php8-gd \

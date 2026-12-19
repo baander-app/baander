@@ -128,6 +128,22 @@ if ! find "$media_prefix/lib" "$media_prefix/lib64" -maxdepth 1 -name 'libmpv.so
     exit 1
 fi
 
+# Refuse to package a GPL/non-free media prefix: the Qt client prefix must be
+# the LGPLv2.1+/Apache-2.0 build recorded in its provenance.
+provenance="$media_prefix/share/baander-qt-media/provenance.txt"
+if [ ! -f "$provenance" ]; then
+    echo "build-rpm.sh: missing media prefix provenance $provenance" >&2
+    exit 1
+fi
+if ! grep -Eqi 'lgpl' "$provenance" || ! grep -Eqi 'apache' "$provenance"; then
+    echo "build-rpm.sh: media prefix provenance does not record LGPL/Apache-2.0 terms" >&2
+    exit 1
+fi
+if grep -Eq -- '--enable-(gpl|nonfree)|--enable-libfdk-aac|libfdk_aac' "$provenance"; then
+    echo "build-rpm.sh: refusing a media prefix with GPL/non-free FFmpeg provenance" >&2
+    exit 1
+fi
+
 # Exclude the prefix's own sonames from RPM's generated requirements so the bundled
 # libraries are not required from the distribution.
 bundled_names=()

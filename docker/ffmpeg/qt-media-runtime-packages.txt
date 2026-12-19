@@ -7,8 +7,6 @@ libva2                           libva2
 libva-drm2                       libva-drm2
 libva-wayland2                   libva-wayland2
 libdrm2                          libdrm2
-libdvdnav4                       libdvdnav4
-libdvdread8t64                   libdvdread8
 libfontconfig1                   libfontconfig1
 libfreetype6                     libfreetype6
 libexpat1                        libexpat1

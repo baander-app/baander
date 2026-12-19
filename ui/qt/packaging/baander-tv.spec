@@ -18,7 +18,7 @@ Name:           baander-tv
 Version:        %{baander_version}
 Release:        1%{?dist}
 Summary:        Bånder TV box client and single-app session
-License:        Apache-2.0 AND GPL-2.0-or-later AND LGPL-2.1-or-later
+License:        Apache-2.0 AND LGPL-2.1-or-later
 URL:            https://baander.app
 ExclusiveArch:  x86_64
 

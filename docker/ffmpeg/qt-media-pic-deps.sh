@@ -87,15 +87,6 @@ extract "$PACKAGES/freetype-2.14.2.tar.xz" freetype
     make install
 )
 
-# fdk-aac 2.0.3
-extract "$PACKAGES/fdk-aac-2.0.3.tar.gz" fdk-aac
-(
-    cd "$SRC/fdk-aac"
-    ./configure --prefix="$WORKSPACE" --disable-shared --enable-static --enable-pic
-    make -j"$JOBS"
-    make install
-)
-
 # opencore-amr 0.1.6 (AMR-NB and AMR-WB)
 extract "$PACKAGES/opencore-amr-0.1.6.tar.gz" opencore
 (
@@ -238,16 +229,4 @@ extract "$PACKAGES/zeromq-4.3.5.tar.gz" zeromq
     make install
 )
 
-# xvidcore 1.3.7
-extract "$PACKAGES/xvidcore-1.3.7.tar.gz" xvid
-(
-    cd "$SRC/xvid/build/generic"
-    ./configure --prefix="$WORKSPACE" --disable-shared --enable-static
-    make -j"$JOBS"
-    make install
-)
-# xvid's build installs a shared library despite --disable-shared; remove it so
-# shared FFmpeg links the workspace static archive instead of depending on it.
-rm -f "$WORKSPACE"/lib/libxvidcore.so* "$WORKSPACE"/lib/libxvidcore.*.dylib
-
-echo "PIC dependency rebuild installed into $WORKSPACE"
+echo "PIC dependency rebuild installed into $WORKSPACE (LGPL/redistributable libraries only)"

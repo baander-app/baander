@@ -382,12 +382,9 @@ RUN set -xe \
 # ============================================================
 # Qt media export: shared FFmpeg from the patched build and libmpv 0.42.0
 # ============================================================
-# Consumes ffmpeg-final's patched FFmpeg source, workspace libraries and
-# runtime Vulkan packages, rebuilds FFmpeg as shared libraries into
-# /opt/baander/qt-media, then links libmpv against those libraries and the
-# workspace's libplacebo. The runtime image below stays the Dockerfile's last
-# stage so an untargeted build still produces ffmpeg-baander-static.
-FROM ffmpeg-final AS qt-media-pic-deps
+# Builds from ffmpeg-prepared (before the GPL server worker FFmpeg build) and
+# rebuilds only the shared-library dependencies needed by the LGPL client prefix.
+FROM ffmpeg-prepared AS qt-media-pic-deps
 RUN set -xe \
     && DEBIAN_FRONTEND=noninteractive apt-get update -qq \
     && DEBIAN_FRONTEND=noninteractive apt-get install -yqq -o=Dpkg::Use-Pty=0 \
@@ -411,9 +408,12 @@ RUN set -xe \
     && rm -rf /var/lib/apt/lists/* \
     && apt-get clean
 COPY docker/ffmpeg/qt-media-build.sh /usr/local/bin/
-RUN /usr/local/bin/qt-media-build.sh
-COPY docker/ffmpeg/qt-media-check.sh /usr/local/bin/
-RUN cp /usr/local/bin/qt-media-check.sh /opt/baander/qt-media/share/baander-qt-media/check-qt-media.sh \
+COPY docker/ffmpeg/qt-media-check.sh docker/ffmpeg/qt-media-check.py /usr/local/bin/
+RUN chmod +x /usr/local/bin/qt-media-build.sh /usr/local/bin/qt-media-check.sh /usr/local/bin/qt-media-check.py \
+    && /usr/local/bin/qt-media-build.sh \
+    && mkdir -p /opt/baander/qt-media/share/baander-qt-media \
+    && cp /usr/local/bin/qt-media-check.sh /opt/baander/qt-media/share/baander-qt-media/check-qt-media.sh \
+    && cp /usr/local/bin/qt-media-check.py /opt/baander/qt-media/share/baander-qt-media/qt-media-check.py \
     && /usr/local/bin/qt-media-check.sh --prefix /opt/baander/qt-media
 
 # Small output stage so buildx --output type=local exports only the prefix.
