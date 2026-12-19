@@ -40,6 +40,23 @@ bool PlaybackQueue::startPlaylist(const QString &playlistId, const QString &name
     return true;
 }
 
+bool PlaybackQueue::replaceQueue(const QVariantList &tracks, int currentIndex)
+{
+    if (currentIndex < 0) return false;
+    if (tracks.isEmpty() ? currentIndex != 0 : currentIndex >= tracks.size()) return false;
+    const bool queueDifferent = queue_ != tracks;
+    const bool indexDifferent = currentIndex_ != currentIndex;
+    queue_ = tracks;
+    currentIndex_ = currentIndex;
+    if (tracks.isEmpty()) {
+        sourceId_.clear();
+        sourceTitle_.clear();
+    }
+    if (queueDifferent) emit queueChanged();
+    if (indexDifferent) emit currentIndexChanged();
+    return true;
+}
+
 void PlaybackQueue::playAt(int index)
 {
     if (queue_.isEmpty()) return;

@@ -1,8 +1,13 @@
 #include "app_test_fixture.h"
 
+#include "core/box_config.h"
 #include "../input/fake_input_sources.h"
 
+#include <QFile>
+#include <QFileInfo>
+
 #include <memory>
+#include <unistd.h>
 
 class AppControllerTest : public QObject
 {
@@ -372,6 +377,92 @@ private slots:
 
         controller.requestLeavePlayer();
         QTRY_VERIFY_WITH_TIMEOUT(!controller.playerOpen(), 5000);
+    }
+
+    void boxSettingsReadConfigAndPersistRefreshRateMatchingLive()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        seedMember(directory.path(), {u"member-a"_s, u"access-a"_s, u"Alice"_s});
+        FakeSessionServer server({{u"member-a"_s, u"access-a"_s}});
+        server.extraHandler = [](const LocalHttpServer::Request &request) {
+            return mediaFixtureHandler(request);
+        };
+        const QString path = directory.filePath(u"box.conf"_s);
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        file.write(QByteArray("# box settings\nserver_url=") + server.baseUrl().toString().toUtf8()
+                   + "\nrefresh_rate_matching=off\n# keep this comment\n");
+        file.close();
+
+        AppController controller(fixtureOptions(directory.path(), server));
+        controller.musicEngine().setLoudnessMeasurer(nullptr);
+        QVERIFY(!controller.boxRefreshRateMatching());
+        QVERIFY(!controller.videoEngine().refreshRateMatchingEnabled());
+        QVERIFY(controller.boxServerUrl().startsWith(u"http://127.0.0.1"_s));
+        QCOMPARE(controller.boxKeyStorageBackend(), u"file"_s);
+        QVERIFY(controller.boxKeyStorageSummary().contains(u"Files"_s));
+        QCOMPARE(controller.boxConfigPath(), path);
+
+        controller.activateMember(u"member-a"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.route() == u"shell"_s, 5000);
+        controller.openBoxSettings();
+        QCOMPARE(controller.route(), u"boxSettings"_s);
+        QSignalSpy settingsSpy(&controller, &AppController::boxSettingsChanged);
+        controller.setBoxRefreshRateMatching(true);
+        QVERIFY(controller.boxRefreshRateMatching());
+        QVERIFY(controller.videoEngine().refreshRateMatchingEnabled());
+        QVERIFY(controller.boxSettingsStatusMessage().contains(u"on"_s));
+        QVERIFY(settingsSpy.count() >= 1);
+        QFile written(path);
+        QVERIFY(written.open(QIODevice::ReadOnly));
+        const QByteArray text = written.readAll();
+        QVERIFY(text.contains("# box settings"));
+        QVERIFY(text.contains("# keep this comment"));
+        QVERIFY(text.contains("refresh_rate_matching=on"));
+        QVERIFY(!text.contains("refresh_rate_matching=off"));
+        const BoxConfig reloaded = BoxConfig::load(path);
+        QVERIFY(reloaded.isValid());
+        QVERIFY(reloaded.refreshRateMatching());
+
+        controller.setBoxRefreshRateMatching(false);
+        QVERIFY(!controller.boxRefreshRateMatching());
+        QVERIFY(!controller.videoEngine().refreshRateMatchingEnabled());
+        QFile updated(path);
+        QVERIFY(updated.open(QIODevice::ReadOnly));
+        QVERIFY(updated.readAll().contains("refresh_rate_matching=off"));
+        QVERIFY(controller.boxSettingsStatusMessage().contains(u"off"_s));
+
+        controller.closeBoxSettings();
+        QCOMPARE(controller.route(), u"shell"_s);
+    }
+
+    void boxSettingsSaveFailureLeavesStateAndEngineUnchanged()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString target = directory.filePath(u"real.conf"_s);
+        QFile file(target);
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        file.write("server_url=https://baander.app\nrefresh_rate_matching=on\n");
+        file.close();
+        const QString link = directory.filePath(u"link.conf"_s);
+        QCOMPARE(::symlink(QFile::encodeName(target).constData(), QFile::encodeName(link).constData()), 0);
+
+        FakeSessionServer server({});
+        AppOptions options = fixtureOptions(directory.path(), server);
+        options.boxConfigPath = link;
+        AppController controller(options);
+        controller.musicEngine().setLoudnessMeasurer(nullptr);
+        QVERIFY(controller.boxRefreshRateMatching());
+        QVERIFY(controller.videoEngine().refreshRateMatchingEnabled());
+        controller.setBoxRefreshRateMatching(false);
+        QVERIFY(controller.boxRefreshRateMatching());
+        QVERIFY(controller.videoEngine().refreshRateMatchingEnabled());
+        QVERIFY(controller.boxSettingsStatusMessage().contains(u"symbolic link"_s));
+        const BoxConfig config = BoxConfig::load(target);
+        QVERIFY(config.isValid());
+        QVERIFY(config.refreshRateMatching());
     }
 
     void exitSendsCloseReportsForEveryMember()

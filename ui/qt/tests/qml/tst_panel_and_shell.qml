@@ -227,13 +227,13 @@ TestCase {
         const stackPos = shell.navigationStack.mapToItem(shell, 0, 0);
         verify(stackPos.x >= shell.contentArea.x + shell.rail.width);
         verify(stackPos.y >= shell.contentArea.y);
-        compare(shell.rail.visibleCount, 5);
+        compare(shell.rail.visibleCount, 6);
         compare(shell.rail.itemForEntry("nowPlaying").visible, false);
 
         const labels = [];
         const entries = shell.rail.visibleEntries();
         for (let i = 0; i < entries.length; ++i) labels.push(entries[i].label);
-        compare(labels.join("|"), "Music|Movies|TV|Search|Who's listening");
+        compare(labels.join("|"), "Music|Movies|TV|Search|Who's listening|Box settings");
     }
 
     function test_shell_shows_now_playing_entry_while_music_plays() {
@@ -247,7 +247,7 @@ TestCase {
         shell.musicPlaying = true;
         wait(0);
 
-        compare(shell.rail.visibleCount, 6);
+        compare(shell.rail.visibleCount, 7);
         verify(shell.rail.itemForEntry("nowPlaying").visible);
         verify(shell.rail.itemForEntry("music").activeFocus);
         compare(activeFocusLeaves(shell), 1);
@@ -264,7 +264,7 @@ TestCase {
         shell.musicPlaying = false;
         wait(0);
 
-        compare(shell.rail.visibleCount, 5);
+        compare(shell.rail.visibleCount, 6);
         verify(!shell.rail.itemForEntry("nowPlaying").visible);
         verify(shell.rail.itemForEntry("music").activeFocus);
         compare(activeFocusLeaves(shell), 1);

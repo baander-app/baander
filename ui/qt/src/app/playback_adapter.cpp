@@ -74,8 +74,17 @@ PlaybackObservation EnginePlaybackAdapter::observe()
     } else {
         result.observedState = QStringLiteral("stopped");
     }
-    result.volume = volume_;
+    result.volume = currentVolume();
     return result;
+}
+
+double EnginePlaybackAdapter::currentVolume() const
+{
+    if (activeKind_ == QStringLiteral("song") && musicEngine_ != nullptr) return musicEngine_->volume();
+    if (activeKind_ == QStringLiteral("video") && videoEngine_ != nullptr) return videoEngine_->volume();
+    if (musicEngine_ != nullptr) return musicEngine_->volume();
+    if (videoEngine_ != nullptr) return videoEngine_->volume();
+    return fallbackVolume_;
 }
 
 PlaybackAdapterResult EnginePlaybackAdapter::currentResult() const
@@ -122,6 +131,7 @@ void EnginePlaybackAdapter::prepare(const PlaybackCommand &command, PlaybackAdap
     if (mediaValue.isNull()) {
         PlaybackAdapterResult result;
         result.ok = true;
+        result.observation = observe();
         result.observation.observedState = QStringLiteral("stopped");
         result.observation.position = std::max(0.0, command.payload.value(QStringLiteral("position")).toDouble(0.0));
         done(result);
@@ -164,6 +174,7 @@ void EnginePlaybackAdapter::quiesce(PlaybackAdapterCallback done)
     ++operationGeneration_;
     PlaybackAdapterResult result;
     result.ok = true;
+    result.observation = before;
     result.observation.observedState = QStringLiteral("stopped");
     result.observation.position = before.position;
     done(result);
@@ -183,32 +194,23 @@ void EnginePlaybackAdapter::stop(PlaybackAdapterCallback done)
     ++operationGeneration_;
     PlaybackAdapterResult result;
     result.ok = true;
+    result.observation = before;
     result.observation.observedState = QStringLiteral("stopped");
     result.observation.position = before.position;
     done(result);
     emit stopped();
 }
 
-QVariantList EnginePlaybackAdapter::queueTracks(const QJsonObject &payload) const
+QVariantList EnginePlaybackAdapter::queueTracksForIds(const QStringList &ids) const
 {
-    const QJsonObject media = payload.value(QStringLiteral("media")).toObject();
-    const QString mediaId = media.value(QStringLiteral("publicId")).toString();
-    QStringList ids;
-    for (const QJsonValue &value : payload.value(QStringLiteral("queue")).toArray()) {
-        const QString id = value.toString();
-        if (!id.isEmpty() && !ids.contains(id)) ids.append(id);
-    }
-    if (ids.isEmpty() && !mediaId.isEmpty()) ids.append(mediaId);
-
     QHash<QString, QVariantMap> existing;
     if (queue_ != nullptr) {
         for (const QVariant &value : queue_->queue()) {
             const QVariantMap map = value.toMap();
             const QString id = map.value(QStringLiteral("publicId")).toString();
-            if (!id.isEmpty()) existing.insert(id, map);
+            if (!id.isEmpty() && !existing.contains(id)) existing.insert(id, map);
         }
     }
-
     QVariantList tracks;
     for (const QString &id : ids) {
         if (existing.contains(id)) {
@@ -226,6 +228,57 @@ QVariantList EnginePlaybackAdapter::queueTracks(const QJsonObject &payload) cons
         });
     }
     return tracks;
+}
+
+QVariantList EnginePlaybackAdapter::queueTracks(const QJsonObject &payload) const
+{
+    QStringList ids;
+    for (const QJsonValue &value : payload.value(QStringLiteral("queue")).toArray()) {
+        const QString id = value.toString();
+        if (!id.isEmpty() && !ids.contains(id)) ids.append(id);
+    }
+    const QString mediaId = payload.value(QStringLiteral("media")).toObject()
+                                .value(QStringLiteral("publicId")).toString();
+    if (ids.isEmpty() && !mediaId.isEmpty()) ids.append(mediaId);
+    return queueTracksForIds(ids);
+}
+
+void EnginePlaybackAdapter::applyQueue(const QJsonObject &payload, PlaybackAdapterCallback done)
+{
+    const QJsonValue queueValue = payload.value(QStringLiteral("queue"));
+    if (!queueValue.isArray()) {
+        done(failureResult(QStringLiteral("The queue is invalid.")));
+        return;
+    }
+    QStringList ids;
+    for (const QJsonValue &value : queueValue.toArray()) {
+        if (!value.isString() || value.toString().isEmpty()) {
+            done(failureResult(QStringLiteral("The queue contains an invalid track.")));
+            return;
+        }
+        ids.append(value.toString());
+    }
+    const QJsonValue indexValue = payload.value(QStringLiteral("currentTrackIndex"));
+    const double rawIndex = indexValue.toDouble(-1.0);
+    if (!indexValue.isDouble() || !std::isfinite(rawIndex) || rawIndex < 0
+        || std::floor(rawIndex) != rawIndex) {
+        done(failureResult(QStringLiteral("The queue cursor is invalid.")));
+        return;
+    }
+    const int index = static_cast<int>(rawIndex);
+    if (ids.isEmpty() ? index != 0 : index >= ids.size()) {
+        done(failureResult(QStringLiteral("The queue cursor is outside the queue.")));
+        return;
+    }
+    const QVariantList tracks = queueTracksForIds(ids);
+    bool applied = false;
+    if (musicEngine_ != nullptr) applied = musicEngine_->applyQueueEdit(tracks, index);
+    else if (queue_ != nullptr) applied = queue_->replaceQueue(tracks, index);
+    if (!applied) {
+        done(failureResult(QStringLiteral("The queue could not be applied.")));
+        return;
+    }
+    done(currentResult());
 }
 
 void EnginePlaybackAdapter::startSong(const QJsonObject &payload, const QString &desiredState,
@@ -300,6 +353,7 @@ void EnginePlaybackAdapter::startVideo(const QJsonObject &payload, const QString
         ++operationGeneration_;
         PlaybackAdapterResult result;
         result.ok = true;
+        result.observation = observe();
         result.observation.observedState = QStringLiteral("stopped");
         result.observation.position = payload.value(QStringLiteral("position")).toDouble(0.0);
         done(result);
@@ -494,7 +548,10 @@ void EnginePlaybackAdapter::execute(const PlaybackCommand &command, PlaybackAdap
             done(failureResult(QStringLiteral("The destination did not report its volume.")));
             return;
         }
-        volume_ = value.toDouble();
+        const double volume = value.toDouble();
+        fallbackVolume_ = volume;
+        if (musicEngine_ != nullptr) musicEngine_->setVolume(volume);
+        if (videoEngine_ != nullptr) videoEngine_->setVolume(volume);
         done(currentResult());
         return;
     }
@@ -506,7 +563,7 @@ void EnginePlaybackAdapter::execute(const PlaybackCommand &command, PlaybackAdap
         return;
     }
     if (type == QStringLiteral("queue")) {
-        done(currentResult());
+        applyQueue(command.payload, std::move(done));
         return;
     }
     if (type == QStringLiteral("start") || type == QStringLiteral("load") || type == QStringLiteral("advance")) {
@@ -516,6 +573,7 @@ void EnginePlaybackAdapter::execute(const PlaybackCommand &command, PlaybackAdap
             if (desired == QStringLiteral("stopped") || desired == QStringLiteral("paused")) {
                 PlaybackAdapterResult result;
                 result.ok = true;
+                result.observation = observe();
                 result.observation.observedState = desired;
                 result.observation.position = command.payload.value(QStringLiteral("position")).toDouble(0.0);
                 done(result);

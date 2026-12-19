@@ -38,6 +38,8 @@ FocusScope {
     property bool chromeVisibleBeforeDiscMenu: false
     property real seekStepSeconds: 10
     property int panelOptionHeight: Theme.row.listHeight
+    property real fallbackVolume: 1.0
+    property real volumeStep: 0.05
 
     readonly property string screenTitle: engine && engine.title && engine.title.length > 0
         ? engine.title
@@ -50,6 +52,13 @@ FocusScope {
         ? engine.duration : duration
     readonly property bool screenPaused: engine && typeof engine.paused === "boolean"
         ? engine.paused : paused
+    readonly property real engineVolume: {
+        if (root.engine && typeof root.engine.volume === "number" && isFinite(root.engine.volume)) {
+            return Math.max(0, Math.min(1, root.engine.volume));
+        }
+        return root.fallbackVolume;
+    }
+    readonly property string volumeText: "Volume " + Math.round(root.engineVolume * 100) + "%"
     readonly property var resolvedAudioTracks: session && session.audioTracks !== undefined
         ? session.audioTracks : audioTracks
     readonly property var resolvedSubtitleTracks: session && session.subtitleTracks !== undefined
@@ -93,6 +102,9 @@ FocusScope {
     property alias audioButton: audioControl
     property alias subtitleButton: subtitleControl
     property alias discMenuButton: discMenuControl
+    property alias volumeDownButton: volumeDownControl
+    property alias volumeUpButton: volumeUpControl
+    property alias volumeTextLabel: volumeLabel
     property alias audioPanel: audioPanelControl
     property alias subtitlePanel: subtitlePanelControl
     property alias skipIntroButton: skipIntroControl
@@ -178,6 +190,8 @@ FocusScope {
             if (root.audioButton.visible) controls.push(root.audioButton);
             if (root.subtitleButton.visible) controls.push(root.subtitleButton);
             if (root.discMenuButton.visible) controls.push(root.discMenuButton);
+            if (root.volumeDownButton.visible) controls.push(root.volumeDownButton);
+            if (root.volumeUpButton.visible) controls.push(root.volumeUpButton);
         }
         if (root.screenSkipIntroVisible) controls.push(root.skipIntroButton);
         if (root.screenCountdownVisible) controls.push(root.countdownCancelButton);
@@ -204,6 +218,8 @@ FocusScope {
         else if (isDescendant(focused, root.audioButton)) root.toggleAudioPanel();
         else if (isDescendant(focused, root.subtitleButton)) root.toggleSubtitlePanel();
         else if (isDescendant(focused, root.discMenuButton)) root.returnToDiscMenu();
+        else if (isDescendant(focused, root.volumeDownButton)) root.adjustVolume(-root.volumeStep);
+        else if (isDescendant(focused, root.volumeUpButton)) root.adjustVolume(root.volumeStep);
         else if (isDescendant(focused, root.skipIntroButton)) root.activateSkipIntro();
         else if (isDescendant(focused, root.countdownCancelButton)) root.activateCancelCountdown();
         else if (root.chromeVisible) root.backButton.forceActiveFocus();
@@ -214,6 +230,7 @@ FocusScope {
         const focused = root.Window.activeFocusItem;
         const inside = root.backButton.activeFocus || root.audioButton.activeFocus || root.subtitleButton.activeFocus
             || root.discMenuButton.activeFocus
+            || root.volumeDownButton.activeFocus || root.volumeUpButton.activeFocus
             || root.skipIntroButton.activeFocus || root.countdownCancelButton.activeFocus;
         if (!inside) {
             if (root.screenCountdownVisible) root.countdownCancelButton.forceActiveFocus();
@@ -308,6 +325,26 @@ FocusScope {
         root.togglePauseRequested();
     }
 
+    function setVolume(value) {
+        if (typeof value !== "number" || !isFinite(value)) return;
+        const clamped = Math.max(0, Math.min(1, value));
+        if (root.engine) {
+            if (typeof root.engine.setVolume === "function") {
+                root.engine.setVolume(clamped);
+                return;
+            }
+            if (typeof root.engine.volume === "number") {
+                root.engine.volume = clamped;
+                return;
+            }
+        }
+        root.fallbackVolume = clamped;
+    }
+
+    function adjustVolume(delta) {
+        root.setVolume(root.engineVolume + delta);
+    }
+
     function toggleAudioPanel() {
         const opening = !root.audioPanel.open;
         if (root.subtitlePanel.open) root.subtitlePanel.close();
@@ -374,6 +411,14 @@ FocusScope {
     }
 
     function handleRemoteKey(name) {
+        if (name === "volumeUp") {
+            root.adjustVolume(root.volumeStep);
+            return true;
+        }
+        if (name === "volumeDown") {
+            root.adjustVolume(-root.volumeStep);
+            return true;
+        }
         if (root.handleDiscMenuKey(name)) return true;
         if (name === "space" || name === "playPause") {
             root.togglePause();
@@ -426,6 +471,8 @@ FocusScope {
         if (key === Qt.Key_MediaTogglePlayPause) return "playPause";
         if (key === Qt.Key_MediaPlay) return "mediaPlay";
         if (key === Qt.Key_MediaPause) return "mediaPause";
+        if (key === Qt.Key_VolumeUp) return "volumeUp";
+        if (key === Qt.Key_VolumeDown) return "volumeDown";
         return "";
     }
 
@@ -544,8 +591,8 @@ FocusScope {
             TypeText {
                 id: titleLabel
                 objectName: "playerTitle"
-                width: Math.max(0, Math.min(root.width - topRow.x - Theme.safeArea.horizontal - 420,
-                                            root.width * 0.55))
+                width: Math.max(160, Math.min(root.width - topRow.x - Theme.safeArea.horizontal - 1080,
+                                             root.width * 0.35))
                 height: root.backButton.height
                 text: root.screenTitle
                 typeRole: Theme.text.title
@@ -585,6 +632,41 @@ FocusScope {
                 text: "Disc menu"
                 variant: "secondary"
                 onActivated: root.returnToDiscMenu()
+            }
+        }
+
+        Row {
+            id: volumeRow
+            anchors.right: parent.right
+            anchors.rightMargin: Theme.safeArea.horizontal
+            anchors.top: controlsRow.bottom
+            anchors.topMargin: Theme.space.xs
+            spacing: Theme.space.sm
+
+            FocusButton {
+                id: volumeDownControl
+                objectName: "playerVolumeDown"
+                text: "Volume -"
+                variant: "secondary"
+                onActivated: root.adjustVolume(-root.volumeStep)
+            }
+
+            FocusButton {
+                id: volumeUpControl
+                objectName: "playerVolumeUp"
+                text: "Volume +"
+                variant: "secondary"
+                onActivated: root.adjustVolume(root.volumeStep)
+            }
+
+            TypeText {
+                id: volumeLabel
+                objectName: "playerVolume"
+                height: root.subtitleButton.height
+                text: root.volumeText
+                typeRole: Theme.text.bodySm
+                color: Theme.color.mutedForeground
+                verticalAlignment: Text.AlignVCenter
             }
         }
 

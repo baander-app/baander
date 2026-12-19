@@ -13,7 +13,8 @@ FocusScope {
         { id: "tv", label: "TV" },
         { id: "search", label: "Search" },
         { id: "nowPlaying", label: "Now playing" },
-        { id: "who", label: "Who's listening" }
+        { id: "who", label: "Who's listening" },
+        { id: "boxSettings", label: "Box settings" }
     ]
     readonly property int visibleCount: visibleEntries().length
 

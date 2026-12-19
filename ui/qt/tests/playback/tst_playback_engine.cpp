@@ -984,6 +984,95 @@ private slots:
         QCOMPARE(fixture.engine.presentationActive(), false);
         QCOMPARE(fixture.backend->properties.value(u"loop-file"_s), u"no"_s);
     }
+
+    void volumeMapsToOneHundredAcrossEpisodesAndIdle()
+    {
+        EngineFixture fixture;
+        QCOMPARE(fixture.engine.volume(), 1.0);
+        fixture.engine.setVolume(0.35);
+        QCOMPARE(fixture.engine.volume(), 0.35);
+        QCOMPARE(fixture.backend->properties.value(u"volume"_s), u"35.0000"_s);
+
+        fixture.server.setHandler([](const LocalHttpServer::Request &request) {
+            if (request.path == "/api/stream/delivery") {
+                const QJsonObject body = requestBody(request);
+                return jsonResponse(200, deliveryAnswer(
+                    body.value(u"requestId"_s).toString(),
+                    u"https://media.baander.app/api/stream/video?id=video-arrival&sig=sig&exp=4102444800"_s));
+            }
+            return jsonResponse(404, QJsonObject{});
+        });
+        QSignalSpy volumeSpy(&fixture.engine, &VideoPlaybackEngine::volumeChanged);
+        fixture.engine.play(videoRequest());
+        QTRY_COMPARE(fixture.backend->loads.size(), 1);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        QCOMPARE(fixture.backend->properties.value(u"volume"_s), u"35.0000"_s);
+
+        fixture.engine.setVolume(0.5);
+        QCOMPARE(volumeSpy.count(), 1);
+        QCOMPARE(fixture.backend->properties.value(u"volume"_s), u"50.0000"_s);
+
+        fixture.engine.stop();
+        QTRY_COMPARE(fixture.engine.state(), u"idle"_s);
+        QCOMPARE(fixture.engine.volume(), 0.5);
+
+        fixture.engine.play(videoRequest());
+        QTRY_COMPARE(fixture.backend->loads.size(), 2);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        QCOMPARE(fixture.backend->properties.value(u"volume"_s), u"50.0000"_s);
+
+        fixture.engine.setVolume(2.0);
+        QCOMPARE(fixture.engine.volume(), 1.0);
+        QCOMPARE(fixture.backend->properties.value(u"volume"_s), u"100.0000"_s);
+        fixture.engine.setVolume(-1.0);
+        QCOMPARE(fixture.engine.volume(), 0.0);
+        QCOMPARE(fixture.backend->properties.value(u"volume"_s), u"0.0000"_s);
+        fixture.engine.stop();
+    }
+
+    void togglingRefreshRateMatchingLiveSwitchesAndRestoresTheCurrentVideo()
+    {
+        EngineFixture fixture;
+        QStringList commands;
+        const QString output = QStringLiteral(
+            "Output: 1 DP-2\n\tModes: 1:3840x2160@60.00*!  2:3840x2160@23.976  3:3840x2160@24.00\n");
+        fixture.engine.setRefreshRateRunner([&](const QStringList &arguments) {
+            commands.append(arguments.join(QLatin1Char(' ')));
+            CommandResult result;
+            result.started = true;
+            result.exitCode = 0;
+            if (arguments == QStringList{QStringLiteral("-o")}) result.standardOutput = output;
+            return result;
+        });
+        fixture.engine.setRefreshRateMatchingEnabled(false);
+        fixture.server.setHandler([](const LocalHttpServer::Request &request) {
+            if (request.path == "/api/stream/delivery") {
+                const QJsonObject body = requestBody(request);
+                return jsonResponse(200, deliveryAnswer(
+                    body.value(u"requestId"_s).toString(),
+                    u"https://media.baander.app/api/stream/video?id=video-arrival&sig=sig&exp=4102444800"_s));
+            }
+            return jsonResponse(404, QJsonObject{});
+        });
+        VideoPlaybackRequest request = videoRequest();
+        request.frameRate = 24000.0 / 1001.0;
+        fixture.engine.play(request);
+        QTRY_COMPARE(fixture.backend->loads.size(), 1);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        QVERIFY(commands.isEmpty());
+        QCOMPARE(fixture.engine.refreshRateSwitched(), false);
+
+        fixture.engine.setRefreshRateMatchingEnabled(true);
+        QVERIFY(commands.contains(u"output.DP-2.mode.2"_s));
+        QCOMPARE(fixture.engine.refreshRateSwitched(), true);
+        QCOMPARE(fixture.engine.refreshRateHz(), 23.976);
+
+        fixture.engine.setRefreshRateMatchingEnabled(false);
+        QVERIFY(commands.contains(u"output.DP-2.mode.1"_s));
+        QCOMPARE(fixture.engine.refreshRateSwitched(), false);
+        QCOMPARE(fixture.engine.refreshRateHz(), 0);
+        fixture.engine.stop();
+    }
 };
 
 QTEST_GUILESS_MAIN(PlaybackEngineTest)

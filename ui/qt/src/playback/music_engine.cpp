@@ -320,7 +320,7 @@ QMap<QString, QString> MusicEngine::musicOptions(bool bitPerfect) const
     options.insert(QStringLiteral("audio-exclusive"), bitPerfect ? QStringLiteral("yes") : QStringLiteral("no"));
     options.insert(QStringLiteral("replaygain"), QStringLiteral("no"));
     options.insert(QStringLiteral("mute"), QStringLiteral("no"));
-    options.insert(QStringLiteral("volume"), QStringLiteral("100"));
+    options.insert(QStringLiteral("volume"), QString::number(playbackVolumePercent(), 'f', 4));
     options.insert(QStringLiteral("audio-spdif"), QStringLiteral("ac3,eac3,dts,dts-hd,truehd"));
     if (!audioOutputAo_.isEmpty()) options.insert(QStringLiteral("ao"), audioOutputAo_);
     if (!audioOutputDevice_.isEmpty()) options.insert(QStringLiteral("audio-device"), audioOutputDevice_);
@@ -366,6 +366,7 @@ bool MusicEngine::ensureMainBackend(QString *error)
     }
     const bool bitPerfect = !processingRequested();
     if (!initializeBackend(mainBackend_.get(), musicOptions(bitPerfect), error)) return false;
+    setBackendVolume(mainBackend_.get(), playbackVolumePercent());
     const FilterGraph graph = currentGraph();
     if (bitPerfect) {
         appliedMpvFilter_.clear();
@@ -582,6 +583,7 @@ void MusicEngine::onPlaylistStarted(const QString &, const QString &, const QVar
 
 void MusicEngine::onQueueChanged()
 {
+    if (applyingQueueEdit_) return;
     if (queue_ == nullptr) return;
     if (!queue_->hasQueue()) {
         pendingPlaylistStart_ = false;
@@ -593,6 +595,7 @@ void MusicEngine::onQueueChanged()
 
 void MusicEngine::onQueueIndexChanged()
 {
+    if (applyingQueueEdit_) return;
     if (syncingFromEngine_ || pendingPlaylistStart_ || queue_ == nullptr || !queue_->hasQueue()) return;
     const int index = queue_->currentIndex();
     if (index == activeQueueIndex_ && state_ != QStringLiteral("idle")
@@ -604,6 +607,7 @@ void MusicEngine::onQueueIndexChanged()
 
 void MusicEngine::onQueuePlayingChanged()
 {
+    if (applyingQueueEdit_) return;
     if (syncingFromEngine_ || pendingPlaylistStart_ || queue_ == nullptr || !queue_->hasQueue()) return;
     if (queue_->isPlaying()) {
         if (state_ == QStringLiteral("idle") || state_ == QStringLiteral("error")
@@ -815,7 +819,15 @@ void MusicEngine::loadResolvedTrack(int generation, int index, const QString &tr
         return;
     }
     if (generation != playGeneration_) return;
-    mpvQueueIndices_ = {index};
+    const int queueIndex = [this, index, trackId]() {
+        if (queue_ != nullptr && activeQueueIndex_ >= 0 && activeQueueIndex_ < queue_->queue().size()) {
+            const QString activeId = queue_->queue().at(activeQueueIndex_).toMap()
+                                         .value(QStringLiteral("publicId")).toString();
+            if (activeId == trackId) return activeQueueIndex_;
+        }
+        return index;
+    }();
+    mpvQueueIndices_ = {queueIndex};
     nextFileLoadedSlot_ = 0;
     currentMpvSlot_ = 0;
     sampleRate_ = 48000;
@@ -834,7 +846,7 @@ void MusicEngine::loadResolvedTrack(int generation, int index, const QString &tr
             return;
         }
         requestMeasurement(trackId, url);
-        prefetchFrom(index);
+        prefetchFrom(queueIndex);
         if (!paused) mainBackend_->setPaused(false);
         return;
     }
@@ -843,7 +855,7 @@ void MusicEngine::loadResolvedTrack(int generation, int index, const QString &tr
         return;
     }
     requestMeasurement(trackId, url);
-    prefetchFrom(index);
+    prefetchFrom(queueIndex);
 }
 
 void MusicEngine::prefetchFrom(int index)
@@ -969,7 +981,7 @@ void MusicEngine::onBackendEndFile(MediaBackend *backend, const QString &reason)
         // The next track is already in mpv's playlist; fileLoaded advances the queue.
         return;
     }
-    if (queue_ != nullptr) {
+    if (activeQueueIndex_ >= 0 && queue_ != nullptr) {
         const int nextIndex = activeQueueIndex_ + 1;
         if (nextIndex < queue_->queue().size()) {
             startTrackAt(nextIndex, 0, false);
@@ -1058,7 +1070,7 @@ void MusicEngine::startCrossfade(int nextIndex, const QString &url)
         crossfadeStartedForTrack_ = false;
         return;
     }
-    setBackendVolume(mainBackend_.get(), 100);
+    setBackendVolume(mainBackend_.get(), playbackVolumePercent());
     crossfadeActive_ = true;
     crossfadeTargetIndex_ = nextIndex;
     crossfadeStart_ = clock_();
@@ -1082,11 +1094,15 @@ void MusicEngine::tickCrossfade()
     const double progress = durationMs > 0 ? std::clamp(static_cast<double>(elapsedMs) / durationMs, 0.0, 1.0) : 1.0;
     crossfadeProgress_ = progress;
     emit crossfadeProgressChanged();
-    const double outgoing = 100.0 * (1.0 - progress);
-    const double incoming = 100.0 * progress;
-    if (mainBackend_) setBackendVolume(mainBackend_.get(), outgoing);
-    if (secondaryBackend_) setBackendVolume(secondaryBackend_.get(), incoming);
+    applyCrossfadeVolumes(progress);
     if (progress >= 1.0) finishCrossfade();
+}
+
+void MusicEngine::applyCrossfadeVolumes(double progress)
+{
+    const double percent = playbackVolumePercent();
+    if (mainBackend_) setBackendVolume(mainBackend_.get(), percent * (1.0 - progress));
+    if (secondaryBackend_) setBackendVolume(secondaryBackend_.get(), percent * progress);
 }
 
 void MusicEngine::finishCrossfade()
@@ -1099,8 +1115,8 @@ void MusicEngine::finishCrossfade()
     MediaBackend *oldMain = mainBackend_.get();
     std::swap(mainBackend_, secondaryBackend_);
     if (oldMain != nullptr) oldMain->stop();
-    setBackendVolume(mainBackend_.get(), 100);
-    if (oldMain != nullptr) setBackendVolume(oldMain, 100);
+    setBackendVolume(mainBackend_.get(), playbackVolumePercent());
+    if (oldMain != nullptr) setBackendVolume(oldMain, playbackVolumePercent());
     activeQueueIndex_ = crossfadeTargetIndex_;
     crossfadeTargetIndex_ = -1;
     crossfadeProgress_ = 0;
@@ -1138,7 +1154,7 @@ void MusicEngine::cancelCrossfade()
     crossfadeTimer_.stop();
     if (secondaryBackend_) {
         secondaryBackend_->stop();
-        setBackendVolume(secondaryBackend_.get(), 100);
+        setBackendVolume(secondaryBackend_.get(), playbackVolumePercent());
     }
     crossfadeActive_ = false;
     crossfadeProgress_ = 0;
@@ -1147,11 +1163,102 @@ void MusicEngine::cancelCrossfade()
     emit crossfadeProgressChanged();
 }
 
+double MusicEngine::playbackVolumePercent() const
+{
+    return std::clamp(playbackVolume_, 0.0, 1.0) * 100.0;
+}
+
+void MusicEngine::setVolume(double volume)
+{
+    if (!std::isfinite(volume)) return;
+    const double clamped = std::clamp(volume, 0.0, 1.0);
+    if (std::abs(playbackVolume_ - clamped) < 1e-9) return;
+    playbackVolume_ = clamped;
+    if (crossfadeActive_) applyCrossfadeVolumes(crossfadeProgress_);
+    else if (mainBackend_) setBackendVolume(mainBackend_.get(), playbackVolumePercent());
+    emit volumeChanged();
+    updateBitPerfectState();
+}
+
 void MusicEngine::setBackendVolume(MediaBackend *backend, double volume)
 {
     if (backend == nullptr) return;
     const double clamped = std::clamp(volume, 0.0, 100.0);
     backend->setPropertyString(QStringLiteral("volume"), QString::number(clamped, 'f', 4));
+}
+
+void MusicEngine::trimPlaylistToCurrentTrack()
+{
+    if (!mainBackend_ || mpvQueueIndices_.isEmpty()) {
+        mpvQueueIndices_.clear();
+        currentMpvSlot_ = 0;
+        nextFileLoadedSlot_ = 0;
+        return;
+    }
+    const int count = mpvQueueIndices_.size();
+    int current = std::clamp(currentMpvSlot_, 0, count - 1);
+    for (int slot = count - 1; slot > current; --slot) {
+        mainBackend_->command({QStringLiteral("playlist-remove"), QString::number(slot)});
+    }
+    for (int slot = current - 1; slot >= 0; --slot) {
+        mainBackend_->command({QStringLiteral("playlist-remove"), QString::number(slot)});
+    }
+    mpvQueueIndices_ = {mpvQueueIndices_.value(current)};
+    currentMpvSlot_ = 0;
+    nextFileLoadedSlot_ = 1;
+}
+
+bool MusicEngine::applyQueueEdit(const QVariantList &tracks, int currentIndex)
+{
+    if (queue_ == nullptr) return false;
+    const QVariantList oldTracks = queue_->queue();
+    QString activeId;
+    if (activeQueueIndex_ >= 0 && activeQueueIndex_ < oldTracks.size()) {
+        activeId = oldTracks.at(activeQueueIndex_).toMap().value(QStringLiteral("publicId")).toString();
+    }
+    applyingQueueEdit_ = true;
+    const bool replaced = queue_->replaceQueue(tracks, currentIndex);
+    applyingQueueEdit_ = false;
+    if (!replaced) return false;
+
+    const bool activePlayback = !activeId.isEmpty() && state_ != QStringLiteral("idle")
+                                && state_ != QStringLiteral("error");
+    if (!activePlayback) {
+        emit currentTrackChanged();
+        return true;
+    }
+
+    int newIndex = -1;
+    if (currentIndex >= 0 && currentIndex < tracks.size()
+        && tracks.at(currentIndex).toMap().value(QStringLiteral("publicId")).toString() == activeId) {
+        newIndex = currentIndex;
+    } else {
+        for (int i = 0; i < tracks.size(); ++i) {
+            if (tracks.at(i).toMap().value(QStringLiteral("publicId")).toString() == activeId) {
+                newIndex = i;
+                break;
+            }
+        }
+    }
+
+    ++prefetchGeneration_;
+    if (mpvQueueIndices_.isEmpty()) {
+        activeQueueIndex_ = newIndex;
+        emit currentTrackChanged();
+        return true;
+    }
+    trimPlaylistToCurrentTrack();
+    if (newIndex >= 0) {
+        activeQueueIndex_ = newIndex;
+        mpvQueueIndices_ = {newIndex};
+        emit currentTrackChanged();
+        prefetchFrom(activeQueueIndex_);
+    } else {
+        activeQueueIndex_ = -1;
+        mpvQueueIndices_ = {-1};
+        emit currentTrackChanged();
+    }
+    return true;
 }
 
 void MusicEngine::fail(const QString &message)

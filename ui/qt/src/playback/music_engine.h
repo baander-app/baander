@@ -43,6 +43,7 @@ class MusicEngine : public QObject
     Q_PROPERTY(double position READ position NOTIFY positionChanged)
     Q_PROPERTY(double duration READ duration NOTIFY durationChanged)
     Q_PROPERTY(bool paused READ paused NOTIFY pausedChanged)
+    Q_PROPERTY(double volume READ volume WRITE setVolume NOTIFY volumeChanged)
     Q_PROPERTY(int currentIndex READ currentIndex NOTIFY currentTrackChanged)
     Q_PROPERTY(QVariantMap currentTrack READ currentTrack NOTIFY currentTrackChanged)
     Q_PROPERTY(QString outputMode READ outputMode NOTIFY outputModeChanged)
@@ -83,6 +84,10 @@ public:
     double position() const { return position_; }
     double duration() const { return duration_; }
     bool paused() const { return paused_; }
+    /** The box's playback volume, 0..1, mapped to mpv's 0..100 volume scale. */
+    double volume() const { return playbackVolume_; }
+    Q_INVOKABLE void setVolume(double volume);
+    bool applyQueueEdit(const QVariantList &tracks, int currentIndex);
     int currentIndex() const { return activeQueueIndex_; }
     QVariantMap currentTrack() const;
     QString outputMode() const { return bitPerfect() ? QStringLiteral("bit-perfect") : QStringLiteral("processed"); }
@@ -110,6 +115,7 @@ signals:
     void positionChanged();
     void durationChanged();
     void pausedChanged();
+    void volumeChanged();
     void currentTrackChanged();
     void outputModeChanged();
     void audioProcessingChanged();
@@ -170,7 +176,10 @@ private:
     void startCrossfade(int nextIndex, const QString &url);
     void finishCrossfade();
     void cancelCrossfade();
+    double playbackVolumePercent() const;
     void setBackendVolume(MediaBackend *backend, double volume);
+    void applyCrossfadeVolumes(double progress);
+    void trimPlaylistToCurrentTrack();
 
     void onPlaylistStarted(const QString &playlistId, const QString &name, const QVariantList &tracks);
     void onQueueIndexChanged();
@@ -224,7 +233,9 @@ private:
     int playGeneration_ = 0;
     bool pendingPlaylistStart_ = false;
     bool syncingFromEngine_ = false;
+    bool applyingQueueEdit_ = false;
     int prefetchGeneration_ = 0;
+    double playbackVolume_ = 1.0;
 
     QHash<QString, UrlState> urlStates_;
     LoudnessCache loudnessCache_;

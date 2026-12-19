@@ -74,6 +74,7 @@ TestCase {
         property real duration: 100
         property bool paused: false
         property int toggleCount: 0
+        property real volume: 0.5
         signal clientMessage(string name, var args)
 
         function sendKey(name) {
@@ -83,6 +84,10 @@ TestCase {
         function togglePause() {
             toggleCount += 1;
             paused = !paused;
+        }
+
+        function setVolume(value) {
+            volume = Math.max(0, Math.min(1, value));
         }
     }
 
@@ -274,5 +279,53 @@ TestCase {
         wait(0);
         verify(screen.chromeVisible);
         verify(screen.backButton.activeFocus);
+    }
+
+    function test_volume_controls_show_and_adjust_engine_volume() {
+        const screen = create(playerWithEngineComponent);
+        verify(screen !== null);
+        wait(0);
+        compare(screen.volumeTextLabel.text, "Volume 50%");
+        verify(screen.backButton.activeFocus);
+
+        pressKey(Qt.Key_Right);
+        verify(screen.audioButton.activeFocus);
+        pressKey(Qt.Key_Right);
+        verify(screen.subtitleButton.activeFocus);
+        pressKey(Qt.Key_Right);
+        verify(screen.volumeDownButton.activeFocus);
+        compare(activeFocusLeaves(screen), 1);
+        compare(visibleFocusRings(screen), 1);
+        pressKey(Qt.Key_Return);
+        fuzzyCompare(fakeEngine.volume, 0.45, 0.0001);
+        compare(screen.volumeTextLabel.text, "Volume 45%");
+
+        pressKey(Qt.Key_Right);
+        verify(screen.volumeUpButton.activeFocus);
+        pressKey(Qt.Key_Return);
+        fuzzyCompare(fakeEngine.volume, 0.5, 0.0001);
+        compare(screen.volumeTextLabel.text, "Volume 50%");
+
+        screen.chromeVisible = false;
+        wait(0);
+        pressKey(Qt.Key_VolumeDown);
+        fuzzyCompare(fakeEngine.volume, 0.45, 0.0001);
+        compare(screen.volumeTextLabel.text, "Volume 45%");
+
+        fakeEngine.volume = 0.99;
+        wait(0);
+        pressKey(Qt.Key_VolumeUp);
+        fuzzyCompare(fakeEngine.volume, 1.0, 0.0001);
+        compare(screen.volumeTextLabel.text, "Volume 100%");
+
+        screen.chromeVisible = true;
+        wait(0);
+        screen.backButton.forceActiveFocus();
+        pressKey(Qt.Key_Return);
+        let leaves = 0;
+        screen.backRequested.connect(function() { leaves += 1; });
+        pressKey(Qt.Key_Escape);
+        verify(!screen.chromeVisible);
+        compare(leaves, 0);
     }
 }

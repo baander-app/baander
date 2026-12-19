@@ -141,7 +141,30 @@ void VideoPlaybackEngine::setRefreshRateMatchingEnabled(bool enabled)
 {
     if (refreshRateMatchingEnabled_ == enabled) return;
     refreshRateMatchingEnabled_ = enabled;
-    if (!enabled) restoreRefreshRate();
+    if (!enabled) {
+        restoreRefreshRate();
+    } else if (backend_ && lastFrameRate_ > 0
+               && (state_ == QStringLiteral("playing") || state_ == QStringLiteral("paused")
+                   || state_ == QStringLiteral("loading"))) {
+        beginRefreshRateSwitch(lastFrameRate_);
+    }
+}
+
+void VideoPlaybackEngine::setVolume(double volume)
+{
+    if (!std::isfinite(volume)) return;
+    const double clamped = std::clamp(volume, 0.0, 1.0);
+    if (std::abs(volume_ - clamped) < 1e-9) return;
+    volume_ = clamped;
+    applyVolumeToBackend();
+    emit volumeChanged();
+}
+
+void VideoPlaybackEngine::applyVolumeToBackend()
+{
+    if (!backend_) return;
+    backend_->setPropertyString(QStringLiteral("volume"),
+                                QString::number(std::clamp(volume_, 0.0, 1.0) * 100.0, 'f', 4));
 }
 
 void VideoPlaybackEngine::setRefreshRateRunner(CommandRunner runner)
@@ -220,6 +243,7 @@ void VideoPlaybackEngine::resetForPlayback()
     droppedFrames_ = 0;
     encodedJobIds_.clear();
     refreshObservedFromMpv_ = false;
+    lastFrameRate_ = 0;
     presentationActive_ = false;
     presentationSequence_ = 0;
     presentationLoop_ = false;
@@ -264,6 +288,7 @@ void VideoPlaybackEngine::play(const VideoPlaybackRequest &request)
         fail(backendError.isEmpty() ? QStringLiteral("The playback backend could not be initialized.") : backendError);
         return;
     }
+    applyVolumeToBackend();
     state_ = QStringLiteral("negotiating");
     emit stateChanged();
     emit deliveryChanged();
@@ -314,6 +339,7 @@ void VideoPlaybackEngine::playPresentation(const QUrl &source, bool loop, int se
         emit presentationFailed(sequence);
         return;
     }
+    applyVolumeToBackend();
     backend_->setPropertyString(QStringLiteral("loop-file"), loop ? QStringLiteral("inf") : QStringLiteral("no"));
     state_ = QStringLiteral("loading");
     paused_ = false;
@@ -475,6 +501,7 @@ void VideoPlaybackEngine::loadUrl(const QString &url, qint64 expiresAtMs, double
     clearSidecarSubtitle();
     mediaFileLoaded_ = false;
     scheduleExpiryCheck();
+    applyVolumeToBackend();
     if (request_.frameRate > 0) beginRefreshRateSwitch(request_.frameRate);
     trackSelectionPending_ = true;
     position_ = std::max(0.0, sourcePosition);
@@ -668,6 +695,7 @@ void VideoPlaybackEngine::restoreRefreshRate()
 
 void VideoPlaybackEngine::beginRefreshRateSwitch(double videoFrameRate)
 {
+    if (std::isfinite(videoFrameRate) && videoFrameRate > 0) lastFrameRate_ = videoFrameRate;
     if (!refreshRateMatchingEnabled_ || !std::isfinite(videoFrameRate) || videoFrameRate <= 0) return;
     if (activeRefreshPlan_) {
         const double active = activeRefreshPlan_->target.rateHz;

@@ -59,16 +59,29 @@ fade. With equalizer, normalisation and crossfade off, `MusicEngine` removes the
 replaygain off. `MusicEngine` links `packages/baander-audio-core` as a static subproject with its exact-arithmetic
 flags (`-ffp-contract=off`, no associative-math options) and measures through the same pinned LGPL FFmpeg libraries;
 the live `af-command` gain path and PipeWire exclusive output on the owner's desktop remain box-spike items.
+`MusicEngine::volume` and `VideoPlaybackEngine::volume` carry the box volume from 0 to 1, mapped to mpv's 0 to 100
+volume scale; the server's `volume` control and the Now Playing and player controls all set the same engine seam.
+The level persists across tracks, episodes and idle playback, and a level below 100 keeps the music engine off the
+bit-perfect path because mpv scales samples in its software mixer.
 
 `DiscMenuClient` opens a disc title's menu session, follows its overlay revisions and presentation videos over the member's live socket with HTTP reads as fallback, serializes remote keys to the menu input route, hands a chosen title to the playback session, and releases the session on close. Downloaded presentation MP4s play through `VideoPlaybackEngine` in mpv; loop presentations set `loop-file=inf`, and mpv's end state reports completion so `DiscMenuClient` can advance, skip to the last ready presentation, or hand off between menu videos and disc titles. `DiscMenuOverlay` draws the current overlay image above the player and routes arrows and OK to the menu while it is shown, using a transparent backdrop while a presentation or a title behind a pop-up is drawn by mpv. Back from a disc title calls the disc root menu at the current position; Back or Close while the menu is shown closes the session and leaves the player.
 
-`NowPlayingScreen` shows the current track's artwork, title, artist, album and progress, a focusable queue, and lyrics from `core::LyricsModel`. The model fetches `GET /api/songs/{publicId}/lyrics` through the member's `ApiClient`, parses synced LRC lines with the web synchronizer's default offset and highlights the line for the engine's position; a song without synced lines shows its plain lyrics. The screen reads the bit-perfect or processed indicator from `MusicEngine::outputMode`. OK on a queue entry plays it, Space or the media play/pause keys toggle playback wherever focus is, and Back leaves playback running. `LibraryRoot` passes the same queue, engine and lyrics model to each `NowPlayingScreen` and exposes `handleRailEntry()` for the rail's Now playing entry, so reopening the screen keeps the queue and lyrics intact. The QML tests cover these scenarios with fakes, and `tst_now_playing_integration` drives the screen with the real `MusicEngine` and `LyricsModel`.
+`NowPlayingScreen` shows the current track's artwork, title, artist, album and progress, a focusable queue, and lyrics from `core::LyricsModel`. The model fetches `GET /api/songs/{publicId}/lyrics` through the member's `ApiClient`, parses synced LRC lines with the web synchronizer's default offset and highlights the line for the engine's position; a song without synced lines shows its plain lyrics. The screen reads the bit-perfect or processed indicator from `MusicEngine::outputMode`. OK on a queue entry plays it, Space or the media play/pause keys toggle playback wherever focus is, the volume buttons and volume keys step the engine volume, and Back leaves playback running. `LibraryRoot` passes the same queue, engine and lyrics model to each `NowPlayingScreen` and exposes `handleRailEntry()` for the rail's Now playing entry, so reopening the screen keeps the queue and lyrics intact. The player screen's chrome carries the same volume steps for video. The QML tests cover these scenarios with fakes, and `tst_now_playing_integration` drives the screen with the real `MusicEngine` and `LyricsModel`.
+
+The playback endpoint's `queue` command replaces the queue and cursor without restarting the current track: append,
+insert, remove, reorder and clear update `PlaybackQueue`, remap the active index and rebuild `MusicEngine`'s prefetched
+mpv playlist entries. Clearing keeps the current track running until the stop command arrives, and out-of-bounds
+cursors or malformed queues are rejected without changing the queue.
 
 The box configuration file accepts `refresh_rate_matching=off` (also `false`, `no`, `0`) to turn refresh-rate
 switching off; it defaults on. `kscreen-doctor` supplies the output modes and switches them within a 0.05 % relative
 match of the video frame rate, restoring the previous mode on stop. It also accepts `cec_device` (default
 `/dev/cec0`) and `cec_physical_address` (default `1.0.0.0`) for the HDMI-CEC wake device and the box's HDMI physical
-address.
+address. The rail's Box settings screen shows the server URL, key storage backend with TPM status, and the
+refresh-rate matching toggle; toggling applies to the running `VideoPlaybackEngine` immediately (switching or
+restoring the active video) and saves the file atomically while preserving comments and unrelated keys, keeping 0600
+or 0644 permissions. `tst_box_config`, `tst_playback_engine` and `tst_app_controller` cover the write path, live
+toggle and controller wiring.
 
 The app id `app.baander` names the desktop file and is the Wayland app id of the app's windows. The display name is
 Bånder. The application name `baander` names the data directory, `~/.local/share/baander`.
@@ -105,7 +118,7 @@ shell. The controller starts `MemberLiveSessions` for every signed-in member, ga
 viewing and lyrics models to that member's client. `EnginePlaybackAdapter` maps playback endpoint commands onto `MusicEngine` and
 `VideoPlayerSession`/`VideoPlaybackEngine`, so local screens and remote sends share the same player. `Main.qml` binds the
 window to the controller; `AppRoot` and `AppWorkspace` in `Baander.Screens` route the screen seams, rail entries, player
-overlay, prompts and rail-PIN prompt. Closing the window shuts the live sessions down so every member receives a close
+overlay, prompts, member settings, box settings and rail-PIN prompt. Closing the window shuts the live sessions down so every member receives a close
 report.
 
 ## Build and test

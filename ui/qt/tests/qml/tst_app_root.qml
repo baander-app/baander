@@ -88,6 +88,12 @@ TestCase {
             property string settingsStatusMessage: ""
             property bool settingsClearingPin: false
             property bool pinApprovalActive: false
+            property bool boxRefreshRateMatching: true
+            property string boxKeyStorageSummary: "Files (no TPM found)"
+            property string boxKeyStorageBackend: "file"
+            property string boxServerUrl: "https://baander.app"
+            property string boxConfigPath: "/etc/baander/box.conf"
+            property string boxSettingsStatusMessage: ""
 
             property QtObject homeModel: QtObject {
                 property var rows: []
@@ -259,6 +265,13 @@ TestCase {
             function changeMemberPin(current, next) { record("changeMemberPin", current + ">" + next); }
             function clearMemberPin() { record("clearMemberPin"); }
             function cancelPinApproval() { record("cancelPinApproval"); }
+            function openBoxSettings() { record("openBoxSettings"); route = "boxSettings"; }
+            function closeBoxSettings() { record("closeBoxSettings"); route = "shell"; }
+            function setBoxRefreshRateMatching(enabled) {
+                record("setBoxRefreshRateMatching", String(enabled));
+                boxRefreshRateMatching = enabled;
+            }
+            function toggleBoxRefreshRateMatching() { setBoxRefreshRateMatching(!boxRefreshRateMatching); }
             function openMovieDetail(id) { record("openMovieDetail", id); }
             function reloadMovieDetail() { record("reloadMovieDetail"); }
             function openSeriesDetail(id) { record("openSeriesDetail", id); }
@@ -481,6 +494,45 @@ TestCase {
         f.controller.route = "picker";
         wait(0);
         verify(f.root.pickerScreen.visible);
+    }
+
+    function test_box_settings_rail_entry_toggles_and_returns() {
+        const f = createRoot();
+        f.controller.route = "shell";
+        f.controller.activeMemberId = "member-a";
+        wait(0);
+        verify(f.root.shell.rail.focusEntry("boxSettings"));
+        wait(0);
+        verify(f.root.shell.rail.itemForEntry("boxSettings").activeFocus);
+        pressKey(Qt.Key_Return);
+        wait(0);
+        verify(f.controller.calls.indexOf("openBoxSettings") >= 0);
+        compare(f.controller.route, "boxSettings");
+        verify(f.root.boxSettingsScreen.visible);
+        verify(!f.root.shell.visible);
+        compare(f.root.boxSettingsScreen.serverUrlText.text, "https://baander.app");
+        compare(f.root.boxSettingsScreen.keyStorageSummaryText.text, "Files (no TPM found)");
+        compare(f.root.boxSettingsScreen.keyStorageBackendText.text, "Files");
+        compare(f.root.boxSettingsScreen.refreshRateButton.text, "Refresh rate matching: On");
+        wait(0);
+        verify(f.root.boxSettingsScreen.refreshRateButton.activeFocus);
+        compare(activeFocusLeaves(f.root), 1);
+
+        pressKey(Qt.Key_Return);
+        verify(f.controller.calls.indexOf("setBoxRefreshRateMatching:false") >= 0);
+        wait(0);
+        compare(f.root.boxSettingsScreen.refreshRateButton.text, "Refresh rate matching: Off");
+        pressKey(Qt.Key_Return);
+        verify(f.controller.calls.indexOf("setBoxRefreshRateMatching:true") >= 0);
+        wait(0);
+        compare(f.root.boxSettingsScreen.refreshRateButton.text, "Refresh rate matching: On");
+
+        pressKey(Qt.Key_Escape);
+        verify(f.controller.calls.indexOf("closeBoxSettings") >= 0);
+        compare(f.controller.route, "shell");
+        wait(0);
+        verify(!f.root.boxSettingsScreen.visible);
+        verify(f.root.shell.visible);
     }
 
     function test_video_playback_failure_overlay_and_player_back() {

@@ -1,8 +1,13 @@
 #include "core/box_config.h"
 
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QTemporaryDir>
 #include <QTest>
+
+#include <sys/stat.h>
+#include <unistd.h>
 
 using namespace Qt::StringLiterals;
 using namespace baander::core;
@@ -16,6 +21,20 @@ QString writeConfig(const QTemporaryDir &directory, const QByteArray &contents)
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) return {};
     file.write(contents);
     return path;
+}
+
+QByteArray readAll(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) return {};
+    return file.readAll();
+}
+
+mode_t modeOf(const QString &path)
+{
+    struct stat info {};
+    if (::stat(QFile::encodeName(path).constData(), &info) != 0) return 0;
+    return info.st_mode & 0777;
 }
 
 } // namespace
@@ -143,6 +162,127 @@ private slots:
             QVERIFY(!invalid.isValid());
             QVERIFY(error.contains(u"cec_"_s));
         }
+    }
+
+    void persistsRefreshRateMatchingAtomicallyPreservingCommentsAndKeys()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = writeConfig(directory,
+                                         "# Bånder TV box\n"
+                                         "server_url = https://baander.app\n"
+                                         "device_name = \"Living room\"\n"
+                                         "refresh_rate_matching = on\n"
+                                         "custom_key = keep me\n");
+        QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                                        | QFileDevice::ReadGroup | QFileDevice::ReadOther);
+        QCOMPARE(modeOf(path), 0644u);
+
+        BoxConfig config = BoxConfig::load(path);
+        QVERIFY(config.isValid());
+        QVERIFY(config.refreshRateMatching());
+        QString error;
+        QVERIFY2(config.setRefreshRateMatching(false, &error), qPrintable(error));
+        QVERIFY(!config.refreshRateMatching());
+
+        const QByteArray written = readAll(path);
+        QVERIFY(written.contains("# Bånder TV box"));
+        QVERIFY(written.contains("server_url = https://baander.app"));
+        QVERIFY(written.contains("device_name = \"Living room\""));
+        QVERIFY(written.contains("custom_key = keep me"));
+        QVERIFY(written.contains("refresh_rate_matching = off"));
+        QCOMPARE(modeOf(path), 0644u);
+        const QStringList entries = QDir(directory.path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot);
+        QCOMPARE(entries.size(), 1);
+
+        const BoxConfig reloaded = BoxConfig::load(path, &error);
+        QVERIFY2(reloaded.isValid(), qPrintable(error));
+        QVERIFY(!reloaded.refreshRateMatching());
+        QCOMPARE(reloaded.serverBaseUrl(), QUrl(u"https://baander.app"_s));
+        QCOMPARE(reloaded.deviceName(), u"Living room"_s);
+    }
+
+    void persistCreatesMissingFileWithReadableConfigPermissions()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(u"created.conf"_s);
+        QString error;
+        QVERIFY2(BoxConfig::persistRefreshRateMatching(path, false, &error), qPrintable(error));
+        QVERIFY(QFileInfo::exists(path));
+        QCOMPARE(modeOf(path), 0644u);
+        QCOMPARE(readAll(path), QByteArrayLiteral("refresh_rate_matching=off\n"));
+        QVERIFY2(BoxConfig::persistRefreshRateMatching(path, true, &error), qPrintable(error));
+        QCOMPARE(readAll(path), QByteArrayLiteral("refresh_rate_matching=on\n"));
+    }
+
+    void persistPreservesPrivateFilePermissions()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = writeConfig(directory,
+                                         "server_url=https://baander.app\nrefresh_rate_matching=on\n");
+        QVERIFY(QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner));
+        QCOMPARE(modeOf(path), 0600u);
+        QString error;
+        QVERIFY2(BoxConfig::persistRefreshRateMatching(path, false, &error), qPrintable(error));
+        QCOMPARE(modeOf(path), 0600u);
+        const BoxConfig reloaded = BoxConfig::load(path);
+        QVERIFY(reloaded.isValid());
+        QVERIFY(!reloaded.refreshRateMatching());
+    }
+
+    void persistReplacesLegacyRefreshRateSwitchingKey()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = writeConfig(directory,
+                                         "server_url=https://baander.app\nrefresh_rate_switching=on\n");
+        QString error;
+        QVERIFY2(BoxConfig::persistRefreshRateMatching(path, false, &error), qPrintable(error));
+        const BoxConfig reloaded = BoxConfig::load(path, &error);
+        QVERIFY2(reloaded.isValid(), qPrintable(error));
+        QVERIFY(!reloaded.refreshRateMatching());
+        QVERIFY(readAll(path).contains("refresh_rate_matching=off"));
+    }
+
+    void persistRefusesSymbolicLink()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString target = directory.filePath(u"real.conf"_s);
+        QFile file(target);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("server_url=https://baander.app\nrefresh_rate_matching=on\n");
+        file.close();
+        const QString link = directory.filePath(u"link.conf"_s);
+        QCOMPARE(::symlink(QFile::encodeName(target).constData(), QFile::encodeName(link).constData()), 0);
+        QString error;
+        QVERIFY(!BoxConfig::persistRefreshRateMatching(link, false, &error));
+        QVERIFY(error.contains(u"symbolic link"_s));
+        QVERIFY(readAll(target).contains("refresh_rate_matching=on"));
+    }
+
+    void saveWritesConfigurationPreservingOtherLines()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = writeConfig(directory,
+                                         "# keep\n"
+                                         "server_url=https://old.baander.app\n"
+                                         "device_name=Old\n"
+                                         "refresh_rate_matching=on\n"
+                                         "someone_else=value\n");
+        BoxConfig config = BoxConfig::load(path);
+        QVERIFY(config.isValid());
+        QVERIFY(config.setRefreshRateMatching(false));
+        QVERIFY(config.save());
+        const BoxConfig reloaded = BoxConfig::load(path);
+        QVERIFY(reloaded.isValid());
+        QVERIFY(!reloaded.refreshRateMatching());
+        const QByteArray written = readAll(path);
+        QVERIFY(written.contains("# keep"));
+        QVERIFY(written.contains("someone_else=value"));
     }
 };
 

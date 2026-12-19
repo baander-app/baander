@@ -82,6 +82,15 @@ FocusScope {
 
     readonly property real screenPosition: root.engine && typeof root.engine.position === "number"
         ? root.engine.position : 0
+    property real fallbackVolume: 1.0
+    property real volumeStep: 0.05
+    readonly property real engineVolume: {
+        if (root.engine && typeof root.engine.volume === "number" && isFinite(root.engine.volume)) {
+            return Math.max(0, Math.min(1, root.engine.volume));
+        }
+        return root.fallbackVolume;
+    }
+    readonly property string volumeText: "Volume " + Math.round(root.engineVolume * 100) + "%"
     readonly property real screenDuration: {
         if (root.engine && typeof root.engine.duration === "number" && root.engine.duration > 0) {
             return root.engine.duration;
@@ -174,6 +183,9 @@ FocusScope {
     property alias positionLabel: positionLabel
     property alias durationLabel: durationLabel
     property alias playPauseButton: playPauseControl
+    property alias volumeDownButton: volumeDownControl
+    property alias volumeUpButton: volumeUpControl
+    property alias volumeTextLabel: volumeLabel
     property alias outputModeIndicator: outputModeIndicatorLabel
     property alias queueRepeater: queueEntryRepeater
     property alias queueFlickable: queueScroll
@@ -317,6 +329,36 @@ FocusScope {
         }
     }
 
+    function setVolume(value) {
+        if (typeof value !== "number" || !isFinite(value)) return;
+        const clamped = Math.max(0, Math.min(1, value));
+        if (root.engine) {
+            if (typeof root.engine.setVolume === "function") {
+                root.engine.setVolume(clamped);
+                return;
+            }
+            if (typeof root.engine.volume === "number") {
+                root.engine.volume = clamped;
+                return;
+            }
+        }
+        root.fallbackVolume = clamped;
+    }
+
+    function adjustVolume(delta) {
+        root.setVolume(root.engineVolume + delta);
+    }
+
+    function focusVolumeDown() {
+        if (volumeDownControl.visible) volumeDownControl.forceActiveFocus();
+        else root.focusPlayPause();
+    }
+
+    function focusVolumeUp() {
+        if (volumeUpControl.visible) volumeUpControl.forceActiveFocus();
+        else root.focusPlayPause();
+    }
+
     function focusQueue(index) {
         if (queueEntryRepeater.count === 0) {
             root.focusPlayPause();
@@ -374,6 +416,14 @@ FocusScope {
             root.togglePlayback();
             return true;
         }
+        if (name === "volumeUp") {
+            root.adjustVolume(root.volumeStep);
+            return true;
+        }
+        if (name === "volumeDown") {
+            root.adjustVolume(-root.volumeStep);
+            return true;
+        }
         if (name === "mediaPlay") {
             root.setPlayback(true);
             return true;
@@ -398,28 +448,40 @@ FocusScope {
             if (onQueue) root.playQueueEntry(root.queueFocusIndex);
             else if (root.isDescendant(active, backControl)) root.backRequested();
             else if (root.isDescendant(active, playPauseControl)) root.togglePlayback();
+            else if (root.isDescendant(active, volumeDownControl)) root.adjustVolume(-root.volumeStep);
+            else if (root.isDescendant(active, volumeUpControl)) root.adjustVolume(root.volumeStep);
             else root.togglePlayback();
             return true;
         }
         if (name === "left") {
             if (onQueue) root.focusPlayPause();
             else if (root.isDescendant(active, playPauseControl)) root.focusBack();
+            else if (root.isDescendant(active, volumeUpControl)) root.focusVolumeDown();
+            else if (root.isDescendant(active, volumeDownControl)) root.focusBack();
             return true;
         }
         if (name === "right") {
             if (root.isDescendant(active, backControl)) root.focusPlayPause();
             else if (root.isDescendant(active, playPauseControl)) root.focusQueue(root.queueFocusIndex);
+            else if (root.isDescendant(active, volumeDownControl)) root.focusVolumeUp();
+            else if (root.isDescendant(active, volumeUpControl)) root.focusPlayPause();
             return true;
         }
         if (name === "up") {
             if (onQueue && root.queueFocusIndex > 0) root.focusQueue(root.queueFocusIndex - 1);
             else if (root.isDescendant(active, playPauseControl)) root.focusBack();
+            else if (root.isDescendant(active, backControl)) root.focusVolumeDown();
+            else if (root.isDescendant(active, volumeDownControl)
+                     || root.isDescendant(active, volumeUpControl)) root.focusBack();
             return true;
         }
         if (name === "down") {
             if (onQueue && root.queueFocusIndex + 1 < root.queueCount) root.focusQueue(root.queueFocusIndex + 1);
             else if (root.isDescendant(active, playPauseControl) || root.isDescendant(active, backControl)) {
                 root.focusQueue(root.queueFocusIndex);
+            } else if (root.isDescendant(active, volumeDownControl)
+                       || root.isDescendant(active, volumeUpControl)) {
+                root.focusPlayPause();
             }
             return true;
         }
@@ -435,6 +497,8 @@ FocusScope {
         else if (key === Qt.Key_Return || key === Qt.Key_Enter) name = "ok";
         else if (key === Qt.Key_Escape || key === Qt.Key_Back || key === Qt.Key_Backspace) name = "back";
         else if (key === Qt.Key_Space) name = "space";
+        else if (key === Qt.Key_VolumeUp) name = "volumeUp";
+        else if (key === Qt.Key_VolumeDown) name = "volumeDown";
         else if (key === Qt.Key_MediaTogglePlayPause) name = "playPause";
         else if (key === Qt.Key_MediaPlay) name = "mediaPlay";
         else if (key === Qt.Key_MediaPause) name = "mediaPause";
@@ -668,6 +732,40 @@ FocusScope {
                 variant: "primary"
                 spaceActivates: false
                 onActivated: root.togglePlayback()
+            }
+
+            Row {
+                id: volumeRow
+                width: infoColumn.width
+                spacing: Theme.space.sm
+
+                FocusButton {
+                    id: volumeDownControl
+                    objectName: "nowPlayingVolumeDown"
+                    text: "Volume -"
+                    variant: "secondary"
+                    spaceActivates: false
+                    onActivated: root.adjustVolume(-root.volumeStep)
+                }
+
+                FocusButton {
+                    id: volumeUpControl
+                    objectName: "nowPlayingVolumeUp"
+                    text: "Volume +"
+                    variant: "secondary"
+                    spaceActivates: false
+                    onActivated: root.adjustVolume(root.volumeStep)
+                }
+            }
+
+            TypeText {
+                id: volumeLabel
+                objectName: "nowPlayingVolume"
+                width: infoColumn.width
+                text: root.volumeText
+                typeRole: Theme.text.bodySm
+                color: Theme.color.mutedForeground
+                horizontalAlignment: Text.AlignLeft
             }
         }
 

@@ -40,6 +40,8 @@ public:
 
     Q_INVOKABLE bool startPlaylist(const QString &playlistId, const QString &name,
                                    const QVariantList &tracks);
+    /** Replaces the queue and cursor without touching playback state or source identity. */
+    bool replaceQueue(const QVariantList &tracks, int currentIndex);
     Q_INVOKABLE void playAt(int index);
     Q_INVOKABLE void next();
     Q_INVOKABLE void previous();

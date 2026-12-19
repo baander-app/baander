@@ -63,6 +63,7 @@ struct AppOptions
     QString dataDirectory;
     QUrl serverBaseUrl;
     QString deviceName;
+    QString boxConfigPath;
     QString deviceId;
     QUrl webSocketUrl;
     bool refreshRateMatching = true;
@@ -113,6 +114,12 @@ class AppController : public QObject
     Q_PROPERTY(QString settingsStatusMessage READ settingsStatusMessage NOTIFY memberSettingsChanged)
     Q_PROPERTY(bool settingsClearingPin READ settingsClearingPin NOTIFY memberSettingsChanged)
     Q_PROPERTY(bool pinApprovalActive READ pinApprovalActive NOTIFY pinApprovalChanged)
+    Q_PROPERTY(bool boxRefreshRateMatching READ boxRefreshRateMatching NOTIFY boxSettingsChanged)
+    Q_PROPERTY(QString boxKeyStorageSummary READ boxKeyStorageSummary NOTIFY boxSettingsChanged)
+    Q_PROPERTY(QString boxKeyStorageBackend READ boxKeyStorageBackend NOTIFY boxSettingsChanged)
+    Q_PROPERTY(QString boxServerUrl READ boxServerUrl NOTIFY boxSettingsChanged)
+    Q_PROPERTY(QString boxConfigPath READ boxConfigPath NOTIFY boxSettingsChanged)
+    Q_PROPERTY(QString boxSettingsStatusMessage READ boxSettingsStatusMessage NOTIFY boxSettingsChanged)
 
     Q_PROPERTY(QObject *homeModel READ homeModelObject CONSTANT)
     Q_PROPERTY(QObject *gridModel READ gridModelObject CONSTANT)
@@ -201,6 +208,13 @@ public:
     bool settingsClearingPin() const;
     bool pinApprovalActive() const { return pinApprovalActive_; }
 
+    bool boxRefreshRateMatching() const { return boxRefreshRateMatching_; }
+    QString boxKeyStorageSummary() const;
+    QString boxKeyStorageBackend() const;
+    QString boxServerUrl() const { return boxServerUrl_; }
+    QString boxConfigPath() const;
+    QString boxSettingsStatusMessage() const { return boxSettingsStatusMessage_; }
+
     QObject *homeModelObject() { return &homeModel_; }
     QObject *gridModelObject() { return &gridModel_; }
     QObject *detailModelObject() { return &detailModel_; }
@@ -272,6 +286,10 @@ public:
     Q_INVOKABLE void changeMemberPin(const QString &currentPin, const QString &newPin);
     Q_INVOKABLE void clearMemberPin();
     Q_INVOKABLE void cancelPinApproval();
+    Q_INVOKABLE void openBoxSettings();
+    Q_INVOKABLE void closeBoxSettings();
+    Q_INVOKABLE void setBoxRefreshRateMatching(bool enabled);
+    Q_INVOKABLE void toggleBoxRefreshRateMatching();
 
     Q_INVOKABLE void openMovieDetail(const QString &publicId);
     Q_INVOKABLE void reloadMovieDetail();
@@ -329,6 +347,7 @@ signals:
     void memberSettingsChanged();
     void memberSettingsPinResult(bool ok, const QString &message, int attemptsRemaining, int lockedForSeconds);
     void pinApprovalChanged();
+    void boxSettingsChanged();
     void memberSignedIn(const QString &memberId);
     void memberSwitchFinished(bool ok, const QString &error);
     void musicPlayingChanged();
@@ -413,6 +432,9 @@ private:
     QString returnRoute_;
     QString settingsMemberId_;
     QString settingsStatusMessage_;
+    bool boxRefreshRateMatching_ = true;
+    QString boxServerUrl_;
+    QString boxSettingsStatusMessage_;
     bool explicitSignIn_ = false;
     bool pinApprovalActive_ = false;
     bool shuttingDown_ = false;

@@ -358,6 +358,15 @@ private slots:
                      u"Plain fallback line"_s);
         QCOMPARE(lyrics.songId(), u"song-2"_s);
 
+        QObject *volumeLabel = screen->findChild<QObject *>(QStringLiteral("nowPlayingVolume"));
+        QVERIFY(volumeLabel != nullptr);
+        QCOMPARE(QQmlProperty(volumeLabel, QStringLiteral("text")).read().toString(), u"Volume 100%"_s);
+        QVERIFY(QMetaObject::invokeMethod(screen.data(), "adjustVolume", Q_ARG(QVariant, -0.25)));
+        QTRY_COMPARE(engine.volume(), 0.75);
+        QTRY_COMPARE(QQmlProperty(volumeLabel, QStringLiteral("text")).read().toString(),
+                     u"Volume 75%"_s);
+        QCOMPARE(backend->properties.value(QStringLiteral("volume")).toDouble(), 75.0);
+
         engine.stop();
     }
 };

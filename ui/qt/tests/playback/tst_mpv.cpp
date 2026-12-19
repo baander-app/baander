@@ -119,6 +119,20 @@ private slots:
         player.stop();
     }
 
+    void mapsBoxVolumePercentToOneHundredToMpvVolume()
+    {
+        if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);
+        MpvPlayer player;
+        QString error;
+        QVERIFY2(player.initialize(mpvTestOptions(), &error), qPrintable(error));
+        QVERIFY(player.setPropertyString(u"volume"_s, u"35.0000"_s));
+        QVERIFY(std::abs(player.propertyDouble(u"volume"_s) - 35.0) < 0.01);
+        QVERIFY(player.setPropertyString(u"volume"_s, u"70.0000"_s));
+        QVERIFY(std::abs(player.propertyDouble(u"volume"_s) - 70.0) < 0.01);
+        QVERIFY(player.setPropertyString(u"volume"_s, u"0.0000"_s));
+        QVERIFY(std::abs(player.propertyDouble(u"volume"_s)) < 0.01);
+    }
+
     void convertsMpvInputConfKeysToClientMessages()
     {
         if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);

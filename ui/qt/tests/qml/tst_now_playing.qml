@@ -154,6 +154,7 @@ TestCase {
             property string state: "playing"
             property string outputMode: "processed"
             property bool bitPerfect: false
+            property real volume: 1.0
             property int toggleCount: 0
             property int playAtCount: 0
             property int lastPlayedIndex: -1
@@ -175,6 +176,10 @@ TestCase {
 
             function previous() {
                 if (queue) queue.previous();
+            }
+
+            function setVolume(value) {
+                volume = Math.max(0, Math.min(1, value));
             }
         }
     }
@@ -536,5 +541,65 @@ TestCase {
         compare(screen.outputMode, "bit-perfect");
         verify(screen.bitPerfect);
         compare(screen.outputModeIndicator.text, "Bit-perfect");
+    }
+
+    function test_volume_controls_show_and_adjust_engine_volume() {
+        const queue = create(fakeQueueComponent);
+        queue.startPlaylist("album-1", "Gold", sampleTracks());
+        const engine = create(fakeEngineComponent, { queue: queue, volume: 0.5 });
+        const screen = create(nowPlayingComponent, {
+            playbackQueue: queue,
+            engine: engine,
+            lyricsModel: create(fakeLyricsComponent)
+        });
+        verify(screen !== null);
+        wait(0);
+        let backs = 0;
+        screen.backRequested.connect(function() { backs += 1; });
+
+        compare(screen.volumeTextLabel.text, "Volume 50%");
+        verify(screen.playPauseButton.activeFocus);
+        pressKey(Qt.Key_Up);
+        verify(screen.backButton.activeFocus);
+        pressKey(Qt.Key_Down);
+        verify(screen.queueRepeater.itemAt(0).activeFocus);
+        screen.focusPlayPause();
+        wait(0);
+        pressKey(Qt.Key_Up);
+        pressKey(Qt.Key_Up);
+        verify(screen.volumeDownButton.activeFocus);
+        compare(activeFocusLeaves(screen), 1);
+        compare(visibleFocusRings(screen), 1);
+
+        pressKey(Qt.Key_Return);
+        fuzzyCompare(engine.volume, 0.45, 0.0001);
+        compare(screen.volumeTextLabel.text, "Volume 45%");
+
+        pressKey(Qt.Key_Right);
+        verify(screen.volumeUpButton.activeFocus);
+        pressKey(Qt.Key_Return);
+        fuzzyCompare(engine.volume, 0.5, 0.0001);
+        compare(screen.volumeTextLabel.text, "Volume 50%");
+
+        pressKey(Qt.Key_VolumeDown);
+        fuzzyCompare(engine.volume, 0.45, 0.0001);
+        compare(screen.volumeTextLabel.text, "Volume 45%");
+        pressKey(Qt.Key_VolumeUp);
+        fuzzyCompare(engine.volume, 0.5, 0.0001);
+
+        screen.focusQueue(0);
+        wait(0);
+        pressKey(Qt.Key_Escape);
+        compare(backs, 1);
+
+        engine.volume = 0.98;
+        wait(0);
+        pressKey(Qt.Key_VolumeUp);
+        fuzzyCompare(engine.volume, 1.0, 0.0001);
+        compare(screen.volumeTextLabel.text, "Volume 100%");
+        pressKey(Qt.Key_VolumeDown);
+        pressKey(Qt.Key_VolumeDown);
+        fuzzyCompare(engine.volume, 0.9, 0.0001);
+        compare(screen.volumeTextLabel.text, "Volume 90%");
     }
 }

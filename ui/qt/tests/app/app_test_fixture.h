@@ -66,6 +66,7 @@ public:
     bool load(const QString &url, double startSeconds, bool paused) override
     {
         loadedUrl = url;
+        ++loadCount;
         position_ = startSeconds;
         paused_ = paused;
         emit fileLoaded();
@@ -108,6 +109,7 @@ public:
     }
     bool setPropertyString(const QString &name, const QString &value) override
     {
+        propertyWrites.append({name, value});
         if (name == QStringLiteral("volume")) properties.insert(name, value.toDouble());
         else properties.insert(name, value);
         emit propertyChanged(name, properties.value(name));
@@ -115,9 +117,12 @@ public:
     }
     bool observeProperty(const QString &) override { return true; }
     QVariant property(const QString &name) const override { return properties.value(name); }
+    double volume() const { return properties.value(QStringLiteral("volume")).toDouble(); }
 
     QString loadedUrl;
+    int loadCount = 0;
     int stopCount = 0;
+    QList<QPair<QString, QString>> propertyWrites;
 
 private:
     QMap<QString, QVariant> properties;
@@ -139,6 +144,7 @@ public:
     bool load(const QString &url, double startSeconds, bool paused) override
     {
         loadedUrl = url;
+        ++loadCount;
         position_ = startSeconds;
         paused_ = paused;
         emit fileLoaded();
@@ -174,14 +180,23 @@ public:
     }
     bool setPropertyString(const QString &name, const QString &value) override
     {
+        propertyWrites.append({name, value});
         strings.insert(name, value);
+        if (name == QStringLiteral("volume")) {
+            bool ok = false;
+            const double parsed = value.toDouble(&ok);
+            if (ok) doubles.insert(name, parsed);
+        }
         return true;
     }
     bool observeProperty(const QString &) override { return true; }
     QVariant property(const QString &name) const override { return strings.value(name); }
+    double volume() const { return doubles.value(QStringLiteral("volume"), 100.0); }
 
     QString loadedUrl;
+    int loadCount = 0;
     int stopCount = 0;
+    QList<QPair<QString, QString>> propertyWrites;
 
 private:
     QMap<QString, QString> strings;
@@ -486,6 +501,7 @@ AppOptions fixtureOptions(const QString &directory, const FakeSessionServer &ser
     options.webSocketUrl = server.webSocketUrl();
     options.deviceId = u"11111111-1111-4111-8111-111111111111"_s;
     options.deviceName = u"Living room TV"_s;
+    options.boxConfigPath = QDir(directory).filePath(QStringLiteral("box.conf"));
     options.deviceFlowTimeScale = 0.01;
     options.tpmProbe = [] { return TpmProbeResult::missing(); };
     options.musicBackendFactory = [] { return std::make_unique<FakeMusicBackend>(); };

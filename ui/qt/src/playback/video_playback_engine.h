@@ -68,6 +68,7 @@ class VideoPlaybackEngine : public QObject
     Q_PROPERTY(double position READ position NOTIFY positionChanged)
     Q_PROPERTY(double duration READ duration NOTIFY durationChanged)
     Q_PROPERTY(bool paused READ paused NOTIFY pausedChanged)
+    Q_PROPERTY(double volume READ volume WRITE setVolume NOTIFY volumeChanged)
     Q_PROPERTY(QString informationLine READ informationLine NOTIFY informationLineChanged)
     Q_PROPERTY(QString outputRange READ outputRange NOTIFY informationLineChanged)
     Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY stateChanged)
@@ -108,6 +109,9 @@ public:
     double position() const { return position_; }
     double duration() const { return duration_; }
     bool paused() const { return paused_; }
+    /** The box's playback volume, 0..1, mapped to mpv's 0..100 volume scale. */
+    double volume() const { return volume_; }
+    Q_INVOKABLE void setVolume(double volume);
     QString informationLine() const;
     QString outputRange() const;
     QString errorMessage() const { return errorMessage_; }
@@ -144,6 +148,7 @@ signals:
     void positionChanged();
     void durationChanged();
     void pausedChanged();
+    void volumeChanged();
     void informationLineChanged();
     void tracksChanged();
     void deliveryChanged();
@@ -173,6 +178,7 @@ private:
     void scheduleExpiryCheck();
     void restoreRefreshRate();
     void beginRefreshRateSwitch(double videoFrameRate);
+    void applyVolumeToBackend();
     void applyTrackSelection();
     void startSubtitleForDelivery();
     void startSidecarLoad(const QString &key, const QStringList &fontKeys, const QString &title,
@@ -209,6 +215,7 @@ private:
     double duration_ = 0;
     double mediaStart_ = 0;
     bool paused_ = false;
+    double volume_ = 1.0;
     QVariantList tracks_;
     QString decoder_;
     int droppedFrames_ = 0;
@@ -225,6 +232,7 @@ private:
     bool refreshRateMatchingEnabled_ = true;
     std::optional<RefreshRatePlan> activeRefreshPlan_;
     bool refreshObservedFromMpv_ = false;
+    double lastFrameRate_ = 0;
 
     int generation_ = 0;
     int negotiationSerial_ = 0;

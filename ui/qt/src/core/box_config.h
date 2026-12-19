@@ -30,6 +30,21 @@ public:
     QString path() const { return path_; }
     QString error() const { return error_; }
 
+    /**
+     * Changes refresh-rate matching and rewrites the configuration atomically, keeping
+     * comments and unrelated keys. The file stays 0600 or 0644 (never group/world writable).
+     */
+    bool setRefreshRateMatching(bool enabled, QString *error = nullptr);
+    /** Writes this configuration atomically, preserving comments and unrelated keys. */
+    bool save(QString *error = nullptr) const;
+
+    /**
+     * Updates refresh_rate_matching in `path` atomically without loading the rest of the file.
+     * Creates the file with 0644 when absent; preserves 0600/0644 on an existing regular file.
+     */
+    static bool persistRefreshRateMatching(const QString &path, bool enabled,
+                                           QString *error = nullptr);
+
 private:
     bool valid_ = false;
     QUrl serverBaseUrl_;

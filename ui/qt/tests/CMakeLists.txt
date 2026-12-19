@@ -77,6 +77,10 @@ qt_add_executable(tst_app_controller app/tst_app_controller.cpp)
 target_link_libraries(tst_app_controller PRIVATE appsupport core playback Qt6::Test Qt6::WebSockets)
 add_test(NAME tst_app_controller COMMAND tst_app_controller)
 
+qt_add_executable(tst_engine_playback_adapter app/tst_engine_playback_adapter.cpp)
+target_link_libraries(tst_engine_playback_adapter PRIVATE appsupport core playback Qt6::Test)
+add_test(NAME tst_engine_playback_adapter COMMAND tst_engine_playback_adapter)
+
 qt_add_executable(tst_catalog_models core/tst_catalog_models.cpp)
 target_link_libraries(tst_catalog_models PRIVATE core Qt6::Test)
 add_test(NAME tst_catalog_models COMMAND tst_catalog_models)
@@ -185,7 +189,7 @@ set_tests_properties(tst_preview_integration PROPERTIES TIMEOUT 240)
 set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client tst_box_config tst_qr_code
     tst_device_flow tst_member_store tst_member_pin tst_member_switch tst_live_playback tst_send_arbitrator
     tst_watch_together tst_playback_overlay tst_input_mapping tst_input_manager
-    tst_app_controller tst_catalog_models
+    tst_app_controller tst_engine_playback_adapter tst_catalog_models
     tst_viewing_model tst_viewing_client tst_lyrics_model tst_qml tst_now_playing_integration tst_app_integration
     tst_media_delivery tst_subtitle_assets tst_viewing_progress tst_refresh_rate tst_output_options tst_playback_engine tst_mpv tst_mpv_resilience
     tst_media_preferences tst_series_preferences tst_player_session tst_equalizer_chain tst_loudness tst_music_engine tst_music_mpv

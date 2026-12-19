@@ -6,6 +6,7 @@ qt_add_qml_module(screens
         AppRoot.qml
         AppWorkspace.qml
         ArtworkImage.qml
+        BoxSettingsScreen.qml
         CatalogDetailScreen.qml
         CatalogGridScreen.qml
         DiscMenuOverlay.qml

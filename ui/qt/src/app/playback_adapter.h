@@ -57,11 +57,14 @@ signals:
 private:
     void startSong(const QJsonObject &payload, const QString &desiredState, core::PlaybackAdapterCallback done);
     void startVideo(const QJsonObject &payload, const QString &desiredState, core::PlaybackAdapterCallback done);
+    void applyQueue(const QJsonObject &payload, core::PlaybackAdapterCallback done);
     void waitForDesiredState(const QString &desiredState, int timeoutMs, core::PlaybackAdapterCallback done);
     core::PlaybackAdapterResult currentResult() const;
     core::PlaybackAdapterResult failureResult(const QString &message) const;
+    double currentVolume() const;
     QString mediaKind(const QJsonObject &payload) const;
     QVariantList queueTracks(const QJsonObject &payload) const;
+    QVariantList queueTracksForIds(const QStringList &ids) const;
     static bool isErrorState(const QString &state);
 
     core::PlaybackQueue *queue_ = nullptr;
@@ -73,7 +76,7 @@ private:
     QString activeMediaId_;
     QJsonObject preparedPayload_;
     bool hasPrepared_ = false;
-    std::optional<double> volume_;
+    double fallbackVolume_ = 1.0;
     quint64 operationGeneration_ = 0;
 };
 

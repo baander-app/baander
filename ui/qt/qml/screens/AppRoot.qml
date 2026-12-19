@@ -22,6 +22,7 @@ FocusScope {
     property alias signInScreen: rootSignIn
     property alias pickerScreen: pickerScreen
     property alias memberSettingsScreen: memberSettingsScreen
+    property alias boxSettingsScreen: boxSettingsView
     property alias playerScreen: playerScreen
     property alias tvPromptOverlay: tvPromptOverlay
     property alias tvFailureOverlay: tvFailureOverlay
@@ -50,6 +51,12 @@ FocusScope {
     }
 
     function handleRailEntry(id) {
+        if (id === "boxSettings") {
+            if (root.controller && typeof root.controller.openBoxSettings === "function") {
+                root.controller.openBoxSettings();
+            }
+            return;
+        }
         if (!root.workspaceScreen) root.syncWorkspace(true);
         if (root.workspaceScreen) root.workspaceScreen.handleRailEntry(id);
     }
@@ -58,6 +65,7 @@ FocusScope {
         if (root.route === "signIn") rootSignIn.focusInitial();
         else if (root.route === "picker") pickerScreen.focusInitial();
         else if (root.route === "memberSettings") memberSettingsScreen.focusInitial();
+        else if (root.route === "boxSettings") root.boxSettingsScreen.focusInitial();
         else if (root.route === "shell") {
             root.syncWorkspace(true);
             appShell.activeRailEntry = "music";
@@ -305,6 +313,36 @@ FocusScope {
         }
         onBackRequested: if (root.controller) root.controller.closeMemberSettings()
         onReapprovalCancelled: if (root.controller) root.controller.cancelPinApproval()
+    }
+
+    BoxSettingsScreen {
+        id: boxSettingsView
+        objectName: "rootBoxSettingsScreen"
+        anchors.fill: parent
+        visible: root.route === "boxSettings"
+        enabled: visible
+        refreshRateMatching: root.controller && root.controller.boxRefreshRateMatching !== undefined
+            ? root.controller.boxRefreshRateMatching === true : true
+        keyStorageSummary: root.controller && root.controller.boxKeyStorageSummary !== undefined
+            ? String(root.controller.boxKeyStorageSummary) : ""
+        keyStorageBackend: root.controller && root.controller.boxKeyStorageBackend !== undefined
+            ? String(root.controller.boxKeyStorageBackend) : "file"
+        serverBaseUrl: root.controller && root.controller.boxServerUrl !== undefined
+            ? String(root.controller.boxServerUrl) : ""
+        configPath: root.controller && root.controller.boxConfigPath !== undefined
+            ? String(root.controller.boxConfigPath) : ""
+        statusMessage: root.controller && root.controller.boxSettingsStatusMessage !== undefined
+            ? String(root.controller.boxSettingsStatusMessage) : ""
+        onRefreshRateMatchingToggled: function(enabled) {
+            if (root.controller && typeof root.controller.setBoxRefreshRateMatching === "function") {
+                root.controller.setBoxRefreshRateMatching(enabled);
+            }
+        }
+        onBackRequested: {
+            if (root.controller && typeof root.controller.closeBoxSettings === "function") {
+                root.controller.closeBoxSettings();
+            }
+        }
     }
 
     AppShell {

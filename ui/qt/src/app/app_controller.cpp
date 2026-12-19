@@ -65,6 +65,7 @@ AppOptions AppOptions::fromBoxConfig(const core::BoxConfig &config, const QStrin
     options.dataDirectory = dataDirectory;
     options.serverBaseUrl = config.serverBaseUrl();
     options.deviceName = config.deviceName();
+    options.boxConfigPath = config.path();
     options.refreshRateMatching = config.refreshRateMatching();
     options.cecDevicePath = config.cecDevice();
     options.cecPhysicalAddress = config.cecPhysicalAddress();
@@ -141,7 +142,16 @@ AppController::AppController(const AppOptions &options, QObject *parent)
     if (options_.musicBackendFactory) musicEngine_.setBackendFactory(options_.musicBackendFactory);
     if (options_.videoBackendFactory) videoEngine_.setBackendFactory(options_.videoBackendFactory);
     videoEngine_.setInputConfPath(playback::defaultMpvInputConfPath());
-    videoEngine_.setRefreshRateMatchingEnabled(options_.refreshRateMatching);
+    boxRefreshRateMatching_ = options_.refreshRateMatching;
+    boxServerUrl_ = options_.serverBaseUrl.toString();
+    if (!options_.boxConfigPath.isEmpty()) {
+        const core::BoxConfig config = core::BoxConfig::load(options_.boxConfigPath);
+        if (config.isValid()) {
+            boxRefreshRateMatching_ = config.refreshRateMatching();
+            boxServerUrl_ = config.serverBaseUrl().toString();
+        }
+    }
+    videoEngine_.setRefreshRateMatchingEnabled(boxRefreshRateMatching_);
     playerSession_.setEngine(&videoEngine_);
     playerSession_.setWatchTogetherReporter(&togetherReporter_);
     discMenu_.setTitlePlaybackHandler([this](const playback::VideoPlaybackRequest &request) {
@@ -356,6 +366,57 @@ QString AppController::settingsKeyStorageSummary() const { return settingsModel_
 QString AppController::settingsKeyStorageBackend() const { return settingsModel_.keyStorageBackend(); }
 QString AppController::settingsErrorMessage() const { return settingsModel_.errorMessage(); }
 bool AppController::settingsClearingPin() const { return settingsModel_.clearingPin(); }
+
+QString AppController::boxKeyStorageSummary() const { return keyStorage_.status().summary; }
+
+QString AppController::boxKeyStorageBackend() const
+{
+    return keyStorage_.status().newKeyBackend == core::KeyBackend::Tpm
+        ? QStringLiteral("tpm") : QStringLiteral("file");
+}
+
+QString AppController::boxConfigPath() const
+{
+    return options_.boxConfigPath.isEmpty() ? core::BoxConfig::defaultPath() : options_.boxConfigPath;
+}
+
+void AppController::openBoxSettings()
+{
+    boxSettingsStatusMessage_.clear();
+    setRoute(QStringLiteral("boxSettings"));
+    emit boxSettingsChanged();
+}
+
+void AppController::closeBoxSettings()
+{
+    boxSettingsStatusMessage_.clear();
+    emit boxSettingsChanged();
+    if (activeMember_.hasActiveMember()) setRoute(QStringLiteral("shell"));
+    else if (memberStore_.count() > 0) setRoute(QStringLiteral("picker"));
+    else setRoute(QStringLiteral("signIn"));
+}
+
+void AppController::setBoxRefreshRateMatching(bool enabled)
+{
+    QString error;
+    if (!core::BoxConfig::persistRefreshRateMatching(boxConfigPath(), enabled, &error)) {
+        boxSettingsStatusMessage_ = error.isEmpty()
+            ? QStringLiteral("The box settings could not be saved.") : error;
+        emit boxSettingsChanged();
+        return;
+    }
+    boxRefreshRateMatching_ = enabled;
+    options_.refreshRateMatching = enabled;
+    videoEngine_.setRefreshRateMatchingEnabled(enabled);
+    boxSettingsStatusMessage_ = enabled ? QStringLiteral("Refresh-rate matching is on.")
+                                        : QStringLiteral("Refresh-rate matching is off.");
+    emit boxSettingsChanged();
+}
+
+void AppController::toggleBoxRefreshRateMatching()
+{
+    setBoxRefreshRateMatching(!boxRefreshRateMatching_);
+}
 
 bool AppController::musicPlaying() const
 {
