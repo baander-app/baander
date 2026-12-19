@@ -234,11 +234,12 @@ TestCase {
         const podcastSchemas = shell.sidebar.model.sectionsFor("podcasts");
         compare(podcastSchemas.length, 1);
         compare(podcastSchemas[0].items.length, 1);
-        compare(podcastSchemas[0].items[0].route, "/podcasts");
+        compare(shell.sidebar.model.routeForItem(podcastSchemas[0].items[0]), "/podcasts");
         const musicItems = [];
         const musicSchemas = shell.sidebar.model.sectionsFor("music");
         for (let s = 0; s < musicSchemas.length; ++s) {
-            for (let ii = 0; ii < musicSchemas[s].items.length; ++ii) musicItems.push(musicSchemas[s].items[ii].route);
+            for (let ii = 0; ii < musicSchemas[s].items.length; ++ii)
+                musicItems.push(shell.sidebar.model.routeForItem(musicSchemas[s].items[ii]));
         }
         verify(musicItems.indexOf("/music/recommended") < 0);
         verify(musicItems.indexOf("/music/radio") >= 0);
