@@ -152,7 +152,8 @@ TestCase {
                 property bool paused: true
                 property string state: "idle"
                 property string outputMode: ""
-                function togglePause() {}
+                property int toggleCount: 0
+                function togglePause() { toggleCount += 1; paused = !paused; }
                 function playAt(index) {}
                 function next() {}
                 function previous() {}
@@ -353,6 +354,26 @@ TestCase {
         verify(f.root.tvFailureOverlay.resumeButton.activeFocus);
         pressKey(Qt.Key_Return);
         compare(f.controller.sendArbitrator.resumeCalls, 1);
+    }
+
+    function test_media_play_pause_toggles_music_from_the_shell() {
+        const f = createRoot();
+        f.controller.route = "shell";
+        f.controller.activeMemberId = "member-a";
+        f.controller.shellMembers = [{ id: "member-a", name: "Alice", label: "Alice" }];
+        wait(0);
+        verify(f.root.shell.visible);
+        verify(f.root.shell.rail.itemForEntry("music").activeFocus);
+        f.controller.musicEngine.toggleCount = 0;
+
+        pressKey(Qt.Key_MediaTogglePlayPause);
+        compare(f.controller.musicEngine.toggleCount, 1);
+        compare(f.controller.musicEngine.paused, false);
+        pressKey(Qt.Key_MediaPlay);
+        compare(f.controller.musicEngine.toggleCount, 1);
+        pressKey(Qt.Key_MediaPause);
+        compare(f.controller.musicEngine.toggleCount, 2);
+        compare(f.controller.musicEngine.paused, true);
     }
 
     function test_rail_switching_and_now_playing_request() {

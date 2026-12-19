@@ -3,7 +3,7 @@ qt_add_library(appsupport STATIC
     playback_adapter.cpp playback_adapter.h
     viewing_bridge.cpp viewing_bridge.h)
 target_include_directories(appsupport PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
-target_link_libraries(appsupport PUBLIC core playback Qt6::Core Qt6::Network Qt6::WebSockets)
+target_link_libraries(appsupport PUBLIC core playback input Qt6::Core Qt6::Network Qt6::WebSockets)
 
 qt_add_executable(app main.cpp playback_overlay.cpp playback_overlay.h)
 set_target_properties(app PROPERTIES OUTPUT_NAME baander)

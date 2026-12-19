@@ -1,0 +1,14 @@
+[Unit]
+Description=Configure Bånder's HDMI-CEC adapter
+Documentation=man:cec-ctl(1)
+BindsTo=dev-cec0.device
+After=dev-cec0.device
+ConditionPathExists=/dev/cec0
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/baander-cec-configure
+
+[Install]
+WantedBy=multi-user.target

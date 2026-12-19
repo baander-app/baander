@@ -66,6 +66,8 @@ AppOptions AppOptions::fromBoxConfig(const core::BoxConfig &config, const QStrin
     options.serverBaseUrl = config.serverBaseUrl();
     options.deviceName = config.deviceName();
     options.refreshRateMatching = config.refreshRateMatching();
+    options.cecDevicePath = config.cecDevice();
+    options.cecPhysicalAddress = config.cecPhysicalAddress();
     return options;
 }
 
@@ -109,7 +111,16 @@ AppController::AppController(const AppOptions &options, QObject *parent)
     }
 
     sendArbitrator_.setGroupState(&watchTogether_);
-    sendArbitrator_.setWakeFunction([this] { emit wakeRequested(); });
+    input::InputOptions inputOptions;
+    inputOptions.cecDevicePath = options_.cecDevicePath;
+    inputOptions.cecPhysicalAddress = options_.cecPhysicalAddress;
+    inputOptions.cecDeviceFactory = options_.cecDeviceFactory;
+    inputOptions.gamepadSourceFactory = options_.gamepadSourceFactory;
+    input_ = std::make_unique<input::InputManager>(inputOptions);
+    sendArbitrator_.setWakeFunction([this] {
+        if (input_) input_->sendWake();
+        emit wakeRequested();
+    });
     accessChecks_.setApiResolver([this](const QString &memberId) { return apiForMember(memberId); });
     togetherReporter_.setApiResolver([this](const QString &memberId) { return apiForMember(memberId); });
     togetherReporter_.setQueue([this](const QString &memberId, const QString &path, const QJsonObject &body) {
@@ -267,12 +278,14 @@ AppController::AppController(const AppOptions &options, QObject *parent)
 
     // Create the per-member sessions and endpoints first so the initial route reflects the
     // stored members and an approved member is live immediately.
+    input_->start();
     liveSessions_.start();
     startInitialRoute();
 }
 
 AppController::~AppController()
 {
+    if (input_) input_->stop();
     if (playerOpen_) {
         videoEngine_.stop();
         discMenu_.close();
@@ -1282,6 +1295,7 @@ void AppController::shutdown()
 {
     if (shuttingDown_) return;
     shuttingDown_ = true;
+    if (input_) input_->stop();
     emit shutdownChanged();
     deviceFlow_.setActive(false);
     if (musicEngine_.state() != QStringLiteral("idle")) musicEngine_.stop();

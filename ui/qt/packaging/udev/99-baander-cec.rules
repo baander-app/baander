@@ -1,0 +1,7 @@
+# Attach Pulse-Eight USB-CEC serial adapters to the kernel CEC driver.
+SUBSYSTEM=="tty", KERNEL=="ttyACM[0-9]*", ATTRS{idVendor}=="2548", ATTRS{idProduct}=="1002", ACTION=="add", TAG+="systemd", ENV{SYSTEMD_WANTS}+="baander-cec-inputattach@%k.service"
+SUBSYSTEM=="tty", KERNEL=="ttyACM[0-9]*", ATTRS{idVendor}=="2548", ATTRS{idProduct}=="1001", ACTION=="add", TAG+="systemd", ENV{SYSTEMD_WANTS}+="baander-cec-inputattach@%k.service"
+
+# Let the client's baander user open /dev/cec0 for One Touch Play wake messages,
+# and configure the adapter's physical and logical addresses when it appears.
+SUBSYSTEM=="cec", KERNEL=="cec[0-9]*", OWNER="baander", GROUP="video", MODE="0660", TAG+="systemd", ENV{SYSTEMD_WANTS}+="baander-cec-adapter.service"

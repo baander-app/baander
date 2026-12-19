@@ -26,6 +26,7 @@
 #include "core/watch_together.h"
 #include "core/watch_together_access.h"
 #include "core/watch_together_reporter.h"
+#include "input/input_manager.h"
 #include "playback/disc_menu_client.h"
 #include "playback/media_backend.h"
 #include "playback/music_engine.h"
@@ -70,6 +71,10 @@ struct AppOptions
     std::function<std::unique_ptr<playback::MediaBackend>()> musicBackendFactory;
     std::function<std::unique_ptr<playback::MediaBackend>()> videoBackendFactory;
     QString loudnessCachePath;
+    QString cecDevicePath;
+    QString cecPhysicalAddress;
+    std::function<std::unique_ptr<input::CecDevice>()> cecDeviceFactory;
+    std::function<std::unique_ptr<input::GamepadSource>()> gamepadSourceFactory;
 
     static AppOptions fromBoxConfig(const core::BoxConfig &config, const QString &dataDirectory = {});
 };
@@ -311,6 +316,7 @@ public:
     playback::VideoPlayerSession &videoSession() { return playerSession_; }
     playback::DiscMenuClient &discMenu() { return discMenu_; }
     EnginePlaybackAdapter &playbackAdapter() { return *adapter_; }
+    input::InputManager &inputManager() { return *input_; }
     const AppOptions &options() const { return options_; }
 
 signals:
@@ -400,6 +406,7 @@ private:
     playback::DiscMenuClient discMenu_;
     std::unique_ptr<EnginePlaybackAdapter> adapter_;
     std::unique_ptr<core::ViewingClient> viewingClient_;
+    std::unique_ptr<input::InputManager> input_;
 
     QPointer<core::ApiClient> activeApi_;
     QString route_ = QStringLiteral("signIn");

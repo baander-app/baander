@@ -58,6 +58,21 @@ target_include_directories(tst_playback_overlay PRIVATE "${CMAKE_CURRENT_SOURCE_
 target_link_libraries(tst_playback_overlay PRIVATE core playback Qt6::Test Qt6::Gui Qt6::Quick)
 add_test(NAME tst_playback_overlay COMMAND tst_playback_overlay)
 
+qt_add_executable(tst_input_mapping input/tst_input_mapping.cpp)
+target_link_libraries(tst_input_mapping PRIVATE input Qt6::Test)
+add_test(NAME tst_input_mapping COMMAND tst_input_mapping)
+
+qt_add_executable(tst_input_manager input/tst_input_manager.cpp)
+set_target_properties(tst_input_manager PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
+target_link_libraries(tst_input_manager PRIVATE input Qt6::Test Qt6::Quick)
+add_test(NAME tst_input_manager COMMAND tst_input_manager)
+
+if(TARGET PkgConfig::SDL3)
+    qt_add_executable(tst_sdl3_gamepad input/tst_sdl3_gamepad.cpp)
+    target_link_libraries(tst_sdl3_gamepad PRIVATE input PkgConfig::SDL3 Qt6::Test)
+    add_test(NAME tst_sdl3_gamepad COMMAND tst_sdl3_gamepad)
+endif()
+
 qt_add_executable(tst_app_controller app/tst_app_controller.cpp)
 target_link_libraries(tst_app_controller PRIVATE appsupport core playback Qt6::Test Qt6::WebSockets)
 add_test(NAME tst_app_controller COMMAND tst_app_controller)
@@ -165,8 +180,12 @@ set_tests_properties(tst_preview_integration PROPERTIES TIMEOUT 240)
 
 set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client tst_box_config tst_qr_code
     tst_device_flow tst_member_store tst_member_pin tst_member_switch tst_live_playback tst_send_arbitrator
-    tst_watch_together tst_playback_overlay tst_app_controller tst_catalog_models
+    tst_watch_together tst_playback_overlay tst_input_mapping tst_input_manager
+    tst_app_controller tst_catalog_models
     tst_viewing_model tst_viewing_client tst_lyrics_model tst_qml tst_now_playing_integration tst_app_integration
     tst_media_delivery tst_viewing_progress tst_refresh_rate tst_output_options tst_playback_engine tst_mpv tst_mpv_resilience
     tst_media_preferences tst_series_preferences tst_player_session tst_equalizer_chain tst_loudness tst_music_engine tst_music_mpv
     tst_disc_menu tst_preview_integration PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+if(TARGET tst_sdl3_gamepad)
+    set_tests_properties(tst_sdl3_gamepad PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+endif()

@@ -39,6 +39,21 @@ QUrl parseServerUrl(const QString &text)
     return url;
 }
 
+bool validCecPhysicalAddress(const QString &text)
+{
+    const QStringList parts = text.trimmed().split(QLatin1Char('.'));
+    if (parts.size() != 4) return false;
+    quint16 value = 0;
+    for (const QString &part : parts) {
+        if (part.size() != 1) return false;
+        bool ok = false;
+        const uint digit = part.toUInt(&ok, 16);
+        if (!ok || digit > 0xF) return false;
+        value = static_cast<quint16>((value << 4) | digit);
+    }
+    return value != 0 && value != 0xFFFF;
+}
+
 } // namespace
 
 QString defaultDeviceName()
@@ -114,6 +129,28 @@ BoxConfig BoxConfig::load(const QString &path, QString *error)
             setError(error, message);
             return config;
         }
+    }
+    const QString cecDevice = values.value(QStringLiteral("cec_device")).trimmed();
+    if (!cecDevice.isEmpty()) {
+        if (!cecDevice.startsWith(QLatin1Char('/'))) {
+            const QString message = QStringLiteral("The box configuration %1 has an invalid cec_device: %2")
+                                        .arg(path, cecDevice);
+            config.error_ = message;
+            setError(error, message);
+            return config;
+        }
+        config.cecDevice_ = cecDevice;
+    }
+    const QString cecPhysicalAddress = values.value(QStringLiteral("cec_physical_address")).trimmed();
+    if (!cecPhysicalAddress.isEmpty()) {
+        if (!validCecPhysicalAddress(cecPhysicalAddress)) {
+            const QString message = QStringLiteral("The box configuration %1 has an invalid cec_physical_address: %2")
+                                        .arg(path, cecPhysicalAddress);
+            config.error_ = message;
+            setError(error, message);
+            return config;
+        }
+        config.cecPhysicalAddress_ = cecPhysicalAddress;
     }
     config.valid_ = true;
     config.error_.clear();

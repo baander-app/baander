@@ -114,6 +114,36 @@ private slots:
         QVERIFY(!invalid.isValid());
         QVERIFY(error.contains(u"refresh_rate_matching"_s));
     }
+
+    void parsesCecDeviceAndPhysicalAddress()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString defaultsPath = writeConfig(directory, "server_url=https://baander.app\n");
+        const BoxConfig defaults = BoxConfig::load(defaultsPath);
+        QVERIFY(defaults.isValid());
+        QCOMPARE(defaults.cecDevice(), u"/dev/cec0"_s);
+        QCOMPARE(defaults.cecPhysicalAddress(), u"1.0.0.0"_s);
+
+        const QString path = writeConfig(directory,
+                                         "server_url=https://baander.app\n"
+                                         "cec_device = /dev/cec2\n"
+                                         "cec_physical_address = 2.1.0.0\n");
+        const BoxConfig config = BoxConfig::load(path);
+        QVERIFY(config.isValid());
+        QCOMPARE(config.cecDevice(), u"/dev/cec2"_s);
+        QCOMPARE(config.cecPhysicalAddress(), u"2.1.0.0"_s);
+
+        for (const QByteArray &contents : {QByteArrayLiteral("server_url=https://baander.app\ncec_device=cec0\n"),
+                                           QByteArrayLiteral("server_url=https://baander.app\ncec_physical_address=1.0.0\n"),
+                                           QByteArrayLiteral("server_url=https://baander.app\ncec_physical_address=1.0.0.g\n")}) {
+            const QString invalidPath = writeConfig(directory, contents);
+            QString error;
+            const BoxConfig invalid = BoxConfig::load(invalidPath, &error);
+            QVERIFY(!invalid.isValid());
+            QVERIFY(error.contains(u"cec_"_s));
+        }
+    }
 };
 
 QTEST_GUILESS_MAIN(BoxConfigTest)

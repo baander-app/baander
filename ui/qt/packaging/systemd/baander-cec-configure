@@ -1,0 +1,16 @@
+#!/bin/sh
+# Configure the kernel CEC adapter as a playback device using the addresses in box.conf.
+set -eu
+
+config=${BAANDER_BOX_CONFIG:-/etc/baander/box.conf}
+device=/dev/cec0
+address=1.0.0.0
+
+if [ -r "$config" ]; then
+    configured_device=$(sed -n 's/^[[:space:]]*cec_device[[:space:]]*=[[:space:]]*//p' "$config" | tail -n 1 | tr -d '"'\''[:space:]]')
+    configured_address=$(sed -n 's/^[[:space:]]*cec_physical_address[[:space:]]*=[[:space:]]*//p' "$config" | tail -n 1 | tr -d '"'\''[:space:]]')
+    if [ -n "$configured_device" ]; then device=$configured_device; fi
+    if [ -n "$configured_address" ]; then address=$configured_address; fi
+fi
+
+exec /usr/bin/cec-ctl --device "$device" --playback --phys-addr "$address" --osd-name Baander

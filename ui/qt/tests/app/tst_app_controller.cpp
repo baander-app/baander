@@ -1,5 +1,9 @@
 #include "app_test_fixture.h"
 
+#include "../input/fake_input_sources.h"
+
+#include <memory>
+
 class AppControllerTest : public QObject
 {
     Q_OBJECT
@@ -222,6 +226,52 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(controller.musicEngine().state() == u"playing"_s, 5000);
         QCOMPARE(controller.playbackQueue().currentTrack().value(u"publicId"_s).toString(), u"song-remote"_s);
         QVERIFY(nowPlayingSpy.count() >= 1);
+    }
+
+    void sendWakeWritesCecMessagesForPromptAndImmediatePlayback()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        seedMember(directory.path(), {u"member-a"_s, u"access-a"_s, u"Alice"_s});
+        seedMember(directory.path(), {u"member-b"_s, u"access-b"_s, u"Bob"_s});
+        FakeSessionServer server({{u"member-a"_s, u"access-a"_s}, {u"member-b"_s, u"access-b"_s}});
+        server.extraHandler = [](const LocalHttpServer::Request &request) {
+            return mediaFixtureHandler(request);
+        };
+        AppOptions options = fixtureOptions(directory.path(), server);
+        options.cecPhysicalAddress = u"2.1.0.0"_s;
+        baander::input::test::FakeCecDevice *cec = nullptr;
+        options.cecDeviceFactory = [&cec] {
+            auto device = std::make_unique<baander::input::test::FakeCecDevice>();
+            cec = device.get();
+            return device;
+        };
+        AppController controller(options);
+        controller.musicEngine().setLoudnessMeasurer(nullptr);
+        QVERIFY(cec != nullptr);
+        controller.activateMember(u"member-a"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.route() == u"shell"_s, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.liveSessions().session(u"member-a"_s) != nullptr
+                                 && controller.liveSessions().session(u"member-b"_s) != nullptr
+                                 && controller.liveSessions().session(u"member-a"_s)->isRegistered()
+                                 && controller.liveSessions().session(u"member-b"_s)->isRegistered(), 5000);
+
+        const QJsonObject song{{u"kind"_s, u"song"_s}, {u"publicId"_s, u"song-remote"_s}};
+        server.sendTransferPrepare(u"member-b"_s, song);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.sendArbitrator().promptOpen(), 5000);
+        QCOMPARE(cec->messages.size(), 2);
+        QCOMPARE(cec->messages.at(0).bytes, QByteArray::fromHex("4004"));
+        QCOMPARE(cec->messages.at(1).bytes, QByteArray::fromHex("4f822100"));
+        QVERIFY(controller.sendArbitrator().declinePrompt());
+        QTRY_VERIFY_WITH_TIMEOUT(
+            hasAck(server, u"member-b"_s, u"prepare"_s, u"rejected"_s, u"declined_at_destination"_s), 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(cec->messages.size(), 2, 2000);
+
+        cec->messages.clear();
+        server.sendTransferPrepare(u"member-a"_s, song);
+        QTRY_VERIFY_WITH_TIMEOUT(cec->messages.size() == 2, 5000);
+        QCOMPARE(cec->messages.at(0).bytes, QByteArray::fromHex("4004"));
+        QCOMPARE(cec->messages.at(1).bytes, QByteArray::fromHex("4f822100"));
     }
 
     void exitSendsCloseReportsForEveryMember()

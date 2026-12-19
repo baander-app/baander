@@ -22,7 +22,7 @@ previous member's live session, the picker and member settings models, the per-m
 and `tv` playback endpoint with its offline report queue, and the send arbitration that answers
 another member's playback transfer prepare with the TV prompt, member switch or refusal reason. The
 `Baander.Screens` module holds the picker, PIN entry, member settings, TV prompt and send failure
-screens beside the catalog, sign-in and playback screens. `input` holds no code yet.
+screens beside the catalog, sign-in and playback screens.
 
 `playback` negotiates delivery for a video, loads the resulting signed URL in an in-process libmpv handle with
 `start=` for resume, selects tracks by FFmpeg stream index, reports viewing progress at the web player's cadence
@@ -58,10 +58,34 @@ the live `af-command` gain path and PipeWire exclusive output on the owner's des
 
 The box configuration file accepts `refresh_rate_matching=off` (also `false`, `no`, `0`) to turn refresh-rate
 switching off; it defaults on. `kscreen-doctor` supplies the output modes and switches them within a 0.05 % relative
-match of the video frame rate, restoring the previous mode on stop.
+match of the video frame rate, restoring the previous mode on stop. It also accepts `cec_device` (default
+`/dev/cec0`) and `cec_physical_address` (default `1.0.0.0`) for the HDMI-CEC wake device and the box's HDMI physical
+address.
 
 The app id `app.baander` names the desktop file and is the Wayland app id of the app's windows. The display name is
 Bånder. The application name `baander` names the data directory, `~/.local/share/baander`.
+
+## Input and HDMI-CEC
+
+`InputManager` in `src/input` normalizes keyboard, media-remote, CEC and gamepad keys into one set of arrows, OK,
+Back, play/pause and media keys (play, pause, stop, next and previous), rewriting non-canonical keys such as
+`Key_Select` and `Key_Back` and injecting gamepad presses as synthetic Qt key events to the focused QML window. SDL3
+gamepads are polled on a worker thread without an SDL window; A, B and Start map to OK, Back and play/pause, and the
+D-pad maps to the arrows. When SDL3 is not found at configure time the client builds without gamepad input and its
+tests inject controller events through the source seam.
+
+A wake request writes `<Image View On>` followed by `<Active Source>` carrying the configured physical address,
+through `CEC_TRANSMIT` on a non-blocking descriptor. A missing or failing CEC device leaves the request unanswered
+without throwing or blocking. `ui/qt/packaging/udev/99-baander-cec.rules` attaches Pulse-Eight USB adapters through
+`baander-cec-inputattach@.service`, lets the `baander` user open `/dev/cec0`, and starts
+`baander-cec-adapter.service`, which configures the adapter with `cec-ctl` through
+`/usr/libexec/baander-cec-configure`.
+
+The input tests cover key and gamepad mappings, synthetic key delivery to a focused QML item, CEC message order and
+failure handling, and SDL3 startup and shutdown without a window, using simulated gamepad and CEC devices where no
+hardware is present. A real USB HDMI-CEC adapter, the TV remote's arrows, OK, Back and play/pause over CEC, wake
+delivery on a TV, and SDL3 gamepads on Wayland remain hardware checks for the box spike; if the adapter does not
+deliver the remote as kernel key events, reading `CEC_RECEIVE` messages from `/dev/cec0` is the fallback.
 
 ## Application wiring
 
@@ -83,11 +107,13 @@ used by member PINs), CMake, Ninja, a C++20 compiler and Node.js.
 On openSUSE Tumbleweed (`layer-shell-qt6-devel` is optional; without it the overlay runs as a plain window):
 
 ```sh
-zypper install git-core cmake ninja gcc-c++ nodejs-default libopenssl-devel tpm2-0-tss-devel qt6-base-devel qt6-declarative-devel qt6-quicktest-devel qt6-test-devel qt6-websockets-devel
+zypper install git-core cmake ninja gcc-c++ nodejs-default libopenssl-devel tpm2-0-tss-devel qt6-base-devel qt6-declarative-devel qt6-quicktest-devel qt6-test-devel qt6-websockets-devel SDL3-devel
 ```
 
 CMake enables the TPM 2.0 key store when `pkg-config` finds `tss2-esys` and `tss2-tctildr`; install `tpm2-0-tss-devel` to
-build it. Without those libraries the client builds the file key backend and reports the TPM as unavailable.
+build it. Without those libraries the client builds the file key backend and reports the TPM as unavailable. CMake
+enables the SDL3 gamepad backend when `pkg-config` finds `sdl3`; install `SDL3-devel` to build it. Without SDL3 the
+client builds with keyboard, media-remote and CEC input, and the gamepad tests use the injectable source seam.
 
 From the repository root:
 
@@ -277,6 +303,7 @@ The `qt-client-quality` job in `.github/workflows/ci.yaml` runs in an openSUSE T
 the TV box runs. It installs the build packages, restores the version-keyed LGPL media prefix cache, builds and
 checks the pinned FFmpeg and libmpv libraries, checks the route manifest, builds the client against the prefix and
 runs `ctest`. The job needs `libopenssl-devel` for `core`, `qt6-websockets-devel` for the live member sockets,
-`tpm2-0-tss-devel` to build the TPM backend, and the packages listed in the LGPL section for FFmpeg and libmpv. The CI selection (`php scripts/test.php select`) assigns
+`tpm2-0-tss-devel` to build the TPM backend, `SDL3-devel` for the gamepad backend, and the packages listed in the
+LGPL section for FFmpeg and libmpv. The CI selection (`php scripts/test.php select`) assigns
 changes under `ui/qt` to this job alone, and changes under `ui/design-tokens` or to `openapi.json` select it along
 with the jobs that already read them.

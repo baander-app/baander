@@ -490,6 +490,7 @@ AppOptions fixtureOptions(const QString &directory, const FakeSessionServer &ser
     options.tpmProbe = [] { return TpmProbeResult::missing(); };
     options.musicBackendFactory = [] { return std::make_unique<FakeMusicBackend>(); };
     options.videoBackendFactory = [] { return std::make_unique<FakeVideoBackend>(); };
+    options.gamepadSourceFactory = [] { return std::unique_ptr<baander::input::GamepadSource>(); };
     return options;
 }
 

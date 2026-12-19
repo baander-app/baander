@@ -7,6 +7,10 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 find_package(Qt6 6.12 REQUIRED COMPONENTS Core Gui Network WebSockets Qml Quick Test QuickTest)
 find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+    pkg_check_modules(SDL3 QUIET IMPORTED_TARGET sdl3)
+endif()
 qt_standard_project_setup(REQUIRES 6.12)
 # Each QML module's build output sits under its URI path, where qmllint and the test runner look for it.
 set(QT_QML_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml")

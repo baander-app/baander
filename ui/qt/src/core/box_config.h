@@ -23,6 +23,10 @@ public:
     QString deviceName() const { return deviceName_; }
     /** Whether the box matches the TV's refresh rate to the video (default on). */
     bool refreshRateMatching() const { return refreshRateMatching_; }
+    /** The kernel CEC device used for One Touch Play wake messages. */
+    QString cecDevice() const { return cecDevice_; }
+    /** The box's HDMI physical address, such as `1.0.0.0`. */
+    QString cecPhysicalAddress() const { return cecPhysicalAddress_; }
     QString path() const { return path_; }
     QString error() const { return error_; }
 
@@ -31,6 +35,8 @@ private:
     QUrl serverBaseUrl_;
     QString deviceName_;
     bool refreshRateMatching_ = true;
+    QString cecDevice_ = QStringLiteral("/dev/cec0");
+    QString cecPhysicalAddress_ = QStringLiteral("1.0.0.0");
     QString path_;
     QString error_;
 };

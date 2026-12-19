@@ -1,0 +1,10 @@
+[Unit]
+Description=Attach HDMI-CEC serial adapter %I to the kernel CEC driver
+Documentation=man:inputattach(1)
+ConditionPathExists=/dev/%I
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/inputattach --pulse8-cec /dev/%I
+Restart=on-failure
+RestartSec=2

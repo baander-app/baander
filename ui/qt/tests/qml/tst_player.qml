@@ -73,10 +73,16 @@ TestCase {
         property real position: 50
         property real duration: 100
         property bool paused: false
+        property int toggleCount: 0
         signal clientMessage(string name, var args)
 
         function sendKey(name) {
             clientMessage("key", [name]);
+        }
+
+        function togglePause() {
+            toggleCount += 1;
+            paused = !paused;
         }
     }
 
@@ -222,6 +228,24 @@ TestCase {
         verify(!screen.subtitlePanel.open);
         compare(chosenSubtitles.length, 1);
         compare(chosenSubtitles[0], "s-da");
+    }
+
+    function test_media_play_pause_keys_toggle_playback() {
+        const screen = create(playerWithEngineComponent);
+        verify(screen !== null);
+        wait(0);
+        fakeEngine.paused = false;
+        fakeEngine.toggleCount = 0;
+
+        pressKey(Qt.Key_MediaTogglePlayPause);
+        compare(fakeEngine.toggleCount, 1);
+        compare(fakeEngine.paused, true);
+
+        pressKey(Qt.Key_MediaPause);
+        compare(fakeEngine.toggleCount, 1);
+        pressKey(Qt.Key_MediaPlay);
+        compare(fakeEngine.toggleCount, 2);
+        compare(fakeEngine.paused, false);
     }
 
     function test_information_line_title_progress_and_engine_key_seam() {

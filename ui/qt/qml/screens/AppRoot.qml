@@ -66,6 +66,55 @@ FocusScope {
         }
     }
 
+    function handleMediaKey(key) {
+        if (!root.controller) return false;
+        let playerKey = "";
+        if (key === Qt.Key_MediaTogglePlayPause) playerKey = "playPause";
+        else if (key === Qt.Key_MediaPlay) playerKey = "mediaPlay";
+        else if (key === Qt.Key_MediaPause) playerKey = "mediaPause";
+        if (playerKey.length > 0 && root.playerScreen.visible
+                && typeof root.playerScreen.handleRemoteKey === "function") {
+            return root.playerScreen.handleRemoteKey(playerKey);
+        }
+        const engine = root.controller.musicEngine;
+        if (!engine) return false;
+        if (key === Qt.Key_MediaTogglePlayPause) {
+            if (typeof engine.togglePause === "function") engine.togglePause();
+            return true;
+        }
+        if (key === Qt.Key_MediaPlay) {
+            if (engine.paused === true && typeof engine.togglePause === "function") engine.togglePause();
+            return true;
+        }
+        if (key === Qt.Key_MediaPause) {
+            if (engine.paused === false && typeof engine.togglePause === "function") engine.togglePause();
+            return true;
+        }
+        if (key === Qt.Key_MediaNext) {
+            if (typeof engine.next === "function") engine.next();
+            else if (root.controller.playbackQueue && typeof root.controller.playbackQueue.next === "function") {
+                root.controller.playbackQueue.next();
+            }
+            return true;
+        }
+        if (key === Qt.Key_MediaPrevious) {
+            if (typeof engine.previous === "function") engine.previous();
+            else if (root.controller.playbackQueue && typeof root.controller.playbackQueue.previous === "function") {
+                root.controller.playbackQueue.previous();
+            }
+            return true;
+        }
+        if (key === Qt.Key_MediaStop) {
+            if (typeof engine.stop === "function") engine.stop();
+            return true;
+        }
+        return false;
+    }
+
+    Keys.onPressed: function(event) {
+        if (root.handleMediaKey(event.key)) event.accepted = true;
+    }
+
     Component.onCompleted: Qt.callLater(root.focusRoute)
 
     Connections {

@@ -356,8 +356,16 @@ FocusScope {
 
     function handleRemoteKey(name) {
         if (root.handleDiscMenuKey(name)) return true;
-        if (name === "space") {
+        if (name === "space" || name === "playPause") {
             root.togglePause();
+            return true;
+        }
+        if (name === "mediaPlay") {
+            if (root.screenPaused) root.togglePause();
+            return true;
+        }
+        if (name === "mediaPause") {
+            if (!root.screenPaused) root.togglePause();
             return true;
         }
         if (root.handlePanelKey(name)) return true;
@@ -396,6 +404,9 @@ FocusScope {
         if (key === Qt.Key_Return || key === Qt.Key_Enter) return "enter";
         if (key === Qt.Key_Escape || key === Qt.Key_Back || key === Qt.Key_Backspace) return "escape";
         if (key === Qt.Key_Space) return "space";
+        if (key === Qt.Key_MediaTogglePlayPause) return "playPause";
+        if (key === Qt.Key_MediaPlay) return "mediaPlay";
+        if (key === Qt.Key_MediaPause) return "mediaPause";
         return "";
     }
 
