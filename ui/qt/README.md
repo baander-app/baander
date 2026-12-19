@@ -520,6 +520,18 @@ without live analysis. `DesktopLyricsOverlay` opens from the context panel's Lyr
 `Ctrl+Shift+L` and shows synced or plain lyrics, seek and transport, the visualizer background, and
 loading/empty/instrumental/error/retry states. The fullscreen overlay's visualizer mode is local to the overlay.
 
+### Music library screens
+
+The Music routes under `qml/desktop/screens/music/` provide home rows (recently played, For You, recently
+added, playlists and albums), album/artist/song/genre grids and detail pages with search, sort, filters,
+paging, loves and add-to-playlist, browse modes (grid, list, column browser, timeline, activity and discover),
+playlist creation, editing, deletion, song add/remove/reorder, sharing/collaborator actions and smart-playlist
+creation, and songs/albums/artists favorites. Playback actions use the shared `PlaybackQueue.startPlaylist()`
+and `playAt()`, with `/api/activity/play` reporting, so queue/now-playing/lyrics follow navigation. The
+smart-playlist detail is read-only because the playlist detail endpoint does not return rules and PATCH cannot
+edit them; adding/appending to a non-empty queue is not exposed by `PlaybackQueue` yet, so screens start a
+playlist or play a row. Music radio stays in the extras wave.
+
 ### Administrative screens
 
 `AdminLibraryPage`, `AdminLibraryDetailPage` and `AdminSecurityPage` cover the admin library and security routes.

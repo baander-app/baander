@@ -1,0 +1,612 @@
+import QtQuick
+import QtTest
+import Baander.DesktopTheme
+import Baander.Desktop.Screens
+
+TestCase {
+    id: testCase
+    name: "DesktopMusicPlaylists"
+    when: windowShown
+    width: 1440
+    height: 900
+
+    function ok(data, status) {
+        return {
+            ok: true, status: status || 200, data: data, error: "", errorCode: "",
+            errorReason: "", retryAfterSeconds: 0, networkError: 0
+        };
+    }
+
+    function failure(status, message, reason) {
+        return {
+            ok: false, status: status || 500, data: null, error: message || "Request failed.",
+            errorCode: String(status || 500), errorReason: reason || "", retryAfterSeconds: 0, networkError: 0
+        };
+    }
+
+    function envelope(data, meta) {
+        return { data: data, meta: meta || undefined };
+    }
+
+    function clone(value) {
+        return value === undefined || value === null ? value : JSON.parse(JSON.stringify(value));
+    }
+
+    Component {
+        id: fakeApiComponent
+        QtObject {
+            property var routes: ({})
+            property var requests: []
+
+            function record(method, path, body, query) {
+                requests.push({ method: method, path: path, body: body || ({}), query: query || ({}) });
+            }
+
+            function respond(method, path, body, query, callback) {
+                const key = method + " " + path;
+                let handler = routes[key];
+                if (handler === undefined) handler = routes["*"];
+                let response;
+                if (typeof handler === "function") response = handler(body, query, path, method);
+                else if (handler !== undefined) response = handler;
+                else response = failure(404, "Unexpected request " + key);
+                if (typeof callback === "function") callback(response);
+            }
+
+            function get(path, callback) { record("GET", path, null, {}); respond("GET", path, null, {}, callback); }
+            function getWithQuery(path, query, callback) { record("GET", path, null, query); respond("GET", path, null, query, callback); }
+            function post(path, body, callback) { record("POST", path, body, {}); respond("POST", path, body, {}, callback); }
+            function postWithQuery(path, body, query, callback) { record("POST", path, body, query); respond("POST", path, body, query, callback); }
+            function put(path, body, callback) { record("PUT", path, body, {}); respond("PUT", path, body, {}, callback); }
+            function putWithQuery(path, body, query, callback) { record("PUT", path, body, query); respond("PUT", path, body, query, callback); }
+            function patch(path, body, callback) { record("PATCH", path, body, {}); respond("PATCH", path, body, {}, callback); }
+            function patchWithQuery(path, body, query, callback) { record("PATCH", path, body, query); respond("PATCH", path, body, query, callback); }
+            function remove(path, body, callback) { record("DELETE", path, body, {}); respond("DELETE", path, body, {}, callback); }
+            function removeWithQuery(path, body, query, callback) { record("DELETE", path, body, query); respond("DELETE", path, body, query, callback); }
+
+            function lastRequest(method, path) {
+                for (let i = requests.length - 1; i >= 0; --i) {
+                    if (requests[i].method === method && requests[i].path === path) return requests[i];
+                }
+                return null;
+            }
+        }
+    }
+
+    Component {
+        id: fakeControllerComponent
+        QtObject {
+            property QtObject playbackQueue: QtObject {
+                property var queue: []
+                property int currentIndex: 0
+                property var currentTrack: ({})
+                property string currentTitle: ""
+                property string currentSubtitle: ""
+                property string sourceTitle: ""
+                property bool playing: false
+                property bool hasQueue: false
+                property var calls: []
+                function startPlaylist(id, name, tracks) {
+                    calls.push({ fn: "startPlaylist", id: id, name: name, tracks: tracks });
+                    queue = tracks.slice();
+                    currentIndex = 0;
+                    currentTrack = tracks.length > 0 ? tracks[0] : ({});
+                    currentTitle = currentTrack.title || "";
+                    sourceTitle = name;
+                    playing = tracks.length > 0;
+                    hasQueue = tracks.length > 0;
+                    return tracks.length > 0;
+                }
+                function playAt(index) { calls.push({ fn: "playAt", index: index }); currentIndex = index; if (index < queue.length) currentTrack = queue[index]; playing = true; }
+                function previous() {}
+                function next() {}
+                function togglePlaying() {}
+                function clear() {}
+            }
+        }
+    }
+
+    Component {
+        id: fakeAuthComponent
+        QtObject {
+            property bool authenticated: true
+            property string publicId: "viewer1"
+            property bool isAdmin: false
+            property var roles: []
+        }
+    }
+
+    Component {
+        id: fakeRouterComponent
+        QtObject {
+            property string path: "/music/playlists"
+            property var query: ({})
+            property var navigations: []
+            property bool canGoBack: false
+            function navigate(target) { navigations.push(String(target)); path = String(target); }
+            function back() { return false; }
+        }
+    }
+
+    Component { id: playlistsComponent; MusicPlaylistsPage { anchors.fill: parent } }
+    Component { id: playlistDetailComponent; MusicPlaylistDetailPage { anchors.fill: parent } }
+    Component { id: addDialogComponent; MusicAddToPlaylistDialog { } }
+
+    function createApi(routes) {
+        const api = createTemporaryObject(fakeApiComponent, testCase.Window.window.contentItem);
+        api.routes = routes;
+        return api;
+    }
+
+    function createController() {
+        return createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
+    }
+
+    function createAuth(publicId) {
+        const auth = createTemporaryObject(fakeAuthComponent, testCase.Window.window.contentItem);
+        auth.publicId = publicId || "viewer1";
+        return auth;
+    }
+
+    function createRouter() {
+        return createTemporaryObject(fakeRouterComponent, testCase.Window.window.contentItem);
+    }
+
+    function test_playlists_list_create_validation_smart_rules_edit_and_delete() {
+        let playlists = [
+            { publicId: "pl1", ownerPublicId: "viewer1", collaboratorPublicIds: [], name: "Road Trip", description: "Driving songs", isPublic: false, isCollaborative: false, isSmart: false, songCount: 2, createdAt: "2026-01-01T00:00:00Z" },
+            { publicId: "pl2", ownerPublicId: "other1", collaboratorPublicIds: ["viewer1"], name: "Shared Mix", description: null, isPublic: false, isCollaborative: false, isSmart: false, songCount: 1, createdAt: "2026-01-02T00:00:00Z" }
+        ];
+        let nextId = 1;
+        let createFailure = false;
+        const routes = {};
+        routes["GET /api/playlists/"] = function(body, query) {
+            return ok(envelope(clone(playlists), { total: playlists.length, limit: 100, offset: query.offset || 0 }));
+        };
+        routes["POST /api/playlists/"] = function(body) {
+            if (createFailure) return failure(409, "Playlist limit reached", "playlist_limit");
+            if (!body.name || !String(body.name).trim()) return failure(422, "Validation failed");
+            const created = {
+                publicId: "pl" + (nextId++) + "new",
+                ownerPublicId: "viewer1", collaboratorPublicIds: [], name: body.name,
+                description: body.description !== undefined ? body.description : null,
+                isPublic: body.isPublic === true, isCollaborative: body.isCollaborative === true,
+                isSmart: body.isSmart === true, songCount: 0, createdAt: "2026-01-03T00:00:00Z"
+            };
+            playlists = playlists.concat([created]);
+            return ok(clone(created), 201);
+        };
+        routes["PATCH /api/playlists/pl1"] = function(body) {
+            const index = playlists.findIndex(function(item) { return item.publicId === "pl1"; });
+            if (index < 0) return failure(404, "Not found");
+            const target = playlists[index];
+            playlists[index] = Object.assign({}, target, {
+                name: body.name !== undefined && body.name !== null ? body.name : target.name,
+                description: body.description !== undefined ? body.description : target.description,
+                isPublic: body.isPublic !== undefined && body.isPublic !== null ? body.isPublic : target.isPublic,
+                isCollaborative: body.isCollaborative !== undefined && body.isCollaborative !== null ? body.isCollaborative : target.isCollaborative
+            });
+            return ok(envelope(clone(playlists[index])));
+        };
+        routes["DELETE /api/playlists/pl1"] = function() {
+            playlists = playlists.filter(function(item) { return item.publicId !== "pl1"; });
+            return ok(null, 204);
+        };
+
+        const api = createApi(routes);
+        const page = createTemporaryObject(playlistsComponent, testCase.Window.window.contentItem, {
+            api: api, router: createRouter(), controller: createController(), auth: createAuth("viewer1")
+        });
+        wait(0);
+        compare(page.state, "ready");
+        compare(page.playlists.length, 2);
+        verify(page.isOwner(playlists[0]));
+        verify(!page.isOwner(playlists[1]));
+        verify(page.isShared(playlists[1]));
+
+        page.openCreateForm();
+        wait(0);
+        compare(page.showCreate, true);
+        verify(page.createPanel.visible);
+        page.createPlaylist();
+        compare(page.createError, "Playlist name is required.");
+        page.newName = "New List";
+        page.newDescription = "Desc";
+        page.isSmart = true;
+        page.smartCheck.checked = true;
+        wait(0);
+        page.smartEditor.addRule();
+        wait(0);
+        compare(page.smartRules.length, 1);
+        page.smartEditor.updateField(0, "year");
+        wait(0);
+        page.smartEditor.updateOperator(0, "greater_than");
+        wait(0);
+        page.smartEditor.updateValue(0, "2000");
+        wait(0);
+        compare(page.smartRules[0].field, "year");
+        compare(page.smartRules[0].operator, "greater_than");
+        compare(page.smartRules[0].value, "2000");
+        page.createSubmitButton.activate();
+        wait(0);
+        const createRequest = api.lastRequest("POST", "/api/playlists/");
+        compare(createRequest.body.name, "New List");
+        compare(createRequest.body.description, "Desc");
+        compare(createRequest.body.isSmart, true);
+        compare(createRequest.body.isPublic, false);
+        compare(createRequest.body.isCollaborative, false);
+        compare(createRequest.body.smartRules.length, 1);
+        compare(createRequest.body.smartRules[0].field, "year");
+        compare(createRequest.body.smartRules[0].operator, "greater_than");
+        compare(createRequest.body.smartRules[0].value, "2000");
+        compare(page.statusMessage, "Smart playlist created.");
+        compare(page.showCreate, false);
+        compare(page.playlists.length, 3);
+
+        createFailure = true;
+        page.openCreateForm();
+        page.newName = "Blocked";
+        page.createPlaylist();
+        wait(0);
+        compare(page.createError, "Playlist limit reached");
+        compare(page.showCreate, true);
+        page.closeCreateForm();
+        createFailure = false;
+
+        page.openEdit(page.playlists[0]);
+        wait(0);
+        verify(page.editDialog.opened);
+        page.editDialog.name = "Renamed Trip";
+        page.editDialog.description = "New description";
+        page.editDialog.isPublic = true;
+        page.editDialog.errorMessage = "";
+        page.editDialog.save();
+        wait(0);
+        const patchRequest = api.lastRequest("PATCH", "/api/playlists/pl1");
+        compare(patchRequest.body.name, "Renamed Trip");
+        compare(patchRequest.body.description, "New description");
+        compare(patchRequest.body.isPublic, true);
+        compare(page.statusMessage, "Playlist updated.");
+        compare(page.playlists[0].name, "Renamed Trip");
+
+        page.requestDelete(page.playlists[0]);
+        wait(0);
+        verify(page.deleteDialog.opened);
+        page.deleteDialog.confirmButton.activate();
+        wait(0);
+        verify(api.lastRequest("DELETE", "/api/playlists/pl1") !== null);
+        compare(page.statusMessage, "Playlist deleted.");
+        compare(page.playlists.length, 2);
+    }
+
+    function test_playlist_detail_playback_edit_share_add_remove_reorder_and_smart() {
+        let playlist = {
+            publicId: "pl1", ownerPublicId: "viewer1", collaboratorPublicIds: ["user2"],
+            name: "Road Trip", description: "Drive", isPublic: false, isCollaborative: false,
+            isSmart: false, songCount: 3, revision: "rev0000000000001",
+            songs: [
+                { publicId: "s1", albumId: "album1", position: 0, available: true, title: "One", artistName: "Artist", albumName: "Album", length: 120 },
+                { publicId: "s2", albumId: "album1", position: 1, available: true, title: "Two", artistName: "Artist", albumName: "Album", length: 180 },
+                { publicId: "s3", albumId: "album2", position: 2, available: true, title: "Three", artistName: "Artist", albumName: "Album 2", length: 200 }
+            ]
+        };
+        let revision = "rev0000000000001";
+        let revisionCounter = 2;
+        let failCollaborator = false;
+        let failReorder = false;
+        const routes = {};
+        routes["GET /api/playlists/pl1"] = function() {
+            playlist.revision = revision;
+            playlist.songCount = playlist.songs.length;
+            return ok(envelope(clone(playlist)));
+        };
+        routes["PATCH /api/playlists/pl1"] = function(body) {
+            if (body.name !== undefined && body.name !== null) playlist.name = body.name;
+            if (body.description !== undefined) playlist.description = body.description;
+            if (body.isPublic !== undefined && body.isPublic !== null) playlist.isPublic = body.isPublic;
+            if (body.isCollaborative !== undefined && body.isCollaborative !== null) playlist.isCollaborative = body.isCollaborative;
+            return ok(envelope(clone(playlist)));
+        };
+        routes["PUT /api/playlists/pl1/collaborators/user3"] = function() {
+            if (failCollaborator) return failure(403, "Only the owner may manage the collaborators of this playlist.");
+            if (playlist.collaboratorPublicIds.indexOf("user3") < 0) playlist.collaboratorPublicIds.push("user3");
+            return ok(null, 204);
+        };
+        routes["PUT /api/playlists/pl1/collaborators/user4"] = function() {
+            return failure(403, "Only the owner may manage the collaborators of this playlist.");
+        };
+        routes["DELETE /api/playlists/pl1/collaborators/user2"] = function() {
+            playlist.collaboratorPublicIds = playlist.collaboratorPublicIds.filter(function(id) { return id !== "user2"; });
+            return ok(null, 204);
+        };
+        routes["DELETE /api/playlists/pl1/collaborators/viewer1"] = function() {
+            return ok(null, 204);
+        };
+        routes["POST /api/playlists/pl1/reorder"] = function(body) {
+            if (failReorder || body.expectedRevision !== revision) return failure(409, "The playlist changed; refresh it before reordering.");
+            if (!Array.isArray(body.songIds)) return failure(422, "Validation failed");
+            const byId = {};
+            for (let i = 0; i < playlist.songs.length; ++i) byId[playlist.songs[i].publicId] = playlist.songs[i];
+            const reordered = [];
+            for (let i = 0; i < body.songIds.length; ++i) {
+                if (!byId[body.songIds[i]]) return failure(422, "Unknown song");
+                const copy = clone(byId[body.songIds[i]]);
+                copy.position = i;
+                reordered.push(copy);
+            }
+            playlist.songs = reordered;
+            revision = "rev000000000000" + String(revisionCounter++);
+            return ok(envelope({ revision: revision, message: "Songs reordered successfully." }));
+        };
+        routes["DELETE /api/playlists/pl1/songs/s1"] = function() {
+            playlist.songs = playlist.songs.filter(function(song) { return song.publicId !== "s1"; });
+            playlist.songs.forEach(function(song, index) { song.position = index; });
+            revision = "rev000000000000" + String(revisionCounter++);
+            return ok(null, 204);
+        };
+        routes["POST /api/playlists/pl1/songs"] = function(body) {
+            if (!body.songId) return failure(422, "Validation failed");
+            if (!playlist.songs.some(function(song) { return song.publicId === body.songId; })) {
+                playlist.songs.push({
+                    publicId: body.songId, albumId: "album3", position: playlist.songs.length,
+                    available: true, title: "Added Song", artistName: "Artist", albumName: "Album 3", length: 150
+                });
+            }
+            return ok({ songId: body.songId, position: playlist.songs.length - 1 }, 201);
+        };
+        routes["GET /api/songs/"] = ok(envelope([
+            { publicId: "s4", albumId: "album3", title: "Fresh Song", available: true, length: 150 }
+        ], { next_cursor: null, prev_cursor: null, has_next_page: false, has_previous_page: false, total: 1, per_page: 25, stale_cursor: false }));
+        routes["POST /api/activity/play"] = ok(envelope({}), 201);
+
+        const api = createApi(routes);
+        const controller = createController();
+        const router = createRouter();
+        const page = createTemporaryObject(playlistDetailComponent, testCase.Window.window.contentItem, {
+            api: api, controller: controller, router: router, auth: createAuth("viewer1"),
+            params: { publicId: "pl1" }
+        });
+        wait(0);
+        compare(page.state, "ready");
+        compare(page.playlistName, "Road Trip");
+        compare(page.songs.length, 3);
+        compare(page.revision, "rev0000000000001");
+        verify(page.isOwner);
+        verify(page.canEditSongs);
+        verify(page.addSongButton.visible);
+        verify(page.shareButton.visible);
+        verify(!page.leaveButton.visible);
+
+        page.playButton.activate();
+        compare(controller.playbackQueue.calls.length, 1);
+        compare(controller.playbackQueue.calls[0].id, "pl1");
+        compare(controller.playbackQueue.calls[0].name, "Road Trip");
+        compare(controller.playbackQueue.calls[0].tracks.length, 3);
+        compare(api.lastRequest("POST", "/api/activity/play").body.songId, "s1");
+        page.playFrom(1);
+        compare(controller.playbackQueue.calls.length, 3);
+        compare(controller.playbackQueue.calls[1].fn, "startPlaylist");
+        compare(controller.playbackQueue.calls[2].fn, "playAt");
+        compare(controller.playbackQueue.calls[2].index, 1);
+        compare(api.lastRequest("POST", "/api/activity/play").body.songId, "s2");
+        compare(controller.playbackQueue.calls[1].tracks.length, 3);
+
+        page.openEdit();
+        wait(0);
+        verify(page.editDialog.opened);
+        page.editDialog.name = "Road Trip 2";
+        page.editDialog.description = "Driving";
+        page.editDialog.save();
+        wait(0);
+        compare(page.playlistName, "Road Trip 2");
+        compare(page.statusMessage, "Playlist updated.");
+
+        page.openShare();
+        wait(0);
+        verify(page.shareDialog.opened);
+        compare(page.shareDialog.ownerPublicId, "viewer1");
+        compare(page.shareDialog.collaboratorIds.length, 1);
+        verify(!page.shareDialog.collaborativeSwitch.checked);
+        page.shareDialog.collaborativeSwitch.toggle();
+        wait(0);
+        const sharePatch = api.lastRequest("PATCH", "/api/playlists/pl1");
+        compare(sharePatch.body.isCollaborative, true);
+        compare(page.playlist.isCollaborative, true);
+        verify(page.shareDialog.collaborativeSwitch.checked);
+
+        page.shareDialog.newCollaborator = "";
+        page.shareDialog.addCollaborator();
+        compare(page.shareDialog.errorMessage, "Enter a collaborator public id.");
+        page.shareDialog.newCollaborator = "user3";
+        page.shareDialog.addCollaborator();
+        wait(0);
+        verify(api.lastRequest("PUT", "/api/playlists/pl1/collaborators/user3") !== null);
+        compare(page.shareDialog.collaboratorIds.length, 2);
+        page.shareDialog.removeCollaborator("user2");
+        wait(0);
+        verify(api.lastRequest("DELETE", "/api/playlists/pl1/collaborators/user2") !== null);
+        compare(page.shareDialog.collaboratorIds.length, 1);
+        failCollaborator = true;
+        page.shareDialog.newCollaborator = "user4";
+        page.shareDialog.addCollaborator();
+        wait(0);
+        compare(page.shareDialog.errorMessage, "Only the owner may manage the collaborators of this playlist.");
+        failCollaborator = false;
+        page.shareDialog.errorMessage = "";
+        page.shareDialog.close();
+
+        page.reorderSong(0, 1);
+        wait(0);
+        const reorderRequest = api.lastRequest("POST", "/api/playlists/pl1/reorder");
+        compare(reorderRequest.body.expectedRevision, "rev0000000000001");
+        compare(reorderRequest.body.songIds[0], "s2");
+        compare(reorderRequest.body.songIds[1], "s1");
+        compare(reorderRequest.body.songIds[2], "s3");
+        compare(page.revision, "rev0000000000002");
+        compare(page.songs[0].publicId, "s2");
+        compare(page.statusMessage, "Songs reordered.");
+        failReorder = true;
+        page.reorderSong(0, 1);
+        wait(0);
+        verify(page.actionError.length > 0);
+        verify(page.actionErrorText.visible);
+        failReorder = false;
+
+        page.removeSong(1);
+        wait(0);
+        verify(api.lastRequest("DELETE", "/api/playlists/pl1/songs/s1") !== null);
+        compare(page.songs.length, 2);
+        compare(page.statusMessage, "Song removed.");
+        compare(page.revision, "rev0000000000003");
+
+        page.openAddSong();
+        wait(0);
+        verify(page.addSongDialog.opened);
+        page.addSongDialog.query = "fresh";
+        page.addSongDialog.search();
+        wait(0);
+        compare(page.addSongDialog.songs.length, 1);
+        page.addSongDialog.addSong(page.addSongDialog.songs[0]);
+        wait(0);
+        const addRequest = api.lastRequest("POST", "/api/playlists/pl1/songs");
+        compare(addRequest.body.songId, "s4");
+        compare(page.songs.length, 3);
+        compare(page.statusMessage, "Song added.");
+
+        playlist.isSmart = true;
+        page.load();
+        wait(0);
+        compare(page.isSmart, true);
+        verify(!page.canEditSongs);
+        verify(!page.addSongButton.visible);
+        page.playButton.activate();
+        compare(controller.playbackQueue.calls.length, 4);
+    }
+
+    function test_playlist_detail_leave_and_error_retry() {
+        let playlist = {
+            publicId: "pl2", ownerPublicId: "owner1", collaboratorPublicIds: ["viewer1"],
+            name: "Shared", description: null, isPublic: false, isCollaborative: true,
+            isSmart: false, songCount: 0, revision: "rev0000000000009", songs: []
+        };
+        let leaveFailure = false;
+        const routes = {};
+        routes["GET /api/playlists/pl2"] = function() {
+            if (routes.failGet) return failure(404, "Playlist not found");
+            return ok(envelope(clone(playlist)));
+        };
+        routes["DELETE /api/playlists/pl2/collaborators/viewer1"] = function() {
+            if (leaveFailure) return failure(403, "You cannot leave this playlist.");
+            return ok(null, 204);
+        };
+        const api = createApi(routes);
+        const router = createRouter();
+        const page = createTemporaryObject(playlistDetailComponent, testCase.Window.window.contentItem, {
+            api: api, router: router, controller: createController(), auth: createAuth("viewer1"),
+            params: { publicId: "pl2" }
+        });
+        wait(0);
+        compare(page.state, "ready");
+        verify(!page.isOwner);
+        verify(page.isCollaborator);
+        verify(page.canEditSongs);
+        verify(page.leaveButton.visible);
+        verify(!page.shareButton.visible);
+        compare(page.songs.length, 0);
+
+        leaveFailure = true;
+        page.leavePlaylist();
+        wait(0);
+        compare(page.actionError, "You cannot leave this playlist.");
+        verify(page.actionErrorText.visible);
+        leaveFailure = false;
+        page.leavePlaylist();
+        wait(0);
+        compare(router.navigations[router.navigations.length - 1], "/music/playlists");
+
+        routes.failGet = true;
+        page.load();
+        wait(0);
+        compare(page.state, "error");
+        compare(page.errorMessage, "Playlist not found");
+        verify(page.stateView.errorState.visible);
+        routes.failGet = false;
+        page.stateView.errorState.retryButton.activate();
+        wait(0);
+        compare(page.state, "ready");
+    }
+
+    function test_add_to_playlist_dialog_search_add_create_and_error() {
+        let playlists = [
+            { publicId: "smart1", name: "Smart Mix", isSmart: true, songCount: 3, ownerPublicId: "viewer1" },
+            { publicId: "pl1", name: "Road Trip", isSmart: false, songCount: 2, ownerPublicId: "viewer1" }
+        ];
+        let failAdd = false;
+        const routes = {};
+        routes["GET /api/playlists/"] = function(body, query) {
+            return ok(envelope(clone(playlists), { total: playlists.length, limit: 100, offset: query.offset || 0 }));
+        };
+        routes["POST /api/playlists/pl1/songs"] = function(body) {
+            if (failAdd) return failure(409, "The playlist already holds the most songs a playlist may hold.");
+            return ok({ songId: body.songId, position: 2 }, 201);
+        };
+        routes["POST /api/playlists/"] = function(body) {
+            if (!body.name) return failure(422, "Validation failed");
+            const created = { publicId: "plnew", name: body.name, isSmart: body.isSmart === true, songCount: 0, ownerPublicId: "viewer1" };
+            playlists = playlists.concat([created]);
+            return ok(clone(created), 201);
+        };
+        routes["POST /api/playlists/plnew/songs"] = function(body) {
+            return ok({ songId: body.songId, position: 0 }, 201);
+        };
+        const api = createApi(routes);
+        const dialog = createTemporaryObject(addDialogComponent, testCase.Window.window.contentItem, { api: api });
+        const added = [];
+        dialog.added.connect(function(id, name) { added.push({ id: id, name: name }); });
+        dialog.openFor("song1", "Song One");
+        wait(0);
+        verify(dialog.opened);
+        compare(dialog.playlists.length, 2);
+        compare(dialog.filteredPlaylists.length, 1);
+        compare(dialog.filteredPlaylists[0].publicId, "pl1");
+        compare(dialog.songTitle, "Song One");
+
+        dialog.searchText = "road";
+        compare(dialog.filteredPlaylists.length, 1);
+        dialog.searchText = "nope";
+        compare(dialog.filteredPlaylists.length, 0);
+        dialog.searchText = "";
+
+        failAdd = true;
+        dialog.addToPlaylist("pl1", "Road Trip");
+        wait(0);
+        compare(dialog.errorMessage, "The playlist already holds the most songs a playlist may hold.");
+        verify(dialog.errorText.visible);
+        failAdd = false;
+        dialog.addToPlaylist("pl1", "Road Trip");
+        wait(0);
+        compare(api.lastRequest("POST", "/api/playlists/pl1/songs").body.songId, "song1");
+        compare(added.length, 1);
+        compare(added[0].id, "pl1");
+        verify(!dialog.opened);
+
+        dialog.openFor("song2", "Song Two");
+        wait(0);
+        dialog.newName = "   ";
+        dialog.createAndAdd();
+        compare(dialog.errorMessage, "Playlist name is required.");
+        dialog.newName = "New Playlist";
+        dialog.createAndAdd();
+        wait(0);
+        const createRequest = api.lastRequest("POST", "/api/playlists/");
+        compare(createRequest.body.name, "New Playlist");
+        compare(createRequest.body.isSmart, false);
+        compare(createRequest.body.isPublic, false);
+        compare(createRequest.body.isCollaborative, false);
+        const addRequest = api.lastRequest("POST", "/api/playlists/plnew/songs");
+        compare(addRequest.body.songId, "song2");
+        compare(added.length, 2);
+        compare(added[1].id, "plnew");
+        verify(!dialog.opened);
+    }
+}

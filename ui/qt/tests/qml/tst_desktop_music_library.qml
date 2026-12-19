@@ -1,0 +1,675 @@
+import QtQuick
+import QtTest
+import Baander.DesktopTheme
+import Baander.Desktop.Screens
+
+TestCase {
+    id: testCase
+    name: "DesktopMusicLibrary"
+    when: windowShown
+    width: 1440
+    height: 900
+
+    function ok(data, status) {
+        return {
+            ok: true, status: status || 200, data: data, error: "", errorCode: "",
+            errorReason: "", retryAfterSeconds: 0, networkError: 0
+        };
+    }
+
+    function failure(status, message, reason) {
+        return {
+            ok: false, status: status || 500, data: null, error: message || "Request failed.",
+            errorCode: String(status || 500), errorReason: reason || "", retryAfterSeconds: status === 429 ? 30 : 0,
+            networkError: 0
+        };
+    }
+
+    function envelope(data, meta) {
+        return { data: data, meta: meta || undefined };
+    }
+
+    Component {
+        id: fakeApiComponent
+        QtObject {
+            property var routes: ({})
+            property var requests: []
+            property bool holdResponses: false
+            property var pending: []
+
+            function record(method, path, body, query) {
+                requests.push({ method: method, path: path, body: body || ({}), query: query || ({}) });
+            }
+
+            function respond(method, path, body, query, callback) {
+                const key = method + " " + path;
+                let handler = routes[key];
+                if (handler === undefined) handler = routes["*"];
+                let response;
+                if (typeof handler === "function") response = handler(body, query, path, method);
+                else if (handler !== undefined) response = handler;
+                else response = failure(404, "Unexpected request " + key, "not_found");
+                if (!response || typeof response !== "object") response = failure(500, "No fake response for " + key);
+                if (holdResponses) {
+                    pending.push({ callback: callback, response: response, key: key });
+                } else if (typeof callback === "function") {
+                    callback(response);
+                }
+            }
+
+            function flush() {
+                const items = pending.slice();
+                pending = [];
+                for (let i = 0; i < items.length; ++i) {
+                    if (typeof items[i].callback === "function") items[i].callback(items[i].response);
+                }
+            }
+
+            function get(path, callback) {
+                record("GET", path, null, {});
+                respond("GET", path, null, {}, callback);
+            }
+
+            function getWithQuery(path, query, callback) {
+                record("GET", path, null, query);
+                respond("GET", path, null, query, callback);
+            }
+
+            function post(path, body, callback) {
+                record("POST", path, body, {});
+                respond("POST", path, body, {}, callback);
+            }
+
+            function postWithQuery(path, body, query, callback) {
+                record("POST", path, body, query);
+                respond("POST", path, body, query, callback);
+            }
+
+            function put(path, body, callback) {
+                record("PUT", path, body, {});
+                respond("PUT", path, body, {}, callback);
+            }
+
+            function putWithQuery(path, body, query, callback) {
+                record("PUT", path, body, query);
+                respond("PUT", path, body, query, callback);
+            }
+
+            function patch(path, body, callback) {
+                record("PATCH", path, body, {});
+                respond("PATCH", path, body, {}, callback);
+            }
+
+            function patchWithQuery(path, body, query, callback) {
+                record("PATCH", path, body, query);
+                respond("PATCH", path, body, query, callback);
+            }
+
+            function remove(path, body, callback) {
+                record("DELETE", path, body, {});
+                respond("DELETE", path, body, {}, callback);
+            }
+
+            function removeWithQuery(path, body, query, callback) {
+                record("DELETE", path, body, query);
+                respond("DELETE", path, body, query, callback);
+            }
+
+            function lastRequest(method, path) {
+                for (let i = requests.length - 1; i >= 0; --i) {
+                    if (requests[i].method === method && requests[i].path === path) return requests[i];
+                }
+                return null;
+            }
+
+            function requestsFor(method, path) {
+                const out = [];
+                for (let i = 0; i < requests.length; ++i) {
+                    if (requests[i].method === method && requests[i].path === path) out.push(requests[i]);
+                }
+                return out;
+            }
+        }
+    }
+
+    Component {
+        id: fakeControllerComponent
+        QtObject {
+            property QtObject playbackQueue: QtObject {
+                property var queue: []
+                property int currentIndex: 0
+                property var currentTrack: ({})
+                property string currentTitle: ""
+                property string currentSubtitle: ""
+                property string sourceTitle: ""
+                property bool playing: false
+                property bool hasQueue: false
+                property var calls: []
+
+                function startPlaylist(id, name, tracks) {
+                    calls.push({ fn: "startPlaylist", id: id, name: name, tracks: tracks });
+                    queue = tracks.slice();
+                    currentIndex = 0;
+                    currentTrack = tracks.length > 0 ? tracks[0] : ({});
+                    currentTitle = currentTrack.title || "";
+                    currentSubtitle = currentTrack.subtitle || "";
+                    sourceTitle = name;
+                    playing = tracks.length > 0;
+                    hasQueue = tracks.length > 0;
+                    return tracks.length > 0;
+                }
+
+                function playAt(index) {
+                    calls.push({ fn: "playAt", index: index });
+                    currentIndex = index;
+                    if (index >= 0 && index < queue.length) currentTrack = queue[index];
+                    playing = queue.length > 0;
+                }
+
+                function previous() {}
+                function next() {}
+                function togglePlaying() { playing = !playing; }
+                function clear() { queue = []; currentIndex = 0; playing = false; hasQueue = false; }
+            }
+        }
+    }
+
+    Component {
+        id: fakeAuthComponent
+        QtObject {
+            property bool authenticated: true
+            property string publicId: "viewer1"
+            property bool isAdmin: false
+            property var roles: []
+        }
+    }
+
+    Component {
+        id: fakeRouterComponent
+        QtObject {
+            property string path: "/music"
+            property var query: ({})
+            property var navigations: []
+            property bool canGoBack: false
+            function navigate(target) { navigations.push(String(target)); path = String(target); }
+            function back() { return false; }
+        }
+    }
+
+    Component { id: homeComponent; MusicHomePage { anchors.fill: parent } }
+    Component { id: albumsComponent; MusicAlbumsPage { anchors.fill: parent } }
+    Component { id: albumDetailComponent; MusicAlbumDetailPage { anchors.fill: parent } }
+    Component { id: artistsComponent; MusicArtistsPage { anchors.fill: parent } }
+    Component { id: artistDetailComponent; MusicArtistDetailPage { anchors.fill: parent } }
+    Component { id: songDetailComponent; MusicSongDetailPage { anchors.fill: parent } }
+    Component { id: genresComponent; MusicGenresPage { anchors.fill: parent } }
+    Component { id: favoritesComponent; MusicFavoritesPage { anchors.fill: parent } }
+
+    function createApi(routes) {
+        const api = createTemporaryObject(fakeApiComponent, testCase.Window.window.contentItem);
+        api.routes = routes || ({});
+        return api;
+    }
+
+    function createController() {
+        return createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
+    }
+
+    function createAuth(extra) {
+        const auth = createTemporaryObject(fakeAuthComponent, testCase.Window.window.contentItem);
+        if (extra) {
+            const keys = Object.keys(extra);
+            for (let i = 0; i < keys.length; ++i) auth[keys[i]] = extra[keys[i]];
+        }
+        return auth;
+    }
+
+    function createRouter() {
+        return createTemporaryObject(fakeRouterComponent, testCase.Window.window.contentItem);
+    }
+
+    function test_home_loads_rows_and_playback_and_api_actions() {
+        const api = createApi({
+            "GET /api/albums/": ok(envelope([
+                { publicId: "album1", title: "Album One", year: 2020, artists: [{ name: "Artist One" }], coverImage: { url: "http://baander.app/a.jpg" } }
+            ], { current_page: 1, last_page: 1, per_page: 20, total: 1 })),
+            "GET /api/activity/history": ok(envelope([
+                { publicId: "act1", songTitle: "Played Song", songPublicId: "song1", albumTitle: "Album One", albumPublicId: "album1", artistName: "Artist One", songAvailable: true, coverImage: { url: "http://baander.app/cover.jpg" } }
+            ], { total: 1, limit: 10, offset: 0 })),
+            "GET /api/playlists/": ok(envelope([
+                { publicId: "pl1", name: "Road Trip", songCount: 3, isSmart: false, ownerPublicId: "viewer1" }
+            ], { total: 1, limit: 100, offset: 0 })),
+            "GET /api/recommendations/for-you": ok(envelope([
+                { target_id: "song2", target_type: "song", explanation: "Because you like Artist One", song: { public_id: "song2", title: "Recommended", album_id: "album2", length: 180, available: true } }
+            ])),
+            "POST /api/activity/play": ok(envelope({ publicId: "play1", songId: "song2" }), 201)
+        });
+        const controller = createController();
+        const router = createRouter();
+        const page = createTemporaryObject(homeComponent, testCase.Window.window.contentItem, {
+            api: api, controller: controller, router: router, auth: createAuth()
+        });
+        verify(page !== null);
+        wait(0);
+        compare(page.title, "Music");
+        compare(page.routeName, "music.home");
+        compare(page.state, "ready");
+        compare(page.rows.length, 5);
+        const recentRow = page.rows.filter(function(row) { return row.id === "recentlyPlayed"; })[0];
+        verify(recentRow !== undefined);
+        compare(recentRow.items[0].songPublicId, "song1");
+        const playlistRow = page.rows.filter(function(row) { return row.id === "playlists"; })[0];
+        compare(playlistRow.items[0].title, "Road Trip");
+
+        page.activateItem(playlistRow.items[0]);
+        compare(router.navigations[router.navigations.length - 1], "/music/playlists/pl1");
+
+        const forYouRow = page.rows.filter(function(row) { return row.id === "forYou"; })[0];
+        page.activateItem(forYouRow.items[0]);
+        compare(controller.playbackQueue.calls.length, 1);
+        compare(controller.playbackQueue.calls[0].fn, "startPlaylist");
+        compare(controller.playbackQueue.calls[0].tracks[0].publicId, "song2");
+        compare(controller.playbackQueue.sourceTitle, "Recommended");
+        const playRequest = api.lastRequest("POST", "/api/activity/play");
+        verify(playRequest !== null);
+        compare(playRequest.body.songId, "song2");
+
+        page.playItem(recentRow.items[0]);
+        compare(controller.playbackQueue.calls.length, 2);
+        compare(controller.playbackQueue.calls[1].tracks[0].publicId, "song1");
+    }
+
+    function test_home_error_retry_empty_and_missing_api_guard() {
+        const routes = {
+            "GET /api/albums/": failure(500, "Albums are down"),
+            "GET /api/activity/history": ok(envelope([])),
+            "GET /api/playlists/": ok(envelope([])),
+            "GET /api/recommendations/for-you": failure(500, "Recommendations are down")
+        };
+        const api = createApi(routes);
+        const page = createTemporaryObject(homeComponent, testCase.Window.window.contentItem, {
+            api: api, controller: createController(), auth: createAuth()
+        });
+        wait(0);
+        compare(page.state, "error");
+        verify(page.stateView.errorState.visible);
+        compare(page.errorMessage, "Albums are down");
+        routes["GET /api/albums/"] = ok(envelope([]));
+        routes["GET /api/recommendations/for-you"] = ok(envelope([]));
+        api.routes = routes;
+        page.stateView.errorState.retryButton.activate();
+        wait(0);
+        compare(page.state, "empty");
+        verify(page.stateView.emptyState.visible);
+
+        const noApiPage = createTemporaryObject(homeComponent, testCase.Window.window.contentItem, {});
+        wait(0);
+        compare(noApiPage.state, "error");
+        verify(noApiPage.stateView.errorState.visible);
+    }
+
+    function test_albums_search_sort_filter_paging_and_view_modes() {
+        let pageOne = true;
+        const api = createApi({
+            "GET /api/genres/": ok(envelope([
+                { publicId: "g1", name: "Rock", slug: "rock" },
+                { publicId: "g2", name: "Jazz", slug: "jazz" }
+            ])),
+            "GET /api/albums/": function(body, query) {
+                const rows = query.page === 1 ? [
+                    { publicId: "album1", title: "First", year: 2001, type: "album", artists: [{ name: "Artist" }], coverImage: { url: "http://baander.app/1.jpg" } }
+                ] : [
+                    { publicId: "album2", title: "Second", year: 2020, type: "album", artists: [] }
+                ];
+                return ok(envelope(rows, { current_page: query.page || 1, last_page: 2, per_page: 24, total: 25 }));
+            }
+        });
+        const router = createRouter();
+        const page = createTemporaryObject(albumsComponent, testCase.Window.window.contentItem, {
+            api: api, router: router, controller: createController(), auth: createAuth()
+        });
+        wait(0);
+        compare(page.state, "ready");
+        compare(page.albums.length, 1);
+        compare(page.genreOptions.length, 3);
+        compare(page.lastPage, 2);
+        verify(page.nextButton.enabled);
+
+        page.queryField.text = "abba";
+        page.searchButton.activate();
+        let request = api.lastRequest("GET", "/api/albums/");
+        compare(request.query.q, "abba");
+        compare(request.query.page, 1);
+
+        page.sortCombo.selectIndex(4);
+        request = api.lastRequest("GET", "/api/albums/");
+        compare(request.query.sort, "year");
+        compare(request.query.order, "asc");
+
+        page.genreCombo.selectIndex(2);
+        request = api.lastRequest("GET", "/api/albums/");
+        compare(request.query.genre, "rock");
+
+        page.nextButton.activate();
+        request = api.lastRequest("GET", "/api/albums/");
+        compare(request.query.page, 2);
+        compare(page.pageNumber, 2);
+        compare(page.albums[0].publicId, "album2");
+
+        page.viewButton.activate();
+        wait(0);
+        compare(page.viewMode, "list");
+        verify(page.listColumn.visible);
+        page.openAlbum(page.albums[0]);
+        compare(router.navigations[router.navigations.length - 1], "/music/albums/album2");
+    }
+
+    function test_album_detail_play_love_add_and_error_retry() {
+        const api = createApi({
+            "GET /api/albums/album1": ok(envelope({
+                publicId: "album1", title: "Gold", year: 1976, label: "Label", language: "eng",
+                artists: [{ publicId: "artist1", name: "ABBA" }],
+                coverImage: { url: "http://baander.app/gold.jpg" },
+                songs: [
+                    { publicId: "song1", albumId: "album1", title: "One", available: true, length: 120, track: 1, artistName: "ABBA", albumName: "Gold" },
+                    { publicId: "song2", albumId: "album1", title: "Two", available: false, length: 150, track: 2, artistName: "ABBA", albumName: "Gold" }
+                ]
+            })),
+            "GET /api/user/albums/loved/state": ok(envelope({ album1: true })),
+            "PUT /api/user/albums/loved/album1": ok(envelope({ albumPublicId: "album1", favorited: false })),
+            "DELETE /api/user/albums/loved/album1": ok(envelope({ albumPublicId: "album1", favorited: true })),
+            "POST /api/activity/play": ok(envelope({}), 201)
+        });
+        const controller = createController();
+        const router = createRouter();
+        const page = createTemporaryObject(albumDetailComponent, testCase.Window.window.contentItem, {
+            api: api, controller: controller, router: router, auth: createAuth(),
+            params: { publicId: "album1" }
+        });
+        wait(0);
+        compare(page.state, "ready");
+        compare(page.songs.length, 2);
+        compare(page.albumTitle, "Gold");
+        verify(page.loved);
+        compare(page.loveButton.text, "Unfavorite");
+
+        page.playButton.activate();
+        compare(controller.playbackQueue.calls.length, 1);
+        compare(controller.playbackQueue.calls[0].id, "album1");
+        compare(controller.playbackQueue.calls[0].tracks.length, 1);
+        compare(controller.playbackQueue.calls[0].tracks[0].publicId, "song1");
+        const playRequest = api.lastRequest("POST", "/api/activity/play");
+        compare(playRequest.body.songId, "song1");
+        compare(playRequest.body.albumId, "album1");
+
+        page.shuffleButton.activate();
+        compare(controller.playbackQueue.calls.length, 2);
+        page.playFrom(1);
+        verify(page.actionError.length > 0);
+
+        page.loveButton.activate();
+        wait(0);
+        compare(api.lastRequest("DELETE", "/api/user/albums/loved/album1") !== null, true);
+        compare(page.loved, false);
+        compare(page.loveButton.text, "Favorite");
+        page.loveButton.activate();
+        wait(0);
+        compare(api.lastRequest("PUT", "/api/user/albums/loved/album1") !== null, true);
+        compare(page.loved, true);
+        compare(page.statusMessage, "Added to Favorites.");
+
+        page.openSongDetails(0);
+        compare(router.navigations[router.navigations.length - 1], "/music/songs/song1");
+        page.openArtist();
+        compare(router.navigations[router.navigations.length - 1], "/music/artists/artist1");
+
+        api.routes["GET /api/albums/album1"] = failure(404, "Album not found");
+        page.load();
+        wait(0);
+        compare(page.state, "error");
+        compare(page.errorMessage, "Album not found");
+        verify(page.stateView.errorState.visible);
+    }
+
+    function test_artists_list_and_artist_detail_play_love_and_albums() {
+        const api = createApi({
+            "GET /api/genres/": ok(envelope([{ publicId: "g1", name: "Jazz", slug: "jazz" }])),
+            "GET /api/artists/": ok(envelope([
+                { publicId: "artist1", name: "Miles", disambiguation: "Trumpeter", type: "Person", country: "US" }
+            ], { current_page: 1, last_page: 1, per_page: 24, total: 1 })),
+            "GET /api/artists/artist1": ok(envelope({
+                publicId: "artist1", name: "Miles", type: "Person", disambiguation: "Trumpeter", country: "US", biography: "A jazz trumpeter."
+            })),
+            "GET /api/albums/": function(body, query, path) {
+                if (query && query.artistId === "artist1") {
+                    return ok(envelope([
+                        { publicId: "album9", title: "Kind of Blue", year: 1959, artists: [{ name: "Miles" }], coverImage: { url: "http://baander.app/kob.jpg" } }
+                    ], { current_page: 1, last_page: 2, per_page: 24, total: 25 }));
+                }
+                return ok(envelope([
+                    { publicId: "album1", title: "First", year: 2001, artists: [{ name: "Miles" }] }
+                ], { current_page: 1, last_page: 1, per_page: 24, total: 1 }));
+            },
+            "GET /api/user/artists/loved/state": ok(envelope({ artist1: false })),
+            "PUT /api/user/artists/loved/artist1": ok(envelope({ artistPublicId: "artist1", favorited: true })),
+            "GET /api/songs/": ok(envelope([
+                { publicId: "s1", title: "So What", available: true, length: 560, albumId: "album9", artistName: "Miles", albumName: "Kind of Blue" }
+            ], { next_cursor: null, prev_cursor: null, has_next_page: false, has_previous_page: false, total: 1, per_page: 100, stale_cursor: false })),
+            "POST /api/activity/play": ok(envelope({}), 201)
+        });
+        const router = createRouter();
+        const artistsPage = createTemporaryObject(artistsComponent, testCase.Window.window.contentItem, {
+            api: api, router: router, controller: createController(), auth: createAuth()
+        });
+        wait(0);
+        compare(artistsPage.state, "ready");
+        compare(artistsPage.artists.length, 1);
+        artistsPage.queryField.text = "miles";
+        artistsPage.applySearch();
+        compare(api.lastRequest("GET", "/api/artists/").query.q, "miles");
+        artistsPage.sortCombo.selectIndex(1);
+        compare(api.lastRequest("GET", "/api/artists/").query.order, "desc");
+        artistsPage.genreCombo.selectIndex(1);
+        compare(api.lastRequest("GET", "/api/artists/").query.genre, "jazz");
+        artistsPage.openArtist(artistsPage.artists[0]);
+        compare(router.navigations[router.navigations.length - 1], "/music/artists/artist1");
+
+        const controller = createController();
+        const detail = createTemporaryObject(artistDetailComponent, testCase.Window.window.contentItem, {
+            api: api, controller: controller, router: router, auth: createAuth(),
+            params: { publicId: "artist1" }
+        });
+        wait(0);
+        compare(detail.state, "ready");
+        compare(detail.artistName, "Miles");
+        compare(detail.albums.length, 1);
+        compare(detail.albumTotal, 25);
+        verify(detail.loadMoreButton.visible);
+
+        detail.playButton.activate();
+        compare(controller.playbackQueue.calls.length, 1);
+        compare(controller.playbackQueue.calls[0].id, "artist1");
+        compare(controller.playbackQueue.calls[0].tracks[0].publicId, "s1");
+        compare(api.lastRequest("POST", "/api/activity/play").body.songId, "s1");
+
+        detail.loveButton.activate();
+        wait(0);
+        verify(api.lastRequest("PUT", "/api/user/artists/loved/artist1") !== null);
+        compare(detail.loved, true);
+
+        const beforeAlbums = api.requestsFor("GET", "/api/albums/").length;
+        detail.loadMoreButton.activate();
+        wait(0);
+        compare(api.requestsFor("GET", "/api/albums/").length, beforeAlbums + 1);
+        compare(api.lastRequest("GET", "/api/albums/").query.page, 2);
+    }
+
+    function test_song_detail_play_toggle_love_album_link_and_unavailable() {
+        const api = createApi({
+            "GET /api/songs/song1": ok(envelope({
+                publicId: "song1", albumId: "alb1", title: "One", artistName: "ABBA",
+                albumName: "Gold", albumLanguage: "eng", available: true, length: 181,
+                year: 1976, track: 1, disc: 1, bitrate: 320000
+            })),
+            "GET /api/user/songs/loved/state": ok(envelope({ song1: false })),
+            "PUT /api/user/songs/loved/song1": ok(envelope({ songPublicId: "song1", favorited: true })),
+            "DELETE /api/user/songs/loved/song1": ok(envelope({ songPublicId: "song1", favorited: false })),
+            "POST /api/activity/play": ok(envelope({}), 201)
+        });
+        const controller = createController();
+        const router = createRouter();
+        const page = createTemporaryObject(songDetailComponent, testCase.Window.window.contentItem, {
+            api: api, controller: controller, router: router, auth: createAuth(),
+            params: { publicId: "song1" }
+        });
+        wait(0);
+        compare(page.state, "ready");
+        compare(page.songTitle, "One");
+        compare(page.artistName, "ABBA");
+        compare(page.durationText, "3:01");
+        page.playButton.activate();
+        compare(controller.playbackQueue.calls.length, 1);
+        compare(controller.playbackQueue.calls[0].tracks[0].publicId, "song1");
+        compare(controller.playbackQueue.calls[0].name, "One");
+        const playRequest = api.lastRequest("POST", "/api/activity/play");
+        compare(playRequest.body.songId, "song1");
+        compare(playRequest.body.albumId, "alb1");
+
+        page.loveButton.activate();
+        wait(0);
+        verify(api.lastRequest("PUT", "/api/user/songs/loved/song1") !== null);
+        compare(page.loved, true);
+        page.loveButton.activate();
+        wait(0);
+        verify(api.lastRequest("DELETE", "/api/user/songs/loved/song1") !== null);
+        compare(page.loved, false);
+
+        page.openAlbum();
+        compare(router.navigations[router.navigations.length - 1], "/music/albums/alb1");
+
+        api.routes["GET /api/songs/song1"] = ok(envelope({
+            publicId: "song1", albumId: "alb1", title: "One", available: false, length: 181
+        }));
+        page.load();
+        wait(0);
+        compare(page.available, false);
+        verify(!page.playButton.enabled);
+        page.play();
+        compare(page.actionError, "This song is unavailable.");
+    }
+
+    function test_genres_open_filtered_albums_and_admin_create() {
+        let genres = [
+            { publicId: "g1", name: "Rock", slug: "rock" },
+            { publicId: "g2", name: "Ambient", slug: "ambient" }
+        ];
+        const api = createApi({
+            "GET /api/genres/": function() { return ok(envelope(genres)); },
+            "POST /api/genres/": function(body) {
+                if (!body.name || !body.slug) return failure(422, "Validation failed");
+                genres = genres.concat([{ publicId: "g3", name: body.name, slug: body.slug }]);
+                return ok(envelope({ publicId: "g3", name: body.name, slug: body.slug }), 201);
+            }
+        });
+        const router = createRouter();
+        const page = createTemporaryObject(genresComponent, testCase.Window.window.contentItem, {
+            api: api, router: router, controller: createController(), auth: createAuth({ isAdmin: true })
+        });
+        wait(0);
+        compare(page.state, "ready");
+        compare(page.genres.length, 2);
+        compare(page.genres[0].name, "Ambient");
+        verify(page.createButton.visible);
+        page.openGenre(page.genres[1]);
+        compare(router.navigations[router.navigations.length - 1], "/music/albums?genre=rock");
+
+        page.openCreate();
+        wait(0);
+        compare(page.createOpen, true);
+        verify(page.createDialog.opened);
+        page.newName = "Synth";
+        page.newSlug = "";
+        page.createGenre();
+        compare(page.createError, "Name and slug are required.");
+        page.newSlug = "synth";
+        page.newMbid = "";
+        page.createGenre();
+        wait(0);
+        const request = api.lastRequest("POST", "/api/genres/");
+        compare(request.body.name, "Synth");
+        compare(request.body.slug, "synth");
+        compare(page.genres.length, 3);
+        compare(page.createOpen, false);
+
+        const nonAdmin = createTemporaryObject(genresComponent, testCase.Window.window.contentItem, {
+            api: api, router: createRouter(), controller: createController(), auth: createAuth({ isAdmin: false })
+        });
+        wait(0);
+        verify(!nonAdmin.createButton.visible);
+    }
+
+    function test_favorites_tabs_paging_play_love_and_errors() {
+        let songs = [
+            { publicId: "song1", title: "Song One", artistName: "Artist", albumName: "Album", albumId: "album1", available: true, length: 200 }
+        ];
+        let albums = [
+            { publicId: "album1", title: "Loved Album", year: 2020, artists: [{ name: "Artist" }], coverImage: { url: "http://baander.app/loved.jpg" } }
+        ];
+        const api = createApi({
+            "GET /api/user/songs/loved": function(body, query) {
+                return ok(envelope(songs, { current_page: Number(query.page) || 1, last_page: 2, per_page: 48, total: 50 }));
+            },
+            "GET /api/user/albums/loved": function(body, query) {
+                return ok(envelope(albums, { current_page: 1, last_page: 1, per_page: 48, total: 1 }));
+            },
+            "GET /api/user/artists/loved": function() {
+                return failure(500, "Favorite artists unavailable");
+            },
+            "DELETE /api/user/songs/loved/song1": function() { songs = []; return ok(null, 204); },
+            "DELETE /api/user/albums/loved/album1": function() { albums = []; return ok(null, 204); },
+            "POST /api/activity/play": ok(envelope({}), 201)
+        });
+        const controller = createController();
+        const router = createRouter();
+        const page = createTemporaryObject(favoritesComponent, testCase.Window.window.contentItem, {
+            api: api, controller: controller, router: router, auth: createAuth()
+        });
+        wait(0);
+        compare(page.tab, "songs");
+        compare(page.state, "ready");
+        compare(page.items.length, 1);
+        compare(page.lastPage, 2);
+        page.nextButton.activate();
+        compare(api.lastRequest("GET", "/api/user/songs/loved").query.page, 2);
+        page.changePage(-1);
+        compare(api.lastRequest("GET", "/api/user/songs/loved").query.page, 1);
+
+        page.playSong(0);
+        compare(controller.playbackQueue.calls.length, 1);
+        compare(controller.playbackQueue.calls[0].tracks[0].publicId, "song1");
+
+        page.unlove("songs", "song1");
+        wait(0);
+        const deleteRequest = api.lastRequest("DELETE", "/api/user/songs/loved/song1");
+        verify(deleteRequest !== null);
+        verify(!deleteRequest.body || Object.keys(deleteRequest.body).length === 0);
+
+        page.tabs.select("albums");
+        wait(0);
+        compare(page.tab, "albums");
+        compare(page.state, "ready");
+        compare(page.items[0].title, "Loved Album");
+        page.openAlbum(page.items[0]);
+        compare(router.navigations[router.navigations.length - 1], "/music/albums/album1");
+        page.unlove("albums", "album1");
+        wait(0);
+        verify(api.lastRequest("DELETE", "/api/user/albums/loved/album1") !== null);
+
+        page.tabs.select("artists");
+        wait(0);
+        compare(page.tab, "artists");
+        compare(page.state, "error");
+        verify(page.stateView.errorState.visible);
+        compare(page.errorMessage, "Favorite artists unavailable");
+    }
+}

@@ -2806,6 +2806,192 @@
           "data.granted"
         ]
       }
+    },
+    {
+      "method": "get",
+      "path": "/api/user/albums/loved/state",
+      "request": [],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/user/albums/loved/{publicId}",
+      "request": [],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/user/artists/loved/state",
+      "request": [],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/user/artists/loved/{publicId}",
+      "request": [],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/user/artists/loved/{publicId}",
+      "request": [],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/user/songs/loved/state",
+      "request": [],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/user/songs/loved/{publicId}",
+      "request": [],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/user/songs/loved/{publicId}",
+      "request": [],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/user/songs/loved",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.title",
+          "data.artistName",
+          "data.albumName",
+          "data.albumId",
+          "data.available",
+          "data.length",
+          "meta.current_page",
+          "meta.last_page",
+          "meta.total"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/user/artists/loved",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.name",
+          "data.disambiguation",
+          "data.type",
+          "meta.current_page",
+          "meta.last_page",
+          "meta.total"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/activity/history",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.songId",
+          "data.albumId",
+          "data.songAvailable",
+          "data.playCount",
+          "data.lastPlayedAt",
+          "data.createdAt",
+          "meta.total",
+          "meta.limit",
+          "meta.offset"
+        ]
+      }
+    },
+    {
+      "method": "patch",
+      "path": "/api/playlists/{publicId}",
+      "request": [
+        "name",
+        "description",
+        "isPublic",
+        "isCollaborative"
+      ],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/playlists/{publicId}/songs/{songId}",
+      "request": []
+    },
+    {
+      "method": "post",
+      "path": "/api/playlists/{publicId}/reorder",
+      "request": [
+        "expectedRevision",
+        "songIds"
+      ],
+      "responses": {
+        "200": [
+          "data.revision"
+        ]
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/playlists/{publicId}/collaborators/{userPublicId}",
+      "request": []
+    },
+    {
+      "method": "delete",
+      "path": "/api/playlists/{publicId}/collaborators/{userPublicId}",
+      "request": []
+    },
+    {
+      "method": "get",
+      "path": "/api/recommendations/",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.source_type",
+          "data.source_id",
+          "data.target_type",
+          "data.target_id",
+          "data.position"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/recommendations/for-you",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.explanation",
+          "data.song.public_id",
+          "data.song.title",
+          "data.song.available"
+        ]
+      }
     }
   ]
 }
