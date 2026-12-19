@@ -5,6 +5,6 @@ ConditionPathExists=/dev/%I
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/inputattach --pulse8-cec /dev/%I
+ExecStart=/usr/sbin/inputattach --pulse8-cec /dev/%I
 Restart=on-failure
 RestartSec=2

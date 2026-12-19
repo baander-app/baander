@@ -1,0 +1,22 @@
+#!/bin/sh
+# Runs the Bånder client and restarts it after a crash. A clean exit (status 0) ends the
+# session; SDDM's relogin drop-in starts it again at the next login.
+set -u
+
+stop_requested=0
+trap 'stop_requested=1' TERM INT HUP
+
+while :; do
+    /usr/bin/baander "$@"
+    status=$?
+    if [ "$stop_requested" -ne 0 ] || [ "$status" -eq 0 ]; then
+        exit 0
+    fi
+    if command -v logger >/dev/null 2>&1; then
+        logger -t baander-tv-session "Bånder client exited with status $status; restarting"
+    fi
+    sleep 2
+    if [ "$stop_requested" -ne 0 ]; then
+        exit 0
+    fi
+done

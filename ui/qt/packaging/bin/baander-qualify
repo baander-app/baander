@@ -1,0 +1,23 @@
+#!/bin/sh
+# Launcher for the Bånder TV qualification tool, resolving the package's private media
+# libraries in the same way as the client.
+media_root=${BAANDER_QT_MEDIA_ROOT:-/usr/lib64/baander/qt-media}
+media_path=
+for dir in "$media_root/lib" "$media_root/lib64"; do
+    if [ -d "$dir" ]; then
+        if [ -n "$media_path" ]; then
+            media_path="$media_path:$dir"
+        else
+            media_path="$dir"
+        fi
+    fi
+done
+if [ -n "$media_path" ]; then
+    if [ -n "${LD_LIBRARY_PATH:-}" ]; then
+        LD_LIBRARY_PATH="$media_path:$LD_LIBRARY_PATH"
+    else
+        LD_LIBRARY_PATH="$media_path"
+    fi
+    export LD_LIBRARY_PATH
+fi
+exec /usr/libexec/baander-tv/baander-qualify "$@"

@@ -3,6 +3,7 @@
 #include "core/box_config.h"
 #include "core/identity.h"
 
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QQmlApplicationEngine>
@@ -21,7 +22,11 @@ int main(int argc, char *argv[])
     QGuiApplication::setDesktopFileName(identity::appId.toString());
     QGuiApplication::setOrganizationDomain(QStringLiteral("baander.app"));
     QGuiApplication::setWindowIcon(QIcon::fromTheme(QStringLiteral("app.baander")));
-    qputenv("BAANDER_QT_INPUT_CONF", BAANDER_QT_INPUT_CONF_PATH);
+    // An installed package keeps input.conf in share; a build tree uses the source copy.
+    const QString installedInputConf = QStringLiteral("/usr/share/baander-tv/input.conf");
+    const QString inputConf = QFileInfo::exists(installedInputConf)
+        ? installedInputConf : QStringLiteral(BAANDER_QT_INPUT_CONF_PATH);
+    qputenv("BAANDER_QT_INPUT_CONF", inputConf.toLocal8Bit());
     QGuiApplication application(argc, argv);
 
     QString configError;

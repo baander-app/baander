@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Bånder
+Comment=Bånder music, movies and TV
+Exec=/usr/bin/baander
+TryExec=/usr/bin/baander
+Icon=app.baander
+Terminal=false
+Categories=AudioVideo;Audio;Video;Player;
+StartupNotify=false
+StartupWMClass=app.baander

@@ -318,6 +318,68 @@ node --test ui/qt/scripts/check-api-routes.test.mjs
 
 The check fails and names each route, method, response status or field that `openapi.json` lacks.
 
+## TV box session and RPM package
+
+`ui/qt/packaging/build-rpm.sh` builds the `baander-tv` RPM from an existing client build and an existing media
+prefix. The prefix is copied unchanged under `/usr/lib64/baander/qt-media`; its `bin`, `lib` (or `lib64`),
+`include` and `share` directories are all installed. Build the client with `layer-shell-qt6-devel` installed so the
+overlay uses LayerShellQt, then pass the build directory and the prefix:
+
+```sh
+bash ui/qt/packaging/build-rpm.sh \
+  --build-dir ui/qt/build \
+  --media-prefix ui/qt/build/qt-media
+```
+
+`--app` selects a client binary outside the build directory, `--output-dir` places the finished RPM (default
+`ui/qt/build/rpm`) and `--qualify FILE` includes an existing `baander-qualify` binary as `/usr/bin/baander-qualify`
+with its wrapper; without `--qualify` the package carries no qualification tool. The script rejects a prefix without
+`libmpv.so` and filters the prefix's own shared-library sonames out of RPM's generated requirements, so the bundled
+libraries are not required from the distribution. The client keeps the build-time RUNPATH; `/usr/bin/baander` sets
+`LD_LIBRARY_PATH` to the package's media `lib` directory before running `/usr/libexec/baander-tv/baander`, and the
+bundled libraries resolve their neighbours through their `$ORIGIN` rpaths. No `ld.so.conf.d` entry is installed, so
+the package's FFmpeg libraries do not shadow system libraries for other programs.
+
+The package installs:
+
+- `/usr/bin/baander` and `/usr/libexec/baander-tv/baander`, the client launcher and binary.
+- `/usr/share/baander-tv/input.conf`, which mpv loads for the playback keys forwarded to the overlay.
+- `/usr/share/applications/app.baander.desktop` and `/usr/share/icons/hicolor/scalable/apps/app.baander.svg` for
+  the `app.baander` identity, `Bånder` name and icon used by the process, QML window and mpv video window.
+- `/usr/share/wayland-sessions/baander-tv-session.desktop`, `/usr/libexec/baander-tv-session` and
+  `/usr/libexec/baander-tv-client`.
+- `/etc/sddm.conf.d/10-baander-autologin.conf`, `/etc/baander/box.conf`, the sysusers and tmpfiles definitions, and
+  the HDMI-CEC udev rule, systemd units and configure helper from `ui/qt/packaging/udev/` and `systemd/`.
+
+The Wayland session runs `kwin_wayland` with `dbus-run-session`, `--no-lockscreen`, `--no-global-shortcuts`,
+`--no-kactivities` and `--exit-with-session=/usr/libexec/baander-tv-client`. It starts no Plasma session or panel.
+The launcher exports `XDG_SESSION_DESKTOP=baander-tv` and `BAANDER_TV_KIOSK=1` for the qualification probe,
+`XDG_CURRENT_DESKTOP=KDE` and `KDE_FULL_SESSION=true` for the client's KWin colour-management check, and
+`XDG_SESSION_TYPE=wayland`. KWin restores output configuration, HDR included, from its stored configuration;
+whether that works without Plasma is a box check, and applying the stored configuration with `kscreen-doctor` in the
+session script is the fallback. The client wrapper runs `/usr/bin/baander` and restarts it after two seconds when it
+exits with a non-zero status or is killed; a clean exit (status 0) ends the session. The SDDM drop-in logs the
+`baander` user into `baander-tv-session.desktop` and sets `Relogin=true`, so SDDM starts the session again after it
+ends. No desktop or panel is installed or started by the package.
+
+The package's `%pre` script creates the system user and group `baander`; the sysusers file repeats the user
+definition, the tmpfiles file creates `/var/lib/baander` with mode `0700` owned by `baander` and `/etc/baander` with
+mode `0775` owned by `root:baander`, and `%post` adds `baander` to the `tss` group when that group exists. On
+Tumbleweed `/dev/tpmrm0` is `root:tss` with mode `0660`, so the client can open the TPM resource manager through its
+group membership; the CEC udev rule gives `/dev/cec0` to `baander`. The package requires `kwin6`,
+`libkscreen6-plugin` (for `kscreen-doctor`), `sddm`, `dbus-1-daemon`, `v4l-utils` (for `cec-ctl`),
+`gpm` (for `inputattach`), `system-user-tss` and `libvulkan1`.
+
+`/etc/baander/box.conf` is a `%config(noreplace)` file with mode `0664` owned by `root:baander`: the owner sets
+`server_url` to the Bånder server's base URL (the `APP_URL` origin), and can set `device_name`,
+`refresh_rate_matching`, `cec_device` and `cec_physical_address`. The directory's write permission for the
+`baander` group lets the box settings screen save `refresh_rate_matching` through its atomic rename.
+
+`bash ui/qt/packaging/tests/check-packaging.sh` checks the packaging sources, script syntax, desktop entries,
+config keys, modes and spec contents without `rpmbuild`; `ctest` runs it as `tst_packaging`. A clean Tumbleweed VM
+install and boot, SDDM autologin, KWin's output-configuration restore, the TPM and CEC device permissions, killing
+the client and the box qualification run remain VM and box checks.
+
 ## CI
 
 The `qt-client-quality` job in `.github/workflows/ci.yaml` runs in an openSUSE Tumbleweed container, the distribution

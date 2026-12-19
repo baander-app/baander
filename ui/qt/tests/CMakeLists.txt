@@ -186,6 +186,8 @@ target_link_libraries(tst_preview_integration PRIVATE core Qt6::Test Qt6::WebSoc
 add_test(NAME tst_preview_integration COMMAND tst_preview_integration)
 set_tests_properties(tst_preview_integration PROPERTIES TIMEOUT 240)
 
+add_test(NAME tst_packaging COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/../packaging/tests/check-packaging.sh")
+
 set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client tst_box_config tst_qr_code
     tst_device_flow tst_member_store tst_member_pin tst_member_switch tst_live_playback tst_send_arbitrator
     tst_watch_together tst_playback_overlay tst_input_mapping tst_input_manager

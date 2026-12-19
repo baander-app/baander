@@ -1,0 +1,26 @@
+#!/bin/sh
+# Starts a single-app KWin Wayland session that runs only the Bånder client.
+set -eu
+
+if [ -z "${XDG_RUNTIME_DIR:-}" ] || [ ! -d "$XDG_RUNTIME_DIR" ]; then
+    echo "baander-tv-session: XDG_RUNTIME_DIR is not set or does not exist" >&2
+    exit 1
+fi
+
+# The client checks these to detect KWin colour management; the desktop marker names the
+# kiosk session for the qualification tool.
+export XDG_SESSION_TYPE=wayland
+export XDG_SESSION_DESKTOP=baander-tv
+export DESKTOP_SESSION=baander-tv
+export XDG_CURRENT_DESKTOP=KDE
+export KDE_FULL_SESSION=true
+export KDE_SESSION_VERSION=6
+export BAANDER_TV_KIOSK=1
+
+# KWin starts the session client once its Wayland socket is ready and exits with it.
+# No Plasma session or panel is started.
+exec /usr/bin/dbus-run-session -- /usr/bin/kwin_wayland \
+    --no-lockscreen \
+    --no-global-shortcuts \
+    --no-kactivities \
+    --exit-with-session=/usr/libexec/baander-tv-client

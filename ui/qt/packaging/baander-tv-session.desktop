@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Bånder
+Comment=Bånder TV box session
+Exec=/usr/libexec/baander-tv-session
+TryExec=/usr/libexec/baander-tv-session
+Type=Application
