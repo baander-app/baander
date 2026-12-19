@@ -3,6 +3,7 @@
 #include "core/api_client.h"
 #include "core/key_storage.h"
 #include "core/live_socket.h"
+#include "core/member_api.h"
 #include "core/member_store.h"
 #include "core/offline_report_queue.h"
 #include "core/playback_endpoint_client.h"
@@ -49,6 +50,7 @@ public:
     bool isConnected() const;
 
     ApiClient *apiClient() const { return api_; }
+    MemberApi *memberApi() const { return memberApi_; }
     LiveSocket *socket() const { return socket_; }
     PlaybackEndpointClient *endpoint() const { return endpoint_; }
     OfflineReportQueue *reports() const { return reports_; }
@@ -99,6 +101,7 @@ private:
     QString endpointId_;
     QString deviceId_;
     QString deviceName_;
+    MemberApi *memberApi_ = nullptr;
     ApiClient *api_ = nullptr;
     LiveSocket *socket_ = nullptr;
     PlaybackEndpointClient *endpoint_ = nullptr;

@@ -1,0 +1,1299 @@
+#include "app/app_controller.h"
+
+#include "app/playback_adapter.h"
+#include "app/viewing_bridge.h"
+#include "core/viewing_model.h"
+
+#include <QDir>
+#include <QJsonObject>
+#include <QPointer>
+#include <QStandardPaths>
+#include <QUuid>
+
+#include <algorithm>
+#include <cmath>
+#include <memory>
+
+namespace baander::app {
+
+namespace {
+
+QString resolveDataDirectory(const QString &configured)
+{
+    if (!configured.isEmpty()) return configured;
+    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+}
+
+QString describePinFailure(const core::PinStore::Result &result)
+{
+    switch (result.status) {
+    case core::PinStore::Status::InvalidPin:
+        return QStringLiteral("A PIN is 4 to 12 digits.");
+    case core::PinStore::Status::Wrong:
+        if (result.remainingAttempts > 0) {
+            return QStringLiteral("That PIN is incorrect. %1 attempts left.").arg(result.remainingAttempts);
+        }
+        return QStringLiteral("That PIN is incorrect.");
+    case core::PinStore::Status::Locked:
+        return QStringLiteral("Locked for %1 seconds.").arg(result.lockedForSeconds);
+    case core::PinStore::Status::NoPin:
+        return QStringLiteral("This member has no PIN.");
+    case core::PinStore::Status::Error:
+        return result.error.isEmpty() ? QStringLiteral("The PIN could not be checked.") : result.error;
+    case core::PinStore::Status::Ok:
+        break;
+    }
+    return {};
+}
+
+bool looksUnreachable(const QString &error)
+{
+    const QString lowered = error.toLower();
+    return lowered.contains(QStringLiteral("connect"))
+           || lowered.contains(QStringLiteral("reach"))
+           || lowered.contains(QStringLiteral("network"))
+           || lowered.contains(QStringLiteral("timed out"))
+           || lowered.contains(QStringLiteral("timeout"))
+           || lowered.contains(QStringLiteral("host"));
+}
+
+} // namespace
+
+AppOptions AppOptions::fromBoxConfig(const core::BoxConfig &config, const QString &dataDirectory)
+{
+    AppOptions options;
+    options.dataDirectory = dataDirectory;
+    options.serverBaseUrl = config.serverBaseUrl();
+    options.deviceName = config.deviceName();
+    options.refreshRateMatching = config.refreshRateMatching();
+    return options;
+}
+
+AppController::AppController(const AppOptions &options, QObject *parent)
+    : QObject(parent)
+    , options_(options)
+    , fileKeys_(QDir(resolveDataDirectory(options.dataDirectory)).filePath(QStringLiteral("keys")))
+    , tpmKeys_(QDir(resolveDataDirectory(options.dataDirectory)).filePath(QStringLiteral("tpm")))
+    , keyStorage_(fileKeys_, tpmKeys_, options.tpmProbe)
+    , memberStore_(QDir(resolveDataDirectory(options.dataDirectory)).filePath(QStringLiteral("members")))
+    , pinStore_(QDir(resolveDataDirectory(options.dataDirectory)).filePath(QStringLiteral("pins")))
+    , memberManager_(memberStore_, keyStorage_, options.serverBaseUrl)
+    , flowApi_()
+    , deviceFlow_(&flowApi_, keyStorage_, memberStore_)
+    , pinService_(pinStore_, deviceFlow_)
+    , liveSessions_(memberStore_, keyStorage_, options.serverBaseUrl, options.deviceId, options.deviceName)
+    , activeMember_(memberStore_, &liveSessions_)
+    , pickerModel_(memberStore_, pinStore_, &activeMember_)
+    , settingsModel_(memberStore_, pinStore_, pinService_, keyStorage_)
+    , sendArbitrator_(memberStore_, activeMember_, &liveSessions_, pinStore_)
+    , watchTogether_(memberStore_)
+    , accessChecks_(memberStore_, {})
+    , togetherReporter_(&watchTogether_)
+    , playbackQueue_()
+    , homeModel_()
+    , gridModel_()
+    , detailModel_()
+    , searchModel_()
+    , lyricsModel_()
+    , musicEngine_()
+    , videoEngine_()
+    , playerSession_()
+    , discMenu_()
+{
+    const QString dataDirectory = resolveDataDirectory(options_.dataDirectory);
+    memberManager_.setPinStore(&pinStore_);
+    flowApi_.setBaseUrl(options_.serverBaseUrl);
+    flowApi_.setClientId(QString::fromLatin1(core::kTvDeviceClientId));
+    if (options_.deviceFlowTimeScale > 0.0 && options_.deviceFlowTimeScale != 1.0) {
+        deviceFlow_.setTimeScale(options_.deviceFlowTimeScale);
+    }
+
+    sendArbitrator_.setGroupState(&watchTogether_);
+    sendArbitrator_.setWakeFunction([this] { emit wakeRequested(); });
+    accessChecks_.setApiResolver([this](const QString &memberId) { return apiForMember(memberId); });
+    togetherReporter_.setApiResolver([this](const QString &memberId) { return apiForMember(memberId); });
+    togetherReporter_.setQueue([this](const QString &memberId, const QString &path, const QJsonObject &body) {
+        if (core::MemberLiveSession *session = liveSessions_.session(memberId)) {
+            session->queueReport(path, body);
+            return;
+        }
+        if (core::ApiClient *api = apiForMember(memberId)) {
+            api->postJson(path, body, [](const core::ApiResponse &) {});
+        }
+    });
+
+    musicEngine_.setQueue(&playbackQueue_);
+    detailModel_.setPlaybackQueue(&playbackQueue_);
+    musicEngine_.setLoudnessCachePath(options_.loudnessCachePath.isEmpty()
+                                          ? QDir(dataDirectory).filePath(QStringLiteral("loudness-cache.json"))
+                                          : options_.loudnessCachePath);
+    if (options_.musicBackendFactory) musicEngine_.setBackendFactory(options_.musicBackendFactory);
+    if (options_.videoBackendFactory) videoEngine_.setBackendFactory(options_.videoBackendFactory);
+    videoEngine_.setInputConfPath(playback::defaultMpvInputConfPath());
+    videoEngine_.setRefreshRateMatchingEnabled(options_.refreshRateMatching);
+    playerSession_.setEngine(&videoEngine_);
+    playerSession_.setWatchTogetherReporter(&togetherReporter_);
+    discMenu_.setTitlePlaybackHandler([this](const playback::VideoPlaybackRequest &request) {
+        onDiscMenuTitle(request);
+    });
+
+    adapter_ = std::make_unique<EnginePlaybackAdapter>(&playbackQueue_, &musicEngine_, &videoEngine_,
+                                                       &playerSession_, this);
+
+    videoEngine_.setProgressSender([this](const QString &videoId, const QJsonObject &body,
+                                          std::function<void(bool, const QString &)> done) {
+        const QString path = playback::ViewingProgressReporter::progressPath(videoId);
+        if (core::MemberLiveSession *session = liveSessions_.session(activeMember_.memberId())) {
+            session->queueReport(path, body);
+            if (done) done(true, {});
+            return;
+        }
+        if (activeApi_ != nullptr) {
+            QPointer<AppController> self(this);
+            activeApi_->postJson(path, body, [self, done](const core::ApiResponse &response) {
+                if (!self || !done) return;
+                done(response.ok, response.ok ? QString() : response.error);
+            });
+            return;
+        }
+        if (done) done(false, QStringLiteral("No authenticated API client is available."));
+    });
+
+    connect(&memberStore_, &core::MemberStore::membersChanged, this, &AppController::membersChanged);
+    connect(&memberStore_, &core::MemberStore::membersChanged, this, [this] {
+        emit pickerEntriesChanged();
+        if (route_ == QStringLiteral("picker") && memberStore_.count() == 0) computeRoute();
+    });
+    connect(&pickerModel_, &core::MemberPickerModel::entriesChanged, this, &AppController::pickerEntriesChanged);
+    connect(&activeMember_, &core::ActiveMember::activeMemberChanged, this, &AppController::onActiveMemberChanged);
+    connect(&settingsModel_, &core::MemberSettingsModel::changed, this, &AppController::memberSettingsChanged);
+    connect(&settingsModel_, &core::MemberSettingsModel::keyStorageChanged, this, &AppController::memberSettingsChanged);
+    connect(&settingsModel_, &core::MemberSettingsModel::errorMessageChanged, this, &AppController::memberSettingsChanged);
+    connect(&settingsModel_, &core::MemberSettingsModel::clearingPinChanged, this, &AppController::memberSettingsChanged);
+    connect(&settingsModel_, &core::MemberSettingsModel::clearPinFinished, this,
+            [this](bool ok, const QString &error) {
+        settingsStatusMessage_ = ok ? QStringLiteral("PIN cleared.") : error;
+        emit memberSettingsChanged();
+    });
+
+    connect(&deviceFlow_, &core::DeviceFlow::stateChanged, this, &AppController::handleDeviceFlowChanged);
+    connect(&deviceFlow_, &core::DeviceFlow::serverBaseUrlChanged, this, &AppController::handleDeviceFlowChanged);
+    connect(&deviceFlow_, &core::DeviceFlow::codeChanged, this, &AppController::handleDeviceFlowChanged);
+    connect(&deviceFlow_, &core::DeviceFlow::errorChanged, this, &AppController::handleDeviceFlowChanged);
+    connect(&deviceFlow_, &core::DeviceFlow::noticeChanged, this, &AppController::handleDeviceFlowChanged);
+    connect(&deviceFlow_, &core::DeviceFlow::mismatchChanged, this, &AppController::handleDeviceFlowChanged);
+    connect(&deviceFlow_, &core::DeviceFlow::memberSignedIn, this, [this](const QString &memberId) {
+        emit memberSignedIn(memberId);
+        emit signInChanged();
+        if (route_ == QStringLiteral("signIn")) computeRoute();
+    });
+
+    connect(&pinService_, &core::PinService::clearPinApprovalStarted, this, [this](const QString &) {
+        pinApprovalActive_ = true;
+        settingsStatusMessage_.clear();
+        emit pinApprovalChanged();
+        emit memberSettingsChanged();
+    });
+    connect(&pinService_, &core::PinService::clearPinApprovalFinished, this,
+            [this](const QString &, bool, const QString &) {
+        pinApprovalActive_ = false;
+        emit pinApprovalChanged();
+        emit memberSettingsChanged();
+    });
+
+    connect(&liveSessions_, &core::MemberLiveSessions::sessionStarted, this, &AppController::attachLiveSession);
+    connect(&liveSessions_, &core::MemberLiveSessions::memberError, this,
+            [](const QString &, const QString &message) { qWarning("%s", qPrintable(message)); });
+    if (options_.webSocketUrl.isValid()) liveSessions_.setWebSocketUrl(options_.webSocketUrl);
+
+    connect(&sendArbitrator_, &core::SendArbitrator::railPinPromptRequested, this,
+            [this](const QString &, const QString &displayName) {
+        railPinMemberName_ = displayName;
+        railPinErrorMessage_ = sendArbitrator_.railPinErrorMessage();
+        railPinLockedForSeconds_ = sendArbitrator_.railPinLockedForSeconds();
+        railPinPromptOpen_ = true;
+        emit railPinChanged();
+    });
+    connect(&sendArbitrator_, &core::SendArbitrator::railPinCleared, this, [this](const QString &) {
+        if (!railPinPromptOpen_) return;
+        railPinPromptOpen_ = false;
+        railPinErrorMessage_.clear();
+        railPinLockedForSeconds_ = 0;
+        emit railPinChanged();
+    });
+
+    connect(adapter_.get(), &EnginePlaybackAdapter::musicStarted, this, [this](const QString &) {
+        discMenu_.close();
+        setPlayerOpen(false);
+        emit nowPlayingRequested();
+    });
+    connect(adapter_.get(), &EnginePlaybackAdapter::videoStarted, this, [this](const QString &) {
+        discMenu_.close();
+        setPlayerOpen(true);
+    });
+    connect(adapter_.get(), &EnginePlaybackAdapter::stopped, this, [this] {
+        setPlayerOpen(false);
+        setVideoError({});
+    });
+
+    connect(&playbackQueue_, &core::PlaybackQueue::playingChanged, this, &AppController::updateMusicPlaying);
+    connect(&musicEngine_, &playback::MusicEngine::stateChanged, this, [this] {
+        updateMusicPlaying();
+        updateWatchTogetherPlaybackActive();
+    });
+    connect(&videoEngine_, &playback::VideoPlaybackEngine::stateChanged, this, [this] {
+        updateWatchTogetherPlaybackActive();
+        const QString state = videoEngine_.state();
+        if (state == QStringLiteral("error")) {
+            setVideoError(videoEngine_.errorMessage());
+        } else if (state == QStringLiteral("playing") || state == QStringLiteral("negotiating")
+                   || state == QStringLiteral("loading") || state == QStringLiteral("paused")) {
+            setVideoError({});
+        }
+    });
+    connect(&videoEngine_, &playback::VideoPlaybackEngine::errorOccurred, this,
+            [this](const QString &message) { setVideoError(message); });
+    connect(&playerSession_, &playback::VideoPlayerSession::stateChanged, this, [this] {
+        if (playerSession_.state() == QStringLiteral("error")) setVideoError(playerSession_.errorMessage());
+    });
+    connect(&playerSession_, &playback::VideoPlayerSession::errorMessageChanged, this, [this] {
+        if (playerSession_.state() == QStringLiteral("error")) setVideoError(playerSession_.errorMessage());
+    });
+    connect(&playerSession_, &playback::VideoPlayerSession::nextEpisodeStarted, this,
+            [this](const QString &, const QString &, const QString &title) {
+        playerTitle_ = title;
+        emit playerOpenChanged();
+    });
+
+    // Create the per-member sessions and endpoints first so the initial route reflects the
+    // stored members and an approved member is live immediately.
+    liveSessions_.start();
+    startInitialRoute();
+}
+
+AppController::~AppController()
+{
+    if (playerOpen_) {
+        videoEngine_.stop();
+        discMenu_.close();
+    }
+    musicEngine_.stop();
+    delete adapter_.release();
+    delete viewingClient_.release();
+}
+
+QString AppController::serverBaseUrl() const
+{
+    return options_.serverBaseUrl.toString();
+}
+
+QString AppController::signInState() const { return deviceFlow_.stateName(); }
+QString AppController::userCode() const { return deviceFlow_.userCode(); }
+QString AppController::verificationUri() const { return deviceFlow_.verificationUri(); }
+QString AppController::verificationUriComplete() const { return deviceFlow_.verificationUriComplete(); }
+QVariantList AppController::qrMatrix() const { return deviceFlow_.qrMatrix(); }
+QString AppController::signInErrorMessage() const { return deviceFlow_.errorMessage(); }
+QString AppController::noticeMessage() const { return deviceFlow_.notice(); }
+QString AppController::mismatchDisplayName() const { return deviceFlow_.mismatchDisplayName(); }
+
+QVariantList AppController::pickerEntries() const { return pickerModel_.entries(); }
+QString AppController::activeMemberId() const { return activeMember_.memberId(); }
+QString AppController::keyStorageSummary() const { return keyStorage_.status().summary; }
+
+QVariantList AppController::shellMembers() const
+{
+    QVariantList result;
+    for (const QVariant &entry : pickerModel_.entries()) {
+        QVariantMap map = entry.toMap();
+        map.insert(QStringLiteral("name"), map.value(QStringLiteral("displayName")).toString());
+        map.insert(QStringLiteral("label"), map.value(QStringLiteral("displayName")).toString());
+        result.append(map);
+    }
+    return result;
+}
+
+QVariantMap AppController::settingsMember() const
+{
+    if (settingsModel_.memberId().isEmpty()) return {};
+    return QVariantMap{
+        {QStringLiteral("id"), settingsModel_.memberId()},
+        {QStringLiteral("displayName"), settingsModel_.displayName()},
+        {QStringLiteral("avatar"), settingsModel_.avatar()},
+    };
+}
+
+bool AppController::settingsHasPin() const { return settingsModel_.hasPin(); }
+QString AppController::settingsKeyStorageSummary() const { return settingsModel_.keyStorageSummary(); }
+QString AppController::settingsKeyStorageBackend() const { return settingsModel_.keyStorageBackend(); }
+QString AppController::settingsErrorMessage() const { return settingsModel_.errorMessage(); }
+bool AppController::settingsClearingPin() const { return settingsModel_.clearingPin(); }
+
+bool AppController::musicPlaying() const
+{
+    return playbackQueue_.isPlaying();
+}
+
+void AppController::handleDeviceFlowChanged()
+{
+    const QString state = deviceFlow_.stateName();
+    lastDeviceFlowState_ = state;
+    emit signInChanged();
+}
+
+void AppController::startInitialRoute()
+{
+    lastDeviceFlowState_ = deviceFlow_.stateName();
+    if (memberStore_.count() == 0) {
+        route_ = QStringLiteral("signIn");
+        beginNewMemberSignIn();
+        emit routeChanged();
+        return;
+    }
+    route_ = activeMember_.hasActiveMember() ? QStringLiteral("shell") : QStringLiteral("picker");
+    emit routeChanged();
+}
+
+void AppController::computeRoute()
+{
+    QString next;
+    if (memberStore_.count() == 0) next = QStringLiteral("signIn");
+    else if (activeMember_.hasActiveMember()) next = QStringLiteral("shell");
+    else next = QStringLiteral("picker");
+    setRoute(next);
+}
+
+void AppController::setRoute(const QString &route)
+{
+    if (route_ == route) return;
+    route_ = route;
+    emit routeChanged();
+}
+
+void AppController::beginNewMemberSignIn()
+{
+    deviceFlow_.setActive(true);
+    deviceFlow_.startNewMemberSignIn(options_.deviceName);
+    emit signInChanged();
+}
+
+void AppController::retrySignIn()
+{
+    deviceFlow_.setActive(true);
+    deviceFlow_.retryNow();
+    emit signInChanged();
+}
+
+void AppController::addMemberRequested()
+{
+    setRoute(QStringLiteral("signIn"));
+    explicitSignIn_ = true;
+    beginNewMemberSignIn();
+}
+
+void AppController::startReapproval(const QString &memberId)
+{
+    deviceFlow_.setActive(true);
+    deviceFlow_.startReapproval(memberId, options_.deviceName);
+    emit signInChanged();
+}
+
+void AppController::submitPickerPin(const QString &memberId, const QString &pin)
+{
+    const core::PinStore::Result result = pinService_.checkPin(memberId, pin);
+    emit pickerEntriesChanged();
+    if (result.ok()) {
+        emit pickerPinResult(true, {}, result.remainingAttempts, 0);
+        return;
+    }
+    emit pickerPinResult(false, describePinFailure(result), result.remainingAttempts,
+                        result.lockedForSeconds);
+}
+
+core::ApiClient *AppController::apiForMember(const QString &memberId) const
+{
+    if (memberId.isEmpty()) return nullptr;
+    if (core::MemberLiveSession *session = liveSessions_.session(memberId)) return session->apiClient();
+    if (activeMember_.memberId() == memberId) return activeApi_.data();
+    return nullptr;
+}
+
+void AppController::attachLiveSession(const QString &memberId)
+{
+    core::MemberLiveSession *session = liveSessions_.session(memberId);
+    if (session == nullptr) return;
+    session->setAdapter(adapter_.get());
+    if (memberId == activeMember_.memberId()) bindActiveMemberClient(memberId);
+}
+
+void AppController::bindActiveMemberClient(const QString &memberId)
+{
+    activeApi_ = nullptr;
+    if (!memberId.isEmpty()) {
+        if (core::MemberLiveSession *session = liveSessions_.session(memberId)) {
+            activeApi_ = session->apiClient();
+        }
+    }
+    homeModel_.setApiClient(activeApi_);
+    gridModel_.setApiClient(activeApi_);
+    detailModel_.setApiClient(activeApi_);
+    searchModel_.setApiClient(activeApi_);
+    lyricsModel_.setApiClient(activeApi_);
+    musicEngine_.setApiClient(activeApi_);
+    videoEngine_.setApiClient(activeApi_);
+    playerSession_.setApiClient(activeApi_);
+    discMenu_.setApiClient(activeApi_);
+    core::MemberLiveSession *session = liveSessions_.session(memberId);
+    discMenu_.setLiveSocket(session != nullptr ? session->socket() : nullptr);
+    viewingClient_ = activeApi_ != nullptr ? std::make_unique<core::ViewingClient>(activeApi_)
+                                           : std::unique_ptr<core::ViewingClient>();
+}
+
+void AppController::onActiveMemberChanged()
+{
+    const QString memberId = activeMember_.memberId();
+    bindActiveMemberClient(memberId);
+    resetPlaybackForMemberSwitch();
+    clearCreditWarning();
+    emit activeMemberIdChanged();
+    if (!memberId.isEmpty()) {
+        homeModel_.reload();
+        refreshViewingAll();
+        if (route_ != QStringLiteral("memberSettings")) setRoute(QStringLiteral("shell"));
+    } else {
+        homeModel_.reload();
+        clearViewingData();
+        if (route_ == QStringLiteral("shell") || route_ == QStringLiteral("picker")) computeRoute();
+    }
+}
+
+void AppController::activateMember(const QString &memberId)
+{
+    const auto member = memberStore_.find(memberId);
+    if (!member) {
+        emit memberSwitchFinished(false, QStringLiteral("The member entry does not exist."));
+        return;
+    }
+    if (member->needsApproval) {
+        setRoute(QStringLiteral("picker"));
+        emit memberSwitchFinished(false, QStringLiteral("This member needs to approve the box again."));
+        return;
+    }
+    QPointer<AppController> self(this);
+    activeMember_.switchTo(memberId, [self, memberId](bool ok, const QString &error) {
+        if (!self) return;
+        if (!ok) {
+            emit self->memberSwitchFinished(false, error);
+            return;
+        }
+        if (self->activeMember_.memberId() == memberId) self->setRoute(QStringLiteral("shell"));
+        emit self->memberSwitchFinished(true, {});
+    });
+}
+
+void AppController::chooseShellMember(const QString &memberId)
+{
+    const auto member = memberStore_.find(memberId);
+    if (!member) return;
+    if (member->needsApproval || pinStore_.hasPin(memberId)) {
+        setRoute(QStringLiteral("picker"));
+        return;
+    }
+    activateMember(memberId);
+}
+
+void AppController::startWatchTogether(const QVariantList &memberIds, const QString &starterId)
+{
+    QStringList ids;
+    for (const QVariant &value : memberIds) {
+        const QString id = value.toString();
+        if (!id.isEmpty() && !ids.contains(id)) ids.append(id);
+    }
+    if (!watchTogether_.start(ids, starterId)) {
+        emit memberSwitchFinished(false, watchTogether_.lastError());
+        return;
+    }
+    const QString starter = watchTogether_.starterId();
+    QPointer<AppController> self(this);
+    activeMember_.switchTo(starter, [self](bool ok, const QString &error) {
+        if (!self) return;
+        if (!ok) {
+            emit self->memberSwitchFinished(false, error);
+            return;
+        }
+        self->setRoute(QStringLiteral("shell"));
+        emit self->memberSwitchFinished(true, {});
+    });
+}
+
+void AppController::openMemberSettings(const QString &memberId)
+{
+    settingsModel_.setMemberId(memberId);
+    settingsMemberId_ = memberId;
+    settingsStatusMessage_.clear();
+    setRoute(QStringLiteral("memberSettings"));
+    emit memberSettingsChanged();
+}
+
+void AppController::closeMemberSettings()
+{
+    if (pinService_.isApprovingClear()) pinService_.cancelClearPin();
+    settingsStatusMessage_.clear();
+    settingsModel_.setMemberId(QString());
+    settingsMemberId_.clear();
+    emit memberSettingsChanged();
+    if (activeMember_.hasActiveMember()) setRoute(QStringLiteral("shell"));
+    else if (memberStore_.count() > 0) setRoute(QStringLiteral("picker"));
+    else setRoute(QStringLiteral("signIn"));
+}
+
+void AppController::setMemberPin(const QString &pin)
+{
+    const bool ok = settingsModel_.setPin(pin);
+    settingsStatusMessage_.clear();
+    emit memberSettingsChanged();
+    if (ok) {
+        emit memberSettingsPinResult(true, {}, core::PinStore::kMaxFailedAttempts, 0);
+        return;
+    }
+    const QString memberId = settingsModel_.memberId();
+    const int attempts = memberId.isEmpty() ? 0 : pinStore_.remainingAttempts(memberId);
+    emit memberSettingsPinResult(false, settingsModel_.errorMessage(), attempts,
+                                 settingsModel_.lockedForSeconds());
+}
+
+void AppController::changeMemberPin(const QString &currentPin, const QString &newPin)
+{
+    const bool ok = settingsModel_.changePin(currentPin, newPin);
+    settingsStatusMessage_.clear();
+    emit memberSettingsChanged();
+    if (ok) {
+        emit memberSettingsPinResult(true, {}, core::PinStore::kMaxFailedAttempts, 0);
+        return;
+    }
+    const QString memberId = settingsModel_.memberId();
+    const int attempts = memberId.isEmpty() ? 0 : pinStore_.remainingAttempts(memberId);
+    emit memberSettingsPinResult(false, settingsModel_.errorMessage(), attempts,
+                                 settingsModel_.lockedForSeconds());
+}
+
+void AppController::clearMemberPin()
+{
+    settingsStatusMessage_.clear();
+    settingsModel_.clearPin();
+    emit memberSettingsChanged();
+}
+
+void AppController::cancelPinApproval()
+{
+    if (pinService_.isApprovingClear()) pinService_.cancelClearPin();
+    pinApprovalActive_ = false;
+    emit pinApprovalChanged();
+    emit memberSettingsChanged();
+}
+
+void AppController::updateMusicPlaying()
+{
+    emit musicPlayingChanged();
+}
+
+void AppController::updateWatchTogetherPlaybackActive()
+{
+    const QString musicState = musicEngine_.state();
+    const QString videoState = videoEngine_.state();
+    const bool active = musicState == QStringLiteral("playing") || musicState == QStringLiteral("loading")
+                        || musicState == QStringLiteral("paused")
+                        || videoState == QStringLiteral("playing") || videoState == QStringLiteral("loading")
+                        || videoState == QStringLiteral("negotiating") || videoState == QStringLiteral("paused");
+    watchTogether_.setPlaybackActive(active);
+}
+
+void AppController::resetPlaybackForMemberSwitch()
+{
+    adapter_->stop([](const core::PlaybackAdapterResult &) {});
+    if (musicEngine_.state() != QStringLiteral("idle")) musicEngine_.stop();
+    if (videoEngine_.state() != QStringLiteral("idle")) videoEngine_.stop();
+    playbackQueue_.clear();
+    discMenu_.close();
+    lastVideoRequest_.reset();
+    setPlayerOpen(false);
+    setVideoError({});
+    playerTitle_.clear();
+    updateWatchTogetherPlaybackActive();
+}
+
+void AppController::clearViewingData()
+{
+    ++moviesHomeGeneration_;
+    ++tvHomeGeneration_;
+    ++moviesGridGeneration_;
+    ++seriesGridGeneration_;
+    ++movieDetailGeneration_;
+    ++seriesDetailGeneration_;
+    movieContinueWatching_.clear();
+    tvContinueWatching_.clear();
+    upNext_.clear();
+    upNextItems_.clear();
+    movies_.clear();
+    movieItems_.clear();
+    series_.clear();
+    seriesItems_.clear();
+    moviesLoading_ = false;
+    moviesUnreachable_ = false;
+    moviesError_.clear();
+    tvLoading_ = false;
+    tvUnreachable_ = false;
+    tvError_.clear();
+    moviesGridLoading_ = false;
+    moviesGridUnreachable_ = false;
+    moviesGridError_.clear();
+    seriesGridLoading_ = false;
+    seriesGridUnreachable_ = false;
+    seriesGridError_.clear();
+    clearViewingDetail();
+    emit viewingChanged();
+}
+
+void AppController::clearViewingDetail()
+{
+    movieDetail_ = {};
+    movieCredits_.clear();
+    movieViewing_ = {};
+    movieDetailLoading_ = false;
+    movieDetailUnreachable_ = false;
+    movieDetailError_.clear();
+    currentMovieId_.clear();
+    currentMovieTitle_.clear();
+    seriesDetail_ = {};
+    seriesEpisodes_.clear();
+    seriesCredits_.clear();
+    seriesNextEpisode_ = {};
+    seriesNextEpisodeId_.clear();
+    seriesDetailLoading_ = false;
+    seriesDetailUnreachable_ = false;
+    seriesDetailError_.clear();
+    currentSeriesId_.clear();
+    currentSeriesName_.clear();
+    currentEpisodes_.clear();
+    emit viewingChanged();
+}
+
+void AppController::refreshViewingAll()
+{
+    refreshMoviesHome();
+    refreshTvHome();
+    refreshMovies();
+    refreshSeries();
+}
+
+void AppController::refreshViewing()
+{
+    refreshViewingAll();
+}
+
+void AppController::refreshMoviesHome()
+{
+    const quint64 generation = ++moviesHomeGeneration_;
+    if (viewingClient_ == nullptr) {
+        movieContinueWatching_.clear();
+        moviesLoading_ = false;
+        moviesError_.clear();
+        moviesUnreachable_ = false;
+        emit viewingChanged();
+        return;
+    }
+    moviesLoading_ = true;
+    moviesUnreachable_ = false;
+    moviesError_.clear();
+    emit viewingChanged();
+    auto remaining = std::make_shared<int>(2);
+    QPointer<AppController> self(this);
+    const auto finishOne = [self, generation, remaining] {
+        if (!self || generation != self->moviesHomeGeneration_) return;
+        --(*remaining);
+        if (*remaining <= 0) self->moviesLoading_ = false;
+        emit self->viewingChanged();
+    };
+    viewingClient_->fetchContinueWatching(QStringLiteral("movie"),
+        [self, generation, finishOne](bool ok, const QList<core::ViewingItem> &items, const QString &error) {
+            if (!self || generation != self->moviesHomeGeneration_) return;
+            if (ok) {
+                self->movieContinueWatching_ = viewingItemsToList(items);
+                self->moviesUnreachable_ = false;
+            } else {
+                self->moviesError_ = error;
+                self->moviesUnreachable_ = looksUnreachable(error);
+            }
+            finishOne();
+        });
+    viewingClient_->fetchUpNext(
+        [self, generation, finishOne](bool ok, const QList<core::ViewingItem> &items, const QString &error) {
+            if (!self || generation != self->moviesHomeGeneration_) return;
+            if (ok) {
+                self->upNext_ = viewingItemsToList(items);
+                self->upNextItems_ = items;
+            } else {
+                if (self->moviesError_.isEmpty()) self->moviesError_ = error;
+                self->moviesUnreachable_ = self->moviesUnreachable_ || looksUnreachable(error);
+            }
+            finishOne();
+        });
+}
+
+void AppController::refreshTvHome()
+{
+    const quint64 generation = ++tvHomeGeneration_;
+    if (viewingClient_ == nullptr) {
+        tvContinueWatching_.clear();
+        tvLoading_ = false;
+        tvError_.clear();
+        tvUnreachable_ = false;
+        emit viewingChanged();
+        return;
+    }
+    tvLoading_ = true;
+    tvUnreachable_ = false;
+    tvError_.clear();
+    emit viewingChanged();
+    auto remaining = std::make_shared<int>(2);
+    QPointer<AppController> self(this);
+    const auto finishOne = [self, generation, remaining] {
+        if (!self || generation != self->tvHomeGeneration_) return;
+        --(*remaining);
+        if (*remaining <= 0) self->tvLoading_ = false;
+        emit self->viewingChanged();
+    };
+    viewingClient_->fetchContinueWatching(QStringLiteral("episode"),
+        [self, generation, finishOne](bool ok, const QList<core::ViewingItem> &items, const QString &error) {
+            if (!self || generation != self->tvHomeGeneration_) return;
+            if (ok) {
+                self->tvContinueWatching_ = viewingItemsToList(items);
+                self->tvUnreachable_ = false;
+            } else {
+                self->tvError_ = error;
+                self->tvUnreachable_ = looksUnreachable(error);
+            }
+            finishOne();
+        });
+    viewingClient_->fetchUpNext(
+        [self, generation, finishOne](bool ok, const QList<core::ViewingItem> &items, const QString &error) {
+            if (!self || generation != self->tvHomeGeneration_) return;
+            if (ok) {
+                self->upNext_ = viewingItemsToList(items);
+                self->upNextItems_ = items;
+            } else {
+                if (self->tvError_.isEmpty()) self->tvError_ = error;
+                self->tvUnreachable_ = self->tvUnreachable_ || looksUnreachable(error);
+            }
+            finishOne();
+        });
+}
+
+void AppController::refreshMovies()
+{
+    const quint64 generation = ++moviesGridGeneration_;
+    if (viewingClient_ == nullptr) {
+        movies_.clear();
+        moviesGridLoading_ = false;
+        moviesGridError_.clear();
+        moviesGridUnreachable_ = false;
+        emit viewingChanged();
+        return;
+    }
+    moviesGridLoading_ = true;
+    moviesGridUnreachable_ = false;
+    moviesGridError_.clear();
+    emit viewingChanged();
+    QPointer<AppController> self(this);
+    viewingClient_->fetchMovies([self, generation](bool ok, const QList<core::Movie> &items, const QString &error) {
+        if (!self || generation != self->moviesGridGeneration_) return;
+        self->moviesGridLoading_ = false;
+        if (ok) {
+            self->movieItems_ = items;
+            self->movies_ = moviesToList(items);
+            self->moviesGridUnreachable_ = false;
+            self->moviesGridError_.clear();
+        } else {
+            self->moviesGridError_ = error;
+            self->moviesGridUnreachable_ = looksUnreachable(error);
+        }
+        emit self->viewingChanged();
+    });
+}
+
+void AppController::refreshSeries()
+{
+    const quint64 generation = ++seriesGridGeneration_;
+    if (viewingClient_ == nullptr) {
+        series_.clear();
+        seriesGridLoading_ = false;
+        seriesGridError_.clear();
+        seriesGridUnreachable_ = false;
+        emit viewingChanged();
+        return;
+    }
+    seriesGridLoading_ = true;
+    seriesGridUnreachable_ = false;
+    seriesGridError_.clear();
+    emit viewingChanged();
+    QPointer<AppController> self(this);
+    viewingClient_->fetchSeries([self, generation](bool ok, const QList<core::Series> &items, const QString &error) {
+        if (!self || generation != self->seriesGridGeneration_) return;
+        self->seriesGridLoading_ = false;
+        if (ok) {
+            self->seriesItems_ = items;
+            self->series_ = seriesToList(items);
+            self->seriesGridUnreachable_ = false;
+            self->seriesGridError_.clear();
+        } else {
+            self->seriesGridError_ = error;
+            self->seriesGridUnreachable_ = looksUnreachable(error);
+        }
+        emit self->viewingChanged();
+    });
+}
+
+void AppController::openMovieDetail(const QString &publicId)
+{
+    currentMovieId_ = publicId;
+    currentMovieTitle_.clear();
+    movieDetail_ = {};
+    movieCredits_.clear();
+    movieViewing_ = {};
+    movieDetailLoading_ = true;
+    movieDetailUnreachable_ = false;
+    movieDetailError_.clear();
+    emit viewingChanged();
+    const quint64 generation = ++movieDetailGeneration_;
+    if (viewingClient_ == nullptr) {
+        movieDetailLoading_ = false;
+        movieDetailError_ = QStringLiteral("No authenticated API client is available.");
+        movieDetailUnreachable_ = false;
+        emit viewingChanged();
+        return;
+    }
+    QPointer<AppController> self(this);
+    viewingClient_->fetchMovieDetail(publicId,
+        [self, generation, publicId](bool ok, const core::MovieDetail &detail, const QString &error) {
+            if (!self || generation != self->movieDetailGeneration_) return;
+            self->movieDetailLoading_ = false;
+            if (!ok) {
+                self->movieDetailError_ = error;
+                self->movieDetailUnreachable_ = looksUnreachable(error);
+                emit self->viewingChanged();
+                return;
+            }
+            self->movieDetail_ = movieToMap(detail.movie);
+            self->movieCredits_ = creditsToList(detail.credits);
+            self->currentMovieTitle_ = detail.movie.title;
+            for (const QVariant &row : self->movieContinueWatching_) {
+                const QVariantMap map = row.toMap();
+                if (map.value(QStringLiteral("titleKind")).toString() == QStringLiteral("movie")
+                    && map.value(QStringLiteral("titleId")).toString() == publicId) {
+                    self->movieViewing_ = map;
+                    break;
+                }
+            }
+            self->movieDetailUnreachable_ = false;
+            self->movieDetailError_.clear();
+            emit self->viewingChanged();
+            self->ensureAccess(QStringLiteral("movie"), publicId,
+                               [](const QVariantList &, const QStringList &, const QString &) {});
+        });
+}
+
+void AppController::reloadMovieDetail()
+{
+    if (!currentMovieId_.isEmpty()) openMovieDetail(currentMovieId_);
+}
+
+void AppController::openSeriesDetail(const QString &publicId)
+{
+    currentSeriesId_ = publicId;
+    currentSeriesName_.clear();
+    seriesDetail_ = {};
+    seriesEpisodes_.clear();
+    seriesCredits_.clear();
+    seriesNextEpisode_ = {};
+    seriesNextEpisodeId_.clear();
+    currentEpisodes_.clear();
+    seriesDetailLoading_ = true;
+    seriesDetailUnreachable_ = false;
+    seriesDetailError_.clear();
+    emit viewingChanged();
+    const quint64 generation = ++seriesDetailGeneration_;
+    if (viewingClient_ == nullptr) {
+        seriesDetailLoading_ = false;
+        seriesDetailError_ = QStringLiteral("No authenticated API client is available.");
+        seriesDetailUnreachable_ = false;
+        emit viewingChanged();
+        return;
+    }
+    QPointer<AppController> self(this);
+    viewingClient_->fetchSeriesDetail(publicId, std::nullopt,
+        [self, generation, publicId](bool ok, const core::SeriesDetail &detail, const QString &error) {
+            if (!self || generation != self->seriesDetailGeneration_) return;
+            self->seriesDetailLoading_ = false;
+            if (!ok) {
+                self->seriesDetailError_ = error;
+                self->seriesDetailUnreachable_ = looksUnreachable(error);
+                emit self->viewingChanged();
+                return;
+            }
+            self->seriesDetail_ = seriesToMap(detail.series);
+            self->seriesEpisodes_ = episodesToList(detail.episodes);
+            self->seriesCredits_ = creditsToList(detail.credits);
+            self->currentSeriesName_ = detail.series.name;
+            self->currentEpisodes_ = detail.episodes;
+            self->seriesNextEpisode_ = {};
+            self->seriesNextEpisodeId_.clear();
+            for (const core::ViewingItem &row : self->upNextItems_) {
+                if (row.titleKind != QStringLiteral("episode")) continue;
+                bool foundEpisode = false;
+                for (const core::Episode &episode : detail.episodes) {
+                    if (episode.publicId == row.titleId) {
+                        foundEpisode = true;
+                        break;
+                    }
+                }
+                if (foundEpisode) {
+                    self->seriesNextEpisode_ = viewingItemToMap(row);
+                    self->seriesNextEpisodeId_ = row.titleId;
+                    break;
+                }
+            }
+            self->seriesDetailUnreachable_ = false;
+            self->seriesDetailError_.clear();
+            emit self->viewingChanged();
+            self->ensureAccess(QStringLiteral("series"), publicId,
+                               [](const QVariantList &, const QStringList &, const QString &) {});
+        });
+}
+
+void AppController::reloadSeriesDetail()
+{
+    if (!currentSeriesId_.isEmpty()) openSeriesDetail(currentSeriesId_);
+}
+
+void AppController::applyAccessResult(const core::WatchTogetherAccess::Result &result, const QString &key,
+                                      const QStringList &memberIds)
+{
+    accessTitleKey_ = key;
+    accessMemberIds_ = memberIds;
+    accessExcludedMembers_ = result.excludedMembers();
+    accessExcludedIds_ = result.deniedIds;
+    accessWarning_ = result.warningText();
+    setCreditWarning(accessExcludedMembers_, accessWarning_);
+    togetherReporter_.setExcludedMemberIds(result.deniedIds);
+}
+
+void AppController::clearCreditWarning()
+{
+    ++accessGeneration_;
+    accessTitleKey_.clear();
+    accessMemberIds_.clear();
+    accessExcludedMembers_.clear();
+    accessExcludedIds_.clear();
+    accessWarning_.clear();
+    excludedMemberIds_.clear();
+    creditExcludedMembers_.clear();
+    creditWarning_.clear();
+    playbackCreditWarning_.clear();
+    togetherReporter_.clearExcludedMemberIds();
+    emit creditWarningChanged();
+}
+
+void AppController::setCreditWarning(const QVariantList &excluded, const QString &warning)
+{
+    creditExcludedMembers_ = excluded;
+    creditWarning_ = warning;
+    playbackCreditWarning_ = warning;
+    emit creditWarningChanged();
+}
+
+void AppController::ensureAccess(const QString &titleKind, const QString &titleId,
+                                 std::function<void(const QVariantList &, const QStringList &,
+                                                    const QString &)> callback)
+{
+    if (!watchTogether_.isWatchingTogether() || titleId.isEmpty()) {
+        clearCreditWarning();
+        if (callback) callback({}, {}, {});
+        return;
+    }
+    const QString key = titleKind + QLatin1Char(':') + titleId;
+    const QStringList memberIds = watchTogether_.memberIds();
+    if (accessTitleKey_ == key && accessMemberIds_ == memberIds) {
+        if (callback) callback(accessExcludedMembers_, accessExcludedIds_, accessWarning_);
+        return;
+    }
+    const quint64 generation = ++accessGeneration_;
+    QPointer<AppController> self(this);
+    accessChecks_.checkAccess(titleKind, titleId, memberIds,
+        [self, generation, key, memberIds, callback](const core::WatchTogetherAccess::Result &result) {
+            if (!self || generation != self->accessGeneration_) return;
+            if (!self->watchTogether_.isWatchingTogether()) {
+                self->clearCreditWarning();
+                if (callback) callback({}, {}, {});
+                return;
+            }
+            self->applyAccessResult(result, key, memberIds);
+            if (callback) callback(result.excludedMembers(), result.deniedIds, result.warningText());
+        });
+}
+
+playback::VideoPlaybackRequest AppController::buildVideoRequest(const QString &videoId,
+                                                                const QString &titleKind,
+                                                                const QString &titleId,
+                                                                const QString &title,
+                                                                double startSeconds) const
+{
+    playback::VideoPlaybackRequest request;
+    request.videoId = videoId;
+    request.titleKind = titleKind.isEmpty() ? QStringLiteral("movie") : titleKind;
+    request.titleId = titleId.isEmpty() ? videoId : titleId;
+    request.title = title.isEmpty() ? request.titleId : title;
+    request.startPosition = std::max(0.0, startSeconds);
+    return request;
+}
+
+bool AppController::videoHasDiscMenu(const QString &videoId) const
+{
+    if (videoId.isEmpty()) return false;
+    const auto containsDiscMenu = [&videoId](const QVariantList &videos) {
+        for (const QVariant &value : videos) {
+            const QVariantMap video = value.toMap();
+            if (video.value(QStringLiteral("publicId")).toString() != videoId) continue;
+            return video.value(QStringLiteral("source")).toMap().value(QStringLiteral("menu")).toBool();
+        }
+        return false;
+    };
+    if (containsDiscMenu(movieDetail_.value(QStringLiteral("videos")).toList())) return true;
+    for (const QVariant &value : seriesEpisodes_) {
+        if (containsDiscMenu(value.toMap().value(QStringLiteral("videos")).toList())) return true;
+    }
+    for (const QVariant &movieValue : movies_) {
+        if (containsDiscMenu(movieValue.toMap().value(QStringLiteral("videos")).toList())) return true;
+    }
+    return false;
+}
+
+void AppController::startVideoPlayback(playback::VideoPlaybackRequest request)
+{
+    if (request.videoId.isEmpty()) return;
+    if (musicEngine_.state() != QStringLiteral("idle")) musicEngine_.stop();
+    lastVideoRequest_ = request;
+    playerTitle_ = request.title;
+    setVideoError({});
+    playbackCreditWarning_ = creditWarning_;
+    emit creditWarningChanged();
+    setPlayerOpen(true);
+    if (!request.discTitle && videoHasDiscMenu(request.videoId)) {
+        discMenu_.setRequestId(QUuid::createUuid().toString(QUuid::WithoutBraces));
+        discMenu_.open(request.videoId);
+        return;
+    }
+    discMenu_.close();
+    playerSession_.open(request);
+}
+
+void AppController::playMovieVideo(const QString &videoId, double startSeconds)
+{
+    QString titleId = currentMovieId_;
+    QString title = currentMovieTitle_;
+    if (titleId.isEmpty()) {
+        titleId = movieDetail_.value(QStringLiteral("publicId")).toString();
+        title = movieDetail_.value(QStringLiteral("title")).toString();
+    }
+    if (titleId.isEmpty()) return;
+    const playback::VideoPlaybackRequest request =
+        buildVideoRequest(videoId, QStringLiteral("movie"), titleId, title, startSeconds);
+    QPointer<AppController> self(this);
+    ensureAccess(QStringLiteral("movie"), titleId,
+                 [self, request](const QVariantList &, const QStringList &ids, const QString &warning) {
+        if (!self) return;
+        self->togetherReporter_.setExcludedMemberIds(ids);
+        self->playbackCreditWarning_ = warning;
+        emit self->creditWarningChanged();
+        self->startVideoPlayback(request);
+    });
+}
+
+void AppController::playEpisodeVideo(const QString &videoId, double startSeconds)
+{
+    QString titleId;
+    QString title;
+    for (const core::Episode &episode : currentEpisodes_) {
+        bool matches = episode.defaultVideoPublicId == videoId;
+        if (!matches) {
+            for (const core::VideoFile &video : episode.videos) {
+                if (video.publicId == videoId) {
+                    matches = true;
+                    break;
+                }
+            }
+        }
+        if (!matches) continue;
+        titleId = episode.publicId;
+        title = episode.name;
+        break;
+    }
+    if (titleId.isEmpty()) {
+        titleId = videoId;
+        title = currentSeriesName_;
+    }
+    const playback::VideoPlaybackRequest request =
+        buildVideoRequest(videoId, QStringLiteral("episode"), titleId, title, startSeconds);
+    QPointer<AppController> self(this);
+    ensureAccess(QStringLiteral("episode"), titleId,
+                 [self, request](const QVariantList &, const QStringList &ids, const QString &warning) {
+        if (!self) return;
+        self->togetherReporter_.setExcludedMemberIds(ids);
+        self->playbackCreditWarning_ = warning;
+        emit self->creditWarningChanged();
+        self->startVideoPlayback(request);
+    });
+}
+
+void AppController::playViewingItem(const QVariantMap &item)
+{
+    const QString titleKind = item.value(QStringLiteral("titleKind")).toString();
+    const QString titleId = item.value(QStringLiteral("titleId")).toString();
+    const QString videoId = item.value(QStringLiteral("videoId")).toString();
+    const QString title = item.value(QStringLiteral("title")).toString();
+    bool positionOk = false;
+    const double positionValue = item.value(QStringLiteral("positionSeconds")).toDouble(&positionOk);
+    const double position = positionOk ? positionValue : 0.0;
+    if (videoId.isEmpty()) return;
+    const playback::VideoPlaybackRequest request =
+        buildVideoRequest(videoId, titleKind, titleId, title, position);
+    QPointer<AppController> self(this);
+    ensureAccess(titleKind, titleId,
+                 [self, request](const QVariantList &, const QStringList &ids, const QString &warning) {
+        if (!self) return;
+        self->togetherReporter_.setExcludedMemberIds(ids);
+        self->playbackCreditWarning_ = warning;
+        emit self->creditWarningChanged();
+        self->startVideoPlayback(request);
+    });
+}
+
+void AppController::onDiscMenuTitle(const playback::VideoPlaybackRequest &titleRequest)
+{
+    playback::VideoPlaybackRequest merged = lastVideoRequest_.value_or(playback::VideoPlaybackRequest{});
+    merged.videoId = titleRequest.videoId;
+    merged.discTitle = true;
+    merged.requestId = titleRequest.requestId;
+    merged.startPosition = titleRequest.startPosition;
+    merged.startPaused = titleRequest.startPaused;
+    if (titleRequest.audioStreamIndex) merged.audioStreamIndex = titleRequest.audioStreamIndex;
+    if (titleRequest.subtitleStreamIndex) merged.subtitleStreamIndex = titleRequest.subtitleStreamIndex;
+    if (!titleRequest.selectedSubtitleKey.isEmpty()) merged.selectedSubtitleKey = titleRequest.selectedSubtitleKey;
+    if (titleRequest.frameRate > 0) merged.frameRate = titleRequest.frameRate;
+    if (merged.titleKind.isEmpty()) merged.titleKind = QStringLiteral("movie");
+    if (merged.titleId.isEmpty()) {
+        merged.titleId = currentMovieId_.isEmpty() ? merged.videoId : currentMovieId_;
+    }
+    if (merged.title.isEmpty()) {
+        merged.title = currentMovieTitle_.isEmpty() ? merged.titleId : currentMovieTitle_;
+    }
+    lastVideoRequest_ = merged;
+    playerTitle_ = merged.title;
+    setVideoError({});
+    setPlayerOpen(true);
+    emit playerOpenChanged();
+    playerSession_.open(merged);
+}
+
+void AppController::setPlayerOpen(bool open)
+{
+    if (playerOpen_ == open) return;
+    playerOpen_ = open;
+    emit playerOpenChanged();
+}
+
+void AppController::setVideoError(const QString &message)
+{
+    if (videoError_ == message) return;
+    videoError_ = message;
+    emit videoErrorChanged();
+}
+
+void AppController::requestLeavePlayer()
+{
+    if (!playerOpen_) return;
+    if (sendArbitrator_.leavePlayer()) {
+        railPinMemberName_ = sendArbitrator_.railPinMemberName();
+        railPinErrorMessage_ = sendArbitrator_.railPinErrorMessage();
+        railPinLockedForSeconds_ = sendArbitrator_.railPinLockedForSeconds();
+        railPinPromptOpen_ = true;
+        emit railPinChanged();
+        return;
+    }
+    finishLeavePlayer();
+}
+
+void AppController::finishLeavePlayer()
+{
+    videoEngine_.stop();
+    discMenu_.close();
+    lastVideoRequest_.reset();
+    setPlayerOpen(false);
+    setVideoError({});
+    updateWatchTogetherPlaybackActive();
+}
+
+void AppController::retryVideoPlayback()
+{
+    if (!lastVideoRequest_) {
+        setVideoError({});
+        return;
+    }
+    const playback::VideoPlaybackRequest request = *lastVideoRequest_;
+    startVideoPlayback(request);
+}
+
+void AppController::submitRailPin(const QString &pin)
+{
+    if (!railPinPromptOpen_) return;
+    const QString memberId = activeMember_.memberId();
+    const bool ok = sendArbitrator_.verifyRailPin(memberId, pin);
+    railPinErrorMessage_ = sendArbitrator_.railPinErrorMessage();
+    railPinLockedForSeconds_ = sendArbitrator_.railPinLockedForSeconds();
+    if (ok) {
+        railPinPromptOpen_ = false;
+        railPinErrorMessage_.clear();
+        railPinLockedForSeconds_ = 0;
+        emit railPinChanged();
+        finishLeavePlayer();
+        return;
+    }
+    emit railPinChanged();
+}
+
+void AppController::cancelRailPin()
+{
+    if (!railPinPromptOpen_) return;
+    railPinPromptOpen_ = false;
+    railPinErrorMessage_.clear();
+    railPinLockedForSeconds_ = 0;
+    emit railPinChanged();
+}
+
+void AppController::shutdown()
+{
+    if (shuttingDown_) return;
+    shuttingDown_ = true;
+    emit shutdownChanged();
+    deviceFlow_.setActive(false);
+    if (musicEngine_.state() != QStringLiteral("idle")) musicEngine_.stop();
+    if (videoEngine_.state() != QStringLiteral("idle")) videoEngine_.stop();
+    discMenu_.close();
+    QPointer<AppController> self(this);
+    liveSessions_.shutdown([self](bool, const QString &) {
+        if (!self) return;
+        self->shutdownComplete_ = true;
+        emit self->shutdownChanged();
+        emit self->shutdownFinished();
+    });
+}
+
+} // namespace baander::app

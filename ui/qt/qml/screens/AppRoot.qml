@@ -1,0 +1,438 @@
+import QtQuick
+import Baander.Theme
+import Baander.Components
+
+/**
+ * The signed-out and signed-in surface of the 10-foot client. It binds the screens and overlays
+ * to an AppController and routes between sign-in, the picker, member settings and the shell.
+ */
+FocusScope {
+    id: root
+    objectName: "appRoot"
+    property var controller: null
+    property var playbackOverlay: null
+    property var workspaceScreen: null
+    property var focusBeforePlayer: null
+    property var focusBeforeRailPin: null
+
+    readonly property string route: root.controller && root.controller.route
+        ? String(root.controller.route) : "signIn"
+
+    property alias shell: appShell
+    property alias signInScreen: rootSignIn
+    property alias pickerScreen: pickerScreen
+    property alias memberSettingsScreen: memberSettingsScreen
+    property alias playerScreen: playerScreen
+    property alias tvPromptOverlay: tvPromptOverlay
+    property alias tvFailureOverlay: tvFailureOverlay
+    property alias railPinEntry: railPinEntry
+    property alias playbackFailureOverlay: playbackFailureOverlay
+
+    function focusRail() {
+        if (!appShell.rail) return;
+        if (!appShell.rail.focusEntry(appShell.activeRailEntry)) appShell.focusInitial();
+    }
+
+    function focusCurrentContent() {
+        if (root.workspaceScreen && typeof root.workspaceScreen.focusInitial === "function") {
+            root.workspaceScreen.focusInitial();
+            return;
+        }
+        appShell.focusInitial();
+    }
+
+    function syncWorkspace(reset) {
+        if (!appShell.navigationStack) return;
+        if (reset || appShell.navigationStack.depth === 0
+                || appShell.navigationStack.currentScreen !== root.workspaceScreen) {
+            root.workspaceScreen = appShell.navigationStack.reset(workspaceComponent);
+        }
+    }
+
+    function handleRailEntry(id) {
+        if (!root.workspaceScreen) root.syncWorkspace(true);
+        if (root.workspaceScreen) root.workspaceScreen.handleRailEntry(id);
+    }
+
+    function focusRoute() {
+        if (root.route === "signIn") rootSignIn.focusInitial();
+        else if (root.route === "picker") pickerScreen.focusInitial();
+        else if (root.route === "memberSettings") memberSettingsScreen.focusInitial();
+        else if (root.route === "shell") {
+            root.syncWorkspace(true);
+            appShell.activeRailEntry = "music";
+            if (root.workspaceScreen) root.workspaceScreen.section = "library";
+            appShell.focusInitial();
+        }
+    }
+
+    Component.onCompleted: Qt.callLater(root.focusRoute)
+
+    Connections {
+        target: root.controller
+        ignoreUnknownSignals: true
+
+        function onRouteChanged() { Qt.callLater(root.focusRoute); }
+        function onSignInChanged() {
+            if (root.route === "signIn") rootSignIn.focusInitial();
+        }
+        function onActiveMemberIdChanged() {
+            if (root.route !== "shell") return;
+            appShell.activeRailEntry = "music";
+            root.syncWorkspace(true);
+            appShell.focusInitial();
+        }
+        function onMemberSignedIn(memberId) {
+            if (pickerScreen.signInOpen) pickerScreen.closeSignIn();
+        }
+        function onPickerPinResult(ok, message, attemptsRemaining, lockedForSeconds) {
+            if (ok) pickerScreen.pinAccepted();
+            else pickerScreen.pinRejected(message, attemptsRemaining, lockedForSeconds);
+        }
+        function onMemberSettingsPinResult(ok, message, attemptsRemaining, lockedForSeconds) {
+            if (ok) memberSettingsScreen.pinAccepted();
+            else memberSettingsScreen.pinRejected(message, attemptsRemaining, lockedForSeconds);
+        }
+        function onNowPlayingRequested() {
+            if (!root.workspaceScreen) root.syncWorkspace(true);
+            if (!root.workspaceScreen) return;
+            root.workspaceScreen.showNowPlaying();
+            if (root.route === "shell") root.workspaceScreen.focusInitial();
+        }
+        function onPlayerOpenChanged() {
+            const open = root.controller && root.controller.playerOpen === true;
+            if (open) {
+                root.focusBeforePlayer = root.Window.activeFocusItem;
+                Qt.callLater(function() {
+                    if (playerScreen.visible) playerScreen.focusInitial();
+                });
+            } else {
+                const target = root.focusBeforePlayer;
+                root.focusBeforePlayer = null;
+                Qt.callLater(function() {
+                    if (target && target.visible) target.forceActiveFocus();
+                    else if (root.route === "shell") root.focusRail();
+                });
+            }
+        }
+        function onRailPinChanged() {
+            const open = root.controller && root.controller.railPinPromptOpen === true;
+            if (open) {
+                root.focusBeforeRailPin = root.Window.activeFocusItem;
+                Qt.callLater(function() {
+                    if (railPinEntry.visible) railPinEntry.focusInitial();
+                });
+            } else {
+                const target = root.focusBeforeRailPin;
+                root.focusBeforeRailPin = null;
+                Qt.callLater(function() {
+                    if (playerScreen.visible) playerScreen.focusInitial();
+                    else if (target && target.visible) target.forceActiveFocus();
+                });
+            }
+        }
+        function onVideoErrorChanged() {
+            if (root.controller && root.controller.videoError.length > 0) {
+                Qt.callLater(function() {
+                    if (playbackFailureOverlay.visible) playbackFailureOverlay.focusInitial();
+                });
+            } else {
+                Qt.callLater(function() {
+                    if (playerScreen.visible) playerScreen.focusInitial();
+                });
+            }
+        }
+    }
+
+    Component {
+        id: workspaceComponent
+        AppWorkspace {
+            controller: root.controller
+            onBackToRailRequested: root.focusRail()
+        }
+    }
+
+    SignInScreen {
+        id: rootSignIn
+        objectName: "rootSignInScreen"
+        anchors.fill: parent
+        visible: root.route === "signIn"
+        enabled: visible
+        serverBaseUrl: root.controller ? root.controller.serverBaseUrl : ""
+        signInState: root.controller ? root.controller.signInState : "idle"
+        userCode: root.controller ? root.controller.userCode : ""
+        verificationUri: root.controller ? root.controller.verificationUri : ""
+        verificationUriComplete: root.controller ? root.controller.verificationUriComplete : ""
+        qrMatrix: root.controller ? root.controller.qrMatrix : []
+        errorMessage: root.controller ? root.controller.signInErrorMessage : ""
+        noticeMessage: root.controller ? root.controller.noticeMessage : ""
+        mismatchDisplayName: root.controller ? root.controller.mismatchDisplayName : ""
+        onRetryRequested: if (root.controller) root.controller.retrySignIn()
+        onAddMemberRequested: {
+            if (!root.controller) return;
+            if (pickerScreen.signInOpen) pickerScreen.closeSignIn();
+            root.controller.addMemberRequested();
+        }
+    }
+
+    PickerScreen {
+        id: pickerScreen
+        objectName: "rootPickerScreen"
+        anchors.fill: parent
+        visible: root.route === "picker"
+        enabled: visible
+        members: root.controller ? root.controller.pickerEntries : []
+        activeMemberId: root.controller ? root.controller.activeMemberId : ""
+        keyStorageSummary: root.controller ? root.controller.keyStorageSummary : ""
+        sendArbitrator: root.controller ? root.controller.sendArbitrator : null
+        serverBaseUrl: root.controller ? root.controller.serverBaseUrl : ""
+        signInState: root.controller ? root.controller.signInState : "idle"
+        userCode: root.controller ? root.controller.userCode : ""
+        verificationUri: root.controller ? root.controller.verificationUri : ""
+        verificationUriComplete: root.controller ? root.controller.verificationUriComplete : ""
+        qrMatrix: root.controller ? root.controller.qrMatrix : []
+        errorMessage: root.controller ? root.controller.signInErrorMessage : ""
+        noticeMessage: root.controller ? root.controller.noticeMessage : ""
+        mismatchDisplayName: root.controller ? root.controller.mismatchDisplayName : ""
+        onMemberChosen: function(member) {
+            if (root.controller && member && member.id !== undefined) root.controller.activateMember(String(member.id));
+        }
+        onPinSubmitted: function(memberId, pin) {
+            if (root.controller) root.controller.submitPickerPin(memberId, pin);
+        }
+        onReapprovalRequested: function(memberId) {
+            if (root.controller) root.controller.startReapproval(memberId);
+        }
+        onAddMemberRequested: {
+            if (!root.controller) return;
+            if (pickerScreen.signInOpen) pickerScreen.closeSignIn();
+            root.controller.addMemberRequested();
+        }
+        onSettingsRequested: function(memberId) {
+            if (root.controller) root.controller.openMemberSettings(memberId);
+        }
+        onRetryRequested: if (root.controller) root.controller.retrySignIn()
+        onWatchTogetherStarted: function(memberIds, starterId) {
+            if (root.controller) root.controller.startWatchTogether(memberIds, starterId);
+        }
+        onBackRequested: {
+            if (root.controller && root.controller.activeMemberId) root.controller.activateMember(root.controller.activeMemberId);
+        }
+    }
+
+    MemberSettingsScreen {
+        id: memberSettingsScreen
+        objectName: "rootMemberSettingsScreen"
+        anchors.fill: parent
+        visible: root.route === "memberSettings"
+        enabled: visible
+        member: root.controller ? root.controller.settingsMember : null
+        hasPin: root.controller ? root.controller.settingsHasPin === true : false
+        keyStorageSummary: root.controller ? root.controller.settingsKeyStorageSummary : ""
+        keyStorageBackend: root.controller ? root.controller.settingsKeyStorageBackend : "file"
+        errorMessage: root.controller ? root.controller.settingsErrorMessage : ""
+        statusMessage: root.controller ? root.controller.settingsStatusMessage : ""
+        clearingPin: root.controller ? root.controller.settingsClearingPin === true : false
+        reapprovalActive: root.controller ? root.controller.pinApprovalActive === true : false
+        serverBaseUrl: root.controller ? root.controller.serverBaseUrl : ""
+        signInState: root.controller ? root.controller.signInState : "idle"
+        userCode: root.controller ? root.controller.userCode : ""
+        verificationUri: root.controller ? root.controller.verificationUri : ""
+        verificationUriComplete: root.controller ? root.controller.verificationUriComplete : ""
+        qrMatrix: root.controller ? root.controller.qrMatrix : []
+        signInErrorMessage: root.controller ? root.controller.signInErrorMessage : ""
+        noticeMessage: root.controller ? root.controller.noticeMessage : ""
+        mismatchDisplayName: root.controller ? root.controller.mismatchDisplayName : ""
+        onSetPinRequested: function(pin) { if (root.controller) root.controller.setMemberPin(pin); }
+        onChangePinRequested: function(currentPin, newPin) {
+            if (root.controller) root.controller.changeMemberPin(currentPin, newPin);
+        }
+        onClearPinRequested: if (root.controller) root.controller.clearMemberPin()
+        onRetryRequested: if (root.controller) root.controller.retrySignIn()
+        onAddMemberRequested: {
+            if (!root.controller) return;
+            if (memberSettingsScreen.reapprovalActive) root.controller.cancelPinApproval();
+            root.controller.addMemberRequested();
+        }
+        onBackRequested: if (root.controller) root.controller.closeMemberSettings()
+        onReapprovalCancelled: if (root.controller) root.controller.cancelPinApproval()
+    }
+
+    AppShell {
+        id: appShell
+        objectName: "rootAppShell"
+        anchors.fill: parent
+        visible: root.route === "shell"
+        enabled: visible
+        musicPlaying: root.controller ? root.controller.musicPlaying === true : false
+        members: root.controller ? root.controller.shellMembers : []
+        onRailEntryActivated: function(id) { root.handleRailEntry(id); }
+        onMemberChosen: function(index, member) {
+            if (!root.controller || !member) return;
+            const id = member.id !== undefined && member.id !== null ? String(member.id) : "";
+            if (id.length > 0) root.controller.chooseShellMember(id);
+        }
+        onContentFocusRequested: root.focusCurrentContent()
+    }
+
+    PlayerScreen {
+        id: playerScreen
+        objectName: "rootPlayerScreen"
+        anchors.fill: parent
+        z: 150
+        visible: root.controller ? root.controller.playerOpen === true : false
+        enabled: visible
+        engine: root.controller ? root.controller.videoEngine : null
+        session: root.controller ? root.controller.videoSession : null
+        discMenu: root.controller ? root.controller.discMenu : null
+        title: root.controller ? root.controller.playerTitle : ""
+        creditWarning: root.controller ? root.controller.playbackCreditWarning : ""
+        handlesDiscTitles: false
+        onBackRequested: if (root.controller) root.controller.requestLeavePlayer()
+    }
+
+    FocusScope {
+        id: playbackFailureOverlay
+        objectName: "playbackFailureOverlay"
+        anchors.fill: parent
+        z: 160
+        visible: root.controller && root.controller.playerOpen === true
+                 && root.controller.videoError !== undefined && root.controller.videoError.length > 0
+        enabled: visible
+        property alias retryButton: retryButton
+        property alias backButton: backButton
+
+        function focusInitial() {
+            if (backButton.visible) backButton.forceActiveFocus();
+        }
+
+        onVisibleChanged: {
+            if (visible) Qt.callLater(focusInitial);
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            color: Theme.color.background
+            opacity: 0.82
+        }
+
+        Column {
+            anchors.centerIn: parent
+            width: Math.min(parent.width - 2 * Theme.space.xl, Theme.space.xl3 * 8)
+            spacing: Theme.space.md
+
+            TypeText {
+                width: parent.width
+                text: "This video could not be played"
+                typeRole: Theme.text.title
+                color: Theme.color.foreground
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+            }
+
+            TypeText {
+                width: parent.width
+                text: root.controller ? root.controller.videoError : ""
+                typeRole: Theme.text.body
+                color: Theme.color.mutedForeground
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+            }
+
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: Theme.space.sm
+
+                FocusButton {
+                    id: retryButton
+                    text: "Retry"
+                    variant: "primary"
+                    onActivated: if (root.controller) root.controller.retryVideoPlayback()
+                }
+
+                FocusButton {
+                    id: backButton
+                    text: "Back"
+                    variant: "secondary"
+                    onActivated: if (root.controller) root.controller.requestLeavePlayer()
+                }
+            }
+        }
+
+        Keys.onPressed: function(event) {
+            if (event.key === Qt.Key_Left || event.key === Qt.Key_Right) {
+                if (retryButton.activeFocus) backButton.forceActiveFocus();
+                else if (backButton.activeFocus) retryButton.forceActiveFocus();
+                event.accepted = true;
+            } else if (event.key === Qt.Key_Escape || event.key === Qt.Key_Back) {
+                if (root.controller) root.controller.requestLeavePlayer();
+                event.accepted = true;
+            }
+        }
+    }
+
+    TvSendFailureOverlay {
+        id: tvFailureOverlay
+        anchors.fill: parent
+        failureOpen: root.controller && root.controller.sendArbitrator
+                     ? root.controller.sendArbitrator.failureOpen === true : false
+        senderName: root.controller && root.controller.sendArbitrator
+                    ? root.controller.sendArbitrator.failureSenderName : ""
+        message: root.controller && root.controller.sendArbitrator
+                 ? root.controller.sendArbitrator.failureMessage : ""
+        resumeText: root.controller && root.controller.sendArbitrator
+                    ? root.controller.sendArbitrator.resumeText : "Resume previous playback"
+        previousMemberName: root.controller && root.controller.sendArbitrator
+                            ? root.controller.sendArbitrator.previousMemberName : ""
+        previousPosition: root.controller && root.controller.sendArbitrator
+                          ? root.controller.sendArbitrator.previousPosition : 0
+        onResumeRequested: if (root.controller && root.controller.sendArbitrator) root.controller.sendArbitrator.resumePrevious()
+        onDismissed: if (root.controller && root.controller.sendArbitrator) root.controller.sendArbitrator.dismissFailure()
+    }
+
+    TvPromptOverlay {
+        id: tvPromptOverlay
+        anchors.fill: parent
+        promptOpen: root.controller && root.controller.sendArbitrator
+                    ? root.controller.sendArbitrator.promptOpen === true : false
+        senderId: root.controller && root.controller.sendArbitrator
+                  ? root.controller.sendArbitrator.promptSenderId : ""
+        senderName: root.controller && root.controller.sendArbitrator
+                    ? root.controller.sendArbitrator.promptSenderName : ""
+        title: root.controller && root.controller.sendArbitrator
+               ? root.controller.sendArbitrator.promptTitle : ""
+        message: root.controller && root.controller.sendArbitrator
+                 ? root.controller.sendArbitrator.promptMessage : ""
+        remainingSeconds: root.controller && root.controller.sendArbitrator
+                          ? root.controller.sendArbitrator.promptRemainingSeconds : 30
+        timeoutSeconds: root.controller && root.controller.sendArbitrator
+                        ? root.controller.sendArbitrator.promptTimeoutSeconds : 30
+        onAccepted: if (root.controller && root.controller.sendArbitrator) root.controller.sendArbitrator.acceptPrompt()
+        onDeclined: if (root.controller && root.controller.sendArbitrator) root.controller.sendArbitrator.declinePrompt()
+    }
+
+    PinEntryScreen {
+        id: railPinEntry
+        objectName: "railPinEntry"
+        anchors.fill: parent
+        z: 330
+        visible: root.controller ? root.controller.railPinPromptOpen === true : false
+        enabled: visible
+        title: root.controller && root.controller.railPinMemberName.length > 0
+               ? "Enter " + root.controller.railPinMemberName + "'s PIN" : "Enter PIN"
+        memberName: root.controller ? root.controller.railPinMemberName : ""
+        errorMessage: root.controller ? root.controller.railPinErrorMessage : ""
+        lockedForSeconds: root.controller ? root.controller.railPinLockedForSeconds : 0
+        onSubmitted: function(pin) { if (root.controller) root.controller.submitRailPin(pin); }
+        onCancelled: if (root.controller) root.controller.cancelRailPin()
+    }
+
+    Binding {
+        target: root.playbackOverlay
+        property: "promptVisible"
+        value: root.controller && root.controller.sendArbitrator
+               ? root.controller.sendArbitrator.promptOpen === true : false
+        when: root.playbackOverlay !== null && root.playbackOverlay !== undefined
+        restoreMode: Binding.RestoreNone
+    }
+}

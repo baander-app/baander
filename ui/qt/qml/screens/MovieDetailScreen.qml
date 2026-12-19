@@ -148,6 +148,13 @@ FocusScope {
         root.playRequested(root.videoId, 0);
     }
 
+    onShowsStateChanged: {
+        if (!root.visible) return;
+        Qt.callLater(function() {
+            if (root.visible) root.focusInitial();
+        });
+    }
+
     function focusInitial() {
         if (root.showsState) {
             root.stateView.focusInitial();

@@ -472,6 +472,15 @@ void DeviceFlow::completeSignIn(const QString &subject, const QString &displayNa
         fail(error);
         return;
     }
+    // The initial add announced the member before its tokens existed; a fresh notification lets
+    // the box open that member's live session now that both the entry and its tokens are stored.
+    if (!memberStore_.update(member, &error)) {
+        QString ignored;
+        memberStore_.remove(member.id, &ignored);
+        keyStorage_.removeKey(member.keyId, member.keyBackend, &ignored);
+        fail(error);
+        return;
+    }
     pendingKeyKept_ = true;
     finishWithMember(member.id);
 }

@@ -50,6 +50,15 @@ FocusScope {
         screen.enabled = false;
     }
 
+    function reset(component, properties) {
+        const previous = entries;
+        entries = [];
+        for (let i = 0; i < previous.length; ++i) {
+            if (previous[i].screen) previous[i].screen.destroy();
+        }
+        return push(component, properties);
+    }
+
     function push(component, properties) {
         saveCurrent();
         const screen = component.createObject(container, properties || {});

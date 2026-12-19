@@ -3,6 +3,8 @@ qt_add_qml_module(screens
     URI Baander.Screens
     VERSION 1.0
     QML_FILES
+        AppRoot.qml
+        AppWorkspace.qml
         ArtworkImage.qml
         CatalogDetailScreen.qml
         CatalogGridScreen.qml

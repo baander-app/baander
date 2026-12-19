@@ -1,3 +1,10 @@
+qt_add_library(appsupport STATIC
+    app_controller.cpp app_controller.h
+    playback_adapter.cpp playback_adapter.h
+    viewing_bridge.cpp viewing_bridge.h)
+target_include_directories(appsupport PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
+target_link_libraries(appsupport PUBLIC core playback Qt6::Core Qt6::Network Qt6::WebSockets)
+
 qt_add_executable(app main.cpp playback_overlay.cpp playback_overlay.h)
 set_target_properties(app PROPERTIES OUTPUT_NAME baander)
 # Qt's own QML plugins are shared libraries; main.cpp imports the one static plugin itself.
@@ -11,4 +18,4 @@ if(TARGET LayerShellQt::Interface)
 else()
     message(STATUS "baander-qt app: LayerShellQt not found; desktop fallback")
 endif()
-target_link_libraries(app PRIVATE core playback input themeplugin Qt6::Gui Qt6::Quick)
+target_link_libraries(app PRIVATE appsupport core playback input themeplugin screensplugin componentsplugin Qt6::Gui Qt6::Quick)

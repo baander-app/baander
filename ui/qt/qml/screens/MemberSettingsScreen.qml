@@ -417,7 +417,14 @@ FocusScope {
     }
 
     Keys.onPressed: function(event) {
-        if (root.pinFlowOpen || root.reapprovalActive) return;
+        if (root.pinFlowOpen) return;
+        if (root.reapprovalActive) {
+            if (event.key === Qt.Key_Escape || event.key === Qt.Key_Back) {
+                root.requestBack();
+                event.accepted = true;
+            }
+            return;
+        }
         if (event.key === Qt.Key_Escape || event.key === Qt.Key_Back) {
             root.requestBack();
             event.accepted = true;

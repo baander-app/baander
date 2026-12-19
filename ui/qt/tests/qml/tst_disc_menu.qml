@@ -239,4 +239,23 @@ TestCase {
         compare(host.fakeSession.opened[0].startPosition, 20);
         compare(host.fakeEngine.played.length, 1);
     }
+
+    function test_controller_owned_disc_titles_emit_once_without_reopening_player_session() {
+        const host = create(hostComponent, { useSession: true });
+        verify(host !== null);
+        wait(0);
+        host.player.handlesDiscTitles = false;
+        const captured = [];
+        host.player.titlePlaybackRequested.connect(function(request) { captured.push(request); });
+        wait(0);
+        host.fake.titleRequested({
+            videoId: "0123456789abABCD_-xyz",
+            requestId: "0190a4e2-7c1d-7000-8000-00000000d15c",
+            discTitle: true,
+            startPosition: 30
+        });
+        wait(0);
+        compare(captured.length, 1);
+        compare(host.fakeSession.opened.length, 0);
+    }
 }

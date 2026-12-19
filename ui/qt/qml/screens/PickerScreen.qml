@@ -800,7 +800,14 @@ FocusScope {
     }
 
     Keys.onPressed: function(event) {
-        if (root.signInOpen || root.pinPromptOpen) return;
+        if (root.signInOpen) {
+            if (event.key === Qt.Key_Escape || event.key === Qt.Key_Back) {
+                root.closeSignIn();
+                event.accepted = true;
+            }
+            return;
+        }
+        if (root.pinPromptOpen) return;
         const key = event.key;
         const active = root.Window.activeFocusItem;
         const inGrid = isDescendant(active, memberGridContent);

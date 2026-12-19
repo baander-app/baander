@@ -141,6 +141,15 @@ FocusScope {
         };
     }
 
+    onShowsStateChanged: {
+        if (!root.visible) return;
+        Qt.callLater(function() {
+            if (!root.visible) return;
+            if (root.showsState) root.stateView.focusInitial();
+            else root.focusInitial();
+        });
+    }
+
     function restoreState(state) {
         if (!state) return;
         if (state.focusSection === "continueWatching" && root.continueWatchingRow.visible) {

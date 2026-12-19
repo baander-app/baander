@@ -128,8 +128,12 @@ FocusScope {
     onReadyChanged: {
         if (!root.visible) return;
         if (root.ready) {
-            const active = root.Window.activeFocusItem;
-            if (!active || active === root || isDescendant(active, stateView)) header.focusInitial();
+            Qt.callLater(function() {
+                if (!root.visible || !root.ready) return;
+                const active = root.Window.activeFocusItem;
+                if (!active || active === root || isDescendant(active, stateView)
+                        || !isDescendant(active, root)) header.focusInitial();
+            });
         } else {
             stateView.focusInitial();
         }

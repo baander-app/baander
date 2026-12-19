@@ -63,6 +63,19 @@ match of the video frame rate, restoring the previous mode on stop.
 The app id `app.baander` names the desktop file and is the Wayland app id of the app's windows. The display name is
 Bånder. The application name `baander` names the data directory, `~/.local/share/baander`.
 
+## Application wiring
+
+`AppController` in `src/app` owns the startup lifecycle and the seams between the core, playback and QML layers. With no
+signed-in member it starts `DeviceFlow` and shows the sign-in screen; a signed-in box without an active member shows the
+picker, and picking a member (with PIN entry or member settings when needed) switches the active member and lands on the
+shell. The controller starts `MemberLiveSessions` for every signed-in member, gates their transfer prepares through
+`SendArbitrator` and `WatchTogether` with the TV prompt and failure overlays, and binds the active member's catalog,
+viewing and lyrics models to that member's client. `EnginePlaybackAdapter` maps playback endpoint commands onto `MusicEngine` and
+`VideoPlayerSession`/`VideoPlaybackEngine`, so local screens and remote sends share the same player. `Main.qml` binds the
+window to the controller; `AppRoot` and `AppWorkspace` in `Baander.Screens` route the screen seams, rail entries, player
+overlay, prompts and rail-PIN prompt. Closing the window shuts the live sessions down so every member receives a close
+report.
+
 ## Build and test
 
 Install the Qt 6.12 development packages, OpenSSL development headers (3.2 or newer for the `ARGON2ID` KDF

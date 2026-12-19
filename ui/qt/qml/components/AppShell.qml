@@ -16,6 +16,7 @@ FocusScope {
     signal railEntryActivated(string id)
     signal memberChosen(int index, var member)
     signal memberPanelClosed()
+    signal contentFocusRequested()
 
     function focusInitial() {
         rail.focusInitial();
@@ -122,6 +123,11 @@ FocusScope {
         }
         if (memberPanel.open && memberPanel.activeFocus && event.key === Qt.Key_Left) {
             if (rail.focusEntry("who")) event.accepted = true;
+            return;
+        }
+        if (rail.activeFocus && !memberPanel.open && event.key === Qt.Key_Right) {
+            shell.contentFocusRequested();
+            event.accepted = true;
         }
     }
 }

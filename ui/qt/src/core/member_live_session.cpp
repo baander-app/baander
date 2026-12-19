@@ -39,29 +39,12 @@ MemberLiveSession::MemberLiveSession(MemberStore &store, KeyStorage &keys, const
     , deviceId_(deviceId.isEmpty() ? uuidString() : deviceId)
     , deviceName_(deviceName.isEmpty() ? defaultDeviceName() : deviceName)
 {
-    const auto member = store_.find(memberId);
-    if (!member) {
-        error_ = QStringLiteral("Member %1 does not exist.").arg(memberId);
+    memberApi_ = new MemberApi(store_, keys_, serverBaseUrl, memberId_, manager, this);
+    api_ = memberApi_->client();
+    if (api_ == nullptr) {
+        error_ = memberApi_->error();
         return;
     }
-    QString keyError;
-    const auto key = keys_.loadKey(member->keyId, member->keyBackend, &keyError);
-    if (!key) {
-        error_ = keyError.isEmpty() ? QStringLiteral("Could not load the member's key.") : keyError;
-        return;
-    }
-    QString tokenError;
-    const auto tokens = store_.loadTokens(memberId, &tokenError);
-    if (!tokens) {
-        error_ = tokenError.isEmpty() ? QStringLiteral("The member has no tokens.") : tokenError;
-        return;
-    }
-
-    api_ = new ApiClient(manager, this);
-    api_->setBaseUrl(serverBaseUrl);
-    api_->setClientId(QString::fromLatin1(kTvDeviceClientId));
-    api_->setDpopKey(key);
-    api_->setTokens(*tokens);
 
     socket_ = new LiveSocket(api_, this);
     endpoint_ = new PlaybackEndpointClient(this);
@@ -95,10 +78,6 @@ MemberLiveSession::MemberLiveSession(MemberStore &store, KeyStorage &keys, const
     connect(endpoint_, &PlaybackEndpointClient::errorOccurred, this, &MemberLiveSession::onEndpointError);
     connect(endpoint_, &PlaybackEndpointClient::snapshotChanged, this, &MemberLiveSession::onSnapshotChanged);
 
-    connect(api_, &ApiClient::tokensChanged, this, [this] {
-        QString ignored;
-        store_.saveTokens(memberId_, api_->tokens(), &ignored);
-    });
     connect(api_, &ApiClient::refreshRejected, this,
             [this](const QString &oauthError, const QString &) {
         if (oauthError != QStringLiteral("invalid_grant")) return;

@@ -191,6 +191,17 @@ public:
     QList<ReportRecord> reports;
     QList<ControlRecord> controls;
     QStringList eventLog;
+    /** Handles test routes the built-in fake does not know; return status 0 to fall through. */
+    std::function<LocalHttpServer::Response(const LocalHttpServer::Request &)> extraHandler;
+
+    void addMember(const QString &memberId, const QString &token)
+    {
+        MemberState state;
+        state.memberId = memberId;
+        state.token = token;
+        members_.insert(memberId, state);
+        tokenToMember_.insert(token, memberId);
+    }
 
     MemberState &member(const QString &memberId) { return members_[memberId]; }
 
@@ -379,6 +390,10 @@ private:
 
     LocalHttpServer::Response handleHttp(const LocalHttpServer::Request &request)
     {
+        if (extraHandler) {
+            const LocalHttpServer::Response extra = extraHandler(request);
+            if (extra.status != 0) return extra;
+        }
         if (request.path == "/api/ws/tickets") {
             const QString memberId = memberFromAuth(request);
             if (memberId.isEmpty()) return errorResponse(401, QStringLiteral("unauthorized"));

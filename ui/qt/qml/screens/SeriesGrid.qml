@@ -58,6 +58,13 @@ FocusScope {
         return false;
     }
 
+    onShowsStateChanged: {
+        if (!root.visible) return;
+        Qt.callLater(function() {
+            if (root.visible) root.focusInitial();
+        });
+    }
+
     function focusInitial() {
         if (root.showsState) {
             root.stateView.focusInitial();

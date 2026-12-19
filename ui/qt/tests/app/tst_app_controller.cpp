@@ -1,0 +1,257 @@
+#include "app_test_fixture.h"
+
+class AppControllerTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void startupSignsInRoutesThroughPickerAndOpensShell()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        FakeSessionServer server({});
+        bool approved = false;
+        server.extraHandler = [&](const LocalHttpServer::Request &request) {
+            return mediaFixtureHandler(request, &approved);
+        };
+
+        AppOptions options = fixtureOptions(directory.path(), server);
+        AppController controller(options);
+        controller.musicEngine().setLoudnessMeasurer(nullptr);
+        QSet<QString> registered;
+        connect(&controller.memberStore(), &MemberStore::membersChanged, this, [&] {
+            for (const Member &member : controller.memberStore().members()) {
+                if (registered.contains(member.id)) continue;
+                registered.insert(member.id);
+                server.addMember(member.id, u"access-new"_s);
+            }
+        });
+        QSignalSpy signedInSpy(&controller, &AppController::memberSignedIn);
+        QCOMPARE(controller.route(), u"signIn"_s);
+        QVERIFY(controller.deviceFlow().stateName() == u"requesting"_s
+                || controller.deviceFlow().stateName() == u"waiting"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.deviceFlow().stateName() == u"waiting"_s, 5000);
+        QCOMPARE(controller.deviceFlow().userCode(), u"BCDF-GHJK"_s);
+        QTimer::singleShot(30, this, [&approved] { approved = true; });
+
+        QTRY_VERIFY_WITH_TIMEOUT(controller.memberStore().count() == 1, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.route() == u"picker"_s, 5000);
+        QCOMPARE(controller.activeMemberId(), QString());
+        QCOMPARE(controller.pickerEntries().size(), 1);
+        QVERIFY(signedInSpy.count() >= 1);
+        const Member member = controller.memberStore().members().first();
+        QCOMPARE(member.displayName, u"New Member"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.liveSessions().session(member.id) != nullptr, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.liveSessions().session(member.id)->isRegistered(), 5000);
+
+        QSignalSpy switchSpy(&controller, &AppController::memberSwitchFinished);
+        controller.activateMember(member.id);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.route() == u"shell"_s, 5000);
+        QCOMPARE(controller.activeMemberId(), member.id);
+        QTRY_VERIFY_WITH_TIMEOUT(switchSpy.count() >= 1, 5000);
+        QVERIFY(switchSpy.last().at(0).toBool());
+    }
+
+    void pickerPinSettingsAndMemberSwitchReleasesPreviousSession()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        seedMember(directory.path(), {u"member-a"_s, u"access-a"_s, u"Alice"_s});
+        seedMember(directory.path(), {u"member-b"_s, u"access-b"_s, u"Bob"_s});
+        FakeSessionServer server({{u"member-a"_s, u"access-a"_s}, {u"member-b"_s, u"access-b"_s}});
+        server.extraHandler = [](const LocalHttpServer::Request &request) {
+            return mediaFixtureHandler(request);
+        };
+
+        AppController controller(fixtureOptions(directory.path(), server));
+        controller.musicEngine().setLoudnessMeasurer(nullptr);
+        QCOMPARE(controller.route(), u"picker"_s);
+        QCOMPARE(controller.pickerEntries().size(), 2);
+
+        QSignalSpy settingsSpy(&controller, &AppController::memberSettingsPinResult);
+        controller.openMemberSettings(u"member-b"_s);
+        QCOMPARE(controller.route(), u"memberSettings"_s);
+        QVERIFY(controller.settingsKeyStorageSummary().contains(u"Files"_s));
+        QCOMPARE(controller.settingsKeyStorageBackend(), u"file"_s);
+        QVERIFY(!controller.settingsHasPin());
+        controller.setMemberPin(u"2468"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(settingsSpy.count() >= 1, 5000);
+        QVERIFY(settingsSpy.last().at(0).toBool());
+        QVERIFY(controller.pinStore().hasPin(u"member-b"_s));
+        QVERIFY(controller.settingsHasPin());
+        controller.closeMemberSettings();
+        QCOMPARE(controller.route(), u"picker"_s);
+
+        QSignalSpy pinSpy(&controller, &AppController::pickerPinResult);
+        controller.submitPickerPin(u"member-b"_s, u"0000"_s);
+        QCOMPARE(pinSpy.count(), 1);
+        QCOMPARE(pinSpy.last().at(0).toBool(), false);
+        QVERIFY(pinSpy.last().at(1).toString().contains(u"incorrect"_s, Qt::CaseInsensitive));
+        QCOMPARE(pinSpy.last().at(2).toInt(), 4);
+        controller.submitPickerPin(u"member-b"_s, u"2468"_s);
+        QCOMPARE(pinSpy.count(), 2);
+        QCOMPARE(pinSpy.last().at(0).toBool(), true);
+
+        controller.activateMember(u"member-a"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.route() == u"shell"_s, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.liveSessions().session(u"member-a"_s) != nullptr
+                                 && controller.liveSessions().session(u"member-b"_s) != nullptr, 5000);
+        MemberLiveSession *sessionA = controller.liveSessions().session(u"member-a"_s);
+        MemberLiveSession *sessionB = controller.liveSessions().session(u"member-b"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(sessionA->isRegistered() && sessionB->isRegistered(), 5000);
+        const QString oldIncarnation = sessionA->endpoint()->endpoint().incarnationId;
+        const int epochA = sessionA->endpoint()->endpoint().epoch;
+        server.setPlaying(u"member-a"_s, QJsonObject{{u"kind"_s, u"song"_s}, {u"publicId"_s, u"song-1"_s}}, 42.5);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            sessionA->endpoint()->snapshot().value(u"activeIncarnationId"_s).toString() == oldIncarnation, 5000);
+
+        controller.activateMember(u"member-b"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.activeMemberId() == u"member-b"_s, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(server.closeReports.size() == 1, 5000);
+        QCOMPARE(server.closeReports.first().memberId, u"member-a"_s);
+        QCOMPARE(server.closeReports.first().body.value(u"incarnationId"_s).toString(), oldIncarnation);
+        QVERIFY(!server.controls.isEmpty());
+        QCOMPARE(server.controls.first().memberId, u"member-a"_s);
+        QCOMPARE(server.controls.first().action, u"stop"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(hasAck(server, u"member-a"_s, u"stop"_s, u"stopped"_s), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(sessionA->endpoint()->endpoint().epoch == epochA + 1, 5000);
+        QVERIFY(sessionA->endpoint()->endpoint().incarnationId != oldIncarnation);
+        QVERIFY(sessionB->isRegistered());
+        QCOMPARE(controller.pinStore().verifyPin(u"member-b"_s, u"2468"_s).ok(), true);
+    }
+
+    void catalogMusicPlaybackAndLyricsUseActiveMemberClient()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        seedMember(directory.path(), {u"member-a"_s, u"access-a"_s, u"Alice"_s});
+        FakeSessionServer server({{u"member-a"_s, u"access-a"_s}});
+        server.extraHandler = [](const LocalHttpServer::Request &request) {
+            return mediaFixtureHandler(request);
+        };
+        AppController controller(fixtureOptions(directory.path(), server));
+        controller.musicEngine().setLoudnessMeasurer(nullptr);
+        QSignalSpy nowPlayingSpy(&controller.playbackQueue(), &PlaybackQueue::nowPlayingRequested);
+
+        controller.activateMember(u"member-a"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.route() == u"shell"_s, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.homeModel().state() == u"ready"_s, 5000);
+        QCOMPARE(controller.homeModel().rows().size(), 4);
+
+        controller.detailModel().load(u"playlist"_s, u"playlist-1"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.detailModel().state() == u"ready"_s, 5000);
+        QCOMPARE(controller.detailModel().tracks().size(), 2);
+        QVERIFY(controller.detailModel().play());
+        QTRY_VERIFY_WITH_TIMEOUT(controller.musicPlaying(), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.musicEngine().state() == u"playing"_s, 5000);
+        QCOMPARE(controller.playbackQueue().currentTrack().value(u"publicId"_s).toString(), u"song-1"_s);
+        QVERIFY(nowPlayingSpy.count() >= 1);
+
+        controller.lyricsModel().load(u"song-1"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.lyricsModel().state() == u"ready"_s, 5000);
+        QVERIFY(controller.lyricsModel().hasSyncedLyrics());
+        controller.lyricsModel().setPosition(2.0);
+        QCOMPARE(controller.lyricsModel().currentLine(), 0);
+        controller.lyricsModel().setPosition(6.0);
+        QCOMPARE(controller.lyricsModel().currentLine(), 1);
+    }
+
+    void videoPlaybackOpensPlayerAndLeavingStopsIt()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        seedMember(directory.path(), {u"member-a"_s, u"access-a"_s, u"Alice"_s});
+        FakeSessionServer server({{u"member-a"_s, u"access-a"_s}});
+        server.extraHandler = [](const LocalHttpServer::Request &request) {
+            return mediaFixtureHandler(request);
+        };
+        AppController controller(fixtureOptions(directory.path(), server));
+        controller.musicEngine().setLoudnessMeasurer(nullptr);
+        controller.activateMember(u"member-a"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.route() == u"shell"_s, 5000);
+        controller.openMovieDetail(u"movie-arrival"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.movieDetail().isEmpty(), 5000);
+        QCOMPARE(controller.movieDetail().value(u"title"_s).toString(), u"Arrival"_s);
+        QCOMPARE(controller.movieCredits().size(), 1);
+
+        controller.playMovieVideo(u"video-movie-arrival"_s, 120.0);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.playerOpen(), 5000);
+        QCOMPARE(controller.playerTitle(), u"Arrival"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.videoEngine().state() == u"playing"_s, 5000);
+        controller.requestLeavePlayer();
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.playerOpen(), 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.videoEngine().state(), u"idle"_s, 5000);
+    }
+
+    void remoteSendUsesAdapterAndAcceptedSwitchStartsPlayback()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        seedMember(directory.path(), {u"member-a"_s, u"access-a"_s, u"Alice"_s});
+        seedMember(directory.path(), {u"member-b"_s, u"access-b"_s, u"Bob"_s});
+        FakeSessionServer server({{u"member-a"_s, u"access-a"_s}, {u"member-b"_s, u"access-b"_s}});
+        server.extraHandler = [](const LocalHttpServer::Request &request) {
+            return mediaFixtureHandler(request);
+        };
+        AppController controller(fixtureOptions(directory.path(), server));
+        controller.musicEngine().setLoudnessMeasurer(nullptr);
+        QSignalSpy nowPlayingSpy(&controller, &AppController::nowPlayingRequested);
+        controller.activateMember(u"member-a"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.route() == u"shell"_s, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.liveSessions().session(u"member-a"_s) != nullptr
+                                 && controller.liveSessions().session(u"member-b"_s) != nullptr, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.liveSessions().session(u"member-a"_s)->isRegistered()
+                                 && controller.liveSessions().session(u"member-b"_s)->isRegistered(), 5000);
+
+        const QJsonObject song{{u"kind"_s, u"song"_s}, {u"publicId"_s, u"song-remote"_s}};
+        server.sendTransferPrepare(u"member-b"_s, song);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.sendArbitrator().promptOpen(), 5000);
+        QCOMPARE(controller.sendArbitrator().promptSenderName(), u"Bob"_s);
+        QCOMPARE(controller.sendArbitrator().promptRemainingSeconds(), 30);
+        QVERIFY(controller.sendArbitrator().declinePrompt());
+        QTRY_VERIFY_WITH_TIMEOUT(
+            hasAck(server, u"member-b"_s, u"prepare"_s, u"rejected"_s, u"declined_at_destination"_s), 5000);
+
+        server.sendTransferPrepare(u"member-b"_s, song);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.sendArbitrator().promptOpen(), 5000);
+        QVERIFY(controller.sendArbitrator().acceptPrompt());
+        QTRY_VERIFY_WITH_TIMEOUT(controller.activeMemberId() == u"member-b"_s, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(hasAck(server, u"member-b"_s, u"prepare"_s, u"prepared"_s), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(hasAck(server, u"member-b"_s, u"start"_s, u"started"_s), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.musicPlaying(), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.musicEngine().state() == u"playing"_s, 5000);
+        QCOMPARE(controller.playbackQueue().currentTrack().value(u"publicId"_s).toString(), u"song-remote"_s);
+        QVERIFY(nowPlayingSpy.count() >= 1);
+    }
+
+    void exitSendsCloseReportsForEveryMember()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        seedMember(directory.path(), {u"member-a"_s, u"access-a"_s, u"Alice"_s});
+        seedMember(directory.path(), {u"member-b"_s, u"access-b"_s, u"Bob"_s});
+        FakeSessionServer server({{u"member-a"_s, u"access-a"_s}, {u"member-b"_s, u"access-b"_s}});
+        server.extraHandler = [](const LocalHttpServer::Request &request) {
+            return mediaFixtureHandler(request);
+        };
+        {
+            AppController controller(fixtureOptions(directory.path(), server));
+            controller.musicEngine().setLoudnessMeasurer(nullptr);
+            QTRY_VERIFY_WITH_TIMEOUT(server.registrations.size() == 2, 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(controller.liveSessions().session(u"member-a"_s)->isRegistered()
+                                     && controller.liveSessions().session(u"member-b"_s)->isRegistered(), 5000);
+            QSignalSpy shutdownSpy(&controller, &AppController::shutdownFinished);
+            controller.shutdown();
+            QTRY_VERIFY_WITH_TIMEOUT(controller.shutdownComplete(), 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(shutdownSpy.count() >= 1, 5000);
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(server.closeReports.size() == 2, 5000);
+        QSet<QString> reportingMembers;
+        for (const auto &report : server.closeReports) reportingMembers.insert(report.memberId);
+        QVERIFY(reportingMembers.contains(u"member-a"_s));
+        QVERIFY(reportingMembers.contains(u"member-b"_s));
+    }
+};
+
+QTEST_GUILESS_MAIN(AppControllerTest)
+#include "tst_app_controller.moc"

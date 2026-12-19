@@ -18,6 +18,7 @@ FocusScope {
     property var engine: null
     property var session: null
     property var discMenu: null
+    property bool handlesDiscTitles: true
 
     property string title: ""
     property string informationLine: ""
@@ -232,6 +233,7 @@ FocusScope {
     function startDiscTitle(request) {
         if (!request) return;
         root.titlePlaybackRequested(request);
+        if (!root.handlesDiscTitles) return;
         if (root.session && typeof root.session.openRequest === "function") {
             root.session.openRequest(request);
             return;

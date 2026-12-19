@@ -664,9 +664,9 @@ void DiscMenuClient::handOffTitle(const DiscMenuTitle &title)
         {QStringLiteral("titleSequence"), title.sequence},
         {QStringLiteral("chapter"), title.chapter},
     };
-    if (title.audioStream) request.insert(QStringLiteral("audioStream"), *title.audioStream);
+    if (title.audioStream) request.insert(QStringLiteral("audioStreamIndex"), *title.audioStream);
     if (!title.audioLanguage.isEmpty()) request.insert(QStringLiteral("audioLanguage"), title.audioLanguage);
-    if (title.subtitleStream) request.insert(QStringLiteral("subtitleStream"), *title.subtitleStream);
+    if (title.subtitleStream) request.insert(QStringLiteral("subtitleStreamIndex"), *title.subtitleStream);
     if (!title.subtitleLanguage.isEmpty()) request.insert(QStringLiteral("subtitleLanguage"), title.subtitleLanguage);
 
     const VideoPlaybackRequest playback = VideoPlaybackRequest::fromVariantMap(request);

@@ -67,6 +67,13 @@ FocusScope {
         else stateView.focusInitial();
     }
 
+    onReadyChanged: {
+        if (!root.visible) return;
+        Qt.callLater(function() {
+            if (root.visible && root.ready) root.focusInitial();
+        });
+    }
+
     Component.onCompleted: requestLoad()
     onKindChanged: requestLoad()
 

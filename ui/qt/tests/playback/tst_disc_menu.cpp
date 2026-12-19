@@ -288,6 +288,8 @@ private slots:
         QCOMPARE(request.value(u"startPosition"_s).toDouble(), 912.5);
         QCOMPARE(request.value(u"titleNumber"_s).toInt(), 2);
         QCOMPARE(request.value(u"titleSequence"_s).toInt(), 1);
+        QCOMPARE(request.value(u"audioStreamIndex"_s).toInt(), 1);
+        QCOMPARE(played.first().audioStreamIndex.value_or(-1), 1);
 
         // Another state for the same title start does not start it again.
         fixture.server.pushSession(session(u"content"_s, 4, QJsonValue::Null, QJsonArray(), title(1, 912.5)));

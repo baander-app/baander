@@ -1,4 +1,6 @@
+#include "app/app_controller.h"
 #include "app/playback_overlay.h"
+#include "core/box_config.h"
 #include "core/identity.h"
 
 #include <QGuiApplication>
@@ -22,8 +24,15 @@ int main(int argc, char *argv[])
     qputenv("BAANDER_QT_INPUT_CONF", BAANDER_QT_INPUT_CONF_PATH);
     QGuiApplication application(argc, argv);
 
+    QString configError;
+    const baander::core::BoxConfig config = baander::core::BoxConfig::load(baander::core::BoxConfig::defaultPath(), &configError);
+    if (!configError.isEmpty()) qWarning("%s", qPrintable(configError));
+    const baander::app::AppOptions options = baander::app::AppOptions::fromBoxConfig(config);
+    baander::app::AppController controller(options);
+
     baander::app::PlaybackOverlay overlay;
     QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty(QStringLiteral("appController"), &controller);
     engine.rootContext()->setContextProperty(QStringLiteral("playbackOverlay"), &overlay);
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &application,
