@@ -308,8 +308,8 @@ Each item below is settled by a spike or a box measurement in the unit named, an
 - KTD14. **Every request carries a fresh DPoP proof, and keys live in the TPM or in files.** With a TPM, each member's ES256 key is created in TPM 2.0 through `tpm2-tss` and cannot be exported. When the TPM is missing, cannot be opened by the app's user, or signs too slowly for a screen, keys are EdDSA keys from OpenSSL in a `0600` file under the app's data directory. Artwork requests carry proofs too, so the speed test is a screen's worth of signatures: a startup probe signs 40 proofs in sequence, about one home screen's poster requests, and new keys go to the TPM only when the 40 finish within 500 ms. The client chooses the backend when it creates a member's key and records the choice with that member's entry; later startups load each key from its recorded backend whatever the probe says, because a chain stays bound to the key it was issued for. Refresh tokens sit beside them in a `0600` file. The client answers `use_dpop_nonce` with one retry and includes `ath` on resource requests. QtKeychain is out: a box that boots straight into the app has no unlocked secret service. Governs R33.
 - KTD15. **Input arrives as Qt key events from every source.** A TV remote reaches the app as key events once the CEC adapter is configured at boot: `inputattach` attaches a Pulse-Eight USB adapter to the kernel's CEC driver, and `cec-ctl` from a systemd unit sets its addresses. The app wakes the TV and switches it to the box's input with `<Image View On>` followed by an `<Active Source>` broadcast of the box's physical address (One Touch Play), sent through `/dev/cec0`, which a udev rule opens to the app's user. Gamepads go through SDL3's gamepad subsystem without a window and become synthetic key events. Bluetooth and infrared remotes are keyboards already. libcec is out (GPL-2.0 or commercial). Governs R4, R5, and the Assumption "CEC wake".
 - KTD16. **The box boots into a single-app session.** SDDM logs the `baander` user into a Wayland session file that runs `kwin_wayland` with the client as its only application, with no plasmashell. Output configuration, HDR included, comes from KWin's stored configuration, set during qualification with `kscreen-doctor`. Chosen over cage and gamescope, which show no layer-shell support, and over a full Plasma session, whose panel rose above fullscreen video in the prototype. The RPM is the box's package: it creates the `baander` user, adds it to the `tss` group that owns `/dev/tpmrm0`, and installs the session file and an SDDM autologin drop-in, so a fresh install boots straight into the client. The desktop mode will ship its own package. Governs R1, R3.
-- KTD17. **The box runs openSUSE Tumbleweed, and the client ships as an RPM built in CI.** The owner installs it by hand. The RPM carries the client, a decode-only LGPL FFmpeg and libmpv under the package's own library directory, and the session, systemd and udev files. (session-settled: user-approved — proposed in the planning scope summary and confirmed.) Governs R1.
-- KTD18. **The client stays Apache-2.0-compatible.** It has its own QML on-screen keyboard (Qt Virtual Keyboard is GPLv3-only for open source), libmpv built with `-Dgpl=false` against an FFmpeg configured without `--enable-gpl` and `--enable-nonfree`, kernel CEC instead of libcec, SDL3 (zlib), `tpm2-tss` (BSD-2), and Nayuki qrcodegen (MIT). Qt is used under LGPLv3 with dynamic linking. A CI step fails when the built libmpv or FFmpeg reports a GPL configuration. (session-settled: user-approved — proposed in the planning scope summary and confirmed.) Governs R9.
+- KTD17. **The box runs openSUSE Tumbleweed, and the client ships as an RPM built in CI.** The owner installs it by hand. The RPM carries the client, our own pinned FFmpeg build from `docker/ffmpeg` (the GPL/fdk-aac/libbac build already used by the server, exported with headers and libraries) and libmpv built against it under the package's own library directory, and the session, systemd and udev files. (session-settled: user-approved — proposed in the planning scope summary and confirmed; amended 2026-12-19: owner directed the Qt client to use the project's own FFmpeg build from `docker/ffmpeg` instead of a separate upstream LGPL FFmpeg.)
+- KTD18. **The media stack uses our own FFmpeg build; the rest of the client stays Apache-2.0-compatible.** The Qt client's media prefix is exported from `docker/ffmpeg` (pinned FFmpeg 8.1 with libbac, fdk-aac, libplacebo and our patches; GPL/fdk-aac accepted by the owner's standing decision) and libmpv 0.42 is built against it with the Wayland, Vulkan, libplacebo, PipeWire, ALSA and VA-API outputs. The QML on-screen keyboard (Qt Virtual Keyboard is GPLv3-only for open source), kernel CEC instead of libcec, SDL3 (zlib), `tpm2-tss` (BSD-2) and Nayuki qrcodegen (MIT) remain; Qt is used under LGPLv3 with dynamic linking. CI checks the own-build media capabilities and that libmpv links the exported FFmpeg rather than an upstream download. (session-settled: user-approved originally; amended 2026-12-19 by the owner to use our own FFmpeg build.) Governs R9.
 - KTD19. **Video plays as in the accepted prototype.** libmpv runs in the app's process and owns a fullscreen `gpu-next`/Vulkan window with `target-colorspace-hint`. The QML interface lives in a LayerShellQt overlay: keyboard mode Exclusive outside the player, None during playback, with mpv's `input.conf` forwarding keys as `script-message`. `wayland-app-id` and `setDesktopFileName` both carry `app.baander`. Governs R3, R18, R20.
 - KTD20. **Refresh rate matching calls `kscreen-doctor`.** Before playback the client picks the output mode whose rate matches the video frame rate (23.976, 24, 25, 29.97, 50, 59.94 or 60 Hz). It takes the mode with the smallest relative difference and accepts it only within 0.05 %, because 24 and 23.976 Hz, 30 and 29.97 Hz, and 60 and 59.94 Hz differ by 0.1 % and TVs list both. It switches to that mode and restores the previous mode on stop. A box setting stored on the box turns this off. `kscreen-doctor` ships with Plasma and drives `kde_output_management_v2`, so the client needs no protocol code. Plasma has no automatic per-app switching. Governs R34.
 - KTD21. **Music plays through libmpv too.** Gapless playback uses `gapless-audio` and `prefetch-playlist`. The equalizer is a lavfi filter chain built from the member's equalizer payload, and settings without a lavfi equivalent show as unavailable on the box. Normalisation applies a per-track gain: the box measures each queued track ahead of play with Bånder Audio Core's BS.1770 meter (`packages/baander-audio-core/include/loudness.h`), caches the result on the box and protects peaks with lavfi `alimiter`. Crossfade starts a second mpv handle `crossfadeDuration` before the end and ramps both volumes. (session-settled: user-approved — proposed in the planning scope summary and confirmed.) Governs R13, R14.
@@ -460,6 +460,8 @@ ui/qt/
 | U24 | Sends and the TV prompt | `ui/qt/src/core/`, `ui/qt/qml/screens/` | U12, U22 |
 | U25 | Box session and package | `ui/qt/packaging/` | U9, U13, U14 |
 | U26 | Box qualification | `ui/qt/tools/qualify/`, `docs-book/` | U25 |
+| U27 | Playback controls and settings | `ui/qt/src/app/`, `ui/qt/src/playback/`, `ui/qt/src/core/`, `ui/qt/qml/screens/` | U12, U13, U17, U20, U22, U24 |
+| U28 | Sidecar subtitles and disc presentation playback | `ui/qt/src/playback/`, `ui/qt/qml/screens/` | U20, U21 |
 
 ### Phase A: Server contracts
 
@@ -697,23 +699,22 @@ ui/qt/
   - The tokens `--check` fails when the QML output is stale.
 - **Verification:** The CI job is green on a branch, and `CheckSelection` assigns `ui/qt/**` to it.
 
-### U9. LGPL FFmpeg and libmpv build
+### U9. Own FFmpeg build export and libmpv
 
-- **Goal:** The client links a decode-only LGPL FFmpeg and an LGPL libmpv that keep VA-API, Vulkan `gpu-next` and Wayland colour management.
+- **Goal:** The client links our own pinned FFmpeg build from `docker/ffmpeg` and a libmpv built against it, keeping VA-API, Vulkan `gpu-next`, libplacebo, PipeWire, ALSA and Wayland colour management.
 - **Requirements:** R20; KTD18.
 - **Dependencies:** U8.
-- **Files:** `ui/qt/cmake/` (build scripts and pinned versions), the CI job from U8, `ui/qt/README.md` (licence notes).
+- **Files:** `docker/ffmpeg/Dockerfile` and export/check scripts, `.github/workflows/ffmpeg.yaml`, `ui/qt/cmake/` (export/consume scripts), the Qt CI job from U8, `ui/qt/README.md`.
 - **Approach:**
-  1. Build FFmpeg with decoders, demuxers, VA-API and Vulkan, without encoders, `--enable-gpl` and `--enable-nonfree`. Keep the parts libmpv needs beyond decoding: the `spdif` muxer that wraps passthrough bitstreams (libmpv imports `av_guess_format`, `avformat_write_header` and `av_write_frame` for it), the https and TLS protocols for signed URLs, and the lavfi filters of KTD21 (`equalizer`, `biquad`, `volume`, `alimiter`).
-  2. Build libmpv 0.42 with `-Dgpl=false` against it, with the Wayland, Vulkan, libplacebo, PipeWire and ALSA outputs.
-  3. Cache the build in CI by version.
-  4. Fail CI when either library reports a GPL configuration.
+  1. Add an export stage after `ffmpeg-final` in `docker/ffmpeg/Dockerfile` that exports our patched FFmpeg 8.1 headers, libraries, libbac and libplacebo into a Qt media prefix (keeping the existing `ffmpeg-baander-static` runtime image as the default final stage).
+  2. Build libmpv 0.42.0 pinned by SHA-256 against that prefix with `-Dlibmpv=true` and the Wayland, Vulkan, libplacebo, PipeWire, ALSA and VA-API outputs.
+  3. Export/publish the prefix for local dev and CI, keyed by our `docker/ffmpeg` pins and libmpv version; cache the build in CI.
+  4. Check the built prefix and libmpv for our required features (spdif muxer, https/tls protocols, equalizer/biquad/volume/alimiter filters, decoders, VA-API/Vulkan hardware decoding, libmpv outputs) and that libmpv links the exported FFmpeg.
 - **Test scenarios:**
-  - The built FFmpeg's configuration string has no `--enable-gpl` or `--enable-nonfree`.
-  - libmpv reports itself as LGPL and offers `gpu-next`, `vaapi` and the `pipewire` audio output.
-  - The built FFmpeg offers the `spdif` muxer, the https protocol and the four filters.
+  - The exported FFmpeg is our pinned FFmpeg 8.1 build (including libbac/fdk-aac/libplacebo) and offers the `spdif` muxer, the https protocol and the four filters.
+  - libmpv reports the required features and offers `gpu-next`, `vaapi` and the `pipewire` audio output.
+  - Qt CMake builds and runs its tests against the exported prefix, with no upstream FFmpeg download.
   - The prototype's HDR clip plays through the built libmpv on the owner's HDR desktop with PQ output.
-- **Verification:** The licence check passes in CI; the HDR clip plays on the desktop with the built libraries.
 
 ### U10. API client, DPoP and key storage
 
@@ -828,7 +829,7 @@ ui/qt/
   2. Run SDL3 gamepad input without a window and post synthetic key events to the focused window.
   3. Configure the adapter at boot, and wake the TV with `<Image View On>` followed by `<Active Source>` with the box's physical address, through `/dev/cec0`.
   4. Keep mouse handling in the player as R6 says.
-- **Execution note:** Spike CEC key delivery and SDL3 on Wayland first, on the owner's desktop with the USB adapter, before building the mapping.
+- **Execution note:** Implement and test the mapping/CEC/gamepad layers offscreen; confirm real CEC key delivery and SDL3 on Wayland on the owner's desktop with the USB adapter when hardware is available. Software verification does not claim hardware readiness.
 - **Test scenarios:**
   - A gamepad's D-pad, A, B and Start map to arrows, OK, Back and play/pause.
   - Media keys from a Bluetooth remote map to play/pause.
@@ -1072,6 +1073,35 @@ ui/qt/
   - A failed HDR check names the KWin output state it saw.
 - **Verification:** The owner runs it on the box with the TV and receiver attached, and every R2 check passes; the result and its date go into the commit that lands this unit.
 
+
+### U27. Playback controls and settings
+
+- **Goal:** Remote/web volume and queue commands drive the real player and queue, and the box settings UI controls refresh-rate matching, shows the key storage and server address.
+- **Requirements:** R6, R14, R34; KTD8, KTD20.
+- **Dependencies:** U12, U13, U17, U20, U22, U24.
+- **Files:** `ui/qt/src/app/playback_adapter.*`, `app_controller.*`, `ui/qt/src/playback/`, `ui/qt/src/core/`, `ui/qt/qml/screens/`, tests.
+- **Approach:**
+  1. Map endpoint `volume` and `queue` commands onto the active engine/mpv and `PlaybackQueue`, report actual volume in observations and keep queue edits consistent across playback.
+  2. Add a box settings screen/model reachable from the 10-foot shell showing refresh-rate matching (persisted atomically to the box config and applied live), key storage backend/status and server URL.
+  3. Add remote-accessible volume control in Now Playing/Player.
+- **Test scenarios:**
+  - A volume command changes engine/mpv output and observations report the chosen value; queue commands add/move/remove/jump entries consistently.
+  - Toggling refresh-rate matching persists to the config file and stops/starts engine mode switching live.
+  - Box settings shows key backend/server address and navigates by remote; Now Playing/Player volume control changes the player volume.
+
+### U28. Sidecar subtitles and disc presentation playback
+
+- **Goal:** Sidecar subtitles delivered by the server render during playback, and disc-title presentation videos play with loop/skip/menu handoff.
+- **Requirements:** R18, R19, R21; KTD25.
+- **Dependencies:** U20, U21.
+- **Files:** `ui/qt/src/playback/` (`video_playback_engine`, `disc_menu_client`), `ui/qt/qml/screens/`, tests.
+- **Approach:**
+  1. Read the server's `subtitleDelivery`/sidecar contract and load signed sidecar subtitle files into mpv with the right track selection/cleanup while preserving embedded stream and series choices.
+  2. Feed downloaded disc presentation videos into mpv, honouring loop/mode/can-skip and returning to menu/title as the presentation ends or the user skips.
+- **Test scenarios:**
+  - A delivery with sidecar subtitle files adds/replaces the external subtitle tracks, cleans old ones up and falls back cleanly on a sidecar failure.
+  - A disc presentation plays through mpv, loops or advances, skips on OK when allowed and returns to the menu on end/Back.
+
 ---
 
 ## Verification Contract
@@ -1086,7 +1116,7 @@ ui/qt/
 | Design tokens | `yarn build:check` and `yarn test` in `ui/design-tokens` | U8 |
 | Client build and tests | `cmake --build` and `ctest` in `ui/qt` with `QT_QPA_PLATFORM=offscreen`, in the client CI job | U8 to U25 |
 | Route manifest | the `ui/qt/api-routes.json` check against `openapi.json` | U8 onward |
-| LGPL check | the CI step that inspects the built FFmpeg and libmpv | U9, U25 |
+| Own media check | the CI step that inspects the exported `docker/ffmpeg` FFmpeg and our libmpv build | U9, U25 |
 | Preview integration | client integration tests against `make preview-url`, passed as an explicit base URL | U10 to U12, U16, U22 to U24 |
 | Desktop HDR | the owner's HDR monitor on Plasma Wayland | U9, U13 |
 | Box arrival | on the day the box arrives: install Tumbleweed with Plasma on Wayland, turn HDR on with `kscreen-doctor`, and play the prototype's HDR10 HEVC 10-bit clip and an AV1 clip in standalone mpv 0.42 (`gpu-next`, Vulkan, `target-colorspace-hint`) at cold boot and after resume; record the TV's HDR state, hardware decoding and dropped frames | the HDR stop condition; no unit |
@@ -1106,4 +1136,5 @@ After each push, the session that pushed reports the full CI run on both remotes
 - `CONCEPTS.md` carries the TV device client, the `tv` destination kind and the updated series audio choice entry.
 - `ROADMAP.md` no longer lists what this plan delivered and narrows what remains, such as automatic updates.
 - No code from abandoned spikes or approaches remains in the diff.
+- Full 10-foot client scope (2026-12-19 revision: U14, U25-U28 and own `docker/ffmpeg` export) is implemented and verified as far as hardware permits; hardware-only box steps are documented as pending until the box/adapter arrive.
 - The commit that lands the last unit removes this plan, per `AGENTS.md` "Workflow".
