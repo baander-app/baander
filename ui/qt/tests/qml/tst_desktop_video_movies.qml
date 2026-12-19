@@ -1,0 +1,726 @@
+import QtQuick
+import QtTest
+import Baander.DesktopTheme
+import Baander.Desktop.Components
+import Baander.Desktop.Screens
+
+TestCase {
+    id: testCase
+    name: "DesktopVideoMovies"
+    when: windowShown
+    width: 1440
+    height: 900
+
+    Component {
+        id: fakeApiComponent
+        QtObject {
+            property var requests: []
+            property var responder: null
+            property int nextId: 1
+            function dispatch(method, path, body, query, callback) {
+                const request = { method: method, path: path, body: body || {}, query: query || {} };
+                requests = requests.concat([request]);
+                let response = {
+                    ok: true, status: 200, data: null, error: "", errorCode: "",
+                    errorReason: "", retryAfterSeconds: 0, networkError: 0
+                };
+                if (typeof responder === "function") {
+                    response = responder(method, path, body || {}, query || {});
+                }
+                if (typeof callback === "function") callback(response);
+                return nextId++;
+            }
+            function get(path, callback) { return dispatch("GET", path, {}, {}, callback); }
+            function getWithQuery(path, query, callback) { return dispatch("GET", path, {}, query || {}, callback); }
+            function post(path, body, callback) { return dispatch("POST", path, body || {}, {}, callback); }
+            function put(path, body, callback) { return dispatch("PUT", path, body || {}, {}, callback); }
+            function patch(path, body, callback) { return dispatch("PATCH", path, body || {}, {}, callback); }
+            function remove(path, body, callback) { return dispatch("DELETE", path, body || {}, {}, callback); }
+        }
+    }
+
+    Component {
+        id: fakeRouterComponent
+        QtObject {
+            property string route: "/movies"
+            property string path: "/movies"
+            property var query: ({})
+            property string mediaMode: "movies"
+            property var navigated: []
+            property bool canGoBack: false
+            function parse(text) {
+                const result = {};
+                if (!text) return result;
+                const parts = String(text).split("&");
+                for (let i = 0; i < parts.length; ++i) {
+                    const eq = parts[i].indexOf("=");
+                    const key = decodeURIComponent(eq >= 0 ? parts[i].slice(0, eq) : parts[i]);
+                    const value = decodeURIComponent((eq >= 0 ? parts[i].slice(eq + 1) : "").replace(/\+/g, " "));
+                    result[key] = value;
+                }
+                return result;
+            }
+            function navigate(value) {
+                navigated = navigated.concat([String(value)]);
+                route = String(value);
+                const question = route.indexOf("?");
+                path = question >= 0 ? route.slice(0, question) : route;
+                query = parse(question >= 0 ? route.slice(question + 1) : "");
+            }
+            function replace(value) { navigate(value); }
+            function back() {}
+            function forward() {}
+        }
+    }
+
+    Component {
+        id: fakeControllerComponent
+        QtObject {
+            property bool playerOpen: false
+            property string playerTitle: ""
+            property string videoError: ""
+            property string playbackCreditWarning: ""
+            property var movieDetail: ({ publicId: "" })
+            property var movieContinueWatching: []
+            property var tvContinueWatching: []
+            property var upNext: []
+            property var seriesNextEpisode: ({})
+            property var calls: []
+            property var playMovieCalls: []
+            property var playEpisodeCalls: []
+            property var playViewingCalls: []
+            property var openMovieCalls: []
+            property var openSeriesCalls: []
+            property int leaveCalls: 0
+            property int retryCalls: 0
+            property int refreshMoviesHomeCalls: 0
+            property int refreshTvHomeCalls: 0
+            function openMovieDetail(id) {
+                openMovieCalls = openMovieCalls.concat([String(id)]);
+                movieDetail = { publicId: String(id) };
+            }
+            function openSeriesDetail(id) {
+                openSeriesCalls = openSeriesCalls.concat([String(id)]);
+            }
+            function playMovieVideo(videoId, startSeconds) {
+                playMovieCalls = playMovieCalls.concat([{ videoId: String(videoId), startSeconds: Number(startSeconds) }]);
+            }
+            function playEpisodeVideo(videoId, startSeconds) {
+                playEpisodeCalls = playEpisodeCalls.concat([{ videoId: String(videoId), startSeconds: Number(startSeconds) }]);
+            }
+            function playViewingItem(item) {
+                playViewingCalls = playViewingCalls.concat([item]);
+            }
+            function requestLeavePlayer() { leaveCalls += 1; }
+            function retryVideoPlayback() { retryCalls += 1; }
+            function refreshMoviesHome() { refreshMoviesHomeCalls += 1; }
+            function refreshTvHome() { refreshTvHomeCalls += 1; }
+        }
+    }
+
+    Component { id: homeComponent; MoviesHomePage { anchors.fill: parent } }
+    Component { id: browseComponent; MoviesBrowsePage { anchors.fill: parent } }
+    Component { id: detailComponent; MovieDetailPage { anchors.fill: parent } }
+    Component { id: collectionsComponent; MoviesCollectionsPage { anchors.fill: parent } }
+    Component { id: collectionDetailComponent; MoviesCollectionDetailPage { anchors.fill: parent } }
+    Component { id: genresComponent; MoviesGenresPage { anchors.fill: parent } }
+    Component { id: peopleComponent; MoviesPeoplePage { anchors.fill: parent } }
+    Component { id: directorsComponent; MoviesDirectorsPage { anchors.fill: parent } }
+    Component { id: directorDetailComponent; MoviesDirectorDetailPage { anchors.fill: parent } }
+    Component { id: franchiseComponent; MoviesFranchisePage { anchors.fill: parent } }
+    Component { id: favoritesComponent; MoviesFavoritesPage { anchors.fill: parent } }
+    Component { id: recentComponent; MoviesRecentlyWatchedPage { anchors.fill: parent } }
+    Component { id: cardComponent; DesktopMovieCard { width: 168; height: 336 } }
+    Component {
+        id: addDialogComponent
+        Item {
+            width: 800
+            height: 600
+            property alias dialog: addDialogItem
+            DesktopAddToCollectionDialog {
+                id: addDialogItem
+                api: null
+            }
+        }
+    }
+
+    function makeApi(parent) {
+        return createTemporaryObject(fakeApiComponent, parent);
+    }
+
+    function makeRouter(parent, route, mediaMode) {
+        const router = createTemporaryObject(fakeRouterComponent, parent, { mediaMode: mediaMode || "movies" });
+        router.navigate(route || "/movies");
+        router.navigated = [];
+        return router;
+    }
+
+    function respondOk(data, status) {
+        return { ok: true, status: status || 200, data: data, error: "", errorCode: "", errorReason: "", retryAfterSeconds: 0, networkError: 0 };
+    }
+
+    function respondError(status, message) {
+        return { ok: false, status: status, data: null, error: message, errorCode: "", errorReason: "", retryAfterSeconds: 0, networkError: 0 };
+    }
+
+    function sampleMovie(id, title) {
+        return {
+            publicId: id, title: title || "Night Signal", year: 2024, rating: 7.5,
+            runtime: 110, overview: "A signal in the night.", posterUrl: "", backdropUrl: "",
+            genres: [{ slug: "scifi", name: "Science Fiction" }],
+            videos: [{ publicId: "video-" + id, duration: 6600, positionSeconds: 120,
+                       source: { kind: "file", format: null, menu: false, playable: true, unavailableReason: null } }],
+            defaultVideoPublicId: "video-" + id, watched: false, progress: 0.25,
+            metadataSource: "tmdb", tmdbCollectionId: 42, collectionName: "Night Saga"
+        };
+    }
+
+    function sampleViewing(kind, id, title, extra) {
+        const item = {
+            titleKind: kind, titleId: id, videoId: "video-" + id, title: title,
+            posterUrl: "", seriesTitle: kind === "episode" ? "Voyage" : null,
+            seasonNumber: kind === "episode" ? 2 : null, episodeNumber: kind === "episode" ? 1 : null,
+            positionSeconds: 720, lastPlayedAt: null, expiresAt: null
+        };
+        if (extra) for (const key in extra) item[key] = extra[key];
+        return item;
+    }
+
+    function requestsFor(api, method, path) {
+        const out = [];
+        for (let i = 0; i < api.requests.length; ++i) {
+            const request = api.requests[i];
+            if (request.method === method && request.path === path) out.push(request);
+        }
+        return out;
+    }
+
+    function test_movies_home_loads_discovery_viewing_collections_and_navigates() {
+        const api = makeApi(testCase.Window.window.contentItem);
+        const router = makeRouter(testCase.Window.window.contentItem, "/movies", "movies");
+        const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
+        const movie = sampleMovie("movie-1", "Night Signal");
+        api.responder = function(method, path, body, query) {
+            if (method === "GET" && path === "/api/movies/discovery") {
+                return respondOk({ data: {
+                    featured: movie,
+                    recentlyAdded: [movie],
+                    genres: [{ slug: "scifi", name: "Science Fiction", count: 2 }],
+                    franchises: [{ collectionId: 42, name: "Night Saga", count: 2 }]
+                } });
+            }
+            if (method === "GET" && path === "/api/movies/collections") {
+                return respondOk({ data: [{ publicId: "col-1", name: "Friday Picks", count: 2 }],
+                                   meta: { current_page: 1, last_page: 1 } });
+            }
+            if (method === "GET" && path === "/api/user/movies/recent") {
+                return respondOk({ data: [movie], meta: { current_page: 1, last_page: 1 } });
+            }
+            if (method === "GET" && path === "/api/user/continue-watching") {
+                return respondOk({ data: { items: [sampleViewing("movie", "movie-1", "Night Signal")] } });
+            }
+            if (method === "GET" && path === "/api/user/up-next") {
+                return respondOk({ data: { items: [sampleViewing("episode", "episode-1", "Arrival")] } });
+            }
+            return respondOk({ data: { data: [] } });
+        };
+        const page = createTemporaryObject(homeComponent, testCase.Window.window.contentItem, {
+            api: api, controller: controller, router: router
+        });
+        verify(page !== null);
+        wait(0);
+        compare(page.routeName, "movies.home");
+        compare(page.loading, false);
+        compare(page.errorMessage, "");
+        compare(page.discovery.recentlyAdded.length, 1);
+        compare(page.collections.length, 1);
+        compare(page.recentlyWatched.length, 1);
+        compare(page.movieContinueWatching.length, 1);
+        compare(page.upNextItems.length, 1);
+        verify(page.featuredCard.visible);
+        compare(page.recentlyAddedRepeater.count, 1);
+        compare(page.collectionRepeater.count, 1);
+        compare(controller.refreshMoviesHomeCalls, 1);
+        compare(requestsFor(api, "GET", "/api/movies/collections")[0].query.limit, 6);
+        compare(requestsFor(api, "GET", "/api/user/continue-watching")[0].query.kind, "movie");
+
+        page.continueRepeater.itemAt(0).activate();
+        compare(controller.playViewingCalls.length, 1);
+        compare(controller.playViewingCalls[0].titleId, "movie-1");
+
+        page.genreRepeater.itemAt(0).activate();
+        compare(router.navigated[router.navigated.length - 1], "/movies/browse?genre=scifi");
+        page.navigate("/movies/collections/col-1");
+        compare(router.navigated[router.navigated.length - 1], "/movies/collections/col-1");
+    }
+
+    function test_movies_home_error_state_and_retry() {
+        const api = makeApi(testCase.Window.window.contentItem);
+        const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
+        let fail = true;
+        api.responder = function(method, path) {
+            if (path === "/api/movies/discovery" && fail) return respondError(503, "Library offline");
+            if (path === "/api/movies/discovery") {
+                return respondOk({ data: { featured: null, recentlyAdded: [sampleMovie("movie-1")], genres: [], franchises: [] } });
+            }
+            return respondOk({ data: [], meta: { current_page: 1, last_page: 1 } });
+        };
+        const page = createTemporaryObject(homeComponent, testCase.Window.window.contentItem, {
+            api: api, controller: controller
+        });
+        wait(0);
+        compare(page.errorMessage, "Library offline");
+        verify(page.stateView.hasError);
+        verify(page.stateView.errorState.visible);
+        fail = false;
+        page.stateView.retryButton.activate();
+        wait(0);
+        compare(page.errorMessage, "");
+        compare(page.recentlyAdded.length, 1);
+    }
+
+    function test_movie_detail_actions_play_watched_favorite_extras_credits_and_links() {
+        const api = makeApi(testCase.Window.window.contentItem);
+        const router = makeRouter(testCase.Window.window.contentItem, "/movies/movie-1", "movies");
+        const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
+        const movie = sampleMovie("movie-1", "Arrival");
+        movie.videos = [
+            { publicId: "video-1", width: 1920, height: 1080, duration: 6600, positionSeconds: 120,
+              source: { kind: "file", format: null, menu: false, playable: true, unavailableReason: null } },
+            { publicId: "video-2", width: 1280, height: 720, duration: 6600, positionSeconds: 0,
+              source: { kind: "file", format: null, menu: false, playable: true, unavailableReason: null } }
+        ];
+        movie.defaultVideoPublicId = "video-1";
+        movie.extras = [
+            { placementPublicId: "extra-1", videoPublicId: "extra-video-1", kind: "trailer",
+              duration: 60, positionSeconds: 5, disc: null }
+        ];
+        api.responder = function(method, path, body, query) {
+            if (method === "GET" && path === "/api/movies/movie-1") return respondOk({ data: movie });
+            if (method === "GET" && path === "/api/movies/movie-1/credits") {
+                return respondOk({ data: [{ publicId: "credit-1", personPublicId: "person-1",
+                    name: "Amy Adams", profileUrl: "", role: { role: "cast", job: "Actor",
+                    characterName: "Louise Banks", department: "Acting" } }],
+                    meta: { current_page: 1, last_page: 1, total: 1 } });
+            }
+            if (method === "GET" && path === "/api/user/movies/loved/state") {
+                return respondOk({ data: { "movie-1": true } });
+            }
+            if (method === "PUT" && path === "/api/activity/watched/movie/movie-1") {
+                return respondOk({ data: { watched: body.watched === true, titles: 1 } });
+            }
+            if (method === "DELETE" && path === "/api/user/movies/loved/movie-1") {
+                return respondOk({ data: { moviePublicId: "movie-1", favorited: false } });
+            }
+            if (method === "PUT" && path === "/api/user/movies/loved/movie-1") {
+                return respondOk({ data: { moviePublicId: "movie-1", favorited: true } });
+            }
+            return respondOk({ data: null });
+        };
+        const page = createTemporaryObject(detailComponent, testCase.Window.window.contentItem, {
+            api: api, controller: controller, router: router, params: { publicId: "movie-1" }
+        });
+        wait(0);
+        compare(page.routeName, "movies.movie");
+        compare(page.displayTitle, "Arrival");
+        compare(page.errorMessage, "");
+        compare(controller.openMovieCalls.length, 1);
+        compare(page.selectedVideoId, "video-1");
+        compare(page.resumeSeconds, 120);
+        compare(page.playButton.text, "Resume");
+        verify(page.favoriteKnown);
+        compare(page.favorite, true);
+        compare(page.credits.length, 1);
+        compare(page.extras.length, 1);
+
+        page.playSelected();
+        wait(0);
+        compare(controller.playMovieCalls.length, 1);
+        compare(controller.playMovieCalls[0].videoId, "video-1");
+        compare(controller.playMovieCalls[0].startSeconds, 120);
+        page.startOver();
+        wait(0);
+        compare(controller.playMovieCalls.length, 2);
+        compare(controller.playMovieCalls[1].startSeconds, 0);
+
+        page.toggleWatched();
+        wait(0);
+        compare(page.isWatched, true);
+        compare(requestsFor(api, "PUT", "/api/activity/watched/movie/movie-1").length, 1);
+
+        page.toggleFavorite();
+        wait(0);
+        compare(page.favorite, false);
+        compare(requestsFor(api, "DELETE", "/api/user/movies/loved/movie-1").length, 1);
+        page.toggleFavorite();
+        wait(0);
+        compare(page.favorite, true);
+        compare(requestsFor(api, "PUT", "/api/user/movies/loved/movie-1").length, 1);
+
+        page.playExtra(page.extras[0]);
+        compare(controller.playViewingCalls.length, 1);
+        compare(controller.playViewingCalls[0].titleKind, "extra");
+        compare(controller.playViewingCalls[0].titleId, "extra-1");
+        compare(controller.playViewingCalls[0].videoId, "extra-video-1");
+        compare(controller.playViewingCalls[0].positionSeconds, 5);
+
+        page.openPerson("person-1");
+        compare(router.navigated[router.navigated.length - 1], "/people/person-1");
+        page.openGenre({ slug: "scifi" });
+        compare(router.navigated[router.navigated.length - 1], "/movies/browse?genre=scifi");
+        page.openFranchise();
+        compare(router.navigated[router.navigated.length - 1], "/movies/franchises/42");
+
+        page.selectedVideoId = "video-2";
+        wait(0);
+        compare(page.selectedVideo.publicId, "video-2");
+    }
+
+    function test_movie_detail_not_found_and_retry() {
+        const api = makeApi(testCase.Window.window.contentItem);
+        const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
+        api.responder = function(method, path) {
+            if (path === "/api/movies/missing") return respondError(404, "Not found");
+            return respondOk({ data: null });
+        };
+        const page = createTemporaryObject(detailComponent, testCase.Window.window.contentItem, {
+            api: api, controller: controller, params: { publicId: "missing" }
+        });
+        wait(0);
+        compare(page.notFound, true);
+        verify(page.stateView.empty);
+        compare(page.stateView.emptyState.title, "Movie unavailable");
+    }
+
+    function test_movies_browse_filters_sort_view_and_pagination() {
+        const api = makeApi(testCase.Window.window.contentItem);
+        const router = makeRouter(testCase.Window.window.contentItem, "/movies/browse?genre=scifi", "movies");
+        const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
+        api.responder = function(method, path, body, query) {
+            if (path === "/api/movies/") {
+                return respondOk({ data: [sampleMovie("movie-1", "Arrival")],
+                    meta: { current_page: Number(query.page) || 1, last_page: 2, total: 25 } });
+            }
+            if (path === "/api/movies/genres") {
+                return respondOk({ data: [{ slug: "scifi", name: "Science Fiction", count: 3 }],
+                    meta: { current_page: 1, last_page: 1 } });
+            }
+            return respondOk({ data: [] });
+        };
+        const page = createTemporaryObject(browseComponent, testCase.Window.window.contentItem, {
+            api: api, controller: controller, router: router
+        });
+        wait(0);
+        compare(page.routeName, "movies.browse");
+        compare(page.loading, false);
+        compare(page.selectedGenre, "scifi");
+        compare(page.page, 1);
+        compare(page.genres.length, 1);
+        compare(page.movies.length, 1);
+        compare(page.totalPages, 2);
+
+        const first = requestsFor(api, "GET", "/api/movies/")[0];
+        compare(first.query.genre, "scifi");
+        compare(first.query.limit, 24);
+        compare(first.query.watched, "all");
+        compare(first.query.sort, "title_asc");
+
+        page.searchField.text = "arrival";
+        page.yearField.text = "2016";
+        page.watched = "watched";
+        page.applyFilters();
+        wait(0);
+        const filteredRequest = requestsFor(api, "GET", "/api/movies/")[1];
+        compare(filteredRequest.query.q, "arrival");
+        compare(filteredRequest.query.year, 2016);
+        compare(filteredRequest.query.watched, "watched");
+        compare(filteredRequest.query.genre, "scifi");
+        verify(router.navigated[router.navigated.length - 1].indexOf("/movies/browse?") === 0);
+
+        page.changeSort("rating_desc");
+        wait(0);
+        compare(page.sort, "rating_desc");
+        page.setPage(2);
+        wait(0);
+        compare(page.page, 2);
+        verify(page.previousButton.enabled);
+        compare(requestsFor(api, "GET", "/api/movies/")[requestsFor(api, "GET", "/api/movies/").length - 1].query.page, 2);
+
+        page.toggleView();
+        compare(page.viewMode, "list");
+        page.clearFilters();
+        wait(0);
+        compare(page.watched, "all");
+        compare(page.searchField.text, "");
+    }
+
+    function test_movie_genres_people_directors_franchise_favorites_and_recent() {
+        const api = makeApi(testCase.Window.window.contentItem);
+        const router = makeRouter(testCase.Window.window.contentItem, "/movies/genres", "movies");
+        const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
+        const movie = sampleMovie("movie-1", "Arrival");
+        api.responder = function(method, path, body, query) {
+            if (path === "/api/movies/genres") {
+                return respondOk({ data: [{ slug: "scifi", name: "Science Fiction", count: 1 }],
+                    meta: { current_page: 1, last_page: 1 } });
+            }
+            if (path === "/api/user/movies/loved" || path === "/api/user/movies/recent") {
+                return respondOk({ data: [movie], meta: { current_page: 1, last_page: 2 } });
+            }
+            if (path === "/api/movies/search/people" || path === "/api/movies/directors") {
+                return respondOk({ data: [{ publicId: "person-1", name: "Mira Jensen",
+                    profileUrl: "", movieCount: 2 }], meta: { current_page: 1, last_page: 1 } });
+            }
+            if (path === "/api/movies/directors/person-1") {
+                return respondOk({ data: { publicId: "person-1", name: "Mira Jensen", profileUrl: "", movieCount: 2 } });
+            }
+            if (path === "/api/movies/directors/person-1/movies") {
+                return respondOk({ data: [movie], meta: { current_page: 1, last_page: 1 } });
+            }
+            if (path === "/api/movies/franchises/42") {
+                return respondOk({ data: { collectionId: 42, name: "Night Saga", count: 1, movies: [movie] },
+                    meta: { current_page: 1, last_page: 1 } });
+            }
+            return respondOk({ data: [], meta: { current_page: 1, last_page: 1 } });
+        };
+
+        const genres = createTemporaryObject(genresComponent, testCase.Window.window.contentItem, {
+            api: api, controller: controller, router: router
+        });
+        wait(0);
+        compare(genres.repeater.count, 1);
+        genres.openGenre({ slug: "scifi" });
+        compare(router.navigated[router.navigated.length - 1], "/movies/browse?genre=scifi");
+
+        const people = createTemporaryObject(peopleComponent, testCase.Window.window.contentItem, {
+            api: api, controller: controller, router: router
+        });
+        wait(0);
+        compare(people.gridRepeater.count, 1);
+        compare(people.people[0].name, "Mira Jensen");
+        people.searchField.text = "Mira";
+        people.applySearch();
+        verify(requestsFor(api, "GET", "/api/movies/search/people")[requestsFor(api, "GET", "/api/movies/search/people").length - 1].query.q === "Mira");
+
+        const directors = createTemporaryObject(directorsComponent, testCase.Window.window.contentItem, {
+            api: api, controller: controller, router: router
+        });
+        wait(0);
+        compare(directors.directors[0].name, "Mira Jensen");
+        directors.openDirector(directors.directors[0]);
+        compare(router.navigated[router.navigated.length - 1], "/movies/directors/person-1");
+
+        const detailRouter = makeRouter(testCase.Window.window.contentItem, "/movies/directors/person-1", "movies");
+        const directorDetail = createTemporaryObject(directorDetailComponent, testCase.Window.window.contentItem, {
+            api: api, controller: controller, router: detailRouter, params: { publicId: "person-1" }
+        });
+        wait(0);
+        compare(directorDetail.director.name, "Mira Jensen");
+        compare(directorDetail.movies.length, 1);
+        compare(directorDetail.gridRepeater.count, 1);
+        directorDetail.navigate("/people/person-1");
+
+        const franchise = createTemporaryObject(franchiseComponent, testCase.Window.window.contentItem, {
+            api: api, controller: controller, router: router, params: { collectionId: "42" }
+        });
+        wait(0);
+        compare(franchise.displayTitle, "Night Saga");
+        compare(franchise.movies.length, 1);
+        verify(franchise.gridRepeater.count === 1);
+
+        const favorites = createTemporaryObject(favoritesComponent, testCase.Window.window.contentItem, {
+            api: api, controller: controller, router: router
+        });
+        wait(0);
+        compare(favorites.gridRepeater.count, 1);
+        verify(favorites.nextButton.visible);
+        favorites.setPage(2);
+        compare(requestsFor(api, "GET", "/api/user/movies/loved")[1].query.page, 2);
+
+        const recent = createTemporaryObject(recentComponent, testCase.Window.window.contentItem, {
+            api: api, controller: controller, router: router
+        });
+        wait(0);
+        compare(recent.gridRepeater.count, 1);
+        compare(recent.movies[0].title, "Arrival");
+    }
+
+    function test_movie_card_actions_and_add_to_collection_dialog() {
+        const api = makeApi(testCase.Window.window.contentItem);
+        const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
+        const router = makeRouter(testCase.Window.window.contentItem, "/movies", "movies");
+        const movie = sampleMovie("movie-1", "Arrival");
+        api.responder = function(method, path, body) {
+            if (path === "/api/user/movies/loved/state") return respondOk({ data: { "movie-1": false } });
+            if (method === "PUT" && path === "/api/activity/watched/movie/movie-1") {
+                return respondOk({ data: { watched: body.watched === true, titles: 1 } });
+            }
+            if (method === "PUT" && path === "/api/user/movies/loved/movie-1") {
+                return respondOk({ data: { moviePublicId: "movie-1", favorited: true } });
+            }
+            if (method === "DELETE" && path === "/api/user/movies/loved/movie-1") {
+                return respondOk({ data: { moviePublicId: "movie-1", favorited: false } });
+            }
+            if (method === "DELETE" && path === "/api/movies/collections/col-9/movies/movie-1") {
+                return { ok: true, status: 204, data: null, error: "", errorCode: "",
+                         errorReason: "", retryAfterSeconds: 0, networkError: 0 };
+            }
+            if (method === "GET" && path === "/api/movies/collections") {
+                return respondOk({ data: [{ publicId: "col-1", name: "Friday Picks", count: 1 }],
+                    meta: { current_page: 1, last_page: 1 } });
+            }
+            if (method === "PUT" && path === "/api/movies/collections/col-1/movies/movie-1") {
+                return respondOk({ data: { publicId: "col-1", name: "Friday Picks", revision: 2,
+                    count: 1, movies: [movie] } });
+            }
+            return respondOk({ data: null });
+        };
+        const card = createTemporaryObject(cardComponent, testCase.Window.window.contentItem, {
+            movie: movie, api: api, controller: controller, router: router, collectionId: "col-9"
+        });
+        wait(0);
+        compare(card.movieTitle, "Arrival");
+        verify(card.playButton.enabled);
+        compare(card.favoriteKnown, true);
+        compare(card.favorite, false);
+        let changed = 0;
+        card.changed.connect(function() { changed += 1; });
+
+        card.playMovie();
+        wait(0);
+        compare(controller.openMovieCalls[0], "movie-1");
+        compare(controller.playMovieCalls.length, 1);
+        compare(controller.playMovieCalls[0].videoId, "video-movie-1");
+        compare(controller.playMovieCalls[0].startSeconds, 120);
+
+        card.markWatched(true);
+        wait(0);
+        compare(card.isWatched, true);
+        compare(requestsFor(api, "PUT", "/api/activity/watched/movie/movie-1")[0].body.watched, true);
+        card.toggleWatched();
+        wait(0);
+        compare(card.isWatched, false);
+        compare(requestsFor(api, "PUT", "/api/activity/watched/movie/movie-1")[1].body.watched, false);
+
+        card.toggleFavorite();
+        wait(0);
+        compare(card.favorite, true);
+        card.toggleFavorite();
+        wait(0);
+        compare(card.favorite, false);
+        compare(requestsFor(api, "DELETE", "/api/user/movies/loved/movie-1").length, 1);
+
+        card.removeFromCollection();
+        wait(0);
+        compare(requestsFor(api, "DELETE", "/api/movies/collections/col-9/movies/movie-1").length, 1);
+        verify(changed >= 4);
+
+        const dialogWrapper = createTemporaryObject(addDialogComponent, testCase.Window.window.contentItem);
+        const dialog = dialogWrapper.dialog;
+        dialog.api = api;
+        let added = [];
+        dialog.added.connect(function(id) { added = added.concat([String(id)]); });
+        dialog.openFor("movie-1", "Arrival");
+        wait(0);
+        compare(dialog.collections.length, 1);
+        compare(dialog.collectionRepeater.count, 1);
+        dialog.chooseCollection("col-1");
+        wait(0);
+        compare(added.length, 1);
+        compare(added[0], "col-1");
+        compare(Object.keys(requestsFor(api, "PUT", "/api/movies/collections/col-1/movies/movie-1")[0].body).length, 0);
+    }
+
+    function test_movie_collections_create_search_and_collection_detail_order_conflict() {
+        const api = makeApi(testCase.Window.window.contentItem);
+        const router = makeRouter(testCase.Window.window.contentItem, "/movies/collections", "movies");
+        const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
+        let failOrder = true;
+        let revision = 3;
+        const movies = [sampleMovie("movie-1", "First Movie"), sampleMovie("movie-2", "Second Movie")];
+        api.responder = function(method, path, body, query) {
+            if (method === "GET" && path === "/api/movies/collections") {
+                return respondOk({ data: [{ publicId: "col-1", name: "Friday Picks", count: 2 }],
+                    meta: { current_page: 1, last_page: 1 } });
+            }
+            if (method === "POST" && path === "/api/movies/collections") {
+                return respondOk({ data: { publicId: "col-new", name: body.name, revision: 1, count: 0, movies: [] } }, 201);
+            }
+            if (method === "GET" && path === "/api/movies/franchises") {
+                return respondOk({ data: [{ collectionId: 42, name: "Night Saga", count: 2 }],
+                    meta: { current_page: 1, last_page: 1 } });
+            }
+            if (method === "GET" && path === "/api/movies/collections/col-1") {
+                return respondOk({ data: { publicId: "col-1", name: "Friday Picks",
+                    revision: revision, count: 2, movies: movies } });
+            }
+            if (method === "PATCH" && path === "/api/movies/collections/col-1") {
+                return respondOk({ data: { publicId: "col-1", name: body.name,
+                    revision: revision + 1, count: 2, movies: movies } });
+            }
+            if (method === "PUT" && path === "/api/movies/collections/col-1/order") {
+                if (failOrder) return respondError(409, "Conflict");
+                return respondOk({ data: { publicId: "col-1", name: "Friday Picks",
+                    revision: body.revision + 1, count: 2, movies: movies } });
+            }
+            if (method === "DELETE" && path === "/api/movies/collections/col-1") {
+                return { ok: true, status: 204, data: null, error: "", errorCode: "",
+                         errorReason: "", retryAfterSeconds: 0, networkError: 0 };
+            }
+            return respondOk({ data: [] });
+        };
+
+        const page = createTemporaryObject(collectionsComponent, testCase.Window.window.contentItem, {
+            api: api, controller: controller, router: router
+        });
+        wait(0);
+        compare(page.collectionRepeater.count, 1);
+        compare(page.franchiseRepeater.count, 1);
+        page.searchField.text = "Friday";
+        page.applySearch();
+        wait(0);
+        compare(requestsFor(api, "GET", "/api/movies/collections")[1].query.q, "Friday");
+        page.nameField.text = "New Picks";
+        page.createCollection();
+        wait(0);
+        compare(requestsFor(api, "POST", "/api/movies/collections")[0].body.name, "New Picks");
+        compare(router.navigated[router.navigated.length - 1], "/movies/collections/col-new");
+
+        const detailRouter = makeRouter(testCase.Window.window.contentItem, "/movies/collections/col-1", "movies");
+        const detail = createTemporaryObject(collectionDetailComponent, testCase.Window.window.contentItem, {
+            api: api, controller: controller, router: detailRouter, params: { publicId: "col-1" }
+        });
+        wait(0);
+        compare(detail.collection.name, "Friday Picks");
+        compare(detail.movieRepeater.count, 2);
+        detail.moveMovie(1, -1);
+        wait(0);
+        const order = requestsFor(api, "PUT", "/api/movies/collections/col-1/order");
+        compare(order.length, 1);
+        compare(order[0].body.revision, 3);
+        compare(order[0].body.movieIds.join(","), "movie-2,movie-1");
+        compare(detail.conflict, true);
+        compare(detail.saveError, "This collection changed. Reload it before changing its order.");
+        verify(detail.reloadButton.visible);
+        failOrder = false;
+        revision = 4;
+        detail.reloadOrder();
+        wait(0);
+        compare(detail.collection.revision, 4);
+        detail.moveMovie(1, -1);
+        wait(0);
+        const second = requestsFor(api, "PUT", "/api/movies/collections/col-1/order")[1];
+        compare(second.body.revision, 4);
+        compare(detail.conflict, false);
+        detail.nameField.text = "Renamed Picks";
+        detail.rename();
+        wait(0);
+        compare(requestsFor(api, "PATCH", "/api/movies/collections/col-1")[0].body.name, "Renamed Picks");
+        detail.requestDelete();
+        verify(detail.confirmDeleteRow.visible);
+        detail.confirmDeleteCollection();
+        wait(0);
+        compare(requestsFor(api, "DELETE", "/api/movies/collections/col-1").length, 1);
+        compare(detailRouter.navigated[detailRouter.navigated.length - 1], "/movies/collections");
+    }
+}

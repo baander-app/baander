@@ -555,6 +555,18 @@ The shell loads player/layout preferences and sidebar config at startup; notific
 after actions and by explicit refresh because the shared controller currently exposes no notification live
 event source. Passkey management and TOTP setup are not exposed, matching the web client's paths.
 
+### Movies, TV, people, search and desktop video player
+
+The Movies, TV, People and Search routes implement discovery/browse/lists and detail pages with genres, people,
+collections and franchises, favorites, recently watched, directors, series seasons/episodes, credits, extras,
+watched/loved/resume actions, collection editing, intro-segment reads and global search across movie/global results
+plus album/artist/song music results. The shell hosts `DesktopVideoPlayerOverlay` and `DesktopDiscMenuOverlay` over
+the shared AppController/video engine/session/disc-menu seam, so movie, episode and disc playback keeps controls,
+progress, skip-intro and up-next behavior across route navigation. The mpv video output remains its own window:
+the Qt overlay provides the controls, status and disc-menu layer rather than embedding video frames. The web has no
+TV genre route and the desktop overlay does not surface a rail-PIN prompt when leaving playback requests one;
+search song results navigate to song detail rather than enqueueing.
+
 ### Desktop tests
 
 `tst_ui_mode_store` covers defaults, persistence, CLI override and invalid input; `tst_desktop_integration` loads

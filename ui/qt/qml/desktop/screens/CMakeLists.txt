@@ -12,6 +12,17 @@ qt_add_qml_module(desktop_screens
         music/MusicColumnBrowser.qml
         music/MusicCoverCard.qml
         music/MusicEditPlaylistDialog.qml
+        media/MediaStateView.qml
+        media/DesktopAddToCollectionDialog.qml
+        media/DesktopMovieCard.qml
+        media/DesktopSeriesCard.qml
+        media/DesktopPersonCard.qml
+        media/DesktopViewingCard.qml
+        media/DesktopExtrasRow.qml
+        media/DesktopCreditsList.qml
+        media/DesktopWatchedMenu.qml
+        player/DesktopDiscMenuOverlay.qml
+        player/DesktopVideoPlayerOverlay.qml
         music/MusicHomePage.qml
         music/MusicAlbumsPage.qml
         music/MusicAlbumDetailPage.qml
@@ -47,6 +58,7 @@ qt_add_qml_module(desktop_screens
         tv/TvHomePage.qml
         tv/TvShowsPage.qml
         tv/TvBrowsePage.qml
+        tv/TvSeriesBrowser.qml
         tv/TvSeriesDetailPage.qml
         tv/TvEpisodeDetailPage.qml
         podcasts/PodcastsHomePage.qml

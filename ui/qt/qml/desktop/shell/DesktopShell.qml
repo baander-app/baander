@@ -36,6 +36,7 @@ FocusScope {
     property alias notificationsPanel: notificationsPanel
     property alias notificationCenter: notificationCenter
     property alias preferencesSync: preferencesSync
+    property alias videoPlayer: videoPlayerOverlay
 
     signal searchRequested()
     signal toggleSidebarRequested()
@@ -323,5 +324,13 @@ FocusScope {
         function onActiveTabChanged() {
             if (root.ready && !root.applyingLayout && root.layoutReady) root.saveLayoutPreferences()
         }
+    }
+
+    DesktopVideoPlayerOverlay {
+        id: videoPlayerOverlay
+        objectName: "desktopVideoPlayer"
+        anchors.fill: parent
+        z: 1400
+        controller: root.controller
     }
 }

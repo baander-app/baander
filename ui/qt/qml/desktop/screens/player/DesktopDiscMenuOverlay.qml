@@ -1,0 +1,237 @@
+import QtQuick
+import Baander.DesktopTheme
+import Baander.Desktop.Components
+
+/**
+ * Desktop disc menu layer above the video player: shows the server's current overlay revision,
+ * loading and error states, and routes arrow/OK keys to the DiscMenuClient. Back closes the menu.
+ */
+FocusScope {
+    id: root
+    objectName: "desktopDiscMenuOverlay"
+
+    property var client: null
+    property string title: ""
+
+    readonly property alias closeButton: closeControl
+    readonly property alias skipButton: skipControl
+    readonly property alias background: backdrop
+    readonly property alias image: overlayImage
+    readonly property alias loadingText: loadingLabel
+    readonly property alias errorText: errorLabel
+    readonly property alias errorPanel: errorPanelBox
+    readonly property alias noticeText: noticeLabel
+
+    readonly property bool shown: root.client !== null && root.client.overlayVisible === true
+    readonly property string menuState: root.client ? (root.client.state || "") : ""
+    readonly property string errorMessage: root.client ? (root.client.errorMessage || "") : ""
+    readonly property string notice: root.client ? (root.client.notice || "") : ""
+    readonly property bool actionActive: root.client ? root.client.actionActive === true : false
+
+    function urlString(value) {
+        if (!value) return "";
+        return typeof value === "string" ? value : String(value);
+    }
+
+    readonly property string imageSource: {
+        if (!root.client) return "";
+        if (root.actionActive) return root.urlString(root.client.overlayActionImage);
+        return root.urlString(root.client.overlayImage);
+    }
+    readonly property bool hasPresentation: root.client !== null
+        && root.urlString(root.client.presentationSource).length > 0
+    readonly property bool hasVideoBehind: root.hasPresentation
+        || (root.client !== null && root.client.titlePlaying === true)
+    readonly property real frameRatio: {
+        const overlay = root.client ? root.client.overlay : null;
+        if (overlay && overlay.width > 0 && overlay.height > 0) return overlay.width / overlay.height;
+        return 16 / 9;
+    }
+    readonly property bool hasImage: root.imageSource.length > 0
+    readonly property bool loading: root.shown && root.errorMessage.length === 0
+        && !root.hasImage && !root.hasVideoBehind
+    readonly property bool canSkip: root.client ? root.client.canSkip === true : false
+
+    signal closeRequested()
+
+    function close() {
+        if (root.client && typeof root.client.close === "function") root.client.close();
+        root.closeRequested();
+    }
+
+    function handleKey(name) {
+        if (!root.shown) return false;
+        if (name === "escape" || name === "back") {
+            root.close();
+            return true;
+        }
+        if (root.client && root.client.accepting === true
+                && typeof root.client.key === "function") {
+            if (name === "enter" || name === "ok" || name === "space") {
+                root.client.key("enter");
+                return true;
+            }
+            if (name === "up" || name === "down" || name === "left" || name === "right") {
+                root.client.key(name);
+                return true;
+            }
+        }
+        return root.shown;
+    }
+
+    z: 40
+    anchors.fill: parent
+    visible: root.shown
+    enabled: root.shown
+    focus: false
+
+    Keys.onPressed: function(event) {
+        let name = "";
+        if (event.key === Qt.Key_Left) name = "left";
+        else if (event.key === Qt.Key_Right) name = "right";
+        else if (event.key === Qt.Key_Up) name = "up";
+        else if (event.key === Qt.Key_Down) name = "down";
+        else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) name = "enter";
+        else if (event.key === Qt.Key_Space) name = "space";
+        else if (event.key === Qt.Key_Escape || event.key === Qt.Key_Back || event.key === Qt.Key_Backspace) name = "escape";
+        if (name.length > 0 && root.handleKey(name)) event.accepted = true;
+    }
+
+    Rectangle {
+        id: backdrop
+        anchors.fill: parent
+        color: root.hasVideoBehind ? "transparent" : "#000000"
+    }
+
+    Row {
+        x: 20
+        y: 16
+        spacing: 10
+        z: 2
+
+        DesktopButton {
+            id: closeControl
+            objectName: "desktopDiscMenuCloseButton"
+            text: "Close"
+            iconName: "close"
+            variant: "ghost"
+            size: "sm"
+            onClicked: root.close()
+        }
+
+        DesktopText {
+            anchors.verticalCenter: parent.verticalCenter
+            text: root.title.length > 0 ? root.title : "Disc menu"
+            typeRole: DesktopTheme.text.title
+            color: DesktopTheme.color.foreground
+            elide: Text.ElideRight
+        }
+    }
+
+    Item {
+        anchors.centerIn: parent
+        width: Math.min(root.width, root.height * root.frameRatio)
+        height: width / Math.max(0.1, root.frameRatio)
+        visible: root.hasImage && root.errorMessage.length === 0
+
+        Image {
+            id: overlayImage
+            objectName: "desktopDiscMenuImage"
+            anchors.fill: parent
+            source: root.imageSource
+            fillMode: Image.Stretch
+            asynchronous: false
+            cache: false
+        }
+    }
+
+    Column {
+        anchors.centerIn: parent
+        spacing: 10
+        visible: root.loading
+
+        DesktopSpinner {
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: 26
+            height: 26
+            running: root.loading
+        }
+
+        DesktopText {
+            id: loadingLabel
+            objectName: "desktopDiscMenuLoading"
+            text: "Preparing the disc menu…"
+            typeRole: DesktopTheme.text.bodySm
+            color: DesktopTheme.color.mutedForeground
+        }
+    }
+
+    Rectangle {
+        id: errorPanelBox
+        objectName: "desktopDiscMenuErrorPanel"
+        visible: root.errorMessage.length > 0
+        anchors.centerIn: parent
+        width: Math.min(720, Math.max(340, root.width - 48))
+        height: errorColumn.implicitHeight + 32
+        radius: DesktopTheme.radius.lg
+        color: DesktopTheme.color.popover
+        border.color: DesktopTheme.color.border
+        border.width: 1
+        z: 3
+
+        Column {
+            id: errorColumn
+            x: 16
+            y: 16
+            width: parent.width - 32
+            spacing: 10
+
+            DesktopText {
+                id: errorLabel
+                objectName: "desktopDiscMenuErrorMessage"
+                width: parent.width
+                text: root.errorMessage
+                typeRole: DesktopTheme.text.bodySm
+                color: DesktopTheme.color.destructive
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+            }
+
+            DesktopButton {
+                objectName: "desktopDiscMenuErrorCloseButton"
+                text: "Close"
+                variant: "secondary"
+                size: "sm"
+                onClicked: root.close()
+            }
+        }
+    }
+
+    DesktopButton {
+        id: skipControl
+        objectName: "desktopDiscMenuSkipButton"
+        visible: root.canSkip && root.errorMessage.length === 0
+        anchors.right: parent.right
+        anchors.rightMargin: 20
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 20
+        text: "Skip to menu"
+        variant: "secondary"
+        size: "sm"
+        onClicked: {
+            if (root.client && typeof root.client.skipToMenu === "function") root.client.skipToMenu();
+        }
+    }
+
+    DesktopText {
+        id: noticeLabel
+        objectName: "desktopDiscMenuNotice"
+        visible: root.notice.length > 0 && root.errorMessage.length === 0
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 20
+        text: root.notice
+        typeRole: DesktopTheme.text.bodySm
+        color: DesktopTheme.color.foreground
+    }
+}
