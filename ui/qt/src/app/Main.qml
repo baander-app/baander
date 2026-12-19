@@ -16,6 +16,9 @@ QtObject {
     readonly property var overlay: typeof playbackOverlay !== "undefined" ? playbackOverlay : null
     readonly property var uiMode: typeof uiModeController !== "undefined" ? uiModeController : null
     readonly property bool desktopMode: app.uiMode ? String(app.uiMode.mode) === "desktop" : true
+    // The desktop window draws its own title bar outside macOS, where the native traffic
+    // lights stay in the system frame.
+    readonly property bool customWindowChrome: Qt.platform.os !== "osx"
     property bool allowClose: false
     property bool shutdownInProgress: false
 
@@ -77,11 +80,33 @@ QtObject {
         minimumHeight: DesktopTheme.layout.windowMinHeight
         visible: app.desktopMode
         title: Qt.application.displayName
+        flags: app.customWindowChrome ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window
         color: DesktopTheme.color.background
+
+        DesktopTitleBar {
+            id: desktopTitleBar
+            objectName: "desktopTitleBar"
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            visible: app.customWindowChrome && desktopWindowObject.visibility !== Window.FullScreen
+            height: visible ? implicitHeight : 0
+            z: 100
+        }
+
+        DesktopResizeHandles {
+            objectName: "desktopResizeHandles"
+            anchors.fill: parent
+            enabled: app.customWindowChrome
+            z: 110
+        }
 
         DesktopRoot {
             objectName: "desktopRoot"
-            anchors.fill: parent
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: desktopTitleBar.bottom
+            anchors.bottom: parent.bottom
             controller: app.controller
             uiMode: app.uiMode
             playbackOverlay: app.overlay

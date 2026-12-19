@@ -11,6 +11,7 @@ FocusScope {
         { keys: "Ctrl+B", label: "Collapse or expand the sidebar" },
         { keys: "Ctrl+J", label: "Open or close the Now Playing context panel" },
         { keys: "F1", label: "Show this keyboard shortcut help" },
+        { keys: "F11", label: "Toggle full screen" },
         { keys: "Ctrl+Shift+M", label: "Switch between desktop and TV mode" },
         { keys: "Escape", label: "Close dialogs or the context panel" }
     ]

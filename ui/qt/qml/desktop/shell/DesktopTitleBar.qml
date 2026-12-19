@@ -1,0 +1,108 @@
+import QtQuick
+import Baander.DesktopTheme
+
+/**
+ * Frameless desktop window title bar. The empty bar drags the window through the compositor;
+ * double-clicking toggles maximize. The right-hand dots match the web title bar's minimize,
+ * maximize/restore and close controls. `targetWindow` may be set for tests; otherwise the
+ * containing Window is used.
+ */
+Rectangle {
+    id: root
+    property var targetWindow: null
+    readonly property var hostWindow: root.targetWindow !== null && root.targetWindow !== undefined
+        ? root.targetWindow
+        : root.Window.window
+    readonly property bool maximized: root.hostWindow !== null && root.hostWindow !== undefined
+        && (root.hostWindow.visibility === Window.Maximized
+            || root.hostWindow.visibility === Window.FullScreen)
+
+    property alias dragArea: dragArea
+    property alias minimizeButton: minimizeButton
+    property alias maximizeButton: maximizeButton
+    property alias closeButton: closeButton
+
+    implicitWidth: 320
+    implicitHeight: 32
+    color: DesktopTheme.color.sidebar
+
+    function minimize() {
+        if (!root.hostWindow) return
+        if (typeof root.hostWindow.showMinimized === "function") root.hostWindow.showMinimized()
+    }
+
+    function toggleMaximize() {
+        if (!root.hostWindow) return
+        if (root.maximized) {
+            if (typeof root.hostWindow.showNormal === "function") root.hostWindow.showNormal()
+        } else if (typeof root.hostWindow.showMaximized === "function") {
+            root.hostWindow.showMaximized()
+        }
+    }
+
+    function closeWindow() {
+        if (!root.hostWindow) return
+        if (typeof root.hostWindow.close === "function") root.hostWindow.close()
+    }
+
+    function startMove() {
+        if (!root.hostWindow) return false
+        if (typeof root.hostWindow.startSystemMove !== "function") return false
+        return root.hostWindow.startSystemMove() === true
+    }
+
+    MouseArea {
+        id: dragArea
+        objectName: "desktopTitleBarDrag"
+        anchors.fill: parent
+        acceptedButtons: Qt.LeftButton
+        property point pressPoint: Qt.point(0, 0)
+        property bool moveStarted: false
+        onPressed: function(mouse) {
+            if (mouse.button !== Qt.LeftButton) return
+            dragArea.pressPoint = Qt.point(mouse.x, mouse.y)
+            dragArea.moveStarted = false
+        }
+        onPositionChanged: function(mouse) {
+            if (!pressed || dragArea.moveStarted) return
+            if (Math.abs(mouse.x - dragArea.pressPoint.x) < 4
+                    && Math.abs(mouse.y - dragArea.pressPoint.y) < 4) return
+            dragArea.moveStarted = true
+            root.startMove()
+        }
+        onReleased: dragArea.moveStarted = false
+        onCanceled: dragArea.moveStarted = false
+        onDoubleClicked: root.toggleMaximize()
+    }
+
+    Row {
+        anchors.right: parent.right
+        anchors.rightMargin: 4
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: 0
+
+        DesktopTitleBarButton {
+            id: minimizeButton
+            objectName: "desktopTitleBarMinimize"
+            dotColor: DesktopTheme.color.chart4
+            label: "Minimize"
+            onClicked: root.minimize()
+        }
+
+        DesktopTitleBarButton {
+            id: maximizeButton
+            objectName: "desktopTitleBarMaximize"
+            dotColor: DesktopTheme.color.chart3
+            label: root.maximized ? "Restore" : "Maximize"
+            onClicked: root.toggleMaximize()
+        }
+
+        DesktopTitleBarButton {
+            id: closeButton
+            objectName: "desktopTitleBarClose"
+            dotColor: DesktopTheme.color.destructive
+            label: "Close"
+            onClicked: root.closeWindow()
+        }
+    }
+}

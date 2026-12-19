@@ -71,28 +71,18 @@ FocusScope {
         anchors.top: parent.top
         height: 72
 
-        Rectangle {
-            width: 40
-            height: 40
-            radius: DesktopTheme.radius.lg
-            color: DesktopTheme.color.secondary
-            border.width: 1
-            border.color: DesktopTheme.color.border
+        DesktopIcon {
             anchors.left: parent.left
             anchors.leftMargin: 24
             anchors.verticalCenter: parent.verticalCenter
-
-            DesktopIcon {
-                anchors.centerIn: parent
-                name: root.iconName
-                size: 18
-                color: DesktopTheme.color.foreground
-            }
+            name: root.iconName
+            size: 18
+            color: DesktopTheme.color.mutedForeground
         }
 
         Column {
             anchors.left: parent.left
-            anchors.leftMargin: 76
+            anchors.leftMargin: 54
             anchors.right: parent.right
             anchors.rightMargin: 24
             anchors.verticalCenter: parent.verticalCenter
@@ -113,7 +103,7 @@ FocusScope {
                 width: parent.width
                 visible: root.subtitle.length > 0
                 text: root.subtitle
-                typeRole: DesktopTheme.text.bodySm
+                typeRole: DesktopTheme.text.body
                 color: DesktopTheme.color.mutedForeground
                 elide: Text.ElideRight
             }

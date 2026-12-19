@@ -30,9 +30,8 @@ FocusScope {
             height: 20
             radius: 10
             anchors.verticalCenter: parent.verticalCenter
-            color: root.checked ? DesktopTheme.color.primary : DesktopTheme.color.secondary
-            border.width: 1
-            border.color: root.checked ? DesktopTheme.color.primary : DesktopTheme.color.border
+            color: root.checked ? DesktopTheme.color.primary : DesktopTheme.color.input
+            border.width: 0
 
             Rectangle {
                 id: thumb
@@ -41,7 +40,7 @@ FocusScope {
                 radius: 7
                 y: 3
                 x: root.checked ? track.width - width - 3 : 3
-                color: root.checked ? DesktopTheme.color.primaryForeground : DesktopTheme.color.mutedForeground
+                color: root.checked ? DesktopTheme.color.primaryForeground : DesktopTheme.color.background
                 Behavior on x { NumberAnimation { duration: DesktopTheme.duration.fast } }
             }
         }

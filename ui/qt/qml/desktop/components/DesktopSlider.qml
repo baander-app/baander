@@ -64,7 +64,7 @@ Item {
             width: control.orientation === Qt.Horizontal ? control.availableWidth : 4
             height: control.orientation === Qt.Horizontal ? 4 : control.availableHeight
             radius: 2
-            color: DesktopTheme.color.muted
+            color: DesktopTheme.color.inputBoundary
 
             Rectangle {
                 width: control.orientation === Qt.Horizontal
@@ -75,7 +75,7 @@ Item {
                     : control.visualPosition * parent.height
                 y: control.orientation === Qt.Horizontal ? 0 : parent.height - height
                 radius: 2
-                color: DesktopTheme.color.foreground
+                color: DesktopTheme.color.accentText
             }
         }
 
@@ -90,6 +90,8 @@ Item {
             height: 12
             radius: 6
             color: DesktopTheme.color.foreground
+            border.width: 1
+            border.color: DesktopTheme.color.ring
             opacity: root.enabled ? 1.0 : 0.5
         }
     }

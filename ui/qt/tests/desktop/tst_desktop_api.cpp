@@ -1,4 +1,5 @@
 #include "desktop/desktop_api.h"
+#include "desktop/desktop_image_source.h"
 
 #include "desktop_test_helpers.h"
 
@@ -57,6 +58,25 @@ class DesktopApiTest : public QObject
     Q_OBJECT
 
 private slots:
+    void imageSourceConversionRoundTripsProtectedImageUrl()
+    {
+        const QString url = u"https://baander.test/api/images/abc123/file?preset=thumb"_s;
+        const QString source = baander::desktop::desktopImageSource(url);
+        QVERIFY(source.startsWith(u"image://desktop/"_s));
+        QCOMPARE(baander::desktop::decodeDesktopImageId(source.mid(QStringLiteral("image://desktop/").size())), url);
+        QCOMPARE(baander::desktop::desktopImageSource(source), source);
+        const QString external = u"https://cdn.baander.app/cover.jpg"_s;
+        QCOMPARE(baander::desktop::desktopImageSource(external), external);
+        const QVariantMap tree{
+            {u"coverImage"_s, QVariantMap{{u"url"_s, url}}},
+            {u"list"_s, QVariantList{url, external}},
+        };
+        const QVariantMap converted = baander::desktop::desktopImageVariant(tree).toMap();
+        QCOMPARE(converted.value(u"coverImage"_s).toMap().value(u"url"_s).toString(), source);
+        QCOMPARE(converted.value(u"list"_s).toList().at(0).toString(), source);
+        QCOMPARE(converted.value(u"list"_s).toList().at(1).toString(), external);
+    }
+
     void requestMethodsQueryBodyErrorsAndNetworkFailure()
     {
         Fixture fixture;
@@ -301,6 +321,9 @@ private slots:
             if (request.path == "/api/echo") {
                 return jsonResponse(200, QJsonObject{{u"data"_s, QJsonObject{{u"answer"_s, 42}}}});
             }
+            if (request.path == "/api/list") {
+                return jsonResponse(200, QJsonObject{{u"data"_s, QJsonArray{1, 2, 3}}});
+            }
             return apiError(404, u"404"_s, u"Not found."_s);
         });
 
@@ -317,8 +340,15 @@ private slots:
             import QtQml
             QtObject {
                 property bool called: false
+                property bool arrayOk: false
                 property var answer: null
                 function fireWithoutCallback() { desktopApi.get("/api/echo"); }
+                function fetchList() {
+                    desktopApi.get("/api/list", function(response) {
+                        arrayOk = response.ok === true && Array.isArray(response.data.data)
+                            && response.data.data.length === 3;
+                    });
+                }
                 function loginShort() { desktopAuth.login("alice@baander.test", "secret123"); }
                 Component.onCompleted: desktopApi.get("/api/echo", function(response) {
                     answer = response;
@@ -336,10 +366,14 @@ private slots:
         QCOMPARE(answer.value(u"status"_s).toInt(), 200);
         QCOMPARE(answer.value(u"data"_s).toMap().value(u"data"_s).toMap().value(u"answer"_s).toInt(), 42);
 
+        // API arrays arrive as native JS arrays so Array.isArray holds in QML screens.
+        QVERIFY(QMetaObject::invokeMethod(object.get(), "fetchList"));
+        QTRY_VERIFY_WITH_TIMEOUT(object->property("arrayOk").toBool(), 5000);
+
         // Omitting the callback still emits responseReady from a QML call.
         QVERIFY(QMetaObject::invokeMethod(object.get(), "fireWithoutCallback"));
-        QTRY_COMPARE_WITH_TIMEOUT(responses.count(), 2, 5000);
-        QVERIFY(responses.at(1).at(1).toMap().value(u"ok"_s).toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(responses.count(), 3, 5000);
+        QVERIFY(responses.at(2).at(1).toMap().value(u"ok"_s).toBool());
 
         // Optional login arguments (totpCode and honeypot) default when called from QML.
         const int loginRequests = [&] {

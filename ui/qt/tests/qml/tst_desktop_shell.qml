@@ -361,6 +361,10 @@ TestCase {
         const shell = f.shell;
         const bar = shell.nowPlayingBar;
         const engine = f.controller.musicEngine;
+        compare(bar.height, DesktopTheme.layout.nowPlayingBarHeight);
+        const progressTopLeft = bar.progressSlider.mapToItem(bar, 0, 0);
+        verify(progressTopLeft.y >= 0);
+        verify(progressTopLeft.y + bar.progressSlider.height <= bar.height);
         compare(bar.playbackState.playing, true);
         compare(bar.progressSlider.value, 30);
         compare(bar.progressSlider.to, 200);

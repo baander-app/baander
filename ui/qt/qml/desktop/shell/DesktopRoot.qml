@@ -37,8 +37,6 @@ FocusScope {
     readonly property alias authLoader: authLoader
     readonly property alias authPlaceholder: authPlaceholder
 
-    anchors.fill: parent
-
     function switchToTv() { desktopShell.switchToTv(); }
     function switchToDesktop() { desktopShell.switchToDesktop(); }
     function notify(text, kind) { desktopShell.notify(text, kind); }

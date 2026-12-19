@@ -83,6 +83,7 @@ TestCase {
         compare(screen.headingText.text, "The server cannot be reached");
         compare(screen.instructionText.text, "Check the connection and try again. Retrying automatically.");
         verify(screen.retryButton.visible);
+        verify(screen.switchToDesktopButton.visible);
         verify(!screen.addMemberButton.visible);
         verify(screen.retryButton.activeFocus);
         compare(activeFocusLeaves(screen), 1);
@@ -90,6 +91,11 @@ TestCase {
 
         pressKey(Qt.Key_Return);
         compare(retries, 1);
+
+        pressKey(Qt.Key_Right);
+        verify(screen.switchToDesktopButton.activeFocus);
+        pressKey(Qt.Key_Left);
+        verify(screen.retryButton.activeFocus);
     }
 
     function test_mismatch_offers_to_add_the_approved_account() {
@@ -132,8 +138,24 @@ TestCase {
         compare(screen.headingText.text, "Sign-in could not start");
         compare(screen.instructionText.text, "The server refused the sign-in request.");
         verify(screen.retryButton.visible);
+        verify(screen.switchToDesktopButton.visible);
         verify(screen.retryButton.activeFocus);
         pressKey(Qt.Key_Return);
         compare(retries, 1);
+
+        const fakes = createTemporaryObject(uiModeComponent, testCase.Window.window.contentItem);
+        screen.uiMode = fakes;
+        pressKey(Qt.Key_Right);
+        verify(screen.switchToDesktopButton.activeFocus);
+        pressKey(Qt.Key_Return);
+        compare(fakes.switchDesktopCalls, 1);
+    }
+
+    Component {
+        id: uiModeComponent
+        QtObject {
+            property int switchDesktopCalls: 0
+            function switchToDesktop() { switchDesktopCalls += 1 }
+        }
     }
 }

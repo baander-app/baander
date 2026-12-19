@@ -348,6 +348,22 @@ def check_mpv(prefix: Path, platform: str, found: dict[str, object], env: dict[s
         pass
 
 
+def check_vulkan_proc_addr(prefix: Path, platform: str, found: dict[str, object], env: dict[str, str]) -> None:
+    target = Path(found["placebo"]) if found.get("placebo") else Path(found["mpv"])
+    if platform == "windows":
+        result = run(["objdump", "-p", str(target)], env=env)
+        require("vkGetInstanceProcAddr" in result.stdout,
+                f"{target.name} does not import vkGetInstanceProcAddr (libplacebo built without vk-proc-addr)")
+    elif platform == "macos":
+        result = run(["nm", "-u", str(target)], env=env)
+        require("_vkGetInstanceProcAddr" in result.stdout,
+                f"{target.name} does not reference vkGetInstanceProcAddr (libplacebo built without vk-proc-addr)")
+    else:
+        result = run(["nm", "-D", "--undefined-only", str(target)], env=env)
+        require("vkGetInstanceProcAddr" in result.stdout,
+                f"{target.name} does not reference vkGetInstanceProcAddr (libplacebo built without vk-proc-addr)")
+
+
 def parse_ldd(text: str) -> list[tuple[str, str]]:
     dependencies: list[tuple[str, str]] = []
     for line in text.splitlines():
@@ -540,6 +556,7 @@ def main() -> int:
     env = command_env(prefix, platform)
     config = check_ffmpeg(prefix, platform, found, env)
     check_mpv(prefix, platform, found, env)
+    check_vulkan_proc_addr(prefix, platform, found, env)
     if platform == "linux":
         check_linux_linkage(prefix, found)
     elif platform == "macos":

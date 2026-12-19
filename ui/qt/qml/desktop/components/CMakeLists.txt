@@ -1,3 +1,5 @@
+set_source_files_properties(LucideIcons.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+
 qt_add_library(desktop_components STATIC)
 qt_add_qml_module(desktop_components
     URI Baander.Desktop.Components
@@ -30,5 +32,8 @@ qt_add_qml_module(desktop_components
         DesktopTextArea.qml
         DesktopTextField.qml
         DesktopTooltip.qml
+        LucideIcons.qml
+    RESOURCES
+        logo.svg
 )
 target_link_libraries(desktop_components PUBLIC desktop_themeplugin typographyplugin Qt6::Quick Qt6::QuickControls2)

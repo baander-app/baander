@@ -440,9 +440,7 @@ FocusScope {
         ignoreUnknownSignals: true
         function onClientMessage(name, args) {
             if (name !== "key" || !args || args.length === 0) return;
-            const key = String(args[0]);
-            if (key === "escape" || key === "back") return;
-            root.handleKey(key);
+            root.handleKey(String(args[0]));
         }
         function onFinished() {
             if (root.discMenu && typeof root.discMenu.titleEnded === "function") {

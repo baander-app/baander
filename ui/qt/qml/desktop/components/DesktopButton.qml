@@ -17,6 +17,9 @@ FocusScope {
     property bool checked: false
     property int alignment: Text.AlignHCenter
     property int horizontalPaddingOverride: -1
+    property QtObject typeRoleOverride: null
+    property int fontWeightOverride: -1
+    property var foregroundOverride: null
     property bool destructive: variant === "destructive"
     readonly property bool hovered: mouse.containsMouse
     readonly property bool pressed: mouse.pressed
@@ -28,18 +31,23 @@ FocusScope {
     readonly property Item focusRing: focusRing
 
     readonly property int controlHeight: {
-        if (size === "sm") return 28
-        if (size === "lg") return 40
-        if (size === "iconSm") return 28
-        if (size === "iconXs") return 24
+        if (size === "sm" || size === "iconSm") return 28
+        if (size === "lg") return 36
         if (size === "iconLg") return 40
-        return 34
+        if (size === "iconXs") return 24
+        if (size === "icon") return 32
+        return 32
     }
-    readonly property int horizontalPadding: horizontalPaddingOverride >= 0 ? horizontalPaddingOverride : (size === "sm" || iconButton ? 10 : (size === "lg" ? 18 : 14))
-    readonly property QtObject typeRole: root.size === "sm" ? DesktopTheme.text.bodySm : DesktopTheme.text.body
-    readonly property int labelWeight: root.variant === "primary" || root.variant === "destructive"
-        ? DesktopTheme.font.weightSemiBold : DesktopTheme.font.weightMedium
+    readonly property int horizontalPadding: horizontalPaddingOverride >= 0 ? horizontalPaddingOverride : (size === "sm" || iconButton ? 10 : 10)
+    readonly property QtObject typeRole: root.typeRoleOverride !== null && root.typeRoleOverride !== undefined
+        ? root.typeRoleOverride
+        : (root.size === "sm" ? DesktopTheme.text.bodySm : DesktopTheme.text.body)
+    readonly property int labelWeight: root.fontWeightOverride >= 0
+        ? root.fontWeightOverride
+        : (root.variant === "primary" || root.variant === "destructive"
+            ? DesktopTheme.font.weightSemiBold : DesktopTheme.font.weightMedium)
     readonly property color foregroundColor: {
+        if (root.foregroundOverride !== null && root.foregroundOverride !== undefined) return root.foregroundOverride
         if (!root.enabled) return DesktopTheme.color.mutedForeground
         if (variant === "primary") return DesktopTheme.color.primaryForeground
         if (variant === "destructive") return DesktopTheme.color.destructiveForeground
@@ -73,8 +81,7 @@ FocusScope {
         return "transparent"
     }
     readonly property color borderColor: {
-        if (variant === "outline") return DesktopTheme.color.border
-        if (variant === "secondary") return DesktopTheme.color.border
+        if (variant === "outline") return DesktopTheme.color.inputBoundary
         return "transparent"
     }
 
@@ -82,7 +89,7 @@ FocusScope {
     implicitHeight: controlHeight
     width: implicitWidth
     height: implicitHeight
-    opacity: enabled ? 1.0 : 0.55
+    opacity: enabled ? 1.0 : 0.5
     focus: false
     activeFocusOnTab: true
 
@@ -108,7 +115,7 @@ FocusScope {
         anchors.fill: parent
         radius: DesktopTheme.radius.md
         color: root.fillColor
-        border.width: root.variant === "outline" || root.variant === "secondary" ? 1 : 0
+        border.width: root.variant === "outline" ? 1 : 0
         border.color: root.borderColor
         Behavior on color { ColorAnimation { duration: DesktopTheme.duration.hover } }
     }
@@ -117,14 +124,16 @@ FocusScope {
         id: contentRow
         anchors.verticalCenter: parent.verticalCenter
         x: root.alignment === Text.AlignLeft ? root.horizontalPadding : Math.round((root.width - contentRow.width) / 2)
-        spacing: root.text.length > 0 && root.iconName.length > 0 ? 6 : 0
+        spacing: root.text.length > 0 && root.iconName.length > 0
+            ? (root.size === "sm" ? 4 : 6) : 0
 
         DesktopIcon {
             id: iconItem
             visible: root.iconName.length > 0
             name: root.iconName
             color: root.foregroundColor
-            size: root.size === "lg" || root.size === "iconLg" ? 18 : (root.size === "sm" || root.size === "iconSm" || root.size === "iconXs" ? 13 : 15)
+            size: root.size === "iconLg" ? 18
+                : (root.size === "iconXs" ? 12 : (root.size === "sm" ? 14 : 16))
             anchors.verticalCenter: parent.verticalCenter
         }
 

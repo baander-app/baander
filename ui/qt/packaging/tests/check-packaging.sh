@@ -47,6 +47,7 @@ require_file "$packaging_dir/udev/99-baander-cec.rules"
 require_file "$packaging_dir/../src/app/input.conf"
 require_file "$packaging_dir/../fonts/licenses/Geist-OFL.txt"
 require_file "$packaging_dir/../fonts/licenses/Noto-OFL.txt"
+require_file "$packaging_dir/../icons/Lucide-LICENSE.txt"
 
 bash -n "$packaging_dir/build-rpm.sh" || fail "build-rpm.sh syntax"
 for script in \
@@ -125,6 +126,7 @@ for text in \
     "%{_datadir}/icons/hicolor/scalable/apps/app.baander.svg" \
     "%{_datadir}/licenses/baander-tv/Geist-OFL.txt" \
     "%{_datadir}/licenses/baander-tv/Noto-OFL.txt" \
+    "%{_datadir}/licenses/baander-tv/Lucide-LICENSE.txt" \
     "%{_datadir}/licenses/baander-tv" \
     "%{_sysconfdir}/sddm.conf.d/10-baander-autologin.conf" \
     "%{_sysconfdir}/baander/box.conf" \

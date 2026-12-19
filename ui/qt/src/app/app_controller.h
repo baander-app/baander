@@ -308,6 +308,9 @@ public:
     Q_INVOKABLE void submitRailPin(const QString &pin);
     Q_INVOKABLE void cancelRailPin();
 
+    /** Supplies the signed-in desktop session's API client when no TV member API is active. */
+    void setDesktopApiClient(core::ApiClient *api);
+
     void shutdown();
 
     // Test and composition accessors.
@@ -428,6 +431,7 @@ private:
     std::unique_ptr<input::InputManager> input_;
 
     QPointer<core::ApiClient> activeApi_;
+    QPointer<core::ApiClient> desktopApi_;
     QString route_ = QStringLiteral("signIn");
     QString returnRoute_;
     QString settingsMemberId_;

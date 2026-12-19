@@ -214,6 +214,10 @@ FocusScope {
         sequence: "Ctrl+Shift+L"
         onActivated: root.toggleFullscreenLyrics()
     }
+    Shortcut {
+        sequence: "F11"
+        onActivated: root.toggleFullScreen()
+    }
 
     Rectangle {
         anchors.fill: parent

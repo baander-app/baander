@@ -217,18 +217,14 @@ Rectangle {
                         spacing: 8
                         anchors.verticalCenter: parent.verticalCenter
 
-                        Rectangle {
+                        Image {
                             width: 28
                             height: 28
-                            radius: 8
-                            color: DesktopTheme.color.primary
-                            DesktopText {
-                                anchors.centerIn: parent
-                                text: "B"
-                                typeRole: DesktopTheme.text.subtitle
-                                fontWeight: 700
-                                color: DesktopTheme.color.primaryForeground
-                            }
+                            sourceSize: Qt.size(56, 56)
+                            source: "qrc:/qt/qml/Baander/Desktop/Components/logo.svg"
+                            fillMode: Image.PreserveAspectFit
+                            smooth: true
+                            mipmap: true
                         }
 
                         DesktopText {
@@ -300,21 +296,16 @@ Rectangle {
                     }
                 }
 
-                DesktopButton {
+                DesktopIconButton {
                     id: collapseButton
                     objectName: "desktopSidebarCollapse"
                     x: root.collapsed ? Math.round((headerRow.width - width) / 2) : headerRow.width - width - 8
-                    y: root.collapsed ? 46 : 7
+                    y: root.collapsed ? 46 : 10
                     size: "iconSm"
-                    iconOnly: true
                     iconName: root.collapsed ? "expand" : "collapse"
+                    tooltip: root.collapsed ? "Expand navigation" : "Collapse navigation"
                     variant: "ghost"
                     onClicked: root.toggleCollapsed()
-                    DesktopTooltip {
-                        target: collapseButton
-                        shown: collapseButton.hovered
-                        text: root.collapsed ? "Expand navigation" : "Collapse navigation"
-                    }
                 }
             }
 
@@ -328,9 +319,10 @@ Rectangle {
                     objectName: "desktopSearchInput"
                     visible: !root.collapsed
                     x: 10
-                    y: 4
+                    y: 6
                     width: parent.width - 20
-                    height: 34
+                    height: 32
+                    leadingIconName: "search"
                     placeholderText: "Search..."
                     onAccepted: {
                         if (root.router) root.navigate(root.router.searchPath(searchInput.text, root.router.mediaMode));
@@ -375,6 +367,7 @@ Rectangle {
                     model: sidebarModel.mediaTypes
 
                     delegate: DesktopIconButton {
+                        id: mediaItem
                         readonly property string media: String(modelData)
                         readonly property string mediaLabel: sidebarModel.labelForMedia(media)
                         objectName: "desktopMedia" + media.charAt(0).toUpperCase() + media.slice(1)
@@ -388,6 +381,9 @@ Rectangle {
                         tooltip: mediaLabel
                         accessibleName: mediaLabel
                         variant: root.router && root.router.mediaMode === media ? "secondary" : "ghost"
+                        foregroundOverride: root.router && root.router.mediaMode === media
+                            ? DesktopTheme.color.foreground
+                            : (mediaItem.hovered ? DesktopTheme.color.foreground : DesktopTheme.color.mutedForeground)
                         onClicked: root.activateMedia(media)
                     }
                 }
@@ -443,17 +439,24 @@ Rectangle {
                             readonly property string entryLabel: String(entry.label || "")
                             readonly property string entryIcon: sidebarModel.displayIcon(entry.icon)
                             readonly property string entryId: entry.id !== undefined ? String(entry.id) : entryRoute
+                            readonly property bool active: root.activeNavRoute === entryRoute && entryRoute.length > 0
                             objectName: "desktopNavItem-" + (entryRoute.length > 0 ? entryRoute : entryId)
                             x: root.collapsed ? 4 : 8
                             width: parent.width - (root.collapsed ? 8 : 16)
-                            height: 32
+                            height: root.collapsed ? 32 : 34
                             size: "sm"
-                            variant: root.activeNavRoute === entryRoute && entryRoute.length > 0 ? "secondary" : "ghost"
+                            typeRoleOverride: DesktopTheme.text.body
+                            fontWeightOverride: root.collapsed ? DesktopTheme.font.weightMedium : DesktopTheme.font.weightRegular
+                            foregroundOverride: root.collapsed
+                                ? (active || navItem.hovered ? DesktopTheme.color.highlightForeground : DesktopTheme.color.mutedForeground)
+                                : (active ? DesktopTheme.color.highlightForeground
+                                    : (navItem.hovered ? DesktopTheme.color.foreground : DesktopTheme.color.mutedForeground))
+                            variant: active ? "secondary" : "ghost"
                             iconName: entryIcon
                             text: root.collapsed ? "" : entryLabel
                             iconOnly: root.collapsed
                             alignment: Text.AlignLeft
-                            horizontalPaddingOverride: root.collapsed ? -1 : 8
+                            horizontalPaddingOverride: root.collapsed ? -1 : 10
                             enabled: entry.type !== "panel_action" || (entry.config && entry.config.tab !== undefined)
                             onClicked: {
                                 if (entry.type === "panel_action") {
@@ -484,7 +487,8 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        height: footerColumn.implicitHeight + 16
+        height: root.collapsed ? 0 : footerFlow.implicitHeight + 16
+        visible: !root.collapsed
         color: "transparent"
 
         Rectangle {
@@ -495,8 +499,8 @@ Rectangle {
             color: DesktopTheme.color.border
         }
 
-        Column {
-            id: footerColumn
+        Flow {
+            id: footerFlow
             x: 8
             y: 8
             width: parent.width - 16
@@ -510,24 +514,20 @@ Rectangle {
                     id: footerButton
                     readonly property var entry: modelData
                     objectName: "desktopFooter-" + entry.key
-                    width: parent.width
-                    height: 28
+                    width: implicitWidth
+                    height: 24
                     size: "sm"
                     variant: "ghost"
-                    iconName: entry.icon
-                    text: root.collapsed ? "" : String(entry.label)
-                    iconOnly: root.collapsed
+                    typeRoleOverride: DesktopTheme.text.caption
+                    fontWeightOverride: DesktopTheme.font.weightRegular
+                    foregroundOverride: footerButton.hovered
+                        ? DesktopTheme.color.foreground : DesktopTheme.color.mutedForeground
+                    text: String(entry.label)
                     alignment: Text.AlignLeft
-                    horizontalPaddingOverride: root.collapsed ? -1 : 8
+                    horizontalPaddingOverride: 6
                     onClicked: {
                         if (entry.action === "switchMode") root.switchToTvRequested();
                         else root.navigate(entry.route);
-                    }
-
-                    DesktopTooltip {
-                        target: footerButton
-                        shown: root.collapsed && footerButton.hovered
-                        text: String(entry.label)
                     }
                 }
             }

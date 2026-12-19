@@ -515,6 +515,13 @@ void AppController::attachLiveSession(const QString &memberId)
     if (memberId == activeMember_.memberId()) bindActiveMemberClient(memberId);
 }
 
+void AppController::setDesktopApiClient(core::ApiClient *api)
+{
+    if (desktopApi_ == api) return;
+    desktopApi_ = api;
+    bindActiveMemberClient(activeMember_.memberId());
+}
+
 void AppController::bindActiveMemberClient(const QString &memberId)
 {
     activeApi_ = nullptr;
@@ -523,15 +530,18 @@ void AppController::bindActiveMemberClient(const QString &memberId)
             activeApi_ = session->apiClient();
         }
     }
-    homeModel_.setApiClient(activeApi_);
-    gridModel_.setApiClient(activeApi_);
-    detailModel_.setApiClient(activeApi_);
-    searchModel_.setApiClient(activeApi_);
-    lyricsModel_.setApiClient(activeApi_);
-    musicEngine_.setApiClient(activeApi_);
-    videoEngine_.setApiClient(activeApi_);
-    playerSession_.setApiClient(activeApi_);
-    discMenu_.setApiClient(activeApi_);
+    // The TV box member session wins when it is active; desktop mode uses its
+    // signed-in first-party session for media delivery and lyrics.
+    core::ApiClient *playbackApi = activeApi_ != nullptr ? activeApi_.data() : desktopApi_.data();
+    homeModel_.setApiClient(playbackApi);
+    gridModel_.setApiClient(playbackApi);
+    detailModel_.setApiClient(playbackApi);
+    searchModel_.setApiClient(playbackApi);
+    lyricsModel_.setApiClient(playbackApi);
+    musicEngine_.setApiClient(playbackApi);
+    videoEngine_.setApiClient(playbackApi);
+    playerSession_.setApiClient(playbackApi);
+    discMenu_.setApiClient(playbackApi);
     core::MemberLiveSession *session = liveSessions_.session(memberId);
     discMenu_.setLiveSocket(session != nullptr ? session->socket() : nullptr);
     viewingClient_ = activeApi_ != nullptr ? std::make_unique<core::ViewingClient>(activeApi_)

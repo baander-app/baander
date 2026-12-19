@@ -10,8 +10,6 @@ Rectangle {
     default property alias contentData: body.data
 
     color: DesktopTheme.color.card
-    border.color: DesktopTheme.color.border
-    border.width: 1
     radius: DesktopTheme.radius.lg
     implicitWidth: 280
     implicitHeight: (title.length > 0 ? titleText.implicitHeight + 10 : 0) + body.childrenRect.height + 2 * padding
@@ -19,7 +17,7 @@ Rectangle {
     Column {
         anchors.fill: parent
         anchors.margins: root.padding
-        spacing: 10
+        spacing: DesktopTheme.space.md
 
         DesktopText {
             id: titleText

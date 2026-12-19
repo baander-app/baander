@@ -54,6 +54,7 @@ public:
                                     const QVariantMap &query, const QJSValue &callback = QJSValue());
     Q_INVOKABLE int del(const QString &path, const QVariantMap &body = {},
                         const QJSValue &callback = QJSValue());
+    Q_INVOKABLE QString imageSource(const QString &url) const;
     Q_INVOKABLE void reset();
 
 signals:

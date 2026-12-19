@@ -9,7 +9,7 @@ import Baander.DesktopTheme
 Popup {
     id: root
     property var model: []
-    property int itemHeight: 30
+    property int itemHeight: 32
 
     signal triggered(string id)
 
@@ -24,7 +24,7 @@ Popup {
         color: DesktopTheme.color.popover
         border.color: DesktopTheme.color.border
         border.width: 1
-        radius: DesktopTheme.radius.md
+        radius: DesktopTheme.radius.sm
     }
 
     function entry(option) {
@@ -104,7 +104,7 @@ Popup {
                         x: 8
                         anchors.verticalCenter: parent.verticalCenter
                         name: parent.parent.item.icon !== undefined ? String(parent.parent.item.icon) : ""
-                        size: 13
+                        size: 16
                         color: parent.parent.item.danger === true ? DesktopTheme.color.destructive : DesktopTheme.color.foreground
                     }
                     DesktopText {

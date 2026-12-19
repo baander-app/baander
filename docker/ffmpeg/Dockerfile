@@ -221,14 +221,20 @@ RUN cmake -S /build/baander-audio-core -B /build/baander-audio-core-build -G Nin
 
 # --- libplacebo v7.387.0 (the libplacebo filter; depends on the build script's glslang) ---
 # Built on the build script's stage, against the glslang it installed, from the sources
-# and submodules the manifest pre-seeds. FFmpeg loads the Vulkan loader with dlopen and
-# hands libplacebo its vkGetInstanceProcAddr, so the library links no loader
-# (vk-proc-addr). dovi builds the Dolby Vision reshaping shader. meson lists the static
-# glslang archives in libplacebo.pc by path, which FFmpeg's configure places ahead of
-# the test object, where they resolve nothing. As -l flags they follow -lplacebo, with
-# SPIRV-Tools-opt moved ahead of the SPIRV-Tools it calls.
+# and submodules the manifest pre-seeds. vk-proc-addr links the Vulkan loader directly
+# for vkGetInstanceProcAddr, which libmpv's gpu-next Vulkan output needs to create its
+# own Vulkan instance; FFmpeg's Vulkan device creation continues to load the loader
+# (libvulkan1 is in the runtime image). dovi builds the Dolby Vision reshaping shader.
+# meson lists the static glslang archives in libplacebo.pc by path, which FFmpeg's
+# configure places ahead of the test object, where they resolve nothing. As -l flags
+# they follow -lplacebo, with SPIRV-Tools-opt moved ahead of the SPIRV-Tools it calls.
 FROM ffmpeg-base AS libplacebo-builder
 WORKDIR /build
+RUN set -xe \
+    && DEBIAN_FRONTEND=noninteractive apt-get update -qq \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -yqq -o=Dpkg::Use-Pty=0 libvulkan-dev \
+    && rm -rf /var/lib/apt/lists/* \
+    && apt-get clean
 RUN --network=none set -xe \
     && export LIBRARY_PATH=/usr/src/ffmpeg-build-script/workspace/lib \
               CPATH=/usr/src/ffmpeg-build-script/workspace/include \
@@ -242,7 +248,7 @@ RUN --network=none set -xe \
        done \
     && cd libplacebo \
     && meson setup build --prefix=/dist --buildtype=release --default-library=static --prefer-static --libdir=/dist/lib \
-        -Dvulkan=enabled -Dvk-proc-addr=disabled -Dglslang=enabled -Dshaderc=disabled -Ddovi=enabled \
+        -Dvulkan=enabled -Dvk-proc-addr=enabled -Dglslang=enabled -Dshaderc=disabled -Ddovi=enabled \
         -Dlibdovi=disabled -Dlcms=disabled -Dopengl=disabled -Dd3d11=disabled -Dxxhash=disabled \
         -Dunwind=disabled -Ddemos=false -Dtests=false \
     && meson compile -C build \
@@ -281,7 +287,7 @@ FROM ffmpeg-base AS ffmpeg-prepared
 RUN set -xe \
     && DEBIAN_FRONTEND=noninteractive apt-get update -qq \
     && DEBIAN_FRONTEND=noninteractive apt-get install -yqq -o=Dpkg::Use-Pty=0 \
-        libxml2-dev clang libbluray-dev libdvdnav-dev libdvdread-dev \
+        libxml2-dev clang libbluray-dev libdvdnav-dev libdvdread-dev libvulkan-dev \
     && rm -rf /var/lib/apt/lists/* \
     && apt-get clean
 

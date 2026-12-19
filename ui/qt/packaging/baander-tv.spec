@@ -18,7 +18,7 @@ Name:           baander-tv
 Version:        %{baander_version}
 Release:        1%{?dist}
 Summary:        Bånder TV box client and single-app session
-License:        Apache-2.0 AND LGPL-2.1-or-later AND OFL-1.1
+License:        Apache-2.0 AND LGPL-2.1-or-later AND OFL-1.1 AND ISC
 URL:            https://baander.app
 ExclusiveArch:  x86_64
 
@@ -58,6 +58,7 @@ install -Dpm0755 %{_baander_packaging_dir}/libexec/baander-tv-client %{buildroot
 install -Dpm0644 %{_baander_input_conf} %{buildroot}%{_datadir}/baander-tv/input.conf
 install -Dpm0644 %{_baander_packaging_dir}/../fonts/licenses/Geist-OFL.txt %{buildroot}%{_datadir}/licenses/baander-tv/Geist-OFL.txt
 install -Dpm0644 %{_baander_packaging_dir}/../fonts/licenses/Noto-OFL.txt %{buildroot}%{_datadir}/licenses/baander-tv/Noto-OFL.txt
+install -Dpm0644 %{_baander_packaging_dir}/../icons/Lucide-LICENSE.txt %{buildroot}%{_datadir}/licenses/baander-tv/Lucide-LICENSE.txt
 
 install -Dpm0644 %{_baander_packaging_dir}/app.baander.desktop %{buildroot}%{_datadir}/applications/app.baander.desktop
 install -Dpm0644 %{_baander_packaging_dir}/icons/app.baander.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/app.baander.svg

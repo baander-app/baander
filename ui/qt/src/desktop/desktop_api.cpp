@@ -1,6 +1,7 @@
 #include "desktop/desktop_api.h"
 
 #include "desktop/desktop_error.h"
+#include "desktop/desktop_image_source.h"
 
 #include <QJSEngine>
 #include <QJsonDocument>
@@ -17,6 +18,42 @@ namespace baander::desktop {
 
 using baander::core::ApiRequest;
 using baander::core::ApiResponse;
+
+namespace {
+
+/**
+ * Convert JSON values into native JS objects and arrays. QJSEngine's generic
+ * QVariant conversion wraps arrays in an internal sequence object for which
+ * Array.isArray() is false, so QML screens would treat every API list as empty.
+ */
+QJSValue scriptValue(QJSEngine *engine, const QVariant &value)
+{
+    if (!value.isValid()) return QJSValue(QJSValue::NullValue);
+    if (value.typeId() == QMetaType::QVariantMap || value.typeId() == QMetaType::QVariantHash) {
+        const QVariantMap map = value.toMap();
+        QJSValue object = engine->newObject();
+        for (auto it = map.cbegin(); it != map.cend(); ++it) {
+            object.setProperty(it.key(), scriptValue(engine, it.value()));
+        }
+        return object;
+    }
+    if (value.typeId() == QMetaType::QVariantList) {
+        const QVariantList list = value.toList();
+        QJSValue array = engine->newArray(static_cast<quint32>(list.size()));
+        for (int i = 0; i < list.size(); ++i) {
+            array.setProperty(static_cast<quint32>(i), scriptValue(engine, list.at(i)));
+        }
+        return array;
+    }
+    return engine->toScriptValue(value);
+}
+
+QJSValue scriptResponse(QJSEngine *engine, const QVariantMap &response)
+{
+    return scriptValue(engine, QVariant(response));
+}
+
+} // namespace
 
 DesktopApi::DesktopApi(DesktopAuthController *auth, QObject *parent)
     : QObject(parent)
@@ -79,7 +116,7 @@ QVariantMap DesktopApi::responseMap(const ApiResponse &response, bool sessionCha
     map.insert(QStringLiteral("ok"), response.ok && !sessionChanged);
     map.insert(QStringLiteral("status"), response.status);
     map.insert(QStringLiteral("data"),
-               response.json.isNull() ? QVariant() : response.json.toVariant());
+               response.json.isNull() ? QVariant() : desktopImageVariant(response.json.toVariant()));
     map.insert(QStringLiteral("networkError"), response.networkError);
     if (response.ok && !sessionChanged) {
         map.insert(QStringLiteral("error"), QString());
@@ -168,6 +205,11 @@ int DesktopApi::del(const QString &path, const QVariantMap &body, const QJSValue
     return dispatch(QStringLiteral("DELETE"), path, body, {}, callback);
 }
 
+QString DesktopApi::imageSource(const QString &url) const
+{
+    return desktopImageSource(url);
+}
+
 void DesktopApi::reset()
 {
     ++sessionGeneration_;
@@ -191,8 +233,10 @@ int DesktopApi::dispatch(const QString &method, const QString &path, const QVari
         };
         emit responseReady(requestId, failure);
         if (callback.isCallable()) {
-            if (QJSEngine *engine = qmlEngine(this) ? static_cast<QJSEngine *>(qmlEngine(this)) : qjsEngine(this)) {
-                callback.call(QJSValueList{engine->toScriptValue(failure)});
+            QJSEngine *engine = qmlEngine(this);
+            if (engine == nullptr) engine = qjsEngine(this);
+            if (engine != nullptr) {
+                callback.call(QJSValueList{scriptResponse(engine, failure)});
             }
         }
         return requestId;
@@ -222,7 +266,7 @@ int DesktopApi::dispatch(const QString &method, const QString &path, const QVari
             QJSEngine *engine = qmlEngine(self);
             if (engine == nullptr) engine = qjsEngine(self);
             if (engine != nullptr) {
-                callbackCopy.call(QJSValueList{engine->toScriptValue(map)});
+                callbackCopy.call(QJSValueList{scriptResponse(engine, map)});
             }
         }
     });

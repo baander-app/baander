@@ -72,8 +72,8 @@ FocusScope {
                 }
                 background: Rectangle {
                     radius: DesktopTheme.radius.md
-                    color: DesktopTheme.color.background
-                    border.width: area.activeFocus ? 2 : 1
+                    color: "transparent"
+                    border.width: 1
                     border.color: root.errorText.length > 0 ? DesktopTheme.color.destructive
                         : (area.activeFocus ? DesktopTheme.color.ring : DesktopTheme.color.inputBoundary)
                 }

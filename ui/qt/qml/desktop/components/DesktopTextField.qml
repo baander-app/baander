@@ -20,6 +20,7 @@ FocusScope {
     property alias acceptableInput: input.acceptableInput
     property alias validator: input.validator
     property alias maximumLength: input.maximumLength
+    property string leadingIconName: ""
     readonly property alias input: input
     readonly property alias background: background
     readonly property bool hasError: errorText.length > 0
@@ -61,14 +62,14 @@ FocusScope {
         TextField {
             id: input
             width: parent.width
-            height: Math.max(34, Math.ceil(DesktopTheme.text.body.size * Typography.inputLineHeight))
+            height: Math.max(32, Math.ceil(DesktopTheme.text.body.size * Typography.inputLineHeight))
             activeFocusOnTab: false
             color: DesktopTheme.color.foreground
             placeholderTextColor: DesktopTheme.color.mutedForeground
             selectionColor: DesktopTheme.color.primary
             selectedTextColor: DesktopTheme.color.primaryForeground
             font: Typography.inputFont(DesktopTheme.text.body, DesktopTheme.font)
-            leftPadding: 10
+            leftPadding: root.leadingIconName.length > 0 ? 32 : 10
             rightPadding: 10
             topPadding: 0
             bottomPadding: 0
@@ -82,10 +83,20 @@ FocusScope {
             background: Rectangle {
                 id: background
                 radius: DesktopTheme.radius.md
-                color: DesktopTheme.color.background
-                border.width: input.activeFocus ? 2 : 1
+                color: "transparent"
+                border.width: 1
                 border.color: root.hasError ? DesktopTheme.color.destructive
                     : (input.activeFocus ? DesktopTheme.color.ring : DesktopTheme.color.inputBoundary)
+            }
+
+            DesktopIcon {
+                anchors.left: parent.left
+                anchors.leftMargin: 10
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.leadingIconName.length > 0
+                name: root.leadingIconName
+                size: 14
+                color: DesktopTheme.color.mutedForeground
             }
         }
 

@@ -233,7 +233,9 @@ FocusScope {
         errorMessage: root.controller ? root.controller.signInErrorMessage : ""
         noticeMessage: root.controller ? root.controller.noticeMessage : ""
         mismatchDisplayName: root.controller ? root.controller.mismatchDisplayName : ""
+        uiMode: root.uiMode
         onRetryRequested: if (root.controller) root.controller.retrySignIn()
+        onSwitchToDesktopRequested: root.switchToDesktop()
         onAddMemberRequested: {
             if (!root.controller) return;
             if (pickerScreen.signInOpen) pickerScreen.closeSignIn();

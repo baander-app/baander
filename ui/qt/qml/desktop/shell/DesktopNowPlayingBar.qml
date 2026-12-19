@@ -5,7 +5,8 @@ import Baander.Desktop.Components
 
 /**
  * Bottom now-playing bar bound to the shared PlaybackQueue, MusicEngine and VideoPlaybackEngine
- * through DesktopPlaybackState. Queue, lyrics and fullscreen buttons emit signals for the shell.
+ * through DesktopPlaybackState. The centre display holds the footer's recessed well; queue,
+ * lyrics, context and fullscreen buttons sit beside the volume control.
  */
 Rectangle {
     id: root
@@ -36,7 +37,6 @@ Rectangle {
     implicitHeight: DesktopTheme.layout.nowPlayingBarHeight
     height: implicitHeight
     color: DesktopTheme.color.card
-    border.color: DesktopTheme.color.border
     border.width: 0
 
     Rectangle {
@@ -59,236 +59,242 @@ Rectangle {
     function setVolume(level) { playback.setVolume(level) }
     function toggleMute() { playback.toggleMute() }
 
-    RowLayout {
-        anchors.fill: parent
-        anchors.leftMargin: 16
-        anchors.rightMargin: 16
-        anchors.topMargin: 8
-        anchors.bottomMargin: 8
-        spacing: 16
+    Item {
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: Math.min(parent.width, 1216)
+        height: parent.height
 
-        Item {
-            Layout.preferredWidth: 300
-            Layout.minimumWidth: 190
-            Layout.fillWidth: true
-            Layout.maximumWidth: 380
-            Layout.fillHeight: true
+        RowLayout {
+            anchors.fill: parent
+            anchors.topMargin: 6
+            anchors.bottomMargin: 8
+            anchors.leftMargin: 24
+            anchors.rightMargin: 24
+            spacing: 24
 
             Row {
-                anchors.verticalCenter: parent.verticalCenter
-                width: parent.width
-                spacing: 10
+                Layout.alignment: Qt.AlignVCenter
+                spacing: 8
 
-                DesktopArtwork {
-                    id: artwork
-                    objectName: "nowPlayingArtwork"
-                    width: 48
-                    height: 48
-                    source: playback.artworkSource
-                    iconName: playback.videoActive ? "movies" : "music"
+                DesktopIconButton {
+                    id: previousButton
+                    objectName: "desktopPreviousButton"
+                    iconName: "previous"
+                    tooltip: "Previous"
+                    size: "icon"
+                    variant: "ghost"
+                    enabled: playback.hasTrack && !playback.videoActive
+                    onClicked: root.playPrevious()
                 }
 
-                Column {
-                    width: Math.max(0, parent.width - artwork.width - 10)
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 2
-
-                    DesktopText {
-                        id: titleLabel
-                        objectName: "nowPlayingTitle"
-                        width: parent.width
-                        text: playback.title.length > 0 ? playback.title : "Nothing playing"
-                        typeRole: DesktopTheme.text.bodySm
-                        fontWeight: 500
-                        color: playback.title.length > 0 ? DesktopTheme.color.foreground : DesktopTheme.color.mutedForeground
-                        elide: Text.ElideRight
+                DesktopButton {
+                    id: playPauseButton
+                    objectName: "desktopPlayPauseButton"
+                    iconOnly: true
+                    iconName: playback.playing ? "pause" : "play"
+                    variant: "secondary"
+                    size: "iconLg"
+                    enabled: playback.hasTrack
+                    onClicked: root.togglePlayPause()
+                    DesktopTooltip {
+                        target: playPauseButton
+                        shown: playPauseButton.hovered
+                        text: playback.playing ? "Pause" : "Play"
                     }
+                }
 
-                    DesktopText {
-                        id: artistLabel
-                        objectName: "nowPlayingArtist"
-                        width: parent.width
-                        text: playback.artist.length > 0 ? playback.artist
-                            : (playback.hasTrack ? "" : "Pick something to play")
-                        typeRole: DesktopTheme.text.caption
-                        color: DesktopTheme.color.mutedForeground
-                        elide: Text.ElideRight
-                    }
+                DesktopIconButton {
+                    id: nextButton
+                    objectName: "desktopNextButton"
+                    iconName: "next"
+                    tooltip: "Next"
+                    size: "icon"
+                    variant: "ghost"
+                    enabled: playback.hasTrack && !playback.videoActive
+                    onClicked: root.playNext()
                 }
             }
-        }
 
-        Item {
-            Layout.fillWidth: true
-            Layout.minimumWidth: 220
-            Layout.preferredWidth: 520
-            Layout.maximumWidth: 640
-            Layout.fillHeight: true
+            Rectangle {
+                id: well
+                Layout.fillWidth: true
+                Layout.minimumWidth: 260
+                Layout.maximumWidth: 640
+                Layout.fillHeight: true
+                radius: DesktopTheme.radius.lg
+                color: DesktopTheme.color.muted
+                // The well's shallow inset face and faint lower lip use one rounded
+                // gradient so the bottom shading cannot seam or spill past the corners.
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: Qt.darker(DesktopTheme.color.muted, 1.35) }
+                    GradientStop { position: 0.18; color: DesktopTheme.color.muted }
+                    GradientStop { position: 0.86; color: DesktopTheme.color.muted }
+                    GradientStop { position: 1.0; color: Qt.lighter(DesktopTheme.color.muted, 1.08) }
+                }
 
-            Column {
-                anchors.centerIn: parent
-                width: parent.width
-                spacing: 2
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 16
+                    anchors.rightMargin: 16
+                    anchors.topMargin: 6
+                    anchors.bottomMargin: 6
+                    spacing: 16
 
-                Row {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    spacing: 2
-
-                    DesktopIconButton {
-                        id: previousButton
-                        objectName: "desktopPreviousButton"
-                        iconName: "previous"
-                        tooltip: "Previous"
-                        size: "iconSm"
-                        enabled: playback.hasTrack && !playback.videoActive
-                        onClicked: root.playPrevious()
+                    DesktopArtwork {
+                        id: artwork
+                        objectName: "nowPlayingArtwork"
+                        Layout.preferredWidth: 48
+                        Layout.preferredHeight: 48
+                        Layout.alignment: Qt.AlignVCenter
+                        source: playback.artworkSource
+                        iconName: playback.videoActive ? "movies" : "music"
+                        iconSize: 18
                     }
 
-                    DesktopButton {
-                        id: playPauseButton
-                        objectName: "desktopPlayPauseButton"
-                        iconOnly: true
-                        iconName: playback.playing ? "pause" : "play"
-                        variant: "secondary"
-                        size: "iconLg"
-                        enabled: playback.hasTrack
-                        onClicked: root.togglePlayPause()
-                        DesktopTooltip {
-                            target: playPauseButton
-                            shown: playPauseButton.hovered
-                            text: playback.playing ? "Pause" : "Play"
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignVCenter
+                        spacing: 0
+
+                        DesktopText {
+                            id: titleLabel
+                            objectName: "nowPlayingTitle"
+                            Layout.fillWidth: true
+                            text: playback.title.length > 0 ? playback.title : "Nothing playing"
+                            typeRole: DesktopTheme.text.bodySm
+                            fontWeight: 500
+                            color: playback.title.length > 0 ? DesktopTheme.color.foreground : DesktopTheme.color.mutedForeground
+                            horizontalAlignment: Text.AlignHCenter
+                            elide: Text.ElideRight
+                        }
+
+                        DesktopText {
+                            id: artistLabel
+                            objectName: "nowPlayingArtist"
+                            Layout.fillWidth: true
+                            text: playback.artist.length > 0 ? playback.artist
+                                : (playback.hasTrack ? "" : "Pick something to play")
+                            typeRole: DesktopTheme.text.caption
+                            color: DesktopTheme.color.mutedForeground
+                            horizontalAlignment: Text.AlignHCenter
+                            elide: Text.ElideRight
+                        }
+
+                        RowLayout {
+                            id: progressRow
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 18
+                            spacing: 12
+
+                            DesktopText {
+                                id: positionLabelItem
+                                objectName: "nowPlayingPosition"
+                                Layout.preferredWidth: 42
+                                text: playback.formatTime(playback.position)
+                                typeRole: DesktopTheme.text.timecode
+                                color: DesktopTheme.color.mutedForeground
+                                horizontalAlignment: Text.AlignRight
+                            }
+
+                            DesktopSlider {
+                                id: progressSlider
+                                objectName: "nowPlayingProgress"
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 18
+                                from: 0
+                                to: playback.duration > 0 ? playback.duration : 1
+                                value: Math.max(0, Math.min(root.playbackState.duration > 0 ? root.playbackState.duration : 1, playback.position))
+                                stepSize: 0.1
+                                enabled: playback.hasTrack && playback.duration > 0
+                                onCommitted: function(value) { playback.seekTo(value) }
+                            }
+
+                            DesktopText {
+                                id: durationLabelItem
+                                objectName: "nowPlayingDuration"
+                                Layout.preferredWidth: 42
+                                text: playback.formatTime(playback.duration)
+                                typeRole: DesktopTheme.text.timecode
+                                color: DesktopTheme.color.mutedForeground
+                            }
                         }
                     }
-
-                    DesktopIconButton {
-                        id: nextButton
-                        objectName: "desktopNextButton"
-                        iconName: "next"
-                        tooltip: "Next"
-                        size: "iconSm"
-                        enabled: playback.hasTrack && !playback.videoActive
-                        onClicked: root.playNext()
-                    }
-                }
-
-                Row {
-                    id: progressRow
-                    width: parent.width
-                    spacing: 6
-
-                    DesktopText {
-                        id: positionLabelItem
-                        objectName: "nowPlayingPosition"
-                        width: 36
-                        text: playback.formatTime(playback.position)
-                        typeRole: DesktopTheme.text.caption
-                        color: DesktopTheme.color.mutedForeground
-                        horizontalAlignment: Text.AlignRight
-                    }
-
-                    DesktopSlider {
-                        id: progressSlider
-                        objectName: "nowPlayingProgress"
-                        width: Math.max(40, progressRow.width - positionLabelItem.width - durationLabelItem.width - 12)
-                        height: 20
-                        from: 0
-                        to: playback.duration > 0 ? playback.duration : 1
-                        value: Math.max(0, Math.min(root.playbackState.duration > 0 ? root.playbackState.duration : 1, playback.position))
-                        stepSize: 0.1
-                        enabled: playback.hasTrack && playback.duration > 0
-                        onCommitted: function(value) { playback.seekTo(value) }
-                    }
-
-                    DesktopText {
-                        id: durationLabelItem
-                        objectName: "nowPlayingDuration"
-                        width: 36
-                        text: playback.formatTime(playback.duration)
-                        typeRole: DesktopTheme.text.caption
-                        color: DesktopTheme.color.mutedForeground
-                    }
                 }
             }
-        }
-
-        Item {
-            Layout.preferredWidth: 286
-            Layout.minimumWidth: 240
-            Layout.fillHeight: true
 
             Row {
-            anchors.verticalCenter: parent.verticalCenter
-            width: parent.width
-            spacing: 4
+                Layout.alignment: Qt.AlignVCenter
+                spacing: 4
 
-            DesktopIconButton {
-                id: volumeButton
-                objectName: "desktopVolumeButton"
-                anchors.verticalCenter: parent.verticalCenter
-                iconName: playback.muted ? "mute" : "volume"
-                tooltip: playback.muted ? "Unmute" : "Mute"
-                size: "iconSm"
-                onClicked: root.toggleMute()
-            }
+                DesktopIconButton {
+                    id: volumeButton
+                    objectName: "desktopVolumeButton"
+                    anchors.verticalCenter: parent.verticalCenter
+                    iconName: playback.muted ? "mute" : "volume"
+                    tooltip: playback.muted ? "Unmute" : "Mute"
+                    size: "icon"
+                    variant: "ghost"
+                    onClicked: root.toggleMute()
+                }
 
-            DesktopSlider {
-                id: volumeSlider
-                objectName: "desktopVolumeSlider"
-                anchors.verticalCenter: parent.verticalCenter
-                width: 68
-                height: 20
-                from: 0
-                to: 1
-                stepSize: 0.01
-                value: playback.volume
-                onCommitted: function(value) { playback.setVolume(value) }
-            }
+                DesktopSlider {
+                    id: volumeSlider
+                    objectName: "desktopVolumeSlider"
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 80
+                    height: 20
+                    from: 0
+                    to: 1
+                    stepSize: 0.01
+                    value: playback.volume
+                    onCommitted: function(value) { playback.setVolume(value) }
+                }
 
-            Item { width: 4; height: 1 }
+                Item { width: 4; height: 1 }
 
-            DesktopIconButton {
-                id: queueButton
-                objectName: "desktopQueueButton"
-                anchors.verticalCenter: parent.verticalCenter
-                iconName: "queue"
-                tooltip: "Queue"
-                size: "iconSm"
-                variant: "ghost"
-                onClicked: root.queueRequested()
-            }
+                DesktopIconButton {
+                    id: queueButton
+                    objectName: "desktopQueueButton"
+                    anchors.verticalCenter: parent.verticalCenter
+                    iconName: "queue"
+                    tooltip: "Queue"
+                    size: "icon"
+                    variant: "ghost"
+                    onClicked: root.queueRequested()
+                }
 
-            DesktopIconButton {
-                id: lyricsButton
-                objectName: "desktopLyricsButton"
-                anchors.verticalCenter: parent.verticalCenter
-                iconName: "lyrics"
-                tooltip: "Lyrics"
-                size: "iconSm"
-                variant: "ghost"
-                onClicked: root.lyricsRequested()
-            }
+                DesktopIconButton {
+                    id: lyricsButton
+                    objectName: "desktopLyricsButton"
+                    anchors.verticalCenter: parent.verticalCenter
+                    iconName: "lyrics"
+                    tooltip: "Lyrics"
+                    size: "icon"
+                    variant: "ghost"
+                    onClicked: root.lyricsRequested()
+                }
 
-            DesktopIconButton {
-                id: contextButton
-                objectName: "desktopContextPanelButton"
-                anchors.verticalCenter: parent.verticalCenter
-                iconName: "expand"
-                tooltip: "Now playing panel"
-                size: "iconSm"
-                variant: "ghost"
-                onClicked: root.contextToggleRequested()
-            }
+                DesktopIconButton {
+                    id: contextButton
+                    objectName: "desktopContextPanelButton"
+                    anchors.verticalCenter: parent.verticalCenter
+                    iconName: "expand"
+                    tooltip: "Now playing panel"
+                    size: "icon"
+                    variant: "ghost"
+                    onClicked: root.contextToggleRequested()
+                }
 
-            DesktopIconButton {
-                id: fullscreenButton
-                objectName: "desktopFullscreenButton"
-                anchors.verticalCenter: parent.verticalCenter
-                iconName: "fullscreen"
-                tooltip: "Full screen"
-                size: "iconSm"
-                variant: "ghost"
-                onClicked: root.fullscreenRequested()
-            }
+                DesktopIconButton {
+                    id: fullscreenButton
+                    objectName: "desktopFullscreenButton"
+                    anchors.verticalCenter: parent.verticalCenter
+                    iconName: "fullscreen"
+                    tooltip: "Full screen"
+                    size: "icon"
+                    variant: "ghost"
+                    onClicked: root.fullscreenRequested()
+                }
             }
         }
     }

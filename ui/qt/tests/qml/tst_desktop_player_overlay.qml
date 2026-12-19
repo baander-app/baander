@@ -294,6 +294,16 @@ TestCase {
         compare(controller.discMenu.returnCalls, 1);
     }
 
+    function test_engine_key_messages_drive_playback_and_leave() {
+        const controller = makeController(testCase.Window.window.contentItem);
+        const overlay = makeOverlay(controller);
+        wait(0);
+        controller.videoEngine.clientMessage("key", ["space"]);
+        compare(controller.videoEngine.toggleCalls, 1);
+        controller.videoEngine.clientMessage("key", ["escape"]);
+        compare(controller.leaveCalls, 1);
+    }
+
     Component {
         id: shellControllerComponent
         QtObject {

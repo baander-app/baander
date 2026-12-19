@@ -13,6 +13,7 @@ FocusScope {
     property string errorMessage: ""
     property string noticeMessage: ""
     property string mismatchDisplayName: ""
+    property var uiMode: typeof uiModeController !== "undefined" ? uiModeController : null
 
     readonly property bool requesting: signInState === "requesting" || signInState === "idle"
     readonly property bool waiting: signInState === "waiting"
@@ -45,10 +46,36 @@ FocusScope {
     property alias noticeText: noticeLabel
     property alias qrView: qrView
     property alias retryButton: retryButton
+    property alias switchToDesktopButton: switchToDesktopButton
     property alias addMemberButton: addMemberButton
 
     signal retryRequested()
     signal addMemberRequested()
+    signal switchToDesktopRequested()
+
+    function switchToDesktop() {
+        if (root.uiMode && typeof root.uiMode.switchToDesktop === "function") root.uiMode.switchToDesktop();
+        else root.switchToDesktopRequested();
+    }
+
+    function visibleActionButtons() {
+        const buttons = [];
+        if (retryButton.visible) buttons.push(retryButton);
+        if (switchToDesktopButton.visible) buttons.push(switchToDesktopButton);
+        if (addMemberButton.visible) buttons.push(addMemberButton);
+        return buttons;
+    }
+
+    Keys.onPressed: function(event) {
+        if (event.key !== Qt.Key_Left && event.key !== Qt.Key_Right) return;
+        const buttons = root.visibleActionButtons();
+        if (buttons.length < 2) return;
+        let index = 0;
+        for (let i = 0; i < buttons.length; ++i) if (buttons[i].activeFocus) index = i;
+        index = (index + (event.key === Qt.Key_Right ? 1 : buttons.length - 1)) % buttons.length;
+        buttons[index].forceActiveFocus();
+        event.accepted = true;
+    }
 
     function focusInitial() {
         if (mismatch) addMemberButton.forceActiveFocus();
@@ -194,6 +221,15 @@ FocusScope {
                         text: "Retry"
                         variant: "primary"
                         onActivated: root.retryRequested()
+                    }
+
+                    FocusButton {
+                        id: switchToDesktopButton
+                        objectName: "signInSwitchToDesktopButton"
+                        visible: root.unreachable || root.failed || root.mismatch
+                        text: "Switch to desktop mode"
+                        variant: "secondary"
+                        onActivated: root.switchToDesktop()
                     }
 
                     FocusButton {

@@ -175,6 +175,19 @@ TestCase {
 
     Component { id: tabsComponent; DesktopTabs { width: 320 } }
 
+    function test_icons_use_lucide_paths_with_a_fallback() {
+        const music = create(desktopIconComponent, { name: "music" });
+        verify(music.known);
+        verify(music.path.indexOf("M") === 0);
+        verify(LucideIcons.has("movies"));
+        verify(LucideIcons.pathFor("movies").indexOf("M") === 0);
+        const unknown = create(desktopIconComponent, { name: "unknown-icon" });
+        verify(!unknown.known);
+        compare(unknown.path, LucideIcons.pathFor("disc"));
+    }
+
+    Component { id: desktopIconComponent; DesktopIcon {} }
+
     function test_menu_and_dropdown_trigger() {
         const menu = create(menuComponent, {
             model: [

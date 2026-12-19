@@ -4,6 +4,7 @@ qt_add_library(desktop STATIC
     desktop_auth_store.cpp desktop_auth_store.h
     desktop_auth_controller.cpp desktop_auth_controller.h
     desktop_api.cpp desktop_api.h
+    desktop_image_source.cpp desktop_image_source.h
 )
 target_include_directories(desktop PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_link_libraries(desktop PUBLIC core Qt6::Core Qt6::Network Qt6::Qml)

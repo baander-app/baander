@@ -10,11 +10,14 @@ Rectangle {
 
     implicitWidth: 48
     implicitHeight: 48
-    radius: radius
+    radius: DesktopTheme.radius.md
     color: DesktopTheme.color.secondary
     clip: true
 
-    readonly property bool hasImage: source.length > 0 && image.status === Image.Ready
+    readonly property string resolvedSource: (typeof desktopApi !== "undefined" && desktopApi !== null
+        && typeof desktopApi.imageSource === "function")
+        ? String(desktopApi.imageSource(root.source)) : root.source
+    readonly property bool hasImage: resolvedSource.length > 0 && image.status === Image.Ready
 
     DesktopIcon {
         anchors.centerIn: parent
@@ -27,7 +30,7 @@ Rectangle {
     Image {
         id: image
         anchors.fill: parent
-        source: root.source
+        source: root.resolvedSource
         visible: root.hasImage
         asynchronous: true
         cache: false

@@ -12,8 +12,6 @@ Rectangle {
     default property alias contentData: bodyItem.data
 
     color: DesktopTheme.color.card
-    border.color: DesktopTheme.color.border
-    border.width: 1
     radius: DesktopTheme.radius.lg
     implicitWidth: 300
     implicitHeight: headerItem.height + 12 + bodyItem.height + 2 * padding

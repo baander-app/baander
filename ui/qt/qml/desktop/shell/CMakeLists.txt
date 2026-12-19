@@ -6,12 +6,15 @@ qt_add_qml_module(desktop_shell
         DesktopContextPanel.qml
         DesktopNowPlayingBar.qml
         DesktopPlaybackState.qml
+        DesktopResizeHandles.qml
         DesktopRoot.qml
         DesktopRouter.qml
         DesktopShell.qml
         DesktopShortcutsOverlay.qml
         DesktopSidebar.qml
         DesktopSidebarModel.qml
+        DesktopTitleBar.qml
+        DesktopTitleBarButton.qml
         DesktopToastOverlay.qml
 )
 target_link_libraries(desktop_shell PUBLIC desktop_componentsplugin desktop_screensplugin desktop_themeplugin Qt6::Quick Qt6::QuickControls2)

@@ -1,4 +1,5 @@
 #include "app/app_controller.h"
+#include "app/desktop_image_provider.h"
 #include "app/playback_overlay.h"
 #include "app/ui_mode_store.h"
 #include "core/box_config.h"
@@ -31,7 +32,9 @@ int main(int argc, char *argv[])
     QGuiApplication::setApplicationDisplayName(identity::displayName.toString());
     QGuiApplication::setDesktopFileName(identity::appId.toString());
     QGuiApplication::setOrganizationDomain(QStringLiteral("baander.app"));
-    QGuiApplication::setWindowIcon(QIcon::fromTheme(QStringLiteral("app.baander")));
+    QIcon windowIcon = QIcon::fromTheme(QStringLiteral("app.baander"));
+    if (windowIcon.isNull()) windowIcon = QIcon(QStringLiteral(":/icons/app.baander.svg"));
+    QGuiApplication::setWindowIcon(windowIcon);
     // An installed package keeps input.conf in share; a build tree uses the source copy.
     const QString installedInputConf = QStringLiteral("/usr/share/baander-tv/input.conf");
     const QString inputConf = QFileInfo::exists(installedInputConf)
@@ -56,9 +59,17 @@ int main(int argc, char *argv[])
     if (!configError.isEmpty()) qWarning().noquote() << configError;
     const baander::app::AppOptions options = baander::app::AppOptions::fromBoxConfig(config);
     baander::app::AppController controller(options);
+    const auto syncDesktopSession = [&controller, &authController] {
+        controller.setDesktopApiClient(authController.isAuthenticated() ? authController.apiClient() : nullptr);
+    };
+    syncDesktopSession();
+    QObject::connect(&authController, &baander::desktop::DesktopAuthController::authenticatedChanged,
+                     &controller, syncDesktopSession);
 
     baander::app::PlaybackOverlay overlay;
     QQmlApplicationEngine engine;
+    engine.addImageProvider(QStringLiteral("desktop"),
+                            new baander::app::DesktopImageProvider(&authController));
     engine.rootContext()->setContextProperty(QStringLiteral("appController"), &controller);
     engine.rootContext()->setContextProperty(QStringLiteral("playbackOverlay"), &overlay);
     engine.rootContext()->setContextProperty(QStringLiteral("uiModeController"), &uiMode);

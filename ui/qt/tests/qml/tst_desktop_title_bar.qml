@@ -1,0 +1,155 @@
+import QtQuick
+import QtTest
+import Baander.Desktop.Shell
+
+TestCase {
+    id: testCase
+    name: "DesktopTitleBar"
+    when: windowShown
+    width: 800
+    height: 600
+
+    Component {
+        id: fakeWindowComponent
+        QtObject {
+            property int visibility: Window.Windowed
+            property int minimizeCalls: 0
+            property int maximizeCalls: 0
+            property int normalCalls: 0
+            property int closeCalls: 0
+            property int moveCalls: 0
+            property int resizeCalls: 0
+            property int lastEdges: 0
+
+            function showMinimized() {
+                minimizeCalls += 1
+                visibility = Window.Minimized
+            }
+            function showMaximized() {
+                maximizeCalls += 1
+                visibility = Window.Maximized
+            }
+            function showNormal() {
+                normalCalls += 1
+                visibility = Window.Windowed
+            }
+            function close() { closeCalls += 1 }
+            function startSystemMove() {
+                moveCalls += 1
+                return true
+            }
+            function startSystemResize(edges) {
+                resizeCalls += 1
+                lastEdges = edges
+                return true
+            }
+        }
+    }
+
+    Component {
+        id: titleBarComponent
+        DesktopTitleBar {}
+    }
+
+    Component {
+        id: resizeHandlesComponent
+        DesktopResizeHandles {}
+    }
+
+    function createFakeWindow() {
+        return createTemporaryObject(fakeWindowComponent, testCase.Window.window.contentItem);
+    }
+
+    function test_title_bar_drags_and_controls_the_window() {
+        const win = createFakeWindow();
+        const bar = createTemporaryObject(titleBarComponent, testCase.Window.window.contentItem, {
+            width: 800, targetWindow: win
+        });
+        verify(bar !== null);
+        compare(bar.height, 32);
+        compare(bar.maximized, false);
+        compare(bar.maximizeButton.label, "Maximize");
+
+        mousePress(bar.dragArea, 100, 16, Qt.LeftButton);
+        mouseRelease(bar.dragArea, 100, 16, Qt.LeftButton);
+        wait(0);
+        compare(win.moveCalls, 0);
+
+        mouseDrag(bar.dragArea, 100, 16, 12, 0);
+        wait(0);
+        compare(win.moveCalls, 1);
+
+        mouseClick(bar.minimizeButton);
+        wait(0);
+        compare(win.minimizeCalls, 1);
+
+        mouseClick(bar.maximizeButton);
+        wait(0);
+        compare(win.maximizeCalls, 1);
+        compare(win.visibility, Window.Maximized);
+        compare(bar.maximized, true);
+        compare(bar.maximizeButton.label, "Restore");
+
+        mouseClick(bar.maximizeButton);
+        wait(0);
+        compare(win.normalCalls, 1);
+        compare(win.visibility, Window.Windowed);
+        compare(bar.maximized, false);
+        compare(bar.maximizeButton.label, "Maximize");
+
+        mouseClick(bar.closeButton);
+        wait(0);
+        compare(win.closeCalls, 1);
+    }
+
+    function test_title_bar_double_click_toggles_maximize() {
+        const win = createFakeWindow();
+        const bar = createTemporaryObject(titleBarComponent, testCase.Window.window.contentItem, {
+            width: 800, targetWindow: win
+        });
+        mouseDoubleClickSequence(bar.dragArea, 120, 16);
+        wait(0);
+        compare(win.maximizeCalls, 1);
+        compare(bar.maximized, true);
+        mouseDoubleClickSequence(bar.dragArea, 120, 16);
+        wait(0);
+        compare(win.normalCalls, 1);
+        compare(bar.maximized, false);
+    }
+
+    function test_title_bar_uses_the_containing_window_by_default() {
+        const bar = createTemporaryObject(titleBarComponent, testCase.Window.window.contentItem, {
+            width: 800
+        });
+        compare(bar.hostWindow, testCase.Window.window);
+    }
+
+    function test_resize_handles_start_system_resize_and_hide_when_maximized() {
+        const win = createFakeWindow();
+        const handles = createTemporaryObject(resizeHandlesComponent, testCase.Window.window.contentItem, {
+            width: 800, height: 600, targetWindow: win
+        });
+        verify(handles !== null);
+        verify(handles.visible);
+
+        mousePress(handles, 2, 300, Qt.LeftButton);
+        mouseRelease(handles, 2, 300, Qt.LeftButton);
+        wait(0);
+        compare(win.resizeCalls, 1);
+        compare(win.lastEdges, Qt.LeftEdge);
+
+        mousePress(handles, 798, 598, Qt.LeftButton);
+        mouseRelease(handles, 798, 598, Qt.LeftButton);
+        wait(0);
+        compare(win.resizeCalls, 2);
+        compare(win.lastEdges, Qt.RightEdge | Qt.BottomEdge);
+
+        win.visibility = Window.Maximized;
+        wait(0);
+        verify(!handles.visible);
+        mousePress(handles, 2, 300, Qt.LeftButton);
+        mouseRelease(handles, 2, 300, Qt.LeftButton);
+        wait(0);
+        compare(win.resizeCalls, 2);
+    }
+}

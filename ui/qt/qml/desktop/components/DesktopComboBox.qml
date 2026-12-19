@@ -21,7 +21,7 @@ FocusScope {
     signal optionSelected(string value)
 
     implicitWidth: 200
-    implicitHeight: (label.length > 0 ? labelText.implicitHeight + 4 : 0) + 34
+    implicitHeight: (label.length > 0 ? labelText.implicitHeight + 4 : 0) + 32
     activeFocusOnTab: true
 
     function optionValue(option) {
@@ -81,10 +81,10 @@ FocusScope {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        height: 34
+        height: 32
         radius: DesktopTheme.radius.md
-        color: DesktopTheme.color.background
-        border.width: root.activeFocus || popup.opened ? 2 : 1
+        color: "transparent"
+        border.width: 1
         border.color: root.activeFocus || popup.opened ? DesktopTheme.color.ring : DesktopTheme.color.inputBoundary
 
         DesktopText {
@@ -134,7 +134,7 @@ FocusScope {
             color: DesktopTheme.color.popover
             border.color: DesktopTheme.color.border
             border.width: 1
-            radius: DesktopTheme.radius.md
+            radius: DesktopTheme.radius.xl
         }
         contentItem: FocusScope {
             id: popupFocus

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Bånder cassette icon. -->
+  <rect x="56" y="96" width="400" height="320" rx="28" fill="#3b82f6"/>
+  <rect x="72" y="136" width="368" height="248" rx="16" fill="#2d6ae0"/>
+  <circle cx="156" cy="240" r="62" fill="#1e40af"/>
+  <circle cx="356" cy="240" r="62" fill="#1e40af"/>
+  <circle cx="156" cy="240" r="20" fill="#0f172a"/>
+  <circle cx="356" cy="240" r="20" fill="#0f172a"/>
+  <circle cx="156" cy="200" r="7" fill="#0f172a"/>
+  <circle cx="189" cy="260" r="7" fill="#0f172a"/>
+  <circle cx="123" cy="260" r="7" fill="#0f172a"/>
+  <circle cx="356" cy="200" r="7" fill="#0f172a"/>
+  <circle cx="389" cy="260" r="7" fill="#0f172a"/>
+  <circle cx="323" cy="260" r="7" fill="#0f172a"/>
+  <rect x="140" y="318" width="232" height="44" rx="8" fill="#1e40af"/>
+  <rect x="166" y="336" width="180" height="4" rx="2" fill="#93c5fd" opacity="0.6"/>
+</svg>

@@ -219,18 +219,42 @@ private slots:
         QVERIFY(desktopWindow != nullptr);
         QCOMPARE(desktopWindow->minimumWidth(), 1024);
         QCOMPARE(desktopWindow->minimumHeight(), 680);
+        QVERIFY(desktopWindow->flags().testFlag(Qt::FramelessWindowHint));
+        QVERIFY(!desktopWindow->flags().testFlag(Qt::WindowTitleHint));
         QTest::qWait(50);
         QVERIFY(desktopWindow->isVisible());
         QVERIFY(!tvWindow->isVisible());
 
+        QObject *titleBar = root->findChild<QObject *>(u"desktopTitleBar"_s);
+        QVERIFY(titleBar != nullptr);
+        QVERIFY(titleBar->property("visible").toBool());
+        QCOMPARE(titleBar->property("height").toInt(), 32);
+        QObject *resizeHandles = root->findChild<QObject *>(u"desktopResizeHandles"_s);
+        QVERIFY(resizeHandles != nullptr);
+        QVERIFY(resizeHandles->property("visible").toBool());
         QObject *desktopRoot = root->findChild<QObject *>(u"desktopRoot"_s);
         QVERIFY(desktopRoot != nullptr);
+        auto *desktopRootItem = qobject_cast<QQuickItem *>(desktopRoot);
+        QVERIFY(desktopRootItem != nullptr);
+        QCOMPARE(desktopRootItem->y(), 32.0);
         QObject *shell = desktopRoot->property("shell").value<QObject *>();
         QVERIFY(shell != nullptr);
         QVERIFY(isVisible(shell));
         QObject *nowTitle = shell->findChild<QObject *>(u"nowPlayingTitle"_s);
         QVERIFY(nowTitle != nullptr);
         QCOMPARE(QQmlProperty::read(nowTitle, u"text"_s).toString(), u"Song One"_s);
+
+        QVERIFY(QMetaObject::invokeMethod(shell, "toggleFullScreen"));
+        QTRY_COMPARE_WITH_TIMEOUT(desktopWindow->visibility(), QWindow::FullScreen, 2000);
+        QTRY_VERIFY_WITH_TIMEOUT(!titleBar->property("visible").toBool(), 2000);
+        QCOMPARE(titleBar->property("height").toInt(), 0);
+        QTRY_COMPARE_WITH_TIMEOUT(desktopRootItem->y(), 0.0, 2000);
+        QTRY_VERIFY_WITH_TIMEOUT(!resizeHandles->property("visible").toBool(), 2000);
+        QVERIFY(QMetaObject::invokeMethod(shell, "toggleFullScreen"));
+        QTRY_COMPARE_WITH_TIMEOUT(desktopWindow->visibility(), QWindow::Windowed, 2000);
+        QTRY_VERIFY_WITH_TIMEOUT(titleBar->property("visible").toBool(), 2000);
+        QCOMPARE(titleBar->property("height").toInt(), 32);
+        QTRY_COMPARE_WITH_TIMEOUT(desktopRootItem->y(), 32.0, 2000);
 
         const QString memberBefore = controller.activeMemberId();
         const QVariantList queueBefore = controller.playbackQueue().queue();

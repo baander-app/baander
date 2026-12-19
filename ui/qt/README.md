@@ -141,7 +141,11 @@ member receives a close report.
 ## Desktop authentication and API bridge
 
 The desktop mode's first-party session lives in `src/desktop` and is driven through two context properties:
-`desktopAuth` (a `DesktopAuthController`) and `desktopApi` (a `DesktopApi`). `DesktopAuthController` exposes the
+`desktopAuth` (a `DesktopAuthController`) and `desktopApi` (a `DesktopApi`). When desktop auth signs in, `main.cpp`
+passes its `ApiClient` to `AppController::setDesktopApiClient()`, so music and video delivery, lyrics and player
+preferences use the desktop session whenever no TV box member API is active. `DesktopApi` rewrites image endpoint
+URLs in responses to `image://desktop/<base64url>`; `DesktopImageProvider` fetches those covers, posters, stills
+and portraits through the same DPoP client and caches decoded images. `DesktopAuthController` exposes the
 signed-in profile as `authenticated`, `initializing`, `loading`, `user`/`profile` (`publicId`, `name`, `email`,
 `roles`, `guest`, `hasPassword`, `emailVerified`/`emailVerifiedAt`, `totpEnabled`, `pendingEmail`,
 `guestExpiresAt`, `isAdmin`, `isSuperAdmin`), `errorMessage`/`errorCode`/`errorReason`/`retryAfterSeconds`,
@@ -309,11 +313,13 @@ Docker export also builds the `mpv` command-line binary; native macOS/Windows bu
 
 The client prefix is strictly LGPLv2.1+ and Apache-2.0 compatible. Its FFmpeg 8.1 is built with
 libbac (Apache-2.0), libplacebo (LGPL-2.1+), OpenSSL, Vulkan and the LGPL decoders, demuxers,
-protocols and filters the client needs, plus the platform hardware acceleration. The client
-configuration never enables GPL or non-free FFmpeg options or components: `--enable-gpl`,
-`--enable-nonfree`, `libfdk_aac`, libx264, libx265, libxvid, libvidstab, libdvdnav and libdvdread
-are excluded. libmpv is built with `-Dgpl=false`. The server worker's `ffmpeg-final` GPL/non-free
-FFmpeg build for server-side transcoding is separate and unchanged.
+protocols and filters the client needs, plus the platform hardware acceleration. libplacebo is
+built with Vulkan and `vk-proc-addr` enabled, so libmpv's `gpu-next` output resolves
+`vkGetInstanceProcAddr` from the Vulkan loader; the loader (`libvulkan1`) is part of the runtime
+package list. The client configuration never enables GPL or non-free FFmpeg options or components:
+`--enable-gpl`, `--enable-nonfree`, `libfdk_aac`, libx264, libx265, libxvid, libvidstab,
+libdvdnav and libdvdread are excluded. libmpv is built with `-Dgpl=false`. The server worker's
+`ffmpeg-final` GPL/non-free FFmpeg build for server-side transcoding is separate and unchanged.
 
 ### Linux Docker prefix
 
@@ -466,7 +472,7 @@ and `accent` holds the accent palette. `text` roles keep the CSS pixel sizes (15
 milliseconds, and `focus` is the 2 px ring with a 2 px offset. `font` keeps Geist and Geist Mono with the 400–700
 weight tokens (`weightRegular`, `weightMedium`, `weightSemiBold`, `weightBold`), every `TextRole` records `mono` for
 the timecode and mono-sm roles, and `layout` provides the default 1440 × 900 window, 1024 × 680 minimum, 224 px
-sidebar (56 px collapsed), 360 px context panel and 72 px now-playing bar.
+sidebar (56 px collapsed), 360 px context panel and 92 px now-playing bar.
 
 ### Typography
 
@@ -525,12 +531,15 @@ context property `uiModeController` exposes `mode`, `desktop`, `tv`, `setMode()`
 `switchToTv()` and `toggleMode()`; `setMode()` and the switch methods persist the chosen value.
 
 `Main.qml` owns two `Window` objects: `tvWindow` hosts the existing `AppRoot` and is attached to the
-`PlaybackOverlay`, while `desktopWindow` hosts `DesktopRoot` as a normal resizable decorated window. The
-`desktop` property of `uiModeController` toggles their `visible` state in place, so the `AppController`, member
-store, live sockets, queues, engines and desktop route history stay alive. Closing either window enters the same
+`PlaybackOverlay`, while `desktopWindow` hosts `DesktopRoot` as a resizable window with its own frameless title
+bar and system resize grips on Linux and Windows; macOS keeps the native frame and traffic lights. The `desktop`
+property of `uiModeController` toggles their `visible` state in place, so the `AppController`, member store,
+live sockets, queues, engines and desktop route history stay alive. Closing either window enters the same
 `handleClosing()` path, which calls `AppController::shutdown()` once, waits for `shutdownFinished`, and quits the
 process. The desktop shell's pinned sidebar footer has a "TV mode" action, and the TV box settings screen has a
-"Switch to desktop mode" button and `switchToDesktop()`/`switchToTv()` hooks.
+"Switch to desktop mode" button and `switchToDesktop()`/`switchToTv()` hooks. The TV sign-in screen also offers
+"Switch to desktop mode" when the server is unreachable, sign-in failed or a different account approved the request;
+the 10-foot Left/Right keys move between its visible actions.
 
 ### Desktop shell, routes and screens
 
@@ -540,10 +549,17 @@ process. The desktop shell's pinned sidebar footer has a "TV mode" action, and t
 the signed-out server setup and authentication screens until sign-in succeeds. `DesktopRoot` reads `isAdmin` or
 `roles`/`memberRoles` from the auth object to show the Admin footer link; the shell itself holds no credentials.
 
-`DesktopShell` lays out the sidebar, the routed content area, the collapsible context panel and the bottom
-now-playing bar. The sidebar has the Bånder logo, global search, the Music/Movies/TV/Podcasts/Concerts/Ebooks
-media-type switcher, the default web navigation sections per media type, and a pinned footer with Party rooms,
-Settings, Equalizer, Admin when allowed, and the TV mode action; it collapses to a 56 px icon rail. Search and
+`Main.qml` places `DesktopTitleBar` above `DesktopRoot`, so the title bar spans the window in both signed-out
+auth screens and the shell; it hides in full screen, letting `DesktopRoot` fill the screen. Dragging the empty bar
+moves the window through the compositor, double-clicking toggles maximize, and the right-hand minimize,
+maximize/restore and close dots follow the web title bar's colors, sizes and spacing. `DesktopResizeHandles` adds
+six-pixel edge and twelve-pixel corner grips around the window that call the compositor's system resize; both
+components fall back to the containing window when no `targetWindow` is set. `DesktopShell` lays out the sidebar,
+the routed content area, the collapsible context panel and the bottom now-playing bar; F11 and the now-playing
+button toggle full screen through the window's `FullScreen` visibility. The sidebar has the Bånder cassette logo, a search field with its leading search icon, the
+Music/Movies/TV/Podcasts/Concerts/Ebooks Lucide media-type switcher, the default web navigation sections per
+media type, and a compact caption-link footer with Party rooms, Downloads, Settings, Equalizer, Admin when allowed,
+and the TV mode action; it collapses to a 56 px icon rail. Search and
 `DesktopRouter.searchPath()` navigate to `/search?q=...&scope=<media>`. The context panel has Now Playing, Queue,
 Details and Lyrics tabs; the Queue tab plays entries through the shared queue/engine, and the Lyrics tab uses the
 shared `LyricsModel` (loading, error with retry, empty/instrumental, synced lines with active-line highlight).
@@ -551,7 +567,7 @@ The now-playing bar binds artwork, title, artist, transport, progress, volume, m
 and fullscreen controls to the shared `AppController` playback objects through `DesktopPlaybackState`.
 `DesktopToastOverlay` shows dismissible toasts (`DesktopShell.notify(text, kind)`), and
 `DesktopShortcutsOverlay` lists the keyboard shortcuts: `Ctrl+K`/`Ctrl+F` search, `Ctrl+B` toggle sidebar,
-`Ctrl+J` toggle context panel, `F1` help and `Ctrl+Shift+M` switch mode.
+`Ctrl+J` toggle context panel, `F1` help, `F11` full screen and `Ctrl+Shift+M` switch mode.
 
 `DesktopRouter` (`qml/desktop/shell/DesktopRouter.qml`) holds `route` (path plus query), `path`, parsed `query`,
 `history`/`historyIndex`, `canGoBack`/`canGoForward`, `mediaMode`, and `navigate()`, `replace()`, `back()`,
@@ -584,11 +600,22 @@ back without touching the shell's controller or playback state.
 plain Qt Quick items. All items use `Baander.DesktopTheme` tokens and expose `objectName` for tests and screen
 composition:
 
+Icons use the web client's Lucide outline set: `qml/desktop/components/LucideIcons.qml` is generated by
+`node ui/qt/scripts/generate-lucide-icons.mjs` from the installed `lucide-react` package (v1.88.0) and maps the
+desktop concept keys to Lucide 24x24 SVG paths; `DesktopIcon` draws them as stroked `QtQuick.Shapes` paths in the
+requested color and size, keeping tabular numerals and stroke weight consistent with the web icons. The generated
+table and the generator are checked in, with the ISC license in `ui/qt/icons/Lucide-LICENSE.txt`. Buttons, fields,
+comboboxes, menus, badges and the now-playing bar follow the web primitives' metrics: 32 px default controls,
+10 px horizontal padding, 60 ms ease-out hover transitions, 0.5 disabled opacity, 16 px background rings, 6 px
+context-menu radius and a recessed muted centre well in the footer. The sidebar brand and the taskbar icon use
+`ui/qt/icons/app.baander.svg`. Tooltips are popups with a transparent modeless overlay, so labels over the
+collapsed sidebar are not clipped and hovering does not dim the rest of the window.
+
 | Component | API |
 |---|---|
 | `DesktopButton` | `text`, `variant` (`primary`, `secondary`, `ghost`, `outline`, `destructive`, `link`), `size` (`sm`, `md`, `lg`, `iconSm`, `icon`, `iconLg`, `iconXs`), `iconName`, `iconOnly`, `alignment`, `checkable`/`checked`, `enabled`; signals `clicked()`, `activated()`; `activate()` |
 | `DesktopIconButton` | icon-only button with `iconName`, `tooltip`, `accessibleName`, optional `size`/`variant` |
-| `DesktopIcon`, `DesktopText`, `DesktopArtwork` | glyph icon (`name`, `size`, `color`), text with `typeRole`, artwork with `source`, `iconName`, fallback |
+| `DesktopIcon`, `DesktopText`, `DesktopArtwork` | Lucide icon (`name`, `size`, `color`, `filled`), text with `typeRole`, `fontWeight`/`mono` overrides, artwork with `source`, `iconName`, fallback |
 | `DesktopTextField`, `DesktopTextArea` | `text`, `placeholderText`, `label`, `errorText`, `readOnly`, `echoMode`, `input`/`area`, `focusInput()`, signals `accepted()`/`escapePressed()` (text field) |
 | `DesktopComboBox` | `options` (strings or `{label, value, disabled}`), `value`, `optionSelected(value)`, `open()`/`close()`, `selectIndex()` |
 | `DesktopCheckBox`, `DesktopSwitch` | `checked`, `text`, `toggled(checked)`, `toggle()` |
@@ -704,9 +731,11 @@ yet and are shown as unavailable rather than simulated.
 session state plus persisted mode, and checks that closing either window requests one shutdown. `tst_qml` adds
 `tst_desktop_theme.qml`, `tst_desktop_components.qml`, `tst_desktop_router.qml`, `tst_desktop_root.qml`,
 `tst_desktop_shell.qml` (shell layout, media selector, navigation, footer, context panel, now-playing bar, toasts,
-shortcuts and every route manifest entry), `tst_typography.qml` (role metadata, script rules, input rules, mono
+shortcuts and every route manifest entry), `tst_desktop_title_bar.qml` (frameless title-bar dragging, window
+controls, maximize toggle and resize grips), `tst_typography.qml` (role metadata, script rules, input rules, mono
 tabular numerals and bundled fonts), `tst_desktop_mode_ui.qml` (TV box settings mode action),
-`tst_desktop_equalizer.qml` and `tst_desktop_equalizer_lyrics.qml`. `tst_music_engine` covers
+`tst_desktop_equalizer.qml` and `tst_desktop_equalizer_lyrics.qml`; `tst_desktop_api` covers the authenticated API
+bridge, native QML arrays and image URL rewriting. `tst_music_engine` covers
 `applyAudioPreferencesPayload()` applying settings locally without an HTTP preference request; `tst_fonts` checks
 the bundled font resources and variable weights from C++.
 `ui/design-tokens` adds `desktop-theme.test.mjs` beside the existing token tests.
@@ -810,8 +839,9 @@ The package installs:
 
 - `/usr/bin/baander` and `/usr/libexec/baander-tv/baander`, the client launcher and binary.
 - `/usr/share/baander-tv/input.conf`, which mpv loads for the playback keys forwarded to the overlay.
-- `/usr/share/licenses/baander-tv/Geist-OFL.txt` and `/usr/share/licenses/baander-tv/Noto-OFL.txt`, the OFL texts
-  for the bundled fonts.
+- `/usr/share/licenses/baander-tv/Geist-OFL.txt`, `/usr/share/licenses/baander-tv/Noto-OFL.txt` and
+  `/usr/share/licenses/baander-tv/Lucide-LICENSE.txt`, the OFL texts for the bundled fonts and the ISC text for the
+  Lucide icon paths.
 - `/usr/share/applications/app.baander.desktop` and `/usr/share/icons/hicolor/scalable/apps/app.baander.svg` for
   the `app.baander` identity, `Bånder` name and icon used by the process, QML window and mpv video window.
 - `/usr/share/wayland-sessions/baander-tv-session.desktop`, `/usr/libexec/baander-tv-session` and
