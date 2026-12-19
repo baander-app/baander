@@ -168,15 +168,50 @@ public:
         return sendRequest(api, request, response, timeoutMs, error);
     }
 
+    bool getJsonWithHeaders(ApiClient &api, const QString &path,
+                            const QList<QPair<QByteArray, QByteArray>> &headers,
+                            ApiResponse &response, int timeoutMs = 15000, QString *error = nullptr)
+    {
+        ApiRequest request;
+        request.method = "GET";
+        request.path = path;
+        request.headers = headers;
+        return sendRequest(api, request, response, timeoutMs, error);
+    }
+
+    bool sendJson(ApiClient &api, const QByteArray &method, const QString &path, const QJsonObject &body,
+                  ApiResponse &response, int timeoutMs = 15000, QString *error = nullptr)
+    {
+        ApiRequest request;
+        request.method = method;
+        request.path = path;
+        if (!body.isEmpty()) {
+            request.body = QJsonDocument(body).toJson(QJsonDocument::Compact);
+            request.contentType = "application/json";
+        }
+        return sendRequest(api, request, response, timeoutMs, error);
+    }
+
+    bool sendJsonWithHeaders(ApiClient &api, const QByteArray &method, const QString &path,
+                             const QJsonObject &body,
+                             const QList<QPair<QByteArray, QByteArray>> &headers,
+                             ApiResponse &response, int timeoutMs = 15000, QString *error = nullptr)
+    {
+        ApiRequest request;
+        request.method = method;
+        request.path = path;
+        if (!body.isEmpty()) {
+            request.body = QJsonDocument(body).toJson(QJsonDocument::Compact);
+            request.contentType = "application/json";
+        }
+        request.headers = headers;
+        return sendRequest(api, request, response, timeoutMs, error);
+    }
+
     bool postJson(ApiClient &api, const QString &path, const QJsonObject &body, ApiResponse &response,
                   int timeoutMs = 15000, QString *error = nullptr)
     {
-        ApiRequest request;
-        request.method = "POST";
-        request.path = path;
-        request.body = QJsonDocument(body).toJson(QJsonDocument::Compact);
-        request.contentType = "application/json";
-        return sendRequest(api, request, response, timeoutMs, error);
+        return sendJson(api, "POST", path, body, response, timeoutMs, error);
     }
 
     bool loginPhone(const QString &email, const QString &password, PhoneSession &session, QString *error)

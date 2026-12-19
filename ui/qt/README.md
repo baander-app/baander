@@ -102,8 +102,8 @@ directory per layer, such as `tests/core`, and Qt Quick Tests in `tests/qml`.
 
 ### Preview-server integration tests
 
-`tst_preview_integration` runs the client's sign-in, DPoP requests, live sockets and
-empty-catalog screens against an isolated preview server. It skips unless
+`tst_preview_integration` runs the client's sign-in, DPoP requests, live sockets, catalog
+screens and sends against an isolated preview server. It skips unless
 `BAANDER_QT_PREVIEW_URL` names the preview origin from `make preview-url`; the
 persistent `https://baander.test` host and non-preview origins are refused. The test
 signs in `user@baander.test` and `admin@baander.test` through the device flow, so it
@@ -119,10 +119,22 @@ SSL_CERT_FILE="${XDG_STATE_HOME:-$HOME/.local/state}/baander/development/host-se
 QT_QPA_PLATFORM=offscreen ctest --test-dir ui/qt/build -R tst_preview_integration --output-on-failure
 ```
 
-Without `BAANDER_QT_PREVIEW_URL` the test skips, so CI needs no running preview. A new
-preview starts with an empty catalog, so the catalog assertions cover the empty Music
-home, grids, search and viewing rows; seeding a catalog or driving sends from the web
-app is not part of this target.
+Without `BAANDER_QT_PREVIEW_URL` the test skips, so CI needs no running preview. When the
+preview has a populated catalog, the catalog test reads the visible albums and songs
+through the member API, marks an album as loved, records a play, creates a uniquely
+named playlist with one song, checks the Music home rows, grids, album artwork,
+playlist detail and search against the API, and deletes the playlist. On an empty
+catalog it checks the empty Music home, grids, search and viewing rows. The love, play
+and device records remain on the preview; the test tries to delete its playlist even
+when an assertion fails.
+
+The send tests use the two signed-in accounts and their registered TV endpoints. A
+member's temporary browser endpoint loads a visible song through the session API and
+transfers it to that member's TV endpoint, driving a prompt decline, a busy refusal, an
+accepted send that switches members, or a watching-together group send. The TV endpoint
+answers through a local test playback adapter rather than mpv or audio output, and the
+tests close their temporary browser endpoints. A preview without a visible song skips
+these send tests.
 
 `ui/qt/build` is the build directory. Git ignores it, and the Docker build context leaves out all of `ui/qt`.
 

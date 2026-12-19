@@ -369,6 +369,7 @@
           "data.type",
           "data.year",
           "data.label",
+          "data.coverImage.url",
           "data.songs.publicId",
           "data.songs.albumId",
           "data.songs.available",
@@ -1073,13 +1074,184 @@
         "200": [
           "data.revision",
           "data.activeIncarnationId",
+          "data.activeDestinationId",
+          "data.media.kind",
+          "data.media.publicId",
+          "data.desiredState",
+          "data.observedState",
+          "data.transfer.state",
+          "data.transfer.targetIncarnationId",
+          "data.transferResult.state",
+          "data.transferResult.rejectionReason",
           "data.destinations.destinationId",
           "data.destinations.incarnationId",
           "data.destinations.epoch",
+          "data.destinations.name",
+          "data.destinations.kind",
+          "data.destinations.capabilities",
           "data.destinations.available",
-          "data.destinations.observedState"
+          "data.destinations.observedState",
+          "data.commands.id",
+          "data.commands.type",
+          "data.commands.attemptId",
+          "data.commands.revision",
+          "data.commands.incarnationId",
+          "data.commands.epoch"
         ],
         "401": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/session/endpoints",
+      "request": [
+        "deviceId",
+        "endpointId",
+        "name",
+        "kind",
+        "capabilities"
+      ],
+      "responses": {
+        "200": [
+          "data.revision",
+          "data.endpoint.destinationId",
+          "data.endpoint.incarnationId",
+          "data.endpoint.epoch",
+          "data.endpoint.capability"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/session/control",
+      "request": [
+        "requestId",
+        "expectedRevision",
+        "action",
+        "media.kind",
+        "media.publicId",
+        "queue",
+        "currentTrackIndex",
+        "position",
+        "desiredState",
+        "incarnationId"
+      ],
+      "responses": {
+        "200": [
+          "data.revision",
+          "data.media.publicId"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/session/transfer",
+      "request": [
+        "requestId",
+        "expectedRevision",
+        "targetIncarnationId"
+      ],
+      "responses": {
+        "200": [
+          "data.transferResult.state",
+          "data.transferResult.rejectionReason",
+          "data.activeIncarnationId",
+          "data.activeDestinationId",
+          "data.media.kind",
+          "data.media.publicId",
+          "data.desiredState",
+          "data.observedState",
+          "data.destinations.destinationId",
+          "data.destinations.incarnationId",
+          "data.destinations.kind",
+          "data.destinations.name",
+          "data.destinations.available",
+          "data.destinations.capabilities"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/session/ack",
+      "request": [
+        "commandId",
+        "attemptId",
+        "revision",
+        "incarnationId",
+        "epoch",
+        "outcome",
+        "position"
+      ],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/user/albums/loved/{publicId}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.albumPublicId",
+          "data.favorited"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/activity/play",
+      "request": [
+        "songId",
+        "albumId"
+      ],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.songId",
+          "data.albumId"
+        ],
+        "201": [
+          "data.publicId",
+          "data.songId",
+          "data.albumId"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/playlists/",
+      "request": [
+        "name",
+        "description"
+      ],
+      "responses": {
+        "201": [
+          "publicId",
+          "name",
+          "description",
+          "songCount"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/playlists/{publicId}/songs",
+      "request": [
+        "songId"
+      ],
+      "responses": {
+        "201": [
+          "songId",
+          "position"
+        ]
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/playlists/{publicId}",
+      "request": [],
+      "responses": {
+        "204": []
       }
     }
   ]
