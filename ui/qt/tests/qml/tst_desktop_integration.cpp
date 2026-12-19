@@ -337,6 +337,7 @@ private slots:
         QObject *videoSurface = playerWindow->findChild<QObject *>(u"desktopPlayerVideoSurface"_s);
         QVERIFY(videoSurface != nullptr);
         QVERIFY(videoSurface->property("z").toDouble() < 0);
+        QVERIFY(!videoSurface->property("visible").toBool());
         QCOMPARE(playerWindow->color().alpha(), 0);
 
         controller.setPlayerOpen(true);

@@ -545,6 +545,7 @@ FocusScope {
         z: -2
         engine: root.engine
         active: root.visible && root.engine && root.engine.usesRenderContext === true
+        visible: active
     }
 
     Rectangle {
