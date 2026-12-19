@@ -111,6 +111,25 @@ qt_add_qml_module(desktop_screens
         party/PartyRoomsPage.qml
         party/PartyRoomPage.qml
         party/PartyLinkPage.qml
+        admin/ops/OpsPage.qml
+        admin/ops/OpsApi.qml
+        admin/ops/OpsFormat.qml
+        admin/ops/OpsNotice.qml
+        admin/ops/OpsKeyValue.qml
+        admin/ops/OpsStatCard.qml
+        admin/ops/PartyMemberList.qml
+        admin/ops/AdminDashboardTab.qml
+        admin/ops/AdminJobsTab.qml
+        admin/ops/AdminSchedulerTab.qml
+        admin/ops/AdminRateLimitsTab.qml
+        admin/ops/AdminDiagnosticsTab.qml
+        admin/ops/AdminMediaTranscodeTab.qml
+        admin/ops/AdminMediaStorageTab.qml
+        admin/ops/AdminAnalyticsActivityTab.qml
+        admin/ops/AdminAnalyticsRecommendationsTab.qml
+        admin/ops/AdminSettingRow.qml
+        admin/ops/AdminSettingsGeneralTab.qml
+        admin/ops/AdminSettingsConfigHealthTab.qml
         admin/AdminOverviewPage.qml
         admin/AdminLibraryPage.qml
         admin/AdminLibraryDetailPage.qml

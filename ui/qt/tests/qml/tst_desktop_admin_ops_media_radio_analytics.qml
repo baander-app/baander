@@ -1,0 +1,315 @@
+import QtQuick
+import QtTest
+import Baander.Desktop.Screens
+
+TestCase {
+    id: testCase
+    name: "DesktopAdminOpsMediaRadioAnalytics"
+    when: windowShown
+    width: 1280
+    height: 900
+
+    Component {
+        id: fakeApiComponent
+        QtObject {
+            property var requests: []
+            property var responder: null
+
+            function request(method, path, body, query, callback) {
+                const verb = String(method).toUpperCase()
+                const list = requests.slice()
+                list.push({ method: verb, path: String(path), body: body || ({}), query: query || ({}) })
+                requests = list
+                let response = null
+                if (responder) response = responder(verb, String(path), body || ({}), query || ({}))
+                if (!response) response = testCase.ok(null)
+                Qt.callLater(function() {
+                    if (typeof callback === "function") callback(response)
+                })
+                return list.length
+            }
+
+            function calls(method, path) {
+                return requests.filter(function(request) {
+                    return request.method === String(method).toUpperCase() && request.path === path
+                })
+            }
+        }
+    }
+
+    Component {
+        id: superAuthComponent
+        QtObject {
+            property bool isAdmin: true
+            property bool isSuperAdmin: true
+            property var roles: ["ROLE_ADMIN", "ROLE_SUPER_ADMIN"]
+        }
+    }
+
+    Component {
+        id: adminAuthComponent
+        QtObject {
+            property bool isAdmin: true
+            property bool isSuperAdmin: false
+            property var roles: ["ROLE_ADMIN"]
+        }
+    }
+
+    Component { id: mediaComponent; AdminMediaPage {} }
+    Component { id: radioComponent; AdminRadioPage {} }
+    Component { id: analyticsComponent; AdminAnalyticsPage {} }
+
+    function ok(data) {
+        return { ok: true, status: 200, data: data, error: "", errorCode: "", errorReason: "", retryAfterSeconds: 0, networkError: false }
+    }
+
+    function fail(status, message) {
+        return { ok: false, status: status, data: null, error: message, errorCode: "error", errorReason: "", retryAfterSeconds: 0, networkError: false }
+    }
+
+    function createApi() {
+        return createTemporaryObject(fakeApiComponent, testCase.Window.window.contentItem)
+    }
+
+    function test_media_tabs_transcode_storage_missing_check_and_prune() {
+        const api = createApi()
+        api.responder = function(method, path, body, query) {
+            if (method === "GET" && path === "/api/transcode/sessions/")
+                return testCase.ok({ data: [
+                    { publicId: "sess-1", state: "active", priority: "high", videoId: "video1234567890", currentSegmentIndex: 2, createdAt: "2026-12-19T10:00:00Z", updatedAt: "2026-12-19T10:01:00Z" },
+                    { publicId: "sess-2", state: "completed", priority: "normal", videoId: "video2222222222", currentSegmentIndex: 4, createdAt: "2026-12-19T09:00:00Z", updatedAt: "2026-12-19T09:10:00Z" },
+                    { publicId: "sess-3", state: "failed", priority: "normal", videoId: "video3333333333", currentSegmentIndex: null, createdAt: "2026-12-19T08:00:00Z", updatedAt: "2026-12-19T08:10:00Z" }
+                ] })
+            if (method === "GET" && path === "/api/admin/media/storage-stats")
+                return testCase.ok({ data: { totalImages: 12, totalSize: 2097152, byType: [{ type: "poster", count: 10, size: 1572864 }, { type: "backdrop", count: 2, size: 524288 }] } })
+            if (method === "GET" && path === "/api/admin/media/missing-check")
+                return testCase.ok({ data: { totalImages: 12, missingCount: 1, missingImages: [{ publicId: "img-1", path: "/media/a.jpg", type: "poster" }] } })
+            if (method === "POST" && path === "/api/admin/media/prune-missing")
+                return testCase.ok({ data: { dispatched: true } })
+            return testCase.ok({ data: null })
+        }
+        const auth = createTemporaryObject(superAuthComponent, testCase.Window.window.contentItem)
+        const page = createTemporaryObject(mediaComponent, testCase.Window.window.contentItem, { api: api, auth: auth })
+        compare(page.routeName, "admin.media")
+        tryVerify(function() { return page.tabLoader.item !== null && page.tabLoader.item.objectName === "adminMediaTranscodeTab" })
+        const transcode = page.tabLoader.item
+        tryVerify(function() { return !transcode.loading && transcode.sessions.length === 3 })
+        compare(transcode.activeCount, 1)
+        compare(transcode.completedCount, 1)
+        compare(transcode.failedCount, 1)
+        compare(api.calls("GET", "/api/transcode/sessions/").length, 1)
+
+        page.tabs.select("storage")
+        tryVerify(function() { return page.tabLoader.item !== null && page.tabLoader.item.objectName === "adminMediaStorageTab" })
+        const storage = page.tabLoader.item
+        tryVerify(function() { return !storage.statsLoading && storage.stats !== null })
+        compare(storage.stats.totalImages, 12)
+        compare(findChild(storage, "mediaTotalSizeCard").valueText.text, "2.0 MB")
+
+        findChild(storage, "mediaCheckMissing").activate()
+        tryVerify(function() { return !storage.missingLoading && storage.missingResult !== null })
+        compare(storage.missingResult.missingCount, 1)
+        compare(api.calls("GET", "/api/admin/media/missing-check").length, 1)
+
+        findChild(storage, "mediaPruneMissing").activate()
+        const dialog = findChild(storage, "mediaPruneDialog")
+        tryVerify(function() { return dialog.opened })
+        dialog.confirmButton.activate()
+        tryVerify(function() { return storage.pruneKind === "success" && storage.pruneMessage.indexOf("Prune job dispatched") >= 0 })
+        compare(api.calls("POST", "/api/admin/media/prune-missing").length, 1)
+
+        // Regular admins cannot see the missing/prune actions.
+        const adminAuth = createTemporaryObject(adminAuthComponent, testCase.Window.window.contentItem)
+        const adminPage = createTemporaryObject(mediaComponent, testCase.Window.window.contentItem, { api: api, auth: adminAuth })
+        tryVerify(function() { return adminPage.tabLoader.item !== null && adminPage.tabLoader.item.objectName === "adminMediaTranscodeTab" })
+        tryVerify(function() { return !adminPage.tabLoader.item.loading && adminPage.tabLoader.item.sessions.length === 3 })
+        adminPage.tabs.select("storage")
+        tryVerify(function() { return adminPage.tabLoader.item !== null && adminPage.tabLoader.item.objectName === "adminMediaStorageTab" })
+        const adminStorage = adminPage.tabLoader.item
+        verify(!findChild(adminStorage, "mediaCheckMissing").visible)
+        verify(!findChild(adminStorage, "mediaPruneMissing").visible)
+    }
+
+    function test_radio_stats_search_country_filter_and_partial_note() {
+        const api = createApi()
+        let total = 3
+        api.responder = function(method, path, body, query) {
+            if (method === "GET" && path === "/api/radio/countries")
+                return testCase.ok({ data: [{ code: "SE", name: "Sweden" }, { code: "US", name: "United States" }] })
+            if (method === "GET" && path === "/api/radio/stations")
+                return testCase.ok({ data: [
+                    { publicId: "station-1", name: "Radio Jazz", country: "SE", genres: ["jazz", "smooth"], streams: [{ bitrate: 128 }], logo: "logo.png", lastCheckedAt: "2026-12-19T10:00:00Z" },
+                    { publicId: "station-2", name: "Rock FM", country: "US", genres: [], streams: [], logo: null, lastCheckedAt: null }
+                ], meta: { total: total, limit: 500, offset: 0 } })
+            return testCase.ok({ data: null })
+        }
+        const auth = createTemporaryObject(adminAuthComponent, testCase.Window.window.contentItem)
+        const page = createTemporaryObject(radioComponent, testCase.Window.window.contentItem, { api: api, auth: auth })
+        compare(page.routeName, "admin.radio")
+        tryVerify(function() { return !page.loading && page.stations.length === 2 && !page.countriesLoading && page.countries.length === 2 })
+        compare(page.total, 3)
+        compare(page.stationRows.length, 2)
+        compare(page.stationRows[0][2], "jazz, smooth")
+        compare(page.stationRows[0][3], "128k")
+        compare(page.stationRows[1][4], "0")
+        verify(!page.complete)
+        verify(findChild(page, "radioPartialNote").visible)
+        verify(findChild(page, "radioCountriesStat").visible === false)
+        verify(findChild(page, "radioStationsStat").visible)
+
+        findChild(page, "radioSearchField").text = "jazz"
+        findChild(page, "radioApplyFilters").activate()
+        tryVerify(function() { return api.calls("GET", "/api/radio/stations").length === 2 })
+        let call = api.calls("GET", "/api/radio/stations")[1]
+        compare(call.query.q, "jazz")
+        compare(call.query.limit, 500)
+
+        const countryCombo = findChild(page, "radioCountryFilter")
+        countryCombo.selectIndex(1)
+        tryVerify(function() { return api.calls("GET", "/api/radio/stations").length === 3 })
+        call = api.calls("GET", "/api/radio/stations")[2]
+        compare(call.query.country, "SE")
+        compare(call.query.q, "jazz")
+
+        // A refusal is visible and retryable.
+        api.responder = function(method, path, body, query) {
+            if (method === "GET" && path === "/api/radio/stations") return testCase.fail(500, "Radio service unavailable")
+            return testCase.ok({ data: null })
+        }
+        findChild(page, "radioApplyFilters").activate()
+        tryVerify(function() { return page.loadError.indexOf("Radio service unavailable") >= 0 })
+        verify(findChild(page, "radioLoadError").visible)
+        api.responder = function(method, path, body, query) {
+            if (method === "GET" && path === "/api/radio/stations") return testCase.ok({ data: [], meta: { total: 0, limit: 500, offset: 0 } })
+            return testCase.ok({ data: null })
+        }
+        findChild(page, "radioApplyFilters").activate()
+        tryVerify(function() { return page.loadError.length === 0 && page.stations.length === 0 })
+        verify(findChild(page, "radioStationsTable").visible)
+    }
+
+    function test_analytics_activity_and_recommendations_actions() {
+        const api = createApi()
+        let jobState = "pending"
+        let failGenerate = false
+        const job = {
+            public_id: "rec-1", status: "pending", is_full: true, total_songs: 10, completed_songs: 2,
+            current_strategy: "content", strategy_counts: { content: 1 }, progress_percentage: 20,
+            created_at: "2026-12-19T10:00:00Z", started_at: "2026-12-19T10:00:05Z", completed_at: null,
+            fail_reason: null, metadata: { trigger: "admin" }, original_job_id: null
+        }
+        api.responder = function(method, path, body, query) {
+            if (method === "GET" && path === "/api/admin/activity/summary")
+                return testCase.ok({ data: { total_plays: 42, unique_tracks: 20, unique_artists: 8, total_listening_time: 7200 } })
+            if (method === "GET" && path === "/api/admin/activity/engagement")
+                return testCase.ok({ data: { active_users: 5, avg_plays_per_user: 8.4, avg_session_length: 360.4 } })
+            if (method === "GET" && path === "/api/admin/activity/top-tracks")
+                return testCase.ok({ data: [{ track_name: "Song A", artist_name: "Artist A", album_name: "Album A", play_count: 12 }] })
+            if (method === "GET" && path === "/api/admin/activity/top-artists")
+                return testCase.ok({ data: [{ artist_name: "Artist A", play_count: 12 }] })
+            if (method === "GET" && path === "/api/admin/recommendations/coverage")
+                return testCase.ok({ data: { total_tracks: 100, tracks_with_recommendations: 60, tracks_without_recommendations: 40, coverage_percentage: 60 } })
+            if (method === "GET" && path === "/api/admin/recommendations/source-quality")
+                return testCase.ok({ data: { by_source_type: { collaborative: 30, content: 20 }, avg_confidence_score: 0.875 } })
+            if (method === "GET" && path === "/api/admin/recommendations/freshness")
+                return testCase.ok({ data: { avg_age_seconds: 7200, last_generated_at: "2026-12-19T08:00:00Z" } })
+            if (method === "GET" && path === "/api/admin/recommendations/jobs")
+                return testCase.ok({ data: [Object.assign({}, job, { status: jobState })] })
+            if (method === "GET" && path === "/api/admin/recommendations/jobs/rec-1")
+                return testCase.ok({ data: Object.assign({}, job, { status: jobState }) })
+            if (method === "DELETE" && path === "/api/admin/recommendations/jobs/rec-1") {
+                jobState = "cancelled"
+                return { ok: true, status: 204, data: null, error: "", errorCode: "", errorReason: "", retryAfterSeconds: 0, networkError: false }
+            }
+            if (method === "POST" && path === "/api/admin/recommendations/jobs/rec-1/requeue")
+                return testCase.ok({ data: { public_id: "rec-2", mode: "full", status: "pending" } })
+            if (method === "POST" && path === "/api/admin/recommendations/generate") {
+                if (failGenerate) return testCase.fail(422, "No songs to process")
+                return testCase.ok({ data: { public_id: "rec-3", mode: body.mode, status: "pending", execution: "async" } })
+            }
+            return testCase.ok({ data: null })
+        }
+        const auth = createTemporaryObject(adminAuthComponent, testCase.Window.window.contentItem)
+        const page = createTemporaryObject(analyticsComponent, testCase.Window.window.contentItem, { api: api, auth: auth })
+        compare(page.routeName, "admin.analytics")
+        tryVerify(function() { return page.tabLoader.item !== null && page.tabLoader.item.objectName === "adminAnalyticsActivityTab" })
+        const activity = page.tabLoader.item
+        tryVerify(function() {
+            return !activity.summaryLoading && activity.summary !== null
+                && !activity.engagementLoading && activity.engagement !== null
+                && !activity.tracksLoading && activity.topTracks.length === 1
+                && !activity.artistsLoading && activity.topArtists.length === 1
+        })
+        compare(activity.summary.total_plays, 42)
+        compare(activity.topTrackRows[0][1], "Song A")
+        const summaryCall = api.calls("GET", "/api/admin/activity/summary")[0]
+        verify(summaryCall.query.from.length === 10)
+        verify(summaryCall.query.to.length === 10)
+
+        // Empty range is rejected client-side and visibly.
+        findChild(activity, "activityFrom").text = ""
+        findChild(activity, "activityApply").activate()
+        wait(0)
+        compare(activity.validationError.length > 0, true)
+        verify(findChild(activity, "activityValidationError").visible)
+        compare(api.calls("GET", "/api/admin/activity/summary").length, 1)
+
+        findChild(activity, "activityFrom").text = "2026-11-19"
+        findChild(activity, "activityApply").activate()
+        tryVerify(function() { return api.calls("GET", "/api/admin/activity/summary").length === 2 })
+        compare(api.calls("GET", "/api/admin/activity/summary")[1].query.from, "2026-11-19")
+        tryVerify(function() {
+            return !activity.summaryLoading && !activity.engagementLoading
+                && !activity.tracksLoading && !activity.artistsLoading
+        })
+
+        page.tabs.select("recommendations")
+        tryVerify(function() { return page.tabLoader.item !== null && page.tabLoader.item.objectName === "adminAnalyticsRecommendationsTab" })
+        const rec = page.tabLoader.item
+        tryVerify(function() {
+            return !rec.coverageLoading && rec.coverage !== null
+                && !rec.qualityLoading && rec.quality !== null
+                && !rec.freshnessLoading && rec.freshness !== null
+                && !rec.jobsLoading && rec.jobs.length === 1
+                && rec.activeJob !== null
+        })
+        compare(rec.sourceQualityRows.length, 2)
+        compare(findChild(rec, "recommendationsGenerate").enabled, false)
+
+        // Cancel active job after confirm.
+        findChild(rec, "recommendationsCancelActive").activate()
+        const dialog = findChild(rec, "recommendationsConfirmDialog")
+        tryVerify(function() { return dialog.opened })
+        dialog.confirmButton.activate()
+        tryVerify(function() { return rec.actionKind === "success" && rec.actionMessage.indexOf("cancelled") >= 0 })
+        compare(api.calls("DELETE", "/api/admin/recommendations/jobs/rec-1").length, 1)
+        tryVerify(function() { return rec.activeJob === null && rec.jobs.length === 1 && rec.jobs[0].status === "cancelled" })
+
+        // Requeue the cancelled job.
+        tryVerify(function() { return findChild(rec, "recommendationJobRequeue-rec-1") !== null })
+        findChild(rec, "recommendationJobRequeue-rec-1").activate()
+        tryVerify(function() { return rec.actionMessage.indexOf("requeued as rec-2") >= 0 })
+        compare(api.calls("POST", "/api/admin/recommendations/jobs/rec-1/requeue").length, 1)
+
+        // Job detail endpoint.
+        rec.openJob("rec-1")
+        tryVerify(function() { return !rec.jobDetailLoading && rec.selectedJob !== null })
+        compare(api.calls("GET", "/api/admin/recommendations/jobs/rec-1").length, 1)
+        compare(rec.selectedJob.public_id, "rec-1")
+
+        // Generate in full mode.
+        const mode = findChild(rec, "recommendationsMode")
+        mode.selectIndex(1)
+        wait(0)
+        findChild(rec, "recommendationsGenerate").activate()
+        tryVerify(function() { return api.calls("POST", "/api/admin/recommendations/generate").length === 1 })
+        compare(api.calls("POST", "/api/admin/recommendations/generate")[0].body.mode, "full")
+        tryVerify(function() { return rec.actionMessage.indexOf("started (job rec-3)") >= 0 })
+
+        // Server refusal is visible.
+        failGenerate = true
+        findChild(rec, "recommendationsGenerate").activate()
+        tryVerify(function() { return rec.actionKind === "error" && rec.actionMessage.indexOf("No songs to process") >= 0 })
+        verify(findChild(rec, "recommendationsNotice").messageText.text.indexOf("No songs to process") >= 0)
+    }
+}
