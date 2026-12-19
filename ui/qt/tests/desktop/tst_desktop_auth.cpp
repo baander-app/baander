@@ -157,6 +157,8 @@ private slots:
         QCOMPARE(saved.profile.value(u"publicId"_s).toString(), u"user_00000000000000001"_s);
         QCOMPARE(saved.nonce, u"login-nonce-2"_s);
         QVERIFY(saved.keyBackend == KeyBackend::File);
+        QCOMPARE(controller->keyStorageBackend(), u"file"_s);
+        QVERIFY(controller->keyStorageSummary().contains(u"Files"_s));
         QCOMPARE(fixture.fileKeyCount(), 1);
         QCOMPARE(fileMode(controller->authStore().sessionFilePath()), mode_t(0600));
         const QString keyFile = QDir(QDir(fixture.dataDirectory).filePath(u"keys"_s))

@@ -14,20 +14,25 @@ struct KeyStorageStatus {
     KeyBackend newKeyBackend = KeyBackend::File;
     TpmProbeResult tpm;
     QString summary;
+    bool error = false;
 
-    bool hasError() const { return tpm.isError(); }
+    bool hasError() const { return error || tpm.isError(); }
 };
 
 /**
- * Chooses the backend for new member keys from the startup TPM probe and loads existing keys
- * from the backend recorded with each member, whatever the current probe says.
+ * Chooses the backend for new keys from the startup probe and loads existing keys from
+ * the backend recorded with each member. On Linux the TPM 2.0 ES256 store is preferred
+ * when its signing probe fits the budget; on macOS and Windows the platform-native
+ * Keychain or Credential Manager store is preferred and falls back to the 0600 file store.
+ * BAANDER_KEY_STORAGE=file forces the file backend for tests and headless sessions.
  */
 class KeyStorage
 {
 public:
     using ProbeFunction = std::function<TpmProbeResult()>;
 
-    KeyStorage(KeyStore &fileStore, KeyStore &tpmStore, ProbeFunction probe = {});
+    KeyStorage(KeyStore &fileStore, KeyStore &tpmStore, ProbeFunction probe = {},
+               KeyStore *nativeStore = nullptr);
 
     KeyStorageStatus probe();
     const KeyStorageStatus &status() const;
@@ -42,7 +47,8 @@ private:
     const KeyStore &storeFor(KeyBackend backend) const;
 
     KeyStore &fileStore_;
-    KeyStore &tpmStore_;
+    KeyStore *tpmStore_ = nullptr;
+    KeyStore *nativeStore_ = nullptr;
     ProbeFunction probe_;
     bool probed_ = false;
     KeyStorageStatus status_;

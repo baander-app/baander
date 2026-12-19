@@ -495,6 +495,7 @@ LocalHttpServer::Response mediaFixtureHandler(const LocalHttpServer::Request &re
 
 AppOptions fixtureOptions(const QString &directory, const FakeSessionServer &server)
 {
+    qputenv("BAANDER_KEY_STORAGE", "file");
     AppOptions options;
     options.dataDirectory = directory;
     options.serverBaseUrl = server.baseUrl();

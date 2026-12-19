@@ -2,6 +2,7 @@
 
 #include "app/playback_adapter.h"
 #include "app/viewing_bridge.h"
+#include "core/platform_key_store.h"
 #include "core/viewing_model.h"
 
 #include <QDir>
@@ -77,7 +78,8 @@ AppController::AppController(const AppOptions &options, QObject *parent)
     , options_(options)
     , fileKeys_(QDir(resolveDataDirectory(options.dataDirectory)).filePath(QStringLiteral("keys")))
     , tpmKeys_(QDir(resolveDataDirectory(options.dataDirectory)).filePath(QStringLiteral("tpm")))
-    , keyStorage_(fileKeys_, tpmKeys_, options.tpmProbe)
+    , platformKeys_(core::createPlatformKeyStore())
+    , keyStorage_(fileKeys_, tpmKeys_, options.tpmProbe, platformKeys_.get())
     , memberStore_(QDir(resolveDataDirectory(options.dataDirectory)).filePath(QStringLiteral("members")))
     , pinStore_(QDir(resolveDataDirectory(options.dataDirectory)).filePath(QStringLiteral("pins")))
     , memberManager_(memberStore_, keyStorage_, options.serverBaseUrl)
@@ -371,8 +373,7 @@ QString AppController::boxKeyStorageSummary() const { return keyStorage_.status(
 
 QString AppController::boxKeyStorageBackend() const
 {
-    return keyStorage_.status().newKeyBackend == core::KeyBackend::Tpm
-        ? QStringLiteral("tpm") : QStringLiteral("file");
+    return core::keyBackendName(keyStorage_.status().newKeyBackend);
 }
 
 QString AppController::boxConfigPath() const

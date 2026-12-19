@@ -1,4 +1,5 @@
 #include "desktop/desktop_auth_controller.h"
+#include "core/platform_key_store.h"
 
 #include "core/api_client.h"
 #include "core/box_config.h"
@@ -91,11 +92,13 @@ DesktopAuthController::DesktopAuthController(const DesktopAuthOptions &options, 
     , dataDirectory_(resolveDataDirectory(options.dataDirectory))
     , fileKeys_(dataDirectory_ + QStringLiteral("/keys"))
     , tpmKeys_(dataDirectory_ + QStringLiteral("/tpm"))
+    , platformKeys_(baander::core::createPlatformKeyStore())
     , keyStorage_(fileKeys_, tpmKeys_,
                   options.tpmProbe
                       ? options.tpmProbe
                       : std::function<baander::core::TpmProbeResult()>(
-                            [] { return baander::core::TpmKeyStore::probeSigning(); }))
+                            [] { return baander::core::TpmKeyStore::probeSigning(); }),
+                  platformKeys_.get())
     , store_(dataDirectory_)
     , api_(new baander::core::ApiClient(options.networkManager, this))
     , serverUrl_(serverConfig_.serverUrl())
@@ -110,6 +113,16 @@ DesktopAuthController::DesktopAuthController(const DesktopAuthOptions &options, 
 }
 
 DesktopAuthController::~DesktopAuthController() = default;
+
+QString DesktopAuthController::keyStorageBackend() const
+{
+    return baander::core::keyBackendName(keyStorage_.status().newKeyBackend);
+}
+
+QString DesktopAuthController::keyStorageSummary() const
+{
+    return keyStorage_.status().summary;
+}
 
 QStringList DesktopAuthController::roles() const
 {

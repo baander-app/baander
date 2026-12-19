@@ -144,6 +144,7 @@ struct Fixture {
 
     DesktopAuthOptions options(QNetworkAccessManager *manager = nullptr) const
     {
+        qputenv("BAANDER_KEY_STORAGE", "file");
         DesktopAuthOptions options;
         options.settingsFile = settingsFile;
         options.dataDirectory = dataDirectory;

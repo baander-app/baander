@@ -35,7 +35,13 @@ FocusScope {
     property int pinLockedForSeconds: 0
     property var savedFocusItem: null
 
-    readonly property string backendLabel: keyStorageBackend === "tpm" ? "TPM" : "Files"
+    readonly property string backendLabel: {
+        const backend = String(keyStorageBackend);
+        if (backend === "tpm" || backend === "tpm2") return "TPM";
+        if (backend === "macos-keychain") return "macOS Keychain";
+        if (backend === "windows-credential-manager") return "Windows Credential Manager";
+        return "Files";
+    }
     readonly property string pinStatus: hasPin ? "PIN is on" : "PIN is off"
     readonly property string statusText: statusMessage.length > 0 ? statusMessage
         : (clearingPin || reapprovalActive ? "Approve from your phone again to clear the PIN." : "")

@@ -4,8 +4,10 @@ qt_add_library(core STATIC
     secure_file.cpp secure_file.h
     key_store.cpp key_store.h
     signature_format.cpp signature_format.h
+    ed25519_key.cpp ed25519_key.h
     file_key_store.cpp file_key_store.h
     tpm_key_store.cpp tpm_key_store.h
+    platform_key_store.cpp platform_key_store.h
     key_storage.cpp key_storage.h
     dpop_proof.cpp dpop_proof.h
     api_client.cpp api_client.h
@@ -57,4 +59,13 @@ if(PkgConfig_FOUND)
     else()
         message(STATUS "baander-qt core: tpm2-tss not found; TPM key store disabled, file backend only")
     endif()
+endif()
+
+if(APPLE)
+    target_sources(core PRIVATE keychain_key_storage.cpp keychain_key_storage.h)
+    target_link_libraries(core PRIVATE "-framework Security" "-framework CoreFoundation")
+endif()
+if(WIN32)
+    target_sources(core PRIVATE wincred_key_storage.cpp wincred_key_storage.h)
+    target_link_libraries(core PRIVATE Advapi32 Crypt32)
 endif()

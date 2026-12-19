@@ -1,13 +1,22 @@
+#include "core/base64url.h"
+#include "core/dpop_proof.h"
+#include "core/ed25519_key.h"
 #include "core/file_key_store.h"
 #include "core/key_storage.h"
+#include "core/keychain_key_storage.h"
 #include "core/signature_format.h"
 #include "core/tpm_key_store.h"
+#include "core/wincred_key_storage.h"
 
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonDocument>
 #include <QJsonObject>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QUrl>
+#include <QUuid>
 
 #include <openssl/ec.h>
 #include <openssl/evp.h>
@@ -20,6 +29,44 @@ using namespace Qt::StringLiterals;
 using namespace baander::core;
 
 namespace {
+
+bool verifyEd25519(const QByteArray &publicRaw, const QByteArray &signingInput, const QByteArray &signature)
+{
+    EVP_PKEY *key = EVP_PKEY_new_raw_public_key(EVP_PKEY_ED25519, nullptr,
+                                                reinterpret_cast<const unsigned char *>(publicRaw.constData()),
+                                                static_cast<size_t>(publicRaw.size()));
+    if (key == nullptr) return false;
+    EVP_MD_CTX *context = EVP_MD_CTX_new();
+    const bool ok = context != nullptr
+                    && EVP_DigestVerifyInit(context, nullptr, nullptr, nullptr, key) == 1
+                    && EVP_DigestVerify(context,
+                                        reinterpret_cast<const unsigned char *>(signature.constData()),
+                                        static_cast<size_t>(signature.size()),
+                                        reinterpret_cast<const unsigned char *>(signingInput.constData()),
+                                        static_cast<size_t>(signingInput.size())) == 1;
+    if (context != nullptr) EVP_MD_CTX_free(context);
+    EVP_PKEY_free(key);
+    return ok;
+}
+
+bool dpopProofVerifiesAgainstExportedJwk(DpopKey &key)
+{
+    const QString proof = buildDpopProof(key, "GET", QUrl(u"https://baander.app/api/test"_s));
+    const QStringList parts = proof.split(QLatin1Char('.'));
+    if (parts.size() != 3) return false;
+    const QJsonObject header = QJsonDocument::fromJson(base64UrlDecode(parts.at(0))).object();
+    if (header.value(u"alg"_s).toString() != u"EdDSA"_s) return false;
+    const QJsonObject jwk = header.value(u"jwk"_s).toObject();
+    if (jwk.value(u"kty"_s).toString() != u"OKP"_s
+        || jwk.value(u"crv"_s).toString() != u"Ed25519"_s || jwk.contains(u"d"_s)) {
+        return false;
+    }
+    const QByteArray publicRaw = base64UrlDecode(jwk.value(u"x"_s).toString());
+    const QByteArray signature = base64UrlDecode(parts.at(2));
+    const QByteArray signingInput = (parts.at(0) + QLatin1Char('.') + parts.at(1)).toLatin1();
+    return publicRaw.size() == 32 && signature.size() == 64
+        && verifyEd25519(publicRaw, signingInput, signature);
+}
 
 class FakeKey final : public DpopKey
 {
@@ -50,9 +97,22 @@ public:
     }
 
     KeyBackend backend() const override { return backend_; }
+    bool isAvailable(QString *detail) const override
+    {
+        if (!available) {
+            if (detail != nullptr) *detail = unavailableDetail;
+            return false;
+        }
+        return true;
+    }
 
     std::shared_ptr<DpopKey> create(const QString &keyId, QString *error) override
     {
+        ++createCalls;
+        if (failCreate) {
+            if (error != nullptr) *error = u"native store refused"_s;
+            return nullptr;
+        }
         if (keys_.contains(keyId)) {
             if (error != nullptr) *error = u"exists"_s;
             return nullptr;
@@ -81,6 +141,11 @@ public:
         return keys_.contains(keyId);
     }
 
+    bool available = true;
+    QString unavailableDetail = u"backend locked"_s;
+    bool failCreate = false;
+    int createCalls = 0;
+
 private:
     KeyBackend backend_;
     QHash<QString, std::shared_ptr<DpopKey>> keys_;
@@ -93,6 +158,22 @@ class KeyStorageTest : public QObject
     Q_OBJECT
 
 private slots:
+    void initTestCase()
+    {
+        savedEnv_ = qgetenv("BAANDER_KEY_STORAGE");
+    }
+
+    void init()
+    {
+        qunsetenv("BAANDER_KEY_STORAGE");
+    }
+
+    void cleanupTestCase()
+    {
+        if (savedEnv_.isNull()) qunsetenv("BAANDER_KEY_STORAGE");
+        else qputenv("BAANDER_KEY_STORAGE", savedEnv_);
+    }
+
     void fileBackendWritesPrivateKeyWith0600AndLoadsIt()
     {
         QTemporaryDir directory;
@@ -298,6 +379,215 @@ private slots:
         QVERIFY(fileStore.contains(u"new-member"_s));
     }
 
+    void ed25519Pkcs8DerAndPemRoundTripVerifyDpopProofs()
+    {
+        QString error;
+        const auto key = Ed25519DpopKey::generate(KeyBackend::Keychain, &error);
+        QVERIFY2(key != nullptr, qPrintable(error));
+        QCOMPARE(key->algorithm(), u"EdDSA"_s);
+        QVERIFY(dpopProofVerifiesAgainstExportedJwk(*key));
+
+        const QByteArray der = key->pkcs8Der(&error);
+        QVERIFY2(!der.isEmpty(), qPrintable(error));
+        const auto loadedDer = Ed25519DpopKey::fromPkcs8Der(der, KeyBackend::WinCred, &error);
+        QVERIFY2(loadedDer != nullptr, qPrintable(error));
+        QCOMPARE(loadedDer->backend(), KeyBackend::WinCred);
+        QCOMPARE(loadedDer->publicJwk(), key->publicJwk());
+        QCOMPARE(loadedDer->sign("input"), key->sign("input"));
+        QVERIFY(dpopProofVerifiesAgainstExportedJwk(*loadedDer));
+
+        const QByteArray pem = key->pem(&error);
+        QVERIFY2(!pem.isEmpty(), qPrintable(error));
+        const auto loadedPem = Ed25519DpopKey::fromPem(pem, KeyBackend::File, &error);
+        QVERIFY2(loadedPem != nullptr, qPrintable(error));
+        QCOMPARE(loadedPem->publicJwk(), key->publicJwk());
+
+        QVERIFY(Ed25519DpopKey::fromPkcs8Der(QByteArrayLiteral("not a key"), KeyBackend::Keychain, &error) == nullptr);
+        QVERIFY(!error.isEmpty());
+    }
+
+    void nativeBackendSelectionUsesPlatformStoreAndFallsBackWhenUnavailable()
+    {
+        FakeStore fileStore(KeyBackend::File);
+        FakeStore tpmStore(KeyBackend::Tpm);
+        FakeStore keychainStore(KeyBackend::Keychain);
+        keychainStore.available = false;
+        keychainStore.unavailableDetail = u"macOS Keychain unavailable: interaction not allowed"_s;
+        KeyStorage unavailable(fileStore, tpmStore, [] { return TpmProbeResult::missing(); },
+                               &keychainStore);
+        const KeyStorageStatus lockedStatus = unavailable.probe();
+        QVERIFY(lockedStatus.newKeyBackend == KeyBackend::File);
+        QVERIFY(lockedStatus.hasError());
+        QVERIFY2(lockedStatus.summary.contains(u"interaction not allowed"_s),
+                 qPrintable(lockedStatus.summary));
+
+        keychainStore.available = true;
+        FakeStore winCredStore(KeyBackend::WinCred);
+        KeyStorage keychain(fileStore, tpmStore, [] { return TpmProbeResult::missing(); },
+                            &keychainStore);
+        const KeyStorageStatus keychainStatus = keychain.probe();
+        QVERIFY(keychainStatus.newKeyBackend == KeyBackend::Keychain);
+        QVERIFY(!keychainStatus.hasError());
+        QCOMPARE(keychainStatus.summary, u"macOS Keychain (Ed25519)"_s);
+        QCOMPARE(keyBackendName(KeyBackend::Keychain), u"macos-keychain"_s);
+
+        KeyBackend chosen = KeyBackend::File;
+        QString error;
+        const auto key = keychain.createKey(u"member-keychain"_s, &chosen, &error);
+        QVERIFY2(key != nullptr, qPrintable(error));
+        QVERIFY(chosen == KeyBackend::Keychain);
+        QVERIFY(key->backend() == KeyBackend::Keychain);
+        QVERIFY(keychainStore.contains(u"member-keychain"_s));
+        QVERIFY(!fileStore.contains(u"member-keychain"_s));
+        QCOMPARE(keychainStore.backendName(), u"macos-keychain"_s);
+
+        KeyStorage wincred(fileStore, tpmStore, [] { return TpmProbeResult::missing(); },
+                           &winCredStore);
+        const KeyStorageStatus wincredStatus = wincred.probe();
+        QVERIFY(wincredStatus.newKeyBackend == KeyBackend::WinCred);
+        QCOMPARE(wincredStatus.summary, u"Windows Credential Manager (Ed25519)"_s);
+        QCOMPARE(keyBackendName(KeyBackend::WinCred), u"windows-credential-manager"_s);
+        QCOMPARE(winCredStore.backendName(), u"windows-credential-manager"_s);
+
+        keychainStore.failCreate = true;
+        chosen = KeyBackend::File;
+        const auto fallback = keychain.createKey(u"member-fallback"_s, &chosen, &error);
+        QVERIFY2(fallback != nullptr, qPrintable(error));
+        QVERIFY(error.isEmpty());
+        QVERIFY(chosen == KeyBackend::File);
+        QVERIFY(fallback->backend() == KeyBackend::File);
+        QVERIFY(fileStore.contains(u"member-fallback"_s));
+        QVERIFY(keychain.status().newKeyBackend == KeyBackend::File);
+        QVERIFY(keychain.status().summary.contains(u"macos-keychain unavailable"_s));
+    }
+
+    void environmentOverrideForcesFileBackendWithoutProbingNativeStores()
+    {
+        const QByteArray previous = qgetenv("BAANDER_KEY_STORAGE");
+        qputenv("BAANDER_KEY_STORAGE", "file");
+        const auto restore = qScopeGuard([previous] {
+            if (previous.isNull()) qunsetenv("BAANDER_KEY_STORAGE");
+            else qputenv("BAANDER_KEY_STORAGE", previous);
+        });
+
+        FakeStore fileStore(KeyBackend::File);
+        FakeStore tpmStore(KeyBackend::Tpm);
+        FakeStore keychainStore(KeyBackend::Keychain);
+        bool probed = false;
+        KeyStorage storage(fileStore, tpmStore,
+                           [&probed] { probed = true; return TpmProbeResult::ready(50.0, 40); },
+                           &keychainStore);
+        const KeyStorageStatus status = storage.probe();
+        QVERIFY(status.newKeyBackend == KeyBackend::File);
+        QVERIFY(!status.hasError());
+        QVERIFY(status.summary.contains(u"BAANDER_KEY_STORAGE"_s));
+        QVERIFY(!probed);
+        QCOMPARE(keychainStore.createCalls, 0);
+
+        KeyBackend chosen = KeyBackend::Keychain;
+        QString error;
+        const auto key = storage.createKey(u"member-env-file"_s, &chosen, &error);
+        QVERIFY2(key != nullptr, qPrintable(error));
+        QVERIFY(chosen == KeyBackend::File);
+        QVERIFY(fileStore.contains(u"member-env-file"_s));
+        QCOMPARE(keychainStore.createCalls, 0);
+    }
+
+    void backendNamesAcceptLegacyPersistenceAliases()
+    {
+        QCOMPARE(keyBackendName(KeyBackend::Tpm), u"tpm2"_s);
+        QCOMPARE(keyBackendName(KeyBackend::File), u"file"_s);
+        QCOMPARE(keyBackendFromName(u"tpm"_s).value_or(KeyBackend::File), KeyBackend::Tpm);
+        QCOMPARE(keyBackendFromName(u"tpm2"_s).value_or(KeyBackend::File), KeyBackend::Tpm);
+        QCOMPARE(keyBackendFromName(u"macos-keychain"_s).value_or(KeyBackend::File), KeyBackend::Keychain);
+        QCOMPARE(keyBackendFromName(u"keychain"_s).value_or(KeyBackend::File), KeyBackend::Keychain);
+        QCOMPARE(keyBackendFromName(u"windows-credential-manager"_s).value_or(KeyBackend::File),
+                 KeyBackend::WinCred);
+        QCOMPARE(keyBackendFromName(u"wincred"_s).value_or(KeyBackend::File), KeyBackend::WinCred);
+        QVERIFY(!keyBackendFromName(u"unknown"_s).has_value());
+    }
+
+#if defined(Q_OS_MACOS)
+    void keychainBackendRoundTripsRotatesAndDeletes()
+    {
+        const QString service = u"app.baander.dpop.test."_s
+            + QUuid::createUuid().toString(QUuid::WithoutBraces);
+        KeychainKeyStorage store(service);
+        QString detail;
+        if (!store.isAvailable(&detail)) QSKIP(qPrintable(detail));
+        QCOMPARE(store.backend(), KeyBackend::Keychain);
+        QCOMPARE(store.backendName(), u"macos-keychain"_s);
+        const QString keyId = u"test-"_s + QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const auto cleanup = qScopeGuard([&store, &keyId] { store.remove(keyId); });
+
+        QString error;
+        const auto key = store.generateKey(keyId, &error);
+        QVERIFY2(key != nullptr, qPrintable(error));
+        QCOMPARE(key->backend(), KeyBackend::Keychain);
+        QCOMPARE(key->algorithm(), u"EdDSA"_s);
+        QVERIFY(dpopProofVerifiesAgainstExportedJwk(*key));
+        QVERIFY(store.contains(keyId));
+
+        KeychainKeyStorage second(service);
+        const auto loaded = second.loadKey(keyId, &error);
+        QVERIFY2(loaded != nullptr, qPrintable(error));
+        QCOMPARE(loaded->publicJwk(), key->publicJwk());
+        QCOMPARE(loaded->sign("same-input"), key->sign("same-input"));
+        QVERIFY(dpopProofVerifiesAgainstExportedJwk(*loaded));
+
+        const auto rotated = store.generateKey(keyId, &error);
+        QVERIFY2(rotated != nullptr, qPrintable(error));
+        QVERIFY(rotated->publicJwk() != key->publicJwk());
+        const auto reloaded = second.loadKey(keyId, &error);
+        QVERIFY2(reloaded != nullptr, qPrintable(error));
+        QCOMPARE(reloaded->publicJwk(), rotated->publicJwk());
+
+        QVERIFY2(store.deleteKey(keyId, &error), qPrintable(error));
+        QVERIFY(!store.contains(keyId));
+        QVERIFY(store.loadKey(keyId, &error) == nullptr);
+    }
+#endif
+
+#if defined(Q_OS_WIN)
+    void winCredentialManagerBackendRoundTripsRotatesAndDeletes()
+    {
+        WinCredKeyStorage store(u"app.baander.dpop.test."_s
+                                + QUuid::createUuid().toString(QUuid::WithoutBraces));
+        QString detail;
+        if (!store.isAvailable(&detail)) QSKIP(qPrintable(detail));
+        QCOMPARE(store.backend(), KeyBackend::WinCred);
+        QCOMPARE(store.backendName(), u"windows-credential-manager"_s);
+        const QString keyId = u"test-"_s + QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const auto cleanup = qScopeGuard([&store, &keyId] { store.remove(keyId); });
+
+        QString error;
+        const auto key = store.generateKey(keyId, &error);
+        QVERIFY2(key != nullptr, qPrintable(error));
+        QCOMPARE(key->backend(), KeyBackend::WinCred);
+        QCOMPARE(key->algorithm(), u"EdDSA"_s);
+        QVERIFY(dpopProofVerifiesAgainstExportedJwk(*key));
+        QVERIFY(store.contains(keyId));
+
+        WinCredKeyStorage second;
+        const auto loaded = second.loadKey(keyId, &error);
+        QVERIFY2(loaded != nullptr, qPrintable(error));
+        QCOMPARE(loaded->publicJwk(), key->publicJwk());
+        QCOMPARE(loaded->sign("same-input"), key->sign("same-input"));
+        QVERIFY(dpopProofVerifiesAgainstExportedJwk(*loaded));
+
+        const auto rotated = store.generateKey(keyId, &error);
+        QVERIFY2(rotated != nullptr, qPrintable(error));
+        QVERIFY(rotated->publicJwk() != key->publicJwk());
+        const auto reloaded = second.loadKey(keyId, &error);
+        QVERIFY2(reloaded != nullptr, qPrintable(error));
+        QCOMPARE(reloaded->publicJwk(), rotated->publicJwk());
+
+        QVERIFY2(store.deleteKey(keyId, &error), qPrintable(error));
+        QVERIFY(!store.contains(keyId));
+        QVERIFY(store.loadKey(keyId, &error) == nullptr);
+    }
+#endif
+
     void realProbeDistinguishesMissingFromUnopenable()
     {
         const bool hasDevice = QFile::exists(u"/dev/tpmrm0"_s) || QFile::exists(u"/dev/tpm0"_s);
@@ -314,6 +604,9 @@ private slots:
             QVERIFY(!result.detail.isEmpty());
         }
     }
+
+private:
+    QByteArray savedEnv_;
 };
 
 QTEST_GUILESS_MAIN(KeyStorageTest)

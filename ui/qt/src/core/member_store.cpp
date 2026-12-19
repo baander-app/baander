@@ -22,12 +22,12 @@ void setError(QString *error, const QString &message)
 
 QString backendToString(KeyBackend backend)
 {
-    return backend == KeyBackend::Tpm ? QStringLiteral("tpm") : QStringLiteral("file");
+    return keyBackendName(backend);
 }
 
 KeyBackend backendFromString(const QString &text)
 {
-    return text == QStringLiteral("tpm") ? KeyBackend::Tpm : KeyBackend::File;
+    return keyBackendFromName(text).value_or(KeyBackend::File);
 }
 
 QJsonObject memberToJson(const Member &member)

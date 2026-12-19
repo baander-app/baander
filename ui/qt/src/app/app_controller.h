@@ -401,6 +401,7 @@ private:
 
     core::FileKeyStore fileKeys_;
     core::TpmKeyStore tpmKeys_;
+    std::unique_ptr<core::KeyStore> platformKeys_;
     core::KeyStorage keyStorage_;
     core::MemberStore memberStore_;
     core::PinStore pinStore_;

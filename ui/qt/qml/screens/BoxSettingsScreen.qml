@@ -19,7 +19,13 @@ FocusScope {
     property string modeSwitchText: "Switch to desktop mode"
     property var uiMode: typeof uiModeController !== "undefined" ? uiModeController : null
 
-    readonly property string backendLabel: keyStorageBackend === "tpm" ? "TPM" : "Files"
+    readonly property string backendLabel: {
+        const backend = String(keyStorageBackend);
+        if (backend === "tpm" || backend === "tpm2") return "TPM";
+        if (backend === "macos-keychain") return "macOS Keychain";
+        if (backend === "windows-credential-manager") return "Windows Credential Manager";
+        return "Files";
+    }
     readonly property string refreshRateStateText: refreshRateMatching ? "On" : "Off"
     readonly property string refreshRateButtonText: "Refresh rate matching: " + refreshRateStateText
     readonly property string statusText: statusMessage

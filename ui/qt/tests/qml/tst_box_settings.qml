@@ -120,5 +120,10 @@ TestCase {
         wait(0);
         compare(screen.keyStorageBackendText.text, "TPM");
         compare(screen.keyStorageSummaryText.text, "TPM (23 proofs in 12.4 ms)");
+
+        screen.keyStorageBackend = "macos-keychain";
+        compare(screen.keyStorageBackendText.text, "macOS Keychain");
+        screen.keyStorageBackend = "windows-credential-manager";
+        compare(screen.keyStorageBackendText.text, "Windows Credential Manager");
     }
 }

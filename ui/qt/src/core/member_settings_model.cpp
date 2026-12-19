@@ -89,7 +89,7 @@ int MemberSettingsModel::lockedForSeconds() const
 
 QString MemberSettingsModel::keyStorageBackend() const
 {
-    return keyStorage_.status().newKeyBackend == KeyBackend::Tpm ? QStringLiteral("tpm") : QStringLiteral("file");
+    return keyBackendName(keyStorage_.status().newKeyBackend);
 }
 
 QString MemberSettingsModel::keyStorageSummary() const

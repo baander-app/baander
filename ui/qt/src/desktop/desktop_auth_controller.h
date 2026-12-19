@@ -67,6 +67,8 @@ class DesktopAuthController : public QObject
     Q_PROPERTY(QString notice READ notice NOTIFY noticeChanged)
     Q_PROPERTY(QString serverUrl READ serverUrl NOTIFY serverUrlChanged)
     Q_PROPERTY(bool hasServerUrl READ hasServerUrl NOTIFY serverUrlChanged)
+    Q_PROPERTY(QString keyStorageBackend READ keyStorageBackend NOTIFY keyStorageChanged)
+    Q_PROPERTY(QString keyStorageSummary READ keyStorageSummary NOTIFY keyStorageChanged)
     Q_PROPERTY(bool registrationOpen READ isRegistrationOpen NOTIFY registrationChanged)
     Q_PROPERTY(bool registrationChecked READ isRegistrationChecked NOTIFY registrationChanged)
     Q_PROPERTY(QString guestSetupStatus READ guestSetupStatus NOTIFY guestSetupChanged)
@@ -142,6 +144,8 @@ public:
     QString notice() const { return notice_; }
     QString serverUrl() const { return serverUrl_; }
     bool hasServerUrl() const { return !serverUrl_.isEmpty(); }
+    QString keyStorageBackend() const;
+    QString keyStorageSummary() const;
     bool isRegistrationOpen() const { return registrationOpen_; }
     bool isRegistrationChecked() const { return registrationChecked_; }
     QString guestSetupStatus() const { return guestSetupStatus_; }
@@ -193,6 +197,7 @@ signals:
     void profileChanged();
     void sessionChanged();
     void serverUrlChanged();
+    void keyStorageChanged();
     void errorMessageChanged();
     void noticeChanged();
     void totpRequiredChanged();
@@ -241,6 +246,7 @@ private:
     QString dataDirectory_;
     baander::core::FileKeyStore fileKeys_;
     baander::core::TpmKeyStore tpmKeys_;
+    std::unique_ptr<baander::core::KeyStore> platformKeys_;
     baander::core::KeyStorage keyStorage_;
     DesktopAuthStore store_;
     baander::core::ApiClient *api_ = nullptr;

@@ -356,7 +356,7 @@ private slots:
         DeviceFlow tpmFlow(&tpmApi, tpmFixture.keyStorage, tpmFixture.store);
         PinService tpmService(tpmFixture.pins, tpmFlow);
         MemberSettingsModel tpmSettings(tpmFixture.store, tpmFixture.pins, tpmService, tpmFixture.keyStorage);
-        QCOMPARE(tpmSettings.keyStorageBackend(), u"tpm"_s);
+        QCOMPARE(tpmSettings.keyStorageBackend(), u"tpm2"_s);
         QVERIFY(tpmSettings.keyStorageSummary().contains(u"TPM"_s));
     }
 

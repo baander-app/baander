@@ -20,13 +20,12 @@ void setError(QString *error, const QString &message)
 
 QString backendName(baander::core::KeyBackend backend)
 {
-    return backend == baander::core::KeyBackend::Tpm ? QStringLiteral("tpm") : QStringLiteral("file");
+    return baander::core::keyBackendName(backend);
 }
 
 baander::core::KeyBackend backendFromName(const QString &name)
 {
-    return name == QStringLiteral("tpm") ? baander::core::KeyBackend::Tpm
-                                         : baander::core::KeyBackend::File;
+    return baander::core::keyBackendFromName(name).value_or(baander::core::KeyBackend::File);
 }
 
 } // namespace

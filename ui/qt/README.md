@@ -28,10 +28,9 @@ both and switches live between them without restarting playback or live sessions
 without a scene graph. The `desktop` library links Qt Qml for the JS callback types of its API bridge; its session
 controller uses the same core DPoP and key-store types as the TV box flows.
 `core` holds the application identity, the DPoP proof builder and signed HTTP client,
-the DPoP key stores (an OpenSSL Ed25519 file backend and a TPM 2.0 ES256 backend built when `tpm2-tss` is
-found), member sign-in, storage and entry PINs (salted Argon2id hashes through OpenSSL's `ARGON2ID` KDF in
-`0600` files, with a 60-second lock after five wrong entries), the active member whose switch releases the
-previous member's live session, the picker and member settings models, the per-member live WebSocket
+the DPoP key stores, member sign-in, storage and entry PINs (salted Argon2id hashes through OpenSSL's
+`ARGON2ID` KDF in `0600` files, with a 60-second lock after five wrong entries), the active member whose
+switch releases the previous member's live session, the picker and member settings models, the per-member live WebSocket
 and `tv` playback endpoint with its offline report queue, and the send arbitration that answers
 another member's playback transfer prepare with the TV prompt, member switch or refusal reason. The
 `Baander.Screens` module holds the picker, PIN entry, member settings, TV prompt and send failure
@@ -95,6 +94,30 @@ insert, remove, reorder and clear update `PlaybackQueue`, remap the active index
 mpv playlist entries. Clearing keeps the current track running until the stop command arrives, and out-of-bounds
 cursors or malformed queues are rejected without changing the queue.
 
+### DPoP key storage
+
+New member and desktop DPoP keys use the platform-native store when it is usable and fall back to OpenSSL
+Ed25519 private-key files with mode `0600`. Linux prefers the TPM 2.0 ES256 backend when the `tpm2-tss` build
+is present and its 40-proof signing probe fits the 500 ms budget; macOS uses `KeychainKeyStorage` with
+`Security.framework` generic-password items under service `app.baander.dpop`, account equal to the key slot
+id, `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` and `kSecAttrSynchronizable=false`, storing a PKCS#8
+DER Ed25519 key; Windows uses `WinCredKeyStorage` with `CredWriteW`/`CredReadW`/`CredDeleteW` generic
+credentials named `app.baander.dpop/<slot>` and persisted with `CRED_PERSIST_LOCAL_MACHINE`. All Ed25519
+backends share one OpenSSL `EVP_DigestSign` `EdDSA` key implementation and DPoP proof builder. A locked login
+Keychain (`errSecInteractionNotAllowed`) or a restricted Windows session where `CredWriteW` fails reports the
+backend unavailable and leaves the file backend in use without crashing. Each member and desktop session
+records its key's backend; `KeyStorage` loads existing keys from that recorded backend regardless of the
+current probe.
+
+`BAANDER_KEY_STORAGE=file` forces the 0600 file backend before probing TPM, Keychain or Credential Manager,
+which keeps automated tests and headless runners off the developer's personal keychain; the platform test
+`BAANDER_KEYCHAIN_SERVICE` and `WinCredKeyStorage`'s prefix argument isolate temporary service/target names.
+The active backend name is reported consistently as `tpm2`, `macos-keychain`,
+`windows-credential-manager` or `file` by `KeyStorage`, `DesktopAuthController`, `MemberSettingsModel` and
+the box settings screen. `tst_key_storage` covers Ed25519 DER/PEM round trips and DPoP proof verification,
+native selection and fallback, the environment override, legacy backend-name aliases, and on macOS/Windows
+the real Keychain or Credential Manager round trip, rotation and deletion with unique test slots.
+
 The box configuration file accepts `refresh_rate_matching=off` (also `false`, `no`, `0`) to turn refresh-rate
 switching off; it defaults on. `DisplayModeController` switches displays within a 0.05 % relative match of the video
 frame rate, prefers the active resolution and the native 1x rate, accepts integer multiples such as `23.976 x 5 =
@@ -105,8 +128,8 @@ frame rate, prefers the active resolution and the native 1x rate, accepts intege
 `main.cpp` passes the active window's screen identity (the kscreen output name, Win32 device name or CoreGraphics
 display id) so multi-monitor playback switches the right output. It also accepts `cec_device` (default
 `/dev/cec0`) and `cec_physical_address` (default `1.0.0.0`) for the HDMI-CEC wake device and the box's HDMI physical
-address. The rail's Box settings screen shows the server URL, key storage backend with TPM status, and the
-refresh-rate matching toggle; toggling applies to the running `VideoPlaybackEngine` immediately (switching or
+address. The rail's Box settings screen shows the server URL, the active key storage backend and availability
+summary (`tpm2`, `macos-keychain`, `windows-credential-manager` or `file`), and the refresh-rate matching toggle; toggling applies to the running `VideoPlaybackEngine` immediately (switching or
 restoring the active video) and saves the file atomically while preserving comments and unrelated keys, keeping 0600
 or 0644 permissions. `tst_box_config`, `tst_playback_engine` and `tst_app_controller` cover the write path, live
 toggle and controller wiring.
@@ -262,9 +285,11 @@ zypper install git-core cmake ninja gcc-c++ nodejs-default libopenssl-devel tpm2
 ```
 
 CMake enables the TPM 2.0 key store when `pkg-config` finds `tss2-esys` and `tss2-tctildr`; install `tpm2-0-tss-devel` to
-build it. Without those libraries the client builds the file key backend and reports the TPM as unavailable. CMake
-enables the SDL3 gamepad backend when `pkg-config` finds `sdl3`; install `SDL3-devel` to build it. Without SDL3 the
-client builds with keyboard, media-remote and CEC input, and the gamepad tests use the injectable source seam.
+build it. Without those libraries the client builds the file key backend and reports the TPM as unavailable. On
+macOS CMake links `Security.framework` and `CoreFoundation` for the Keychain backend; on Windows it links
+`Advapi32` and `Crypt32` for Credential Manager. CMake enables the SDL3 gamepad backend when `pkg-config` finds `sdl3`;
+install `SDL3-devel` to build it. Without SDL3 the client builds with keyboard, media-remote and CEC input, and the
+gamepad tests use the injectable source seam.
 
 From the repository root:
 
