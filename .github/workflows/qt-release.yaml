@@ -22,7 +22,7 @@ permissions:
 
 concurrency:
     group: qt-release-${{ inputs.tag || github.ref }}
-    cancel-in-progress: false
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
     QT_MEDIA_CACHE_PREFIX: ui/qt/build/qt-media
@@ -31,7 +31,7 @@ jobs:
     build-linux-rpm:
         name: Linux RPM
         if: github.server_url == 'https://github.com'
-        runs-on: ubuntu-latest
+        runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
         timeout-minutes: 120
         container:
             image: registry.opensuse.org/opensuse/tumbleweed@sha256:363dc54d36f6be98369d96620604d8c8b491b196206976176209bb244ba7cc4e
@@ -148,7 +148,7 @@ jobs:
     build-macos-dmg:
         name: macOS DMG
         if: github.server_url == 'https://github.com'
-        runs-on: macos-15
+        runs-on: ${{ github.server_url == 'https://github.com' && 'macos-15' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
         timeout-minutes: 180
         permissions:
             contents: read
@@ -182,7 +182,7 @@ jobs:
                     ref: ${{ inputs.tag || github.ref }}
 
             -   name: Set up Python
-                uses: actions/setup-python@v5
+                uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
                 with:
                     python-version: '3.12'
 
@@ -192,7 +192,7 @@ jobs:
                     brew install cmake ninja meson pkgconf nasm git openssl@3 shaderc spirv-cross vulkan-headers vulkan-loader molten-vk
 
             -   name: Install Qt
-                uses: jurplel/install-qt-action@v4
+                uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
                 with:
                     version: '6.12.*'
                     modules: 'qtwebsockets'
@@ -292,7 +292,7 @@ jobs:
     build-windows:
         name: Windows package
         if: github.server_url == 'https://github.com'
-        runs-on: windows-latest
+        runs-on: ${{ github.server_url == 'https://github.com' && 'windows-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
         timeout-minutes: 180
         permissions:
             contents: read
@@ -326,7 +326,7 @@ jobs:
                     ref: ${{ inputs.tag || github.ref }}
 
             -   name: Install MSYS2 toolchain and Qt
-                uses: msys2/setup-msys2@v2
+                uses: msys2/setup-msys2@f84a36b4009b96413f91c01441130855db9392e5 # v2.9.0
                 with:
                     msystem: UCRT64
                     update: true
@@ -416,7 +416,7 @@ jobs:
             - build-linux-rpm
             - build-macos-dmg
             - build-windows
-        runs-on: ubuntu-latest
+        runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
         timeout-minutes: 15
         permissions:
             contents: write

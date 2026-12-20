@@ -50,11 +50,17 @@ Every authorization-code request is a pushed request. The authorization code it 
 
 ### Installation
 
-An instance started through the deployment preset from production images built from one source revision. It is the only installation the operator guide documents; worktree previews, the persistent development instance and the [development Compose stack](#development-compose-stack) are not installations.
+An instance started through the deployment preset from production images built from or published for one source revision. It is the only installation the operator guide documents; worktree previews, the persistent development instance and the [development Compose stack](#development-compose-stack) are not installations.
+
+The source installation builds its images on the host; the [turnkey Compose installation](#turnkey-compose-installation) pulls published images.
+
+### Turnkey Compose installation
+
+An installation started by `deploy/compose/docker-compose.yml`: its `controller` service from the operator image runs the deployment preset against the host Docker daemon, pulls the published application, worker, gateway and database images, and starts the deployment under its own project. The launcher project is named `<deployment name>-install`, separate from the deployment project, and provides `docker compose -p <deployment name> exec` access to the deployment's services.
 
 ### Command context
 
-How an operator reaches an installation's services: the `dc` shell function, `docker compose --project-name <deployment name>`, used for `exec`, `logs` and `ps`. The preset's start and stop actions own the services' lifecycle, so `dc up`, `dc run` and `dc down` are not part of it.
+How an operator reaches an installation's services: the `dc` shell function, `docker compose --project-name <deployment name>`, used for `exec`, `logs` and `ps`. A turnkey installation runs the same commands against its deployment project, while `docker compose up -d --wait` and `docker compose down` manage its launcher and controller. The preset's start and stop actions own the services' lifecycle, so `dc up`, `dc run` and `dc down` are not part of it.
 
 ### Docker proxy
 

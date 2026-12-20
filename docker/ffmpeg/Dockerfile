@@ -1,6 +1,8 @@
 # Stage: System dependencies + Rust toolchain (shared base for all builder stages)
 FROM buildpack-deps:trixie@sha256:53cc146418fe93a530d1e2dc2deac5ed5b075e3612d5e17ab3b5f6bfaade48fb AS base-builder
 
+ARG TARGETARCH
+
 RUN set -xe \
     && DEBIAN_FRONTEND=noninteractive apt-get update -qq \
     && DEBIAN_FRONTEND=noninteractive apt-get install -yqq -o=Dpkg::Use-Pty=0 \
@@ -22,8 +24,14 @@ RUN set -xe \
 
 ENV RUSTUP_HOME=/usr/local/rustup \
     CARGO_HOME=/usr/local/cargo
-RUN curl -fsSL https://static.rust-lang.org/rustup/archive/1.29.3/x86_64-unknown-linux-gnu/rustup-init -o /tmp/rustup-init \
-    && echo 'b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55  /tmp/rustup-init' | sha256sum -c - \
+RUN set -xe \
+    && case "${TARGETARCH}" in \
+         amd64) rustup_target=x86_64-unknown-linux-gnu; rustup_sha256=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55 ;; \
+         arm64) rustup_target=aarch64-unknown-linux-gnu; rustup_sha256=9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282 ;; \
+         *) echo "Unsupported build architecture: ${TARGETARCH}" >&2; exit 1 ;; \
+       esac \
+    && curl -fsSL "https://static.rust-lang.org/rustup/archive/1.29.3/${rustup_target}/rustup-init" -o /tmp/rustup-init \
+    && echo "${rustup_sha256}  /tmp/rustup-init" | sha256sum -c - \
     && chmod +x /tmp/rustup-init \
     && /tmp/rustup-init -y --profile minimal --no-modify-path --default-toolchain 1.100.0 \
     && rm /tmp/rustup-init \
@@ -31,7 +39,7 @@ RUN curl -fsSL https://static.rust-lang.org/rustup/archive/1.29.3/x86_64-unknown
 
 # Intermediate stage: shared env for library builds that install to /dist
 FROM base-builder AS lib-builder
-ENV PKG_CONFIG_PATH=/dist/lib/pkgconfig:/usr/local/lib/x86_64-linux-gnu/pkgconfig:/usr/local/lib/pkgconfig:/usr/local/share/pkgconfig:/usr/lib/x86_64-linux-gnu/pkgconfig:/usr/lib/pkgconfig:/usr/share/pkgconfig \
+ENV PKG_CONFIG_PATH=/dist/lib/pkgconfig:/usr/local/lib/pkgconfig:/usr/local/share/pkgconfig:/usr/lib/pkgconfig:/usr/share/pkgconfig \
     CFLAGS=-I/dist/include \
     LDFLAGS=-L/dist/lib
 
@@ -39,7 +47,7 @@ ENV PKG_CONFIG_PATH=/dist/lib/pkgconfig:/usr/local/lib/x86_64-linux-gnu/pkgconfi
 FROM base-builder AS ffmpeg-base
 
 # The patches, each checked before it is applied, make the script refuse every download,
-# build rav1e from its lock file, build rav1e and zix for the x86-64 baseline instead of
+# build rav1e from its lock file, build rav1e and zix for a portable baseline instead of
 # the build machine's CPU, and unpack the dependency trees libjxl and glslang would fetch
 # from the packages directory.
 WORKDIR /usr/src
@@ -276,6 +284,21 @@ RUN curl -fsSL https://github.com/fraunhoferhhi/vvenc/archive/refs/tags/v1.14.0.
     && cmake --build vvenc/build -j"$(nproc)" \
     && cmake --install vvenc/build
 
+# --- dovi_tool 2.3.4 (Dolby Vision RPU generator and injector, builder only) ---
+# The CLI is released for both Linux architectures. Select the archive the target
+# architecture runs so the Dolby Vision test clips can be authored in the image.
+FROM base-builder AS dovi-tool
+COPY --from=ffmpeg-base /usr/src/ffmpeg-build-script/packages/dovi_tool-2.3.4-x86_64-unknown-linux-musl.tar.gz /usr/src/ffmpeg-build-script/packages/dovi_tool-2.3.4-aarch64-unknown-linux-musl.tar.gz /tmp/
+RUN set -xe \
+    && case "$(dpkg --print-architecture)" in \
+         amd64) archive=dovi_tool-2.3.4-x86_64-unknown-linux-musl.tar.gz ;; \
+         arm64) archive=dovi_tool-2.3.4-aarch64-unknown-linux-musl.tar.gz ;; \
+         *) echo "Unsupported dovi_tool architecture: $(dpkg --print-architecture)" >&2; exit 1 ;; \
+       esac \
+    && mkdir /tmp/dovi_tool \
+    && tar -xzf "/tmp/${archive}" -C /tmp/dovi_tool \
+    && install -m 0755 /tmp/dovi_tool/dovi_tool /usr/local/bin/dovi-tool
+
 # --- Dolby Vision pictures (PHP from the application image's base, by the same digest) ---
 # The RPUs, written by dovi_tool from the build script's packages, and the raw pictures
 # the clips are made from: the profile 5 picture is converted with the matrices its RPU
@@ -283,13 +306,10 @@ RUN curl -fsSL https://github.com/fraunhoferhhi/vvenc/archive/refs/tags/v1.14.0.
 # so a change here does not rebuild FFmpeg. php-dependencies.json declares this FROM, so
 # check:php-dependencies fails when its PHP version and the application's differ.
 FROM php:8.5.14-zts-trixie@sha256:84b4f663b01778bee5dab2e248b7dc6f76a1ba5dfa1d9fe2bf56d7f2f6573fbf AS dolby-vision-pictures
-COPY --from=ffmpeg-base /usr/src/ffmpeg-build-script/packages/dovi_tool-2.3.4-x86_64-unknown-linux-musl.tar.gz /tmp/
+COPY --from=dovi-tool /usr/local/bin/dovi-tool /usr/local/bin/dovi-tool
 COPY docker/ffmpeg/dolby-vision /usr/src/dolby-vision
 RUN --network=none set -xe \
-    && mkdir /tmp/dovi_tool \
-    && tar -xzf /tmp/dovi_tool-2.3.4-x86_64-unknown-linux-musl.tar.gz -C /tmp/dovi_tool \
-    && bash /usr/src/dolby-vision/make-clips.sh pictures /tmp/dovi_tool/dovi_tool /pictures \
-    && rm -rf /tmp/dovi_tool
+    && bash /usr/src/dolby-vision/make-clips.sh pictures /usr/local/bin/dovi-tool /pictures
 
 # ============================================================
 # FFmpeg final: merge all library artifacts and rebuild
@@ -332,7 +352,7 @@ COPY docker/ffmpeg/disc/ffmpeg-8.1-explicit-bluray-playlist.patch /usr/src/ffmpe
 FROM ffmpeg-prepared AS ffmpeg-final
 RUN set -xe \
     && WORKSPACE=/usr/src/ffmpeg-build-script/workspace \
-    && export PKG_CONFIG_PATH="$WORKSPACE/lib/pkgconfig:/usr/local/lib/x86_64-linux-gnu/pkgconfig:/usr/local/lib/pkgconfig:/usr/local/share/pkgconfig:/usr/lib/x86_64-linux-gnu/pkgconfig:/usr/lib/pkgconfig:/usr/share/pkgconfig:/usr/lib64/pkgconfig" \
+    && export PKG_CONFIG_PATH="$WORKSPACE/lib/pkgconfig:/usr/local/lib/pkgconfig:/usr/local/share/pkgconfig:/usr/lib/pkgconfig:/usr/share/pkgconfig" \
     && sed -i "s#/dist#$WORKSPACE#g" "$WORKSPACE"/lib/pkgconfig/*.pc \
     && FFMPEG_SRC="$(ls -d /usr/src/ffmpeg-build-script/packages/FFmpeg-* | head -1)" \
     && cd "$FFMPEG_SRC" \
@@ -390,14 +410,12 @@ RUN set -xe \
 # which the runtime image ships for the smoke, worker qualification and the media tests,
 # made from the dolby-vision-pictures stage's RPUs and pictures. dovi_tool stays in the
 # builder stages.
+COPY --from=dovi-tool /usr/local/bin/dovi-tool /usr/local/bin/dovi-tool
 COPY docker/ffmpeg/dolby-vision /usr/src/dolby-vision
 COPY --from=dolby-vision-pictures /pictures /usr/src/dolby-vision-pictures
 RUN --network=none set -xe \
-    && mkdir /tmp/dovi_tool \
-    && tar -xzf /usr/src/ffmpeg-build-script/packages/dovi_tool-2.3.4-x86_64-unknown-linux-musl.tar.gz -C /tmp/dovi_tool \
     && bash /usr/src/dolby-vision/make-clips.sh clips /usr/src/ffmpeg-build-script/workspace/bin/ffmpeg \
-       /tmp/dovi_tool/dovi_tool /usr/src/dolby-vision-pictures /opt/baander/dolby-vision \
-    && rm -rf /tmp/dovi_tool
+       /usr/local/bin/dovi-tool /usr/src/dolby-vision-pictures /opt/baander/dolby-vision
 
 COPY docker/ffmpeg/smoke.sh docker/ffmpeg/expected-capabilities.txt /usr/src/smoke/
 RUN set -xe \

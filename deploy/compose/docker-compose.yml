@@ -1,0 +1,48 @@
+name: ${BAANDER_NAME:-baander}-install
+
+# Turnkey installation. The controller deploys the web stack and managed worker pair through
+# the host Docker daemon, using the same preset and pre-built images as a source installation.
+# Change defaults in a .env file beside this file or in the shell that runs Compose; point
+# BAANDER_VERSION at a published release tag to pin every Baander image to one revision.
+services:
+    controller:
+        image: ghcr.io/baander-app/baander-operator:${BAANDER_VERSION:-latest}
+        restart: unless-stopped
+        user: "0:0"
+        security_opt:
+            - label=disable
+        stop_grace_period: 480s
+        entrypoint: ["/usr/local/bin/start-installer.sh"]
+        environment:
+            BAANDER_STATE_DIRECTORY: /state
+            BAANDER_STATE_VOLUME: ${BAANDER_NAME:-baander}-install-state
+            BAANDER_NAME: ${BAANDER_NAME:-baander}
+            BAANDER_SIZE: ${BAANDER_SIZE:-16}
+            BAANDER_CAPABILITY: ${BAANDER_CAPABILITY:-transcode}
+            BAANDER_ORIGIN: ${BAANDER_ORIGIN:-}
+            BAANDER_LISTEN_ADDRESS: ${BAANDER_LISTEN_ADDRESS:-127.0.0.1}
+            BAANDER_LISTEN_PORT: ${BAANDER_LISTEN_PORT:-8080}
+            BAANDER_APPLICATION_IMAGE: ghcr.io/baander-app/baander:${BAANDER_VERSION:-latest}
+            BAANDER_WORKER_IMAGE: ghcr.io/baander-app/baander-worker:${BAANDER_VERSION:-latest}
+            BAANDER_OPERATOR_IMAGE: ghcr.io/baander-app/baander-operator:${BAANDER_VERSION:-latest}
+            BAANDER_POSTGRES_IMAGE: ghcr.io/baander-app/baander-postgres:${BAANDER_POSTGRES_VERSION:-latest}
+            BAANDER_GATEWAY_IMAGE: ${BAANDER_GATEWAY_IMAGE:-}
+            BAANDER_REDIS_IMAGE: ${BAANDER_REDIS_IMAGE:-}
+            BAANDER_CONFIG_FILE: ${BAANDER_CONFIG_FILE:-}
+            BAANDER_PULL_IMAGES: ${BAANDER_PULL_IMAGES:-true}
+            BAANDER_HARDWARE_ACCELERATOR: ${BAANDER_HARDWARE_ACCELERATOR:-}
+            BAANDER_HARDWARE_DEVICE: ${BAANDER_HARDWARE_DEVICE:-}
+            BAANDER_HARDWARE_GROUP: ${BAANDER_HARDWARE_GROUP:-}
+        volumes:
+            - ${DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock
+            - state:/state
+        healthcheck:
+            test: ["CMD", "/usr/local/bin/start-installer.sh", "--healthcheck"]
+            interval: 15s
+            timeout: 10s
+            retries: 3
+            start_period: 300s
+
+volumes:
+    state:
+        name: ${BAANDER_NAME:-baander}-install-state

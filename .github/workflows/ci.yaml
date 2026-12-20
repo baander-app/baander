@@ -2803,7 +2803,7 @@ jobs:
     # cache. build-and-push receives it and pushes it once every check passed.
     production-image:
         runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
-        timeout-minutes: 60
+        timeout-minutes: 90
         container:
             image: ${{ github.server_url == 'https://github.com' && 'ghcr.io' || vars.REGISTRY_URL }}/${{ github.server_url == 'https://github.com' && 'baander-app' || vars.REGISTRY_OWNER }}/baander-runner:f46c6148ad63d4b84a401383457dad6e84b3ea87
         permissions:
@@ -2814,6 +2814,10 @@ jobs:
         outputs:
             image: ${{ steps.production.outputs.image }}
             image-id: ${{ steps.production.outputs.id }}
+            worker-image: ${{ steps.production.outputs.worker-image }}
+            worker-image-id: ${{ steps.production.outputs.worker-image-id }}
+            operator-image: ${{ steps.production.outputs.operator-image }}
+            operator-image-id: ${{ steps.production.outputs.operator-image-id }}
         steps:
             -   name: Free host disk on GitHub
                 # See the build job; the production build needs the space too.
@@ -2892,19 +2896,39 @@ jobs:
                       --revision "${{ github.event.pull_request.head.sha || github.sha }}" \
                       --output var/test-runs/application-inventory-production
 
-            # The ID is read before docker save: an archive of any other image fails
+            -   name: Build production worker image
+                run: |
+                    php scripts/build-application.php --buildx \
+                      --target worker \
+                      --revision "${{ github.event.pull_request.head.sha || github.sha }}" \
+                      --tag "${CI_IMAGE}-worker-production"
+
+            -   name: Build production operator image
+                run: |
+                    php scripts/build-application.php --buildx \
+                      --target dev-operator \
+                      --revision "${{ github.event.pull_request.head.sha || github.sha }}" \
+                      --tag "${CI_IMAGE}-operator"
+
+            # The IDs are read before docker save: an archive of any other image fails
             # build-and-push's comparison instead of being published.
             -   name: Pack the production image
                 id: production
                 run: |
                     set -o pipefail
                     id=$(docker image inspect --format '{{.Id}}' "${CI_IMAGE}-production")
+                    worker=$(docker image inspect --format '{{.Id}}' "${CI_IMAGE}-worker-production")
+                    operator=$(docker image inspect --format '{{.Id}}' "${CI_IMAGE}-operator")
                     mkdir -p /tmp/production-image
                     started=$(date +%s)
-                    docker save "${CI_IMAGE}-production" | zstd -T0 -3 -q -o /tmp/production-image/production-image.tar.zst
+                    docker save "${CI_IMAGE}-production" "${CI_IMAGE}-worker-production" "${CI_IMAGE}-operator" | zstd -T0 -3 -q -o /tmp/production-image/production-image.tar.zst
                     echo "Packed $(stat -c %s /tmp/production-image/production-image.tar.zst) bytes in $(( $(date +%s) - started )) s"
                     echo "image=${CI_IMAGE}-production" >> "$GITHUB_OUTPUT"
                     echo "id=$id" >> "$GITHUB_OUTPUT"
+                    echo "worker-image=${CI_IMAGE}-worker-production" >> "$GITHUB_OUTPUT"
+                    echo "worker-image-id=$worker" >> "$GITHUB_OUTPUT"
+                    echo "operator-image=${CI_IMAGE}-operator" >> "$GITHUB_OUTPUT"
+                    echo "operator-image-id=$operator" >> "$GITHUB_OUTPUT"
 
             -   name: Upload the production image on GitHub
                 if: github.server_url == 'https://github.com'
@@ -2945,6 +2969,104 @@ jobs:
                     path: var/test-runs/application-inventory-production/
                     if-no-files-found: ignore
                     retention-days: 14
+
+    production-image-arm64:
+        runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-24.04-arm' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
+        timeout-minutes: 120
+        permissions:
+            contents: read
+        outputs:
+            image: ${{ steps.arm.outputs.image }}
+            image-id: ${{ steps.arm.outputs.image-id }}
+            worker-image: ${{ steps.arm.outputs.worker-image }}
+            worker-image-id: ${{ steps.arm.outputs.worker-image-id }}
+            operator-image: ${{ steps.arm.outputs.operator-image }}
+            operator-image-id: ${{ steps.arm.outputs.operator-image-id }}
+        steps:
+            -   name: Checkout
+                if: github.server_url == 'https://github.com'
+                env:
+                    GIT_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                run: |
+                    if [ "$GITHUB_SERVER_URL" = https://github.com ]; then
+                        auth="basic $(printf 'x-access-token:%s' "$GIT_TOKEN" | base64 | tr -d '\n')"
+                    else
+                        auth="token $GIT_TOKEN"
+                    fi
+                    git config --global --add safe.directory "$PWD"
+                    git init -q
+                    git remote add origin ${{ github.event.repository.clone_url }}
+                    git -c http.extraHeader="Authorization: $auth" fetch -q origin "${{ github.event.pull_request.head.sha || github.sha }}"
+                    git checkout -q --detach "${{ github.event.pull_request.head.sha || github.sha }}"
+                    test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha || github.sha }}"
+
+            # The native arm64 runner has no PHP tooling image. It builds the frontend
+            # and invokes Docker directly with the same build arguments the tooling fills.
+            -   name: Build arm64 web frontend
+                if: github.server_url == 'https://github.com'
+                run: |
+                    docker run --rm --user "$(id -u):$(id -g)" \
+                      --env HOME=/tmp --env COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
+                      --volume "$PWD:/src:z" --workdir /src/ui/web \
+                      node:24.22.2-trixie-slim@sha256:0820eaa85e07d0490446dd01d14707e17e6108a36988cf374899cd057eb3812d \
+                      sh -ec 'corepack yarn install --immutable && corepack yarn build && node scripts/verify-build.mjs'
+
+            -   name: Build production arm64 images
+                if: github.server_url == 'https://github.com'
+                run: |
+                    set -euo pipefail
+                    export DOCKER_BUILDKIT=1
+                    ARM_IMAGE="baander-arm64:${{ github.run_id }}-${{ github.run_attempt }}"
+                    layout=$(python3 -c 'import json; print(json.dumps(json.load(open("packages/baander-configuration/resources/application-layout.json")), separators=(",", ":")))')
+                    app_home=$(python3 -c 'import json; print(json.load(open("packages/baander-configuration/resources/application-layout.json"))["root"])')
+                    operator_helper=$(python3 -c 'import json; print(json.load(open("packages/baander-configuration/resources/tooling-defaults.json"))["images"]["operatorHelper"]["reference"])')
+                    ffmpeg=$(python3 -c 'import json; print(json.load(open("packages/baander-configuration/resources/tooling-defaults.json"))["images"]["ffmpeg"]["reference"])')
+                    build_image() {
+                        local target="$1" tag="$2"
+                        docker build \
+                          --target "$target" \
+                          --build-arg "OPERATOR_HELPER_IMAGE=$operator_helper" \
+                          --build-arg "FFMPEG_IMAGE=$ffmpeg" \
+                          --build-arg "APP_HOME=$app_home" \
+                          --build-arg "BAANDER_SOURCE_REVISION=${{ github.event.pull_request.head.sha || github.sha }}" \
+                          --label "org.baander.application-layout=$layout" \
+                          --tag "$tag" \
+                          .
+                    }
+                    build_image production "${ARM_IMAGE}"
+                    build_image worker "${ARM_IMAGE}-worker"
+                    build_image dev-operator "${ARM_IMAGE}-operator"
+
+            -   name: Pack the production arm64 images
+                id: arm
+                if: github.server_url == 'https://github.com'
+                run: |
+                    set -o pipefail
+                    ARM_IMAGE="baander-arm64:${{ github.run_id }}-${{ github.run_attempt }}"
+                    id=$(docker image inspect --format '{{.Id}}' "${ARM_IMAGE}")
+                    worker=$(docker image inspect --format '{{.Id}}' "${ARM_IMAGE}-worker")
+                    operator=$(docker image inspect --format '{{.Id}}' "${ARM_IMAGE}-operator")
+                    mkdir -p /tmp/production-images-arm64
+                    started=$(date +%s)
+                    docker save "${ARM_IMAGE}" "${ARM_IMAGE}-worker" "${ARM_IMAGE}-operator" | zstd -T0 -3 -q -o /tmp/production-images-arm64/production-images-arm64.tar.zst
+                    echo "Packed $(stat -c %s /tmp/production-images-arm64/production-images-arm64.tar.zst) bytes in $(( $(date +%s) - started )) s"
+                    echo "image=${ARM_IMAGE}" >> "$GITHUB_OUTPUT"
+                    echo "image-id=$id" >> "$GITHUB_OUTPUT"
+                    echo "worker-image=${ARM_IMAGE}-worker" >> "$GITHUB_OUTPUT"
+                    echo "worker-image-id=$worker" >> "$GITHUB_OUTPUT"
+                    echo "operator-image=${ARM_IMAGE}-operator" >> "$GITHUB_OUTPUT"
+                    echo "operator-image-id=$operator" >> "$GITHUB_OUTPUT"
+
+            -   name: Upload the production arm64 images on GitHub
+                if: github.server_url == 'https://github.com'
+                uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+                with:
+                    name: production-images-arm64.tar.zst
+                    path: /tmp/production-images-arm64/production-images-arm64.tar.zst
+                    archive: false
+                    overwrite: true
+                    if-no-files-found: error
+                    retention-days: 1
 
     cleanup:
         # The build job leaves the images on its daemon for a consumer there to use.
@@ -3593,8 +3715,8 @@ jobs:
 
     build-and-push:
         runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
-        needs: [ backend-runtime, backend-shard, quality-gate, static-checks, tooling-regressions, tooling-runner-image, development-safety, browser-playback, worker-chromium, worker-firefox, worker-runtime-drills, web-runtime-drills, frontend-quality, dsp-quality, registry-quality, registry-container-quality, registry-backup-quality, registry-thread-quality, registry-fuzz-quality, registry-static-quality, production-image ]
-        timeout-minutes: 30
+        needs: [ backend-runtime, backend-shard, quality-gate, static-checks, tooling-regressions, tooling-runner-image, development-safety, browser-playback, worker-chromium, worker-firefox, worker-runtime-drills, web-runtime-drills, frontend-quality, dsp-quality, registry-quality, registry-container-quality, registry-backup-quality, registry-thread-quality, registry-fuzz-quality, registry-static-quality, production-image, production-image-arm64 ]
+        timeout-minutes: 45
         container:
             image: ${{ github.server_url == 'https://github.com' && 'ghcr.io' || vars.REGISTRY_URL }}/${{ github.server_url == 'https://github.com' && 'baander-app' || vars.REGISTRY_OWNER }}/baander-runner:f46c6148ad63d4b84a401383457dad6e84b3ea87
         permissions:
@@ -3603,6 +3725,16 @@ jobs:
         env:
             PRODUCTION_IMAGE: ${{ needs.production-image.outputs.image }}
             PRODUCTION_IMAGE_ID: ${{ needs.production-image.outputs.image-id }}
+            PRODUCTION_WORKER_IMAGE: ${{ needs.production-image.outputs.worker-image }}
+            PRODUCTION_WORKER_IMAGE_ID: ${{ needs.production-image.outputs.worker-image-id }}
+            PRODUCTION_OPERATOR_IMAGE: ${{ needs.production-image.outputs.operator-image }}
+            PRODUCTION_OPERATOR_IMAGE_ID: ${{ needs.production-image.outputs.operator-image-id }}
+            PRODUCTION_IMAGE_ARM64: ${{ needs.production-image-arm64.outputs.image }}
+            PRODUCTION_IMAGE_ARM64_ID: ${{ needs.production-image-arm64.outputs.image-id }}
+            PRODUCTION_WORKER_IMAGE_ARM64: ${{ needs.production-image-arm64.outputs.worker-image }}
+            PRODUCTION_WORKER_IMAGE_ARM64_ID: ${{ needs.production-image-arm64.outputs.worker-image-id }}
+            PRODUCTION_OPERATOR_IMAGE_ARM64: ${{ needs.production-image-arm64.outputs.operator-image }}
+            PRODUCTION_OPERATOR_IMAGE_ARM64_ID: ${{ needs.production-image-arm64.outputs.operator-image-id }}
         steps:
             -   name: Checkout
                 env:
@@ -3670,29 +3802,67 @@ jobs:
                     name: production-image
                     path: /tmp/production-image
 
+            -   name: Download the production arm64 images on GitHub
+                if: github.server_url == 'https://github.com'
+                uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+                with:
+                    name: production-images-arm64.tar.zst
+                    path: /tmp/production-images-arm64
+
             -   name: Report a missing image archive
                 if: failure() && (steps.download-github.outcome == 'failure' || steps.download-forgejo.outcome == 'failure')
                 run: |
                     echo "::error::The production-image job's archive is gone: it expires after a day, and a re-run of single jobs may not see it. Re-run all jobs."
                     exit 1
 
-            -   name: Load the production image
+            -   name: Load the production images
                 if: steps.local-production.outputs.present != 'true'
                 run: |
                     set -o pipefail
                     started=$(date +%s)
                     zstd -d -c /tmp/production-image/production-image.tar.zst | docker load
                     rm -rf /tmp/production-image
-                    echo "Loaded the production image in $(( $(date +%s) - started )) s"
+                    echo "Loaded the production images in $(( $(date +%s) - started )) s"
 
-            -   name: Confirm the production image
+            -   name: Load the production arm64 images
+                if: github.server_url == 'https://github.com'
                 run: |
-                    test -n "$PRODUCTION_IMAGE_ID"
-                    actual=$(docker image inspect --format '{{.Id}}' "$PRODUCTION_IMAGE")
-                    if [ "$actual" != "$PRODUCTION_IMAGE_ID" ]; then
-                        echo "::error::$PRODUCTION_IMAGE is $actual, not the image production-image verified ($PRODUCTION_IMAGE_ID)."
-                        exit 1
-                    fi
+                    set -o pipefail
+                    started=$(date +%s)
+                    zstd -d -c /tmp/production-images-arm64/production-images-arm64.tar.zst | docker load
+                    rm -rf /tmp/production-images-arm64
+                    echo "Loaded the production arm64 images in $(( $(date +%s) - started )) s"
+
+            -   name: Confirm the production images
+                run: |
+                    confirm() {
+                        local image="$1" expected="$2"
+                        test -n "$expected"
+                        actual=$(docker image inspect --format '{{.Id}}' "$image")
+                        if [ "$actual" != "$expected" ]; then
+                            echo "::error::$image is $actual, not the image production-image verified ($expected)."
+                            exit 1
+                        fi
+                    }
+                    confirm "$PRODUCTION_IMAGE" "$PRODUCTION_IMAGE_ID"
+                    confirm "$PRODUCTION_WORKER_IMAGE" "$PRODUCTION_WORKER_IMAGE_ID"
+                    confirm "$PRODUCTION_OPERATOR_IMAGE" "$PRODUCTION_OPERATOR_IMAGE_ID"
+
+            -   name: Confirm the production arm64 images
+                if: github.server_url == 'https://github.com'
+                run: |
+                    confirm() {
+                        local image="$1" expected="$2"
+                        test -n "$expected"
+                        actual=$(docker image inspect --format '{{.Id}}' "$image")
+                        if [ "$actual" != "$expected" ]; then
+                            echo "::error::$image is $actual, not the image production-image-arm64 verified ($expected)."
+                            exit 1
+                        fi
+                    }
+                    confirm "$PRODUCTION_IMAGE_ARM64" "$PRODUCTION_IMAGE_ARM64_ID"
+                    confirm "$PRODUCTION_WORKER_IMAGE_ARM64" "$PRODUCTION_WORKER_IMAGE_ARM64_ID"
+                    confirm "$PRODUCTION_OPERATOR_IMAGE_ARM64" "$PRODUCTION_OPERATOR_IMAGE_ARM64_ID"
 
             -   name: Check that this run's commit is the head of master
                 # A re-run of an older master run must not roll the BuildKit cache,
@@ -3721,18 +3891,57 @@ jobs:
                 run: |
                     OUTPUT=var/test-runs/application-publication-production
                     mkdir -p "$OUTPUT"
-                    docker tag "$PRODUCTION_IMAGE" "$REGISTRY/$IMAGE_NAME:${{ github.sha }}"
-                    docker push "$REGISTRY/$IMAGE_NAME:${{ github.sha }}" > "$OUTPUT/push-revision.log" 2>&1
-                    cat "$OUTPUT/push-revision.log"
-                    docker image inspect "$REGISTRY/$IMAGE_NAME:${{ github.sha }}" > "$OUTPUT/published-image-inspect.json"
+                    if [ "$GITHUB_SERVER_URL" = https://github.com ]; then
+                        publish_revision() {
+                            local image="$1" arm_image="$2" repository="$3" name="$4"
+                            docker tag "$image" "$repository:${{ github.sha }}-amd64"
+                            docker push "$repository:${{ github.sha }}-amd64" > "$OUTPUT/push-$name-amd64.log" 2>&1
+                            docker tag "$arm_image" "$repository:${{ github.sha }}-arm64"
+                            docker push "$repository:${{ github.sha }}-arm64" > "$OUTPUT/push-$name-arm64.log" 2>&1
+                            docker buildx imagetools create -t "$repository:${{ github.sha }}" "$repository:${{ github.sha }}-amd64" "$repository:${{ github.sha }}-arm64" > "$OUTPUT/push-$name-revision.log" 2>&1
+                            cat "$OUTPUT/push-$name-revision.log"
+                        }
+                        publish_revision "$PRODUCTION_IMAGE" "$PRODUCTION_IMAGE_ARM64" "$REGISTRY/$IMAGE_NAME" production
+                        publish_revision "$PRODUCTION_WORKER_IMAGE" "$PRODUCTION_WORKER_IMAGE_ARM64" "$REGISTRY/${IMAGE_NAME}-worker" worker
+                        publish_revision "$PRODUCTION_OPERATOR_IMAGE" "$PRODUCTION_OPERATOR_IMAGE_ARM64" "$REGISTRY/${IMAGE_NAME}-operator" operator
+                        docker buildx imagetools inspect "$REGISTRY/$IMAGE_NAME:${{ github.sha }}" > "$OUTPUT/published-image-inspect.json"
+                    else
+                        docker tag "$PRODUCTION_IMAGE" "$REGISTRY/$IMAGE_NAME:${{ github.sha }}"
+                        docker push "$REGISTRY/$IMAGE_NAME:${{ github.sha }}" > "$OUTPUT/push-revision.log" 2>&1
+                        cat "$OUTPUT/push-revision.log"
+                        docker image inspect "$REGISTRY/$IMAGE_NAME:${{ github.sha }}" > "$OUTPUT/published-image-inspect.json"
+                        docker tag "$PRODUCTION_WORKER_IMAGE" "$REGISTRY/${IMAGE_NAME}-worker:${{ github.sha }}"
+                        docker push "$REGISTRY/${IMAGE_NAME}-worker:${{ github.sha }}" > "$OUTPUT/push-worker-revision.log" 2>&1
+                        cat "$OUTPUT/push-worker-revision.log"
+                        docker tag "$PRODUCTION_OPERATOR_IMAGE" "$REGISTRY/${IMAGE_NAME}-operator:${{ github.sha }}"
+                        docker push "$REGISTRY/${IMAGE_NAME}-operator:${{ github.sha }}" > "$OUTPUT/push-operator-revision.log" 2>&1
+                        cat "$OUTPUT/push-operator-revision.log"
+                    fi
 
             -   name: Move latest to the verified production image
                 if: github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.head.outputs.current == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
                 run: |
                     OUTPUT=var/test-runs/application-publication-production
-                    docker tag "$PRODUCTION_IMAGE" "$REGISTRY/$IMAGE_NAME:latest"
-                    docker push "$REGISTRY/$IMAGE_NAME:latest" > "$OUTPUT/push-latest.log" 2>&1
-                    cat "$OUTPUT/push-latest.log"
+                    if [ "$GITHUB_SERVER_URL" = https://github.com ]; then
+                        move_latest() {
+                            local repository="$1" name="$2"
+                            docker buildx imagetools create -t "$repository:latest" "$repository:${{ github.sha }}" > "$OUTPUT/push-$name-latest.log" 2>&1
+                            cat "$OUTPUT/push-$name-latest.log"
+                        }
+                        move_latest "$REGISTRY/$IMAGE_NAME" production
+                        move_latest "$REGISTRY/${IMAGE_NAME}-worker" worker
+                        move_latest "$REGISTRY/${IMAGE_NAME}-operator" operator
+                    else
+                        docker tag "$PRODUCTION_IMAGE" "$REGISTRY/$IMAGE_NAME:latest"
+                        docker push "$REGISTRY/$IMAGE_NAME:latest" > "$OUTPUT/push-latest.log" 2>&1
+                        cat "$OUTPUT/push-latest.log"
+                        docker tag "$PRODUCTION_WORKER_IMAGE" "$REGISTRY/${IMAGE_NAME}-worker:latest"
+                        docker push "$REGISTRY/${IMAGE_NAME}-worker:latest" > "$OUTPUT/push-worker-latest.log" 2>&1
+                        cat "$OUTPUT/push-worker-latest.log"
+                        docker tag "$PRODUCTION_OPERATOR_IMAGE" "$REGISTRY/${IMAGE_NAME}-operator:latest"
+                        docker push "$REGISTRY/${IMAGE_NAME}-operator:latest" > "$OUTPUT/push-operator-latest.log" 2>&1
+                        cat "$OUTPUT/push-operator-latest.log"
+                    fi
 
             -   name: Download the coverage metrics on GitHub
                 if: github.ref == 'refs/heads/master' && steps.head.outputs.current == 'true' && github.server_url == 'https://github.com'
@@ -3784,4 +3993,4 @@ jobs:
             # pin every published image, and the cleanup job may run on another daemon.
             -   name: Untag the published image on Forgejo
                 if: always() && github.server_url != 'https://github.com'
-                run: docker image rm "$REGISTRY/$IMAGE_NAME:${{ github.sha }}" "$REGISTRY/$IMAGE_NAME:latest" 2>/dev/null || true
+                run: docker image rm "$REGISTRY/$IMAGE_NAME:${{ github.sha }}" "$REGISTRY/$IMAGE_NAME:latest" "$REGISTRY/${IMAGE_NAME}-worker:${{ github.sha }}" "$REGISTRY/${IMAGE_NAME}-worker:latest" "$REGISTRY/${IMAGE_NAME}-operator:${{ github.sha }}" "$REGISTRY/${IMAGE_NAME}-operator:latest" 2>/dev/null || true

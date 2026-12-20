@@ -3,7 +3,9 @@
 When a scan stalls or a page stops answering, the first question is which
 container to look at. A Baander installation, started by the deployment preset,
 spreads over a Compose web stack, a worker deployment pair that Compose does not
-start, shared storage, and two stores with different durability. The diagram below shows where each piece
+start, shared storage, and two stores with different durability. In a turnkey
+installation the preset runs in a controller container from the operator image;
+in a source installation it runs on the host. The diagram below shows where each piece
 runs, and the table after it says what each store holds.
 
 ```mermaid
@@ -115,7 +117,9 @@ Docker's socket.
 The deployment preset's `start` action creates and starts the pair on the
 installation host. It runs the worker controller from the operator image, with
 a manifest and private credentials kept in its state directory, and `stop`
-retires the pair through the same controller. Compose knows nothing about the
+retires the pair through the same controller. The turnkey Compose launcher runs
+this same preset from its `controller` service and gives it the host's Docker
+socket and a private state volume. Compose knows nothing about the
 pair: the preset's Compose document declares the gateway, the web application,
 PostgreSQL, the pooler, Redis and the log collector, and starting those services
 starts no worker. The dotted edges in the diagram mark that difference.

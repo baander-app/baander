@@ -87,6 +87,7 @@ final class PublicationWorkflowTest extends TestCase
             'registry-fuzz-quality',
             'registry-static-quality',
             'production-image',
+            'production-image-arm64',
         ], $publisher['needs']);
         self::assertSame(['release', 'sanitize'], $jobs['registry-quality']['strategy']['matrix']['mode']);
         self::assertArrayNotHasKey('continue-on-error', $publisher);
@@ -763,7 +764,7 @@ SH;
             foreach ($this->workflow($file)['jobs'] as $jobName => $job) {
                 foreach ($job['steps'] as $step) {
                     // The image handoffs have their own contract: one unzipped file kept for a day.
-                    if (!str_starts_with($step['uses'] ?? '', 'actions/upload-artifact@') || in_array($step['name'], ['Upload the CI images on GitHub', 'Upload the production image on GitHub'], true)) {
+                    if (!str_starts_with($step['uses'] ?? '', 'actions/upload-artifact@') || in_array($step['name'], ['Upload the CI images on GitHub', 'Upload the production image on GitHub', 'Upload the production arm64 images on GitHub'], true)) {
                         continue;
                     }
                     ++$pairs;
@@ -1023,7 +1024,7 @@ SH;
     {
         $projectDir = dirname(__DIR__, 5);
         $pullRequestWorkflows = array_filter(self::documents($projectDir), static fn(array $entry, string $path): bool => str_starts_with($path, '.github/workflows/') && isset($entry['document']['on']['pull_request']), ARRAY_FILTER_USE_BOTH) |> array_keys(...);
-        self::assertSame(['.github/workflows/audio-core.yml', '.github/workflows/ci.yaml', '.github/workflows/dsp-analysis.yaml', '.github/workflows/website.yaml'], $pullRequestWorkflows);
+        self::assertSame(['.github/workflows/audio-core.yml', '.github/workflows/ci.yaml', '.github/workflows/dsp-analysis.yaml', '.github/workflows/qt-media-cross.yaml', '.github/workflows/website.yaml'], $pullRequestWorkflows);
         foreach ($pullRequestWorkflows as $path) {
             foreach ($this->workflow(basename($path))['jobs'] as $jobName => $job) {
                 $matrix = $job['strategy']['matrix']['include'][0] ?? [];
@@ -1727,10 +1728,27 @@ SH;
         $jobs = $this->workflow('ci.yaml')['jobs'];
         $producer = $jobs['production-image'];
         $publisher = $jobs['build-and-push'];
-        self::assertSame(['image' => '${{ steps.production.outputs.image }}', 'image-id' => '${{ steps.production.outputs.id }}'], $producer['outputs']);
+        self::assertSame([
+            'image' => '${{ steps.production.outputs.image }}',
+            'image-id' => '${{ steps.production.outputs.id }}',
+            'worker-image' => '${{ steps.production.outputs.worker-image }}',
+            'worker-image-id' => '${{ steps.production.outputs.worker-image-id }}',
+            'operator-image' => '${{ steps.production.outputs.operator-image }}',
+            'operator-image-id' => '${{ steps.production.outputs.operator-image-id }}',
+        ], $producer['outputs']);
         self::assertSame([
             'PRODUCTION_IMAGE' => '${{ needs.production-image.outputs.image }}',
             'PRODUCTION_IMAGE_ID' => '${{ needs.production-image.outputs.image-id }}',
+            'PRODUCTION_WORKER_IMAGE' => '${{ needs.production-image.outputs.worker-image }}',
+            'PRODUCTION_WORKER_IMAGE_ID' => '${{ needs.production-image.outputs.worker-image-id }}',
+            'PRODUCTION_OPERATOR_IMAGE' => '${{ needs.production-image.outputs.operator-image }}',
+            'PRODUCTION_OPERATOR_IMAGE_ID' => '${{ needs.production-image.outputs.operator-image-id }}',
+            'PRODUCTION_IMAGE_ARM64' => '${{ needs.production-image-arm64.outputs.image }}',
+            'PRODUCTION_IMAGE_ARM64_ID' => '${{ needs.production-image-arm64.outputs.image-id }}',
+            'PRODUCTION_WORKER_IMAGE_ARM64' => '${{ needs.production-image-arm64.outputs.worker-image }}',
+            'PRODUCTION_WORKER_IMAGE_ARM64_ID' => '${{ needs.production-image-arm64.outputs.worker-image-id }}',
+            'PRODUCTION_OPERATOR_IMAGE_ARM64' => '${{ needs.production-image-arm64.outputs.operator-image }}',
+            'PRODUCTION_OPERATOR_IMAGE_ARM64_ID' => '${{ needs.production-image-arm64.outputs.operator-image-id }}',
         ], $publisher['env']);
 
         $pack = $this->step($producer, 'Pack the production image');
@@ -1738,7 +1756,7 @@ SH;
         self::assertStringContainsString('set -o pipefail', $pack['run']);
         $inspect = strpos($pack['run'], 'docker image inspect');
         self::assertIsInt($inspect);
-        self::assertLessThan(strpos($pack['run'], 'docker save "${CI_IMAGE}-production" | zstd'), $inspect, 'The recorded ID is read before the archive is written');
+        self::assertLessThan(strpos($pack['run'], 'docker save "${CI_IMAGE}-production" "${CI_IMAGE}-worker-production" "${CI_IMAGE}-operator" | zstd'), $inspect, 'The recorded IDs are read before the archive is written');
 
         $githubUpload = $this->step($producer, 'Upload the production image on GitHub');
         $forgejoUpload = $this->step($producer, 'Upload the production image on Forgejo');
@@ -1758,7 +1776,7 @@ SH;
         $look = $this->step($publisher, 'Look for the production image on this daemon');
         $githubDownload = $this->step($publisher, 'Download the production image on GitHub');
         $forgejoDownload = $this->step($publisher, 'Download the production image on Forgejo');
-        $load = $this->step($publisher, 'Load the production image');
+        $load = $this->step($publisher, 'Load the production images');
         self::assertSame('local-production', $look['id']);
         self::assertSame($githubUpload['with']['name'], $githubDownload['with']['name']);
         self::assertSame($forgejoUpload['with']['name'], $forgejoDownload['with']['name']);
@@ -1776,14 +1794,21 @@ SH;
         self::assertStringStartsWith('failure() && ', $report['if']);
         self::assertStringContainsString('Re-run all jobs', $report['run']);
 
-        $confirm = $this->step($publisher, 'Confirm the production image');
+        $confirm = $this->step($publisher, 'Confirm the production images');
         self::assertArrayNotHasKey('if', $confirm);
         $names = array_column($publisher['steps'], 'name');
         self::assertGreaterThan(array_search($load['name'], $names, true), array_search($confirm['name'], $names, true));
         foreach (['Push verified production image', 'Move latest to the verified production image'] as $push) {
             self::assertGreaterThan(array_search($confirm['name'], $names, true), array_search($push, $names, true), $push);
+            self::assertStringContainsString('docker buildx imagetools create', $this->step($publisher, $push)['run'], $push);
             self::assertStringContainsString('docker tag "$PRODUCTION_IMAGE" ', $this->step($publisher, $push)['run'], $push);
         }
+        $armDownload = $this->step($publisher, 'Download the production arm64 images on GitHub');
+        self::assertSame('production-images-arm64.tar.zst', $armDownload['with']['name']);
+        self::assertSame('/tmp/production-images-arm64', $armDownload['with']['path']);
+        $armLoad = $this->step($publisher, 'Load the production arm64 images');
+        self::assertStringContainsString('zstd -d -c /tmp/production-images-arm64/production-images-arm64.tar.zst | docker load', $armLoad['run']);
+        self::assertSame('github.server_url == \'https://github.com\'', $armLoad['if']);
         self::assertStringNotContainsString('CI_IMAGE', Yaml::dump($publisher['steps'], 99));
 
         $tools = $this->directory . '/tools-production';
@@ -1791,12 +1816,20 @@ SH;
         file_put_contents($tools . '/docker', "#!/bin/sh\n[ -n \"\$LOCAL_ID\" ] || exit 1\necho \"\$LOCAL_ID\"\n");
         chmod($tools . '/docker', 0755);
         $verified = 'sha256:' . str_repeat('a', 64);
-        $environment = ['PATH' => $tools . ':' . getenv('PATH'), 'PRODUCTION_IMAGE' => 'baander-ci:101-1-production'];
+        $environment = [
+            'PATH' => $tools . ':' . getenv('PATH'),
+            'PRODUCTION_IMAGE' => 'baander-ci:101-1-production',
+            'PRODUCTION_IMAGE_ID' => $verified,
+            'PRODUCTION_WORKER_IMAGE' => 'baander-ci:101-1-worker-production',
+            'PRODUCTION_WORKER_IMAGE_ID' => $verified,
+            'PRODUCTION_OPERATOR_IMAGE' => 'baander-ci:101-1-operator',
+            'PRODUCTION_OPERATOR_IMAGE_ID' => $verified,
+        ];
         $other = 'sha256:' . str_repeat('f', 64);
         $cases = [[$verified, $verified, true], [$other, $verified, false], ['', $verified, false], ['', '', false]];
         foreach ($cases as $index => [$local, $expected, $matches]) {
             $file = $this->directory . '/production-output-' . $index;
-            $variables = [...$environment, 'LOCAL_ID' => $local, 'PRODUCTION_IMAGE_ID' => $expected];
+            $variables = [...$environment, 'LOCAL_ID' => $local, 'PRODUCTION_IMAGE_ID' => $expected, 'PRODUCTION_WORKER_IMAGE_ID' => $expected, 'PRODUCTION_OPERATOR_IMAGE_ID' => $expected];
             new Process(['/bin/sh', '-e', '-c', $look['run']], $this->directory, [...$variables, 'GITHUB_OUTPUT' => $file])->mustRun();
             self::assertSame([$matches ? 'present=true' : 'present=false'], file($file, FILE_IGNORE_NEW_LINES), 'case ' . $index);
             self::assertSame($matches, new Process(['/bin/sh', '-e', '-c', $confirm['run']], $this->directory, $variables)->run() === 0, 'case ' . $index);
@@ -2362,7 +2395,7 @@ SH;
             preg_match('~ci-package-store\.php (?:save|store)\b~', $run) === 1 => 'cache save',
             preg_match('~ci-image-mirror\.php copy\b~', $run) === 1 => 'mirror',
             str_contains($run, 'docker login') => 'login',
-            preg_match('~docker push|--push\b~', $run) === 1 => 'publish',
+            preg_match('~docker push|--push\b|docker buildx imagetools create\b~', $run) === 1 => 'publish',
             preg_match('~/issues/[^/\s]+/comments~', $run) === 1 => 'comment',
             default => null,
         };

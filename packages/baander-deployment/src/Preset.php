@@ -43,6 +43,11 @@ final readonly class Preset
     /** The application image's health check asks a web server; a one-shot helper from that image runs none, so it starts without the check. */
     private const string NO_HEALTHCHECK = '--no-healthcheck';
 
+    private const string USAGE = 'Use deploy-preset.php render|start|stop|status|pull --state ABSOLUTE_DIRECTORY [--config FILE], or generate --size GIGABYTES --capability remux|transcode [--name NAME] [--origin ORIGIN] [--address IP] [--port PORT] [--output FILE].';
+
+    /** The actions on a saved or first deployment that read the private configuration. */
+    private const array ACTIONS = ['render', 'start', 'stop', 'status', 'pull'];
+
     /**
      * @param array<string,string> $environment
      * @param (\Closure(string): void)|null $notice Takes a line for the operator; standard error when null, so standard output stays the JSON report.
@@ -70,34 +75,57 @@ final readonly class Preset
             $key = array_shift($arguments);
             $value = array_shift($arguments);
             if (!in_array($key, ['--config', '--state'], true) || !is_string($value) || $value === '' || isset($options[$key])) {
-                throw new \InvalidArgumentException('Use deploy-preset.php render|start|stop|status --state ABSOLUTE_DIRECTORY [--config FILE], or generate --size GIGABYTES --capability remux|transcode [--name NAME] [--origin ORIGIN] [--address IP] [--port PORT] [--output FILE].');
+                throw new \InvalidArgumentException(self::USAGE);
             }
             $options[$key] = $value;
         }
-        if (!in_array($action, ['render', 'start', 'stop', 'status'], true) || !isset($options['--state'])
-            || (in_array($action, ['render', 'start'], true) && !isset($options['--config']))) {
-            throw new \InvalidArgumentException('Use deploy-preset.php render|start|stop|status --state ABSOLUTE_DIRECTORY [--config FILE], or generate --size GIGABYTES --capability remux|transcode [--name NAME] [--origin ORIGIN] [--address IP] [--port PORT] [--output FILE].');
+        if (!in_array($action, self::ACTIONS, true) || !isset($options['--state'])
+            || (in_array($action, ['render', 'start', 'pull'], true) && !isset($options['--config']))) {
+            throw new \InvalidArgumentException(self::USAGE);
         }
-        $store = new StateStore($options['--state']);
+        $result = self::execute($action, $options['--state'], $options['--config'] ?? null, $source, $environment);
+        fwrite(STDOUT, json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
+        return 0;
+    }
+
+    /**
+     * Runs one deployment action with its own executor and state lock. A fresh process per action
+     * lets a container controller stop a deployment after SIGTERM, which interrupts an executor.
+     *
+     * @param array<string,string> $environment
+     * @return array<string,mixed>
+     */
+    public static function execute(string $action, string $stateDirectory, ?string $configFile, string $source, array $environment): array
+    {
+        if (!in_array($action, self::ACTIONS, true)
+            || (in_array($action, ['render', 'start', 'pull'], true) && ($configFile === null || $configFile === ''))) {
+            throw new \InvalidArgumentException(self::USAGE);
+        }
+        $store = new StateStore($stateDirectory);
         $lock = $store->lock();
-        $configuration = ToolingConfiguration::forRepository($source, $environment);
-        $executor = new EngineExecutor(new ExecutionContext($environment));
         try {
-            $saved = $store->load();
-            $target = $saved === null
-                ? new TargetResolver($executor, $environment)->resolve($configuration->docker, $store->directory . '/transport')
-                : Target::fromArray($saved['target']);
-            $preset = new self($store, new Client($executor, $target, $environment), $executor, $environment, $configuration->budgets->seconds('cleanup'));
-            $result = match ($action) {
-                'render' => $preset->render(PresetConfiguration::fromArray(JsonDocument::read($options['--config']))),
-                'start' => $preset->start(PresetConfiguration::fromArray(JsonDocument::read($options['--config']))),
-                'stop' => $preset->stop(),
-                'status' => $preset->status(),
-            };
-            fwrite(STDOUT, json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
-            return 0;
+            $tooling = ToolingConfiguration::forRepository($source, $environment);
+            $executor = new EngineExecutor(new ExecutionContext($environment));
+            try {
+                $saved = $store->load();
+                $target = $saved === null
+                    ? new TargetResolver($executor, $environment)->resolve($tooling->docker, $store->directory . '/transport')
+                    : Target::fromArray($saved['target']);
+                $preset = new self($store, new Client($executor, $target, $environment), $executor, $environment, $tooling->budgets->seconds('cleanup'));
+                $presetConfiguration = in_array($action, ['render', 'start', 'pull'], true)
+                    ? PresetConfiguration::fromArray(JsonDocument::read($configFile))
+                    : null;
+                return match ($action) {
+                    'render' => $preset->render($presetConfiguration),
+                    'start' => $preset->start($presetConfiguration),
+                    'stop' => $preset->stop(),
+                    'status' => $preset->status(),
+                    'pull' => $preset->pull($presetConfiguration),
+                };
+            } finally {
+                $executor->close();
+            }
         } finally {
-            $executor->close();
             $lock->release();
         }
     }
@@ -197,7 +225,7 @@ final readonly class Preset
         $postgres = PostgresConfiguration::render($configuration->size['sharedBuffersMiB'], $configuration->size['workMemMiB'], Pooler::pools($profile->deployment));
         new PostgresSettings($postgres);
         LogCollection::credentials($this->store->directory . '/log-credentials');
-        $compose = Renderer::render($configuration, $images, $layout, $profile, $postgres, $owner, ['target' => $this->docker->target->toArray(), 'credentials' => $this->store->directory . '/log-credentials', 'boot' => random_bytes(16) |> bin2hex(...)]);
+        $compose = Renderer::render($configuration, $images, $layout, $profile, $postgres, $owner, ['target' => $this->docker->target->toArray(), 'credentials' => $this->hostPath($this->store->directory . '/log-credentials'), 'boot' => random_bytes(16) |> bin2hex(...)]);
         $content = json_encode($compose, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n";
         $state = ['version' => 1, 'phase' => 'prepared', 'owner' => $owner, 'configuration' => $configuration->toArray(),
             'target' => $this->docker->target->toArray(), 'images' => $images, 'layout' => $layout->toArray(),
@@ -208,6 +236,43 @@ final readonly class Preset
         $this->store->save($state);
         $this->docker->compose($configuration->name, $this->composeFile(), ['config', '--quiet']);
         return $this->report($state);
+    }
+
+    /**
+     * The path the daemon resolves a state file through. A controller container passes the state
+     * volume it mounts and the daemon resolves bind mounts against its own filesystem tree.
+     */
+    private function hostPath(string $path): string
+    {
+        $volume = $this->environment['BAANDER_STATE_VOLUME'] ?? '';
+        $state = rtrim($this->store->directory, '/');
+        if ($volume === '' || $path !== $state && !str_starts_with($path, $state . '/')) {
+            return $path;
+        }
+        $inspection = $this->docker->run(['volume', 'inspect', $volume]);
+        $document = json_decode($inspection->stdout, true, flags: JSON_THROW_ON_ERROR);
+        $mountpoint = $document[0]['Mountpoint'] ?? null;
+        if (!is_string($mountpoint) || !str_starts_with($mountpoint, '/')) {
+            throw new \RuntimeException('The turnkey state volume has no daemon mount point.');
+        }
+
+        return rtrim($mountpoint, '/') . substr($path, strlen($state));
+    }
+
+    /**
+     * Pulls every configured image explicitly, verifies that the daemon resolved each one to an
+     * immutable identity and leaves the deployment unrendered and unstarted.
+     *
+     * @return array<string,mixed>
+     */
+    public function pull(PresetConfiguration $configuration): array
+    {
+        $this->docker->validateIdentity();
+        $images = [];
+        foreach ($configuration->images as $role => $selection) {
+            $images[$role] = $this->docker->resolveImage($selection, true)->toArray();
+        }
+        return ['name' => $configuration->name, 'images' => $images];
     }
 
     /** @return array<string,mixed> */

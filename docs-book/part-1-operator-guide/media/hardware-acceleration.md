@@ -70,10 +70,14 @@ Each stream used about 0.03 CPU seconds per second of output up to 12 streams, a
 
 A VAAPI encode decodes the source on the GPU when the GPU has a decoder for its codec. When it has none, FFmpeg decodes in software and the encode uploads each frame to the GPU before scaling and encoding it there. The worker image's radeonsi driver, Mesa 25.0.7, lists no MPEG-2 decoder for an RX 9070 (gfx1201), so a DVD title takes that path there. A tier that changes the frame's shape, such as a 720x480 DVD frame scaled to 1280x720, keeps the source's display aspect, as the software encoders do.
 
-The worker image carries Mesa's VAAPI driver, radeonsi, which serves AMD GPUs; it
-carries no Intel VAAPI driver (iHD or i965). `qsv` also needs Intel's oneVPL runtime, `amf` AMD's AMF runtime and `nvenc`
-NVIDIA's driver libraries, which the image does not include; their test encode fails
-at start until the image provides them.
+The worker image carries Mesa's VAAPI driver, radeonsi, which serves AMD GPUs, plus
+Intel's iHD VAAPI driver and the oneVPL dispatcher runtime for `qsv`; it carries no
+i965 driver and no AMD `amf` runtime. `nvenc` uses NVIDIA's driver libraries, which the NVIDIA
+container toolkit injects into the execution container when the host runs it; without
+that runtime the test encode fails at start. VAAPI has been measured on the reference
+host's AMD Radeon RX 9070 XT. QSV and NVENC have not been run on matching hardware
+here: the image lists their encoders and resolves their libraries, while an actual
+qualification needs an Intel GPU with iHD or an NVIDIA GPU with the container toolkit.
 
 The worker image also carries the Khronos Vulkan loader and Mesa's Vulkan drivers,
 on which FFmpeg's libplacebo filter runs: lavapipe on the CPU, RADV for AMD GPUs and

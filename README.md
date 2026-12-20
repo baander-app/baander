@@ -24,7 +24,8 @@ your collection.
 
 *The music library in Bånder's web app.*
 
-**Bånder is in pre-release.** Installation currently builds from source. The
+**Bånder is in pre-release.** Installation is available from pre-built Docker
+Compose images or by building from source. The
 [getting-started section](#getting-started) explains where to begin, and
 [current status](#current-status) describes the project's verification limits.
 
@@ -173,9 +174,11 @@ explains the worker deployment and its lifecycle.
 
 To host your own collection, begin with the
 **[installation guide](docs-book/part-1-operator-guide/getting-started/installation.md)**.
-It walks through building the frontend and images, preparing private configuration,
-starting the deployment, creating your first administrator account and scanning
-your first library.
+The turnkey Docker Compose installation starts the published images from one
+[Compose file](deploy/compose/docker-compose.yml); the source-checkout procedure
+builds the frontend and images, prepares private configuration and starts the
+deployment. Both create your first administrator account and scan your first
+library.
 
 You will need a Linux host with a rootful Docker daemon, cgroup v2, Docker Compose
 and Buildx, plus Git, OpenSSL, PHP 8.5 with Swoole, and Composer for the host tooling.
@@ -185,8 +188,9 @@ well as the web application.
 
 The [deployment preset](deploy/preset/README.md) starts the gateway, web server,
 PostgreSQL, connection pooler, Redis and background worker pair from one private
-configuration, using the images you have built. The installation guide owns the
-setup procedure and its verification checkpoints.
+configuration. The turnkey Compose controller runs that preset against the
+published images; the source procedure uses the images you have built. The
+installation guide owns the setup procedure and its verification checkpoints.
 
 For configuration, monitoring, upgrades and recovery, keep the
 [operator manual](docs-book/part-1-operator-guide/README.md) close by. If you want to

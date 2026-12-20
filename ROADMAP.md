@@ -43,6 +43,8 @@ for work are in their area sections, marked "owner, 2026-12-16". Waiting on the 
   created them; `mirror-php`, the proxy test image's PHP base, joined on 2026-12-17.
   GHCR creates them private, so until then fork runs pull the drills' images from
   Docker Hub.
+- Make `baander-worker`, `baander-operator` and `baander-postgres` public in GHCR
+  if their first publication creates them private.
 - Keep or remove `FFmpegAdapter::analyzeAudioLoudness`, `encodeAudioInitSegment`,
   `encodeAudioSegment` and `extractSubtitleTrack`, the transcode storage port's audio
   and track resolvers, and two-pass measured loudness
@@ -740,6 +742,12 @@ hardware acceptance is outstanding.
   Desktop Docker CLI, so their `stop --cleanup` exits 127 and their volumes stay.
 - **Source installation.** It uses the rendered 16 GB PostgreSQL profile with 35
   connections; check that direct host tools fit its four direct connections.
+- **Turnkey Compose.** The local-image path passed the 2026-12-20 run recorded in
+  [Installation](docs-book/part-1-operator-guide/getting-started/installation.md#turnkey-docker-compose-2026-12-20):
+  start, account sign-in, scan and worker ingestion, original and transcoded audio
+  playback, stop and restart. Open: pull the published images (the catalog FFmpeg
+  digest and the Forgejo FFmpeg tag still lack `libvvenc`), build and run the ARM64
+  images, and exercise the hardware options through the turnkey environment.
 
 ## Development environment and tooling
 

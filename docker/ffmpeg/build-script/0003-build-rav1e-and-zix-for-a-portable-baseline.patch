@@ -1,20 +1,28 @@
 --- a/build-ffmpeg
 +++ b/build-ffmpeg
-@@ -641,7 +641,7 @@
+@@ -641,8 +641,13 @@ if command_exists "cargo"; then
      if build "rav1e" "0.8.1"; then
        echo "if you get the message 'cannot be built because it requires rustc x.xx or newer, try to run 'rustup update'"
        download "https://github.com/xiph/rav1e/archive/refs/tags/v$CURRENT_PACKAGE_VERSION.tar.gz"
 -      export RUSTFLAGS="-C target-cpu=native"  
-+      export RUSTFLAGS="-C target-cpu=x86-64"
-       execute cargo cinstall --prefix="${WORKSPACE}" --libdir=lib --library-type=staticlib --crt-static --release --locked
+-      execute cargo cinstall --prefix="${WORKSPACE}" --libdir=lib --library-type=staticlib --crt-static --release --locked
++      if [ "$(uname -m)" = "aarch64" ]; then
++        unset RUSTFLAGS
++        execute cargo cinstall --prefix="${WORKSPACE}" --libdir=lib --library-type=staticlib --crt-static --release --locked
++      else
++        export RUSTFLAGS="-C target-cpu=x86-64"
++        execute cargo cinstall --prefix="${WORKSPACE}" --libdir=lib --library-type=staticlib --crt-static --release --locked
++      fi
        build_done "rav1e" $CURRENT_PACKAGE_VERSION
      fi
-@@ -866,7 +866,7 @@
+     CONFIGURE_OPTIONS+=("--enable-librav1e")
+@@ -866,7 +871,8 @@ if ! $DISABLE_LV2 ; then
          download "https://gitlab.com/drobilla/zix/-/archive/v$CURRENT_PACKAGE_VERSION/zix-v$CURRENT_PACKAGE_VERSION.tar.gz" "zix-v$CURRENT_PACKAGE_VERSION.tar.gz"
          execute meson setup build --prefix="${WORKSPACE}" --buildtype=release --default-library=static --libdir="${WORKSPACE}"/lib
          cd build || exit
 -        execute meson configure -Dc_args="-march=native" -Dprefix="${WORKSPACE}" -Dlibdir="${WORKSPACE}"/lib
-+        execute meson configure -Dc_args="-march=x86-64" -Dprefix="${WORKSPACE}" -Dlibdir="${WORKSPACE}"/lib
++        if [ "$(uname -m)" = "aarch64" ]; then ZIX_ARCH="-march=armv8-a"; else ZIX_ARCH="-march=x86-64"; fi
++        execute meson configure -Dc_args="$ZIX_ARCH" -Dprefix="${WORKSPACE}" -Dlibdir="${WORKSPACE}"/lib
          execute meson compile
          execute meson install
          build_done "zix" $CURRENT_PACKAGE_VERSION

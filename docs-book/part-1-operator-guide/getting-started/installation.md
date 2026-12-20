@@ -1,10 +1,10 @@
 # Installation
 
-This guide installs Bånder through the [deployment preset](../../../deploy/preset/README.md):
-it builds the production images from a source checkout, writes one private
-configuration, and lets `php scripts/deploy-preset.php` start the gateway, the web
-server, PostgreSQL, the connection pooler, Redis and the background worker pair.
-It then creates the first account and scans a first library. Read
+This guide installs Bånder through either the [turnkey Docker Compose
+installation](#turnkey-docker-compose) from pre-built images or the source-checkout
+[deployment preset](../../../deploy/preset/README.md) below. Both run the gateway,
+web server, PostgreSQL, the connection pooler, Redis and the background worker pair,
+create the first account and scan a first library. Read
 [Understanding Baander](understanding-baander.md) for the component roles and
 [Storage and data](storage-and-data.md) before choosing volumes or importing media.
 
@@ -14,10 +14,138 @@ mount the checkout into the web container; the
 [developer guide](../../part-2-developer-guide/getting-started/development-environment.md)
 describes them.
 
-This procedure has been run once end to end, on a disposable installation of commit
-`e4fb6fc56`. That run supplied its own secrets; the generation of steps 4 and 5 came
-later and has run once on its own. [Verified](#verified) records what each run
-established and what it left unchecked.
+The source-checkout procedure below has been run once end to end, on a disposable
+installation of commit `e4fb6fc56`. That run supplied its own secrets; the
+generation of steps 4 and 5 came later and has run once on its own. The
+[turnkey procedure](#turnkey-docker-compose) ran end to end with locally built
+images; [Verified](#verified) records what each run established and what each left
+unchecked.
+
+## Turnkey Docker Compose
+
+For a first installation, use the pre-built images and the Compose file in
+`deploy/compose/docker-compose.yml`. The Docker host needs a rootful daemon with
+cgroup v2 on a local Unix socket, Docker Compose, a free TCP port and an x86-64 or
+arm64 Linux host with enough memory for the selected [starting point](system-requirements.md).
+The controller runs the same [deployment preset](../../../deploy/preset/README.md) as the
+source installation below, so it keeps the generated secrets, size profile, kill
+order, gateway and managed worker pair.
+
+### 1. Get the Compose file
+
+Download the file into a directory of its own, or copy it from a source checkout:
+
+```bash
+mkdir -p ~/baander && cd ~/baander
+curl -fsSLO https://raw.githubusercontent.com/baander-app/baander/master/deploy/compose/docker-compose.yml
+```
+
+The launcher project is named `<BAANDER_NAME>-install` (`baander-install` for the
+default name), separate from the deployment project `<BAANDER_NAME>`. Its
+controller uses the operator image to pull the application, worker, operator,
+PostgreSQL, gateway and Redis images for its `BAANDER_VERSION`.
+
+### 2. Set the initial options
+
+The defaults expose the web app at `http://localhost:8080`, select the 16 GB
+`transcode` starting point and keep the listener on loopback. Create a `.env` file
+beside the Compose file only for the values you want to change:
+
+```bash
+cat > .env <<'EOF'
+BAANDER_VERSION=latest
+BAANDER_ORIGIN=http://localhost:8080
+EOF
+```
+
+`BAANDER_VERSION` selects one published tag for the application, worker and
+operator images; PostgreSQL uses its `latest` image unless
+`BAANDER_POSTGRES_VERSION` names another published tag. `BAANDER_SIZE` (1–64 GB)
+chooses the nearest starting point and `BAANDER_CAPABILITY` is `transcode` or
+`remux`. Set
+`BAANDER_LISTEN_ADDRESS=0.0.0.0` only when clients on the local network should reach
+the gateway directly; for HTTPS, put a reverse proxy in front of the gateway and
+set `BAANDER_ORIGIN` to its public HTTPS URL. The default `BAANDER_ORIGIN` is
+`http://localhost:<listen port>` when it is left unset. The controller writes the
+resulting preset configuration to `/state/preset.json` in the
+`${BAANDER_NAME}-install-state` volume on every start; for the default name that
+is `baander-install-state`. Set `BAANDER_CONFIG_FILE` to an
+existing file path inside a mounted volume when you want to manage the preset
+configuration yourself. Set `BAANDER_PULL_IMAGES=false` when the images are already
+present, such as in an air-gapped installation.
+
+For hardware encoding, set `BAANDER_CAPABILITY=transcode` and add
+`BAANDER_HARDWARE_ACCELERATOR=vaapi`, `BAANDER_HARDWARE_DEVICE=/dev/dri/renderD128`
+and `BAANDER_HARDWARE_GROUP` to the numeric group that owns that device node on the
+host (`stat -c '%g' /dev/dri/renderD128`). The worker execution container receives
+the device; the controller requires the group because it runs in its own container.
+For `nvenc`, install the NVIDIA container toolkit and set the accelerator without
+`BAANDER_HARDWARE_DEVICE` or `BAANDER_HARDWARE_GROUP`; for `qsv`, use the Intel
+render node and its group. The worker qualifies the encoder when it starts and
+refuses to play through a hardware path that fails that check. See
+[Hardware acceleration](../media/hardware-acceleration.md).
+
+### 3. Start the stack
+
+```bash
+docker compose up -d --wait
+```
+
+The first run pulls the published images, generates the five deployment secrets
+under the state volume, creates PostgreSQL and Redis credentials, runs migrations,
+starts web, the gateway, the log agent and the worker pair, and waits for the
+controller health check to report that phase `running` and the workers are running.
+If the first pull or startup needs attention, follow the controller log with
+`docker compose logs -f controller`.
+
+### 4. Create the first account and add media
+
+Run console commands in the deployment's `web` service by project name:
+
+```bash
+docker compose -p baander exec web php bin/console app:auth:setup-clients --origin=http://localhost:8080
+docker compose -p baander exec web php bin/console app:user:create admin@baander.app Admin --role super-admin
+```
+
+Set the same origin you chose above. The deployment creates no default account and
+self-registration starts closed. To add an existing directory, copy it into the
+`baander-media` volume with a disposable application image, then create and scan a
+library:
+
+```bash
+docker run --rm --network none --user 0:0 --security-opt label=disable --entrypoint sh \
+    --mount type=volume,src=baander-media,dst=/storage/media \
+    --mount type=bind,src=/path/to/music,dst=/import,readonly \
+    ghcr.io/baander-app/baander:latest \
+    -ec 'mkdir -p /storage/media/music && cp -R /import/. /storage/media/music/ && chown -R www-data:www-data /storage/media/music'
+
+docker compose -p baander exec web php bin/console app:library:create "My Music" /storage/media/music music --slug my-music
+docker compose -p baander exec web php bin/console app:library:scan my-music
+```
+
+Replace `:latest` in the application image with the `BAANDER_VERSION` you selected.
+Replacing `baander-media` with `${BAANDER_NAME}-media` follows a changed
+`BAANDER_NAME`. Original media stays untouched; the volume holds the copy that web
+and the workers read. Wait for ingestion in the catalog, then open the origin and
+sign in as the first account. [Checking the installation](#check-the-installation)
+applies to both installation paths.
+
+### Stop, update and reset
+
+`docker compose down` sends the controller a stop signal; it retires the worker pair
+and stops the deployment containers while keeping the volumes, state and generated
+secrets. Change `BAANDER_VERSION` in `.env` and run `docker compose up -d --wait` again
+to replace the deployment with the selected images. Changing `BAANDER_SIZE`,
+`BAANDER_CAPABILITY` or hardware options in `.env` takes effect on the next
+controller start and replaces the deployment; the database and media volumes stay.
+`docker compose down -v` also removes the `${BAANDER_NAME}-install-state` volume
+and would lose the generated secrets; back up that volume with your database before
+deleting or moving it. The data volumes live in the deployment project `baander`
+and remain when the launcher stops.
+
+The rest of this page is the source-checkout installation through the deployment
+preset, which builds its images locally; use it when you build images yourself or
+manage the preset configuration from the host.
 
 ## Prerequisites
 
@@ -305,12 +433,17 @@ Check the web and background paths separately before giving users access:
 
 1. Open the origin and sign in as the administrator. This checks the browser,
    proxy and authentication path for that account.
-2. Run `dc exec -T web php bin/console app:health:check` and inspect web readiness
-   using [Monitoring](../operations/README.md). The web readiness check tests
-   PostgreSQL and Redis; it does not establish worker readiness or that external
-   integrations work.
-3. Run `php scripts/deploy-preset.php status --state /srv/baander/preset-state` and
-   observe background work as described in
+2. Run `docker compose -p baander exec -T web php bin/console app:health:check`
+   for a turnkey installation, or `dc exec -T web php bin/console app:health:check`
+   for a source installation, and inspect web readiness using
+   [Monitoring](../operations/README.md). The web readiness check tests PostgreSQL
+   and Redis; it does not establish worker readiness or that external integrations
+   work.
+3. For a turnkey installation, `docker compose ps` in the launcher directory shows
+   the controller healthy; `docker compose -p baander ps` lists the deployment
+   containers. For a source installation, run
+   `php scripts/deploy-preset.php status --state /srv/baander/preset-state`. In
+   either installation, observe background work as described in
    [Background work](../workers/background-work.md#observe-background-work). Treat
    the result as an observation at that time.
 4. After the first scan, confirm that ingestion completes and the expected media
@@ -424,6 +557,61 @@ The run started no deployment from a shipped example file, ran no `render` as a
 separate first command, and did not check the sign-in client, an account, media, a
 replaced secret or a restore from a backup. The images' own boot check was the one
 of their commit.
+
+### Turnkey Docker Compose, 2026-12-20
+
+The turnkey procedure ran end to end on a disposable installation named
+`baander-e2e`, exposing `http://localhost:18080`, on the host's rootful Docker
+29.9.2 daemon with cgroup v2 and SELinux enforcing; the controller service
+declares `label=disable` so its Docker CLI reaches the socket. The application,
+worker and operator images were built from this tree with the same source
+revision and application build identity. The worker image was built with the
+FFmpeg image from `docker/ffmpeg/Dockerfile` because the catalog's FFmpeg digest
+does not include `libvvenc` yet. `BAANDER_PULL_IMAGES=false` and
+`BAANDER_VERSION=local` selected those images, and PostgreSQL used the locally
+built image (`BAANDER_POSTGRES_VERSION=local`); the gateway and Redis images were
+the catalog's pinned images.
+
+1. **Start.** From clean volumes, `docker compose up -d --wait` created the
+   controller, pulled no images, generated the five secrets, started PostgreSQL,
+   Redis, the pooler, log collector, Docker proxy, web and gateway, created the
+   worker pair and reported the controller healthy in 62 seconds.
+2. **Health and services.** `docker compose ps` showed the controller healthy;
+   `docker compose -p baander-e2e ps` listed the web stack;
+   `app:health:check` reported PostgreSQL, Redis, Messenger, the worker profile,
+   Swoole and memory as `OK`. The worker pair's control and execution containers
+   ran beside the deployment.
+3. **Account and sign-in.** `app:auth:setup-clients`,
+   `app:user:create ... --role=super-admin --force` and DPoP sign-in through
+   `POST /api/auth/login` worked; `GET /api/auth/me` returned the account with
+   `ROLE_SUPER_ADMIN`, and `GET /` served the web app with 200.
+4. **Media and ingestion.** Two music files (FLAC and MP3) and two movies were
+   copied to the `baander-e2e-media` volume with a disposable application
+   container. `app:library:create` and `app:library:scan` reported two discovered
+   and two processed files for each library; the job monitor showed
+   `ScanLibraryCommand`, `FilesDiscovered` and `ExtractAlbumCoverCommand` finished
+   on the worker pair, and `app:library:stats my-music` showed 2 songs, 1 album
+   and 1 artist.
+5. **Playback.** After granting the administrator library access through
+   `app:library:member:grant` and enabling `transcode.enabled`, a DPoP-authenticated
+   `GET /api/stream/track` returned the original FLAC byte for byte (394,977 bytes,
+   `audio/flac`), and `format=mp3` returned a 321,732-byte MP3. `ffprobe` decoded
+   both and reported 8-second FLAC and 8.04-second MP3.
+6. **Hardware paths in the worker image.** A disposable worker container on
+   `/dev/dri/renderD128` (group 485, Radeon RX 9070 XT) listed `libvvenc`,
+   `hevc_vaapi`, `h264_vaapi`, the QSV and NVENC encoders; a `h264_vaapi` test
+   encode succeeded and FFmpeg logged its descriptor warning. QSV and NVENC
+   encodes reported encoder errors and wrote no output without their hardware and
+   drivers.
+7. **Stop and restart.** `docker compose down` stopped the controller in 9 seconds,
+   left no deployment container and kept all 18 volumes. `docker compose up -d --wait`
+   started the same deployment again in 62 seconds; sign-in, the catalog and
+   transcode output remained.
+
+Not verified: pulls from GHCR and Forgejo (the local images were used), the
+publication visibility of the worker, operator and PostgreSQL packages, ARM64
+images, device passthrough configured through the turnkey environment, browser
+sign-in, upgrade, backup and restore.
 
 ## What's Next
 

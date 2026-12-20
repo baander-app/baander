@@ -14,15 +14,15 @@ store. The workflows select them at run time; nothing is edited per forge.
 
 | File | Name | Trigger | Does |
 | --- | --- | --- | --- |
-| `ci.yaml` | CI | Pushes to `master`, pull requests, `17 3 * * *` (03:17 UTC) and manual dispatch | Backend, frontend, DSP and Registry gates, then builds the production application image, which a push to `master` publishes; see [Full runs](#full-runs) |
+| `ci.yaml` | CI | Pushes to `master`, pull requests, `17 3 * * *` (03:17 UTC) and manual dispatch | Backend, frontend, DSP and Registry gates, then builds the production application, worker and operator images, which a push to `master` publishes; see [Full runs](#full-runs) |
 | `website.yaml` | Public website | Pushes to `master` and pull requests that touch the website paths | Builds, validates and browser-checks the static website, then keeps the archive |
 | `dsp-analysis.yaml` | DSP analysis qualification | Pushes to `master` and pull requests that touch the DSP paths | Builds and qualifies the analysis modules with the pinned Emscripten |
 | `registry-nightly.yaml` | Registry nightly qualification | `17 2 * * *` (02:17 UTC) and manual dispatch | Five-voter Registry qualification and parser fuzzing |
 | `dependency-advisories.yaml` | Dependency advisories | `41 4 * * *` (04:41 UTC) and manual dispatch | Audits every owned Composer, Yarn and npm lock for security advisories and reports image digest drift, see below |
 | `runner.yaml` | Build Runner Image | Pushes to `master` that touch `docker/runner/**`, and dispatch | Publishes `baander-runner` |
-| `postgres.yaml` | Build PostgreSQL Image | Pushes to `master` that touch `docker/postgres/**`, and dispatch | Publishes `baander-postgres` |
+| `postgres.yaml` | Build PostgreSQL Image | Pushes to `master` that touch `docker/postgres/**`, and dispatch | Publishes `baander-postgres` (amd64, with a multi-architecture index on GitHub) |
 | `nginx.yaml` | Build Nginx Image | Pushes to `master` that touch `docker/nginx/**`, and dispatch | Publishes `baander-nginx` |
-| `ffmpeg.yaml` | Build FFmpeg Image | Pushes to `master` that touch `packages/baander-audio-core/**`, `docker/ffmpeg/**` or the capability gate script, and dispatch | Publishes `ffmpeg-baander-static` |
+| `ffmpeg.yaml` | Build FFmpeg Image | Pushes to `master` that touch `packages/baander-audio-core/**`, `docker/ffmpeg/**` or the capability gate script, and dispatch | Publishes `ffmpeg-baander-static` (amd64, with a multi-architecture index on GitHub) |
 | `audio-core.yml` | Audio Core binding | Pushes to `master`, `audio-core-v*` tags and pull requests that touch `packages/baander-audio-core/**` or the desktop app's `package.json` and `yarn.lock`, and dispatch | GitHub only; builds the prebuilt binding and tests the codec, see below |
 
 A workflow with path filters lists its own file among them, so editing the
@@ -420,25 +420,34 @@ describes the shards and the merge.
 ## Publication
 
 The `production-image` job has no `needs`, so it runs while the checks do. It builds
-the web frontend and the production image cold, without importing the BuildKit
-cache: code that runs in a check job cannot reach the published image through a
-shared cache. The image carries only the tag `baander-ci:<run-id>-<attempt>-production`.
-The job collects and verifies the packaged inventory from that tag, records the
-image's ID, then uploads the image for one day, on GitHub as
-`production-image.tar.zst` and on Forgejo as `production-image`, the way `build`
-hands on the CI images. The job outputs `image` and `image-id` carry the tag and the
-ID.
+the web frontend and the amd64 production, worker and operator images cold, without
+importing the BuildKit cache: code that runs in a check job cannot reach the published
+image through a shared cache. The images carry `baander-ci:<run-id>-<attempt>` tags
+with the `-production`, `-worker-production` and `-operator` suffixes. The job collects
+and verifies the packaged inventory from the production tag, records each image's ID,
+then uploads all three images for one day, on GitHub as `production-image.tar.zst` and
+on Forgejo as `production-image`, the way `build` hands on the CI images. Its outputs
+carry each tag and ID.
 
-`build-and-push` needs every check job, the frontend, DSP and registry jobs, and
-`production-image`. It receives the production image the same way a check job
-receives the CI images and builds nothing. It uses an image already on its daemon
-only when that image has the recorded ID, and the step `Confirm the production
-image` fails the job unless the image it holds has that ID, so no other image that
-carries the tag can be published. When a push to `master` started the run, it pushes
-the revision tag, then moves `latest`. In every run on `master`, full runs included, it
-stores the backend coverage baseline from the metrics that `quality-gate` handed on as
-`backend-coverage-metrics`. A commit therefore becomes the baseline only when every job
-passed.
+`production-image-arm64` builds the same three images natively on GitHub's arm64
+runner, building the frontend in a Node container and calling Docker with the tooling's
+build arguments. Its steps are skipped on Forgejo, whose registry keeps the amd64
+images only. It uploads `production-images-arm64.tar.zst` for one day and records each
+image's tag and ID as outputs.
+
+`build-and-push` needs every check job, the frontend, DSP and registry jobs,
+`production-image` and `production-image-arm64`. It receives both image sets the same
+way a check job receives the CI images and builds nothing. It uses an image already on
+its daemon only when that image has the recorded ID, and its confirmation steps fail
+the job unless each image it holds has that ID, so no other image that carries the tag
+can be published. On GitHub a push to `master` pushes each verified amd64 and arm64
+image under staging tags, combines them into a multi-architecture index with
+`docker buildx imagetools create`, pushes the revision tags, then moves `latest` the
+same way. On Forgejo it pushes the amd64 revision tags directly and moves `latest`;
+the registry there holds no arm64 images. In every run on `master`, full runs
+included, it stores the backend coverage baseline from the metrics that `quality-gate`
+handed on as `backend-coverage-metrics`. A commit therefore becomes the baseline only
+when every job passed.
 
 Three `master` writes can roll state back when an older run is re-run: the BuildKit
 cache, the backend coverage baseline and `latest`. Before them, the step `Check that
@@ -499,7 +508,8 @@ Both forges keep the same artifacts. Evidence stays for 14 days:
 | `<job>-<run-id>-<attempt>` | `ci.yaml` | Always; each other check job's `var/test-runs/` and `var/test-isolation/` |
 | `registry-packaged-inventory` | `ci.yaml` | Always; the container contract job's image inventories; fails when they are missing |
 | `registry-backup-inventory` | `ci.yaml` | Always; the encrypted backup job's image inventories; fails when they are missing |
-| `production-image.tar.zst` (GitHub), `production-image` (Forgejo) | `ci.yaml` | One day; the production image for `build-and-push` |
+| `production-image.tar.zst` (GitHub), `production-image` (Forgejo) | `ci.yaml` | One day; the production, worker and operator amd64 images for `build-and-push` |
+| `production-images-arm64.tar.zst` | `ci.yaml`, GitHub only | One day; the production, worker and operator arm64 images for `build-and-push` |
 | `backend-coverage-metrics` | `ci.yaml` | One day, on `master`; the backend coverage metrics for the baseline store |
 | `application-packaged-inventory-production` | `ci.yaml` | Always |
 | `application-publication-production-<run-id>-<attempt>` | `ci.yaml` | Always; the registry receipts of a `master` push |
@@ -526,12 +536,14 @@ than github.com.
 | `baander-nginx` | `nginx.yaml` | Private registry | Public on GHCR |
 | `ffmpeg-baander-static` | `ffmpeg.yaml` | Private registry | Public on GHCR |
 | `baander` | `ci.yaml`, `build-and-push` job | Private registry | Public on GHCR |
+| `baander-worker`, `baander-operator` | `ci.yaml`, `build-and-push` job | Private registry | Public on GHCR after the owner makes each package public |
 | `mirror-docker`, `mirror-redis-redis-stack-server`, `mirror-axllent-mailpit`, `mirror-nginx`, `mirror-php` | `ci.yaml`, `build` job | Not used | Public on GHCR |
 
-Each push tags the image `latest` and with the commit SHA. On GitHub the images are
-`ghcr.io/baander-app/<name>`. The `mirror-*` packages are not tagged that way: each
-is a copy of a Docker Hub image and carries its source's tag (see
-[Drill images from Docker Hub](#drill-images-from-docker-hub)).
+Each push tags the published image `latest` and with the commit SHA. On GitHub the
+command and database images can carry an amd64 and an arm64 platform under one index;
+Forgejo publishes amd64 images. On GitHub the images are `ghcr.io/baander-app/<name>`.
+The `mirror-*` packages are not tagged that way: each is a copy of a Docker Hub image
+and carries its source's tag (see [Drill images from Docker Hub](#drill-images-from-docker-hub)).
 
 Every job names `baander-runner` by the commit tag of one runner build, never by
 `latest`, and `PublicationWorkflowTest` refuses a second tag or a mutable one. A

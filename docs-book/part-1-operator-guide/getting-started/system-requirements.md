@@ -14,11 +14,12 @@ they are a starting point, not a guarantee for yours.
   worker controller. The Docker daemon must run rootful: rendering the managed
   preset and creating worker units both refuse a rootless daemon, which cannot
   apply the negative out-of-memory scores described under [Kill order](#kill-order).
-- Docker with Compose and Buildx.
-- Host PHP 8.5 with Swoole and Composer for the image-build and deployment tooling.
-  The direct worker controller, `bin/worker-deployment.php`, also needs the `posix`
-  and `pdo_pgsql` extensions; the deployment preset runs the controller from its
-  operator image instead.
+- Docker with Compose and Buildx. The turnkey Compose installation in
+  [Installation](installation.md#turnkey-docker-compose) needs no host PHP or Git.
+- Git and host PHP 8.5 with Swoole and Composer for the source-checkout image-build
+  and deployment tooling. The direct worker controller, `bin/worker-deployment.php`,
+  also needs the `posix` and `pdo_pgsql` extensions; the deployment preset runs the
+  controller from its operator image instead.
 
 [Installation](installation.md#prerequisites) lists the complete prerequisites
 and the installation order.
@@ -348,7 +349,7 @@ same day.
   [One-gigabyte hosts](#one-gigabyte-hosts) describes. No size below 4 GB carries
   a claim, and none
   is named the smallest supported size until a 2 GB deployment passes its
-  qualification runs. The Raspberry Pi waits for its ARM64 build.
+  qualification runs. The Raspberry Pi waits for ARM64 hardware qualification.
 - **The 4 GB claim.** The 4 GB `remux` starting point fits its 4 GiB guest under
   the two-player workload above, and each scenario's run report passed. The
   qualification claim waits for three repetitions and the recovery, replacement
@@ -360,8 +361,8 @@ same day.
   exercised.
 - **The top end.** The 64 GB starting point waits for a host larger than the
   reference host's 62.7 GiB.
-- **ARM and Raspberry Pi.** No ARM hardware, including the Raspberry Pi, has been
-  qualified.
+- **ARM and Raspberry Pi.** ARM64 images are published, but no ARM hardware,
+  including the Raspberry Pi, has been qualified.
 - **The complete workload.** The mixed music-and-video scenario has not run, and
   each scenario above ran once.
 - **Slot counts above the defaults.** Media authority checks use the pooler's

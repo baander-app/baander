@@ -475,6 +475,7 @@ RUN set -xe && \
 # -----------------------------------------------------------------------------
 FROM toolchain AS builder-tsduck
 
+ARG TARGETARCH
 ARG TSDUCK_VERSION=v3.43-4549
 ARG TSDUCK_COMMIT=a88644421b7a576fce1e9fde412459bc5cde6d43
 # The VATek and Dektec plugins build against these SDK releases. TSDuck's
@@ -496,8 +497,8 @@ ARG TSDUCK_HARDWARE_SDKS=true
 RUN set -xe && \
     git clone --depth 1 --branch ${TSDUCK_VERSION} https://github.com/tsduck/tsduck.git /tmp/tsduck-src && \
     test "$(git -C /tmp/tsduck-src rev-parse HEAD)" = "${TSDUCK_COMMIT}" && \
-    case "${TSDUCK_HARDWARE_SDKS}" in \
-        true) \
+    case "${TSDUCK_HARDWARE_SDKS}:${TARGETARCH}" in \
+        true:amd64) \
             sdks="" && \
             vatek="VATek-Linux-x86_64-${VATEK_SDK_VERSION}.tgz" && \
             mkdir -p /tmp/tsduck-src/bin/vatek && \
@@ -508,7 +509,11 @@ RUN set -xe && \
             curl -fsSL "https://www.dektec.com/products/SDK/DTAPI/Downloads/${dektec}" -o "/tmp/tsduck-src/bin/${dektec}" && \
             echo "${DEKTEC_SDK_SHA256}  /tmp/tsduck-src/bin/${dektec}" | sha256sum -c - && \
             ln -s "${dektec}" /tmp/tsduck-src/bin/dektec-tarball ;; \
-        false) sdks="NODTAPI=true NOVATEK=true" ;; \
+        true:arm64) \
+            echo "TSDUCK_HARDWARE_SDKS=true: the vendor SDKs are x86-64 only; building arm64 TSDuck without them." && \
+            sdks="NODTAPI=true NOVATEK=true" ;; \
+        true:*) echo "Unsupported TSDuck hardware SDK architecture: ${TARGETARCH}" >&2 && exit 1 ;; \
+        false:*) sdks="NODTAPI=true NOVATEK=true" ;; \
         *) echo "TSDUCK_HARDWARE_SDKS must be true or false" >&2 && exit 1 ;; \
     esac && \
     cd /tmp/tsduck-src && \
@@ -528,7 +533,7 @@ RUN set -e; \
     --version "${TSDUCK_VERSION}" --source-dir /tmp/tsduck-src \
     --source-url https://github.com/tsduck/tsduck.git \
     --source-revision "$(git -C /tmp/tsduck-src rev-parse HEAD)" \
-    --metadata hardware_sdks="${TSDUCK_HARDWARE_SDKS}" \
+    --metadata hardware_sdks="$(if [ "${TSDUCK_HARDWARE_SDKS}" = true ] && [ "${TARGETARCH}" = amd64 ]; then echo true; else echo false; fi)" \
     --metadata vatek_sdk_version="${VATEK_SDK_VERSION}" \
     --metadata vatek_sdk_sha256="${VATEK_SDK_SHA256}" \
     --metadata dektec_sdk_version="${DEKTEC_SDK_VERSION}" \
@@ -648,8 +653,10 @@ RUN set -xe && \
         libpcsclite1 \
         librist4 \
         libsrt1.5-openssl \
-        # Intel QSV / VAAPI hardware transcoding; Mesa's VAAPI driver
-        # serves AMD GPUs
+        # Intel QSV / VAAPI and AMD VAAPI; Mesa's VAAPI driver serves AMD GPUs.
+        # The oneVPL dispatcher links into FFmpeg; iHD serves Intel VAAPI and QSV.
+        libvpl2 \
+        intel-media-va-driver \
         libva2 \
         libdrm2 \
         mesa-va-drivers \
@@ -995,6 +1002,8 @@ USER root
 ARG OPERATOR_HELPER_IMAGE
 RUN test "$OPERATOR_HELPER_IMAGE" != scratch || { echo 'Use php scripts/build-application.php --target dev-operator --tag baander-operator:local' >&2; exit 1; }
 COPY --from=operator-helper /usr/local/bin/docker /usr/local/bin/docker
+COPY --from=operator-helper /usr/local/libexec/docker/cli-plugins /usr/local/libexec/docker/cli-plugins
+COPY --chmod=755 ./docker/general/start-installer.sh /usr/local/bin/start-installer.sh
 HEALTHCHECK NONE
 ENTRYPOINT ["/usr/local/bin/start-operator.sh"]
 CMD []
