@@ -141,6 +141,7 @@ final class AudioRenditionCache implements AudioRenditionPortInterface
         } catch (Throwable $error) {
             $this->fail($error->getMessage());
         }
+        $this->retryRefusal($admitted);
         $deadline = microtime(true) + $this->startTimeoutSeconds;
         do {
             $current = $this->runtime->find($admitted->key) ?? $admitted;
@@ -174,6 +175,20 @@ final class AudioRenditionCache implements AudioRenditionPortInterface
             }
             Async::sleep($this->pollIntervalSeconds);
         } while (true);
+    }
+
+    /**
+     * A refusal stored before this request arrived is attempted again; one that lands while the
+     * request waits ends it with the refusal's message, so a request waits on at most one attempt.
+     * The reopen is a compare-and-swap on the admitted generation, which every claim raises: it
+     * never reopens a later attempt's refusal, and of concurrent requests that found one refusal
+     * only the first reopens it.
+     */
+    private function retryRefusal(AudioRenditionRuntimeSnapshot $admitted): void
+    {
+        if ($admitted->state === 'failed' && $admitted->failureRetryable) {
+            $this->runtime->resetRefused($admitted->key, $admitted->generation);
+        }
     }
 
     /**

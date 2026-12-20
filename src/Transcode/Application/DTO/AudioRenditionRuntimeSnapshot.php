@@ -21,6 +21,8 @@ final readonly class AudioRenditionRuntimeSnapshot
         public bool $ownershipLive = false,
         /** The AAC implementation a failed encode used; null when it used none or has not failed. */
         public ?AacImplementation $failedAacImplementation = null,
+        /** A refusal: the next request for the rendition starts a new attempt. */
+        public bool $failureRetryable = false,
     ) {}
 
     public function generationDirectory(): string

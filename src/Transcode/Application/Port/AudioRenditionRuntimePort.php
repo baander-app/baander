@@ -40,5 +40,12 @@ interface AudioRenditionRuntimePort
      * no implementation stays failed.
      */
     public function resetFailed(string $key, int $generation, AacImplementation $current): bool;
+    /**
+     * Record a refusal: a failure under no AAC implementation that the next request for the
+     * rendition retries, whatever the setting.
+     */
+    public function refuse(AudioRenditionClaim $claim, string $error): bool;
+    /** Reopen the observed generation of a refusal. */
+    public function resetRefused(string $key, int $generation): bool;
     public function defer(AudioRenditionClaim $claim): bool;
 }

@@ -15,7 +15,6 @@ use App\Transcode\Application\DTO\TranscodeRuntimeSnapshot;
 use App\Transcode\Application\Settings\TranscodeSettingDefinitions;
 use App\Transcode\Domain\ValueObject\AacImplementation;
 use App\Transcode\Domain\ValueObject\AudioProfile;
-use App\Transcode\Infrastructure\Doctrine\AudioRenditionRuntime;
 use App\Transcode\Infrastructure\Doctrine\TranscodeRuntimeState;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
@@ -91,11 +90,10 @@ final class AacImplementationValueMigrationTest extends TestCase
         $this->storeSetting('baac');
         $former = $this->seedFormerRuntimeRows();
         $this->seedRenditions();
-        $renditions = new AudioRenditionRuntime($this->connection);
 
         self::assertRefusesTheFormerValue(fn (): array => $this->runtime()->pending());
         self::assertRefusesTheFormerValue(fn (): array => $this->runtime()->findGroup($former));
-        self::assertRefusesTheFormerValue(static fn (): mixed => $renditions->find(self::FORMER_RENDITIONS[0]));
+        self::assertRefusesTheFormerValue(fn (): array => $this->storedRendition(self::FORMER_RENDITIONS[0]));
         self::assertFalse($this->settings()->entry(self::SETTING)->storedValueValid);
         $unchanged = $this->rowsApartFromTheValue();
 
@@ -115,10 +113,7 @@ final class AacImplementationValueMigrationTest extends TestCase
         self::assertEqualsCanonicalizing([...self::ACTIVE_OUTCOMES, ...self::TERMINAL_OUTCOMES], $outcomes);
 
         foreach (self::FORMER_RENDITIONS as $key) {
-            $rendition = $renditions->find($key);
-            self::assertNotNull($rendition, $key);
-            self::assertSame('failed', $rendition->state, $key);
-            self::assertSame(AacImplementation::Bac, $rendition->failedAacImplementation, $key);
+            self::assertSame(['failed', AacImplementation::Bac], $this->storedRendition($key), $key);
         }
         self::assertSame($unchanged, $this->rowsApartFromTheValue(), 'The rewrite changes the value and nothing else, not even updated_at.');
     }
@@ -149,12 +144,8 @@ final class AacImplementationValueMigrationTest extends TestCase
         self::assertSame(AacImplementation::Ffmpeg, $snapshots[$others['ffmpeg']->toString()]->desired->aacImplementation);
         self::assertNull($snapshots[$others['null']->toString()]->desired->aacImplementation);
         self::assertNull($snapshots[$others['absent']->toString()]->desired->aacImplementation);
-        $renditions = new AudioRenditionRuntime($this->connection);
         foreach (self::OTHER_RENDITIONS as $key => [$state, $value]) {
-            $rendition = $renditions->find($key);
-            self::assertNotNull($rendition, $key);
-            self::assertSame($state, $rendition->state, $key);
-            self::assertSame($value, $rendition->failedAacImplementation?->value, $key);
+            self::assertSame([$state, $value === null ? null : AacImplementation::from($value)], $this->storedRendition($key), $key);
         }
 
         $this->migrate('down');
@@ -395,6 +386,20 @@ SQL, [$key, $key, $state, $state === 'failed' ? 'the encoder failed' : null, $im
     private function settings(): SystemSettings
     {
         return new SystemSettings(new SettingDefinitionRegistry([new TranscodeSettingDefinitions()]), new SystemSettingRepository($this->connection));
+    }
+
+    /**
+     * A stored rendition's state and recorded implementation, mapped as the rendition reader maps
+     * them. The reader reads every column of the current release, which this schema predates.
+     *
+     * @return array{string, ?AacImplementation}
+     */
+    private function storedRendition(string $key): array
+    {
+        $row = $this->connection->fetchAssociative('SELECT state, failed_aac_implementation FROM audio_rendition_runtime WHERE rendition_key = ?', [$key]);
+        self::assertIsArray($row, $key);
+
+        return [$row['state'], $row['failed_aac_implementation'] === null ? null : AacImplementation::from($row['failed_aac_implementation'])];
     }
 
     private function storedSetting(): string

@@ -63,6 +63,9 @@ final class AudioRenditionRuntimeEntity
     #[ORM\Column(name: 'failed_aac_implementation', type: 'text', nullable: true)]
     private ?string $failedAacImplementation;
 
+    #[ORM\Column(name: 'failure_retryable', type: 'boolean', options: ['default' => false])]
+    private bool $failureRetryable;
+
     #[ORM\Column(name: 'worker_namespace', type: 'text', nullable: true)]
     private ?string $workerNamespace;
 

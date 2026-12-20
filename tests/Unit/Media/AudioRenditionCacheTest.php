@@ -324,6 +324,7 @@ final class AudioRenditionCacheTest extends TestCase
         });
         $runtime->method('find')->willReturnCallback(fn (): AudioRenditionRuntimeSnapshot => new AudioRenditionRuntimeSnapshot($this->input->key(), $this->input, 'failed', 1, null, null, 'invalid input', failedAacImplementation: $failedUnder));
         $runtime->expects(self::never())->method('resetFailed');
+        $runtime->expects(self::never())->method('resetRefused');
         $this->expectException(AudioRenditionFailedException::class);
         $this->expectExceptionMessage('invalid input');
         $this->cache(aacImplementation: 'bac', runtime: $runtime)->open('track', $this->source, AudioRenditionFormat::Mp3, 192000);
@@ -334,6 +335,156 @@ final class AudioRenditionCacheTest extends TestCase
     {
         yield 'failed under the selected implementation' => [AacImplementation::Bac];
         yield 'failed without an AAC implementation' => [null];
+    }
+
+    public function testARequestThatAdmitsARefusalReopensItAtTheAdmittedGeneration(): void
+    {
+        $row = new class {
+            public bool $refused = true;
+        };
+        $runtime = $this->createMock(AudioRenditionRuntimePort::class);
+        $runtime->method('admit')->willReturnCallback(function (AudioRenditionInput $input): AudioRenditionRuntimeSnapshot {
+            $this->input = $input;
+            return $this->refusal(3);
+        });
+        $runtime->expects(self::once())->method('resetRefused')->willReturnCallback(function (string $key, int $generation) use ($row): bool {
+            self::assertSame($this->input->key(), $key);
+            self::assertSame(3, $generation);
+            $row->refused = false;
+            return true;
+        });
+        $runtime->expects(self::never())->method('resetFailed');
+        $runtime->method('find')->willReturnCallback(function () use ($row): AudioRenditionRuntimeSnapshot {
+            if ($row->refused) {
+                return $this->refusal(3);
+            }
+            $this->write('encoded', generation: 4);
+            return $this->snapshot('complete', 4);
+        });
+        $rendition = $this->cache(1.0, runtime: $runtime)->open('track', $this->source, AudioRenditionFormat::Mp3, 192000);
+        self::assertSame('encoded', file_get_contents($rendition->path));
+    }
+
+    #[DataProvider('refusalsThatLandWhileARequestWaits')]
+    public function testARefusalThatLandsWhileARequestWaitsFailsItWithTheStoredMessage(string $admittedState, int $refusedGeneration): void
+    {
+        $runtime = $this->createMock(AudioRenditionRuntimePort::class);
+        $runtime->method('admit')->willReturnCallback(function (AudioRenditionInput $input) use ($admittedState): AudioRenditionRuntimeSnapshot {
+            $this->input = $input;
+            return $this->snapshot($admittedState);
+        });
+        $runtime->expects(self::never())->method('resetRefused');
+        $runtime->expects(self::never())->method('resetFailed');
+        $runtime->method('find')->willReturnCallback(fn (): AudioRenditionRuntimeSnapshot => $this->refusal($refusedGeneration));
+        $this->expectException(AudioRenditionFailedException::class);
+        $this->expectExceptionMessage('the source audio codec could not be identified');
+        $this->cache(1.0, runtime: $runtime)->open('track', $this->source, AudioRenditionFormat::Mp3, 192000);
+    }
+
+    /** @return iterable<string, array{string, int}> */
+    public static function refusalsThatLandWhileARequestWaits(): iterable
+    {
+        yield 'admitted pending, refused by the attempt that claims it' => ['pending', 2];
+        yield 'admitted while the attempt probes, refused at its generation' => ['running', 1];
+    }
+
+    public function testARequestThatReopenedARefusalWaitsOnOneAttemptOnly(): void
+    {
+        $row = new class {
+            public int $generation = 1;
+        };
+        $runtime = $this->createMock(AudioRenditionRuntimePort::class);
+        $runtime->method('admit')->willReturnCallback(function (AudioRenditionInput $input): AudioRenditionRuntimeSnapshot {
+            $this->input = $input;
+            return $this->refusal(1);
+        });
+        $runtime->expects(self::once())->method('resetRefused')->with(self::anything(), 1)->willReturnCallback(static function () use ($row): bool {
+            // A worker claims the reopened row and the next attempt is refused too.
+            $row->generation = 2;
+            return true;
+        });
+        $runtime->method('find')->willReturnCallback(fn (): AudioRenditionRuntimeSnapshot => $this->refusal($row->generation, 'refused by the next attempt'));
+        $this->expectException(AudioRenditionFailedException::class);
+        $this->expectExceptionMessage('refused by the next attempt');
+        $this->cache(1.0, runtime: $runtime)->open('track', $this->source, AudioRenditionFormat::Mp3, 192000);
+    }
+
+    public function testTwoRequestsThatFindOneRefusalFollowOneAttempt(): void
+    {
+        $row = new class {
+            public string $state = 'failed';
+            public int $generation = 1;
+            public int $attempts = 0;
+        };
+        $runtime = $this->createMock(AudioRenditionRuntimePort::class);
+        // Both requests were admitted before either reopened the refusal.
+        $runtime->method('admit')->willReturnCallback(function (AudioRenditionInput $input): AudioRenditionRuntimeSnapshot {
+            $this->input = $input;
+            return $this->refusal(1);
+        });
+        $resets = [];
+        $runtime->expects(self::exactly(2))->method('resetRefused')->willReturnCallback(static function (string $key, int $generation) use ($row, &$resets): bool {
+            $won = $row->state === 'failed' && $row->generation === $generation;
+            if ($won) {
+                $row->state = 'pending';
+            }
+            $resets[] = $won;
+            return $won;
+        });
+        $runtime->method('find')->willReturnCallback(function () use ($row): AudioRenditionRuntimeSnapshot {
+            if ($row->state === 'pending') {
+                // A worker claims the reopened row and completes it.
+                ++$row->attempts;
+                $row->state = 'complete';
+                $row->generation = 2;
+                $this->write('encoded once', generation: 2);
+            }
+            return $row->state === 'failed' ? $this->refusal($row->generation) : $this->snapshot($row->state, $row->generation);
+        });
+        $cache = $this->cache(1.0, runtime: $runtime);
+        $first = $cache->open('track', $this->source, AudioRenditionFormat::Mp3, 192000);
+        $second = $cache->open('track', $this->source, AudioRenditionFormat::Mp3, 192000);
+        self::assertSame([true, false], $resets);
+        self::assertSame(1, $row->attempts);
+        self::assertSame($first->path, $second->path);
+        self::assertSame('encoded once', file_get_contents($second->path));
+    }
+
+    public function testAStartWaitThatEndsWhileTheAttemptProbesReportsTheStartTimeoutAndTheNextRequestRetries(): void
+    {
+        $row = new class {
+            public string $state = 'running';
+        };
+        $runtime = $this->createMock(AudioRenditionRuntimePort::class);
+        $runtime->method('admit')->willReturnCallback(function (AudioRenditionInput $input) use ($row): AudioRenditionRuntimeSnapshot {
+            $this->input = $input;
+            return $row->state === 'failed' ? $this->refusal(1) : $this->snapshot('pending');
+        });
+        $runtime->expects(self::once())->method('resetRefused')->with(self::anything(), 1)->willReturnCallback(static function () use ($row): bool {
+            $row->state = 'pending';
+            return true;
+        });
+        $runtime->method('find')->willReturnCallback(function () use ($row): AudioRenditionRuntimeSnapshot {
+            if ($row->state === 'pending') {
+                $row->state = 'complete';
+                $this->write('encoded', generation: 2);
+            }
+            return match ($row->state) {
+                'complete' => $this->snapshot('complete', 2),
+                'failed' => $this->refusal(1),
+                // The attempt is still probing the source: running, with no output yet.
+                default => $this->snapshot('running'),
+            };
+        });
+        try {
+            $this->cache(runtime: $runtime)->open('track', $this->source, AudioRenditionFormat::Mp3, 192000);
+            self::fail('A start wait that ends during the probes must time out.');
+        } catch (AudioRenditionFailedException $error) {
+            self::assertStringContainsString('did not start in time', $error->getMessage());
+        }
+        $row->state = 'failed';
+        $rendition = $this->cache(1.0, runtime: $runtime)->open('track', $this->source, AudioRenditionFormat::Mp3, 192000);
+        self::assertSame('encoded', file_get_contents($rendition->path));
     }
 
     #[DataProvider('evictionResetResults')]
@@ -469,6 +620,11 @@ final class AudioRenditionCacheTest extends TestCase
         return $this->snapshot('complete');
     }
 
+    private function refusal(int $generation, string $error = 'the source audio codec could not be identified'): AudioRenditionRuntimeSnapshot
+    {
+        return new AudioRenditionRuntimeSnapshot($this->input->key(), $this->input, 'failed', $generation, null, null, $error, failureRetryable: true);
+    }
+
     private function snapshot(string $state, int $generation = 1, bool $live = true): AudioRenditionRuntimeSnapshot
     {
         $path = $this->path($generation);
@@ -480,12 +636,12 @@ final class AudioRenditionCacheTest extends TestCase
         return $this->input->outputDirectory . '/generation-' . $generation . '/' . $this->input->sourceSignature;
     }
 
-    private function write(string $bytes, bool $partial = false): void
+    private function write(string $bytes, bool $partial = false, int $generation = 1): void
     {
-        $directory = dirname($this->path());
+        $directory = dirname($this->path($generation));
         if (!is_dir($directory)) {
             mkdir($directory, 0700, true);
         }
-        file_put_contents($this->path() . ($partial ? '.part' : ''), $bytes);
+        file_put_contents($this->path($generation) . ($partial ? '.part' : ''), $bytes);
     }
 }
