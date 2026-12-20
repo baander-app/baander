@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MediaCompatibilityError } from '@/features/player/services/media-delivery'
 import { PlaybackDestinationSelector } from '../components/PlaybackDestinationSelector'
 import { PLAYBACK_CONNECTION_KEY, PLAYBACK_SESSION_KEY, registerPlaybackCoordinator, type PlaybackConnection, type PlaybackSessionCoordinator } from '../services/playback-session-coordinator'
+import { useNativeReceiverStore } from '../stores/native-receiver-store'
 
 vi.mock('@/shared/live/transport', () => ({ authenticatedTransport: {} }))
 function renderSelector(uncertain = false, idle = false, error: string | null = null, compact = false, transferring = false) {
@@ -107,6 +108,21 @@ describe('playback destinations', () => {
     fireEvent.keyDown(screen.getByRole('button', { name: 'Playback destination' }), { key: 'ArrowDown' })
     expect(await screen.findByRole('status')).toHaveTextContent('has not confirmed it stopped')
     expect(screen.getByRole('menuitem', { name: 'Check destination stopped' })).toBeInTheDocument()
+  })
+
+  it('offers Safari AirPlay only when the browser has a native receiver picker', async () => {
+    useNativeReceiverStore.setState({ supported: true, available: true, wireless: false, targetKind: 'song' })
+    try {
+      renderSelector()
+      fireEvent.keyDown(screen.getByRole('button', { name: 'Playback destination' }), { key: 'ArrowDown' })
+      expect(await screen.findByRole('menuitem', { name: 'AirPlay…' })).not.toHaveAttribute('data-disabled')
+      expect(screen.getByText(/Open the system AirPlay picker/)).toBeInTheDocument()
+      act(() => { useNativeReceiverStore.setState({ wireless: true, targetKind: 'video' }) })
+      expect(screen.getByRole('status')).toHaveTextContent('Playing over AirPlay (video)')
+      expect(screen.getByRole('status')).toHaveTextContent('do not apply to the receiver')
+    } finally {
+      useNativeReceiverStore.setState({ supported: false, available: false, wireless: false, targetKind: null })
+    }
   })
 })
 

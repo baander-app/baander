@@ -55,6 +55,7 @@ before carrying a command from one environment to another.
 | Understand original playback or converted audio/video | [Transcoding](media/transcoding.md) |
 | Configure email, push or webhooks | [Notifications](administration/notifications.md) |
 | Use synchronized playback through the supported API | [Watch Parties](media/watch-parties.md) |
+| Move playback between browsers, use Safari AirPlay or connect a Subsonic client | [Playback Destinations](media/playback-destinations.md) |
 | Set up a TV box, run the arrival check or qualify its HDR, audio and input hardware | [TV Box](tv-box/README.md) |
 | Provision, configure or run the worker pair from a host manifest | [Worker Deployment](workers/worker-deployment.md) |
 | Inspect, replace or recover background workers | [Background Work](workers/background-work.md) |

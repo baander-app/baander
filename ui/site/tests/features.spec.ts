@@ -259,18 +259,20 @@ test('the playlists page names smart playlists only among its limits, and the ho
   expect(await page.locator('section[aria-labelledby="playlists-title"]').textContent()).not.toMatch(/smart|\brules?\b/i);
 });
 
-test('the playback destinations page names casting receivers only in a note labelled planned', async ({ page }) => {
+test('the playback destinations page keeps planned Chromecast and DLNA casting in its planned note and AirPlay in its limits', async ({ page }) => {
   await page.goto('/features/destinations/');
   const note = page.locator('main .feature-note');
   await expect(note).toHaveCount(1);
-  await expect(note).toContainText(/AirPlay, Chromecast and DLNA/);
+  await expect(note).toContainText(/AirPlay/);
+  await expect(note).toContainText(/Chromecast and DLNA/);
   await expect(note).toContainText(/planned and not available yet/);
   const rest = await page.evaluate(() => {
     const main = document.querySelector('main')!.cloneNode(true) as HTMLElement;
     for (const planned of main.querySelectorAll('.feature-note')) planned.remove();
     return main.textContent!;
   });
-  expect(rest).not.toMatch(/AirPlay|Chromecast|DLNA|\bcast/i);
+  expect(rest).not.toMatch(/Chromecast|DLNA|\bcast/i);
+  expect(rest).toMatch(/AirPlay…/);
 });
 
 test('listener and operator pages say before their steps that Bånder is pre-release, with the installation guide', async ({ page }) => {

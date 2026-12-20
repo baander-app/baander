@@ -54,10 +54,11 @@ return [
         ],
     ],
     'planned' => [
-        ['title' => 'Casting to receivers', 'text' => 'Built-in casting from Bånder to AirPlay, Chromecast and DLNA receivers is planned and not available yet. Independent Subsonic-compatible clients connect through the server\'s Subsonic API and handle their own casting.'],
+        ['title' => 'Casting to receivers', 'text' => 'AirPlay is available in Safari through the system picker. Chromecast and DLNA casting from Bånder are planned and not available yet. Independent Subsonic-compatible clients connect through the server\'s Subsonic API and handle their own casting.'],
     ],
     'limits' => [
         'A destination is a browser tab that is open and signed in to your account. Music cannot move to a browser that is closed or signed out.',
+        'In Safari, <strong>AirPlay…</strong> opens the system receiver picker. Bånder Web Audio processing and this browser’s volume controls do not apply while the receiver plays.',
         "Sound processing and volume depend on the browser that plays. This browser's <a href=\"/features/equalizer/\">equalizer</a> does not apply to music playing in another one.",
         'A second browser signed in to the same account can show a <strong>Settings conflict</strong> dialog. Choose either answer to carry on.',
         'When the browser that is playing crashes or loses its connection, the others wait about 30 seconds before the menu offers <strong>Play here anyway</strong>.',
@@ -65,6 +66,7 @@ return [
         'The close report and <strong>Play here anyway</strong> are tested in Chromium only. Safari does not resume its own playback after a reload.',
     ],
     'manual' => [
+        ['label' => 'Operator guide: playback destinations', 'href' => '/docs/operator-guide/media/playback-destinations/'],
         ['label' => 'Developer guide: sessions and playback transfer', 'href' => '/docs/developer-guide/contexts/session/'],
     ],
 ];

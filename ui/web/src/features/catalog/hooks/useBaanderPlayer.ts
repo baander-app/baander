@@ -42,6 +42,7 @@ import {
   type NegotiatedDelivery
 } from '@/features/player/services/media-delivery'
 import { getPlaybackClientRequestId } from '@/features/session/services/playback-session-coordinator'
+import { registerNativeReceiver } from '@/features/session/services/native-receiver'
 import { TranscodeSessionRelease } from '../services/transcode-session-release'
 import {
   WAITING_SPINNER_DELAY_MS,
@@ -389,6 +390,7 @@ export function useBaanderPlayer({
     }
     container.appendChild(video)
     videoRef.current = video
+    const unregisterNativeReceiver = registerNativeReceiver('video', video)
     const abort = new AbortController()
     let clientRequestId: Promise<string> | null = null
     let delivery: NegotiatedDelivery | null = null
@@ -3146,6 +3148,7 @@ export function useBaanderPlayer({
       disposeAttachment = null
       video.pause()
       video.src = ''
+      unregisterNativeReceiver()
       if (videoRef.current === video) videoRef.current = null
       video.remove()
       if (seekRef.current === seek) seekRef.current = null

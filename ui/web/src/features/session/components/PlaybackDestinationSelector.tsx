@@ -4,6 +4,8 @@ import { useId, useState } from 'react'
 import { Button } from '@/shared/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/shared/components/ui/dropdown-menu'
 import { usePlaybackSession } from '../hooks/use-playback-session'
+import { showNativeReceiver } from '../services/native-receiver'
+import { useNativeReceiverStore } from '../stores/native-receiver-store'
 import { canOverrideHold, hasUnconfirmedPlayback } from '../services/playback-status'
 import { textRole } from '@/shared/theme'
 
@@ -60,6 +62,10 @@ export function PlaybackDestinationSelector({ compact = false }: { compact?: boo
     ? null : localRecovery?.message
   const recovering = localRecovery?.status === 'recovering'
   const refusal = sendRefused && !snapshot?.transfer && !recovering && !unconfirmed ? failure : null
+  const nativeSupported = useNativeReceiverStore(state => state.supported)
+  const nativeAvailable = useNativeReceiverStore(state => state.available)
+  const nativeWireless = useNativeReceiverStore(state => state.wireless)
+  const nativeKind = useNativeReceiverStore(state => state.targetKind)
   const progress = recovering ? 'Recovering local playback…' : unconfirmed ? 'Previous playback is unconfirmed.' : uncertain ? 'Playback at the destination is uncertain.' : snapshot?.transfer ? 'Transferring playback…' : refusal
   const perform = async (action: () => Promise<void>): Promise<boolean> => {
     setBusy(true)
@@ -110,6 +116,19 @@ export function PlaybackDestinationSelector({ compact = false }: { compact?: boo
           )
         })}
         {!available.length ? <DropdownMenuItem disabled>This browser — Connecting…</DropdownMenuItem> : null}
+        {nativeSupported ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem disabled={busy || !nativeAvailable || !snapshot?.media} onSelect={() => { if (!showNativeReceiver()) setFailure('No AirPlay receiver is available right now.') }}>
+              AirPlay…
+            </DropdownMenuItem>
+            {nativeWireless ? (
+              <Status role="status">Playing over AirPlay{nativeKind === 'video' ? ' (video)' : ''}. This browser’s sound processing and volume do not apply to the receiver.</Status>
+            ) : (
+              <Status>Open the system AirPlay picker for the current {nativeKind === 'video' ? 'video' : 'music'}.</Status>
+            )}
+          </>
+        ) : null}
         {active?.available && active.incarnationId !== endpoint?.incarnationId && endpoint ? (
           <>
             <DropdownMenuSeparator />

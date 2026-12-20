@@ -22,6 +22,7 @@ import { musicNavigation } from '../stores/player-intent-actions'
 import { isRecoveringPlayback } from '@/features/player/stores/player-playback-recovery'
 import { createLogger } from '@/shared/lib/logger'
 import { registerPartyMusicOutput } from '@/features/party/services/party-media-outputs'
+import { registerNativeReceiver } from '@/features/session/services/native-receiver'
 import { holdablePlaybackAdapter, usePartyPlaybackHold } from '@/features/party/services/party-playback-hold'
 import { createPartyMusicOutput } from '../services/party-music-output'
 
@@ -110,6 +111,10 @@ export function useAudioPlayback() {
       audio.crossOrigin = 'anonymous'
       audio.preload = 'auto'
     }
+    const unregisterNativeReceivers = [
+      registerNativeReceiver('song', audioA),
+      registerNativeReceiver('song', audioB),
+    ]
     setAudioElement(audioA)
     audioService.initialize()
 
@@ -499,6 +504,7 @@ export function useAudioPlayback() {
       invalidate()
       audioA.removeEventListener('loadstart', onLoadStart)
       removers.forEach((remove) => remove())
+      unregisterNativeReceivers.forEach(unregister => unregister())
       audioRefA.current = null
       audioRefB.current = null
       if (active() === audioA || active() === audioB) setAudioElement(null)

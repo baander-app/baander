@@ -15,5 +15,6 @@ configured separately.
 | [Video Transcoding](video-transcoding.md) | CMAF/HLS/DASH output, quality tiers and playback behavior |
 | [Audio Transcoding](audio-transcoding.md) | Audio conversion, bitrate choices, caching and Bånder Audio Core |
 | [Hardware Acceleration](hardware-acceleration.md) | Configure and check the encoder and VAAPI device |
+| [Playback Destinations](playback-destinations.md) | Move playback between signed-in Bånder browsers and route through Safari AirPlay or Subsonic-compatible clients |
 | [Watch Parties](watch-parties.md) | Synchronized playback sessions, participant membership, host controls, and real-time WebSocket coordination |
 | [Subsonic-compatible API](subsonic-api.md) | Connect independent music clients, including clients that cast to AirPlay, Chromecast and DLNA receivers |
