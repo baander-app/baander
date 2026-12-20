@@ -31,6 +31,10 @@ final readonly class WebSocketAuthority
             return true;
         }
 
+        if (in_array('companion', $this->scopes, true)) {
+            return in_array($type, ['ping', 'session.endpoint', 'session.ack', 'session.observe', 'session.snapshot', 'session.control'], true);
+        }
+
         return match (true) {
             str_starts_with($type, 'party.') => false,
             str_starts_with($type, 'session.'), $type === 'transcode.position', str_starts_with($type, 'disc_menu.')

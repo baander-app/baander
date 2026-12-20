@@ -588,12 +588,12 @@ qualified the Cinema matrix in Chromium 156 and Firefox 157
 ### Playback destinations and notifications
 
 The [plan](docs/plans/2026-11-01-1840-feat-playback-destinations-and-notifications-plan.md)
-keeps receiver grants, the local companion, AirPlay, Chromecast and DLNA adapters,
-physical qualification, Cast registration and hosting for local and remote servers.
-The companion must not claim or acknowledge browser endpoints: browser music and video
-run independently of it. Available hardware is Linux, an iPhone 13 and an Apple TV 4K;
-no Android device or suitable Chromecast or DLNA receiver is identified, and AirPlay
-hardware acceptance is outstanding.
+keeps Chromecast sender/receiver adapters, physical qualification, Cast registration and
+hosting for local and remote servers, and physical receiver burn-in. The companion must
+not claim or acknowledge browser endpoints: browser music and video run independently of
+it. Available hardware is Linux, an iPhone 13 and an Apple TV 4K; no Android device or
+suitable Chromecast or DLNA receiver is identified, and AirPlay hardware acceptance is
+outstanding.
 
 - **Subsonic-compatible API.** The read and playback adapter under `/rest/` landed
   with an app-specific encrypted password, token and legacy password authentication,
@@ -602,9 +602,15 @@ hardware acceptance is outstanding.
   [operator guide](docs-book/part-1-operator-guide/media/subsonic-api.md). Open:
   playlist/queue management, API-key authentication, and qualification with real
   client applications and AirPlay, Chromecast or DLNA receivers.
-- **Built-in receiver protocols.** AirPlay, Chromecast and DLNA sender/receiver
-  adapters, receiver media grants, the local casting companion and Cast receiver
-  hosting remain open.
+- **Receiver media grants and DLNA companion.** Scoped, revocable receiver grants
+  deliver tracks, video and grant-checked HLS routes without browser credentials;
+  the paired Linux companion in `packages/baander-cast-companion` connects outbound
+  over a dedicated WebSocket, discovers DLNA renderers, runs their playback controls
+  and proxies known receiver resources over a LAN-scoped HTTP server. Separate grant
+  issuance/renewal/revocation is authenticated for the paired companion, and the web
+  settings page creates one-use pairing codes and unpairs companions. Open: physical
+  DLNA/Chromecast receiver qualification, Chromecast/Cast receiver and sender
+  adapters, Cast registration and receiver hosting, and receiver hardware burn-in.
 
 - Queue authorization checks tracks one by one; assess a bounded Catalog batch
   contract that keeps the per-item checks.

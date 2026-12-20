@@ -12,6 +12,7 @@ use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Application\LiveUpdates\LiveSubscription;
 use App\Shared\Application\LiveUpdates\LiveSubscriptions;
+use App\Session\Application\Port\CompanionAssociationInterface;
 use App\Shared\Application\Port\DiscMenuPushInterface;
 use App\Shared\Application\Port\ListeningSessionInteractionInterface;
 use App\Shared\Application\Port\PartySocketInterface;
@@ -71,6 +72,8 @@ final class WebSocketController extends AbstractWebSocketController
 
     /** @var array<int, true> FDs this controller closed; their remaining frames are dropped. */
     private array $closingFds = [];
+    /** @var array<int, string> FD => paired companion id for companion channel connections */
+    private array $companionIds = [];
 
     public function __construct(
         private readonly WebSocketConnectionRegistry $registry,
@@ -83,13 +86,26 @@ final class WebSocketController extends AbstractWebSocketController
         private readonly DiscMenuPushInterface $discMenus,
         private readonly PartySocketInterface $parties,
         private readonly ?LoggerInterface $logger = null,
+        private readonly ?CompanionAssociationInterface $companions = null,
     ) {}
 
     /** @param list<string>|null $scopes the scopes a delegated token holds; null for a first-party token */
     public function onOpen(int $fd, string $userId, string $accessTokenId, ?array $scopes): void
     {
+        $companionId = str_starts_with($accessTokenId, 'companion:') ? substr($accessTokenId, 10) : null;
+        if ($companionId !== null) {
+            $context = $this->companions?->channelContext($companionId);
+            if ($context === null || ($context['user_id'] ?? null) !== $userId) {
+                $this->pusher->close($fd, 1008, 'Companion authority is invalid');
+
+                return;
+            }
+        }
         if (!$this->register($fd, $userId, $accessTokenId, new WebSocketAuthority($scopes))) {
             return;
+        }
+        if ($companionId !== null) {
+            $this->companionIds[$fd] = $companionId;
         }
 
         $this->logger?->debug('WebSocket connected', ['fd' => $fd, 'userId' => $userId, 'workerId' => $this->registry->getWorkerId()]);
@@ -195,6 +211,29 @@ final class WebSocketController extends AbstractWebSocketController
             $this->pushError($fd, WebSocketErrorReason::InsufficientScope, 'The access token does not grant this message.', $payload);
 
             return;
+        }
+
+        if (isset($this->companionIds[$fd])) {
+            $companionId = $this->companionIds[$fd];
+            if ($this->companions?->channelContext($companionId) === null) {
+                $this->pushError($fd, WebSocketErrorReason::PlaybackRefused, 'Companion authority is invalid.', $payload);
+                $this->pusher->close($fd, 1008, 'Companion authority is invalid');
+
+                return;
+            }
+            if ($type === 'session.endpoint') {
+                try {
+                    $payload = $this->companions->endpointInput($companionId, $payload);
+                } catch (Throwable $error) {
+                    $this->pushError($fd, WebSocketErrorReason::InvalidMessage, $error->getMessage(), $payload);
+
+                    return;
+                }
+            } elseif ($type === 'session.control' && !$this->companionControlAllowed($fd, $userId, $payload)) {
+                $this->pushError($fd, WebSocketErrorReason::PlaybackRefused, 'The companion may control only its active playback.', $payload);
+
+                return;
+            }
         }
 
         match ($type) {
@@ -736,6 +775,27 @@ final class WebSocketController extends AbstractWebSocketController
         return $generation !== null && ($this->connectionGenerations[$fd] ?? null) === $generation;
     }
 
+    /** @param array<string, mixed> $payload */
+    private function companionControlAllowed(int $fd, string $userId, array $payload): bool
+    {
+        $bound = $this->playbackEndpoints[$fd] ?? null;
+        if ($bound === null || ($payload['incarnationId'] ?? null) !== $bound['incarnationId']) {
+            return false;
+        }
+        try {
+            $snapshot = $this->listeningSessions->coordinate(
+                Uuid::fromString($userId),
+                'snapshot',
+                ['incarnationId' => $bound['incarnationId']],
+                $bound['capability'],
+            );
+        } catch (Throwable) {
+            return false;
+        }
+
+        return ($snapshot['activeIncarnationId'] ?? null) === $bound['incarnationId'];
+    }
+
     public function onClose(int $fd): void
     {
         $userId = $this->fdUsers[$fd] ?? null;
@@ -743,7 +803,7 @@ final class WebSocketController extends AbstractWebSocketController
         $this->discMenus->unwatch($fd);
         $this->listeningSessions->disconnectPlayback($fd);
         $this->registry->removeConnection($fd);
-        unset($this->fdUsers[$fd], $this->authorities[$fd], $this->rateLimitWindows[$fd], $this->closingFds[$fd], $this->playbackEndpoints[$fd], $this->connectionGenerations[$fd]);
+        unset($this->fdUsers[$fd], $this->authorities[$fd], $this->rateLimitWindows[$fd], $this->closingFds[$fd], $this->playbackEndpoints[$fd], $this->connectionGenerations[$fd], $this->companionIds[$fd]);
 
         $this->logger?->debug('WebSocket closed', ['fd' => $fd, 'userId' => $userId]);
     }

@@ -6,8 +6,8 @@ namespace App\Session\Application\DTO;
 
 final class PlaybackDestinationKind
 {
-    /** The kinds a playback endpoint may register as: a browser tab, or a TV running the native client. */
-    public const array VALUES = ['browser', 'tv'];
+    /** The kinds a playback endpoint may register as: a browser tab, a TV, or an external receiver run by a companion or Cast receiver. */
+    public const array VALUES = ['browser', 'tv', 'dlna', 'cast'];
 
     /**
      * The kinds whose endpoint runs Bånder's own player and answers for it itself, so that its

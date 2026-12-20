@@ -1271,6 +1271,94 @@ export interface ApplyLyricsRequest {
   songPublicId: string;
 }
 
+export type CreateReceiverGrantRequestMediaKind = typeof CreateReceiverGrantRequestMediaKind[keyof typeof CreateReceiverGrantRequestMediaKind];
+
+
+export const CreateReceiverGrantRequestMediaKind = {
+  song: 'song',
+  video: 'video',
+} as const;
+
+export type CreateReceiverGrantRequestDelivery = typeof CreateReceiverGrantRequestDelivery[keyof typeof CreateReceiverGrantRequestDelivery];
+
+
+export const CreateReceiverGrantRequestDelivery = {
+  original: 'original',
+  rendition: 'rendition',
+  hls: 'hls',
+} as const;
+
+/**
+ * @nullable
+ */
+export type CreateReceiverGrantRequestFormat = typeof CreateReceiverGrantRequestFormat[keyof typeof CreateReceiverGrantRequestFormat] | null;
+
+
+export const CreateReceiverGrantRequestFormat = {
+  mp3: 'mp3',
+  aac: 'aac',
+  opus: 'opus',
+} as const;
+
+export type CreateReceiverGrantRequestStatus = typeof CreateReceiverGrantRequestStatus[keyof typeof CreateReceiverGrantRequestStatus];
+
+
+export const CreateReceiverGrantRequestStatus = {
+  running: 'running',
+  paused: 'paused',
+} as const;
+
+export interface CreateReceiverGrantRequest {
+  /** Playback destination public identifier the grant is scoped to. */
+  destinationId: string;
+  mediaKind: CreateReceiverGrantRequestMediaKind;
+  /** Public identifier of the current playback media. */
+  mediaPublicId: string;
+  delivery?: CreateReceiverGrantRequestDelivery;
+  /** @nullable */
+  format?: CreateReceiverGrantRequestFormat;
+  /**
+     * @minimum 1
+     * @maximum 512000
+     * @nullable
+     */
+  bitrate?: number | null;
+  /** @nullable */
+  qualityTier?: string | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  audioStreamIndex?: number | null;
+  /**
+     * @minimum -10000
+     * @maximum 10000
+     */
+  audioOffsetMs?: number;
+  /** @nullable */
+  selectedSubtitleKey?: string | null;
+  /**
+     * @maxLength 128
+     * @nullable
+     */
+  selectedSubtitleRevision?: string | null;
+  /**
+     * @minimum -10000
+     * @maximum 10000
+     */
+  subtitleOffsetMs?: number;
+  /** @minimum 0 */
+  position?: number;
+  status?: CreateReceiverGrantRequestStatus;
+  /** @nullable */
+  requestId?: string | null;
+  /**
+     * @minimum 1
+     * @maximum 3600
+     */
+  lifetimeSeconds?: number;
+}
+
 export type DeliveryRequestKind = typeof DeliveryRequestKind[keyof typeof DeliveryRequestKind];
 
 
@@ -1933,6 +2021,19 @@ export interface UpdateScheduledJobRequest {
   parameters?: UpdateScheduledJobRequestParameters;
 }
 
+export interface RegisterCompanionRequest {
+  code: string;
+  /**
+     * @minLength 1
+     * @maxLength 128
+     */
+  name: string;
+}
+
+export interface CompanionChannelRequest {
+  companionId: string;
+}
+
 export interface RegisterDeviceRequest {
   /** Browser-generated device token from localStorage; distinct from the persisted device publicId */
   deviceId: string;
@@ -1951,6 +2052,8 @@ export type RegisterPlaybackEndpointRequestKind = typeof RegisterPlaybackEndpoin
 export const RegisterPlaybackEndpointRequestKind = {
   browser: 'browser',
   tv: 'tv',
+  dlna: 'dlna',
+  cast: 'cast',
 } as const;
 
 export type RegisterPlaybackEndpointRequestCapabilitiesItem = typeof RegisterPlaybackEndpointRequestCapabilitiesItem[keyof typeof RegisterPlaybackEndpointRequestCapabilitiesItem];
@@ -6589,6 +6692,30 @@ export interface LrclibSearchResource {
      * @nullable
      */
   syncedLyrics?: string | null;
+}
+
+export type ReceiverGrantResourceMediaKind = typeof ReceiverGrantResourceMediaKind[keyof typeof ReceiverGrantResourceMediaKind];
+
+
+export const ReceiverGrantResourceMediaKind = {
+  song: 'song',
+  video: 'video',
+} as const;
+
+export type ReceiverGrantResourceDelivery = { [key: string]: unknown };
+
+export interface ReceiverGrantResource {
+  /** Grant identifier used for renewal and revocation. */
+  id: string;
+  /** Opaque media delivery token; returned only when issued. */
+  token?: string;
+  /** Relative receiver media URL; returned when issued. */
+  url?: string;
+  expiresAt: string;
+  mediaKind: ReceiverGrantResourceMediaKind;
+  mediaPublicId: string;
+  destinationId: string;
+  delivery: ReceiverGrantResourceDelivery;
 }
 
 export type DeliveryResourceSubtitleDelivery = typeof DeliveryResourceSubtitleDelivery[keyof typeof DeliveryResourceSubtitleDelivery];
@@ -12083,6 +12210,14 @@ export type PostLyricsApply200 = {
   data?: LyricsResource;
 };
 
+export type PostCompanionReceiverGrantCreate200 = {
+  data?: ReceiverGrantResource;
+};
+
+export type PostCompanionReceiverGrantRenew200 = {
+  data?: ReceiverGrantResource;
+};
+
 export type GetImageShow200 = {
   data?: ImageResource;
 };
@@ -12203,6 +12338,22 @@ export type HeadStreamOriginalTrackParams = {
    * @pattern ^[0-9a-zA-Z_-]{21}$
    */
   party?: string;
+};
+
+export type PostReceiverGrantCreate200 = {
+  data: ReceiverGrantResource;
+};
+
+export type PostReceiverGrantRenew200 = {
+  data: ReceiverGrantResource;
+};
+
+export type GetReceiverTrackParams = {
+  token: string;
+};
+
+export type GetReceiverVideoParams = {
+  token: string;
 };
 
 export type GetStreamTrackParams = {
@@ -13723,6 +13874,49 @@ export type GetAdminSchedulerCommands200Data = {
 
 export type GetAdminSchedulerCommands200 = {
   data?: GetAdminSchedulerCommands200Data;
+};
+
+export type PostCompanionPairingCodeCreate200Data = {
+  code?: string;
+  expiresAt?: string;
+};
+
+export type PostCompanionPairingCodeCreate200 = {
+  data?: PostCompanionPairingCodeCreate200Data;
+};
+
+export type GetCompanionIndex200DataItem = {
+  id?: string;
+  name?: string;
+  device_id?: string;
+  created_at?: string;
+  /** @nullable */
+  last_seen_at?: string | null;
+};
+
+export type GetCompanionIndex200 = {
+  data?: GetCompanionIndex200DataItem[];
+};
+
+export type PostCompanionRegister200Data = {
+  id?: string;
+  credential?: string;
+  deviceId?: string;
+  name?: string;
+};
+
+export type PostCompanionRegister200 = {
+  data?: PostCompanionRegister200Data;
+};
+
+export type PostCompanionChannelTicket200Data = {
+  ticket?: string;
+  expiresAt?: string;
+  url?: string;
+};
+
+export type PostCompanionChannelTicket200 = {
+  data?: PostCompanionChannelTicket200Data;
 };
 
 export type PostDeviceRegister200Data = {
@@ -36229,6 +36423,227 @@ export const usePostLyricsApply = <TError = ErrorType<void | ApiError>,
       return useMutation(getPostLyricsApplyMutationOptions(options), queryClient);
     }
 
+export const getPostCompanionReceiverGrantCreateUrl = (companionId: string,) => {
+
+
+
+
+  return `/api/companions/${encodeURIComponent(String(companionId))}/receiver-grants`
+}
+
+/**
+ * @summary Issue a receiver media grant authenticated by the paired companion
+ */
+export const postCompanionReceiverGrantCreate = async (companionId: string,
+    createReceiverGrantRequest: CreateReceiverGrantRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostCompanionReceiverGrantCreate200> => {
+
+  return customInstance<PostCompanionReceiverGrantCreate200>(getPostCompanionReceiverGrantCreateUrl(companionId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createReceiverGrantRequest)
+  }
+);}
+
+
+
+
+
+export const getPostCompanionReceiverGrantCreateMutationKey = () => ['postCompanionReceiverGrantCreate'] as const;
+
+export const getPostCompanionReceiverGrantCreateMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postCompanionReceiverGrantCreate>>, TError,PostCompanionReceiverGrantCreateMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postCompanionReceiverGrantCreate>>, TError,PostCompanionReceiverGrantCreateMutationVariables, TContext> => {
+
+const mutationKey = getPostCompanionReceiverGrantCreateMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postCompanionReceiverGrantCreate>>, PostCompanionReceiverGrantCreateMutationVariables> = (props) => {
+          const {companionId,data} = props ?? {};
+
+          return  postCompanionReceiverGrantCreate(companionId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostCompanionReceiverGrantCreateMutationResult = NonNullable<Awaited<ReturnType<typeof postCompanionReceiverGrantCreate>>>
+    export type PostCompanionReceiverGrantCreateMutationBody = BodyType<CreateReceiverGrantRequest>
+    export type PostCompanionReceiverGrantCreateMutationError = ErrorType<ApiError>
+    export type PostCompanionReceiverGrantCreateMutationVariables = {companionId: string;data: BodyType<CreateReceiverGrantRequest>}
+
+    /** @summary Issue a receiver media grant authenticated by the paired companion */
+export const usePostCompanionReceiverGrantCreate = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postCompanionReceiverGrantCreate>>, TError,PostCompanionReceiverGrantCreateMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postCompanionReceiverGrantCreate>>,
+        TError,
+        PostCompanionReceiverGrantCreateMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostCompanionReceiverGrantCreateMutationOptions(options), queryClient);
+    }
+
+export const getPostCompanionReceiverGrantRenewUrl = (companionId: string,
+    grantId: string,) => {
+
+
+
+
+  return `/api/companions/${encodeURIComponent(String(companionId))}/receiver-grants/${encodeURIComponent(String(grantId))}/renew`
+}
+
+/**
+ * @summary Renew a receiver media grant for a paired companion
+ */
+export const postCompanionReceiverGrantRenew = async (companionId: string,
+    grantId: string, options?: Parameters<typeof customInstance>[1]): Promise<PostCompanionReceiverGrantRenew200> => {
+
+  return customInstance<PostCompanionReceiverGrantRenew200>(getPostCompanionReceiverGrantRenewUrl(companionId,grantId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getPostCompanionReceiverGrantRenewMutationKey = () => ['postCompanionReceiverGrantRenew'] as const;
+
+export const getPostCompanionReceiverGrantRenewMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postCompanionReceiverGrantRenew>>, TError,PostCompanionReceiverGrantRenewMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postCompanionReceiverGrantRenew>>, TError,PostCompanionReceiverGrantRenewMutationVariables, TContext> => {
+
+const mutationKey = getPostCompanionReceiverGrantRenewMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postCompanionReceiverGrantRenew>>, PostCompanionReceiverGrantRenewMutationVariables> = (props) => {
+          const {companionId,grantId} = props ?? {};
+
+          return  postCompanionReceiverGrantRenew(companionId,grantId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostCompanionReceiverGrantRenewMutationResult = NonNullable<Awaited<ReturnType<typeof postCompanionReceiverGrantRenew>>>
+
+    export type PostCompanionReceiverGrantRenewMutationError = ErrorType<unknown>
+    export type PostCompanionReceiverGrantRenewMutationVariables = {companionId: string;grantId: string}
+
+    /** @summary Renew a receiver media grant for a paired companion */
+export const usePostCompanionReceiverGrantRenew = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postCompanionReceiverGrantRenew>>, TError,PostCompanionReceiverGrantRenewMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postCompanionReceiverGrantRenew>>,
+        TError,
+        PostCompanionReceiverGrantRenewMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostCompanionReceiverGrantRenewMutationOptions(options), queryClient);
+    }
+
+export const getDeleteCompanionReceiverGrantRevokeUrl = (companionId: string,
+    grantId: string,) => {
+
+
+
+
+  return `/api/companions/${encodeURIComponent(String(companionId))}/receiver-grants/${encodeURIComponent(String(grantId))}`
+}
+
+/**
+ * @summary Revoke a receiver media grant for a paired companion
+ */
+export const deleteCompanionReceiverGrantRevoke = async (companionId: string,
+    grantId: string, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getDeleteCompanionReceiverGrantRevokeUrl(companionId,grantId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteCompanionReceiverGrantRevokeMutationKey = () => ['deleteCompanionReceiverGrantRevoke'] as const;
+
+export const getDeleteCompanionReceiverGrantRevokeMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteCompanionReceiverGrantRevoke>>, TError,DeleteCompanionReceiverGrantRevokeMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteCompanionReceiverGrantRevoke>>, TError,DeleteCompanionReceiverGrantRevokeMutationVariables, TContext> => {
+
+const mutationKey = getDeleteCompanionReceiverGrantRevokeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteCompanionReceiverGrantRevoke>>, DeleteCompanionReceiverGrantRevokeMutationVariables> = (props) => {
+          const {companionId,grantId} = props ?? {};
+
+          return  deleteCompanionReceiverGrantRevoke(companionId,grantId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteCompanionReceiverGrantRevokeMutationResult = NonNullable<Awaited<ReturnType<typeof deleteCompanionReceiverGrantRevoke>>>
+
+    export type DeleteCompanionReceiverGrantRevokeMutationError = ErrorType<unknown>
+    export type DeleteCompanionReceiverGrantRevokeMutationVariables = {companionId: string;grantId: string}
+
+    /** @summary Revoke a receiver media grant for a paired companion */
+export const useDeleteCompanionReceiverGrantRevoke = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteCompanionReceiverGrantRevoke>>, TError,DeleteCompanionReceiverGrantRevokeMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteCompanionReceiverGrantRevoke>>,
+        TError,
+        DeleteCompanionReceiverGrantRevokeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteCompanionReceiverGrantRevokeMutationOptions(options), queryClient);
+    }
+
 export const getPostStreamDeliveryUrl = () => {
 
 
@@ -37265,6 +37680,582 @@ export const useHeadStreamOriginalTrack = <TError = ErrorType<ApiError>,
         TContext
       > => {
       return useMutation(getHeadStreamOriginalTrackMutationOptions(options), queryClient);
+    }
+
+export const getPostReceiverGrantCreateUrl = () => {
+
+
+
+
+  return `/api/receiver-grants`
+}
+
+/**
+ * @summary Issue a scoped receiver media grant
+ */
+export const postReceiverGrantCreate = async (createReceiverGrantRequest: CreateReceiverGrantRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostReceiverGrantCreate200> => {
+
+  return customInstance<PostReceiverGrantCreate200>(getPostReceiverGrantCreateUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createReceiverGrantRequest)
+  }
+);}
+
+
+
+
+
+export const getPostReceiverGrantCreateMutationKey = () => ['postReceiverGrantCreate'] as const;
+
+export const getPostReceiverGrantCreateMutationOptions = <TError = ErrorType<void | ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postReceiverGrantCreate>>, TError,PostReceiverGrantCreateMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postReceiverGrantCreate>>, TError,PostReceiverGrantCreateMutationVariables, TContext> => {
+
+const mutationKey = getPostReceiverGrantCreateMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postReceiverGrantCreate>>, PostReceiverGrantCreateMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  postReceiverGrantCreate(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostReceiverGrantCreateMutationResult = NonNullable<Awaited<ReturnType<typeof postReceiverGrantCreate>>>
+    export type PostReceiverGrantCreateMutationBody = BodyType<CreateReceiverGrantRequest>
+    export type PostReceiverGrantCreateMutationError = ErrorType<void | ApiError>
+    export type PostReceiverGrantCreateMutationVariables = {data: BodyType<CreateReceiverGrantRequest>}
+
+    /** @summary Issue a scoped receiver media grant */
+export const usePostReceiverGrantCreate = <TError = ErrorType<void | ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postReceiverGrantCreate>>, TError,PostReceiverGrantCreateMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postReceiverGrantCreate>>,
+        TError,
+        PostReceiverGrantCreateMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostReceiverGrantCreateMutationOptions(options), queryClient);
+    }
+
+export const getPostReceiverGrantRenewUrl = (grantId: string,) => {
+
+
+
+
+  return `/api/receiver-grants/${encodeURIComponent(String(grantId))}/renew`
+}
+
+/**
+ * @summary Renew an active receiver media grant
+ */
+export const postReceiverGrantRenew = async (grantId: string, options?: Parameters<typeof customInstance>[1]): Promise<PostReceiverGrantRenew200> => {
+
+  return customInstance<PostReceiverGrantRenew200>(getPostReceiverGrantRenewUrl(grantId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getPostReceiverGrantRenewMutationKey = () => ['postReceiverGrantRenew'] as const;
+
+export const getPostReceiverGrantRenewMutationOptions = <TError = ErrorType<void | ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postReceiverGrantRenew>>, TError,PostReceiverGrantRenewMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postReceiverGrantRenew>>, TError,PostReceiverGrantRenewMutationVariables, TContext> => {
+
+const mutationKey = getPostReceiverGrantRenewMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postReceiverGrantRenew>>, PostReceiverGrantRenewMutationVariables> = (props) => {
+          const {grantId} = props ?? {};
+
+          return  postReceiverGrantRenew(grantId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostReceiverGrantRenewMutationResult = NonNullable<Awaited<ReturnType<typeof postReceiverGrantRenew>>>
+
+    export type PostReceiverGrantRenewMutationError = ErrorType<void | ApiError>
+    export type PostReceiverGrantRenewMutationVariables = {grantId: string}
+
+    /** @summary Renew an active receiver media grant */
+export const usePostReceiverGrantRenew = <TError = ErrorType<void | ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postReceiverGrantRenew>>, TError,PostReceiverGrantRenewMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postReceiverGrantRenew>>,
+        TError,
+        PostReceiverGrantRenewMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostReceiverGrantRenewMutationOptions(options), queryClient);
+    }
+
+export const getDeleteReceiverGrantRevokeUrl = (grantId: string,) => {
+
+
+
+
+  return `/api/receiver-grants/${encodeURIComponent(String(grantId))}`
+}
+
+/**
+ * @summary Revoke a receiver media grant
+ */
+export const deleteReceiverGrantRevoke = async (grantId: string, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getDeleteReceiverGrantRevokeUrl(grantId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteReceiverGrantRevokeMutationKey = () => ['deleteReceiverGrantRevoke'] as const;
+
+export const getDeleteReceiverGrantRevokeMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteReceiverGrantRevoke>>, TError,DeleteReceiverGrantRevokeMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteReceiverGrantRevoke>>, TError,DeleteReceiverGrantRevokeMutationVariables, TContext> => {
+
+const mutationKey = getDeleteReceiverGrantRevokeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteReceiverGrantRevoke>>, DeleteReceiverGrantRevokeMutationVariables> = (props) => {
+          const {grantId} = props ?? {};
+
+          return  deleteReceiverGrantRevoke(grantId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteReceiverGrantRevokeMutationResult = NonNullable<Awaited<ReturnType<typeof deleteReceiverGrantRevoke>>>
+
+    export type DeleteReceiverGrantRevokeMutationError = ErrorType<void>
+    export type DeleteReceiverGrantRevokeMutationVariables = {grantId: string}
+
+    /** @summary Revoke a receiver media grant */
+export const useDeleteReceiverGrantRevoke = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteReceiverGrantRevoke>>, TError,DeleteReceiverGrantRevokeMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteReceiverGrantRevoke>>,
+        TError,
+        DeleteReceiverGrantRevokeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteReceiverGrantRevokeMutationOptions(options), queryClient);
+    }
+
+export const getGetReceiverTrackUrl = (params: GetReceiverTrackParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/receiver/track?${stringifiedParams}` : `/api/receiver/track`
+}
+
+/**
+ * @summary Deliver a granted receiver track
+ */
+export const getReceiverTrack = async (params: GetReceiverTrackParams, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getGetReceiverTrackUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetReceiverTrackQueryKey = (params?: GetReceiverTrackParams,) => {
+    return [
+    `/api/receiver/track`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetReceiverTrackQueryOptions = <TData = Awaited<ReturnType<typeof getReceiverTrack>>, TError = ErrorType<void>>(params: GetReceiverTrackParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverTrack>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetReceiverTrackQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getReceiverTrack>>> = ({ signal }) => getReceiverTrack(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getReceiverTrack>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetReceiverTrackQueryResult = NonNullable<Awaited<ReturnType<typeof getReceiverTrack>>>
+export type GetReceiverTrackQueryError = ErrorType<void>
+
+
+/** @summary Deliver a granted receiver track */
+export function useGetReceiverTrack<TData = Awaited<ReturnType<typeof getReceiverTrack>>, TError = ErrorType<void>>(
+ params: GetReceiverTrackParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverTrack>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getReceiverTrack>>,
+          TError,
+          Awaited<ReturnType<typeof getReceiverTrack>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Deliver a granted receiver track */
+export function useGetReceiverTrack<TData = Awaited<ReturnType<typeof getReceiverTrack>>, TError = ErrorType<void>>(
+ params: GetReceiverTrackParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverTrack>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getReceiverTrack>>,
+          TError,
+          Awaited<ReturnType<typeof getReceiverTrack>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Deliver a granted receiver track */
+export function useGetReceiverTrack<TData = Awaited<ReturnType<typeof getReceiverTrack>>, TError = ErrorType<void>>(
+ params: GetReceiverTrackParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverTrack>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Deliver a granted receiver track */
+export function useGetReceiverTrack<TData = Awaited<ReturnType<typeof getReceiverTrack>>, TError = ErrorType<void>>(
+ params: GetReceiverTrackParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverTrack>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetReceiverTrackQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getHeadReceiverTrackUrl = () => {
+
+
+
+
+  return `/api/receiver/track`
+}
+
+/**
+ * @summary Return granted receiver track headers without a body
+ */
+export const headReceiverTrack = async ( options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getHeadReceiverTrackUrl(),
+  {
+    ...options,
+    method: 'HEAD'
+
+
+  }
+);}
+
+
+
+
+
+export const getHeadReceiverTrackMutationKey = () => ['headReceiverTrack'] as const;
+
+export const getHeadReceiverTrackMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof headReceiverTrack>>, TError,void, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof headReceiverTrack>>, TError,void, TContext> => {
+
+const mutationKey = getHeadReceiverTrackMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof headReceiverTrack>>, void> = () => {
+
+
+          return  headReceiverTrack(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type HeadReceiverTrackMutationResult = NonNullable<Awaited<ReturnType<typeof headReceiverTrack>>>
+
+    export type HeadReceiverTrackMutationError = ErrorType<unknown>
+
+
+    /** @summary Return granted receiver track headers without a body */
+export const useHeadReceiverTrack = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof headReceiverTrack>>, TError,void, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof headReceiverTrack>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getHeadReceiverTrackMutationOptions(options), queryClient);
+    }
+
+export const getGetReceiverVideoUrl = (params: GetReceiverVideoParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/receiver/video?${stringifiedParams}` : `/api/receiver/video`
+}
+
+/**
+ * @summary Deliver a granted receiver original video
+ */
+export const getReceiverVideo = async (params: GetReceiverVideoParams, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getGetReceiverVideoUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetReceiverVideoQueryKey = (params?: GetReceiverVideoParams,) => {
+    return [
+    `/api/receiver/video`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetReceiverVideoQueryOptions = <TData = Awaited<ReturnType<typeof getReceiverVideo>>, TError = ErrorType<void>>(params: GetReceiverVideoParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverVideo>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetReceiverVideoQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getReceiverVideo>>> = ({ signal }) => getReceiverVideo(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getReceiverVideo>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetReceiverVideoQueryResult = NonNullable<Awaited<ReturnType<typeof getReceiverVideo>>>
+export type GetReceiverVideoQueryError = ErrorType<void>
+
+
+/** @summary Deliver a granted receiver original video */
+export function useGetReceiverVideo<TData = Awaited<ReturnType<typeof getReceiverVideo>>, TError = ErrorType<void>>(
+ params: GetReceiverVideoParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverVideo>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getReceiverVideo>>,
+          TError,
+          Awaited<ReturnType<typeof getReceiverVideo>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Deliver a granted receiver original video */
+export function useGetReceiverVideo<TData = Awaited<ReturnType<typeof getReceiverVideo>>, TError = ErrorType<void>>(
+ params: GetReceiverVideoParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverVideo>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getReceiverVideo>>,
+          TError,
+          Awaited<ReturnType<typeof getReceiverVideo>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Deliver a granted receiver original video */
+export function useGetReceiverVideo<TData = Awaited<ReturnType<typeof getReceiverVideo>>, TError = ErrorType<void>>(
+ params: GetReceiverVideoParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverVideo>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Deliver a granted receiver original video */
+export function useGetReceiverVideo<TData = Awaited<ReturnType<typeof getReceiverVideo>>, TError = ErrorType<void>>(
+ params: GetReceiverVideoParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverVideo>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetReceiverVideoQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getHeadReceiverVideoUrl = () => {
+
+
+
+
+  return `/api/receiver/video`
+}
+
+/**
+ * @summary Return granted receiver video headers without a body
+ */
+export const headReceiverVideo = async ( options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getHeadReceiverVideoUrl(),
+  {
+    ...options,
+    method: 'HEAD'
+
+
+  }
+);}
+
+
+
+
+
+export const getHeadReceiverVideoMutationKey = () => ['headReceiverVideo'] as const;
+
+export const getHeadReceiverVideoMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof headReceiverVideo>>, TError,void, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof headReceiverVideo>>, TError,void, TContext> => {
+
+const mutationKey = getHeadReceiverVideoMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof headReceiverVideo>>, void> = () => {
+
+
+          return  headReceiverVideo(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type HeadReceiverVideoMutationResult = NonNullable<Awaited<ReturnType<typeof headReceiverVideo>>>
+
+    export type HeadReceiverVideoMutationError = ErrorType<unknown>
+
+
+    /** @summary Return granted receiver video headers without a body */
+export const useHeadReceiverVideo = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof headReceiverVideo>>, TError,void, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof headReceiverVideo>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getHeadReceiverVideoMutationOptions(options), queryClient);
     }
 
 export const getGetStreamTrackUrl = (params: GetStreamTrackParams,) => {
@@ -48640,6 +49631,395 @@ export function useGetAdminSchedulerCommands<TData = Awaited<ReturnType<typeof g
 
 
 
+export const getPostCompanionPairingCodeCreateUrl = () => {
+
+
+
+
+  return `/api/companions/pairing-codes`
+}
+
+/**
+ * @summary Create a one-use companion pairing code
+ */
+export const postCompanionPairingCodeCreate = async ( options?: Parameters<typeof customInstance>[1]): Promise<PostCompanionPairingCodeCreate200> => {
+
+  return customInstance<PostCompanionPairingCodeCreate200>(getPostCompanionPairingCodeCreateUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getPostCompanionPairingCodeCreateMutationKey = () => ['postCompanionPairingCodeCreate'] as const;
+
+export const getPostCompanionPairingCodeCreateMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postCompanionPairingCodeCreate>>, TError,void, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postCompanionPairingCodeCreate>>, TError,void, TContext> => {
+
+const mutationKey = getPostCompanionPairingCodeCreateMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postCompanionPairingCodeCreate>>, void> = () => {
+
+
+          return  postCompanionPairingCodeCreate(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostCompanionPairingCodeCreateMutationResult = NonNullable<Awaited<ReturnType<typeof postCompanionPairingCodeCreate>>>
+
+    export type PostCompanionPairingCodeCreateMutationError = ErrorType<void>
+
+
+    /** @summary Create a one-use companion pairing code */
+export const usePostCompanionPairingCodeCreate = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postCompanionPairingCodeCreate>>, TError,void, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postCompanionPairingCodeCreate>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getPostCompanionPairingCodeCreateMutationOptions(options), queryClient);
+    }
+
+export const getGetCompanionIndexUrl = () => {
+
+
+
+
+  return `/api/companions`
+}
+
+/**
+ * @summary List paired companions
+ */
+export const getCompanionIndex = async ( options?: Parameters<typeof customInstance>[1]): Promise<GetCompanionIndex200> => {
+
+  return customInstance<GetCompanionIndex200>(getGetCompanionIndexUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetCompanionIndexQueryKey = () => {
+    return [
+    `/api/companions`
+    ] as const;
+    }
+
+
+export const getGetCompanionIndexQueryOptions = <TData = Awaited<ReturnType<typeof getCompanionIndex>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCompanionIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCompanionIndexQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCompanionIndex>>> = ({ signal }) => getCompanionIndex({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCompanionIndex>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetCompanionIndexQueryResult = NonNullable<Awaited<ReturnType<typeof getCompanionIndex>>>
+export type GetCompanionIndexQueryError = ErrorType<unknown>
+
+
+/** @summary List paired companions */
+export function useGetCompanionIndex<TData = Awaited<ReturnType<typeof getCompanionIndex>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCompanionIndex>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCompanionIndex>>,
+          TError,
+          Awaited<ReturnType<typeof getCompanionIndex>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List paired companions */
+export function useGetCompanionIndex<TData = Awaited<ReturnType<typeof getCompanionIndex>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCompanionIndex>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCompanionIndex>>,
+          TError,
+          Awaited<ReturnType<typeof getCompanionIndex>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List paired companions */
+export function useGetCompanionIndex<TData = Awaited<ReturnType<typeof getCompanionIndex>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCompanionIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List paired companions */
+export function useGetCompanionIndex<TData = Awaited<ReturnType<typeof getCompanionIndex>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCompanionIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetCompanionIndexQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getDeleteCompanionRevokeUrl = (companionId: string,) => {
+
+
+
+
+  return `/api/companions/${encodeURIComponent(String(companionId))}`
+}
+
+/**
+ * @summary Unpair and revoke a companion
+ */
+export const deleteCompanionRevoke = async (companionId: string, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getDeleteCompanionRevokeUrl(companionId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteCompanionRevokeMutationKey = () => ['deleteCompanionRevoke'] as const;
+
+export const getDeleteCompanionRevokeMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteCompanionRevoke>>, TError,DeleteCompanionRevokeMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteCompanionRevoke>>, TError,DeleteCompanionRevokeMutationVariables, TContext> => {
+
+const mutationKey = getDeleteCompanionRevokeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteCompanionRevoke>>, DeleteCompanionRevokeMutationVariables> = (props) => {
+          const {companionId} = props ?? {};
+
+          return  deleteCompanionRevoke(companionId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteCompanionRevokeMutationResult = NonNullable<Awaited<ReturnType<typeof deleteCompanionRevoke>>>
+
+    export type DeleteCompanionRevokeMutationError = ErrorType<unknown>
+    export type DeleteCompanionRevokeMutationVariables = {companionId: string}
+
+    /** @summary Unpair and revoke a companion */
+export const useDeleteCompanionRevoke = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteCompanionRevoke>>, TError,DeleteCompanionRevokeMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteCompanionRevoke>>,
+        TError,
+        DeleteCompanionRevokeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteCompanionRevokeMutationOptions(options), queryClient);
+    }
+
+export const getPostCompanionRegisterUrl = () => {
+
+
+
+
+  return `/api/companions/register`
+}
+
+/**
+ * @summary Pair a companion with a one-use pairing code
+ */
+export const postCompanionRegister = async (registerCompanionRequest: RegisterCompanionRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostCompanionRegister200> => {
+
+  return customInstance<PostCompanionRegister200>(getPostCompanionRegisterUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(registerCompanionRequest)
+  }
+);}
+
+
+
+
+
+export const getPostCompanionRegisterMutationKey = () => ['postCompanionRegister'] as const;
+
+export const getPostCompanionRegisterMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postCompanionRegister>>, TError,PostCompanionRegisterMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postCompanionRegister>>, TError,PostCompanionRegisterMutationVariables, TContext> => {
+
+const mutationKey = getPostCompanionRegisterMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postCompanionRegister>>, PostCompanionRegisterMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  postCompanionRegister(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostCompanionRegisterMutationResult = NonNullable<Awaited<ReturnType<typeof postCompanionRegister>>>
+    export type PostCompanionRegisterMutationBody = BodyType<RegisterCompanionRequest>
+    export type PostCompanionRegisterMutationError = ErrorType<ApiError>
+    export type PostCompanionRegisterMutationVariables = {data: BodyType<RegisterCompanionRequest>}
+
+    /** @summary Pair a companion with a one-use pairing code */
+export const usePostCompanionRegister = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postCompanionRegister>>, TError,PostCompanionRegisterMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postCompanionRegister>>,
+        TError,
+        PostCompanionRegisterMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostCompanionRegisterMutationOptions(options), queryClient);
+    }
+
+export const getPostCompanionChannelTicketUrl = () => {
+
+
+
+
+  return `/api/companions/channel`
+}
+
+/**
+ * @summary Issue a dedicated channel ticket for a paired companion
+ */
+export const postCompanionChannelTicket = async (companionChannelRequest: CompanionChannelRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostCompanionChannelTicket200> => {
+
+  return customInstance<PostCompanionChannelTicket200>(getPostCompanionChannelTicketUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(companionChannelRequest)
+  }
+);}
+
+
+
+
+
+export const getPostCompanionChannelTicketMutationKey = () => ['postCompanionChannelTicket'] as const;
+
+export const getPostCompanionChannelTicketMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postCompanionChannelTicket>>, TError,PostCompanionChannelTicketMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postCompanionChannelTicket>>, TError,PostCompanionChannelTicketMutationVariables, TContext> => {
+
+const mutationKey = getPostCompanionChannelTicketMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postCompanionChannelTicket>>, PostCompanionChannelTicketMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  postCompanionChannelTicket(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostCompanionChannelTicketMutationResult = NonNullable<Awaited<ReturnType<typeof postCompanionChannelTicket>>>
+    export type PostCompanionChannelTicketMutationBody = BodyType<CompanionChannelRequest>
+    export type PostCompanionChannelTicketMutationError = ErrorType<ApiError>
+    export type PostCompanionChannelTicketMutationVariables = {data: BodyType<CompanionChannelRequest>}
+
+    /** @summary Issue a dedicated channel ticket for a paired companion */
+export const usePostCompanionChannelTicket = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postCompanionChannelTicket>>, TError,PostCompanionChannelTicketMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postCompanionChannelTicket>>,
+        TError,
+        PostCompanionChannelTicketMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostCompanionChannelTicketMutationOptions(options), queryClient);
+    }
+
 export const getPostDeviceRegisterUrl = () => {
 
 
@@ -54212,6 +55592,660 @@ export function useGetDiscMenuOverlayAction<TData = Awaited<ReturnType<typeof ge
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetDiscMenuOverlayActionQueryOptions(id,revision,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetReceiverMasterManifestUrl = (videoId: string,) => {
+
+
+
+
+  return `/api/receiver/transcode/${encodeURIComponent(String(videoId))}/master.m3u8`
+}
+
+/**
+ * @summary Get a granted receiver HLS master playlist
+ */
+export const getReceiverMasterManifest = async (videoId: string, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getGetReceiverMasterManifestUrl(videoId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetReceiverMasterManifestQueryKey = (videoId: string,) => {
+    return [
+    `/api/receiver/transcode/${videoId}/master.m3u8`
+    ] as const;
+    }
+
+
+export const getGetReceiverMasterManifestQueryOptions = <TData = Awaited<ReturnType<typeof getReceiverMasterManifest>>, TError = ErrorType<unknown>>(videoId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverMasterManifest>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetReceiverMasterManifestQueryKey(videoId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getReceiverMasterManifest>>> = ({ signal }) => getReceiverMasterManifest(videoId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: videoId !== null && videoId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getReceiverMasterManifest>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetReceiverMasterManifestQueryResult = NonNullable<Awaited<ReturnType<typeof getReceiverMasterManifest>>>
+export type GetReceiverMasterManifestQueryError = ErrorType<unknown>
+
+
+/** @summary Get a granted receiver HLS master playlist */
+export function useGetReceiverMasterManifest<TData = Awaited<ReturnType<typeof getReceiverMasterManifest>>, TError = ErrorType<unknown>>(
+ videoId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverMasterManifest>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getReceiverMasterManifest>>,
+          TError,
+          Awaited<ReturnType<typeof getReceiverMasterManifest>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get a granted receiver HLS master playlist */
+export function useGetReceiverMasterManifest<TData = Awaited<ReturnType<typeof getReceiverMasterManifest>>, TError = ErrorType<unknown>>(
+ videoId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverMasterManifest>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getReceiverMasterManifest>>,
+          TError,
+          Awaited<ReturnType<typeof getReceiverMasterManifest>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get a granted receiver HLS master playlist */
+export function useGetReceiverMasterManifest<TData = Awaited<ReturnType<typeof getReceiverMasterManifest>>, TError = ErrorType<unknown>>(
+ videoId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverMasterManifest>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get a granted receiver HLS master playlist */
+export function useGetReceiverMasterManifest<TData = Awaited<ReturnType<typeof getReceiverMasterManifest>>, TError = ErrorType<unknown>>(
+ videoId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverMasterManifest>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetReceiverMasterManifestQueryOptions(videoId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetReceiverMediaManifestUrl = (jobPublicId: string,
+    track: 'video' | 'audio',) => {
+
+
+
+
+  return `/api/receiver/transcode/${encodeURIComponent(String(jobPublicId))}/tracks/${encodeURIComponent(String(track))}/media.m3u8`
+}
+
+/**
+ * @summary Get a granted receiver HLS media playlist
+ */
+export const getReceiverMediaManifest = async (jobPublicId: string,
+    track: 'video' | 'audio', options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getGetReceiverMediaManifestUrl(jobPublicId,track),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetReceiverMediaManifestQueryKey = (jobPublicId: string,
+    track: 'video' | 'audio',) => {
+    return [
+    `/api/receiver/transcode/${jobPublicId}/tracks/${track}/media.m3u8`
+    ] as const;
+    }
+
+
+export const getGetReceiverMediaManifestQueryOptions = <TData = Awaited<ReturnType<typeof getReceiverMediaManifest>>, TError = ErrorType<unknown>>(jobPublicId: string,
+    track: 'video' | 'audio', options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverMediaManifest>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetReceiverMediaManifestQueryKey(jobPublicId,track);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getReceiverMediaManifest>>> = ({ signal }) => getReceiverMediaManifest(jobPublicId,track, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: jobPublicId !== null && jobPublicId !== undefined && track !== null && track !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getReceiverMediaManifest>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetReceiverMediaManifestQueryResult = NonNullable<Awaited<ReturnType<typeof getReceiverMediaManifest>>>
+export type GetReceiverMediaManifestQueryError = ErrorType<unknown>
+
+
+/** @summary Get a granted receiver HLS media playlist */
+export function useGetReceiverMediaManifest<TData = Awaited<ReturnType<typeof getReceiverMediaManifest>>, TError = ErrorType<unknown>>(
+ jobPublicId: string,
+    track: 'video' | 'audio', options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverMediaManifest>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getReceiverMediaManifest>>,
+          TError,
+          Awaited<ReturnType<typeof getReceiverMediaManifest>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get a granted receiver HLS media playlist */
+export function useGetReceiverMediaManifest<TData = Awaited<ReturnType<typeof getReceiverMediaManifest>>, TError = ErrorType<unknown>>(
+ jobPublicId: string,
+    track: 'video' | 'audio', options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverMediaManifest>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getReceiverMediaManifest>>,
+          TError,
+          Awaited<ReturnType<typeof getReceiverMediaManifest>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get a granted receiver HLS media playlist */
+export function useGetReceiverMediaManifest<TData = Awaited<ReturnType<typeof getReceiverMediaManifest>>, TError = ErrorType<unknown>>(
+ jobPublicId: string,
+    track: 'video' | 'audio', options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverMediaManifest>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get a granted receiver HLS media playlist */
+export function useGetReceiverMediaManifest<TData = Awaited<ReturnType<typeof getReceiverMediaManifest>>, TError = ErrorType<unknown>>(
+ jobPublicId: string,
+    track: 'video' | 'audio', options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverMediaManifest>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetReceiverMediaManifestQueryOptions(jobPublicId,track,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetReceiverInitSegmentUrl = (jobPublicId: string,
+    track: 'video' | 'audio',) => {
+
+
+
+
+  return `/api/receiver/transcode/${encodeURIComponent(String(jobPublicId))}/tracks/${encodeURIComponent(String(track))}/init.mp4`
+}
+
+/**
+ * @summary Get a granted receiver initialization segment
+ */
+export const getReceiverInitSegment = async (jobPublicId: string,
+    track: 'video' | 'audio', options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getGetReceiverInitSegmentUrl(jobPublicId,track),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetReceiverInitSegmentQueryKey = (jobPublicId: string,
+    track: 'video' | 'audio',) => {
+    return [
+    `/api/receiver/transcode/${jobPublicId}/tracks/${track}/init.mp4`
+    ] as const;
+    }
+
+
+export const getGetReceiverInitSegmentQueryOptions = <TData = Awaited<ReturnType<typeof getReceiverInitSegment>>, TError = ErrorType<unknown>>(jobPublicId: string,
+    track: 'video' | 'audio', options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverInitSegment>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetReceiverInitSegmentQueryKey(jobPublicId,track);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getReceiverInitSegment>>> = ({ signal }) => getReceiverInitSegment(jobPublicId,track, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: jobPublicId !== null && jobPublicId !== undefined && track !== null && track !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getReceiverInitSegment>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetReceiverInitSegmentQueryResult = NonNullable<Awaited<ReturnType<typeof getReceiverInitSegment>>>
+export type GetReceiverInitSegmentQueryError = ErrorType<unknown>
+
+
+/** @summary Get a granted receiver initialization segment */
+export function useGetReceiverInitSegment<TData = Awaited<ReturnType<typeof getReceiverInitSegment>>, TError = ErrorType<unknown>>(
+ jobPublicId: string,
+    track: 'video' | 'audio', options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverInitSegment>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getReceiverInitSegment>>,
+          TError,
+          Awaited<ReturnType<typeof getReceiverInitSegment>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get a granted receiver initialization segment */
+export function useGetReceiverInitSegment<TData = Awaited<ReturnType<typeof getReceiverInitSegment>>, TError = ErrorType<unknown>>(
+ jobPublicId: string,
+    track: 'video' | 'audio', options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverInitSegment>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getReceiverInitSegment>>,
+          TError,
+          Awaited<ReturnType<typeof getReceiverInitSegment>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get a granted receiver initialization segment */
+export function useGetReceiverInitSegment<TData = Awaited<ReturnType<typeof getReceiverInitSegment>>, TError = ErrorType<unknown>>(
+ jobPublicId: string,
+    track: 'video' | 'audio', options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverInitSegment>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get a granted receiver initialization segment */
+export function useGetReceiverInitSegment<TData = Awaited<ReturnType<typeof getReceiverInitSegment>>, TError = ErrorType<unknown>>(
+ jobPublicId: string,
+    track: 'video' | 'audio', options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverInitSegment>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetReceiverInitSegmentQueryOptions(jobPublicId,track,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetReceiverSegmentUrl = (jobPublicId: string,
+    track: 'video' | 'audio',) => {
+
+
+
+
+  return `/api/receiver/transcode/${encodeURIComponent(String(jobPublicId))}/tracks/${encodeURIComponent(String(track))}/segment.m4s`
+}
+
+/**
+ * @summary Get a granted receiver media segment
+ */
+export const getReceiverSegment = async (jobPublicId: string,
+    track: 'video' | 'audio', options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getGetReceiverSegmentUrl(jobPublicId,track),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetReceiverSegmentQueryKey = (jobPublicId: string,
+    track: 'video' | 'audio',) => {
+    return [
+    `/api/receiver/transcode/${jobPublicId}/tracks/${track}/segment.m4s`
+    ] as const;
+    }
+
+
+export const getGetReceiverSegmentQueryOptions = <TData = Awaited<ReturnType<typeof getReceiverSegment>>, TError = ErrorType<unknown>>(jobPublicId: string,
+    track: 'video' | 'audio', options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverSegment>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetReceiverSegmentQueryKey(jobPublicId,track);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getReceiverSegment>>> = ({ signal }) => getReceiverSegment(jobPublicId,track, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: jobPublicId !== null && jobPublicId !== undefined && track !== null && track !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getReceiverSegment>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetReceiverSegmentQueryResult = NonNullable<Awaited<ReturnType<typeof getReceiverSegment>>>
+export type GetReceiverSegmentQueryError = ErrorType<unknown>
+
+
+/** @summary Get a granted receiver media segment */
+export function useGetReceiverSegment<TData = Awaited<ReturnType<typeof getReceiverSegment>>, TError = ErrorType<unknown>>(
+ jobPublicId: string,
+    track: 'video' | 'audio', options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverSegment>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getReceiverSegment>>,
+          TError,
+          Awaited<ReturnType<typeof getReceiverSegment>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get a granted receiver media segment */
+export function useGetReceiverSegment<TData = Awaited<ReturnType<typeof getReceiverSegment>>, TError = ErrorType<unknown>>(
+ jobPublicId: string,
+    track: 'video' | 'audio', options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverSegment>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getReceiverSegment>>,
+          TError,
+          Awaited<ReturnType<typeof getReceiverSegment>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get a granted receiver media segment */
+export function useGetReceiverSegment<TData = Awaited<ReturnType<typeof getReceiverSegment>>, TError = ErrorType<unknown>>(
+ jobPublicId: string,
+    track: 'video' | 'audio', options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverSegment>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get a granted receiver media segment */
+export function useGetReceiverSegment<TData = Awaited<ReturnType<typeof getReceiverSegment>>, TError = ErrorType<unknown>>(
+ jobPublicId: string,
+    track: 'video' | 'audio', options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverSegment>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetReceiverSegmentQueryOptions(jobPublicId,track,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetReceiverSubtitleManifestUrl = (jobPublicId: string,
+    language: string,) => {
+
+
+
+
+  return `/api/receiver/transcode/${encodeURIComponent(String(jobPublicId))}/subtitles/${encodeURIComponent(String(language))}/media.m3u8`
+}
+
+/**
+ * @summary Get a granted receiver subtitle playlist
+ */
+export const getReceiverSubtitleManifest = async (jobPublicId: string,
+    language: string, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getGetReceiverSubtitleManifestUrl(jobPublicId,language),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetReceiverSubtitleManifestQueryKey = (jobPublicId: string,
+    language: string,) => {
+    return [
+    `/api/receiver/transcode/${jobPublicId}/subtitles/${language}/media.m3u8`
+    ] as const;
+    }
+
+
+export const getGetReceiverSubtitleManifestQueryOptions = <TData = Awaited<ReturnType<typeof getReceiverSubtitleManifest>>, TError = ErrorType<unknown>>(jobPublicId: string,
+    language: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverSubtitleManifest>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetReceiverSubtitleManifestQueryKey(jobPublicId,language);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getReceiverSubtitleManifest>>> = ({ signal }) => getReceiverSubtitleManifest(jobPublicId,language, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: jobPublicId !== null && jobPublicId !== undefined && language !== null && language !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getReceiverSubtitleManifest>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetReceiverSubtitleManifestQueryResult = NonNullable<Awaited<ReturnType<typeof getReceiverSubtitleManifest>>>
+export type GetReceiverSubtitleManifestQueryError = ErrorType<unknown>
+
+
+/** @summary Get a granted receiver subtitle playlist */
+export function useGetReceiverSubtitleManifest<TData = Awaited<ReturnType<typeof getReceiverSubtitleManifest>>, TError = ErrorType<unknown>>(
+ jobPublicId: string,
+    language: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverSubtitleManifest>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getReceiverSubtitleManifest>>,
+          TError,
+          Awaited<ReturnType<typeof getReceiverSubtitleManifest>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get a granted receiver subtitle playlist */
+export function useGetReceiverSubtitleManifest<TData = Awaited<ReturnType<typeof getReceiverSubtitleManifest>>, TError = ErrorType<unknown>>(
+ jobPublicId: string,
+    language: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverSubtitleManifest>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getReceiverSubtitleManifest>>,
+          TError,
+          Awaited<ReturnType<typeof getReceiverSubtitleManifest>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get a granted receiver subtitle playlist */
+export function useGetReceiverSubtitleManifest<TData = Awaited<ReturnType<typeof getReceiverSubtitleManifest>>, TError = ErrorType<unknown>>(
+ jobPublicId: string,
+    language: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverSubtitleManifest>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get a granted receiver subtitle playlist */
+export function useGetReceiverSubtitleManifest<TData = Awaited<ReturnType<typeof getReceiverSubtitleManifest>>, TError = ErrorType<unknown>>(
+ jobPublicId: string,
+    language: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverSubtitleManifest>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetReceiverSubtitleManifestQueryOptions(jobPublicId,language,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetReceiverSubtitleSegmentUrl = (jobPublicId: string,
+    language: string,
+    segment: string,) => {
+
+
+
+
+  return `/api/receiver/transcode/${encodeURIComponent(String(jobPublicId))}/subtitles/${encodeURIComponent(String(language))}/${encodeURIComponent(String(segment))}.vtt`
+}
+
+/**
+ * @summary Get a granted receiver subtitle segment
+ */
+export const getReceiverSubtitleSegment = async (jobPublicId: string,
+    language: string,
+    segment: string, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getGetReceiverSubtitleSegmentUrl(jobPublicId,language,segment),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetReceiverSubtitleSegmentQueryKey = (jobPublicId: string,
+    language: string,
+    segment: string,) => {
+    return [
+    `/api/receiver/transcode/${jobPublicId}/subtitles/${language}/${segment}.vtt`
+    ] as const;
+    }
+
+
+export const getGetReceiverSubtitleSegmentQueryOptions = <TData = Awaited<ReturnType<typeof getReceiverSubtitleSegment>>, TError = ErrorType<unknown>>(jobPublicId: string,
+    language: string,
+    segment: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverSubtitleSegment>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetReceiverSubtitleSegmentQueryKey(jobPublicId,language,segment);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getReceiverSubtitleSegment>>> = ({ signal }) => getReceiverSubtitleSegment(jobPublicId,language,segment, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: jobPublicId !== null && jobPublicId !== undefined && language !== null && language !== undefined && segment !== null && segment !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getReceiverSubtitleSegment>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetReceiverSubtitleSegmentQueryResult = NonNullable<Awaited<ReturnType<typeof getReceiverSubtitleSegment>>>
+export type GetReceiverSubtitleSegmentQueryError = ErrorType<unknown>
+
+
+/** @summary Get a granted receiver subtitle segment */
+export function useGetReceiverSubtitleSegment<TData = Awaited<ReturnType<typeof getReceiverSubtitleSegment>>, TError = ErrorType<unknown>>(
+ jobPublicId: string,
+    language: string,
+    segment: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverSubtitleSegment>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getReceiverSubtitleSegment>>,
+          TError,
+          Awaited<ReturnType<typeof getReceiverSubtitleSegment>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get a granted receiver subtitle segment */
+export function useGetReceiverSubtitleSegment<TData = Awaited<ReturnType<typeof getReceiverSubtitleSegment>>, TError = ErrorType<unknown>>(
+ jobPublicId: string,
+    language: string,
+    segment: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverSubtitleSegment>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getReceiverSubtitleSegment>>,
+          TError,
+          Awaited<ReturnType<typeof getReceiverSubtitleSegment>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get a granted receiver subtitle segment */
+export function useGetReceiverSubtitleSegment<TData = Awaited<ReturnType<typeof getReceiverSubtitleSegment>>, TError = ErrorType<unknown>>(
+ jobPublicId: string,
+    language: string,
+    segment: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverSubtitleSegment>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get a granted receiver subtitle segment */
+export function useGetReceiverSubtitleSegment<TData = Awaited<ReturnType<typeof getReceiverSubtitleSegment>>, TError = ErrorType<unknown>>(
+ jobPublicId: string,
+    language: string,
+    segment: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverSubtitleSegment>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetReceiverSubtitleSegmentQueryOptions(jobPublicId,language,segment,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

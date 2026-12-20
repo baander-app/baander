@@ -914,6 +914,16 @@ final class OpenApiSpecTest extends KernelTestCase
             'GET /api/transcode/{jobPublicId}/audio/{language}/media.m3u8',  // HLS audio manifest
             'GET /api/transcode/{jobPublicId}/subtitles/{language}/media.m3u8',  // HLS subtitle manifest
             'GET /api/transcode/{jobPublicId}/subtitles/{language}/{segment}.vtt',  // WebVTT subtitle
+            'GET /api/receiver/track',
+            'HEAD /api/receiver/track',
+            'GET /api/receiver/video',
+            'HEAD /api/receiver/video',
+            'GET /api/receiver/transcode/{videoId}/master.m3u8',
+            'GET /api/receiver/transcode/{jobPublicId}/tracks/{track}/media.m3u8',
+            'GET /api/receiver/transcode/{jobPublicId}/tracks/{track}/init.mp4',
+            'GET /api/receiver/transcode/{jobPublicId}/tracks/{track}/segment.m4s',
+            'GET /api/receiver/transcode/{jobPublicId}/subtitles/{language}/media.m3u8',
+            'GET /api/receiver/transcode/{jobPublicId}/subtitles/{language}/{segment}.vtt',
             // DELETE endpoints returning 204 — Nelmio generates route-based entries
             // that don't inherit the OA annotation's 204 response status check.
             'DELETE /api/push/subscribe',

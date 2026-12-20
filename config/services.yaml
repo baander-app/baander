@@ -1201,6 +1201,14 @@ services:
         alias: App\Session\Infrastructure\Doctrine\ReceiverPlaybackGrantStore
     App\Session\Application\Port\ReceiverPlaybackGrantInterface:
         alias: App\Session\Application\Service\ReceiverPlaybackGrantCoordinator
+    App\Session\Application\Port\CompanionAssociationStoreInterface:
+        alias: App\Session\Infrastructure\Doctrine\CompanionAssociationStore
+    App\Session\Application\Port\CompanionAssociationInterface:
+        alias: App\Session\Application\Service\CompanionAssociationCoordinator
+
+    App\Session\Interface\Controller\CompanionController:
+        arguments:
+            $applicationUrl: '%env(APP_URL)%'
 
     # --- Metadata API Adapters ---
     # Every MusicBrainz and Cover Art Archive call reserves a turn under one shared limit.

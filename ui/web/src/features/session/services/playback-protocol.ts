@@ -6,7 +6,7 @@ const phases = new Set(['preparing', 'quiescing', 'starting', 'uncertain'])
 const transferResults = new Set([...phases, 'committed', 'failed'])
 const commands = new Set(['prepare', 'quiesce', 'start', 'stop', 'play', 'pause', 'seek', 'load', 'observe', 'volume', 'queue', 'advance', 'subtitle'])
 const capabilities = new Set(['song', 'video', 'volume', 'subtitle-rendering'])
-const destinationKinds = new Set(['browser', 'tv'])
+const destinationKinds = new Set(['browser', 'tv', 'dlna', 'cast'])
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)

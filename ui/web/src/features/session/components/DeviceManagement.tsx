@@ -29,6 +29,7 @@ import {
 import styled, { keyframes } from 'styled-components'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
+import { CompanionPairing } from './CompanionPairing'
 
 type Device = {
   publicId?: string
@@ -389,6 +390,8 @@ export function DeviceManagement() {
           </DialogContent>
         </Dialog>
       </Container>
+
+      <CompanionPairing />
 
       <Container>
         <div>

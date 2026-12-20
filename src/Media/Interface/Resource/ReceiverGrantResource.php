@@ -10,16 +10,16 @@ use OpenApi\Spec as OA;
 #[OA\Schema(
     type: 'object',
     properties: [
-        'id' => new OA\Schema(type: 'string', format: 'uuid'),
+        'id' => new OA\Schema(type: 'string', description: 'Grant identifier used for renewal and revocation.'),
         'token' => new OA\Schema(type: 'string', description: 'Opaque media delivery token; returned only when issued.'),
-        'url' => new OA\Schema(type: 'string', description: 'Relative receiver media URL.'),
+        'url' => new OA\Schema(type: 'string', description: 'Relative receiver media URL; returned when issued.'),
         'expiresAt' => new OA\Schema(type: 'string', format: 'date-time'),
         'mediaKind' => new OA\Schema(type: 'string', enum: ['song', 'video']),
         'mediaPublicId' => new OA\Schema(type: 'string'),
         'destinationId' => new OA\Schema(type: 'string'),
         'delivery' => new OA\Schema(type: 'object'),
     ],
-    required: ['id', 'url', 'expiresAt', 'mediaKind', 'mediaPublicId', 'destinationId', 'delivery'],
+    required: ['id', 'expiresAt', 'mediaKind', 'mediaPublicId', 'destinationId', 'delivery'],
 )]
 final class ReceiverGrantResource extends AbstractResource
 {

@@ -257,7 +257,7 @@ deptrac:
     - name: 'Auth WebSocket Contract'
       collectors:
         - type: classLike
-          value: '^App\\Auth\\Application\\(Port\\WebSocketTicketRedeemerInterface|DTO\\WebSocketIdentity|Exception\\WebSocketTicketUnavailableException)$'
+          value: '^App\\Auth\\Application\\(Port\\(WebSocketTicketRedeemerInterface|WebSocketTicketIssuerInterface)|DTO\\(WebSocketIdentity|WebSocketTicket)|Exception\\WebSocketTicketUnavailableException)$'
 
     - name: 'Auth Live Authority Contract'
       collectors:
@@ -299,7 +299,7 @@ deptrac:
             - type: classLike
               value: '^App\\Auth\\Application\\Port\\UserIdentifierResolverInterface$'
             - type: classLike
-              value: '^App\\Auth\\Application\\(Port\\WebSocketTicketRedeemerInterface|DTO\\WebSocketIdentity|Exception\\WebSocketTicketUnavailableException)$'
+              value: '^App\\Auth\\Application\\(Port\\(WebSocketTicketRedeemerInterface|WebSocketTicketIssuerInterface)|DTO\\(WebSocketIdentity|WebSocketTicket)|Exception\\WebSocketTicketUnavailableException)$'
             - type: classLike
               value: '^App\\Auth\\Application\\(Port\\CurrentUserAuthorityReader|DTO\\CurrentUserAuthority)$'
             - type: classLike
@@ -1376,6 +1376,11 @@ deptrac:
         - type: classLike
           value: '^App\\Session\\Application\\Port\\ReceiverPlaybackGrantInterface$'
 
+    - name: 'Session Companion Association Contract'
+      collectors:
+        - type: classLike
+          value: '^App\\Session\\Application\\Port\\CompanionAssociationInterface$'
+
     - name: 'Session Application'
       collectors:
         - type: bool
@@ -1384,7 +1389,7 @@ deptrac:
               value: '^App\\Session\\Application\\'
           must_not:
             - type: classLike
-              value: '^App\\Session\\Application\\Port\\(PlaybackViewingAuthorityInterface|DeviceOwnershipInterface|PlaybackClientPresenceInterface|ReceiverPlaybackGrantInterface)$'
+              value: '^App\\Session\\Application\\Port\\(PlaybackViewingAuthorityInterface|DeviceOwnershipInterface|PlaybackClientPresenceInterface|ReceiverPlaybackGrantInterface|CompanionAssociationInterface)$'
 
     - name: 'Session Infrastructure'
       collectors:
@@ -1568,6 +1573,7 @@ deptrac:
     'Shared Interface':
       - Core
       - 'Rate Limiter Contracts'
+      - 'Session Companion Association Contract'
       - 'Shared Domain'
       - 'Shared Application'
       - 'Shared Infrastructure'
@@ -1706,6 +1712,7 @@ deptrac:
     'Auth Resources':
       - Core
       - 'UserPreference Settings Contract'
+      - 'Auth WebSocket Contract'
       - 'Auth Application'
       - 'Shared Application'
       - 'Auth Domain'
@@ -2100,6 +2107,7 @@ deptrac:
       - 'Shared Domain'
       - 'Shared Interface'
     'Media Interface':
+      - 'Session Companion Association Contract'
       - 'Session Receiver Playback Grant Contract'
       - 'Transcode Receiver Delivery Contract'
       - 'Party Playback Grant Contract'
@@ -2694,7 +2702,12 @@ deptrac:
     'Session Receiver Playback Grant Contract':
       - Core
       - 'Shared Domain'
+    'Session Companion Association Contract':
+      - Core
+      - 'Shared Domain'
     'Session Application':
+      - 'Auth WebSocket Contract'
+      - 'Session Companion Association Contract'
       - 'Session Receiver Playback Grant Contract'
       - 'Catalog Video Contract'
       - 'Session Viewing Authority Contract'
@@ -2732,6 +2745,7 @@ deptrac:
     'Session Interface':
       - Core
       - 'Auth Identity Contract'
+      - 'Session Companion Association Contract'
       - 'Session Application'
       - 'Session Resources'
       - 'Shared Domain'

@@ -259,13 +259,13 @@ test('the playlists page names smart playlists only among its limits, and the ho
   expect(await page.locator('section[aria-labelledby="playlists-title"]').textContent()).not.toMatch(/smart|\brules?\b/i);
 });
 
-test('the playback destinations page keeps planned Chromecast and DLNA casting in its planned note and AirPlay in its limits', async ({ page }) => {
+test('the playback destinations page keeps companion DLNA and planned Chromecast casting in its planned note and AirPlay in its limits', async ({ page }) => {
   await page.goto('/features/destinations/');
   const note = page.locator('main .feature-note');
   await expect(note).toHaveCount(1);
   await expect(note).toContainText(/AirPlay/);
-  await expect(note).toContainText(/Chromecast and DLNA/);
-  await expect(note).toContainText(/planned and not available yet/);
+  await expect(note).toContainText(/DLNA receivers work through the local playback companion/);
+  await expect(note).toContainText(/Chromecast casting through the companion is planned and not available yet/);
   const rest = await page.evaluate(() => {
     const main = document.querySelector('main')!.cloneNode(true) as HTMLElement;
     for (const planned of main.querySelectorAll('.feature-note')) planned.remove();

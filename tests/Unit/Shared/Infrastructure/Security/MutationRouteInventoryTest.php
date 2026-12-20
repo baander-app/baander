@@ -79,6 +79,11 @@ final class MutationRouteInventoryTest extends TestCase
             'playback_endpoint', 'playback_transfer', 'playback_ack', 'playback_observe', 'playback_control', 'playback_advance',
             'playback_reconcile', 'playback_recover_local', 'playback_close', 'playback_override', 'device_register', 'device_rename', 'device_forget',
         ],
+        'companions' => [
+            'companion_pairing_code_create', 'companion_register', 'companion_channel_ticket', 'companion_revoke',
+            'companion_receiver_grant_create', 'companion_receiver_grant_renew', 'companion_receiver_grant_revoke',
+            'receiver_grant_create', 'receiver_grant_renew', 'receiver_grant_revoke',
+        ],
         'radio' => [
             'radio_session_start', 'radio_session_stop', 'radio_source_create',
             'radio_starred_star', 'radio_starred_unstar',

@@ -61,6 +61,7 @@ final readonly class ReceiverMediaController
     #[OA\Operation\Head(
         path: '/api/receiver/track',
         summary: 'Return granted receiver track headers without a body',
+        responses: [new OA\Response(response: '200', description: 'Track headers')],
     )]
     #[Route('/track', name: 'track', methods: ['GET', 'HEAD'])]
     public function track(Request $request): Response
@@ -151,6 +152,7 @@ final readonly class ReceiverMediaController
     #[OA\Operation\Head(
         path: '/api/receiver/video',
         summary: 'Return granted receiver video headers without a body',
+        responses: [new OA\Response(response: '200', description: 'Video headers')],
     )]
     #[Route('/video', name: 'video', methods: ['GET', 'HEAD'])]
     public function video(Request $request): Response

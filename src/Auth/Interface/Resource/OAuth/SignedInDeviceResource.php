@@ -14,7 +14,6 @@ use OpenApi\Spec as OA;
         'chainId' => new OA\Schema(
             description: 'The refresh chain identifier',
             type: 'string',
-            format: 'uuid',
         ),
         'clientName' => new OA\Schema(
             description: 'The OAuth client the device signed in with',

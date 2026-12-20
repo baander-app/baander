@@ -41,6 +41,20 @@ final readonly class WebSocketTickets implements WebSocketTicketIssuerInterface,
         return new WebSocketTicket($ticket, $expiry);
     }
 
+    public function issueForCompanion(string $userId, string $companionId, string $origin): WebSocketTicket
+    {
+        if (!$this->origins->allows($origin)) {
+            throw new WebSocketOriginRejectedException('WebSocket Origin is not allowed.');
+        }
+        $now = $this->clock->now();
+        $expiry = $now->modify('+30 seconds');
+        $identity = new WebSocketIdentity($userId, 'companion:' . $companionId, false, ['companion']);
+        $ticket = bin2hex(random_bytes(32));
+        $this->store->put($ticket, new StoredWebSocketTicket($identity, $origin, '/api/ws', $expiry));
+
+        return new WebSocketTicket($ticket, $expiry);
+    }
+
     public function redeem(string $ticket, string $origin, string $path): ?WebSocketIdentity
     {
         if (preg_match('/\A[0-9a-f]{64}\z/', $ticket) !== 1 || !$this->origins->allows($origin) || $path !== '/api/ws') {
@@ -49,6 +63,9 @@ final readonly class WebSocketTickets implements WebSocketTicketIssuerInterface,
         $record = $this->store->consume($ticket, $origin, $path);
         if ($record === null || $record->expiresAt <= $this->clock->now()) {
             return null;
+        }
+        if (str_starts_with($record->identity->accessTokenId, 'companion:')) {
+            return $record->identity;
         }
         $expiry = $this->tokens->expiresAt($record->identity->userId, $record->identity->accessTokenId);
 

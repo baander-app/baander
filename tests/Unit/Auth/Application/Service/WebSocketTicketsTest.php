@@ -103,6 +103,39 @@ final class WebSocketTicketsTest extends TestCase
         self::assertEquals(self::delegated(), $identity);
     }
 
+public function testCompanionTicketUsesADedicatedScopeAndSkipsUserTokenLookupOnRedemption(): void
+    {
+        $now = new \DateTimeImmutable('2026-10-15T12:00:00Z');
+        $store = $this->createMock(WebSocketTicketStoreInterface::class);
+        $store->expects($this->once())->method('put')->with(
+            self::matchesRegularExpression('/\A[0-9a-f]{64}\z/'),
+            self::callback(static fn(StoredWebSocketTicket $record): bool => $record->identity == new WebSocketIdentity('user', 'companion:companion-uuid', false, ['companion'])
+                && $record->origin === self::ORIGIN && $record->expiresAt == $now->modify('+30 seconds')),
+        );
+        $tokens = $this->createMock(WebSocketTokenStatusInterface::class);
+        $tokens->expects($this->never())->method('expiresAt');
+        $service = $this->service($store, $tokens, $now);
+        $ticket = $service->issueForCompanion('user', 'companion-uuid', self::ORIGIN);
+        self::assertEquals($now->modify('+30 seconds'), $ticket->expiresAt);
+
+        $identity = new WebSocketIdentity('user', 'companion:companion-uuid', false, ['companion']);
+        $store = $this->createStub(WebSocketTicketStoreInterface::class);
+        $store->method('consume')->willReturn(new StoredWebSocketTicket($identity, self::ORIGIN, '/api/ws', $now->modify('+30 seconds')));
+        $tokens = $this->createMock(WebSocketTokenStatusInterface::class);
+        $tokens->expects($this->never())->method('expiresAt');
+        $ticketValue = str_repeat('a', 64);
+        self::assertEquals($identity, $this->service($store, $tokens, $now)->redeem($ticketValue, self::ORIGIN, '/api/ws'));
+    }
+
+    public function testCompanionTicketRefusesForeignOrigin(): void
+    {
+        $store = $this->createMock(WebSocketTicketStoreInterface::class);
+        $store->expects($this->never())->method('put');
+        $tokens = $this->createStub(WebSocketTokenStatusInterface::class);
+        $this->expectException(WebSocketOriginRejectedException::class);
+        $this->service($store, $tokens)->issueForCompanion('user', 'companion-uuid', 'https://foreign.baander.app');
+    }
+
     /** A TV's token: delegated, with the library and live scopes. */
     private static function delegated(): WebSocketIdentity
     {

@@ -17891,6 +17891,138 @@
                 }
             }
         },
+        "/api/companions/{companionId}/receiver-grants": {
+            "post": {
+                "tags": [
+                    "Media"
+                ],
+                "summary": "Issue a receiver media grant authenticated by the paired companion",
+                "operationId": "post_companion_receiver_grant_create",
+                "parameters": [
+                    {
+                        "name": "companionId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CreateReceiverGrantRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Issued receiver grant",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ReceiverGrantResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Companion or destination authority invalid",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/companions/{companionId}/receiver-grants/{grantId}/renew": {
+            "post": {
+                "tags": [
+                    "Media"
+                ],
+                "summary": "Renew a receiver media grant for a paired companion",
+                "operationId": "post_companion_receiver_grant_renew",
+                "parameters": [
+                    {
+                        "name": "companionId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "grantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Renewed receiver grant",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ReceiverGrantResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/companions/{companionId}/receiver-grants/{grantId}": {
+            "delete": {
+                "tags": [
+                    "Media"
+                ],
+                "summary": "Revoke a receiver media grant for a paired companion",
+                "operationId": "delete_companion_receiver_grant_revoke",
+                "parameters": [
+                    {
+                        "name": "companionId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "grantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Grant revoked"
+                    }
+                }
+            }
+        },
         "/api/stream/delivery": {
             "post": {
                 "tags": [
@@ -18633,6 +18765,232 @@
                                 }
                             }
                         }
+                    }
+                }
+            }
+        },
+        "/api/receiver-grants": {
+            "post": {
+                "tags": [
+                    "Media"
+                ],
+                "summary": "Issue a scoped receiver media grant",
+                "operationId": "post_receiver_grant_create",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CreateReceiverGrantRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Issued receiver grant",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ReceiverGrantResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated"
+                    },
+                    "409": {
+                        "description": "The destination or media is not available for this playback session",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid receiver grant request"
+                    }
+                }
+            }
+        },
+        "/api/receiver-grants/{grantId}/renew": {
+            "post": {
+                "tags": [
+                    "Media"
+                ],
+                "summary": "Renew an active receiver media grant",
+                "operationId": "post_receiver_grant_renew",
+                "parameters": [
+                    {
+                        "name": "grantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Renewed receiver grant",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ReceiverGrantResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated"
+                    },
+                    "409": {
+                        "description": "The grant is inactive, expired, revoked or its playback permission was removed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid grant identifier"
+                    }
+                }
+            }
+        },
+        "/api/receiver-grants/{grantId}": {
+            "delete": {
+                "tags": [
+                    "Media"
+                ],
+                "summary": "Revoke a receiver media grant",
+                "operationId": "delete_receiver_grant_revoke",
+                "parameters": [
+                    {
+                        "name": "grantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Grant revoked"
+                    },
+                    "401": {
+                        "description": "Not authenticated"
+                    },
+                    "422": {
+                        "description": "Invalid grant identifier"
+                    }
+                }
+            }
+        },
+        "/api/receiver/track": {
+            "get": {
+                "tags": [
+                    "Media"
+                ],
+                "summary": "Deliver a granted receiver track",
+                "operationId": "get_receiver_track",
+                "parameters": [
+                    {
+                        "name": "token",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Track audio"
+                    },
+                    "206": {
+                        "description": "Byte range"
+                    },
+                    "404": {
+                        "description": "Receiver grant or media not found"
+                    }
+                }
+            },
+            "head": {
+                "tags": [
+                    "Media"
+                ],
+                "summary": "Return granted receiver track headers without a body",
+                "operationId": "head_receiver_track",
+                "responses": {
+                    "200": {
+                        "description": "Track headers"
+                    }
+                }
+            }
+        },
+        "/api/receiver/video": {
+            "get": {
+                "tags": [
+                    "Media"
+                ],
+                "summary": "Deliver a granted receiver original video",
+                "operationId": "get_receiver_video",
+                "parameters": [
+                    {
+                        "name": "token",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Original video"
+                    },
+                    "206": {
+                        "description": "Byte range"
+                    },
+                    "404": {
+                        "description": "Receiver grant or media not found"
+                    }
+                }
+            },
+            "head": {
+                "tags": [
+                    "Media"
+                ],
+                "summary": "Return granted receiver video headers without a body",
+                "operationId": "head_receiver_video",
+                "responses": {
+                    "200": {
+                        "description": "Video headers"
                     }
                 }
             }
@@ -28071,6 +28429,239 @@
                 }
             }
         },
+        "/api/companions/pairing-codes": {
+            "post": {
+                "tags": [
+                    "Session"
+                ],
+                "summary": "Create a one-use companion pairing code",
+                "operationId": "post_companion_pairing_code_create",
+                "responses": {
+                    "200": {
+                        "description": "Pairing code",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "code": {
+                                                    "type": "string"
+                                                },
+                                                "expiresAt": {
+                                                    "type": "string",
+                                                    "format": "date-time"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated"
+                    }
+                }
+            }
+        },
+        "/api/companions": {
+            "get": {
+                "tags": [
+                    "Session"
+                ],
+                "summary": "List paired companions",
+                "operationId": "get_companion_index",
+                "responses": {
+                    "200": {
+                        "description": "Paired companions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "string",
+                                                        "format": "uuid"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    },
+                                                    "device_id": {
+                                                        "type": "string",
+                                                        "format": "uuid"
+                                                    },
+                                                    "created_at": {
+                                                        "type": "string",
+                                                        "format": "date-time"
+                                                    },
+                                                    "last_seen_at": {
+                                                        "type": "string",
+                                                        "format": "date-time",
+                                                        "nullable": true
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/companions/{companionId}": {
+            "delete": {
+                "tags": [
+                    "Session"
+                ],
+                "summary": "Unpair and revoke a companion",
+                "operationId": "delete_companion_revoke",
+                "parameters": [
+                    {
+                        "name": "companionId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Companion revoked"
+                    }
+                }
+            }
+        },
+        "/api/companions/register": {
+            "post": {
+                "tags": [
+                    "Session"
+                ],
+                "summary": "Pair a companion with a one-use pairing code",
+                "operationId": "post_companion_register",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RegisterCompanionRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Paired companion credential",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "id": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                },
+                                                "credential": {
+                                                    "type": "string"
+                                                },
+                                                "deviceId": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                },
+                                                "name": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Pairing code invalid or expired",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/companions/channel": {
+            "post": {
+                "tags": [
+                    "Session"
+                ],
+                "summary": "Issue a dedicated channel ticket for a paired companion",
+                "operationId": "post_companion_channel_ticket",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CompanionChannelRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Companion channel ticket",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "ticket": {
+                                                    "type": "string"
+                                                },
+                                                "expiresAt": {
+                                                    "type": "string",
+                                                    "format": "date-time"
+                                                },
+                                                "url": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Companion authority invalid",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/devices": {
             "post": {
                 "tags": [
@@ -32240,6 +32831,222 @@
                                 }
                             }
                         }
+                    }
+                }
+            }
+        },
+        "/api/receiver/transcode/{videoId}/master.m3u8": {
+            "get": {
+                "tags": [
+                    "Stream"
+                ],
+                "summary": "Get a granted receiver HLS master playlist",
+                "operationId": "get_receiver_master_manifest",
+                "parameters": [
+                    {
+                        "name": "videoId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-zA-Z_-]{21}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "HLS master manifest"
+                    }
+                }
+            }
+        },
+        "/api/receiver/transcode/{jobPublicId}/tracks/{track}/media.m3u8": {
+            "get": {
+                "tags": [
+                    "Stream"
+                ],
+                "summary": "Get a granted receiver HLS media playlist",
+                "operationId": "get_receiver_media_manifest",
+                "parameters": [
+                    {
+                        "name": "jobPublicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-zA-Z_-]{21}"
+                        }
+                    },
+                    {
+                        "name": "track",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "video",
+                                "audio"
+                            ],
+                            "pattern": "video|audio"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "HLS media manifest"
+                    }
+                }
+            }
+        },
+        "/api/receiver/transcode/{jobPublicId}/tracks/{track}/init.mp4": {
+            "get": {
+                "tags": [
+                    "Stream"
+                ],
+                "summary": "Get a granted receiver initialization segment",
+                "operationId": "get_receiver_init_segment",
+                "parameters": [
+                    {
+                        "name": "jobPublicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-zA-Z_-]{21}"
+                        }
+                    },
+                    {
+                        "name": "track",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "video",
+                                "audio"
+                            ],
+                            "pattern": "video|audio"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "fMP4 init segment"
+                    }
+                }
+            }
+        },
+        "/api/receiver/transcode/{jobPublicId}/tracks/{track}/segment.m4s": {
+            "get": {
+                "tags": [
+                    "Stream"
+                ],
+                "summary": "Get a granted receiver media segment",
+                "operationId": "get_receiver_segment",
+                "parameters": [
+                    {
+                        "name": "jobPublicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-zA-Z_-]{21}"
+                        }
+                    },
+                    {
+                        "name": "track",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "video",
+                                "audio"
+                            ],
+                            "pattern": "video|audio"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "fMP4 media segment"
+                    }
+                }
+            }
+        },
+        "/api/receiver/transcode/{jobPublicId}/subtitles/{language}/media.m3u8": {
+            "get": {
+                "tags": [
+                    "Stream"
+                ],
+                "summary": "Get a granted receiver subtitle playlist",
+                "operationId": "get_receiver_subtitle_manifest",
+                "parameters": [
+                    {
+                        "name": "jobPublicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-zA-Z_-]{21}"
+                        }
+                    },
+                    {
+                        "name": "language",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "(?:s[0-9]+|x[a-f0-9]{32})"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "WebVTT playlist"
+                    }
+                }
+            }
+        },
+        "/api/receiver/transcode/{jobPublicId}/subtitles/{language}/{segment}.vtt": {
+            "get": {
+                "tags": [
+                    "Stream"
+                ],
+                "summary": "Get a granted receiver subtitle segment",
+                "operationId": "get_receiver_subtitle_segment",
+                "parameters": [
+                    {
+                        "name": "jobPublicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-zA-Z_-]{21}"
+                        }
+                    },
+                    {
+                        "name": "language",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "(?:s[0-9]+|x[a-f0-9]{32})"
+                        }
+                    },
+                    {
+                        "name": "segment",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "full"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "WebVTT subtitle"
                     }
                 }
             }
@@ -37817,6 +38624,109 @@
                     "songPublicId"
                 ]
             },
+            "CreateReceiverGrantRequest": {
+                "type": "object",
+                "properties": {
+                    "destinationId": {
+                        "type": "string",
+                        "description": "Playback destination public identifier the grant is scoped to."
+                    },
+                    "mediaKind": {
+                        "type": "string",
+                        "enum": [
+                            "song",
+                            "video"
+                        ]
+                    },
+                    "mediaPublicId": {
+                        "type": "string",
+                        "description": "Public identifier of the current playback media."
+                    },
+                    "delivery": {
+                        "type": "string",
+                        "enum": [
+                            "original",
+                            "rendition",
+                            "hls"
+                        ],
+                        "default": "original"
+                    },
+                    "format": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "mp3",
+                            "aac",
+                            "opus"
+                        ]
+                    },
+                    "bitrate": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 1,
+                        "maximum": 512000
+                    },
+                    "qualityTier": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "audioStreamIndex": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 0
+                    },
+                    "audioOffsetMs": {
+                        "type": "integer",
+                        "minimum": -10000,
+                        "maximum": 10000,
+                        "default": 0
+                    },
+                    "selectedSubtitleKey": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "selectedSubtitleRevision": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 128
+                    },
+                    "subtitleOffsetMs": {
+                        "type": "integer",
+                        "minimum": -10000,
+                        "maximum": 10000,
+                        "default": 0
+                    },
+                    "position": {
+                        "type": "number",
+                        "minimum": 0,
+                        "default": 0
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "running",
+                            "paused"
+                        ],
+                        "default": "running"
+                    },
+                    "requestId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "lifetimeSeconds": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 3600,
+                        "default": 300
+                    }
+                },
+                "required": [
+                    "destinationId",
+                    "mediaKind",
+                    "mediaPublicId"
+                ]
+            },
             "DeliveryRequest": {
                 "type": "object",
                 "properties": {
@@ -38817,6 +39727,36 @@
                     "command"
                 ]
             },
+            "RegisterCompanionRequest": {
+                "type": "object",
+                "properties": {
+                    "code": {
+                        "type": "string",
+                        "example": "A1B2-C3D4"
+                    },
+                    "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                    }
+                },
+                "required": [
+                    "code",
+                    "name"
+                ]
+            },
+            "CompanionChannelRequest": {
+                "type": "object",
+                "properties": {
+                    "companionId": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                },
+                "required": [
+                    "companionId"
+                ]
+            },
             "RegisterDeviceRequest": {
                 "type": "object",
                 "properties": {
@@ -38870,7 +39810,9 @@
                         "type": "string",
                         "enum": [
                             "browser",
-                            "tv"
+                            "tv",
+                            "dlna",
+                            "cast"
                         ],
                         "default": "browser"
                     },
@@ -42478,7 +43420,6 @@
                 "properties": {
                     "chainId": {
                         "type": "string",
-                        "format": "uuid",
                         "description": "The refresh chain identifier"
                     },
                     "clientName": {
@@ -45183,6 +46124,51 @@
                 },
                 "required": [
                     "id"
+                ]
+            },
+            "ReceiverGrantResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "description": "Grant identifier used for renewal and revocation."
+                    },
+                    "token": {
+                        "type": "string",
+                        "description": "Opaque media delivery token; returned only when issued."
+                    },
+                    "url": {
+                        "type": "string",
+                        "description": "Relative receiver media URL; returned when issued."
+                    },
+                    "expiresAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "mediaKind": {
+                        "type": "string",
+                        "enum": [
+                            "song",
+                            "video"
+                        ]
+                    },
+                    "mediaPublicId": {
+                        "type": "string"
+                    },
+                    "destinationId": {
+                        "type": "string"
+                    },
+                    "delivery": {
+                        "type": "object"
+                    }
+                },
+                "required": [
+                    "id",
+                    "expiresAt",
+                    "mediaKind",
+                    "mediaPublicId",
+                    "destinationId",
+                    "delivery"
                 ]
             },
             "DeliveryResource": {
@@ -50970,12 +51956,12 @@
             "description": "Scheduled job management for administrators"
         },
         {
-            "name": "Devices",
-            "description": "Device management for listening sessions"
-        },
-        {
             "name": "Session",
             "description": "Listening session management"
+        },
+        {
+            "name": "Devices",
+            "description": "Device management for listening sessions"
         },
         {
             "name": "System",

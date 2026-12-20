@@ -45,6 +45,7 @@ describe('DeviceManagement', () => {
   ) {
     mock.onGet('/api/devices').reply(200, body)
     mock.onGet('/api/user/signed-in-devices').reply(200, signedIn)
+    mock.onGet('/api/companions').reply(200, { data: [] })
     render(
       <QueryClientProvider client={client}>
         <DeviceManagement />
@@ -76,9 +77,9 @@ describe('DeviceManagement', () => {
     expect(screen.getByText('Last used today')).toBeInTheDocument()
     expect(screen.queryByText('No devices registered')).not.toBeInTheDocument()
     expect(client.getQueryData(getGetDeviceListQueryKey())).toEqual(body)
-    expect(mock.history.get).toHaveLength(2)
+    expect(mock.history.get).toHaveLength(3)
     expect(mock.history.get.map(request => request.url)).toEqual(
-      expect.arrayContaining(['/api/devices', '/api/user/signed-in-devices']),
+      expect.arrayContaining(['/api/devices', '/api/user/signed-in-devices', '/api/companions']),
     )
   })
 
@@ -89,7 +90,7 @@ describe('DeviceManagement', () => {
 
       expect(await screen.findByText('No devices registered')).toBeInTheDocument()
       expect(client.getQueryData(getGetDeviceListQueryKey())).toEqual(body)
-      expect(mock.history.get).toHaveLength(2)
+      expect(mock.history.get).toHaveLength(3)
     },
   )
 

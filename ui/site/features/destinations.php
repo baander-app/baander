@@ -54,7 +54,7 @@ return [
         ],
     ],
     'planned' => [
-        ['title' => 'Casting to receivers', 'text' => 'AirPlay is available in Safari through the system picker. Chromecast and DLNA casting from Bånder are planned and not available yet. Independent Subsonic-compatible clients connect through the server\'s Subsonic API and handle their own casting.'],
+        ['title' => 'Casting to receivers', 'text' => 'AirPlay is available in Safari through the system picker. DLNA receivers work through the local playback companion; Chromecast casting through the companion is planned and not available yet. Independent Subsonic-compatible clients connect through the server\'s Subsonic API and handle their own casting.'],
     ],
     'limits' => [
         'A destination is a browser tab that is open and signed in to your account. Music cannot move to a browser that is closed or signed out.',

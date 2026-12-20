@@ -42,6 +42,8 @@ final class ScopeRouteMap
         'stream_segment_segment', 'stream_segment_subtitle_segment', 'subtitle_asset_file',
         'receiver_track', 'receiver_video', 'receiver_master_manifest', 'receiver_media_manifest',
         'receiver_init_segment', 'receiver_segment', 'receiver_subtitle_manifest', 'receiver_subtitle_segment',
+        'companion_register', 'companion_channel_ticket', 'companion_receiver_grant_create',
+        'companion_receiver_grant_renew', 'companion_receiver_grant_revoke',
         'spa_index', 'spa_catchall',
     ];
 
@@ -149,6 +151,8 @@ final class ScopeRouteMap
         'layout_preferences_index', 'layout_preferences_update', 'layout_preferences_history',
         'layout_preferences_rollback', 'sidebar_config_get',
         'sidebar_config_update', 'sidebar_config_delete', 'theme_mood_index', 'theme_mood_update',
+        // Companion pairing and management.
+        'companion_pairing_code_create', 'companion_index', 'companion_revoke',
     ];
 
     /**

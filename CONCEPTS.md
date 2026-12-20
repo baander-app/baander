@@ -845,6 +845,10 @@ A registered Bånder destination is a browser tab, of kind `browser`, or a TV in
 A Bånder component on the receiver's network that supplies discovery and control when the browser or remote server cannot provide them directly.
 It connects the listener's home receivers to playback controlled through Bånder.
 
+### Companion association
+
+A paired local companion process bound to one listener account and one Bånder device identity through a revocable credential. An authenticated listener creates a one-use, short-lived pairing code; the companion redeems it once to receive its credential, which it stores locally and presents only to obtain short-lived channel tickets and receiver grants. The association is independent of a browser sign-in: browser logout does not revoke it, while unpairing, account disablement or credential revocation ends its channel authority and receiver grants. A companion connection uses a dedicated scope that can register only its own DLNA or Cast destinations and answer only their playback commands; it never holds a browser endpoint capability or general user authority.
+
 ### Receiver media grant
 
 A revocable capability issued for one account, playback session, destination and current media item that lets an external receiver fetch only its own playback resources. The grant token is an opaque bearer value in receiver media URLs; the server stores only its hash. Delivery requires the session to remain active on that media, and renewal or revocation is an authenticated account operation that rechecks library access and never comes from a media URL. Grants never carry browser access or refresh tokens or DPoP keys.

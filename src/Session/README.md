@@ -56,6 +56,13 @@ title remains subject to Activity's progress access and association checks
   stored only as a hash and appears in receiver delivery URLs; delivery resolves
   the grant and checks the session still names its media and is not stopped.
   Renewal and revocation require the owning account and recheck library access.
+- **Companion association** — A paired local companion bound to one account and
+  one device row. A one-use pairing code creates it and yields a credential stored
+  only as a hash server-side. Its dedicated channel tickets carry the companion
+  scope, which may register only DLNA or Cast destinations on its own device,
+  answer their playback commands and issue receiver grants for their destinations.
+  Revoking the association marks it inactive and revokes its destination grants;
+  existing sockets fail their next authority check.
 
 ## Ports
 
@@ -71,6 +78,8 @@ title remains subject to Activity's progress access and association checks
 | `ListeningSessionInteractionInterface` in Shared | `ListeningSessionInteractionAdapter` | Connect the shared WebSocket controller to playback coordination and connection binding |
 | `ReceiverPlaybackGrantInterface` | `ReceiverPlaybackGrantCoordinator` | Issue, renew, revoke and resolve scoped receiver delivery grants |
 | `ReceiverPlaybackGrantStoreInterface` | `ReceiverPlaybackGrantStore` | Persist receiver grants and read their session context |
+| `CompanionAssociationInterface` | `CompanionAssociationCoordinator` | Pair companions, issue channel tickets and validate companion endpoint/destination authority |
+| `CompanionAssociationStoreInterface` | `CompanionAssociationStore` | Persist pairing codes and associations and read companion-owned destinations |
 
 `PlaybackCoordinator` validates media through Media's
 `PlaybackMediaAccessInterface` and commits state with command intent through
@@ -82,9 +91,9 @@ Every table of the context has a Doctrine entity under
 `Infrastructure/Doctrine/Entity/`: `ListeningSessionEntity`, `DeviceEntity`, the
 four playback coordination entities `PlaybackDestinationEntity`,
 `PlaybackDestinationIncarnationEntity`, `PlaybackTransferEntity` and
-`PlaybackCommandEntity`, and `ReceiverPlaybackGrantEntity`. The playback
-coordination and grant entities are `readOnly` and hold every reference to another
-table as a scalar `Uuid`. Each of their foreign keys references `(id, user_id)`,
+`PlaybackCommandEntity`, `ReceiverPlaybackGrantEntity`,
+`CompanionPairingCodeEntity` and `CompanionAssociationEntity`. These entities are
+`readOnly` and hold every reference to another table as a scalar `Uuid`. Each of their foreign keys references `(id, user_id)`,
 which an ORM association cannot target, so `PlaybackSessionSchemaListener` declares
 the eight composite keys and `SessionForeignKeys` the owner keys to `users`.
 Migrations create the tables and their check constraints; schema comparison checks
