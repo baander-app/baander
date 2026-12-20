@@ -21,6 +21,7 @@ use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
 use App\Shared\Infrastructure\Worker\NativeExecutionClientInterface;
 use App\Shared\Infrastructure\Worker\NativeExecutionException;
 use App\Shared\Infrastructure\Worker\NativeExecutionHandle;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -483,6 +484,129 @@ final class AudioRenditionExecutorTest extends TestCase
         self::assertSame('copied AAC', file_get_contents($finalPath));
     }
 
+    public function testAProbeThatFailsIsRepeatedAndASecondThatNamesAacForcesTheSelectedDecoder(): void
+    {
+        $this->selectAacEncode();
+        $runtime = $this->createMock(AudioRenditionRuntimePort::class);
+        $runtime->method('start')->willReturn(true);
+        $runtime->method('renew')->willReturn(true);
+        $runtime->method('withOwnership')->willReturnCallback(static function (AudioRenditionClaim $claim, callable $publish): bool { $publish(); return true; });
+        $runtime->expects(self::once())->method('complete')->willReturn(true);
+        $runtime->expects(self::never())->method('fail');
+        $runtime->expects(self::never())->method('refuse');
+        $commands = $this->runWithProbes([
+            ['exitCode' => 1, 'stdout' => '', 'error' => 'Invalid data found when processing input'],
+            ['exitCode' => 0, 'stdout' => '{"streams":[{"codec_name":"aac"}]}'],
+        ], $runtime);
+        self::assertCount(3, $commands);
+        self::assertSame($commands[0], $commands[1], 'The second probe repeats the first.');
+        self::assertSame('/usr/bin/ffprobe', $commands[1][0]);
+        $encode = $commands[2];
+        self::assertSame('/usr/bin/ffmpeg', $encode[0]);
+        self::assertSame('libbac', $encode[array_search('-c:a:0', $encode, true) + 1]);
+    }
+
+    /** @param list<array{exitCode: int, stdout: string, error?: string}> $probes */
+    #[DataProvider('probesThatNameNoCodec')]
+    public function testASourceNeitherProbeCanNameIsRefusedBeforeAnyDecode(array $probes, string $refusal): void
+    {
+        $this->selectAacEncode();
+        $runtime = $this->createMock(AudioRenditionRuntimePort::class);
+        $runtime->method('start')->willReturn(true);
+        $runtime->method('renew')->willReturn(true);
+        $runtime->expects(self::once())->method('refuse')->with($this->claim, $refusal)->willReturn(true);
+        $runtime->expects(self::never())->method('fail');
+        $runtime->expects(self::never())->method('defer');
+        $runtime->expects(self::never())->method('complete');
+        $commands = $this->runWithProbes($probes, $runtime);
+        self::assertCount(2, $commands, 'two probes and no decode');
+        self::assertSame(['/usr/bin/ffprobe', '/usr/bin/ffprobe'], array_column($commands, 0));
+        self::assertFileDoesNotExist($this->final() . '.part');
+    }
+
+    /** @return iterable<string, array{list<array{exitCode: int, stdout: string, error?: string}>, string}> */
+    public static function probesThatNameNoCodec(): iterable
+    {
+        $unnamed = ['exitCode' => 0, 'stdout' => '{"programs":[],"stream_groups":[],"streams":[{}]}'];
+        yield 'both probes exit 0 without a codec' => [
+            [$unnamed, $unnamed],
+            "the source's audio codec could not be identified: the first probe named no codec, and the second named no codec",
+        ];
+        yield 'a probe that timed out, then one that failed' => [
+            [
+                ['exitCode' => -1, 'stdout' => '', 'error' => 'Native execution deadline exceeded.'],
+                ['exitCode' => 1, 'stdout' => '', 'error' => 'Invalid data found when processing input'],
+            ],
+            "the source's audio codec could not be identified: the first probe timed out after 60 seconds, and the second exited with code 1",
+        ];
+        yield 'a probe that failed, then one without audio' => [
+            [
+                ['exitCode' => 1, 'stdout' => ''],
+                ['exitCode' => 0, 'stdout' => '{"programs":[],"stream_groups":[],"streams":[]}'],
+            ],
+            "the source's audio codec could not be identified: the first probe exited with code 1, and the second named no codec",
+        ];
+    }
+
+    public function testAStopDuringTheSecondProbeDefersTheClaim(): void
+    {
+        $this->selectAacEncode();
+        $runtime = $this->createMock(AudioRenditionRuntimePort::class);
+        $runtime->method('start')->willReturn(true);
+        $runtime->method('renew')->willReturn(true);
+        $runtime->expects(self::once())->method('defer')->willReturn(true);
+        $runtime->expects(self::never())->method('refuse');
+        $runtime->expects(self::never())->method('fail');
+        $runtime->expects(self::never())->method('complete');
+        $failed = ['exitCode' => 1, 'stdout' => ''];
+        $commands = $this->runWithProbes([$failed, $failed], $runtime, static fn (array $commands): bool => count($commands) === 2);
+        self::assertSame(['/usr/bin/ffprobe', '/usr/bin/ffprobe'], array_column($commands, 0));
+    }
+
+    private function selectAacEncode(): void
+    {
+        $source = $this->claim->runtime->input->sourcePath;
+        $signature = AudioRenditionFormat::Aac->sourceSignature($source, 128000, (int) filemtime($source), (int) filesize($source));
+        $input = new AudioRenditionInput('track', $signature, $source, AudioRenditionFormat::Aac, 128000, $this->root . '/rendition');
+        $this->claim = new AudioRenditionClaim(new AudioRenditionRuntimeSnapshot($input->key(), $input, 'pending', 1, null, null, null, true), $this->claim->worker, 'token');
+    }
+
+    /**
+     * Run the claimed rendition with source probes that end as given, in order; any other
+     * command writes its output file and exits 0.
+     *
+     * @param list<array{exitCode: int, stdout: string, error?: string}> $probes
+     * @param (callable(list<list<string>>): bool)|null $stopWhen asked with the commands spawned so far
+     * @return list<list<string>> the argument vectors of the spawned commands, in order
+     */
+    private function runWithProbes(array $probes, AudioRenditionRuntimePort $runtime, ?callable $stopWhen = null): array
+    {
+        $commands = [];
+        $outcomes = [];
+        $client = $this->createStub(NativeExecutionClientInterface::class);
+        $client->method('submit')->willReturnCallback(function (array $argv, float $timeout) use (&$commands, &$outcomes, &$probes): NativeExecutionHandle {
+            $commands[] = $argv;
+            if ($argv[0] === '/usr/bin/ffprobe') {
+                self::assertSame(60.0, $timeout);
+                $outcomes[count($commands)] = ['state' => 'exited', 'stderr' => ''] + array_shift($probes);
+            } else {
+                file_put_contents(array_last($argv), 'encoded');
+                $outcomes[count($commands)] = ['state' => 'exited', 'exitCode' => 0, 'stdout' => '', 'stderr' => ''];
+            }
+            return new NativeExecutionHandle(str_repeat('a', 64), count($commands));
+        });
+        $client->method('inspect')->willReturnCallback(static function (NativeExecutionHandle $handle) use (&$outcomes): array {
+            return $outcomes[$handle->attempt];
+        });
+        $client->method('release')->willReturn(true);
+        ProcessExecutor::configureNativeExecution($client);
+        $stopRequested = $stopWhen === null ? static fn (): bool => false : static function () use ($stopWhen, &$commands): bool {
+            return $stopWhen($commands);
+        };
+        new AudioRenditionExecutor(new MediaExecutionPolicy(new DeploymentProfile()), $runtime, new NullLogger(), $this->settings(), new StubAacImplementationProbe(), '/usr/bin/ffmpeg')->run($this->claim, $stopRequested);
+        return $commands;
+    }
+
     private function settings(string $implementation = 'bac'): SystemSettingsPortInterface
     {
         $settings = $this->createStub(SystemSettingsPortInterface::class);
@@ -499,11 +623,21 @@ final class AudioRenditionExecutorTest extends TestCase
     {
         file_put_contents($this->encoder, "#!/bin/sh\nfor out; do :; done\n" . $body . "\n");
         chmod($this->encoder, 0700);
+        $probe = $this->root . '/ffprobe';
+        file_put_contents($probe, "#!/bin/sh\nprintf '%s' '{\"streams\":[{\"codec_name\":\"flac\"}]}'\n");
+        chmod($probe, 0700);
         $process = null;
         $pipes = [];
+        $stdout = '';
         $stderr = '';
         $client = $this->createStub(NativeExecutionClientInterface::class);
-        $client->method('submit')->willReturnCallback(static function (array $argv) use (&$process, &$pipes): NativeExecutionHandle {
+        $client->method('submit')->willReturnCallback(static function (array $argv) use ($probe, &$process, &$pipes, &$stdout, &$stderr): NativeExecutionHandle {
+            // The source probe names FLAC, so the encoder runs.
+            if ($argv[0] === '/usr/bin/ffprobe') {
+                $argv[0] = $probe;
+            }
+            $stdout = '';
+            $stderr = '';
             $process = proc_open($argv, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
             if ($process === false) {
                 throw new \RuntimeException('Unable to start the test encoder.');
@@ -513,11 +647,11 @@ final class AudioRenditionExecutorTest extends TestCase
             stream_set_blocking($pipes[2], false);
             return new NativeExecutionHandle(str_repeat('b', 64), 1);
         });
-        $client->method('inspect')->willReturnCallback(static function () use (&$process, &$pipes, &$stderr): array {
+        $client->method('inspect')->willReturnCallback(static function () use (&$process, &$pipes, &$stdout, &$stderr): array {
             $status = proc_get_status($process);
-            stream_get_contents($pipes[1]);
+            $stdout .= stream_get_contents($pipes[1]);
             $stderr .= stream_get_contents($pipes[2]);
-            return ['state' => $status['running'] ? 'running' : 'exited', 'exitCode' => $status['exitcode'], 'stdout' => '', 'stderr' => $stderr];
+            return ['state' => $status['running'] ? 'running' : 'exited', 'exitCode' => $status['exitcode'], 'stdout' => $stdout, 'stderr' => $stderr];
         });
         $client->method('signal')->willReturnCallback(static function () use (&$process): array {
             proc_terminate($process, 9);

@@ -27,6 +27,9 @@ use Throwable;
 final class AudioRenditionExecutor
 {
     private const int TIMEOUT_SECONDS = 3600;
+    private const int PROBE_TIMEOUT_SECONDS = 60;
+    /** The reason native execution gives for a command it stopped at its deadline. */
+    private const string DEADLINE_EXCEEDED = 'Native execution deadline exceeded.';
 
     public function __construct(
         private readonly MediaExecutionPolicy $executionPolicy,
@@ -91,6 +94,9 @@ final class AudioRenditionExecutor
                     throw new RuntimeException('Audio rendition ownership expired before completion.');
                 }
             });
+        } catch (UnidentifiedSourceCodecException $refusal) {
+            $this->runtime->refuse($claim, $refusal->getMessage());
+            $this->logger->warning('Audio rendition refused: {reason}', ['reason' => $refusal->getMessage(), 'rendition' => $claim->runtime->key]);
         } catch (NativeExecutionException $error) {
             if ($error->uncertain) {
                 throw $error;
@@ -129,7 +135,7 @@ final class AudioRenditionExecutor
             // and the decoder of AAC sources; the source codec comes from a probe,
             // and only an AAC source gets the decoder forced on its first stream.
             $implementation = AacImplementation::from((string) $this->settings->get(TranscodeSettingDefinitions::AAC_IMPLEMENTATION));
-            $sourceCodec = $this->probeSourceAudioCodec($claim, $stopRequested);
+            $sourceCodec = $this->identifySourceAudioCodec($claim, $stopRequested);
             if ($sourceCodec === false) {
                 return false;
             }
@@ -163,27 +169,58 @@ final class AudioRenditionExecutor
     }
 
     /**
-     * The codec of the first audio stream, null when ffprobe cannot say, or
-     * false when the attempt was stopped.
+     * The codec of the first audio stream, or false when the attempt was stopped. A probe that
+     * names no codec runs once more; when the second names none either, the rendition is refused
+     * rather than decoded by a decoder the AAC implementation setting did not select.
      *
      * @param callable(): bool $stopRequested
+     * @throws UnidentifiedSourceCodecException
      */
-    private function probeSourceAudioCodec(AudioRenditionClaim $claim, callable $stopRequested): string|null|false
+    private function identifySourceAudioCodec(AudioRenditionClaim $claim, callable $stopRequested): string|false
+    {
+        $first = $this->probeSourceAudioCodec($claim, $stopRequested);
+        if (!is_array($first)) {
+            return $first;
+        }
+        $second = $this->probeSourceAudioCodec($claim, $stopRequested);
+        if (!is_array($second)) {
+            return $second;
+        }
+        throw new UnidentifiedSourceCodecException(self::probeOutcome($first), self::probeOutcome($second));
+    }
+
+    /**
+     * The codec of the first audio stream, false when the attempt was stopped, or the probe's
+     * result when it names no codec.
+     *
+     * @param callable(): bool $stopRequested
+     * @return string|false|array{code: int, output: string, error: string}
+     */
+    private function probeSourceAudioCodec(AudioRenditionClaim $claim, callable $stopRequested): string|false|array
     {
         $input = $claim->runtime->input;
         $probe = $this->execute($claim, [$this->ffprobePath, '-v', 'error', '-select_streams', 'a:0',
             '-show_entries', 'stream=codec_name', '-of', 'json', ...FFmpegArguments::inputClause($input->sourcePath, FFmpegInputKind::LibraryAudio)],
-            60, $stopRequested);
+            self::PROBE_TIMEOUT_SECONDS, $stopRequested);
         if ($probe === null) {
             return false;
         }
         $data = $probe['code'] === 0 ? json_decode($probe['output'], true, 32) : null;
         $codec = is_array($data) ? ($data['streams'][0]['codec_name'] ?? null) : null;
         if (!is_string($codec)) {
-            $this->logger->warning('Audio rendition source codec unknown; decoding with FFmpeg\'s default decoder', ['rendition' => $claim->runtime->key]);
-            return null;
+            return $probe;
         }
         return $codec;
+    }
+
+    /** @param array{code: int, output: string, error: string} $probe */
+    private static function probeOutcome(array $probe): string
+    {
+        return match (true) {
+            str_contains($probe['error'], self::DEADLINE_EXCEEDED) => sprintf('timed out after %d seconds', self::PROBE_TIMEOUT_SECONDS),
+            $probe['code'] !== 0 => sprintf('exited with code %d', $probe['code']),
+            default => 'named no codec',
+        };
     }
 
     /** @param callable(): bool $stopRequested */

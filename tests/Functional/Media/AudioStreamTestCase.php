@@ -39,6 +39,8 @@ abstract class AudioStreamTestCase extends TestCase
     protected string $sourceFile;
     protected PublicId $trackId;
     protected Uuid $libraryId;
+    /** @var list<string> Refusal messages stored by the worker fixture, in request order. */
+    protected array $refusalErrors = [];
     private ?NativeExecutionFixture $native = null;
 
     protected function setUp(): void
@@ -110,16 +112,35 @@ abstract class AudioStreamTestCase extends TestCase
             $rows[$row->key] = new AudioRenditionRuntimeSnapshot($row->key, $row->input, 'failed', 1, $row->partialPath, $row->finalPath, $error);
             return true;
         });
+        $runtime->method('refuse')->willReturnCallback(function (AudioRenditionClaim $claim, string $error) use (&$rows): bool {
+            $this->refusalErrors[] = $error;
+            $row = $rows[$claim->runtime->key];
+            $rows[$row->key] = new AudioRenditionRuntimeSnapshot($row->key, $row->input, 'failed', 1, $row->partialPath, $row->finalPath, $error, failureRetryable: true);
+            return true;
+        });
         $runtime->method('withOwnership')->willReturnCallback(static function (AudioRenditionClaim $claim, callable $operation): bool {
             $operation();
             return true;
         });
         $executor = new AudioRenditionExecutor(new MediaExecutionPolicy(new DeploymentProfile()), $runtime, new NullLogger(), self::getContainer()->get(SystemSettingsPortInterface::class), self::getContainer()->get(AacImplementationProbe::class), getenv('FFMPEG_PATH') ?: 'ffmpeg');
+        $runtime->method('resetRefused')->willReturnCallback(static function (string $key, int $generation) use (&$rows, $executor): bool {
+            $row = $rows[$key] ?? null;
+            if ($row === null || $row->state !== 'failed' || !$row->failureRetryable || $row->generation !== $generation) {
+                return false;
+            }
+            $pending = new AudioRenditionRuntimeSnapshot($key, $row->input, 'pending', $generation, null, null, null, true);
+            $rows[$key] = $pending;
+            $executor->run(new AudioRenditionClaim($pending, new MediaWorkerIdentity('baander.app:test', str_repeat('a', 32), 'media', 1), 'fixture'), static fn (): bool => false);
+            return true;
+        });
         $runtime->method('admit')->willReturnCallback(static function (AudioRenditionInput $input) use (&$rows, $executor): AudioRenditionRuntimeSnapshot {
             if (!isset($rows[$input->key()])) {
                 $row = new AudioRenditionRuntimeSnapshot($input->key(), $input, 'pending', 1, null, null, null, true);
                 $rows[$row->key] = $row;
                 $executor->run(new AudioRenditionClaim($row, new MediaWorkerIdentity('baander.app:test', str_repeat('a', 32), 'media', 1), 'fixture'), static fn (): bool => false);
+                // Admission returns the pending row before a worker claims it, as a real
+                // admission does; the cache then observes the attempt's result through find().
+                return $row;
             }
             return $rows[$input->key()];
         });

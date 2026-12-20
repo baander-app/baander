@@ -111,6 +111,32 @@ final class AudioTranscodeStreamTest extends AudioStreamTestCase
         self::assertSame([], $renditionFiles);
     }
 
+    public function testUnidentifiedSourceIsRefusedAndANextRequestProbesAgain(): void
+    {
+        $fixture = dirname(__DIR__, 3) . '/docker/ffmpeg/smoke-fixtures/aac-in-wav-tag-1601.wav';
+        self::assertFileExists($fixture);
+        self::assertTrue(copy($fixture, $this->sourceFile));
+        $admin = $this->createAdminUser();
+
+        $first = $this->request($admin, 'format=aac');
+        self::assertSame(500, $first->getStatusCode());
+        $error = json_decode($first->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        self::assertIsArray($error);
+        self::assertSame('Audio transcoding failed.', $error['error']['message'] ?? null);
+        self::assertCount(1, $this->refusalErrors);
+        self::assertStringContainsString("the source's audio codec could not be identified", $this->refusalErrors[0]);
+        self::assertStringContainsString('the first probe named no codec', $this->refusalErrors[0]);
+        $renditionFiles = array_values(array_filter(
+            $this->cachedFiles(),
+            static fn (string $file): bool => !str_ends_with($file, '.lock'),
+        ));
+        self::assertSame([], $renditionFiles);
+
+        $second = $this->request($admin, 'format=aac');
+        self::assertSame(500, $second->getStatusCode());
+        self::assertCount(2, $this->refusalErrors);
+    }
+
     public function testUnsupportedFormatAndBitrateWithoutFormatAreRejected(): void
     {
         $admin = $this->createAdminUser();
