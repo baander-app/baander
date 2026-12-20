@@ -126,6 +126,35 @@ final class DownloadChoiceRulesTest extends TestCase
         self::assertSame(DownloadChoiceReason::AboveSource, $this->codec($this->choices(device: $device), 'hevc')['hdr']['reason']);
     }
 
+    public function testVvcIsDecodedAtTenBitsForSdrAndHdrDownloads(): void
+    {
+        $encoders = new QualifiedDownloadEncoders(str_repeat('a', 32), [
+            new DownloadEncoder('libvvenc', 'vvc', HardwareAccelerator::None, '', [10 => ['quality' => 'qp', 'bitrate' => 'vbr', 'size' => 'vbr']]),
+        ]);
+        $withoutTenBit = $this->device(videoCodecs: ['h264', 'hevc', 'av1', 'vvc'], tenBitVideoCodecs: []);
+        $withTenBit = $this->device(
+            videoCodecs: ['h264', 'hevc', 'av1', 'vvc'],
+            tenBitVideoCodecs: ['vvc'],
+            pqVideoCodecs: ['vvc'],
+            hdrDisplay: true,
+        );
+
+        $refused = $this->choices(device: $withoutTenBit, encoders: $encoders);
+        self::assertSame(DownloadChoiceReason::DeviceCannotDecode, $this->codec($refused, 'vvc')['reason']);
+        $offered = $this->choices(device: $withTenBit, encoders: $encoders);
+        self::assertNull($this->codec($offered, 'vvc')['reason']);
+        self::assertSame(
+            ['quality' => null, 'bitrate' => null, 'size' => null],
+            $this->codec($offered, 'vvc')['rateModes'],
+        );
+        $hdr = $this->choices(hdr: 'pq', device: $withTenBit, encoders: $encoders);
+        self::assertNull($this->codec($hdr, 'vvc')['hdr']['reason']);
+        self::assertSame(
+            ['quality' => null, 'bitrate' => null, 'size' => null],
+            $this->codec($hdr, 'vvc')['hdr']['rateModes'],
+        );
+    }
+
     public function testACodecOrRateModeNoQualifiedEncoderCoversIsOfferedWithTheServersReason(): void
     {
         $encoders = new QualifiedDownloadEncoders(str_repeat('a', 32), [

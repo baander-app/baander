@@ -52,7 +52,7 @@ final class EncoderOptionsMediaTest extends TestCase
     /** @return iterable<string, array{string}> */
     public static function encoders(): iterable
     {
-        $encoders = ['libsvtav1'];
+        $encoders = ['libsvtav1', 'libvvenc'];
         foreach (HardwareAccelerator::cases() as $accelerator) {
             array_push($encoders, $accelerator->hevcEncoder(), $accelerator->h264Encoder());
         }

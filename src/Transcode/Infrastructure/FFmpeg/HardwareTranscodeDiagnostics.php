@@ -29,7 +29,7 @@ final readonly class HardwareTranscodeDiagnostics implements HardwareTranscodeDi
 
         $sourceDecoders = [];
         if ($profile->isHardware()) {
-            foreach (['h264', 'hevc', 'av1', 'mpeg2video', 'vp9'] as $codec) {
+            foreach (['h264', 'hevc', 'vvc', 'av1', 'mpeg2video', 'vp9'] as $codec) {
                 $sourceDecoders[$codec] = $profile->withDecoderForSource($codec)->decoder;
             }
         }

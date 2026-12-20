@@ -14,10 +14,11 @@ use App\Transcode\Application\DTO\RequestedQuality;
 /**
  * Decides which download choices a video offers a device, and why each missing one is missing.
  *
- * A converted download is 8-bit SDR unless it keeps the source's HDR, which takes HEVC or AV1 at
- * 10 bits on a device that decodes the codec at 10 bits with the source's transfer function and
- * shows HDR. A ladder tier is the bounding box of the converted frame; the source's own size and
- * the Original are held to the cap and the quality policy as their frame's reference tier.
+ * A converted download is 8-bit SDR unless it keeps the source's HDR, which takes HEVC, AV1 or
+ * VVC at 10 bits on a device that decodes the codec at 10 bits with the source's transfer function
+ * and shows HDR. VVC is Main 10, so its SDR conversion needs the device's 10-bit decode too. A
+ * ladder tier is the bounding box of the converted frame; the source's own size and the Original
+ * are held to the cap and the quality policy as their frame's reference tier.
  *
  * A Dolby Vision profile 5 picture has no base layer. It is converted only where a media worker
  * records a libplacebo device, which reshapes it to PQ, into the encoders that device feeds, and on
@@ -27,7 +28,7 @@ final readonly class DownloadChoiceRules
 {
     private const array MP4_AUDIO_CODECS = ['aac', 'ac3', 'eac3', 'flac', 'opus', 'mp3', 'alac'];
 
-    private const array HDR_CODECS = ['hevc', 'av1'];
+    private const array HDR_CODECS = ['hevc', 'av1', 'vvc'];
 
     private const int SDR_BIT_DEPTH = 8;
 
@@ -147,7 +148,7 @@ final readonly class DownloadChoiceRules
         $codecs = [];
         foreach (DownloadEncoder::CODECS as $codec) {
             $sdr = $converted ?? match (true) {
-                !$facts->device->decodes($codec) => DownloadChoiceReason::DeviceCannotDecode,
+                !$facts->device->decodes($codec, DownloadEncoder::outputBitDepth($codec, self::SDR_BIT_DEPTH)) => DownloadChoiceReason::DeviceCannotDecode,
                 !$this->encodes($facts, $codec, self::SDR_BIT_DEPTH) => DownloadChoiceReason::ServerCannotEncode,
                 default => null,
             };
@@ -189,6 +190,7 @@ final readonly class DownloadChoiceRules
     {
         $modes = $mode === null ? DownloadRateMode::cases() : [$mode];
         $reshaping = self::profile5($facts) ? $facts->encoders?->libplaceboDevice() : null;
+        $bitDepth = DownloadEncoder::outputBitDepth($codec, $bitDepth);
 
         return array_any(
             $facts->encoders->encoders ?? [],

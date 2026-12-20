@@ -25,9 +25,9 @@ final class CopySegmentArguments
 
     /**
      * A stream copy keeps the source's codec tag, and the MP4 muxer refuses AVI's `H264` FourCC, so the
-     * sample entry is named outright; HEVC takes `hvc1`, the entry browsers declare they play.
+     * sample entry is named outright; HEVC takes `hvc1`, the entry browsers declare they play; VVC takes `vvc1`.
      */
-    private const array VIDEO_TAGS = ['h264' => 'avc1', 'hevc' => 'hvc1'];
+    private const array VIDEO_TAGS = ['h264' => 'avc1', 'hevc' => 'hvc1', 'vvc' => 'vvc1'];
 
     /**
      * The MP4 sample entry of each audio codec a copy carries: the copy keeps an AVI or MPEG-TS stream's
@@ -70,7 +70,7 @@ final class CopySegmentArguments
         if ($sourceOffset !== null && ($sourceOffset < 0 || !$source->entersByOffset())) {
             throw new InvalidArgumentException('Only a Blu-ray title with entry points is read from a byte offset.');
         }
-        $videoTag = self::VIDEO_TAGS[$videoCodec] ?? throw new InvalidArgumentException('A video copy passes only H.264 and HEVC.');
+        $videoTag = self::VIDEO_TAGS[$videoCodec] ?? throw new InvalidArgumentException('A video copy passes only H.264, HEVC and VVC.');
         $conversion = $selection->audioStreamIndex === null ? null : $audioConversion;
         $audioTag = null;
         if ($selection->audioStreamIndex !== null && $conversion === null) {

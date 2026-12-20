@@ -20,10 +20,10 @@ final readonly class DownloadDevice
 
     /**
      * @param list<string> $containers
-     * @param list<string> $videoCodecs the codecs the device decodes at 8 bits
+     * @param list<string> $videoCodecs the codecs the device decodes, at 8 bits where the codec has 8-bit support
      * @param list<string> $audioCodecs
      * @param list<string> $pixelFormats
-     * @param list<string> $tenBitVideoCodecs the codecs the device decodes at 10 bits
+     * @param list<string> $tenBitVideoCodecs the codecs the device decodes at 10 bits; VVC is Main 10 and needs both lists
      * @param list<string> $pqVideoCodecs the codecs the device decodes at 10 bits with the PQ transfer function
      * @param list<string> $hlgVideoCodecs the codecs the device decodes at 10 bits with the HLG transfer function
      * @param list<int> $dolbyVisionProfiles
@@ -64,9 +64,11 @@ final readonly class DownloadDevice
         }
     }
 
-    public function decodes(string $codec): bool
+    /** Whether the device decodes the codec at the bit depth: videoCodecs always, and tenBitVideoCodecs for 10-bit output. */
+    public function decodes(string $codec, int $bitDepth = 8): bool
     {
-        return in_array($codec, $this->destination->videoCodecs, true);
+        return in_array($codec, $this->destination->videoCodecs, true)
+            && ($bitDepth <= 8 || in_array($codec, $this->tenBitVideoCodecs, true));
     }
 
     /**

@@ -215,9 +215,9 @@ final class SegmentEncoder
             $audioFilters = ($audioFilters === '' ? '' : $audioFilters . ',') . 'aresample=first_pts=0,apad=packet_size=1024'
                 . ($audioEnd === null ? '' : sprintf(':whole_dur=%1$.6f,atrim=end=%1$.6f', $audioEnd));
         }
-        $encoderFlags = self::streamEncoderFlags($this->encoderProfile->encoder, $sparse);
-        // libx264 and libx265 each run their own encoder pool.
-        $videoThreads = in_array($this->encoderProfile->encoder, ['libx264', 'libx265'], true) ? self::SOFTWARE_VIDEO_THREADS : 2;
+        $encoderFlags = self::streamEncoderFlags($this->encoderProfile->encoder, $sparse, $sourceFrameRate);
+        // libx264, libx265 and libvvenc each run their own encoder pool.
+        $videoThreads = in_array($this->encoderProfile->encoder, ['libx264', 'libx265', 'libvvenc'], true) ? self::SOFTWARE_VIDEO_THREADS : 2;
         $segmentDuration = (int) ceil(self::SEGMENT_DURATION);
 
         $args = [
@@ -380,11 +380,21 @@ final class SegmentEncoder
      * pools independently of FFmpeg's thread limit. Six encoder threads keep both libx264 and libx265
      * encodes of 1080p film content ahead of real time; four reach only 0.76-1.22x and two 0.70-0.72x.
      */
-    public static function streamEncoderFlags(string $encoder, bool $sparse = false): string
+    public static function streamEncoderFlags(string $encoder, bool $sparse = false, float $sourceFrameRate = 0.0): string
     {
         $x265Limits = sprintf('pools=%d:frame-threads=2:log-level=error', self::SOFTWARE_VIDEO_THREADS);
         if ($sparse && $encoder === 'libx265') {
             $x265Limits .= ':rc-lookahead=0';
+        }
+        if ($encoder === 'libvvenc') {
+            $fps = match (true) {
+                $sparse => 1.0,
+                $sourceFrameRate > 0.0 && $sourceFrameRate <= 30.0 => $sourceFrameRate,
+                default => 30.0,
+            };
+            $intraPeriod = max(1, (int) round(self::SEGMENT_DURATION * $fps));
+
+            return str_replace('IntraPeriod=180', 'IntraPeriod=' . $intraPeriod, VideoProcessingRules::codecFlags($encoder));
         }
 
         return str_replace(

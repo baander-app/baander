@@ -44618,7 +44618,7 @@
                     },
                     "codecs": {
                         "type": "array",
-                        "description": "Each video codec of a converted download: in 8-bit SDR, with its rate modes, and with the source's HDR kept at 10 bits",
+                        "description": "Each video codec of a converted download: in SDR with its rate modes, and with the source's HDR kept at 10 bits; VVC is Main 10 at 10 bits even in SDR",
                         "items": {
                             "type": "object",
                             "properties": {
@@ -44627,7 +44627,8 @@
                                     "enum": [
                                         "h264",
                                         "hevc",
-                                        "av1"
+                                        "av1",
+                                        "vvc"
                                     ]
                                 },
                                 "available": {
@@ -48889,7 +48890,7 @@
                     },
                     "videoCodecs": {
                         "type": "array",
-                        "description": "The video codecs the device decodes at 8 bits, such as `h264`, `hevc` and `av1`",
+                        "description": "The video codecs the device decodes, such as `h264`, `hevc`, `av1` and `vvc`; a 10-bit-only codec such as VVC also needs `tenBitVideoCodecs`",
                         "items": {
                             "type": "string",
                             "maxLength": 32
@@ -48949,7 +48950,7 @@
                     },
                     "tenBitVideoCodecs": {
                         "type": "array",
-                        "description": "The video codecs the device decodes at 10 bits",
+                        "description": "The video codecs the device decodes at 10 bits, including VVC for SDR as well as HDR downloads",
                         "items": {
                             "type": "string",
                             "maxLength": 32

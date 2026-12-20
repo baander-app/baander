@@ -149,6 +149,43 @@ final class PublishedPresentationReaderTest extends TestCase
         yield 'non-native representation' => ['id="0" mimeType', 'id="2" mimeType'];
     }
 
+    public function testAnEmptyVvcVideoCodecComesFromItsVvcConfigurationRecord(): void
+    {
+        $vvcc = pack('N', 0) . hex2bin('ff00655f01022380');
+        $entry = self::box('vvc1', str_repeat("\0", 78) . self::box('vvcC', $vvcc));
+        $stsd = self::box('stsd', pack('NN', 0, 1) . $entry);
+        $init = self::box('ftyp', 'isom') . self::box('moov', self::box('trak', self::box('mdia', self::box('minf', self::box('stbl', $stsd)))));
+        file_put_contents($this->directory . '/init-0.mp4', $init);
+        file_put_contents($this->directory . '/track-0-seg-00001.m4s', pack('Na4', 8, 'moof') . pack('Na4', 8, 'mdat'));
+        $this->write('<?xml version="1.0"?><MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static"><Period id="0" start="PT0S"><AdaptationSet contentType="video"><Representation id="0" mimeType="video/mp4" codecs="" bandwidth="100000"><SegmentTemplate timescale="100" startNumber="1" initialization="init-$RepresentationID$.mp4" media="track-$RepresentationID$-seg-$Number%05d$.m4s"><SegmentTimeline><S d="100"/></SegmentTimeline></SegmentTemplate></Representation></AdaptationSet></Period></MPD>');
+
+        $presentation = (new PublishedPresentationReader())->read($this->directory);
+
+        self::assertNotNull($presentation);
+        self::assertSame('vvc1.1.L35.CQA', $presentation->track(MediaTrack::Video)?->codec);
+    }
+
+    public function testVvcCodecStringBase32EncodesNonZeroConstraints(): void
+    {
+        $vvcc = pack('N', 0) . hex2bin('ff00655f020366a580');
+        $entry = self::box('vvc1', str_repeat("\0", 78) . self::box('vvcC', $vvcc));
+        $stsd = self::box('stsd', pack('NN', 0, 1) . $entry);
+        $init = self::box('ftyp', 'isom') . self::box('moov', self::box('trak', self::box('mdia', self::box('minf', self::box('stbl', $stsd)))));
+        file_put_contents($this->directory . '/init-0.mp4', $init);
+        file_put_contents($this->directory . '/track-0-seg-00001.m4s', pack('Na4', 8, 'moof') . pack('Na4', 8, 'mdat'));
+        $this->write('<?xml version="1.0"?><MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static"><Period id="0" start="PT0S"><AdaptationSet contentType="video"><Representation id="0" mimeType="video/mp4" codecs="" bandwidth="100000"><SegmentTemplate timescale="100" startNumber="1" initialization="init-$RepresentationID$.mp4" media="track-$RepresentationID$-seg-$Number%05d$.m4s"><SegmentTimeline><S d="100"/></SegmentTimeline></SegmentTemplate></Representation></AdaptationSet></Period></MPD>');
+
+        $presentation = (new PublishedPresentationReader())->read($this->directory);
+
+        self::assertNotNull($presentation);
+        self::assertSame('vvc1.1.H102.CUWAA', $presentation->track(MediaTrack::Video)?->codec);
+    }
+
+    private static function box(string $type, string $payload): string
+    {
+        return pack('N', 8 + strlen($payload)) . $type . $payload;
+    }
+
     public function testIndexReadingPreservesStructureWithoutOpeningMediaFiles(): void
     {
         foreach (glob($this->directory . '/*.m4s') as $path) {

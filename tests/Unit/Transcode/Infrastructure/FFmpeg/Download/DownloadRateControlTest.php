@@ -181,10 +181,10 @@ final class DownloadRateControlTest extends TestCase
 
     public function testEachLevelMapsToTheEncodersConstantQualityValueWithTheDocumentedDefaultInTheMiddle(): void
     {
-        $defaults = ['libx264' => 23.0, 'libx265' => 28.0, 'libsvtav1' => 35.0, 'h264_vaapi' => 20.0, 'hevc_vaapi' => 25.0, 'av1_vaapi' => 25.0];
+        $defaults = ['libx264' => 23.0, 'libx265' => 28.0, 'libsvtav1' => 35.0, 'libvvenc' => 32.0, 'h264_vaapi' => 20.0, 'hevc_vaapi' => 25.0, 'av1_vaapi' => 25.0];
         $levels = [QualityLevels::LOWEST, QualityLevels::LOW, QualityLevels::STANDARD, QualityLevels::HIGH, QualityLevels::HIGHEST];
         foreach ($defaults as $name => $default) {
-            $control = str_ends_with($name, '_vaapi') ? 'icq' : 'crf';
+            $control = str_ends_with($name, '_vaapi') ? 'icq' : ($name === 'libvvenc' ? 'qp' : 'crf');
             $video = self::video(self::encoder($name, [8 => ['quality' => $control]]));
             $values = array_map(static fn (int $level): float => QualityLevels::rate($video, $level)->quality, $levels);
 
@@ -290,6 +290,7 @@ final class DownloadRateControlTest extends TestCase
         $codec = match (true) {
             str_contains($name, '264') => 'h264',
             str_contains($name, 'av1') => 'av1',
+            str_contains($name, 'vvenc') => 'vvc',
             default => 'hevc',
         };
         $accelerator = str_ends_with($name, '_vaapi') ? HardwareAccelerator::Vaapi : HardwareAccelerator::None;

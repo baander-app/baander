@@ -40,6 +40,7 @@ final class EncoderProfileTest extends TestCase
         yield 'VAAPI measured at 12K' => ['hevc_vaapi', [...$through4K, '6K', '8K', '10K', '12K'], [12288, 6912]];
         yield 'NVENC H.264 keeps the common frame' => ['h264_nvenc', $through4K];
         yield 'SVT-AV1 keeps the common frame' => ['libsvtav1', $through4K];
+        yield 'libvvenc stops at VVC level 6.3' => ['libvvenc', [...$through4K, '6K', '8K', '10K']];
         yield 'VAAPI keeps the common frame' => ['hevc_vaapi', $through4K];
         yield 'Quick Sync keeps the common frame' => ['hevc_qsv', $through4K];
         yield 'AMF keeps the common frame' => ['hevc_amf', $through4K];

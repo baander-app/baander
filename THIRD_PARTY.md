@@ -21,6 +21,9 @@ notices belonging to bundled or installed dependencies.
   against it. The owner accepted the GPL and fdk-aac terms for this build on
   2026-12-19, and the exported prefix is distributed under those terms. Its runtime
   library packages are listed in `docker/ffmpeg/qt-media-runtime-packages.txt`.
+- The worker image builds libvvenc 1.14.0 (Clear BSD) from its pinned source
+  archive for the `libvvenc` VVC encoder; FFmpeg's native VVC decoder is part of
+  the FFmpeg build.
 - Composer, Yarn, native codec/DSP toolchains, and registry dependencies retain
   their upstream licenses. Preserve their license files and notices in distributed
   artifacts, including source/binary bundles and container images.

@@ -47,6 +47,7 @@ FORBIDDEN_LIBRARY_PREFIXES = (
 REQUIRED_DECODERS = (
     "h264",
     "hevc",
+    "vvc",
     "av1",
     "aac",
     "ac3",

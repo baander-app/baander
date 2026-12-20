@@ -94,6 +94,10 @@ final class DownloadCommandBuilderTest extends TestCase
 
         self::assertSame(['-c:v', 'libsvtav1', '-svtav1-params', 'level=40:lp=1', '-dolbyvision', '0', '-crf', '30'], $options('libsvtav1', 'av1', 'crf'), 'SVT-AV1 names seq_level_idx 8 as level 4.0.');
         self::assertSame(
+            ['-c:v', 'libvvenc', '-pix_fmt', 'yuv420p10le', '-preset', 'faster', '-vvenc-params', 'POC0IDR=1:DecodingRefreshType=idr_no_radl:IntraPeriod=30:HrdParametersPresent=0', '-threads', '1', '-tag:v', 'vvc1', '-qp', '30'],
+            $options('libvvenc', 'vvc', 'qp'),
+        );
+        self::assertSame(
             ['-c:v', 'h264_vaapi', '-profile:v', 'high', '-level', '40', '-idr_interval', '0', '-rc_mode', 'ICQ', '-global_quality', '30'],
             $options('h264_vaapi', 'h264', 'icq', HardwareAccelerator::Vaapi),
         );

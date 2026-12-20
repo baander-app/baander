@@ -70,8 +70,29 @@ final class CodecLevel
     ];
 
     /**
-     * The level as each codec's header counts it: H.264's level_idc, HEVC's general_level_idc and
-     * AV1's seq_level_idx.
+     * VVC levels by general_level_idc (Rec. ITU-T H.266, Tables A.1 and A.2): the largest picture
+     * in luma samples, the luma samples per second and the Main tier's peak rate in bits per second.
+     */
+    private const array VVC = [
+        16 => [36_864, 552_960, 128_000],
+        32 => [122_880, 3_686_400, 1_500_000],
+        35 => [245_760, 7_372_800, 3_000_000],
+        48 => [552_960, 16_588_800, 6_000_000],
+        51 => [983_040, 33_177_600, 10_000_000],
+        64 => [2_228_224, 66_846_720, 12_000_000],
+        67 => [2_228_224, 133_693_440, 20_000_000],
+        80 => [8_912_896, 267_386_880, 25_000_000],
+        83 => [8_912_896, 534_773_760, 40_000_000],
+        86 => [8_912_896, 1_069_547_520, 60_000_000],
+        96 => [35_651_584, 1_069_547_520, 60_000_000],
+        99 => [35_651_584, 2_139_095_040, 120_000_000],
+        102 => [35_651_584, 4_278_190_080, 240_000_000],
+        105 => [80_216_064, 4_812_963_840, 320_000_000],
+    ];
+
+    /**
+     * The level as each codec's header counts it: H.264's level_idc, HEVC's general_level_idc,
+     * AV1's seq_level_idx and VVC's general_level_idc.
      *
      * @param ?int $peakBitrate the highest peak rate in bits per second, or null when no rate bounds it
      */
@@ -99,12 +120,15 @@ final class CodecLevel
             },
             'av1' => static fn (array $limits): bool => $samples <= $limits[0] && $width <= $limits[1] && $height <= $limits[2]
                 && $samples * $frameRate <= $limits[3] && $kbps <= self::peakKbps('av1', $limits),
+            'vvc' => static fn (array $limits): bool => $samples <= $limits[0] && max($width, $height) ** 2 <= $limits[0] * 8
+                && $samples * $frameRate <= $limits[1] && $kbps <= self::peakKbps('vvc', $limits),
             default => throw new InvalidArgumentException('No level table for ' . $codec),
         };
         $table = match ($codec) {
             'h264' => self::H264,
             'hevc' => self::HEVC,
-            default => self::AV1,
+            'av1' => self::AV1,
+            default => self::VVC,
         };
 
         return array_find_key($table, $holds) ?? throw new InvalidArgumentException(sprintf(
@@ -117,13 +141,14 @@ final class CodecLevel
         ));
     }
 
-    /** The highest peak rate a level allows, in bits per second: H.264's in the High profile, HEVC's and AV1's in the Main tier. */
+    /** The highest peak rate a level allows, in bits per second: H.264's in the High profile, HEVC's, AV1's and VVC's in the Main tier. */
     public static function peakBitrate(string $codec, int $level): int
     {
         $limits = match ($codec) {
             'h264' => self::H264[$level] ?? null,
             'hevc' => self::HEVC[$level] ?? null,
             'av1' => self::AV1[$level] ?? null,
+            'vvc' => self::VVC[$level] ?? null,
             default => null,
         } ?? throw new InvalidArgumentException(sprintf('%s has no level %d.', $codec, $level));
 
@@ -136,6 +161,7 @@ final class CodecLevel
         return match ($codec) {
             'h264' => $limits[2] * 1.25,
             'hevc' => (float) $limits[2],
+            'vvc' => $limits[2] / 1000,
             default => (float) $limits[4],
         };
     }

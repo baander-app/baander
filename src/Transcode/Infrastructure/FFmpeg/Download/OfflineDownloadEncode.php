@@ -224,7 +224,7 @@ final readonly class OfflineDownloadEncode
         } catch (InvalidArgumentException|RuntimeException $refusal) {
             throw self::failed($refusal->getMessage(), $refusal);
         }
-        $bitDepth = $request->keepHdr ? 10 : 8;
+        $bitDepth = DownloadEncoder::outputBitDepth($request->videoCodec, $request->keepHdr ? 10 : 8);
         [$encoder, $device] = self::encoderAndDevice($qualified, $request->videoCodec, $bitDepth, $mode, $request->pinnedEncoder, $picture, $probe, $request->keepHdr, $tier);
         $monitor->encoderChosen($encoder->encoder, $qualified->ffmpegBuild ?? '');
         if (!$monitor->proceed()) {

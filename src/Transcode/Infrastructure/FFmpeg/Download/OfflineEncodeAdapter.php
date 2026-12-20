@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Transcode\Infrastructure\FFmpeg\Download;
 
+use App\Transcode\Application\DTO\DownloadEncoder;
 use App\Transcode\Application\DTO\DownloadRateMode;
 use App\Transcode\Application\DTO\OfflineEncodeRequest;
 use App\Transcode\Application\DTO\OfflineEstimate;
@@ -29,7 +30,7 @@ final readonly class OfflineEncodeAdapter implements OfflineEncodeInterface
     public function sampleIdentity(string $videoCodec, bool $keepHdr): ?string
     {
         $qualified = $this->qualifiedDownloadEncoders();
-        $encoder = OfflineDownloadEncode::chooseEncoder($qualified, $videoCodec, $keepHdr ? 10 : 8, DownloadRateMode::Quality);
+        $encoder = OfflineDownloadEncode::chooseEncoder($qualified, $videoCodec, DownloadEncoder::outputBitDepth($videoCodec, $keepHdr ? 10 : 8), DownloadRateMode::Quality);
 
         return $qualified === null || $encoder === null
             ? null

@@ -257,6 +257,25 @@ RUN --network=none set -xe \
         -e 's#-lSPIRV-Tools -lSPIRV-Tools-opt#-lSPIRV-Tools-opt -lSPIRV-Tools#' /dist/lib/pkgconfig/libplacebo.pc \
     && grep -- '^Libs: .*-lSPIRV-Tools-opt -lSPIRV-Tools$' /dist/lib/pkgconfig/libplacebo.pc
 
+# --- libvvenc 1.14.0 (H.266/VVC software encoder) ---
+# Built as a static PIC library for ffmpeg-final's GPL worker build and its native VVC
+# decoder. The Qt media prefix keeps the native VVC decoder and does not need the encoder.
+FROM lib-builder AS libvvenc-builder
+WORKDIR /build
+RUN curl -fsSL https://github.com/fraunhoferhhi/vvenc/archive/refs/tags/v1.14.0.tar.gz -o vvenc.tar.gz \
+    && echo 'dd43d061d59dbc0d9b9ae5b99cb40672877dd811646228938f065798939ee174  vvenc.tar.gz' | sha256sum -c - \
+    && mkdir vvenc && tar xzf vvenc.tar.gz -C vvenc --strip-components 1 \
+    && cmake -S vvenc -B vvenc/build -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=/dist \
+        -DCMAKE_INSTALL_LIBDIR=lib \
+        -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+        -DBUILD_SHARED_LIBS=OFF \
+        -DVVENC_LIBRARY_ONLY=ON \
+        -DVVENC_ENABLE_WERROR=OFF \
+    && cmake --build vvenc/build -j"$(nproc)" \
+    && cmake --install vvenc/build
+
 # --- Dolby Vision pictures (PHP from the application image's base, by the same digest) ---
 # The RPUs, written by dovi_tool from the build script's packages, and the raw pictures
 # the clips are made from: the profile 5 picture is converted with the matrices its RPU
@@ -302,6 +321,7 @@ COPY --from=libaribb24-builder /dist/ /usr/src/ffmpeg-build-script/workspace/
 COPY --from=nvcodec-builder    /dist/ /usr/src/ffmpeg-build-script/workspace/
 COPY --from=libvpl-builder     /dist/ /usr/src/ffmpeg-build-script/workspace/
 COPY --from=libplacebo-builder /dist/ /usr/src/ffmpeg-build-script/workspace/
+COPY --from=libvvenc-builder /dist/ /usr/src/ffmpeg-build-script/workspace/
 COPY --from=bac-builder        /dist/usr/src/ffmpeg-build-script/workspace/ /usr/src/ffmpeg-build-script/workspace/
 
 # The Bånder Audio Core wrapper: sources copied into the FFmpeg tree, the registration
@@ -349,6 +369,7 @@ RUN set -xe \
         --enable-libtwolame \
         --enable-libvmaf \
         --enable-libplacebo \
+        --enable-libvvenc \
         --enable-librist \
         --enable-libaribb24" \
     && make -j"$(nproc)" \
@@ -381,7 +402,7 @@ RUN --network=none set -xe \
 COPY docker/ffmpeg/smoke.sh docker/ffmpeg/expected-capabilities.txt /usr/src/smoke/
 RUN set -xe \
     && WORKSPACE=/usr/src/ffmpeg-build-script/workspace \
-    && SMOKE_EXPECT_FDK=1 SMOKE_CAPABILITIES=/usr/src/smoke/expected-capabilities.txt \
+    && SMOKE_EXPECT_FDK=1 SMOKE_EXPECT_VVC=1 SMOKE_CAPABILITIES=/usr/src/smoke/expected-capabilities.txt \
        SMOKE_VULKAN_DEVICE=llvmpipe SMOKE_DOLBY_VISION=/opt/baander/dolby-vision \
        bash /usr/src/smoke/smoke.sh "$WORKSPACE/bin/ffmpeg" "$WORKSPACE/bin/ffprobe" /tmp/smoke
 

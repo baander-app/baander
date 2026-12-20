@@ -28,6 +28,11 @@ encoder libfdk_aac
 decoder libfdk_aac
 encoder aac
 decoder aac
+# VVC/H.266 decoding and software encoding: native decoder and libvvenc.
+decoder vvc
+encoder libvvenc
+encode_10bit libvvenc
+encoder_option libvvenc vvenc-params
 # Filters the video filter builder emits for software, VAAPI, QSV and NVENC
 # work; sidedata deletes a tone-mapped stream's HDR10 metadata.
 filter zscale

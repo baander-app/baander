@@ -64,6 +64,7 @@ final class HardwareTranscodeDiagnosticsTest extends TestCase
         self::assertSame([
             'h264' => 'h264_cuvid',
             'hevc' => 'hevc_cuvid',
+            'vvc' => '',
             'av1' => 'av1_cuvid',
             'mpeg2video' => 'mpeg2_cuvid',
             'vp9' => 'vp9_cuvid',
@@ -102,6 +103,7 @@ final class HardwareTranscodeDiagnosticsTest extends TestCase
         yield 'NVENC measured at the common frame' => [EncoderProfile::fromEncoderName('hevc_nvenc')->withMaxFrame(4096, 2304), '4096x2304 (measured at worker start)', '4K'];
         yield 'libx264 at H.264 level 6.2' => [EncoderProfile::software('libx264'), 'not measured (software encoder)', '8K'];
         yield 'libsvtav1 at the common frame' => [EncoderProfile::software('libsvtav1'), 'not measured (software encoder)', '4K'];
+        yield 'libvvenc at VVC level 6.3' => [EncoderProfile::software('libvvenc'), 'not measured (software encoder)', '10K'];
     }
 
     public function testMissingWorkerEvidenceIsUnavailable(): void

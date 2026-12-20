@@ -50,6 +50,28 @@ final class VideoProcessingRules
     /** seq_level_idx 31 places no level constraints on a stream that no defined level holds. */
     private const int AV1_UNCONSTRAINED_LEVEL = 31;
 
+    /**
+     * VVC levels by general_level_idc (Rec. ITU-T H.266, Table A.1): the largest picture in luma
+     * samples, the largest displayed luma sample rate per second, and the Main tier's peak rate in
+     * bits per second.
+     */
+    private const array VVC_LEVELS = [
+        16 => [36_864, 552_960, 128_000],
+        32 => [122_880, 3_686_400, 1_500_000],
+        35 => [245_760, 7_372_800, 3_000_000],
+        48 => [552_960, 16_588_800, 6_000_000],
+        51 => [983_040, 33_177_600, 10_000_000],
+        64 => [2_228_224, 66_846_720, 12_000_000],
+        67 => [2_228_224, 133_693_440, 20_000_000],
+        80 => [8_912_896, 267_386_880, 25_000_000],
+        83 => [8_912_896, 534_773_760, 40_000_000],
+        86 => [8_912_896, 1_069_547_520, 60_000_000],
+        96 => [35_651_584, 1_069_547_520, 60_000_000],
+        99 => [35_651_584, 2_139_095_040, 120_000_000],
+        102 => [35_651_584, 4_278_190_080, 240_000_000],
+        105 => [80_216_064, 4_812_963_840, 320_000_000],
+    ];
+
     public static function codecFlags(string $encoder): string
     {
         $forceKeyFrames = sprintf('-force_key_frames "expr:gte(t,n_forced*%d)"', self::SEGMENT_DURATION);
@@ -116,6 +138,15 @@ final class VideoProcessingRules
             ),
             'h264_qsv' => sprintf(
                 '-c:v h264_qsv -tag:v avc1 -profile:v high -g %1$d -keyint_min %1$d -look_ahead 0 %2$s',
+                self::GOP_SIZE,
+                $forceKeyFrames,
+            ),
+            // --- Software VVC ---
+            // libvvenc encodes Main 10 only; POC0IDR and idr_no_radl close every GOP without
+            // leading pictures, and IntraPeriod places keyframes on the segment boundary.
+            'libvvenc' => sprintf(
+                '-c:v libvvenc -tag:v vvc1 -pix_fmt yuv420p10le -preset faster -g %1$d -keyint_min %1$d %2$s'
+                . ' -vvenc-params "POC0IDR=1:DecodingRefreshType=idr_no_radl:IntraPeriod=%1$d"',
                 self::GOP_SIZE,
                 $forceKeyFrames,
             ),
@@ -192,6 +223,7 @@ final class VideoProcessingRules
             'libx265', 'hevc_nvenc', 'hevc_vaapi', 'hevc_videotoolbox', 'hevc_qsv', 'hevc_amf' => QualityTier::source($width, $height)->rfc6381Codec,
             'libx264', 'h264_nvenc', 'h264_vaapi', 'h264_videotoolbox', 'h264_qsv', 'h264_amf' => 'avc1.64001f',
             'libsvtav1' => self::av1Codec($tier),
+            'libvvenc' => self::vvcCodec($tier, $width, $height),
             default => 'hvc1.1.6.L93.B0',
         };
     }
@@ -211,6 +243,19 @@ final class VideoProcessingRules
             && $tier->maxBitrate <= $limits[4];
 
         return sprintf('av01.0.%02dM.08', array_find_key(self::AV1_LEVELS, $holds) ?? self::AV1_UNCONSTRAINED_LEVEL);
+    }
+
+    /** Main 10 profile, Main tier, at the lowest level that holds the frame at thirty frames per second and the reference tier's peak rate. */
+    private static function vvcCodec(QualityTier $tier, int $width, int $height): string
+    {
+        $samples = $width * $height;
+        $holds = static fn (array $limits): bool => $samples <= $limits[0]
+            && max($width, $height) ** 2 <= $limits[0] * 8
+            && $samples * self::TARGET_FPS <= $limits[1]
+            && $tier->maxBitrate <= $limits[2];
+        $level = array_find_key(self::VVC_LEVELS, $holds) ?? 255;
+
+        return sprintf('vvc1.1.L%d.CQA', $level);
     }
 
     /**

@@ -114,6 +114,7 @@ enum HardwareAccelerator: string
             self::Qsv => match (strtolower($sourceCodec)) {
                 'h264', 'avc' => 'h264_qsv',
                 'hevc', 'h265' => 'hevc_qsv',
+                'vvc', 'h266' => 'vvc_qsv',
                 'vp9' => 'vp9_qsv',
                 'av1' => 'av1_qsv',
                 'mpeg2video' => 'mpeg2_qsv',

@@ -146,9 +146,36 @@ final class SegmentEncoderStreamArgsTest extends TestCase
         yield 'unknown fps does not add preroll' => [null, 0.0, 1, true, 6.0, null];
     }
 
+    public function testLibvvencSetsClosedGopsAndItsFrameRateKeyframePeriod(): void
+    {
+        $args = $this->encoder(codec: 'libvvenc')->buildStreamArgs(
+            VideoSourceInput::file('/video/source.mkv'),
+            QualityTier::p720(),
+            '',
+            '/output',
+            sourceFrameRate: 24.0,
+        );
+
+        self::assertSame('libvvenc', $args[array_search('-c:v', $args, true) + 1]);
+        self::assertSame('vvc1', $args[array_search('-tag:v', $args, true) + 1]);
+        self::assertSame('yuv420p10le', $args[array_search('-pix_fmt', $args, true) + 1]);
+        self::assertStringContainsString('POC0IDR=1', $args[array_search('-vvenc-params', $args, true) + 1]);
+        self::assertStringContainsString('IntraPeriod=144', $args[array_search('-vvenc-params', $args, true) + 1]);
+        self::assertSame('6', $args[array_search('-threads:v', $args, true) + 1]);
+
+        $sparse = $this->encoder(codec: 'libvvenc')->buildStreamArgs(
+            VideoSourceInput::file('/video/source.mkv'),
+            QualityTier::p720(),
+            '',
+            '/output',
+            sourceFrameRate: 0.1,
+        );
+        self::assertStringContainsString('IntraPeriod=6', $sparse[array_search('-vvenc-params', $sparse, true) + 1]);
+    }
+
     public function testSoftwareEncoderBoundsItsInternalWorkerPool(): void
     {
-        foreach (['libx264', 'libx265'] as $codec) {
+        foreach (['libx264', 'libx265', 'libvvenc'] as $codec) {
             $args = $this->encoder(codec: $codec)->buildStreamArgs(VideoSourceInput::file('/video/source.mkv'), QualityTier::p720(), '', '/output');
             self::assertSame('6', $args[array_search('-threads:v', $args, true) + 1], $codec);
         }

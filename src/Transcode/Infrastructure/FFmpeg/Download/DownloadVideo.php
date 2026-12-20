@@ -15,8 +15,9 @@ use InvalidArgumentException;
 /**
  * The picture a download encodes and the encoder that encodes it, the same for every chunk.
  *
- * HDR is kept only in 10-bit HEVC or AV1 from an HDR source; otherwise an HDR source is tone-mapped
- * to BT.709. The tier's frame bounds the picture, and no tier keeps the source's frame.
+ * HDR is kept only in 10-bit HEVC, AV1 or VVC from an HDR source; otherwise an HDR source is
+ * tone-mapped to BT.709. VVC is Main 10 even when its source is SDR. The tier's frame bounds the
+ * picture, and no tier keeps the source's frame.
  *
  * A Dolby Vision profile 5 source has no base layer: libplacebo reshapes it into BT.2020 PQ, so it
  * counts as an HDR source, and on lavapipe only up to the 1080p tier's frame. libplacebo also
@@ -52,7 +53,7 @@ final readonly class DownloadVideo
             throw new InvalidArgumentException(sprintf('%s makes no downloads: only software and VAAPI encoders are measured.', $encoder->encoder));
         }
         if ($hdr && ($encoder->codec === 'h264' || $bitDepth !== 10 || !$this->hdrSource())) {
-            throw new InvalidArgumentException('HDR is kept only from an HDR source in 10-bit HEVC or AV1.');
+            throw new InvalidArgumentException('HDR is kept only from an HDR source in 10-bit HEVC, AV1 or VVC.');
         }
         if ($probe->width < 2 || $probe->height < 2 || !is_finite($probe->framerate) || $probe->framerate <= 0.0) {
             throw new InvalidArgumentException('A download needs the source\'s frame and frame rate.');

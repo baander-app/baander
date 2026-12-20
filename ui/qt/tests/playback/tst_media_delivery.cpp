@@ -56,6 +56,7 @@ private slots:
         const QStringList videoCodecs = strings(json, u"videoCodecs"_s);
         QVERIFY(videoCodecs.contains(u"hevc"_s));
         QVERIFY(videoCodecs.contains(u"av1"_s));
+        QVERIFY(videoCodecs.contains(u"vvc"_s));
         const QStringList audioCodecs = strings(json, u"audioCodecs"_s);
         QVERIFY(audioCodecs.contains(u"truehd"_s));
         QVERIFY(audioCodecs.contains(u"dts"_s));
@@ -228,6 +229,7 @@ private slots:
         QCOMPARE(sent.value(u"qualityTier"_s).toString(), u"source"_s);
         QVERIFY(strings(sent, u"videoCodecs"_s).contains(u"hevc"_s));
         QVERIFY(strings(sent, u"videoCodecs"_s).contains(u"av1"_s));
+        QVERIFY(strings(sent, u"videoCodecs"_s).contains(u"vvc"_s));
         QVERIFY(strings(sent, u"audioCodecs"_s).contains(u"truehd"_s));
         QVERIFY(strings(sent, u"audioCodecs"_s).contains(u"dts"_s));
         QCOMPARE(sent.value(u"supportsHdr"_s).toBool(), true);

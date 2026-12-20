@@ -57,7 +57,7 @@ class HardwareCapabilitiesProber
     private const float MINIMUM_PSNR = 25.0;
 
     /** The software encoders an encoder setting can name; any other setting encodes in software with libx265. */
-    private const array SOFTWARE_ENCODERS = ['libx264', 'libx265', 'libsvtav1'];
+    private const array SOFTWARE_ENCODERS = ['libx264', 'libx265', 'libsvtav1', 'libvvenc'];
 
     private ?EncoderProfile $profile = null;
 

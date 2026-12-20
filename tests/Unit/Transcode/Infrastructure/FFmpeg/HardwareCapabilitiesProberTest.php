@@ -88,7 +88,10 @@ final class HardwareCapabilitiesProberTest extends TestCase
             self::assertNotContains('-init_hw_device', $encode);
             self::assertNotContains('format=nv12,hwupload', $encode);
             self::assertContains('testsrc2=s=640x360:r=30:d=1', $encode);
-            self::assertSame('yuv420p', self::option($encode, '-pix_fmt'));
+            self::assertSame($encoder === 'libvvenc' ? 'yuv420p10le' : 'yuv420p', self::option($encode, '-pix_fmt'));
+            if ($encoder === 'libvvenc') {
+                self::assertSame('vvc1', self::option($encode, '-tag:v'));
+            }
             self::assertSame($rateControl, [self::option($encode, '-b:v'), self::option($encode, '-maxrate'), self::option($encode, '-bufsize')]);
             self::assertSame(['-f', 'dash'], array_slice($encode, (int) array_search('dash', $encode, true) - 1, 2), 'the DASH muxer writes the clip');
 
@@ -107,6 +110,7 @@ final class HardwareCapabilitiesProberTest extends TestCase
         yield 'libx265' => ['libx265', ['800000', '1200000', '1600000']];
         yield 'libx264' => ['libx264', ['800000', '1200000', '1600000']];
         yield 'libsvtav1 at the average rate alone' => ['libsvtav1', ['800000', null, null]];
+        yield 'libvvenc' => ['libvvenc', ['800000', '1200000', '1600000']];
     }
 
     public function testRemoteStartupRefusesASoftwareEncoderWhoseClipDoesNotEncodeWithItsReason(): void

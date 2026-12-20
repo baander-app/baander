@@ -72,12 +72,18 @@ final readonly class EncoderProfile implements JsonSerializable
     /**
      * Whether the encoder takes a frame this large. libx265 takes every frame of the ladder: x265 4.0
      * encodes 12288x6912 at HEVC level 7. libx264 stops at 8192x4352, the frame of H.264's top level
-     * 6.2. A hardware encoder takes the largest frame it encoded at worker start, whose limit varies
-     * with the device generation. SVT-AV1 marks frames of 8K and more experimental and needs over 4 GB
-     * for one 6K frame, so it keeps the common frame, as does a hardware encoder never measured.
+     * 6.2. libvvenc stops at VVC level 6.3's 80,216,064 luma samples and max-side squared limit. A
+     * hardware encoder takes the largest frame it encoded at worker start, whose limit varies with
+     * the device generation. SVT-AV1 marks frames of 8K and more experimental and needs over 4 GB for
+     * one 6K frame, so it keeps the common frame, as does a hardware encoder never measured.
      */
     public function encodesFrame(int $width, int $height): bool
     {
+        if ($this->encoder === 'libvvenc') {
+            return $width > 0 && $height > 0
+                && $width * $height <= 80_216_064
+                && max($width, $height) ** 2 <= 80_216_064 * 8;
+        }
         [$maxWidth, $maxHeight] = match (true) {
             $this->encoder === 'libx265' => [PHP_INT_MAX, PHP_INT_MAX],
             $this->encoder === 'libx264' => [8192, 4352],

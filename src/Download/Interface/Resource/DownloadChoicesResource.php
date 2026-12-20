@@ -42,7 +42,7 @@ use OpenApi\Spec as OA;
             ),
         ),
         'codecs' => new OA\Schema(
-            description: 'Each video codec of a converted download: in 8-bit SDR, with its rate modes, and with the source\'s HDR kept at 10 bits',
+            description: 'Each video codec of a converted download: in SDR with its rate modes, and with the source\'s HDR kept at 10 bits; VVC is Main 10 at 10 bits even in SDR',
             type: 'array',
             items: new OA\Schema(
                 type: 'object',

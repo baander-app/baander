@@ -110,6 +110,15 @@ describe('destination capabilities', () => {
     }
   )
 
+  it('recognises VVC in an MP4 container', async () => {
+    const result = await detectDestinationCapabilities(
+      element('video', ['video/mp4; codecs="vvc1.1.L51.CQA"']),
+      'video'
+    )
+    expect(result.containers).toEqual(['mp4'])
+    expect(result.videoCodecs).toEqual(['vvc'])
+  })
+
   it('does not advertise adaptive playback when neither player supports it', async () => {
     const result = await detectDestinationCapabilities(
       element('video', ['video/mp4; codecs="avc1.42E01E"']),

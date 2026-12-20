@@ -19,7 +19,8 @@ use JsonException;
  * header, which the joined file's sample entry carries for all of them. After it, the video must
  * hold the plan's frames, every audio track must end within MAX_AUDIO_GAP_SECONDS of the video, and
  * reading every packet must report no error. The join reads only the work directory. The primary
- * audio track comes first and plays by default; HEVC is tagged `hvc1`; the index precedes the media.
+ * audio track comes first and plays by default; HEVC is tagged `hvc1` and VVC `vvc1`; the index
+ * precedes the media.
  */
 final readonly class OfflineMuxer
 {
@@ -81,7 +82,7 @@ final readonly class OfflineMuxer
     }
 
     /**
-     * @param string $codec the video codec: `h264`, `hevc` or `av1`
+     * @param string $codec the video codec: `h264`, `hevc`, `av1` or `vvc`
      * @param list<MuxTrack> $audio the audio tracks' MP4 files, the primary track first
      * @param list<MuxTrack> $subtitles the text subtitle tracks' WebVTT files, at most one of them the default
      * @param list<array{start: float, end: float, title: string}> $chapters on the source's timeline
@@ -181,7 +182,7 @@ final readonly class OfflineMuxer
             ...$inputs,
             ...$maps,
             '-c', 'copy', '-c:s', 'mov_text',
-            ...($codec === 'hevc' ? ['-tag:v:0', 'hvc1'] : []),
+            ...match ($codec) { 'hevc' => ['-tag:v:0', 'hvc1'], 'vvc' => ['-tag:v:0', 'vvc1'], default => [] },
             ...$options,
             // Dropping only the global and stream metadata keeps the chapters' titles.
             '-map_metadata:g', '-1', '-map_metadata:s', '-1', '-map_chapters', (string) $metadataInput,

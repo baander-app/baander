@@ -41,7 +41,7 @@ final class DownloadChunkJoinMediaTest extends TestCase
     public function testThreeChunksJoinIntoEverySourceFrameOnce(string $encoder): void
     {
         $source = $this->source();
-        $video = $this->video($source, $encoder);
+        $video = $this->video($source, $encoder, $encoder === 'libvvenc' ? 10 : 8);
         $manifest = $this->encode($video, self::planner());
 
         self::assertSame([96, 96, 48], array_map(static fn (Chunk $chunk): int => $chunk->frames, $manifest->plan->chunks));
@@ -119,6 +119,7 @@ final class DownloadChunkJoinMediaTest extends TestCase
         yield 'libx264' => ['libx264'];
         yield 'libx265' => ['libx265'];
         yield 'libsvtav1' => ['libsvtav1'];
+        yield 'libvvenc' => ['libvvenc'];
     }
 
     private function assertJoinsIntoTheSource(ChunkManifest $manifest, string $source, string $codec): void
@@ -132,6 +133,10 @@ final class DownloadChunkJoinMediaTest extends TestCase
 
         new OfflineMuxer()->join($manifest, $codec, [new MuxTrack($audio, 'eng')], [], [], [], null, $output);
 
+        if ($codec === 'vvc') {
+            $stream = self::probe($output)['streams'][0];
+            self::assertSame(['vvc', 'vvc1', 'yuv420p10le'], [$stream['codec_name'], $stream['codec_tag_string'], $stream['pix_fmt']]);
+        }
         $times = self::presentationTimes($output);
         self::assertCount(self::FRAMES, $times);
         $steps = array_unique(array_map(static fn (int $time, int $next): int => $next - $time, array_slice($times, 0, -1), array_slice($times, 1)));

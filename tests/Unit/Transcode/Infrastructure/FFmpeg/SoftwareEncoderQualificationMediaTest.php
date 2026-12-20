@@ -41,7 +41,7 @@ final class SoftwareEncoderQualificationMediaTest extends TestCase
     /** @return iterable<string, array{string}> */
     public static function encoders(): iterable
     {
-        foreach (['libx265', 'libx264', 'libsvtav1'] as $encoder) {
+        foreach (['libx265', 'libx264', 'libsvtav1', 'libvvenc'] as $encoder) {
             yield $encoder => [$encoder];
         }
     }

@@ -63,6 +63,8 @@ final class HardwareAcceleratorTest extends TestCase
         $qsv = HardwareAccelerator::Qsv;
         $this->assertSame('h264_qsv', $qsv->decoderForCodec('h264'));
         $this->assertSame('hevc_qsv', $qsv->decoderForCodec('hevc'));
+        $this->assertSame('vvc_qsv', $qsv->decoderForCodec('vvc'));
+        $this->assertSame('vvc_qsv', $qsv->decoderForCodec('h266'));
         $this->assertSame('av1_qsv', $qsv->decoderForCodec('av1'));
     }
 

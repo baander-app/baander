@@ -5,6 +5,8 @@
 #   smoke.sh <ffmpeg-binary> <ffprobe-binary> [work-dir]
 #
 # SMOKE_EXPECT_FDK=1 also requires the libfdk_aac encoder and decoder (the image build).
+# SMOKE_EXPECT_VVC=1 also requires the libvvenc encoder and the native VVC decoder, and
+# proves a 10-bit VVC encode decodes back through FFmpeg's native decoder (the image build).
 # SMOKE_EXPECT_MAJOR (default 8.1) is the FFmpeg release the patch targets.
 # SMOKE_CAPABILITIES names a capability gate list; every `vmaf_model` it lists
 # scores a generated pair (the image build).
@@ -41,6 +43,15 @@ if [ "${SMOKE_EXPECT_FDK:-0}" = 1 ]; then
   grep -q ' libfdk_aac ' <<<"$encoders" || fail "libfdk_aac encoder missing"
   grep -q ' libfdk_aac ' <<<"$decoders" || fail "libfdk_aac decoder missing"
   step "libfdk_aac encoder and decoder present"
+fi
+if [ "${SMOKE_EXPECT_VVC:-0}" = 1 ]; then
+  grep -q ' libvvenc ' <<<"$encoders" || fail "libvvenc encoder missing"
+  grep -q ' vvc ' <<<"$decoders" || fail "native vvc decoder missing"
+  "$FFMPEG" -hide_banner -v error -y -f lavfi -i "testsrc2=s=160x90:r=30:d=0.5"     -pix_fmt yuv420p10le -c:v libvvenc -preset faster     -vvenc-params "POC0IDR=1:DecodingRefreshType=idr_no_radl:IntraPeriod=30:HrdParametersPresent=0"     -tag:v vvc1 -an -f mp4 "$WORK/vvc.mp4" || fail "libvvenc encode failed"
+  "$FFMPEG" -hide_banner -v error -xerror -y -i "$WORK/vvc.mp4" -f null - || fail "native vvc decode failed"
+  probe=$("$FFPROBE" -hide_banner -v error -show_entries stream=codec_name,codec_tag_string,pix_fmt -of csv=p=0 "$WORK/vvc.mp4")
+  [ "$probe" = "vvc,vvc1,yuv420p10le" ] || fail "ffprobe on the VVC output reported '$probe', expected 'vvc,vvc1,yuv420p10le'"
+  step "VVC Main 10 encode with libvvenc and native decoder round trip"
 fi
 
 # A stereo tone and a 5.1 signal with a distinct amplitude per channel.

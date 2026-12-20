@@ -12,7 +12,7 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
 final readonly class CopySourceTiming
 {
     /** The video codecs a copy passes into MP4 unchanged. */
-    public const array VIDEO_CODECS = ['h264', 'hevc'];
+    public const array VIDEO_CODECS = ['h264', 'hevc', 'vvc'];
 
     /** How framecrc prints a timestamp a packet does not carry. */
     private const string NO_TIMESTAMP = '-9223372036854775808';

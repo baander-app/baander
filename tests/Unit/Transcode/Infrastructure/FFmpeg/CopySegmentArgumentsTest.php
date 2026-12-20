@@ -239,9 +239,21 @@ final class CopySegmentArgumentsTest extends TestCase
         );
     }
 
-    public function testOnlyH264AndHevcAreCopied(): void
+    public function testAVvcCopyNamesTheVvcSampleEntry(): void
     {
-        $this->expectExceptionObject(new InvalidArgumentException('A video copy passes only H.264 and HEVC.'));
+        $args = new CopySegmentArguments()->build(
+            VideoSourceInput::file('/source.mp4'),
+            new PresentationSelection('copy', 'source-hash', 0, null, 'mp4'),
+            '/output',
+            videoCodec: 'vvc',
+        );
+
+        self::assertSame(['vvc1'], $this->values($args, '-tag:v'));
+    }
+
+    public function testOnlyH264HevcAndVvcAreCopied(): void
+    {
+        $this->expectExceptionObject(new InvalidArgumentException('A video copy passes only H.264, HEVC and VVC.'));
 
         new CopySegmentArguments()->build(VideoSourceInput::file('/source.mkv'), new PresentationSelection('copy', 'source-hash', 0, 1, 'mp4'), '/output', 0.0, 'vc1');
     }

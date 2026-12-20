@@ -336,6 +336,7 @@ private slots:
         QCOMPARE(fixture.backend->initializedOptions.value(u"target-colorspace-hint"_s), u"yes"_s);
         QVERIFY(capturedDelivery.value(u"videoCodecs"_s).toArray().contains(u"hevc"_s));
         QVERIFY(capturedDelivery.value(u"videoCodecs"_s).toArray().contains(u"av1"_s));
+        QVERIFY(capturedDelivery.value(u"videoCodecs"_s).toArray().contains(u"vvc"_s));
         QVERIFY(capturedDelivery.value(u"audioCodecs"_s).toArray().contains(u"truehd"_s));
         QVERIFY(capturedDelivery.value(u"audioCodecs"_s).toArray().contains(u"dts"_s));
         QCOMPARE(capturedDelivery.value(u"supportsHdr"_s).toBool(), true);

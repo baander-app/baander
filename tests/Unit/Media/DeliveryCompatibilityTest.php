@@ -99,6 +99,35 @@ final class DeliveryCompatibilityTest extends TestCase
         self::assertSame(DeliveryKind::Copy, $this->service()->decide($this->source('matroska'), new DeliveryDestination(['mp4'], ['h264'], ['aac'], transports: ['hls']))->kind);
     }
 
+    public function testAVvcFileCopiesIntoMp4OverAdaptiveStreaming(): void
+    {
+        $source = new DeliverySource('matroska', 'vvc', 4, 'aac', 7, 2, 1920, 1080, bitDepth: 10, hdr: false, pixelFormat: 'yuv420p10le');
+        $decision = $this->service()->decide($source, new DeliveryDestination(
+            ['mp4'], ['vvc'], ['aac'], transports: ['hls'], maxBitDepth: 10, pixelFormats: ['yuv420p10le'],
+        ));
+
+        self::assertSame(DeliveryKind::Copy, $decision->kind);
+        self::assertSame(['mp4', 4, 7, 'hls'], [
+            $decision->selection?->container,
+            $decision->selection?->videoStreamIndex,
+            $decision->selection?->audioStreamIndex,
+            $decision->selection?->transport,
+        ]);
+    }
+
+    public function testAVvcBlurayTitleAtTheSourceQualityIsCopiedOverAdaptiveStreaming(): void
+    {
+        $title = new DeliverySource(null, 'vvc', 0, 'ac3', 1, 6, 3840, 2160, bitDepth: 10, hdr: true, pixelFormat: 'yuv420p10le',
+            discTitle: new DiscTitle(DiscFormat::Bluray, 1));
+        $decision = $this->service(new DeploymentProfile())->decide($title, new DeliveryDestination(
+            ['mp4'], ['vvc'], ['aac'], maxAudioChannels: 2, transports: ['hls'], maxBitDepth: 10, supportsHdr: true,
+            pixelFormats: ['yuv420p10le'], qualityTier: 'source',
+        ));
+
+        self::assertSame([DeliveryKind::Copy, null], [$decision->kind, $decision->reason]);
+        self::assertSame(['mp4', 'hls'], [$decision->selection?->container, $decision->selection?->transport]);
+    }
+
     public function testManualQualityEncodesTheRequestedResolutionInsteadOfReturningTheOriginal(): void
     {
         $decision = $this->service(new DeploymentProfile())->decide(

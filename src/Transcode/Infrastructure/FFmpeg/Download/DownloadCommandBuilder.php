@@ -194,7 +194,11 @@ final readonly class DownloadCommandBuilder
         $encoder = $video->encoder;
         $level = $video->level();
         $hevcProfile = $video->bitDepth === 10 ? 'main10' : 'main';
-        $tag = $encoder->codec === 'hevc' ? ['-tag:v', 'hvc1'] : [];
+        $tag = match ($encoder->codec) {
+            'hevc' => ['-tag:v', 'hvc1'],
+            'vvc' => ['-tag:v', 'vvc1'],
+            default => [],
+        };
 
         return match ($encoder->encoder) {
             'libx264' => ['-c:v', 'libx264', '-profile:v', 'high', '-level:v', sprintf('%.1f', $level / 10), ...($threads === null ? [] : ['-threads', (string) $threads])],
@@ -204,6 +208,12 @@ final readonly class DownloadCommandBuilder
                 '-dolbyvision', '0',
             ],
             'libsvtav1' => ['-c:v', 'libsvtav1', '-svtav1-params', sprintf('level=%d', self::av1LevelNumber($level)) . ($threads === null ? '' : ':lp=' . $threads), '-dolbyvision', '0'],
+            'libvvenc' => [
+                '-c:v', 'libvvenc', '-pix_fmt', 'yuv420p10le', '-preset', 'faster',
+                '-vvenc-params', 'POC0IDR=1:DecodingRefreshType=idr_no_radl:IntraPeriod=30:HrdParametersPresent=0',
+                ...($threads === null ? [] : ['-threads', (string) $threads]),
+                ...$tag,
+            ],
             'h264_vaapi' => ['-c:v', 'h264_vaapi', '-profile:v', 'high', '-level', (string) $level, '-idr_interval', '0'],
             'hevc_vaapi' => ['-c:v', 'hevc_vaapi', '-profile:v', $hevcProfile, '-tier', 'main', '-level', (string) $level, '-idr_interval', '0', ...$tag],
             'av1_vaapi' => ['-c:v', 'av1_vaapi', '-tier', 'main', '-level', (string) $level],
@@ -220,6 +230,7 @@ final readonly class DownloadCommandBuilder
 
         return match ($control) {
             'crf' => ['-crf', $quality],
+            'qp' => ['-qp', $quality],
             'icq' => ['-rc_mode', 'ICQ', '-global_quality', $quality],
             'qvbr' => ['-rc_mode', 'QVBR', '-global_quality', $quality, ...$rate->averageOptions()],
             'vbr' => match (true) {

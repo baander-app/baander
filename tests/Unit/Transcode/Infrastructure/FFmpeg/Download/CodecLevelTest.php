@@ -34,6 +34,15 @@ final class CodecLevelTest extends TestCase
         yield 'AV1 1080p at 24 fps' => ['av1', 1920, 1080, 23.976, null, 8];
         yield 'AV1 2160p at 24 fps' => ['av1', 3840, 2160, 23.976, null, 12];
         yield 'AV1 2160p with a 35 Mbit/s peak' => ['av1', 3840, 2160, 23.976, 35_000_000, 13];
+        yield 'VVC 720p at 30 fps' => ['vvc', 1280, 720, 30.0, null, 51];
+        yield 'VVC 1080p at 24 fps' => ['vvc', 1920, 1080, 23.976, null, 64];
+        yield 'VVC 1080p with a 15 Mbit/s peak' => ['vvc', 1920, 1080, 23.976, 15_000_000, 67];
+        yield 'VVC 2160p with a 30 Mbit/s peak' => ['vvc', 3840, 2160, 23.976, 30_000_000, 83];
+        yield 'VVC 8K at 30 fps' => ['vvc', 7680, 4320, 30.0, null, 96];
+        yield 'VVC 8K at 30 fps with a 70 Mbit/s peak' => ['vvc', 7680, 4320, 30.0, 70_000_000, 99];
+        yield 'VVC 8K at 60 fps' => ['vvc', 7680, 4320, 60.0, null, 99];
+        yield 'VVC 8K at 120 fps' => ['vvc', 7680, 4320, 120.0, null, 102];
+        yield 'VVC 8K at 120 fps with a 300 Mbit/s peak' => ['vvc', 7680, 4320, 120.0, 300_000_000, 105];
     }
 
     public function testAPeakAboveEveryLevelIsRefused(): void

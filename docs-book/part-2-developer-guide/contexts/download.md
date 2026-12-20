@@ -39,7 +39,7 @@ An administrator's scope is every library, unless the request authenticates them
 
 `POST /api/downloads/choices` takes a video and a `DownloadDeviceCapabilities` object that describes the device: the fields Media's `DeliveryDestination` reads, the codecs the device decodes at 10 bits and with the PQ and HLG transfer functions, the Dolby Vision profiles it decodes, whether its display shows HDR, and its screen class. A token delegated to another client needs the `library` scope. A guest or disabled account is refused with `403`, and `error.details.reason` carries the refusal's code. A video that the member's own libraries do not hold answers `404`. A member whose `download.allowed` is false still gets the answer, with every option refused as `downloads_disabled`.
 
-`DownloadChoices` gathers the facts, and `DownloadChoiceRules` decides from them alone. The answer lists the options: the Original, the source's own size and every ladder tier, and each of H.264, HEVC and AV1 with its rate modes and its HDR option. Every option other than the Original is a converted option. An unavailable option carries a `DownloadChoiceReason`:
+`DownloadChoices` gathers the facts, and `DownloadChoiceRules` decides from them alone. The answer lists the options: the Original, the source's own size and every ladder tier, and each of H.264, HEVC, AV1 and VVC with its rate modes and its HDR option. Every option other than the Original is a converted option. An unavailable option carries a `DownloadChoiceReason`:
 
 | Reason | Options it refuses |
 |--------|-------|
@@ -52,6 +52,8 @@ An administrator's scope is every library, unless the request authenticates them
 | `server_cannot_encode` | A codec, bit depth or rate mode that no download encoder the media workers qualified covers; H.264 is never HDR |
 | `user_cap` | A tier above the member's `download.max_quality`; the source's size and the Original count as the reference tier of the source's frame |
 | `quality_policy` | A tier the quality policy does not qualify |
+
+VVC is Main 10: a VVC download is 10 bits in SDR as well as HDR, so `DownloadEncoder::outputBitDepth()` forces its bit depth to 10 and the device must list `vvc` in both `videoCodecs` and `tenBitVideoCodecs` for the SDR option; its HDR option also needs the matching PQ or HLG transfer list and an HDR display. `libvvenc` qualifies and encodes with the `qp` quality control and `vbr` bitrate and size controls, using `vvc1` as the sample entry tag. A device's `videoCodecs` and `tenBitVideoCodecs` are both checked at the output bit depth.
 
 The answer also lists the tracks, which carry what a converted download does with them instead of a reason. An audio track is copied when MP4 carries its codec, the device declares that codec, and the device's channel limit, if it sets one, covers the track; any other audio track is converted. A text subtitle track is carried as a soft track. An image subtitle track is only burned in, and its `reason` is `image_subtitle`.
 

@@ -95,6 +95,17 @@ final class CopySourceTimingTest extends TestCase
         yield 'an unknown start' => [[], null, 0.0, 0.0, false];
     }
 
+    public function testAVvcSourceTimesAndCopies(): void
+    {
+        $timing = CopySourceTiming::fromProbe([
+            'format' => ['duration' => '30'],
+            'streams' => [['index' => 0, 'codec_type' => 'video', 'codec_name' => 'vvc']],
+            'packets' => [['stream_index' => 0, 'pts_time' => '0', 'flags' => 'K_']],
+        ], new PresentationSelection('copy', 'hash', 0, null, 'mp4'));
+
+        self::assertSame(['vvc', 0.0], [$timing->videoCodec, $timing->origin]);
+    }
+
     public function testACopyWithoutAudioHasNoAudioToConvert(): void
     {
         $timing = CopySourceTiming::fromProbe([

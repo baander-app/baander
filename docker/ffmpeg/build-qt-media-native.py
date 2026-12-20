@@ -732,7 +732,7 @@ def write_provenance(prefix: Path, platform: str, arch: str, env: dict[str, str]
         f"Repository commit: {commit}",
         f"Source hashes: packages/baander-audio-core tree sha256:{bac_hash}; docker/ffmpeg tree sha256:{docker_hash}; build-qt-media-native.py sha256:{script_hash}",
         f"FFmpeg: 8.1 from docker/ffmpeg ({FFMPEG_ARCHIVE} sha256:{sources['ffmpeg_archive_sha']}; libbac and disc playlist patches)",
-        f"FFmpeg configuration: --enable-shared --disable-static --enable-libbac --enable-libplacebo --enable-openssl --enable-vulkan --enable-version3 {platform_flags}",
+        f"FFmpeg configuration: --enable-shared --disable-static --enable-libbac --enable-libplacebo --enable-openssl --enable-vulkan --enable-version3 {platform_flags} (H.264/HEVC/VVC/AV1 decoders)",
         f"libplacebo: 7.387.0 commit {LIBPLACEBO_COMMIT} (Vulkan loader, vkGetInstanceProcAddr and Shaderc)",
         f"libmpv: {MPV_VERSION} ({MPV_URL}, sha256:{MPV_SHA256}) built with -Dgpl=false -Dlibmpv=true -Dlibplacebo=enabled -Dvulkan=enabled",
         "License manifest:",

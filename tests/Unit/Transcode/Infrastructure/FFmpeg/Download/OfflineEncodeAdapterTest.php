@@ -65,6 +65,13 @@ final class OfflineEncodeAdapterTest extends TestCase
         self::assertSame('libsvtav1 ' . str_repeat('b', 32) . ' software', $adapter->sampleIdentity('av1', true), 'Samples are told apart by encoder, build and tone-mapping path.');
         self::assertNull($adapter->sampleIdentity('av1', false), 'No qualified encoder makes 8-bit AV1 here.');
 
+        $vvc = new QualifiedDownloadEncoders($download->ffmpegBuild, [
+            new DownloadEncoder('libvvenc', 'vvc', HardwareAccelerator::None, '', [10 => ['quality' => 'qp']]),
+        ]);
+        $store->publish(EncoderProfile::software(), 1.0, 'worker-baander', $vvc);
+        self::assertSame('libvvenc ' . str_repeat('b', 32) . ' software', $adapter->sampleIdentity('vvc', false), 'VVC is encoded at 10 bits even from an SDR source.');
+        self::assertSame('libvvenc ' . str_repeat('b', 32) . ' software', $adapter->sampleIdentity('vvc', true), 'VVC keeps 10 bits for HDR too.');
+
         $lavapipe = new LibplaceboDevice('lavapipe', 'llvmpipe (LLVM 19.1.7, 256 bits)', '', ['libsvtav1' => [10]]);
         $store->publish(EncoderProfile::software(), 1.0, 'worker-baander', new QualifiedDownloadEncoders($download->ffmpegBuild, $download->encoders, [$lavapipe]));
         self::assertSame('libsvtav1 ' . str_repeat('b', 32) . ' libplacebo-lavapipe', $adapter->sampleIdentity('av1', true), 'A worker that gains a libplacebo device measures its samples again.');

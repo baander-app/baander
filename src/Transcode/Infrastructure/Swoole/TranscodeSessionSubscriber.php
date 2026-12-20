@@ -1112,6 +1112,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
         $codec = $copy ? $probe->videoCodec : match (true) {
             str_contains($encoder, '264') => 'h264',
             str_contains($encoder, '265'), str_contains($encoder, 'hevc') => 'hevc',
+            str_contains($encoder, 'vvc'), str_contains($encoder, 'vvenc') => 'vvc',
             str_contains($encoder, 'av1') => 'av1',
             default => throw new RuntimeException('Unknown output video codec.'),
         };

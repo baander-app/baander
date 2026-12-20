@@ -50,6 +50,7 @@ final class DownloadEncoderQualificationMediaTest extends TestCase
             'libx264' => [8 => self::EVERY_MODE],
             'libx265' => [8 => self::EVERY_MODE, 10 => self::EVERY_MODE],
             'libsvtav1' => [8 => self::EVERY_MODE, 10 => self::EVERY_MODE],
+            'libvvenc' => [10 => ['quality' => 'qp', 'bitrate' => 'vbr', 'size' => 'vbr']],
         ], self::controls($result));
         foreach ($result->encoders as $encoder) {
             self::assertSame(HardwareAccelerator::None, $encoder->accelerator);
@@ -59,7 +60,7 @@ final class DownloadEncoderQualificationMediaTest extends TestCase
         $lavapipe = $result->libplacebo[0];
         self::assertSame(['lavapipe', ''], [$lavapipe->driver, $lavapipe->vaapiDevice]);
         self::assertStringStartsWith('llvmpipe', $lavapipe->name);
-        self::assertSame(['libx264' => [8], 'libx265' => [8, 10], 'libsvtav1' => [8, 10]], $lavapipe->encoders);
+        self::assertSame(['libx264' => [8], 'libx265' => [8, 10], 'libsvtav1' => [8, 10], 'libvvenc' => [10]], $lavapipe->encoders);
         self::assertSame($lavapipe, $result->libplaceboDevice());
         self::assertSame([], $this->log->warnings);
         self::assertSame([], glob($this->directory . '/*', GLOB_ONLYDIR) ?: [], 'every check removes its files');

@@ -1049,7 +1049,7 @@ export interface DownloadDeviceCapabilities {
      */
   containers: string[];
   /**
-     * The video codecs the device decodes at 8 bits, such as `h264`, `hevc` and `av1`
+     * The video codecs the device decodes, such as `h264`, `hevc`, `av1` and `vvc`; a 10-bit-only codec such as VVC also needs `tenBitVideoCodecs`
      * @maxItems 32
      * @items.maxLength 32
      */
@@ -1086,7 +1086,7 @@ export interface DownloadDeviceCapabilities {
      */
   pixelFormats?: string[];
   /**
-     * The video codecs the device decodes at 10 bits
+     * The video codecs the device decodes at 10 bits, including VVC for SDR as well as HDR downloads
      * @maxItems 32
      * @items.maxLength 32
      */
@@ -6125,6 +6125,7 @@ export const DownloadChoicesResourceCodecsItemCodec = {
   h264: 'h264',
   hevc: 'hevc',
   av1: 'av1',
+  vvc: 'vvc',
 } as const;
 
 /**
@@ -6314,7 +6315,7 @@ export interface DownloadChoicesResource {
   original: DownloadChoicesResourceOriginal;
   /** The source's own size as `source`, then every ladder tier, smallest first; a tier is the bounding box of the converted frame, which keeps the source's aspect */
   resolutions: DownloadChoicesResourceResolutionsItem[];
-  /** Each video codec of a converted download: in 8-bit SDR, with its rate modes, and with the source's HDR kept at 10 bits */
+  /** Each video codec of a converted download: in SDR with its rate modes, and with the source's HDR kept at 10 bits; VVC is Main 10 at 10 bits even in SDR */
   codecs: DownloadChoicesResourceCodecsItem[];
   /** What a converted download does with each audio track: copies one the device plays and MP4 carries, and converts any other to AAC */
   audioTracks: DownloadChoicesResourceAudioTracksItem[];

@@ -17,7 +17,7 @@ use App\Transcode\Application\Port\MediaExecutionPolicyInterface;
 final readonly class DeliveryCompatibility
 {
     /** The video codecs a Blu-ray title's copy passes into MP4 unchanged. */
-    private const array COPIED_VIDEO_CODECS = ['h264', 'hevc'];
+    private const array COPIED_VIDEO_CODECS = ['h264', 'hevc', 'vvc'];
     /** The channels of a copy session's stereo AAC, which a Blu-ray title's audio is converted to. */
     private const int CONVERTED_AUDIO_CHANNELS = 2;
     /** The audio codecs of a Blu-ray title a copy carries into MP4 unchanged for a destination that passes them through. */
@@ -145,7 +145,7 @@ final readonly class DeliveryCompatibility
 
     /**
      * At the Source quality, a Blu-ray title whose video the destination plays is copied into MP4 over
-     * HLS or DASH: its H.264 or HEVC video passes unchanged, and its audio, which a disc never carries
+     * HLS or DASH: its H.264, HEVC or VVC video passes unchanged, and its audio, which a disc never carries
      * as AAC, is converted to the copy session's stereo AAC, or kept where the destination passes its
      * codec through undecoded. Converting runs on a video slot as an encode's audio does, so a
      * server that encodes no video plays no disc title, as the version's source states. Where the
@@ -254,7 +254,7 @@ final readonly class DeliveryCompatibility
     private function canMux(string $container, DeliverySource $source): bool
     {
         return $container === 'mp4'
-            && (!$source->video || $source->videoCodec === 'h264')
+            && (!$source->video || in_array($source->videoCodec, ['h264', 'hevc', 'vvc'], true))
             && ($source->audioCodec === null || $source->audioCodec === 'aac');
     }
 }

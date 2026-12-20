@@ -143,9 +143,12 @@ final class PublishedPresentationReader
                     return null;
                 }
                 $codec = $representation->getAttribute('codecs');
-                // FFmpeg's DASH muxer names no codec for copied TrueHD or DTS; the track's sample entry does.
+                // FFmpeg's DASH muxer names no codec for copied TrueHD or DTS, nor for VVC, whose
+                // codec string it cannot build; the track's sample entry carries both.
                 if ($codec === '' && $kind === MediaTrack::Audio) {
                     $codec = $this->audioSampleEntryCodec($directory . '/' . $init) ?? '';
+                } elseif ($codec === '') {
+                    $codec = $this->videoSampleEntryCodec($directory . '/' . $init) ?? '';
                 }
                 if ($codec === '' || strlen($codec) > 128 || str_contains($codec, ',')) {
                     return null;
@@ -229,6 +232,76 @@ final class PublishedPresentationReader
         $objectType = $esds === null ? null : $this->decoderObjectType(substr($bytes, $esds[0] + 4, $esds[1] - $esds[0] - 4));
 
         return $objectType === null ? null : sprintf('mp4a.%02x', $objectType);
+    }
+
+    /**
+     * The RFC 6381 name of an initialization segment's first video sample entry when it is VVC:
+     * `vvc1.<profile_idc>.<tier><level_idc>.C<base32 constraints>` from its `vvcC` record, the
+     * form ISO/IEC 14496-15 registers and GPAC emits.
+     */
+    private function videoSampleEntryCodec(string $path): ?string
+    {
+        if (!$this->nonemptyFile($path) || filesize($path) > self::MAX_INITIALIZATION_BYTES) {
+            return null;
+        }
+        $bytes = (string) @file_get_contents($path);
+        $box = [0, strlen($bytes)];
+        foreach (['moov', 'trak', 'mdia', 'minf', 'stbl', 'stsd'] as $type) {
+            $box = $this->childBox($bytes, $type, $box[0], $box[1]);
+            if ($box === null) {
+                return null;
+            }
+        }
+        $entry = $box[0] + 8;
+        if ($entry + 8 > $box[1]) {
+            return null;
+        }
+        $size = self::number($bytes, $entry, 4);
+        $type = substr($bytes, $entry + 4, 4);
+        $end = $entry + $size;
+        if ($size < 86 || $end > $box[1] || !in_array($type, ['vvc1', 'vvi1'], true)) {
+            return null;
+        }
+        $vvcc = $this->childBox($bytes, 'vvcC', $entry + 86, $end);
+
+        return $vvcc === null ? null : $this->vvcCodecString($type, substr($bytes, $vvcc[0], $vvcc[1] - $vvcc[0]));
+    }
+
+    /** The ISO/IEC 14496-15 codec string of a VVC decoder configuration record. */
+    private function vvcCodecString(string $fourcc, string $record): ?string
+    {
+        if (strlen($record) < 11 || (ord($record[4]) & 1) === 0) {
+            return null;
+        }
+        $numBytes = ord($record[8]) & 0x3f;
+        if ($numBytes < 1 || strlen($record) < 11 + $numBytes) {
+            return null;
+        }
+        $profileAndTier = ord($record[9]);
+        $profile = $profileAndTier >> 1;
+        $tier = ($profileAndTier & 1) === 1 ? 'H' : 'L';
+        $level = ord($record[10]);
+        $constraints = rtrim(substr($record, 11, $numBytes), "\0");
+        $prefix = sprintf('%s.%d.%s%d', $fourcc, $profile, $tier, $level);
+        if ($constraints === '') {
+            return $prefix . '.CA';
+        }
+        $encoded = '';
+        $buffer = 0;
+        $bits = 0;
+        foreach (str_split($constraints) as $byte) {
+            $buffer = ($buffer << 8) | ord($byte);
+            $bits += 8;
+            while ($bits >= 5) {
+                $bits -= 5;
+                $encoded .= 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'[($buffer >> $bits) & 0x1f];
+            }
+        }
+        if ($bits > 0) {
+            $encoded .= 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'[($buffer << (5 - $bits)) & 0x1f];
+        }
+
+        return $prefix . '.C' . $encoded;
     }
 
     /**

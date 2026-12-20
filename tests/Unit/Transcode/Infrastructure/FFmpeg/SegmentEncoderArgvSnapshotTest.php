@@ -36,7 +36,7 @@ final class SegmentEncoderArgvSnapshotTest extends TestCase
     public const string SNAPSHOT = __DIR__ . '/../../../../Fixtures/Transcode/stream-argv-snapshot.json';
 
     private const array ENCODERS = [
-        'libx264', 'libx265', 'libsvtav1',
+        'libx264', 'libx265', 'libsvtav1', 'libvvenc',
         'h264_nvenc', 'hevc_nvenc',
         'h264_vaapi', 'hevc_vaapi',
         'h264_qsv', 'hevc_qsv',

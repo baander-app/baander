@@ -57,6 +57,9 @@ final class SegmentEncoderMediaTest extends TestCase
         self::assertNotNull($presentation);
         self::assertTrue($presentation->complete);
         self::assertSame($hasAudio ? ['video', 'audio'] : ['video'], array_keys($presentation->tracks));
+        if ($codec === 'libvvenc') {
+            self::assertMatchesRegularExpression('/\Avvc1\.1\.L\d+\.C[A-Z2-7]+\z/', (string) $presentation->track(MediaTrack::Video)?->codec);
+        }
         $rateParts = explode('/', $rate);
         $fps = (float) $rateParts[0] / (float) ($rateParts[1] ?? 1);
         foreach ($presentation->tracks as $track) {
@@ -355,6 +358,8 @@ final class SegmentEncoderMediaTest extends TestCase
         yield 'hevc video only' => ['libx265', '24', 0, false];
         yield 'av1 24fps' => ['libsvtav1', '24', 0, true];
         yield 'av1 restarted' => ['libsvtav1', '30', 1, true];
+        yield 'vvc 30fps' => ['libvvenc', '30', 0, true];
+        yield 'vvc restarted' => ['libvvenc', '30', 1, true];
     }
 
     #[DataProvider('surroundLayouts')]

@@ -30,7 +30,7 @@ trait DownloadMedia
     private string $work;
 
     /** The constant-quality value each software encoder's quality mode takes here. */
-    private const array QUALITY = ['libx264' => 23.0, 'libx265' => 28.0, 'libsvtav1' => 35.0];
+    private const array QUALITY = ['libx264' => 23.0, 'libx265' => 28.0, 'libsvtav1' => 35.0, 'libvvenc' => 32.0];
 
     protected function setUp(): void
     {
@@ -73,11 +73,12 @@ trait DownloadMedia
         $codec = match ($encoder) {
             'libx264' => 'h264',
             'libx265' => 'hevc',
+            'libvvenc' => 'vvc',
             default => 'av1',
         };
         $modes = ['quality' => 'crf', 'bitrate' => 'vbr', 'size' => 'vbr'];
 
-        return new DownloadEncoder($encoder, $codec, HardwareAccelerator::None, '', $codec === 'h264' ? [8 => $modes] : [8 => $modes, 10 => $modes]);
+        return new DownloadEncoder($encoder, $codec, HardwareAccelerator::None, '', match ($codec) { 'h264' => [8 => $modes], 'vvc' => [10 => $modes], default => [8 => $modes, 10 => $modes] });
     }
 
     private function video(string $source, string $encoder, int $bitDepth = 8, bool $hdr = false, ?QualityTier $tier = null): DownloadVideo

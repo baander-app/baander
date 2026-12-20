@@ -661,7 +661,7 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
             $metadata = json_decode((string) file_get_contents($path), true, 32, JSON_THROW_ON_ERROR);
             if (
                 !is_array($metadata) || ($metadata['schemaVersion'] ?? null) !== 2 || ($metadata['generation'] ?? null) !== $generation
-                || !in_array($metadata['videoCodec'] ?? null, ['h264', 'hevc', 'av1'], true)
+                || !in_array($metadata['videoCodec'] ?? null, ['h264', 'hevc', 'av1', 'vvc'], true)
                 || !is_string($metadata['videoEncoder'] ?? null) || !array_key_exists('audioCodec', $metadata) || ($metadata['audioCodec'] !== null
                     && !is_string($metadata['audioCodec']))
                 || !is_array($metadata['audioProfile'] ?? null) || $metadata['audioProfile'] !== json_decode(

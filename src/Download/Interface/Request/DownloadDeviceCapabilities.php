@@ -25,7 +25,7 @@ use Symfony\Component\Validator\Constraints as Assert;
             maxItems: DownloadDeviceCapabilities::LIST_LENGTH,
         ),
         'videoCodecs' => new OA\Schema(
-            description: 'The video codecs the device decodes at 8 bits, such as `h264`, `hevc` and `av1`',
+            description: 'The video codecs the device decodes, such as `h264`, `hevc`, `av1` and `vvc`; a 10-bit-only codec such as VVC also needs `tenBitVideoCodecs`',
             type: 'array',
             items: new OA\Schema(type: 'string', maxLength: DownloadDeviceCapabilities::NAME_LENGTH),
             maxItems: DownloadDeviceCapabilities::LIST_LENGTH,
@@ -49,7 +49,7 @@ use Symfony\Component\Validator\Constraints as Assert;
             default: ['yuv420p', 'yuvj420p', 'nv12'],
         ),
         'tenBitVideoCodecs' => new OA\Schema(
-            description: 'The video codecs the device decodes at 10 bits',
+            description: 'The video codecs the device decodes at 10 bits, including VVC for SDR as well as HDR downloads',
             type: 'array',
             items: new OA\Schema(type: 'string', maxLength: DownloadDeviceCapabilities::NAME_LENGTH),
             maxItems: DownloadDeviceCapabilities::LIST_LENGTH,

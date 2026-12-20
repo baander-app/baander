@@ -149,6 +149,7 @@ const videoFormats = [
   ['video/mp4; codecs="avc1.42E01E"', 'mp4', 'h264'],
   ['video/mp4; codecs="hvc1.1.6.L93.B0"', 'mp4', 'hevc'],
   ['video/mp4; codecs="av01.0.04M.08"', 'mp4', 'av1'],
+  ['video/mp4; codecs="vvc1.1.L51.CQA"', 'mp4', 'vvc'],
   ['video/webm; codecs="vp8"', 'webm', 'vp8'],
   ['video/webm; codecs="vp09.00.10.08"', 'webm', 'vp9']
 ] as const

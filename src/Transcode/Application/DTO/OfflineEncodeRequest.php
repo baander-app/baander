@@ -14,7 +14,7 @@ final readonly class OfflineEncodeRequest
      * @param int $sourceSize the source file's size then, in bytes; a disc title's backup is not compared
      * @param int $sourceModifiedAt the source file's modification time then, in epoch seconds
      * @param string $resolution a quality ladder tier name, or the source's own size as a requested quality names it
-     * @param string $videoCodec `h264`, `hevc` or `av1`
+     * @param string $videoCodec `h264`, `hevc`, `av1` or `vvc`
      * @param int $rateValue the quality level's number, the average rate in bits per second or the file's size cap in bytes
      * @param list<int> $audioStreams the source's audio stream indexes, the primary track first
      * @param list<int> $subtitleStreams the source's text subtitle stream indexes the file carries as tracks

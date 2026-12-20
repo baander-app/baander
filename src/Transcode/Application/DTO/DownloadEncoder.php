@@ -12,7 +12,7 @@ use App\Transcode\Domain\ValueObject\HardwareAccelerator;
  */
 final readonly class DownloadEncoder
 {
-    public const array CODECS = ['h264', 'hevc', 'av1'];
+    public const array CODECS = ['h264', 'hevc', 'av1', 'vvc'];
 
     public const array BIT_DEPTHS = [8, 10];
 
@@ -35,6 +35,12 @@ final readonly class DownloadEncoder
     public function covers(int $bitDepth, DownloadRateMode $mode): bool
     {
         return isset($this->controls[$bitDepth][$mode->value]);
+    }
+
+    /** libvvenc encodes only Main 10, so a VVC download is 10 bits even from an SDR source. */
+    public static function outputBitDepth(string $codec, int $requestedBitDepth): int
+    {
+        return $codec === 'vvc' ? 10 : $requestedBitDepth;
     }
 
     /** @return array{encoder: string, codec: string, accelerator: string, device: string, controls: array<int, array<string, string>>} */

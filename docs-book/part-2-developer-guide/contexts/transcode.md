@@ -55,7 +55,7 @@ Each root keeps its fields in a state object, `TranscodeJobState` or `TranscodeS
 | Type | Kind | Description |
 |------|------|-------------|
 | `SegmentMetadata` | Value object | Metadata for an encoded segment (index, duration, size, keyframe, encoding time, and completion timestamp) |
-| `QualityTier` | Value object | HEVC quality definitions (resolution, bitrate, codec parameters) |
+| `QualityTier` | Value object | Quality ladder definitions (resolution, bitrate, HEVC codec parameters) |
 | `AudioProfile` | Value object | Audio encoding settings (codec, bitrate, channels) |
 | `LoudnessStandard` | Enum | Audio normalization targets (e.g., EBU R128) |
 | `SessionState` | Enum | `Pending`, `Preparing`, `Active`, `Paused`, `Completed`, `Failed`, `Cancelled` |
@@ -77,7 +77,7 @@ Each root keeps its fields in a state object, `TranscodeJobState` or `TranscodeS
 |---------|---------|
 | `QualityLadder` | Defines the available quality tiers and their encoding parameters |
 | `AudioProcessingRules` | Rules for audio encoding, normalization, and loudness targeting |
-| `VideoProcessingRules` | Video encoder flags, GOP sizing, RFC 6381 codec strings, and HDR tone-mapping rules |
+| `VideoProcessingRules` | Video encoder flags for software and hardware encoders including VVC, GOP sizing, RFC 6381 codec strings, and HDR tone-mapping rules |
 
 ## Commands & Handlers
 

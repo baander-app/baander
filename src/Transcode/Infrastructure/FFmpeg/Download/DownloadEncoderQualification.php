@@ -18,8 +18,8 @@ use JsonException;
 use Psr\Log\LoggerInterface;
 
 /**
- * Qualifies the encoders a media worker offers for downloads: libx264, libx265 and libsvtav1, and
- * the configured hardware family's H.264, HEVC and AV1 encoders.
+ * Qualifies the encoders a media worker offers for downloads: libx264, libx265, libsvtav1 and
+ * libvvenc, and the configured hardware family's H.264, HEVC and AV1 encoders.
  *
  * A download encodes its video in chunks and joins them with the concat demuxer into one MP4, whose
  * sample entry carries the first chunk's global header. An encoder qualifies at a bit depth under a
@@ -27,8 +27,8 @@ use Psr\Log\LoggerInterface;
  * header as the file they join into, and that file decodes in software, without errors, to frames
  * that match the source. In the bitrate modes the second chunk takes twice the first chunk's rate, as
  * the chunks of one download take different rates. H.264 is checked at 8 bits, HEVC and AV1 at 8
- * and 10 bits, the depths a download writes them at. A rate mode an encoder fails at a bit depth is
- * left out, with the reason logged.
+ * and 10 bits, and VVC at 10 bits, the depths a download writes them at. A rate mode an encoder
+ * fails at a bit depth is left out, with the reason logged.
  *
  * libplacebo is then checked on each Vulkan device the worker has: lavapipe, and on a VAAPI worker
  * the GPU's Vulkan device derived from its VAAPI device. A device qualifies when it reshapes the
@@ -61,8 +61,8 @@ class DownloadEncoderQualification
     /** The quality modes that also take a peak rate, QVBR, take the second chunk's. */
     private const int QUALITY_PEAK_BITRATE = 1_000_000;
 
-    /** The quality mode's constant rate factor for each software encoder: each encoder's documented default. */
-    private const array CRF = ['libx264' => 23, 'libx265' => 28, 'libsvtav1' => 35];
+    /** The quality mode's constant quality value for each software encoder: each encoder's documented default. */
+    private const array CRF = ['libx264' => 23, 'libx265' => 28, 'libsvtav1' => 35, 'libvvenc' => 32];
 
     /** The lowest PSNR, in dB, at which a decoded frame still matches its source frame; HardwareCapabilitiesProber explains the bound. */
     private const float MINIMUM_PSNR = 25.0;
@@ -525,7 +525,7 @@ class DownloadEncoderQualification
     /** @return non-empty-list<string> */
     private static function candidates(HardwareAccelerator $accelerator): array
     {
-        $software = ['libx264', 'libx265', 'libsvtav1'];
+        $software = ['libx264', 'libx265', 'libsvtav1', 'libvvenc'];
         $av1 = match ($accelerator) {
             HardwareAccelerator::Nvenc => ['av1_nvenc'],
             HardwareAccelerator::Vaapi => ['av1_vaapi'],
@@ -544,6 +544,7 @@ class DownloadEncoderQualification
         return match (true) {
             str_contains($encoder, '264') => 'h264',
             str_contains($encoder, 'av1') => 'av1',
+            str_contains($encoder, 'vvenc') => 'vvc',
             default => 'hevc',
         };
     }
@@ -551,7 +552,11 @@ class DownloadEncoderQualification
     /** @return non-empty-list<int> */
     private static function bitDepths(string $encoder): array
     {
-        return self::codec($encoder) === 'h264' ? [8] : [8, 10];
+        return match (self::codec($encoder)) {
+            'h264' => [8],
+            'vvc' => [10],
+            default => [8, 10],
+        };
     }
 
     /**
@@ -562,6 +567,10 @@ class DownloadEncoderQualification
      */
     private static function qualityControls(string $encoder): array
     {
+        if (self::codec($encoder) === 'vvc') {
+            return ['qp'];
+        }
+
         return match (HardwareAccelerator::fromEncoderName($encoder)) {
             HardwareAccelerator::None => ['crf'],
             HardwareAccelerator::Nvenc => ['cq'],
@@ -614,6 +623,7 @@ class DownloadEncoderQualification
         return [
             ...self::tag($encoder),
             ...($encoder === 'libx265' ? ['-x265-params', 'log-level=error:info=0'] : []),
+            ...($encoder === 'libvvenc' ? ['-preset', 'faster', '-vvenc-params', 'POC0IDR=1:DecodingRefreshType=idr_no_radl:IntraPeriod=30:HrdParametersPresent=0'] : []),
         ];
     }
 
@@ -625,7 +635,11 @@ class DownloadEncoderQualification
      */
     private static function tag(string $encoder): array
     {
-        return self::codec($encoder) === 'hevc' ? ['-tag:v', 'hvc1'] : [];
+        return match (self::codec($encoder)) {
+            'vvc' => ['-tag:v', 'vvc1'],
+            'hevc' => ['-tag:v', 'hvc1'],
+            default => [],
+        };
     }
 
     /**
@@ -643,6 +657,7 @@ class DownloadEncoderQualification
 
         return match ($control) {
             'crf' => ['-crf', (string) self::CRF[$encoder]],
+            'qp' => ['-qp', (string) self::CRF[$encoder]],
             'cq' => ['-rc', 'vbr', '-cq', '28', '-b:v', '0', '-rc-lookahead', '20'],
             'icq' => [...($accelerator === HardwareAccelerator::Vaapi ? ['-rc_mode', 'ICQ'] : []), '-global_quality', '25'],
             'qvbr' => $accelerator === HardwareAccelerator::Vaapi

@@ -77,7 +77,7 @@ DestinationCapabilities DestinationCapabilities::tvBox()
         QStringLiteral("wav"), QStringLiteral("aac"),
     };
     capabilities.videoCodecs = {
-        QStringLiteral("h264"), QStringLiteral("hevc"), QStringLiteral("av1"),
+        QStringLiteral("h264"), QStringLiteral("hevc"), QStringLiteral("av1"), QStringLiteral("vvc"),
         QStringLiteral("vp8"), QStringLiteral("vp9"), QStringLiteral("mpeg2video"),
         QStringLiteral("mpeg4"), QStringLiteral("vc1"),
     };

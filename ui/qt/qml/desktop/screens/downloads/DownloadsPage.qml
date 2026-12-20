@@ -34,16 +34,16 @@ FocusScope {
     property string videoId: ""
     property var deviceCapabilities: ({
         containers: ["mp4", "matroska"],
-        videoCodecs: ["h264", "hevc", "av1"],
+        videoCodecs: ["h264", "hevc", "av1", "vvc"],
         audioCodecs: ["aac", "ac3", "eac3", "flac", "opus", "mp3"],
         maxWidth: 3840,
         maxHeight: 2160,
         maxAudioChannels: 8,
         maxBitDepth: 10,
         pixelFormats: ["yuv420p", "yuv420p10le", "p010"],
-        tenBitVideoCodecs: ["hevc", "av1"],
-        pqVideoCodecs: ["hevc", "av1"],
-        hlgVideoCodecs: ["hevc", "av1"],
+        tenBitVideoCodecs: ["hevc", "av1", "vvc"],
+        pqVideoCodecs: ["hevc", "av1", "vvc"],
+        hlgVideoCodecs: ["hevc", "av1", "vvc"],
         dolbyVisionProfiles: [5, 7, 8],
         hdrDisplay: true,
         screenClass: "desktop"

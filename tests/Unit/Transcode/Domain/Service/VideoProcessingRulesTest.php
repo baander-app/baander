@@ -29,6 +29,20 @@ final class VideoProcessingRulesTest extends TestCase
         $this->assertStringContainsString('min-keyint=180', $flags);
     }
 
+    public function testCodecFlagsForLibvvencClosesGopsAndSetsMain10(): void
+    {
+        $flags = VideoProcessingRules::codecFlags('libvvenc');
+
+        $this->assertStringContainsString('-c:v libvvenc', $flags);
+        $this->assertStringContainsString('-tag:v vvc1', $flags);
+        $this->assertStringContainsString('-pix_fmt yuv420p10le', $flags);
+        $this->assertStringContainsString('POC0IDR=1', $flags);
+        $this->assertStringContainsString('DecodingRefreshType=idr_no_radl', $flags);
+        $this->assertStringContainsString('IntraPeriod=180', $flags);
+        $this->assertStringContainsString('-g 180', $flags);
+        $this->assertStringContainsString('-keyint_min 180', $flags);
+    }
+
     public function testCodecFlagsForHevcNvencUsesMainProfile(): void
     {
         $flags = VideoProcessingRules::codecFlags('hevc_nvenc');
@@ -73,7 +87,7 @@ final class VideoProcessingRulesTest extends TestCase
 
     public function testAllEncodersHaveGopAndKeyintMin(): void
     {
-        $encoders = ['libx265', 'hevc_nvenc', 'h264_nvenc', 'libsvtav1'];
+        $encoders = ['libx265', 'hevc_nvenc', 'h264_nvenc', 'libsvtav1', 'libvvenc'];
 
         foreach ($encoders as $encoder) {
             $flags = VideoProcessingRules::codecFlags($encoder);
@@ -147,7 +161,7 @@ final class VideoProcessingRulesTest extends TestCase
     {
         $tier = QualityTier::p720();
 
-        foreach (['libx265', 'libx264', 'hevc_nvenc', 'h264_vaapi', 'hevc_qsv', 'h264_amf', 'hevc_videotoolbox'] as $encoder) {
+        foreach (['libx265', 'libx264', 'libvvenc', 'hevc_nvenc', 'h264_vaapi', 'hevc_qsv', 'h264_amf', 'hevc_videotoolbox'] as $encoder) {
             $this->assertSame('-b:v 2800000 -maxrate 4200000 -bufsize 5600000', VideoProcessingRules::rateControlFlags($encoder, $tier), $encoder);
         }
     }
@@ -235,5 +249,14 @@ final class VideoProcessingRulesTest extends TestCase
             '12K' => 'av01.0.31M.08',
         ], $declared);
         self::assertSame('av01.0.16M.08', VideoProcessingRules::codecRfc6381('libsvtav1', 2304), 'a 4096x2304 source is larger than level 5\'s frame and takes 6K\'s level');
+    }
+
+    public function testAVvcEncodeDeclaresTheLowestMainTierLevelThatHoldsItsFrameRateAndRate(): void
+    {
+        self::assertSame('vvc1.1.L35.CQA', VideoProcessingRules::codecRfc6381('libvvenc', 360));
+        self::assertSame('vvc1.1.L64.CQA', VideoProcessingRules::codecRfc6381('libvvenc', 1080));
+        self::assertSame('vvc1.1.L83.CQA', VideoProcessingRules::codecRfc6381('libvvenc', 2160));
+        self::assertSame('vvc1.1.L99.CQA', VideoProcessingRules::codecRfc6381('libvvenc', 4320));
+        self::assertSame('vvc1.1.L255.CQA', VideoProcessingRules::codecRfc6381('libvvenc', 6912), 'a frame no Main 10 level holds takes the unconstrained level');
     }
 }
