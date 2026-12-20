@@ -20,6 +20,7 @@ use App\Shared\Domain\ValueObject\LibraryReadScope;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 final class AlbumCoverUrlOriginTest extends TestCase
@@ -55,6 +56,7 @@ final class AlbumCoverUrlOriginTest extends TestCase
                 $images,
                 $this->createStub(AlbumDuplicatePortInterface::class),
                 $this->createStub(AlbumMergePortInterface::class),
+                $this->createStub(MessageBusInterface::class),
                 $this->createStub(SongAvailabilityPortInterface::class),
                 $this->createStub(AuthorizationCheckerInterface::class),
                 new PublicOrigins('https://baander.app'),
@@ -94,6 +96,7 @@ final class AlbumCoverUrlOriginTest extends TestCase
             $images,
             $this->createStub(AlbumDuplicatePortInterface::class),
             $this->createStub(AlbumMergePortInterface::class),
+            $this->createStub(MessageBusInterface::class),
             $this->createStub(SongAvailabilityPortInterface::class),
             $this->createStub(AuthorizationCheckerInterface::class),
             new PublicOrigins('https://baander.app'),

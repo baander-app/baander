@@ -68,7 +68,7 @@ final class SongAvailabilityProjectionTest extends TestCase
             $albums = $this->createStub(AlbumPortInterface::class);
             $albums->method('findVisibleByPublicId')->willReturn($album);
             $albums->method('findVisibleWithSongs')->willReturn([$album, $listed]);
-            $controller = new AlbumController($albums, $scopes, $this->createStub(ImagePortInterface::class), $this->createStub(AlbumDuplicatePortInterface::class), $this->createStub(AlbumMergePortInterface::class), $availability, $this->createStub(AuthorizationCheckerInterface::class), new PublicOrigins('https://baander.app'));
+            $controller = new AlbumController($albums, $scopes, $this->createStub(ImagePortInterface::class), $this->createStub(AlbumDuplicatePortInterface::class), $this->createStub(AlbumMergePortInterface::class), $bus, $availability, $this->createStub(AuthorizationCheckerInterface::class), new PublicOrigins('https://baander.app'));
             $response = $controller->show($album->getPublicId()->toString(), Request::create('https://baander.app/api/albums/' . $album->getPublicId()->toString()));
         } else {
             $controller = new SongController($songs, $scopes, new CursorCodec(new JsonEncoder()), $bus, $availability, $this->createStub(AuthorizationCheckerInterface::class));

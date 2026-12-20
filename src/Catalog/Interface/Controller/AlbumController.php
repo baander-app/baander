@@ -37,6 +37,7 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
+use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
@@ -59,6 +60,7 @@ final class AlbumController
         private readonly ImagePortInterface $imagePort,
         private readonly AlbumDuplicatePortInterface $duplicatePort,
         private readonly AlbumMergePortInterface $mergePort,
+        private readonly MessageBusInterface $bus,
         private readonly SongAvailabilityPortInterface $availability,
         private readonly AuthorizationCheckerInterface $authorization,
         private readonly PublicOrigins $publicOrigins,
