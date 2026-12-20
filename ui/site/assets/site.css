@@ -57,7 +57,7 @@ code, kbd, samp, pre { font-family: var(--font-mono); }
 .menu-entry a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .menu-entry a[aria-current] { color: var(--color-accent-text); text-decoration: underline; }
 .menu-entry-description { display: block; color: var(--color-muted-foreground); font-size: 12.5px; line-height: 1.5; }
-.menu-subgroup-compact .menu-entry { padding-block: 7px; }
+.menu-subgroup-compact .menu-entry { padding-block: 6px; }
 .menu-phone { display: none; }
 .menu-section + .menu-section { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--color-border); }
 .menu-section .menu-column + .menu-column { margin-top: 16px; }

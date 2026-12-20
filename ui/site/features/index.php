@@ -15,7 +15,7 @@ return [
             'id' => 'listeners',
             'title' => 'For listening',
             'lead' => 'Browse your collection, play it and shape how it sounds.',
-            'pages' => ['library', 'player', 'equalizer', 'playlists', 'destinations'],
+            'pages' => ['library', 'player', 'native-client', 'equalizer', 'playlists', 'destinations'],
         ],
         [
             'id' => 'watchers',
