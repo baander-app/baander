@@ -30,6 +30,7 @@ final class ScopeRouteMap
      * @var list<string>
      */
     public const array PUBLIC_ROUTES = [
+        'subsonic_rest',
         'oauth_authorization_server_metadata', 'jwks', 'oauth_par', 'oauth_token', 'oauth_device_authorize',
         'passkey_authenticate_options', 'passkey_authenticate', 'auth_passkey_login_passkey', 'auth_register',
         'auth_refresh', 'auth_password_reset_request', 'auth_password_reset',
@@ -38,7 +39,10 @@ final class ScopeRouteMap
         'health_live', 'prometheus_metrics', 'stream_artifact_master', 'stream_artifact_media',
         'stream_artifact_init', 'stream_artifact_segment', 'stream_master_manifest', 'stream_media_manifest',
         'stream_dash_manifest', 'stream_subtitle_manifest', 'stream_segment_init_segment',
-        'stream_segment_segment', 'stream_segment_subtitle_segment', 'subtitle_asset_file', 'spa_index', 'spa_catchall',
+        'stream_segment_segment', 'stream_segment_subtitle_segment', 'subtitle_asset_file',
+        'receiver_track', 'receiver_video', 'receiver_master_manifest', 'receiver_media_manifest',
+        'receiver_init_segment', 'receiver_segment', 'receiver_subtitle_manifest', 'receiver_subtitle_segment',
+        'spa_index', 'spa_catchall',
     ];
 
     /**
@@ -275,6 +279,9 @@ final class ScopeRouteMap
         'playback_close' => [self::LIBRARY],
         'playback_override' => [self::LIBRARY],
         'playback_snapshot' => [self::LIBRARY],
+        'receiver_grant_create' => [self::LIBRARY],
+        'receiver_grant_renew' => [self::LIBRARY],
+        'receiver_grant_revoke' => [self::LIBRARY],
         'stream_quality_ladder' => [self::LIBRARY],
         'stream_signing_sign' => [self::LIBRARY],
         'subtitle_asset_sign' => [self::LIBRARY],

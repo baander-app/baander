@@ -28,6 +28,8 @@ final class PlaybackSessionSchemaListener
         ['playback_transfers', 'fk_playback_transfers_target_incarnation_id_user_id', 'target_incarnation_id', 'playback_destination_incarnations', null],
         ['playback_commands', 'fk_playback_commands_session_id_user_id', 'session_id', 'listening_sessions', 'CASCADE'],
         ['playback_commands', 'fk_playback_commands_incarnation_id_user_id', 'incarnation_id', 'playback_destination_incarnations', null],
+        ['receiver_playback_grants', 'fk_receiver_playback_grants_session_id_user_id', 'session_id', 'listening_sessions', 'CASCADE'],
+        ['receiver_playback_grants', 'fk_receiver_playback_grants_destination_id_user_id', 'destination_id', 'playback_destinations', 'CASCADE'],
     ];
 
     public function postGenerateSchema(GenerateSchemaEventArgs $event): void

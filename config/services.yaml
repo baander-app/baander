@@ -1197,6 +1197,11 @@ services:
     App\Session\Application\Port\PlaybackConnectionsInterface:
         alias: App\Session\Infrastructure\Swoole\PlaybackCommandRelay
 
+    App\Session\Application\Port\ReceiverPlaybackGrantStoreInterface:
+        alias: App\Session\Infrastructure\Doctrine\ReceiverPlaybackGrantStore
+    App\Session\Application\Port\ReceiverPlaybackGrantInterface:
+        alias: App\Session\Application\Service\ReceiverPlaybackGrantCoordinator
+
     # --- Metadata API Adapters ---
     # Every MusicBrainz and Cover Art Archive call reserves a turn under one shared limit.
     App\Metadata\Infrastructure\Api\MusicBrainz\MusicBrainzAdapter:
@@ -1333,6 +1338,8 @@ services:
         alias: App\Transcode\Infrastructure\Transcode\TranscodeJobService
     App\Transcode\Application\Port\TranscodeStreamingPortInterface:
         alias: App\Transcode\Infrastructure\QoL\QualityFilteringStreamingDecorator
+    App\Transcode\Application\Port\ReceiverTranscodeDeliveryInterface:
+        alias: App\Transcode\Infrastructure\Transcode\ReceiverTranscodeDelivery
 
     App\Transcode\Application\Port\StreamAuthPortInterface:
         alias: App\Transcode\Infrastructure\Auth\HmacStreamAuthAdapter

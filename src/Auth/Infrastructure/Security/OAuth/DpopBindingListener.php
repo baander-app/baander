@@ -52,6 +52,23 @@ final class DpopBindingListener
         'stream_artifact_segment',
     ];
 
+    /**
+     * Receiver delivery routes authorize their opaque grant token themselves. A browser that
+     * happens to attach an access token to one still has no proof requirement on the media fetch.
+     *
+     * @var list<string>
+     */
+    public const array RECEIVER_DELIVERY_ROUTES = [
+        'receiver_track',
+        'receiver_video',
+        'receiver_master_manifest',
+        'receiver_media_manifest',
+        'receiver_init_segment',
+        'receiver_segment',
+        'receiver_subtitle_manifest',
+        'receiver_subtitle_segment',
+    ];
+
     private Parser $parser;
 
     public function __construct(
@@ -82,7 +99,7 @@ final class DpopBindingListener
         $request = $event->getRequest();
         $route = $request->attributes->get('_route');
 
-        if ($request->isMethod('GET') && in_array($route, self::SIGNED_DELIVERY_ROUTES, true)) {
+        if ($request->isMethod('GET') && (in_array($route, self::SIGNED_DELIVERY_ROUTES, true) || in_array($route, self::RECEIVER_DELIVERY_ROUTES, true))) {
             return;
         }
 

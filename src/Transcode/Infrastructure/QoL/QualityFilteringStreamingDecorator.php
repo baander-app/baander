@@ -35,9 +35,13 @@ final readonly class QualityFilteringStreamingDecorator implements TranscodeStre
         return $this->inner->getPlaybackState($videoId, $allowedJobPublicIds, $attachedRenditions);
     }
 
-    public function getMasterManifest(Uuid $videoId, array $renditions, int $expiresAt): string
+    /**
+     * @param list<array{jobId: string, generation: int}> $renditions
+     * @param array{base:string, token:string}|null $receiver
+     */
+    public function getMasterManifest(Uuid $videoId, array $renditions, int $expiresAt, ?array $receiver = null): string
     {
-        $manifest = $this->inner->getMasterManifest($videoId, $renditions, $expiresAt);
+        $manifest = $this->inner->getMasterManifest($videoId, $renditions, $expiresAt, $receiver);
 
         return $this->filterHlsManifest($manifest, count($renditions) === 1);
     }
@@ -101,9 +105,10 @@ final readonly class QualityFilteringStreamingDecorator implements TranscodeStre
         return implode("\n", $filtered);
     }
 
-    public function getMediaManifest(PublicId $jobPublicId, MediaTrack $track, int $generation, int $expiresAt): string
+    /** @param array{base:string, token:string}|null $receiver */
+    public function getMediaManifest(PublicId $jobPublicId, MediaTrack $track, int $generation, int $expiresAt, ?array $receiver = null): string
     {
-        return $this->inner->getMediaManifest($jobPublicId, $track, $generation, $expiresAt);
+        return $this->inner->getMediaManifest($jobPublicId, $track, $generation, $expiresAt, $receiver);
     }
 
     public function getSegment(PublicId $jobPublicId, MediaTrack $track, int $segmentIndex, int $generation): ?string
@@ -131,9 +136,13 @@ final readonly class QualityFilteringStreamingDecorator implements TranscodeStre
         return $this->inner->getInitSegmentPath($jobPublicId, $track, $generation);
     }
 
-    public function getDashManifest(Uuid $videoId, array $renditions, int $expiresAt): string
+    /**
+     * @param list<array{jobId: string, generation: int}> $renditions
+     * @param array{base:string, token:string}|null $receiver
+     */
+    public function getDashManifest(Uuid $videoId, array $renditions, int $expiresAt, ?array $receiver = null): string
     {
-        $manifest = $this->inner->getDashManifest($videoId, $renditions, $expiresAt);
+        $manifest = $this->inner->getDashManifest($videoId, $renditions, $expiresAt, $receiver);
 
         return $this->filterDashManifest($manifest, count($renditions) === 1);
     }
@@ -180,9 +189,10 @@ final readonly class QualityFilteringStreamingDecorator implements TranscodeStre
         return $this->inner->getQualityLadderForVideo($videoId, $allowedJobPublicIds);
     }
 
-    public function getSubtitleManifest(PublicId $jobPublicId, string $language, int $generation, int $expiresAt, ?string $revision = null): string
+    /** @param array{base:string, token:string}|null $receiver */
+    public function getSubtitleManifest(PublicId $jobPublicId, string $language, int $generation, int $expiresAt, ?string $revision = null, ?array $receiver = null): string
     {
-        return $this->inner->getSubtitleManifest($jobPublicId, $language, $generation, $expiresAt, $revision);
+        return $this->inner->getSubtitleManifest($jobPublicId, $language, $generation, $expiresAt, $revision, $receiver);
     }
 
     public function getSubtitleSegment(PublicId $jobPublicId, string $language, string $segmentName, int $generation, ?string $revision = null): ?string

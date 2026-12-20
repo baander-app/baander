@@ -1,0 +1,35 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Media\Interface\Resource;
+
+use App\Shared\Interface\Resource\AbstractResource;
+use OpenApi\Spec as OA;
+
+#[OA\Schema(
+    type: 'object',
+    properties: [
+        'id' => new OA\Schema(type: 'string', format: 'uuid'),
+        'token' => new OA\Schema(type: 'string', description: 'Opaque media delivery token; returned only when issued.'),
+        'url' => new OA\Schema(type: 'string', description: 'Relative receiver media URL.'),
+        'expiresAt' => new OA\Schema(type: 'string', format: 'date-time'),
+        'mediaKind' => new OA\Schema(type: 'string', enum: ['song', 'video']),
+        'mediaPublicId' => new OA\Schema(type: 'string'),
+        'destinationId' => new OA\Schema(type: 'string'),
+        'delivery' => new OA\Schema(type: 'object'),
+    ],
+    required: ['id', 'url', 'expiresAt', 'mediaKind', 'mediaPublicId', 'destinationId', 'delivery'],
+)]
+final class ReceiverGrantResource extends AbstractResource
+{
+    /** @return array<string, mixed> */
+    public static function from(mixed $source): array
+    {
+        if (!is_array($source)) {
+            throw new \InvalidArgumentException('Expected a receiver grant array.');
+        }
+
+        return $source;
+    }
+}

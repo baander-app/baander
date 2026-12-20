@@ -51,6 +51,11 @@ title remains subject to Activity's progress access and association checks
   own incarnation. That snapshot is the only way a command leaves the server, and
   `playback_commands.disclosed_at` records the first time it happened, in the same
   transaction. A command without the mark cannot have been executed.
+- **Receiver media grant** — A short-lived delivery capability scoped to one
+  account, playback session, destination and media item. Its opaque token is
+  stored only as a hash and appears in receiver delivery URLs; delivery resolves
+  the grant and checks the session still names its media and is not stopped.
+  Renewal and revocation require the owning account and recheck library access.
 
 ## Ports
 
@@ -64,6 +69,8 @@ title remains subject to Activity's progress access and association checks
 | `PlaybackConnectionsInterface` | `PlaybackCommandRelay` | Bind authenticated WebSocket connections and replay snapshots and pending commands |
 | `PlaybackClientPresenceInterface` | `PlaybackClientPresence` | Tell Transcode, in one read, which of the given browser tabs, each named by an endpoint identity, have held no available registration for a given time, so the media streams those tabs requested can end |
 | `ListeningSessionInteractionInterface` in Shared | `ListeningSessionInteractionAdapter` | Connect the shared WebSocket controller to playback coordination and connection binding |
+| `ReceiverPlaybackGrantInterface` | `ReceiverPlaybackGrantCoordinator` | Issue, renew, revoke and resolve scoped receiver delivery grants |
+| `ReceiverPlaybackGrantStoreInterface` | `ReceiverPlaybackGrantStore` | Persist receiver grants and read their session context |
 
 `PlaybackCoordinator` validates media through Media's
 `PlaybackMediaAccessInterface` and commits state with command intent through
@@ -72,10 +79,11 @@ Shared's `TransactionPortInterface`.
 ## Persistence
 
 Every table of the context has a Doctrine entity under
-`Infrastructure/Doctrine/Entity/`: `ListeningSessionEntity`, `DeviceEntity` and the
+`Infrastructure/Doctrine/Entity/`: `ListeningSessionEntity`, `DeviceEntity`, the
 four playback coordination entities `PlaybackDestinationEntity`,
 `PlaybackDestinationIncarnationEntity`, `PlaybackTransferEntity` and
-`PlaybackCommandEntity`. The four are `readOnly` and hold every reference to another
+`PlaybackCommandEntity`, and `ReceiverPlaybackGrantEntity`. The playback
+coordination and grant entities are `readOnly` and hold every reference to another
 table as a scalar `Uuid`. Each of their foreign keys references `(id, user_id)`,
 which an ORM association cannot target, so `PlaybackSessionSchemaListener` declares
 the eight composite keys and `SessionForeignKeys` the owner keys to `users`.
@@ -211,6 +219,15 @@ command ledger.
    because the socket and the answer to each of its session requests carry every
    snapshot it uses. A stop retains the media, queue and cursor, and remains
    unconfirmed until the destination acknowledges it.
+
+Receiver delivery runs through `ReceiverPlaybackGrantInterface`. Issuing a grant
+requires the destination to belong to the account, the requested media to be the
+session's current media while playback is not stopped, and current library access.
+The receiver fetches track, video or HLS manifests and children from `/api/receiver/`
+with the opaque token; the media and transcode adapters validate the grant, the
+media identity and the execution generation on every delivery. Resolving a grant
+fails once the session stops or selects another item, and renewal or revocation
+stays with the owning account.
 
 Changing tracks on the active device is an ordinary control. The selected media
 is authorized on load, play and seek. Queue entries are rechecked when the queue

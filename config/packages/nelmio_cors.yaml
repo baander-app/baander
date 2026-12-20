@@ -32,6 +32,14 @@ nelmio_cors:
             expose_headers: ['Link']
             max_age: 3600
 
+        # Receiver media URLs are authorized by their opaque grant token, not browser credentials.
+        '^/api/receiver/':
+            allow_origin: ['*']
+            allow_methods: ['GET', 'HEAD', 'OPTIONS']
+            allow_headers: ['Content-Type', 'Accept', 'Origin', 'Range', 'If-Range']
+            expose_headers: ['Content-Length', 'Content-Range', 'Accept-Ranges', 'Content-Type', 'Cache-Control']
+            max_age: 3600
+
         # Native media uses proof headers and byte-range requests.
         '^/api/(images/|stream/track$)':
             allow_origin: ['%env(APP_URL)%']

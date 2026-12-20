@@ -46,6 +46,8 @@ security:
         - { path: '^/api/discovery/register$', roles: ROLE_ADMIN, methods: [POST] }
         - { path: '^/api/discovery/', roles: IS_AUTHENTICATED_FULLY }
         - { path: '^/api/stream/(video|original/track)$', roles: PUBLIC_ACCESS, methods: [GET, HEAD] }
+        # Receiver media grants are opaque bearer capabilities in the query, never browser credentials.
+        - { path: '^/api/receiver/', roles: PUBLIC_ACCESS, methods: [GET, HEAD, OPTIONS] }
         # Signed video delivery. Video and job IDs are public IDs, subtitle tracks are keyed s<index>
         # or, for a sidecar file, x and 32 hex, and served whole as full.vtt; DeliveryRouteInventoryTest
         # holds these rows to the routes.

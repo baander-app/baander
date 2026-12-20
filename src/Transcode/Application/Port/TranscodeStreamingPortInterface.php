@@ -26,10 +26,14 @@ interface TranscodeStreamingPortInterface
      */
     public function getPlaybackState(Uuid $videoId, array $allowedJobPublicIds, array $attachedRenditions = []): ?array;
 
-    /** @param list<array{jobId: string, generation: int}> $renditions */
-    public function getMasterManifest(Uuid $videoId, array $renditions, int $expiresAt): string;
+    /**
+     * @param list<array{jobId: string, generation: int}> $renditions
+     * @param array{base:string, token:string}|null $receiver
+     */
+    public function getMasterManifest(Uuid $videoId, array $renditions, int $expiresAt, ?array $receiver = null): string;
 
-    public function getMediaManifest(PublicId $jobPublicId, MediaTrack $track, int $generation, int $expiresAt): string;
+    /** @param array{base:string, token:string}|null $receiver */
+    public function getMediaManifest(PublicId $jobPublicId, MediaTrack $track, int $generation, int $expiresAt, ?array $receiver = null): string;
 
     public function getSegment(PublicId $jobPublicId, MediaTrack $track, int $segmentIndex, int $generation): ?string;
 
@@ -50,8 +54,11 @@ interface TranscodeStreamingPortInterface
 
     public function getInitSegmentPath(PublicId $jobPublicId, MediaTrack $track, int $generation): ?string;
 
-    /** @param list<array{jobId: string, generation: int}> $renditions */
-    public function getDashManifest(Uuid $videoId, array $renditions, int $expiresAt): string;
+    /**
+     * @param list<array{jobId: string, generation: int}> $renditions
+     * @param array{base:string, token:string}|null $receiver
+     */
+    public function getDashManifest(Uuid $videoId, array $renditions, int $expiresAt, ?array $receiver = null): string;
 
     /**
      * @param list<string> $allowedJobPublicIds
@@ -61,7 +68,8 @@ interface TranscodeStreamingPortInterface
 
     // --- Subtitle Delivery ---
 
-    public function getSubtitleManifest(PublicId $jobPublicId, string $language, int $generation, int $expiresAt, ?string $revision = null): string;
+    /** @param array{base:string, token:string}|null $receiver */
+    public function getSubtitleManifest(PublicId $jobPublicId, string $language, int $generation, int $expiresAt, ?string $revision = null, ?array $receiver = null): string;
 
     public function getSubtitleSegment(PublicId $jobPublicId, string $language, string $segmentName, int $generation, ?string $revision = null): ?string;
 

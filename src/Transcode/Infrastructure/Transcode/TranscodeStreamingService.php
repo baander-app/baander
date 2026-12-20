@@ -176,7 +176,11 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
         return $job->getOutputDirectory() === $directory;
     }
 
-    public function getMasterManifest(Uuid $videoId, array $renditions, int $expiresAt): string
+    /**
+     * @param list<array{jobId: string, generation: int}> $renditions
+     * @param array{base:string, token:string}|null $receiver
+     */
+    public function getMasterManifest(Uuid $videoId, array $renditions, int $expiresAt, ?array $receiver = null): string
     {
         $contexts = $this->renditions($videoId, $renditions);
         if ($contexts === null || $contexts === []) {
@@ -197,6 +201,7 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
                 'media.m3u8',
                 $primaryContext['runtime']->generation,
                 $expiresAt,
+                receiver: $receiver,
             ),
         ]];
         $urls = $codecs = $bandwidths = $dimensions = [];
@@ -216,6 +221,7 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
                 $context['runtime']->generation,
                 $expiresAt,
                 ['tier' => $name],
+                $receiver,
             );
             $codecs[$name] = $video->codec . ($audio === null ? '' : ',' . $audio->codec);
             $bandwidths[$name] = $tier === null ? $this->copyBandwidth($context) : $this->bandwidth(
@@ -235,6 +241,7 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
                 $primaryJob,
                 $primaryContext,
                 $expiresAt,
+                $receiver,
             ),
             $codecs,
             $bandwidths,
@@ -242,7 +249,8 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
         );
     }
 
-    public function getMediaManifest(PublicId $jobPublicId, MediaTrack $track, int $generation, int $expiresAt): string
+    /** @param array{base:string, token:string}|null $receiver */
+    public function getMediaManifest(PublicId $jobPublicId, MediaTrack $track, int $generation, int $expiresAt, ?array $receiver = null): string
     {
         $job = $this->jobRepository->findByPublicId($jobPublicId);
         $context = $job === null ? null : $this->context($job, $generation);
@@ -260,10 +268,11 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
                     $generation,
                     $expiresAt,
                     ['index' => $segment->ordinal],
+                    $receiver,
                 )];
         }
         return $this->manifestGenerator->generateMediaManifest(
-            $this->trackUrl($job, $track, 'init.mp4', $generation, $expiresAt),
+            $this->trackUrl($job, $track, 'init.mp4', $generation, $expiresAt, receiver: $receiver),
             $segments,
             $context['presentation']->complete,
             targetDuration: max(
@@ -315,7 +324,11 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
         return $published === null ? null : $context['directory'] . '/' . $published->initFile;
     }
 
-    public function getDashManifest(Uuid $videoId, array $renditions, int $expiresAt): string
+    /**
+     * @param list<array{jobId: string, generation: int}> $renditions
+     * @param array{base:string, token:string}|null $receiver
+     */
+    public function getDashManifest(Uuid $videoId, array $renditions, int $expiresAt, ?array $receiver = null): string
     {
         $contexts = $this->renditions($videoId, $renditions);
         if ($contexts === null || $contexts === []) {
@@ -331,7 +344,7 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
                 return $this->dashManifestGenerator->generate([]);
             }
             $tier = $job->getPresentationSelection()?->mode === 'copy' ? null : $job->getQualityTier();
-            $representations[$job->getQualityTierName()] = $this->dashTrack($job, $context, $track, $expiresAt) + [
+            $representations[$job->getQualityTierName()] = $this->dashTrack($job, $context, $track, $expiresAt, $receiver) + [
                 'width' => $tier === null ? $job->getWidth() : $tier->width, 'height' => $tier === null ? $job->getHeight() : $tier->height,
                 'bandwidth' => $tier === null ? $this->copyBandwidth($context) : (int) ceil($tier->maxBitrate * 1.05),
             ];
@@ -342,6 +355,7 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
             $primary['context'],
             $audioTrack,
             $expiresAt,
+            $receiver,
         ) + [
             'language' => $this->selectedAudio($primary['job'])->language ?? 'und',
             'bandwidth' => $primary['context']['runtime']->desired->audioProfile->bitrate,
@@ -352,10 +366,12 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
         return $this->dashManifestGenerator->generate($representations, $audio, $this->mergedPresentation($contexts));
     }
 
-    /** @param Context $context
+    /**
+     * @param Context $context
+     * @param array{base:string, token:string}|null $receiver
      * @return array{track: PublishedTrack, init_url: string, segment_urls: array<int, string>}
      */
-    private function dashTrack(TranscodeJob $job, array $context, PublishedTrack $track, int $expiresAt): array
+    private function dashTrack(TranscodeJob $job, array $context, PublishedTrack $track, int $expiresAt, ?array $receiver = null): array
     {
         $generation = $context['runtime']->generation;
         $urls = [];
@@ -367,6 +383,7 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
                 $generation,
                 $expiresAt,
                 ['index' => $segment->ordinal],
+                $receiver,
             );
         }
         return [
@@ -377,6 +394,7 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
                 'init.mp4',
                 $generation,
                 $expiresAt,
+                receiver: $receiver,
             ),
             'segment_urls' => $urls,
         ];
@@ -401,7 +419,8 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
         return $tiers;
     }
 
-    public function getSubtitleManifest(PublicId $jobPublicId, string $language, int $generation, int $expiresAt, ?string $revision = null): string
+    /** @param array{base:string, token:string}|null $receiver */
+    public function getSubtitleManifest(PublicId $jobPublicId, string $language, int $generation, int $expiresAt, ?string $revision = null, ?array $receiver = null): string
     {
         $job = $this->jobRepository->findByPublicId($jobPublicId);
         $context = $job === null ? null : $this->context($job, $generation);
@@ -419,6 +438,7 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
                     $generation,
                     $expiresAt,
                     $segmentRevision === null ? [] : ['revision' => $segmentRevision],
+                    $receiver,
                 )];
         }
         if ($context !== null) {
@@ -476,10 +496,12 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
         return $this->subtitlePath($job, $context['storage'], $language, $segmentName);
     }
 
-    /** @param Context $context
+    /**
+     * @param Context $context
+     * @param array{base:string, token:string}|null $receiver
      * @return list<array{language: string, name: string, uri: string, isDefault: bool, isForced: bool, groupId: string}>
      */
-    private function subtitleGroups(TranscodeJob $job, array $context, int $expiresAt): array
+    private function subtitleGroups(TranscodeJob $job, array $context, int $expiresAt, ?array $receiver = null): array
     {
         $groups = [];
         $hasDefault = false;
@@ -508,6 +530,7 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
                     $context['runtime']->generation,
                     $expiresAt,
                     isset($data['listingRevision']) ? ['revision' => $data['listingRevision']] : [],
+                    $receiver,
                 ),
                 'isDefault' => $default, 'isForced' => $track->isForced, 'groupId' => 'subs'];
         }
@@ -937,6 +960,10 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
     }
 
     /** @param array<string, int|string> $query */
+    /**
+     * @param array<string, int|string> $query
+     * @param array{base:string, token:string}|null $receiver
+     */
     private function trackUrl(
         TranscodeJob $job,
         MediaTrack $track,
@@ -944,22 +971,34 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
         int $generation,
         int $expiresAt,
         array $query = [],
+        ?array $receiver = null,
     ): string {
         return $this->signed(
             '/api/transcode/' . $job->getPublicId() . '/tracks/' . $track->value . '/' . $resource,
             $generation,
             $expiresAt,
             $query,
+            $receiver,
         );
     }
 
-    /** @param array<string, int|string> $query */
-    private function signed(string $path, int $generation, int $expiresAt, array $query = []): string
+    /**
+     * @param array<string, int|string> $query
+     * @param array{base:string, token:string}|null $receiver
+     */
+    private function signed(string $path, int $generation, int $expiresAt, array $query = [], ?array $receiver = null): string
     {
-        return $this->streamAuth->signUrlUntil(
-            $path . '?' . http_build_query($query + ['generation' => $generation]),
-            $expiresAt,
-        )['url'];
+        $query = $query + ['generation' => $generation];
+        if ($receiver !== null) {
+            $target = str_starts_with($path, '/api/transcode/')
+                ? rtrim($receiver['base'], '/') . '/transcode/' . substr($path, strlen('/api/transcode/'))
+                : rtrim($receiver['base'], '/') . $path;
+            $query['token'] = $receiver['token'];
+
+            return $target . '?' . http_build_query($query);
+        }
+
+        return $this->streamAuth->signUrlUntil($path . '?' . http_build_query($query), $expiresAt)['url'];
     }
 
     private function read(string $path): ?string

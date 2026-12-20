@@ -1043,6 +1043,11 @@ deptrac:
         - type: classLike
           value: '^App\\Transcode\\Application\\(Port\\AudioRendition(PortInterface|Format)?|Exception\\AudioRendition(Failed|Busy)Exception|Settings\\TranscodeSettingDefinitions)$'
 
+    - name: 'Transcode Receiver Delivery Contract'
+      collectors:
+        - type: classLike
+          value: '^App\\Transcode\\Application\\Port\\ReceiverTranscodeDeliveryInterface$'
+
     - name: 'Transcode Delivery Contract'
       collectors:
         - type: classLike
@@ -1108,6 +1113,8 @@ deptrac:
               value: '^App\\Transcode\\Application\\(Port\\AudioRendition(PortInterface|Format)?|Exception\\AudioRendition(Failed|Busy)Exception|Settings\\TranscodeSettingDefinitions)$'
             - type: classLike
               value: '^App\\Transcode\\Application\\(Port\\(MediaExecutionPolicyInterface|CompletedVideoArtifactPort|CompletedVideoDeliveryPort|CopyPresentationPortInterface|StreamAuthPortInterface)|DTO\\(MediaOperation|MediaTrack|CompletedVideoArtifact|CopyPresentation|CopyPresentationInput)|Exception\\MediaEncodingProhibitedException)$'
+            - type: classLike
+              value: '^App\\Transcode\\Application\\Port\\ReceiverTranscodeDeliveryInterface$'
             - type: classLike
               value: '^App\\Transcode\\Application\\(Port\\(Audio|Video)ProbePortInterface|DTO\\(AudioProbeResult|VideoSubtitleMetadata)|Exception\\UnsupportedMediaContainerException)$'
             - type: classLike
@@ -1364,6 +1371,11 @@ deptrac:
         - type: classLike
           value: '^App\\Session\\Application\\Port\\PlaybackClientPresenceInterface$'
 
+    - name: 'Session Receiver Playback Grant Contract'
+      collectors:
+        - type: classLike
+          value: '^App\\Session\\Application\\Port\\ReceiverPlaybackGrantInterface$'
+
     - name: 'Session Application'
       collectors:
         - type: bool
@@ -1372,7 +1384,7 @@ deptrac:
               value: '^App\\Session\\Application\\'
           must_not:
             - type: classLike
-              value: '^App\\Session\\Application\\Port\\(PlaybackViewingAuthorityInterface|DeviceOwnershipInterface|PlaybackClientPresenceInterface)$'
+              value: '^App\\Session\\Application\\Port\\(PlaybackViewingAuthorityInterface|DeviceOwnershipInterface|PlaybackClientPresenceInterface|ReceiverPlaybackGrantInterface)$'
 
     - name: 'Session Infrastructure'
       collectors:
@@ -2088,6 +2100,8 @@ deptrac:
       - 'Shared Domain'
       - 'Shared Interface'
     'Media Interface':
+      - 'Session Receiver Playback Grant Contract'
+      - 'Transcode Receiver Delivery Contract'
       - 'Party Playback Grant Contract'
       - 'Media Stream Contract'
       - 'Transcode Quality Contract'
@@ -2361,6 +2375,9 @@ deptrac:
       - Core
       - 'Shared Domain'
       - 'Shared Application'
+    'Transcode Receiver Delivery Contract':
+      - Core
+      - 'Shared Domain'
     'Transcode Delivery Contract':
       - 'Party Playback Grant Contract'
       - Core
@@ -2403,6 +2420,7 @@ deptrac:
       - 'Shared Domain'
       - 'Shared Application'
     'Transcode Infrastructure':
+      - 'Transcode Receiver Delivery Contract'
       - 'Party Playback Grant Contract'
       - 'Catalog Disc Title Contract'
       - 'Transcode Disc Probe Contract'
@@ -2439,6 +2457,7 @@ deptrac:
       - 'Shared Domain'
       - 'Shared Interface'
     'Transcode Interface':
+      - 'Session Receiver Playback Grant Contract'
       - 'Party Playback Grant Contract'
       - 'Transcode Quality Contract'
       - Core
@@ -2672,7 +2691,11 @@ deptrac:
     'Session Playback Client Presence Contract':
       - Core
       - 'Shared Domain'
+    'Session Receiver Playback Grant Contract':
+      - Core
+      - 'Shared Domain'
     'Session Application':
+      - 'Session Receiver Playback Grant Contract'
       - 'Catalog Video Contract'
       - 'Session Viewing Authority Contract'
       - 'Catalog Member Viewing Contract'

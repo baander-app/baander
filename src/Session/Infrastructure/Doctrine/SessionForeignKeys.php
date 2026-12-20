@@ -15,5 +15,6 @@ final class SessionForeignKeys implements ForeignKeyDeclarationProviderInterface
         yield new ForeignKeyDeclaration('fk_devices_user_id', 'devices', 'user_id', 'users', 'id', 'CASCADE');
         yield new ForeignKeyDeclaration('fk_listening_sessions_user_id', 'listening_sessions', 'user_id', 'users', 'id', 'CASCADE');
         yield new ForeignKeyDeclaration('fk_playback_destinations_user_id', 'playback_destinations', 'user_id', 'users', 'id', 'CASCADE');
+        yield new ForeignKeyDeclaration('fk_receiver_playback_grants_user_id', 'receiver_playback_grants', 'user_id', 'users', 'id', 'CASCADE');
     }
 }

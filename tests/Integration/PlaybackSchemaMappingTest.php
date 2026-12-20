@@ -9,6 +9,7 @@ use App\Session\Infrastructure\Doctrine\Entity\PlaybackCommandEntity;
 use App\Session\Infrastructure\Doctrine\Entity\PlaybackDestinationEntity;
 use App\Session\Infrastructure\Doctrine\Entity\PlaybackDestinationIncarnationEntity;
 use App\Session\Infrastructure\Doctrine\Entity\PlaybackTransferEntity;
+use App\Session\Infrastructure\Doctrine\Entity\ReceiverPlaybackGrantEntity;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Doctrine\Entity\SystemSettingEntity;
@@ -33,6 +34,7 @@ final class PlaybackSchemaMappingTest extends TestCase
         'playback_destination_incarnations' => PlaybackDestinationIncarnationEntity::class,
         'playback_transfers' => PlaybackTransferEntity::class,
         'playback_commands' => PlaybackCommandEntity::class,
+        'receiver_playback_grants' => ReceiverPlaybackGrantEntity::class,
     ];
 
     /** @var array<string, array{string, list<string>, string, list<string>, string|null}> constraint => [table, columns, referenced table, referenced columns, delete rule] */
@@ -46,6 +48,9 @@ final class PlaybackSchemaMappingTest extends TestCase
         'fk_playback_transfers_target_incarnation_id_user_id' => ['playback_transfers', ['target_incarnation_id', 'user_id'], 'playback_destination_incarnations', ['id', 'user_id'], null],
         'fk_playback_commands_session_id_user_id' => ['playback_commands', ['session_id', 'user_id'], 'listening_sessions', ['id', 'user_id'], 'CASCADE'],
         'fk_playback_commands_incarnation_id_user_id' => ['playback_commands', ['incarnation_id', 'user_id'], 'playback_destination_incarnations', ['id', 'user_id'], null],
+        'fk_receiver_playback_grants_user_id' => ['receiver_playback_grants', ['user_id'], 'users', ['id'], 'CASCADE'],
+        'fk_receiver_playback_grants_session_id_user_id' => ['receiver_playback_grants', ['session_id', 'user_id'], 'listening_sessions', ['id', 'user_id'], 'CASCADE'],
+        'fk_receiver_playback_grants_destination_id_user_id' => ['receiver_playback_grants', ['destination_id', 'user_id'], 'playback_destinations', ['id', 'user_id'], 'CASCADE'],
     ];
 
     public function testPlaybackTablesAreMappedReadOnlyWithScalarReferences(): void
@@ -57,7 +62,7 @@ final class PlaybackSchemaMappingTest extends TestCase
             self::assertSame([], $metadata->getAssociationNames(), $entity . ' holds every reference as a scalar column');
             foreach ($metadata->getFieldNames() as $field) {
                 $column = $metadata->getColumnName($field);
-                if ($column === 'id' || (str_ends_with($column, '_id') && $column !== 'public_id')) {
+                if ($column === 'id' || (str_ends_with($column, '_id') && !in_array($column, ['public_id', 'media_public_id'], true))) {
                     self::assertSame('uuid', $metadata->getTypeOfField($field), $entity . '::$' . $field);
                 }
             }
@@ -215,6 +220,11 @@ final class PlaybackSchemaMappingTest extends TestCase
         $this->manager->persist(new PlaybackCommandEntity(Uuid::generate(), $session->getId(), $owner, Uuid::generate(), Uuid::generate(), 'digest', $incarnation, 1, 1, 'prepare', ['position' => 12.5], null, null, $later, $now));
         $this->manager->persist(new PlaybackCommandEntity(Uuid::generate(), $session->getId(), $owner, Uuid::generate(), Uuid::generate(), 'digest', null, null, 1, 'queue', ['queue' => []], 'retained', $now, $later, $now));
         $this->manager->flush();
+        $this->manager->persist(new ReceiverPlaybackGrantEntity(
+            Uuid::generate(), $owner, $session->getId(), $destination, 'song', (new PublicId())->toString(),
+            ['kind' => 'original'], hash('sha256', 'receiver-token'), $now, $later,
+        ));
+        $this->manager->flush();
         $this->manager->clear();
 
         $connection = $this->manager->getConnection();
@@ -242,6 +252,10 @@ final class PlaybackSchemaMappingTest extends TestCase
         self::assertSame(1, (int) $connection->fetchOne(
             "SELECT count(*) FROM playback_commands WHERE user_id = :owner AND incarnation_id IS NULL AND outcome = 'retained' AND acknowledged_at IS NOT NULL",
             ['owner' => $owner->toString()],
+        ));
+        self::assertSame(1, (int) $connection->fetchOne(
+            'SELECT count(*) FROM receiver_playback_grants WHERE user_id = :owner AND media_kind = :kind',
+            ['owner' => $owner->toString(), 'kind' => 'song'],
         ));
 
         // The owner key cascades through the session and the destination to every playback row.

@@ -845,6 +845,10 @@ A registered Bånder destination is a browser tab, of kind `browser`, or a TV in
 A Bånder component on the receiver's network that supplies discovery and control when the browser or remote server cannot provide them directly.
 It connects the listener's home receivers to playback controlled through Bånder.
 
+### Receiver media grant
+
+A revocable capability issued for one account, playback session, destination and current media item that lets an external receiver fetch only its own playback resources. The grant token is an opaque bearer value in receiver media URLs; the server stores only its hash. Delivery requires the session to remain active on that media, and renewal or revocation is an authenticated account operation that rechecks library access and never comes from a media URL. Grants never carry browser access or refresh tokens or DPoP keys.
+
 ### Playback endpoint
 
 A live player instance that can execute and report playback for a destination, such as one browser tab, a companion process or a Cast receiver application.
