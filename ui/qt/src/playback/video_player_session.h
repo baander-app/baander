@@ -41,6 +41,10 @@ class VideoPlayerSession : public QObject
     Q_PROPERTY(QVariantList subtitleTracks READ subtitleTracks NOTIFY tracksChanged)
     Q_PROPERTY(QString selectedAudioKey READ selectedAudioKey NOTIFY tracksChanged)
     Q_PROPERTY(QString selectedSubtitleKey READ selectedSubtitleKey NOTIFY tracksChanged)
+    Q_PROPERTY(QVariantList qualityChoices READ qualityChoices NOTIFY qualityChanged)
+    Q_PROPERTY(QString selectedQualityKey READ selectedQualityKey NOTIFY qualityChanged)
+    Q_PROPERTY(QString qualityMessage READ qualityMessage NOTIFY qualityChanged)
+    Q_PROPERTY(bool sourceQualityAvailable READ sourceQualityAvailable NOTIFY qualityChanged)
     Q_PROPERTY(bool skipIntroVisible READ skipIntroVisible NOTIFY skipIntroChanged)
     Q_PROPERTY(bool countdownVisible READ countdownVisible NOTIFY countdownChanged)
     Q_PROPERTY(int countdownSeconds READ countdownSeconds NOTIFY countdownChanged)
@@ -69,6 +73,7 @@ public:
 
     Q_INVOKABLE bool selectAudioTrack(const QString &key);
     Q_INVOKABLE bool selectSubtitleTrack(const QString &key);
+    Q_INVOKABLE bool selectQuality(const QString &key);
     Q_INVOKABLE void skipIntro();
     Q_INVOKABLE void cancelCountdown();
     Q_INVOKABLE void seekRelative(double deltaSeconds);
@@ -83,6 +88,10 @@ public:
     QVariantList subtitleTracks() const { return subtitleTracks_; }
     QString selectedAudioKey() const { return selectedAudioKey_; }
     QString selectedSubtitleKey() const { return selectedSubtitleKey_; }
+    QVariantList qualityChoices() const { return qualityChoices_; }
+    QString selectedQualityKey() const { return selectedQualityKey_; }
+    QString qualityMessage() const { return qualityMessage_; }
+    bool sourceQualityAvailable() const;
     bool skipIntroVisible() const { return skipIntroVisible_; }
     bool countdownVisible() const { return countdownActive_; }
     int countdownSeconds() const;
@@ -103,6 +112,7 @@ public:
 signals:
     void stateChanged();
     void tracksChanged();
+    void qualityChanged();
     void skipIntroChanged();
     void countdownChanged();
     void settingsChanged();
@@ -125,6 +135,8 @@ private:
     void setSkipIntroVisible(bool visible);
     void setErrorMessage(const QString &message);
     void rebuildTrackLists();
+    void rebuildQualityChoices();
+    void syncQualityFromEngine();
     void savePreferenceError(bool ok, const QString &error);
     static QString segmentKey(const IntroSegment &segment);
 
@@ -147,10 +159,14 @@ private:
     SubtitleSelection subtitleSelection_;
     QList<AudioTrackOption> audioTracksData_;
     QList<SubtitleTrackOption> subtitleTracksData_;
+    QList<QualityChoiceOption> qualityChoicesData_;
     QVariantList audioTracks_;
     QVariantList subtitleTracks_;
+    QVariantList qualityChoices_;
     QString selectedAudioKey_;
     QString selectedSubtitleKey_ = QStringLiteral("off");
+    QString selectedQualityKey_ = QStringLiteral("auto");
+    QString qualityMessage_;
     std::optional<int> subtitleStreamIndex_;
 
     QList<IntroSegment> introSegments_;

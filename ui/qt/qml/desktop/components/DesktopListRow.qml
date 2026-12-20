@@ -80,9 +80,11 @@ FocusScope {
         anchors.rightMargin: 12
         anchors.verticalCenter: parent.verticalCenter
         visible: root.trailingText.length > 0
+        width: Math.min(implicitWidth, Math.max(0, root.width * 0.45))
         text: root.trailingText
         typeRole: DesktopTheme.text.caption
         color: DesktopTheme.color.mutedForeground
+        elide: Text.ElideRight
     }
 
     Rectangle {

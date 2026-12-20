@@ -49,6 +49,11 @@ const PIXEL_SIZE_LITERAL = /\bfont\.pixelSize\s*:\s*\d+(?:\.\d+)?/g;
 const FONT_FAMILY_LITERAL = /\bfont\.family\s*:\s*["']/g;
 const QT_FONT_CALL = /\bQt\.font\s*\(/g;
 const WEIGHT_CONSTANT = /(?<![A-Za-z0-9_])(?:300|200|100|800|900)(?![0-9])/g;
+const PROPORTIONAL_LINE_HEIGHT = /\blineHeightMode\s*:\s*Text\.ProportionalHeight\b/g;
+const TEXT_PRIMITIVE_BLOCK = /\b(?:TypeText|DesktopText)\s*\{/g;
+const FIXED_TEXT_HEIGHT = /^[ \t]*height\s*:\s*-?\d+(?:\.\d+)?[ \t]*$/gm;
+const ELIDE_NONE = /\belide\s*:\s*Text\.ElideNone\b/;
+const WRAP_MODE = /\bwrapMode\s*:/;
 
 /** Removes QML line and block comments while preserving line numbers. */
 export function stripComments(source) {
@@ -162,6 +167,28 @@ export function auditSource(relativeFile, source) {
     }
   }
 
+  for (const match of stripped.matchAll(PROPORTIONAL_LINE_HEIGHT)) {
+    add(match.index, 'Text.ProportionalHeight multiplies the natural font box; the typography engine resolves FixedHeight pixel lines');
+  }
+  for (const match of stripped.matchAll(TEXT_PRIMITIVE_BLOCK)) {
+    let i = match.index + match[0].length;
+    let depth = 1;
+    while (i < stripped.length && depth > 0) {
+      if (stripped[i] === '{') depth += 1;
+      else if (stripped[i] === '}') depth -= 1;
+      i += 1;
+    }
+    const block = stripped.slice(match.index, i);
+    const fixedHeight = FIXED_TEXT_HEIGHT.exec(block);
+    FIXED_TEXT_HEIGHT.lastIndex = 0;
+    if (fixedHeight) {
+      add(match.index + fixedHeight.index,
+          'fixed height on a text primitive; size its container from implicitHeight and avoid clipping glyphs');
+    }
+    if (ELIDE_NONE.test(block) && !WRAP_MODE.test(block)) {
+      add(match.index, 'single-line text must elide; pair Text.ElideNone with a wrapMode or leave the default ElideRight');
+    }
+  }
   if (!allowed) {
     for (const match of stripped.matchAll(FONT_PROPERTY)) {
       const property = match[1];

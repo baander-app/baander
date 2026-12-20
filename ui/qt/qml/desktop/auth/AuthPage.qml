@@ -52,7 +52,6 @@ Item {
                     fontWeight: DesktopTheme.font.weightSemiBold
                     color: DesktopTheme.color.accentText
                     horizontalAlignment: Text.AlignHCenter
-                    elide: Text.ElideNone
                 }
 
                 DesktopText {

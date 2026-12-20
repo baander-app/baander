@@ -7,11 +7,12 @@ FocusScope {
     property bool checked: false
     property string text: ""
     property string accessibleName: ""
+    readonly property alias label: labelText
 
     signal toggled(bool checked)
 
-    implicitWidth: row.implicitWidth
-    implicitHeight: Math.max(20, row.implicitHeight)
+    implicitWidth: 16 + 8 + labelText.implicitWidth
+    implicitHeight: Math.max(20, labelText.implicitHeight)
     activeFocusOnTab: true
 
     function toggle() {
@@ -40,17 +41,22 @@ FocusScope {
         }
     }
 
-    Row {
+    Item {
         id: row
         anchors.verticalCenter: parent.verticalCenter
-        x: 0
-        spacing: 8
-        Item { width: 16; height: 16 }
+        width: parent.width
+        height: Math.max(20, labelText.implicitHeight)
+
         DesktopText {
+            id: labelText
+            anchors.left: parent.left
+            anchors.leftMargin: 24
+            anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             text: root.text
             typeRole: DesktopTheme.text.bodySm
             color: root.enabled ? DesktopTheme.color.foreground : DesktopTheme.color.mutedForeground
+            elide: Text.ElideRight
         }
     }
 

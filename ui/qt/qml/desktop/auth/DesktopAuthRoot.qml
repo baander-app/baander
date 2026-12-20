@@ -149,7 +149,6 @@ FocusScope {
                     text: "Guest account"
                     typeRole: DesktopTheme.text.caption
                     color: DesktopTheme.color.mutedForeground
-                    elide: Text.ElideNone
                 }
                 DesktopText {
                     width: parent.width
@@ -157,7 +156,6 @@ FocusScope {
                     text: "Super admin"
                     typeRole: DesktopTheme.text.caption
                     color: DesktopTheme.color.mutedForeground
-                    elide: Text.ElideNone
                 }
                 AuthButton {
                     objectName: "signedInContinueButton"

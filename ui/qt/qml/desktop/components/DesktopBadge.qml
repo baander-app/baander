@@ -6,6 +6,7 @@ Rectangle {
     id: root
     property string text: ""
     property string variant: "default"
+    readonly property alias label: badgeText
 
     readonly property color backgroundColor: {
         switch (variant) {
@@ -33,8 +34,8 @@ Rectangle {
     }
 
     implicitWidth: badgeText.implicitWidth + 14
-    implicitHeight: 20
-    radius: 10
+    implicitHeight: Math.max(20, badgeText.implicitHeight + 4)
+    radius: implicitHeight / 2
     color: backgroundColor
     border.width: variant === "outline" ? 1 : 0
     border.color: DesktopTheme.color.border
@@ -42,9 +43,11 @@ Rectangle {
     DesktopText {
         id: badgeText
         anchors.centerIn: parent
+        width: Math.min(implicitWidth, Math.max(0, root.width - 12))
         text: root.text
         typeRole: DesktopTheme.text.caption
         fontWeight: DesktopTheme.font.weightMedium
         color: root.foregroundColor
+        elide: Text.ElideRight
     }
 }

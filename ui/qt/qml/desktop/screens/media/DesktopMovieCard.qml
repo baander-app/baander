@@ -38,12 +38,13 @@ FocusScope {
         return isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
     }
     readonly property string metaText: root.buildMeta()
+    readonly property real posterHeight: Math.round(root.width * 3 / 2)
 
     readonly property alias poster: posterArt
     readonly property alias titleText: titleLabel
     readonly property alias menuButton: menuButtonItem
     readonly property alias menu: actionMenu
-    readonly property alias playButton: playButtonItem
+    readonly property alias playButton: playButtonState
     readonly property alias errorLabel: errorText
 
     signal changed()
@@ -51,7 +52,8 @@ FocusScope {
     signal addToCollectionRequested(var movie)
 
     width: 168
-    height: 336
+    implicitHeight: root.posterHeight + 8 + captionRow.height
+    height: implicitHeight
     activeFocusOnTab: true
 
     onMovieChanged: {
@@ -270,6 +272,11 @@ FocusScope {
         else if (id === "open") root.openDetail();
     }
 
+    QtObject {
+        id: playButtonState
+        readonly property bool enabled: !root.busy && root.primaryVideo() !== null
+    }
+
     Connections {
         target: root.controller
         enabled: root.controller !== null
@@ -295,28 +302,25 @@ FocusScope {
         }
     }
 
-    Column {
+    Rectangle {
+        id: cardSurface
         anchors.fill: parent
-        spacing: 6
+        radius: DesktopTheme.radius.lg
+        color: root.cardColor
+        clip: true
 
-        Item {
+        Rectangle {
             id: posterBox
             width: parent.width
-            height: 252
+            height: root.posterHeight
+            color: DesktopTheme.color.muted
 
-            Rectangle {
+            DesktopArtwork {
+                id: posterArt
                 anchors.fill: parent
-                radius: DesktopTheme.radius.lg
-                color: DesktopTheme.color.muted
-                clip: true
-
-                DesktopArtwork {
-                    id: posterArt
-                    anchors.fill: parent
-                    source: root.movie && root.movie.posterUrl ? String(root.movie.posterUrl) : ""
-                    iconName: "movies"
-                    iconSize: 30
-                }
+                source: root.movie && root.movie.posterUrl ? String(root.movie.posterUrl) : ""
+                iconName: "movies"
+                iconSize: 30
             }
 
             Rectangle {
@@ -344,70 +348,79 @@ FocusScope {
             }
         }
 
-        DesktopText {
-            id: titleLabel
-            objectName: "movieCardTitle"
-            width: parent.width
-            text: root.movieTitle
-            typeRole: DesktopTheme.text.bodySm
-            fontWeight: 500
-            color: DesktopTheme.color.foreground
-            elide: Text.ElideRight
-        }
+        Item {
+            id: captionRow
+            x: 8
+            y: posterBox.height + 4
+            width: parent.width - 16
+            height: Math.max(captionColumn.implicitHeight, menuButtonItem.height)
 
-        DesktopText {
-            width: parent.width
-            visible: text.length > 0
-            text: root.metaText
-            typeRole: DesktopTheme.text.caption
-            color: DesktopTheme.color.mutedForeground
-            elide: Text.ElideRight
-        }
+            Column {
+                id: captionColumn
+                width: parent.width - menuButtonItem.width - 4
+                spacing: 2
 
-        Row {
-            width: parent.width
-            spacing: 4
+                DesktopText {
+                    id: titleLabel
+                    objectName: "movieCardTitle"
+                    width: parent.width
+                    text: root.movieTitle
+                    typeRole: DesktopTheme.text.bodySm
+                    fontWeight: 500
+                    color: DesktopTheme.color.foreground
+                    elide: Text.ElideRight
+                }
 
-            DesktopButton {
-                id: playButtonItem
-                objectName: "movieCardPlay"
-                width: Math.max(56, parent.width - menuButtonItem.width - 4)
-                height: 28
-                text: root.resumable ? "Resume" : "Play"
-                iconName: "play"
-                size: "sm"
-                variant: "secondary"
-                enabled: !root.busy && root.primaryVideo() !== null
-                onClicked: root.playMovie()
+                DesktopText {
+                    width: parent.width
+                    visible: text.length > 0
+                    text: root.metaText
+                    typeRole: DesktopTheme.text.caption
+                    color: DesktopTheme.color.mutedForeground
+                    elide: Text.ElideRight
+                }
+
+                DesktopText {
+                    id: errorText
+                    objectName: "movieCardError"
+                    width: parent.width
+                    visible: text.length > 0
+                    text: root.actionError
+                    typeRole: DesktopTheme.text.caption
+                    color: DesktopTheme.color.destructive
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
+                    maximumLineCount: 2
+                }
             }
 
             DesktopIconButton {
                 id: menuButtonItem
                 objectName: "movieCardMenu"
+                anchors.right: parent.right
+                anchors.top: parent.top
                 iconName: "more"
                 tooltip: "Options for " + root.movieTitle
-                size: "iconSm"
+                size: "iconXs"
                 variant: "ghost"
                 enabled: !root.busy
                 onClicked: {
                     if (actionMenu.opened) actionMenu.close();
-                    else actionMenu.showAt(0, root.height - 28);
+                    else actionMenu.showAt(-menuButtonItem.width, root.height - 28);
                 }
             }
         }
+    }
 
-        DesktopText {
-            id: errorText
-            objectName: "movieCardError"
-            width: parent.width
-            visible: text.length > 0
-            text: root.actionError
-            typeRole: DesktopTheme.text.caption
-            color: DesktopTheme.color.destructive
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
-            maximumLineCount: 2
-        }
+    Rectangle {
+        anchors.fill: parent
+        anchors.margins: -DesktopTheme.focus.ringOffset
+        z: 1000
+        radius: DesktopTheme.radius.lg + DesktopTheme.focus.ringOffset
+        color: "transparent"
+        border.width: DesktopTheme.focus.ringWidth
+        border.color: DesktopTheme.focus.ringColor
+        visible: root.activeFocus
     }
 
     DesktopMenu {

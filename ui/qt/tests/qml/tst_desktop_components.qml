@@ -289,6 +289,49 @@ TestCase {
         verify(spinner !== null);
     }
 
+    function test_labels_elide_and_text_stays_inside_their_containers() {
+        const button = create(buttonComponent, {
+            text: "A very long button label that cannot fit",
+            width: 80
+        });
+        wait(0);
+        verify(button.label.clip);
+        compare(button.label.lineHeightMode, Text.FixedHeight);
+        compare(button.label.elide, Text.ElideRight);
+        verify(button.label.width <= button.width - 2 * button.horizontalPadding + 0.01);
+        verify(button.label.implicitHeight <= button.height + 0.01);
+
+        const badge = create(badgeComponent, { text: "A very long badge label", width: 60 });
+        wait(0);
+        verify(badge.label.clip);
+        verify(badge.label.width <= badge.width);
+        verify(badge.label.implicitHeight <= badge.height + 0.01);
+
+        const check = create(checkboxComponent, { text: "A very long checkbox label", width: 90 });
+        wait(0);
+        verify(check.label.clip);
+        compare(check.label.elide, Text.ElideRight);
+        verify(check.label.x + check.label.width <= check.width + 0.01);
+        verify(check.label.implicitHeight <= check.height + 0.01);
+
+        const toggle = create(switchComponent, { text: "A very long switch label", width: 96 });
+        wait(0);
+        verify(toggle.label.clip);
+        compare(toggle.label.elide, Text.ElideRight);
+        verify(toggle.label.x + toggle.label.width <= toggle.width + 0.01);
+        verify(toggle.label.implicitHeight <= toggle.height + 0.01);
+
+        const tooltip = create(tooltipComponent, {
+            text: "A long tooltip explanation that wraps instead of extending past the window edge",
+            shown: true
+        });
+        wait(0);
+        verify(tooltip.bubble.width <= 320);
+        verify(tooltip.label.width <= 304);
+        verify(tooltip.label.implicitHeight + 4 <= tooltip.bubble.height + 0.01);
+        tooltip.shown = false;
+    }
+
     function test_tooltip_uses_the_shell_layer_and_positions_below_its_target() {
         const host = create(hostComponent, {});
         DesktopTooltipLayer.host = host;

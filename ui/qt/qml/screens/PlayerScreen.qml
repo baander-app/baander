@@ -27,8 +27,11 @@ FocusScope {
     property bool paused: false
     property var audioTracks: []
     property var subtitleTracks: []
+    property var qualityChoices: []
     property string selectedAudioKey: ""
     property string selectedSubtitleKey: "off"
+    property string selectedQualityKey: "auto"
+    property string qualityMessage: ""
     property bool skipIntroVisible: false
     property bool countdownVisible: false
     property int countdownSeconds: 0
@@ -67,6 +70,15 @@ FocusScope {
         ? session.selectedAudioKey : selectedAudioKey
     readonly property string resolvedSelectedSubtitleKey: session && session.selectedSubtitleKey !== undefined
         ? session.selectedSubtitleKey : selectedSubtitleKey
+    readonly property var resolvedQualityChoices: session && session.qualityChoices !== undefined
+        ? session.qualityChoices : qualityChoices
+    readonly property string resolvedSelectedQualityKey: session && session.selectedQualityKey !== undefined
+        ? String(session.selectedQualityKey) : selectedQualityKey
+    readonly property string resolvedQualityMessage: session && session.qualityMessage !== undefined
+        ? String(session.qualityMessage) : qualityMessage
+    readonly property bool qualitySourceAvailable: (session && session.sourceQualityAvailable !== undefined
+        ? session.sourceQualityAvailable === true
+        : (engine && engine.sourceQualityAvailable === true))
     readonly property bool screenSkipIntroVisible: session && session.skipIntroVisible !== undefined
         ? session.skipIntroVisible : skipIntroVisible
     readonly property bool screenCountdownVisible: session && session.countdownVisible !== undefined
@@ -91,6 +103,7 @@ FocusScope {
 
     readonly property var audioOptions: buildAudioOptions()
     readonly property var subtitleOptions: buildSubtitleOptions()
+    readonly property var qualityOptions: buildQualityOptions()
 
     property alias backButton: backControl
     property alias titleText: titleLabel
@@ -101,12 +114,15 @@ FocusScope {
     property alias informationLineText: infoLine
     property alias audioButton: audioControl
     property alias subtitleButton: subtitleControl
+    property alias qualityButton: qualityControl
     property alias discMenuButton: discMenuControl
     property alias volumeDownButton: volumeDownControl
     property alias volumeUpButton: volumeUpControl
     property alias volumeTextLabel: volumeLabel
     property alias audioPanel: audioPanelControl
     property alias subtitlePanel: subtitlePanelControl
+    property alias qualityPanel: qualityPanelControl
+    property alias qualityNoticeLabel: qualityNoticeLabel
     property alias skipIntroButton: skipIntroControl
     property alias countdownCard: countdownCard
     property alias countdownCancelButton: countdownCancelControl
@@ -122,6 +138,7 @@ FocusScope {
     signal togglePauseRequested()
     signal audioTrackChosen(string key)
     signal subtitleTrackChosen(string key)
+    signal qualityChosen(string key)
     signal skipIntroRequested()
     signal nextEpisodeRequested()
     signal countdownCancelled()
@@ -165,6 +182,22 @@ FocusScope {
         return out;
     }
 
+    function buildQualityOptions() {
+        const source = root.resolvedQualityChoices || [];
+        const out = [{ key: "auto", label: "Auto" }];
+        for (let i = 0; i < source.length; i++) {
+            const choice = source[i];
+            if (!choice || !choice.id) continue;
+            const key = String(choice.id);
+            if (key === "source" && !root.qualitySourceAvailable) continue;
+            out.push({
+                key: key,
+                label: String(choice.label || key)
+            });
+        }
+        return out;
+    }
+
     function isDescendant(item, ancestor) {
         if (!item || !ancestor) return false;
         let node = item;
@@ -187,6 +220,7 @@ FocusScope {
         const controls = [];
         if (root.chromeVisible) {
             if (root.backButton.visible) controls.push(root.backButton);
+            if (root.qualityButton.visible) controls.push(root.qualityButton);
             if (root.audioButton.visible) controls.push(root.audioButton);
             if (root.subtitleButton.visible) controls.push(root.subtitleButton);
             if (root.discMenuButton.visible) controls.push(root.discMenuButton);
@@ -215,6 +249,7 @@ FocusScope {
     function activateFocused() {
         const focused = root.Window.activeFocusItem;
         if (isDescendant(focused, root.backButton)) root.requestLeave();
+        else if (isDescendant(focused, root.qualityButton)) root.toggleQualityPanel();
         else if (isDescendant(focused, root.audioButton)) root.toggleAudioPanel();
         else if (isDescendant(focused, root.subtitleButton)) root.toggleSubtitlePanel();
         else if (isDescendant(focused, root.discMenuButton)) root.returnToDiscMenu();
@@ -228,7 +263,8 @@ FocusScope {
     function showChrome() {
         if (!root.chromeVisible) root.chromeVisible = true;
         const focused = root.Window.activeFocusItem;
-        const inside = root.backButton.activeFocus || root.audioButton.activeFocus || root.subtitleButton.activeFocus
+        const inside = root.backButton.activeFocus || root.qualityButton.activeFocus
+            || root.audioButton.activeFocus || root.subtitleButton.activeFocus
             || root.discMenuButton.activeFocus
             || root.volumeDownButton.activeFocus || root.volumeUpButton.activeFocus
             || root.skipIntroButton.activeFocus || root.countdownCancelButton.activeFocus;
@@ -240,6 +276,7 @@ FocusScope {
     }
 
     function hideChrome() {
+        if (root.qualityPanel.open) root.qualityPanel.close();
         if (root.audioPanel.open) root.audioPanel.close();
         if (root.subtitlePanel.open) root.subtitlePanel.close();
         root.chromeVisible = false;
@@ -259,6 +296,7 @@ FocusScope {
     }
 
     function requestLeave() {
+        if (root.qualityPanel.open) { root.qualityPanel.close(); return; }
         if (root.audioPanel.open) { root.audioPanel.close(); return; }
         if (root.subtitlePanel.open) { root.subtitlePanel.close(); return; }
         if (root.returnToDiscMenu()) return;
@@ -299,6 +337,7 @@ FocusScope {
     }
 
     function handleBack() {
+        if (root.qualityPanel.open) { root.qualityPanel.close(); return; }
         if (root.audioPanel.open) { root.audioPanel.close(); return; }
         if (root.subtitlePanel.open) { root.subtitlePanel.close(); return; }
         if (root.chromeVisible) root.hideChrome();
@@ -345,14 +384,23 @@ FocusScope {
         root.setVolume(root.engineVolume + delta);
     }
 
+    function toggleQualityPanel() {
+        const opening = !root.qualityPanel.open;
+        if (root.audioPanel.open) root.audioPanel.close();
+        if (root.subtitlePanel.open) root.subtitlePanel.close();
+        root.qualityPanel.open = opening;
+    }
+
     function toggleAudioPanel() {
         const opening = !root.audioPanel.open;
+        if (root.qualityPanel.open) root.qualityPanel.close();
         if (root.subtitlePanel.open) root.subtitlePanel.close();
         root.audioPanel.open = opening;
     }
 
     function toggleSubtitlePanel() {
         const opening = !root.subtitlePanel.open;
+        if (root.qualityPanel.open) root.qualityPanel.close();
         if (root.audioPanel.open) root.audioPanel.close();
         root.subtitlePanel.open = opening;
     }
@@ -373,6 +421,14 @@ FocusScope {
         root.subtitleTrackChosen(option.key);
     }
 
+    function chooseQualityOption(option) {
+        if (!option || !option.key) return;
+        if (root.session && typeof root.session.selectQuality === "function") {
+            root.session.selectQuality(option.key);
+        }
+        root.qualityChosen(option.key);
+    }
+
     function activateSkipIntro() {
         if (root.session && typeof root.session.skipIntro === "function") root.session.skipIntro();
         root.skipIntroRequested();
@@ -387,7 +443,8 @@ FocusScope {
 
     function handlePanelKey(name) {
         let panel = null;
-        if (root.audioPanel.open) panel = root.audioPanel;
+        if (root.qualityPanel.open) panel = root.qualityPanel;
+        else if (root.audioPanel.open) panel = root.audioPanel;
         else if (root.subtitlePanel.open) panel = root.subtitlePanel;
         if (!panel) return false;
         if (name === "escape" || name === "back") {
@@ -502,6 +559,7 @@ FocusScope {
         if (root.discMenuVisible) {
             root.chromeVisibleBeforeDiscMenu = root.chromeVisible;
             root.chromeVisible = false;
+            if (root.qualityPanel.open) root.qualityPanel.close();
             if (root.audioPanel.open) root.audioPanel.close();
             if (root.subtitlePanel.open) root.subtitlePanel.close();
             root.forceActiveFocus();
@@ -529,6 +587,7 @@ FocusScope {
 
     onChromeVisibleChanged: {
         if (!root.chromeVisible) {
+            if (root.qualityPanel.open) root.qualityPanel.close();
             if (root.audioPanel.open) root.audioPanel.close();
             if (root.subtitlePanel.open) root.subtitlePanel.close();
         }
@@ -618,6 +677,15 @@ FocusScope {
             anchors.rightMargin: Theme.safeArea.horizontal
             y: Theme.safeArea.vertical
             spacing: Theme.space.sm
+
+            FocusButton {
+                id: qualityControl
+                objectName: "playerQualityButton"
+                visible: root.qualityOptions.length > 1 && !root.discTitlePlaying
+                text: "Quality"
+                variant: "secondary"
+                onActivated: root.toggleQualityPanel()
+            }
 
             FocusButton {
                 id: audioControl
@@ -732,6 +800,18 @@ FocusScope {
                         color: Theme.color.mutedForeground
                     }
                 }
+            }
+
+            TypeText {
+                id: qualityNoticeLabel
+                objectName: "playerQualityNotice"
+                width: parent.width
+                visible: text.length > 0
+                text: root.resolvedQualityMessage
+                typeRole: Theme.text.bodySm
+                color: Theme.color.warning
+                horizontalAlignment: Text.AlignLeft
+                elide: Text.ElideRight
             }
 
             TypeText {
@@ -855,6 +935,22 @@ FocusScope {
         returnFocusItem: root.subtitleButton
         onChosen: function(index, value) {
             root.chooseSubtitleOption(value);
+        }
+    }
+
+    Panel {
+        id: qualityPanelControl
+        objectName: "playerQualityPanel"
+        x: root.width - width - Theme.safeArea.horizontal
+        y: Theme.safeArea.vertical + Theme.row.listHeight + Theme.space.sm
+        preferredWidth: 520
+        title: "Quality"
+        model: root.qualityOptions
+        optionHeight: root.panelOptionHeight
+        autoFocus: true
+        returnFocusItem: root.qualityButton
+        onChosen: function(index, value) {
+            root.chooseQualityOption(value);
         }
     }
 

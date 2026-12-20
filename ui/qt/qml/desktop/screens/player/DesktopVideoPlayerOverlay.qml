@@ -110,6 +110,23 @@ FocusScope {
     readonly property bool hasError: root.errorMessage.length > 0
     readonly property var audioOptions: root.buildAudioOptions()
     readonly property var subtitleOptions: root.buildSubtitleOptions()
+    readonly property var qualityChoices: []
+    readonly property string selectedQualityKey: {
+        if (root.session && root.session.selectedQualityKey !== undefined) {
+            return String(root.session.selectedQualityKey);
+        }
+        if (root.engine && root.engine.qualityTier !== undefined
+                && String(root.engine.qualityTier).length > 0) {
+            return String(root.engine.qualityTier);
+        }
+        return "auto";
+    }
+    readonly property string qualityMessage: root.session && root.session.qualityMessage !== undefined
+        ? String(root.session.qualityMessage) : ""
+    readonly property bool qualitySourceAvailable: (root.session && root.session.sourceQualityAvailable !== undefined
+        ? root.session.sourceQualityAvailable === true
+        : (root.engine && root.engine.sourceQualityAvailable === true))
+    readonly property var qualityOptions: root.buildQualityOptions()
     readonly property string positionText: root.formatTime(root.position)
     readonly property string durationText: root.formatTime(root.duration)
     readonly property string volumeText: "Volume " + Math.round(root.volume * 100) + "%"
@@ -130,6 +147,8 @@ FocusScope {
     readonly property alias fullscreenButton: fullscreenControl
     readonly property alias audioCombo: audioComboItem
     readonly property alias subtitleCombo: subtitleComboItem
+    readonly property alias qualityCombo: qualityComboItem
+    readonly property alias qualityNoticeText: qualityNoticeLabel
     readonly property alias skipIntroButton: skipIntroControl
     readonly property alias countdownCard: countdownCardItem
     readonly property alias countdownCancelButton: countdownCancelControl
@@ -237,7 +256,8 @@ FocusScope {
         return root.active && root.chromeVisible && root.playing && !root.paused
             && !root.hasError && !root.loading && !root.discMenuVisible
             && !(audioComboItem.popup && audioComboItem.popup.opened)
-            && !(subtitleComboItem.popup && subtitleComboItem.popup.opened);
+            && !(subtitleComboItem.popup && subtitleComboItem.popup.opened)
+            && !(qualityComboItem.popup && qualityComboItem.popup.opened);
     }
 
     function scheduleChromeHide() {
@@ -339,6 +359,23 @@ FocusScope {
         return out;
     }
 
+    function buildQualityOptions() {
+        const out = [{ value: "auto", label: "Auto" }];
+        const source = root.session && root.session.qualityChoices !== undefined
+            ? (root.session.qualityChoices || []) : (root.qualityChoices || []);
+        for (let i = 0; i < source.length; ++i) {
+            const choice = source[i];
+            if (!choice || !choice.id) continue;
+            const key = String(choice.id);
+            if (key === "source" && !root.qualitySourceAvailable) continue;
+            out.push({
+                value: key,
+                label: String(choice.label || key)
+            });
+        }
+        return out;
+    }
+
     function togglePlayPause() {
         if (!root.engine) return;
         if (typeof root.engine.togglePause === "function") root.engine.togglePause();
@@ -407,6 +444,17 @@ FocusScope {
         if (root.engine && typeof root.engine.selectSubtitleTrack === "function") {
             const number = value === "off" ? -1 : Number(value);
             if (isFinite(number)) root.engine.selectSubtitleTrack(number, value === "off" ? "" : value);
+        }
+    }
+
+    function chooseQualityKey(key) {
+        const value = String(key || "auto");
+        if (root.session && typeof root.session.selectQuality === "function") {
+            root.session.selectQuality(value);
+            return;
+        }
+        if (root.engine && typeof root.engine.selectQualityTier === "function") {
+            root.engine.selectQualityTier(value === "auto" ? "" : value);
         }
     }
 
@@ -666,6 +714,17 @@ FocusScope {
                     }
                 }
 
+                DesktopText {
+                    id: qualityNoticeLabel
+                    objectName: "desktopPlayerQualityNotice"
+                    width: parent.width
+                    visible: text.length > 0
+                    text: root.qualityMessage
+                    typeRole: DesktopTheme.text.bodySm
+                    color: DesktopTheme.color.warning
+                    elide: Text.ElideRight
+                }
+
                 Item {
                     width: parent.width
                     height: Math.max(18, readoutRow.implicitHeight)
@@ -829,6 +888,20 @@ FocusScope {
                             value: root.selectedSubtitleKey
                             enabled: root.subtitleOptions.length > 1 || root.selectedSubtitleKey !== "off"
                             onOptionSelected: function(value) { root.chooseSubtitleKey(value); }
+                        }
+
+                        DesktopComboBox {
+                            id: qualityComboItem
+                            objectName: "desktopPlayerQuality"
+                            visible: root.qualityOptions.length > 1 && !root.discTitlePlaying
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 132
+                            height: 32
+                            placeholderText: "Quality"
+                            options: root.qualityOptions
+                            value: root.selectedQualityKey
+                            enabled: root.qualityOptions.length > 1
+                            onOptionSelected: function(value) { root.chooseQualityKey(value); }
                         }
 
                         Item { width: 4; height: 1 }

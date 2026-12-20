@@ -69,9 +69,42 @@ private slots:
         QVERIFY(player.propertyString(u"mpv-version"_s).contains(u"mpv"_s));
         QCOMPARE(player.propertyString(u"wayland-app-id"_s), u"app.baander"_s);
         QCOMPARE(player.propertyString(u"title"_s), u"Bånder"_s);
-        QCOMPARE(player.propertyInt64(u"demuxer-max-bytes"_s), 1073741824LL);
+        QCOMPARE(player.propertyInt64(u"demuxer-max-bytes"_s), 268435456LL);
+        QCOMPARE(player.propertyInt64(u"demuxer-max-back-bytes"_s), 33554432LL);
+        QCOMPARE(player.propertyDouble(u"cache-secs"_s), 120.0);
         QCOMPARE(player.propertyString(u"target-colorspace-hint"_s), u"yes"_s);
         QCOMPARE(player.propertyString(u"input-conf"_s), u"/tmp/baander-input.conf"_s);
+    }
+
+    void boundsLowBitrateReadAheadByCacheSeconds()
+    {
+        if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);
+        const int seconds = 300;
+        MediaHttpServer server(makeY4m(32, 18, 24, 24 * seconds));
+        MpvPlayer player;
+        int loaded = 0;
+        connect(&player, &MediaBackend::fileLoaded, this, [&] { ++loaded; });
+        QString error;
+        QVERIFY2(player.initialize(mpvTestOptions(), &error), qPrintable(error));
+        QVERIFY(player.load(server.url(), 0.0, true));
+        QTRY_VERIFY_WITH_TIMEOUT(loaded > 0, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT([&] {
+            const QVariantMap cache = player.property(u"demuxer-cache-state"_s).toMap();
+            return cache.value(u"cache-duration"_s).toDouble() >= 90.0;
+        }(), 5000);
+        QTest::qWait(500);
+        const QVariantMap cache = player.property(u"demuxer-cache-state"_s).toMap();
+        const double duration = cache.value(u"cache-duration"_s).toDouble();
+        const int cacheSeconds = mpvTestOptions().value(u"cache-secs"_s).toInt();
+        QCOMPARE(cacheSeconds, 120);
+        QVERIFY2(duration > 0.0 && duration <= cacheSeconds + 5.0,
+                 qPrintable(QStringLiteral("cache-duration %1").arg(duration)));
+        const qint64 totalBytes = (qint64(32) * 18 * 3 / 2 + 6) * 24 * seconds;
+        QVERIFY2(cache.value(u"fw-bytes"_s).toLongLong() < totalBytes,
+                 qPrintable(QStringLiteral("fw-bytes %1 of %2")
+                                .arg(cache.value(u"fw-bytes"_s).toLongLong())
+                                .arg(totalBytes)));
+        player.stop();
     }
 
     void initializesSdrFallbackOptions()

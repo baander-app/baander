@@ -86,10 +86,11 @@ QString testSidecarKey(QChar digit)
     return QStringLiteral("x") + QString(32, digit);
 }
 
-QJsonObject information(const QJsonArray &audio, const QJsonArray &subtitles)
+QJsonObject information(const QJsonArray &audio, const QJsonArray &subtitles,
+                        const QJsonArray &qualities = QJsonArray())
 {
     return QJsonObject{
-        {u"qualityChoices"_s, QJsonArray{}},
+        {u"qualityChoices"_s, qualities},
         {u"audioTracks"_s, audio},
         {u"subtitleTracks"_s, subtitles},
         {u"chapters"_s, QJsonArray{}},
@@ -309,6 +310,8 @@ struct Fixture {
     QList<QJsonObject> deliveryRequests;
     QList<QJsonObject> audioPutBodies;
     QList<QJsonObject> subtitlePutBodies;
+    bool sourceQualityAvailable = false;
+    QString unavailableQuality;
     QStringList subSignRequests;
     QStringList subAssetReads;
     std::function<LocalHttpServer::Response(const LocalHttpServer::Request &, const QJsonObject &)> onPutAudio;
@@ -392,6 +395,14 @@ struct Fixture {
         if (path == "/api/stream/delivery" && method == "POST") {
             const QJsonObject body = requestBody(request);
             deliveryRequests.append(body);
+            if (!unavailableQuality.isEmpty()
+                && body.value(u"qualityTier"_s).toString() == unavailableQuality) {
+                return jsonResponse(200, QJsonObject{
+                    {u"kind"_s, u"incompatible"_s},
+                    {u"reason"_s, u"requested_quality_unavailable"_s},
+                    {u"requestId"_s, body.value(u"requestId"_s).toString()},
+                });
+            }
             QJsonObject selection{
                 {u"container"_s, u"matroska"_s}, {u"transport"_s, u"file"_s},
                 {u"videoStreamIndex"_s, 0},
@@ -406,6 +417,7 @@ struct Fixture {
                 {u"selection"_s, selection},
                 {u"subtitleDelivery"_s, body.contains(u"selectedSubtitleKey"_s) ? u"independent"_s : u"off"_s},
             };
+            if (sourceQualityAvailable) answer.insert(u"sourceQualityAvailable"_s, true);
             if (body.contains(u"selectedSubtitleKey"_s)) {
                 answer.insert(u"selectedSubtitleKey"_s, body.value(u"selectedSubtitleKey"_s));
             }
@@ -940,6 +952,56 @@ private slots:
         }
         QCOMPARE(nextDelivery.value(u"selectedSubtitleKey"_s).toString(), key2);
         QVERIFY(!nextDelivery.contains(u"selectedSubtitleRevision"_s));
+    }
+
+    void choosingQualityRenegotiatesAndFallsBackToAutoWhenUnavailable()
+    {
+        Fixture fixture;
+        fixture.sourceQualityAvailable = true;
+        const QJsonArray qualities{
+            QJsonObject{{u"id"_s, u"source"_s}, {u"label"_s, u"Source (1080p)"_s}, {u"width"_s, 1920}, {u"height"_s, 1080}},
+            QJsonObject{{u"id"_s, u"1080p"_s}, {u"label"_s, u"1080p"_s}, {u"width"_s, 1920}, {u"height"_s, 1080}},
+            QJsonObject{{u"id"_s, u"720p"_s}, {u"label"_s, u"720p"_s}, {u"width"_s, 1280}, {u"height"_s, 720}},
+        };
+        fixture.info.insert(u"video-1"_s, information(
+            QJsonArray{audioTrack(u"a1-en"_s, 1, u"eng"_s, 6, true)},
+            QJsonArray{subtitleTrack(u"s1-en"_s, 4, u"eng"_s)}, qualities));
+        fixture.audioPrefs.insert(u"video-1|ep-1"_s, audioSelection(1, u"a1-en"_s, u"source"_s));
+        fixture.subtitlePrefs.insert(u"video-1|ep-1"_s, subtitleSelection(1, QString(), u"source"_s));
+
+        fixture.session.open(episodeRequest());
+        QTRY_COMPARE(fixture.session.state(), u"ready"_s);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        QCOMPARE(fixture.session.qualityChoices().size(), 3);
+        QCOMPARE(fixture.session.selectedQualityKey(), u"auto"_s);
+        QVERIFY(fixture.session.sourceQualityAvailable());
+
+        QVERIFY(!fixture.session.selectQuality(u"480p"_s));
+        QVERIFY(!fixture.session.selectQuality(u"bogus"_s));
+        QVERIFY(fixture.session.selectQuality(u"720p"_s));
+        QTRY_COMPARE(fixture.session.selectedQualityKey(), u"720p"_s);
+        QTRY_COMPARE(fixture.deliveryRequests.last().value(u"qualityTier"_s).toString(), u"720p"_s);
+        QTRY_COMPARE(fixture.backend->loads.size(), 2);
+        QCOMPARE(fixture.engine.qualityTier(), u"720p"_s);
+
+        fixture.backend->emitPosition(18.0);
+        fixture.unavailableQuality = u"1080p"_s;
+        QVERIFY(fixture.session.selectQuality(u"1080p"_s));
+        QTRY_COMPARE(fixture.session.selectedQualityKey(), u"auto"_s);
+        QVERIFY(fixture.session.qualityMessage().contains(u"Auto"_s));
+        QTRY_VERIFY(!fixture.deliveryRequests.last().contains(u"qualityTier"_s));
+        QTRY_COMPARE(fixture.backend->loads.size(), 3);
+        QCOMPARE(fixture.backend->loads.last().start, 18.0);
+        QVERIFY(fixture.engine.state() != u"error"_s);
+
+        QVERIFY(fixture.session.selectQuality(u"source"_s));
+        QTRY_COMPARE(fixture.session.selectedQualityKey(), u"source"_s);
+        QTRY_COMPARE(fixture.deliveryRequests.last().value(u"qualityTier"_s).toString(), u"source"_s);
+        QTRY_COMPARE(fixture.backend->loads.size(), 4);
+        QVERIFY(fixture.session.selectQuality(u"auto"_s));
+        QTRY_COMPARE(fixture.session.selectedQualityKey(), u"auto"_s);
+        QTRY_VERIFY(!fixture.deliveryRequests.last().contains(u"qualityTier"_s));
+        QTRY_COMPARE(fixture.backend->loads.size(), 5);
     }
 
     void selectingSidecarTrackSavesSeriesChoiceAndReplacesAsset()

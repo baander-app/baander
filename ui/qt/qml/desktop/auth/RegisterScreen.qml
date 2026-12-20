@@ -89,7 +89,6 @@ AuthPage {
                 text: "Use 8 to 255 characters."
                 typeRole: DesktopTheme.text.caption
                 color: DesktopTheme.color.mutedForeground
-                elide: Text.ElideNone
             }
 
             AuthButton {

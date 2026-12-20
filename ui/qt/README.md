@@ -50,8 +50,10 @@ expected value. Embedded stream selection stays available alongside sidecar trac
 transitions the engine to its error state. The box capability profile
 declares Matroska, MP4, WebM, H.264, HEVC, AV1, VVC, ten-bit HDR and passthrough codecs (`ac3`, `eac3`, `dts`, `truehd`);
 disc titles request the `source` quality tier. On Linux, mpv runs in `NativeWindow` mode with `demuxer-max-bytes`
-set to 1 GiB, `gpu-next` over Vulkan with `target-colorspace-hint`, and the Bånder app id and title. Without KWin
-colour management and Vulkan it plays SDR and says why in the information line. The app overlay uses LayerShellQt when
+set to 256 MiB, `cache-secs` set to 120 s so low-bitrate streams cache only two minutes instead of the full byte cap,
+and `demuxer-max-back-bytes` at 32 MiB, `gpu-next` over Vulkan with `target-colorspace-hint`, and the Bånder app id
+and title. Without KWin colour management and Vulkan it plays SDR and says why in the information line. The app
+overlay uses LayerShellQt when available
 available (keyboard mode Exclusive while browsing and None during playback, with mpv's `input.conf` forwarding keys
 as `script-message`); without LayerShellQt it keeps the same state on a plain window. On macOS, Windows and Linux
 without LayerShellQt, `VideoPlaybackEngine` selects `RenderContext` mode: mpv uses `vo=libmpv` with
@@ -516,12 +518,16 @@ sidebar (56 px collapsed), 360 px context panel and 92 px now-playing bar.
 ### Typography
 
 The Qt client follows the typography rules in `ui/DESIGN.md`. Both `TypeText` (`Baander.Components`, TV) and
-`DesktopText` (`Baander.Desktop.Components`, desktop) bind each `Text` to a generated `TextRole`: size, weight,
-tracking (already scaled from em to pixels by the generator), capitalization, the UI or mono family, proportional
-line height and the variable font weight. The mono roles (`timecode` and `monoSm`) select Geist Mono and enable the
-OpenType `tnum` feature so digits keep their width; a primitive's `mono: true` applies the mono family and `tnum`
-while keeping its role's size and weight, and `fontWeight` overrides semantic emphasis within 400–700. Components
-use the theme's weight tokens for the button, badge and active-row weights instead of literal values.
+`DesktopText` (`Baander.Desktop.Components`, desktop) bind each `Text` to the resolved values from
+`Baander.Typography`: a generated `TextRole` contributes size, weight, tracking (already scaled from em to pixels
+by the generator), capitalization and the UI or mono family, and the typography engine resolves the script rules
+to a pixel line box. The line box stays the CSS line-height (the role multiplier applied to the resolved font
+size) in Qt's `FixedHeight` mode; Qt's `ProportionalHeight` multiplies the font's natural line box instead, about a
+third taller, which made labels overflow rows sized from the web tokens. The mono roles (`timecode` and `monoSm`)
+select Geist Mono and enable the OpenType `tnum` feature so digits keep their width; a primitive's `mono: true`
+applies the mono family and `tnum` while keeping its role's size and weight, and `fontWeight` overrides semantic
+emphasis within 400–700. Components use the theme's weight tokens for the button, badge and active-row weights
+instead of literal values.
 
 The client bundles ten OFL variable fonts under `ui/qt/fonts/` as WOFF2 resources under `:/baander/fonts/`: Geist,
 Geist Mono, Noto Sans, Noto Sans Mono, Noto Sans Thai, Noto Sans Myanmar, Noto Sans SC, Noto Sans TC, Noto Sans JP
@@ -533,21 +539,28 @@ TC 5,424,160, Noto Sans JP 4,350,080 and Noto Sans KR 3,908,716. The OFL texts a
 `ui/qt/fonts/licenses/Geist-OFL.txt` and `ui/qt/fonts/licenses/Noto-OFL.txt`; the RPM installs them under
 `/usr/share/licenses/baander-tv/`.
 
-`Baander.Typography` (`ui/qt/qml/typography/Typography.qml`) holds the shared script and input rules used by both
-text primitives. It detects Thai, Burmese, Hangul, kana, Han and Cyrillic from code points because the QML engine has
+`Baander.Typography` (`ui/qt/qml/typography/Typography.qml`) is the typography engine shared by both text
+primitives. It detects Thai, Burmese, Hangul, kana, Han and Cyrillic from code points because the QML engine has
 no Unicode property-escape regexes. Any Thai, Burmese, Hangul or CJK character sets tracking to zero for the whole
 element; line height takes the larger of the role's line height and the script minimum (CJK and Korean 1.6, Thai
-1.8, Burmese 2.0); wholly Burmese text, apart from digits, spaces and punctuation, adds 2 px to the role size; Latin
-text keeps the role's tracking, size and line height. Inputs and text areas use the shared input rule: role size and
+1.8, Burmese 2.0) and returns it both as the CSS multiplier and as `lineHeightPx` for `Text.FixedHeight`;
+wholly Burmese text, apart from digits, spaces and punctuation, adds 2 px to the role size; Latin text keeps the
+role's tracking, size and line height. It also resolves the family: kana text selects Noto Sans JP and Hangul
+text selects Noto Sans KR so those glyphs do not fall through the default Chinese order; Chinese Han-only text
+and Latin text keep the UI family. Inputs and text areas use the shared input rule: role size and
 weight, Geist (or Geist Mono for a mono role), zero tracking and line height 2, exposed as `inputRules` and
 `inputLineHeight` on the input primitives. Qt Quick `TextInput` and `TextEdit` have no `lineHeight` property; the
 single-line field heights cover a line-height-2 box while multi-line line spacing follows the font's metrics.
 
-QML's `font.family` accepts one family name, not an ordered fallback list. Every text item keeps Geist first, so
-Latin, Latin Extended, Vietnamese and Cyrillic stay in Geist, and Qt's font fallback reaches the bundled Noto faces
-for the other scripts. The web app's per-language Han order (Noto Sans JP for Japanese, KR for Korean and TC for
-Traditional Chinese) cannot be selected per text item through `font.family`; Han-only text therefore uses the
-registered default order with Noto Sans SC first. The bundled set includes all four CJK faces.
+Both text primitives default to a single line with right elision, clip at their own item bounds, and centre their
+line box vertically; containers size themselves from `implicitHeight` and long single-line labels elide instead of
+painting past their parent. Fixed-height labels on text primitives are rejected by the typography audit.
+
+QML's `font.family` accepts one family name, not an ordered fallback list. Every non-kana, non-Hangul text item
+keeps Geist first, so Latin, Latin Extended, Vietnamese and Cyrillic stay in Geist, and Qt's font fallback reaches
+the bundled Noto faces for the other scripts. Chinese, Japanese and Korean Han-only strings cannot be told apart
+without language metadata, so they share the default Noto Sans SC-first Han order; kana and Hangul select their
+own bundled face. The bundled set includes all four CJK faces.
 
 `ui/qt/scripts/check-typography.mjs` fails on literal `font.family`, `font.pixelSize`, `font.weight`,
 `font.letterSpacing`, `font.capitalization`, `lineHeight` and raw `Qt.font()` calls in QML outside the typography

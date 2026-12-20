@@ -331,7 +331,9 @@ private slots:
 
         QCOMPARE(fixture.backend->initializedOptions.value(u"vo"_s), u"null"_s);
         QCOMPARE(fixture.backend->initializedOptions.value(u"ao"_s), u"null"_s);
-        QCOMPARE(fixture.backend->initializedOptions.value(u"demuxer-max-bytes"_s), u"1073741824"_s);
+        QCOMPARE(fixture.backend->initializedOptions.value(u"demuxer-max-bytes"_s), u"268435456"_s);
+        QCOMPARE(fixture.backend->initializedOptions.value(u"demuxer-max-back-bytes"_s), u"33554432"_s);
+        QCOMPARE(fixture.backend->initializedOptions.value(u"cache-secs"_s), u"120"_s);
         QCOMPARE(fixture.backend->initializedOptions.value(u"wayland-app-id"_s), u"app.baander"_s);
         QCOMPARE(fixture.backend->initializedOptions.value(u"target-colorspace-hint"_s), u"yes"_s);
         QVERIFY(capturedDelivery.value(u"videoCodecs"_s).toArray().contains(u"hevc"_s));
@@ -342,6 +344,91 @@ private slots:
         QCOMPARE(capturedDelivery.value(u"supportsHdr"_s).toBool(), true);
         QCOMPARE(capturedDelivery.value(u"maxBitDepth"_s).toInt(), 10);
         QCOMPARE(capturedDelivery.value(u"selectsTracksInFile"_s).toBool(), true);
+    }
+
+    void selectingQualityRenegotiatesAtPositionAndKeepsPause()
+    {
+        EngineFixture fixture;
+        QList<QJsonObject> deliveries;
+        fixture.server.setHandler([&](const LocalHttpServer::Request &request) {
+            if (request.path == "/api/stream/delivery") {
+                const QJsonObject body = requestBody(request);
+                deliveries.append(body);
+                return jsonResponse(200, deliveryAnswer(
+                    body.value(u"requestId"_s).toString(),
+                    u"https://media.baander.app/api/stream/video?id=quality-%1&sig=sig&exp=4102444800"_s
+                        .arg(deliveries.size())));
+            }
+            return jsonResponse(404, QJsonObject{{u"error"_s, u"not_found"_s}});
+        });
+
+        fixture.engine.play(videoRequest());
+        QTRY_COMPARE(fixture.backend->loads.size(), 1);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        fixture.backend->emitPosition(42.5);
+        fixture.engine.pause();
+        QCOMPARE(fixture.engine.paused(), true);
+        QCOMPARE(fixture.engine.qualityTier(), QString());
+
+        QVERIFY(fixture.engine.selectQualityTier(u"1080p"_s));
+        QCOMPARE(fixture.engine.qualityTier(), u"1080p"_s);
+        QTRY_COMPARE(fixture.backend->loads.size(), 2);
+        QCOMPARE(deliveries.at(1).value(u"qualityTier"_s).toString(), u"1080p"_s);
+        QCOMPARE(fixture.backend->loads.at(1).start, 42.5);
+        QCOMPARE(fixture.backend->loads.at(1).paused, true);
+        QCOMPARE(fixture.engine.paused(), true);
+
+        QVERIFY(fixture.engine.selectQualityTier(u"auto"_s));
+        QTRY_COMPARE(fixture.backend->loads.size(), 3);
+        QCOMPARE(fixture.engine.qualityTier(), QString());
+        QVERIFY(!deliveries.at(2).contains(u"qualityTier"_s));
+        QCOMPARE(fixture.backend->loads.at(2).start, 42.5);
+        QCOMPARE(fixture.backend->loads.at(2).paused, true);
+    }
+
+    void unavailableQualityFallsBackToAutoAtTheSamePosition()
+    {
+        EngineFixture fixture;
+        QList<QJsonObject> deliveries;
+        fixture.server.setHandler([&](const LocalHttpServer::Request &request) {
+            if (request.path == "/api/stream/delivery") {
+                const QJsonObject body = requestBody(request);
+                deliveries.append(body);
+                if (body.value(u"qualityTier"_s).toString() == u"1080p"_s) {
+                    return jsonResponse(200, QJsonObject{
+                        {u"kind"_s, u"incompatible"_s},
+                        {u"reason"_s, u"requested_quality_unavailable"_s},
+                        {u"requestId"_s, body.value(u"requestId"_s).toString()},
+                    });
+                }
+                QJsonObject answer = deliveryAnswer(
+                    body.value(u"requestId"_s).toString(),
+                    u"https://media.baander.app/api/stream/video?id=fallback-%1&sig=sig&exp=4102444800"_s
+                        .arg(deliveries.size()));
+                answer.insert(u"sourceQualityAvailable"_s, true);
+                return jsonResponse(200, answer);
+            }
+            return jsonResponse(404, QJsonObject{{u"error"_s, u"not_found"_s}});
+        });
+
+        fixture.engine.play(videoRequest());
+        QTRY_COMPARE(fixture.backend->loads.size(), 1);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        QVERIFY(fixture.engine.sourceQualityAvailable());
+        fixture.backend->emitPosition(35.25);
+        QSignalSpy fallbackSpy(&fixture.engine, &VideoPlaybackEngine::qualityTierFallback);
+
+        QVERIFY(fixture.engine.selectQualityTier(u"1080p"_s));
+        QTRY_COMPARE(fixture.backend->loads.size(), 2);
+        QCOMPARE(fallbackSpy.count(), 1);
+        QCOMPARE(fallbackSpy.first().first().toString(), u"1080p"_s);
+        QCOMPARE(fixture.engine.qualityTier(), QString());
+        QCOMPARE(deliveries.size(), 3);
+        QCOMPARE(deliveries.at(1).value(u"qualityTier"_s).toString(), u"1080p"_s);
+        QVERIFY(!deliveries.at(2).contains(u"qualityTier"_s));
+        QCOMPARE(fixture.backend->loads.at(1).start, 35.25);
+        QCOMPARE(fixture.backend->loads.at(1).paused, false);
+        QVERIFY(fixture.engine.state() != u"error"_s);
     }
 
     void discTitleRequestsSourceQualityTier()

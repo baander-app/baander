@@ -319,6 +319,7 @@ void VideoPlaybackEngine::play(const VideoPlaybackRequest &request)
     request_.startPosition = std::max(0.0, request_.startPosition);
     requestId_ = request_.requestId.isEmpty() ? newRequestId() : request_.requestId;
     request_.requestId = requestId_;
+    emit qualityTierChanged();
 
     reporter_.configure(request_.videoId, request_.titleKind, request_.titleId,
                         request_.sourceGeneration, api_);
@@ -459,6 +460,15 @@ void VideoPlaybackEngine::handleDeliveryOutcome(DeliveryPurpose purpose, const M
         return;
     }
     if (outcome.delivery.kind == DeliveryKind::Incompatible) {
+        if (!request_.discTitle && request_.qualityTier
+            && outcome.delivery.reason == QStringLiteral("requested_quality_unavailable")) {
+            const QString rejected = *request_.qualityTier;
+            request_.qualityTier.reset();
+            emit qualityTierChanged();
+            emit qualityTierFallback(rejected);
+            negotiateDelivery(DeliveryPurpose::Quality);
+            return;
+        }
         fail(outcome.delivery.reason.isEmpty() ? QStringLiteral("incompatible") : outcome.delivery.reason);
         return;
     }
@@ -470,6 +480,12 @@ void VideoPlaybackEngine::handleDeliveryOutcome(DeliveryPurpose purpose, const M
     if (purpose == DeliveryPurpose::Initial) {
         position = request_.startPosition;
         paused = request_.startPaused;
+    } else if (purpose == DeliveryPurpose::Quality && backend_) {
+        const double backendPosition = backend_->position();
+        if (std::isfinite(backendPosition) && backendPosition >= 0) {
+            position = mediaStart_ + backendPosition;
+        }
+        paused = paused_ || backend_->isPaused();
     }
 
     if (delivery_.requiresSigning()) {
@@ -609,6 +625,28 @@ void VideoPlaybackEngine::checkDeliveryExpiry()
     }
     const bool paused = paused_ || (backend_ && backend_->isPaused());
     beginRenegotiation(DeliveryPurpose::Expiry, position, paused);
+}
+
+bool VideoPlaybackEngine::selectQualityTier(const QString &qualityTier)
+{
+    if (request_.discTitle || presentationActive_ || renegotiating_ || negotiationInFlight_
+        || state_ == QStringLiteral("idle") || state_ == QStringLiteral("error")
+        || state_ == QStringLiteral("ended")) {
+        return false;
+    }
+    std::optional<QString> next;
+    if (!qualityTier.isEmpty() && qualityTier != QStringLiteral("auto")) next = qualityTier;
+    if (next == request_.qualityTier) return true;
+    double position = position_;
+    if (backend_) {
+        const double backendPosition = backend_->position();
+        if (std::isfinite(backendPosition) && backendPosition >= 0) position = mediaStart_ + backendPosition;
+    }
+    const bool paused = paused_ || (backend_ && backend_->isPaused());
+    request_.qualityTier = next;
+    emit qualityTierChanged();
+    beginRenegotiation(DeliveryPurpose::Quality, std::max(0.0, position), paused);
+    return true;
 }
 
 void VideoPlaybackEngine::pause()

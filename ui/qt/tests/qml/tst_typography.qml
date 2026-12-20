@@ -51,20 +51,25 @@ TestCase {
         const thai = Typography.textRules("ไทย", label);
         compare(thai.letterSpacing, 0);
         compare(thai.lineHeight, 1.8);
+        compare(thai.lineHeightPx, label.size * 1.8);
+        compare(thai.lineHeightMode, Text.FixedHeight);
         compare(thai.size, label.size);
 
         const burmese = Typography.textRules("မြန်မာ", label);
         compare(burmese.letterSpacing, 0);
         compare(burmese.lineHeight, 2.0);
+        compare(burmese.lineHeightPx, (label.size + 2) * 2.0);
         compare(burmese.size, label.size + 2);
 
         const mixedBurmese = Typography.textRules("Bånder မြန်မာ", label);
         compare(mixedBurmese.lineHeight, 2.0);
+        compare(mixedBurmese.lineHeightPx, label.size * 2.0);
         compare(mixedBurmese.size, label.size);
 
         const cjk = Typography.textRules("日本語", label);
         compare(cjk.letterSpacing, 0);
         compare(cjk.lineHeight, 1.6);
+        compare(cjk.lineHeightPx, label.size * 1.6);
         compare(cjk.size, label.size);
 
         const thaiAndBurmese = Typography.textRules("ไทย မြန်မာ", label);
@@ -74,37 +79,51 @@ TestCase {
         const latin = Typography.textRules("Bånder", label);
         compare(latin.letterSpacing, label.letterSpacing);
         compare(latin.lineHeight, label.lineHeight);
+        compare(latin.lineHeightPx, label.size * label.lineHeight);
         compare(latin.size, label.size);
 
         const longRole = Typography.textRules("日本語", DesktopTheme.text.hero);
         compare(longRole.letterSpacing, 0);
         compare(longRole.lineHeight, 1.6);
         compare(Typography.textRules("日本語", DesktopTheme.text.bodySm).lineHeight, 1.6);
+
+        const japanese = Typography.textRules("日本語です", DesktopTheme.text.body, DesktopTheme.font);
+        compare(japanese.family, "Noto Sans JP");
+        const korean = Typography.textRules("한국어", DesktopTheme.text.body, DesktopTheme.font);
+        compare(korean.family, "Noto Sans KR");
+        const chinese = Typography.textRules("中文", DesktopTheme.text.body, DesktopTheme.font);
+        compare(chinese.family, DesktopTheme.font.ui);
+        const japaneseMono = Typography.textRules("日本語です", DesktopTheme.text.body, DesktopTheme.font, true);
+        compare(japaneseMono.family, DesktopTheme.font.mono);
     }
 
     function test_text_primitives_apply_roles_scripts_and_tabular_mono() {
         const thai = createTemporaryObject(desktopText, this, { text: "ไทย", typeRole: DesktopTheme.text.label });
         compare(thai.font.letterSpacing, 0);
-        compare(thai.lineHeight, 1.8);
+        compare(thai.lineHeight, DesktopTheme.text.label.size * 1.8);
+        compare(thai.lineHeightMode, Text.FixedHeight);
+        compare(thai.clip, true);
         compare(thai.font.capitalization, Font.AllUppercase);
 
         const burmese = createTemporaryObject(desktopText, this, { text: "မြန်မာ", typeRole: DesktopTheme.text.label });
         compare(burmese.font.pixelSize, DesktopTheme.text.label.size + 2);
-        compare(burmese.lineHeight, 2.0);
+        compare(burmese.lineHeight, (DesktopTheme.text.label.size + 2) * 2.0);
 
-        const japanese = createTemporaryObject(desktopText, this, { text: "日本語", typeRole: DesktopTheme.text.title });
+        const japanese = createTemporaryObject(desktopText, this, { text: "日本語です", typeRole: DesktopTheme.text.title });
         compare(japanese.font.letterSpacing, 0);
-        compare(japanese.lineHeight, 1.6);
+        compare(japanese.lineHeight, DesktopTheme.text.title.size * 1.6);
+        compare(japanese.font.family, "Noto Sans JP");
+        compare(japanese.lineHeightMode, Text.FixedHeight);
 
         const latin = createTemporaryObject(desktopText, this, { text: "Bånder", typeRole: DesktopTheme.text.label });
         verify(Math.abs(latin.font.letterSpacing - DesktopTheme.text.label.letterSpacing) < 0.01);
-        compare(latin.lineHeight, DesktopTheme.text.label.lineHeight);
+        compare(latin.lineHeight, DesktopTheme.text.label.size * DesktopTheme.text.label.lineHeight);
 
         const mono = createTemporaryObject(desktopText, this, { text: "1:23:45", typeRole: DesktopTheme.text.timecode });
         compare(mono.font.family, DesktopTheme.font.mono);
         compare(mono.font.weight, DesktopTheme.text.timecode.weight);
         compare(mono.font.features.tnum, 1);
-        compare(mono.lineHeight, DesktopTheme.text.timecode.lineHeight);
+        compare(mono.lineHeight, DesktopTheme.text.timecode.size * DesktopTheme.text.timecode.lineHeight);
 
         const tvMono = createTemporaryObject(tvText, this, { text: "1:23:45", typeRole: Theme.text.timecode });
         compare(tvMono.font.family, Theme.font.mono);
@@ -113,6 +132,11 @@ TestCase {
         const tvLatin = createTemporaryObject(tvText, this, { text: "Bånder", typeRole: Theme.text.body });
         compare(tvLatin.font.family, Theme.font.ui);
         compare(tvLatin.font.features.tnum, undefined);
+
+        const tvKorean = createTemporaryObject(tvText, this, { text: "한국어", typeRole: Theme.text.body });
+        compare(tvKorean.font.family, "Noto Sans KR");
+        compare(tvKorean.lineHeight, Theme.text.body.size * 1.6);
+        compare(tvKorean.clip, true);
 
         const forcedMono = createTemporaryObject(desktopText, this, {
             text: "user-public-id-123456", typeRole: DesktopTheme.text.bodySm, mono: true

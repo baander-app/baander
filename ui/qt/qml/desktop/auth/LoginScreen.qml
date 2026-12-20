@@ -125,7 +125,6 @@ AuthPage {
                                      : (root.auth && root.auth.serverUrl ? root.auth.serverUrl : "not set"))
                     typeRole: DesktopTheme.text.caption
                     color: DesktopTheme.color.mutedForeground
-                    elide: Text.ElideNone
                 }
 
                 AuthLink {

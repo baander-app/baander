@@ -6,11 +6,12 @@ FocusScope {
     id: root
     property bool checked: false
     property string text: ""
+    readonly property alias label: labelText
 
     signal toggled(bool checked)
 
-    implicitWidth: row.implicitWidth
-    implicitHeight: Math.max(20, row.implicitHeight)
+    implicitWidth: 36 + (labelText.visible ? 8 + labelText.implicitWidth : 0)
+    implicitHeight: Math.max(20, labelText.visible ? labelText.implicitHeight : 0)
     activeFocusOnTab: true
 
     function toggle() {
@@ -19,10 +20,11 @@ FocusScope {
         root.toggled(root.checked)
     }
 
-    Row {
+    Item {
         id: row
         anchors.verticalCenter: parent.verticalCenter
-        spacing: 8
+        width: parent.width
+        height: Math.max(20, labelText.visible ? labelText.implicitHeight : 0)
 
         Rectangle {
             id: track
@@ -46,11 +48,16 @@ FocusScope {
         }
 
         DesktopText {
+            id: labelText
+            anchors.left: track.right
+            anchors.leftMargin: 8
+            anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             visible: root.text.length > 0
             text: root.text
             typeRole: DesktopTheme.text.bodySm
             color: root.enabled ? DesktopTheme.color.foreground : DesktopTheme.color.mutedForeground
+            elide: Text.ElideRight
         }
     }
 

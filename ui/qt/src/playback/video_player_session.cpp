@@ -75,6 +75,15 @@ void VideoPlayerSession::connectEngine()
         ended_ = true;
         updatePlaybackUi();
     });
+    connect(engine_, &VideoPlaybackEngine::qualityTierChanged, this,
+            [this] { syncQualityFromEngine(); });
+    connect(engine_, &VideoPlaybackEngine::qualityTierFallback, this, [this](const QString &) {
+        qualityMessage_ = QStringLiteral(
+            "The chosen quality is not available for this video, so it plays in Auto quality.");
+        syncQualityFromEngine();
+        emit qualityChanged();
+    });
+    connect(engine_, &VideoPlaybackEngine::deliveryChanged, this, &VideoPlayerSession::qualityChanged);
     connect(engine_->progressReporter(), &ViewingProgressReporter::reportQueued, this,
             [this](const QJsonObject &body) {
         if (watchTogetherReporter_ != nullptr) watchTogetherReporter_->mirrorProgress(body);
@@ -124,14 +133,20 @@ void VideoPlayerSession::open(const VideoPlaybackRequest &request)
     subtitleSelection_ = SubtitleSelection{};
     audioTracksData_.clear();
     subtitleTracksData_.clear();
+    qualityChoicesData_.clear();
     audioTracks_.clear();
     subtitleTracks_.clear();
+    qualityChoices_.clear();
     selectedAudioKey_.clear();
     selectedSubtitleKey_ = QStringLiteral("off");
+    selectedQualityKey_ = baseRequest_.qualityTier.value_or(QStringLiteral("auto"));
+    if (selectedQualityKey_.isEmpty()) selectedQualityKey_ = QStringLiteral("auto");
+    qualityMessage_.clear();
     subtitleStreamIndex_.reset();
 
     emit stateChanged();
     emit tracksChanged();
+    emit qualityChanged();
     emit skipIntroChanged();
     emit countdownChanged();
     emit errorMessageChanged();
@@ -247,10 +262,12 @@ void VideoPlayerSession::finalizeOpen()
         subtitleStreamIndex_ = -1;
     }
     rebuildTrackLists();
+    rebuildQualityChoices();
 
     state_ = QStringLiteral("ready");
     emit stateChanged();
     emit tracksChanged();
+    emit qualityChanged();
 
     if (engine_) {
         VideoPlaybackRequest prepared = baseRequest_;
@@ -318,6 +335,34 @@ void VideoPlayerSession::rebuildTrackLists()
         if (track.index) map.insert(QStringLiteral("index"), *track.index);
         subtitleTracks_.append(map);
     }
+}
+
+void VideoPlayerSession::rebuildQualityChoices()
+{
+    qualityChoicesData_ = information_.qualityChoices;
+    qualityChoices_.clear();
+    for (const QualityChoiceOption &choice : qualityChoicesData_) {
+        qualityChoices_.append(QVariantMap{
+            {QStringLiteral("id"), choice.id},
+            {QStringLiteral("label"), choice.label},
+            {QStringLiteral("width"), choice.width},
+            {QStringLiteral("height"), choice.height},
+        });
+    }
+}
+
+void VideoPlayerSession::syncQualityFromEngine()
+{
+    const QString next = engine_ != nullptr && !engine_->qualityTier().isEmpty()
+        ? engine_->qualityTier() : QStringLiteral("auto");
+    if (selectedQualityKey_ == next) return;
+    selectedQualityKey_ = next;
+    emit qualityChanged();
+}
+
+bool VideoPlayerSession::sourceQualityAvailable() const
+{
+    return engine_ != nullptr && engine_->sourceQualityAvailable();
 }
 
 void VideoPlayerSession::fail(const QString &message)
@@ -585,6 +630,32 @@ bool VideoPlayerSession::selectSubtitleTrack(const QString &key)
         return true;
     }
     return false;
+}
+
+bool VideoPlayerSession::selectQuality(const QString &key)
+{
+    if (baseRequest_.discTitle) return false;
+    QString wanted = key.trimmed();
+    if (wanted.isEmpty() || wanted == QStringLiteral("auto")) {
+        wanted = QStringLiteral("auto");
+    } else {
+        bool known = false;
+        for (const QualityChoiceOption &choice : information_.qualityChoices) {
+            if (choice.id == wanted) {
+                known = true;
+                break;
+            }
+        }
+        if (!known) return false;
+        if (wanted == QStringLiteral("source") && engine_ != nullptr && !engine_->sourceQualityAvailable()) {
+            return false;
+        }
+    }
+    if (engine_ != nullptr && !engine_->selectQualityTier(wanted)) return false;
+    qualityMessage_.clear();
+    selectedQualityKey_ = wanted;
+    emit qualityChanged();
+    return true;
 }
 
 int VideoPlayerSession::countdownSeconds() const

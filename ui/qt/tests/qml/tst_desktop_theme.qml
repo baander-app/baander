@@ -28,7 +28,9 @@ TestCase {
         compare(item.font.pixelSize, 15);
         compare(item.font.weight, Font.Normal);
         compare(item.font.family, DesktopTheme.font.ui);
-        compare(item.lineHeight, DesktopTheme.text.body.lineHeight);
+        compare(item.lineHeight, DesktopTheme.text.body.size * DesktopTheme.text.body.lineHeight);
+        compare(item.lineHeightMode, Text.FixedHeight);
+        compare(item.clip, true);
         verify(Qt.colorEqual(item.color, "#f0f0f2"));
         verify(Qt.colorEqual(DesktopTheme.color.primary, "#a78bfa"));
         verify(Qt.colorEqual(DesktopTheme.color.primaryForeground, "#000000"));
@@ -43,7 +45,7 @@ TestCase {
         compare(mono.font.pixelSize, DesktopTheme.text.timecode.size);
         compare(mono.font.weight, DesktopTheme.text.timecode.weight);
         compare(mono.font.features.tnum, 1);
-        compare(mono.lineHeight, DesktopTheme.text.timecode.lineHeight);
+        compare(mono.lineHeight, DesktopTheme.text.timecode.size * DesktopTheme.text.timecode.lineHeight);
     }
 
     function test_all_ten_roles_are_present_and_carry_the_family_selection() {

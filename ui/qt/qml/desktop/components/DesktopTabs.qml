@@ -17,7 +17,7 @@ FocusScope {
     signal tabSelected(string key)
 
     implicitWidth: tabRow.implicitWidth
-    implicitHeight: 34
+    implicitHeight: 32
 
     function select(key) {
         if (root.currentKey === key) return
@@ -41,6 +41,7 @@ FocusScope {
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
         spacing: 2
+        clip: true
 
         Repeater {
             id: tabRepeater
@@ -51,6 +52,7 @@ FocusScope {
                 text: String(modelData.label !== undefined ? modelData.label : key)
                 iconName: modelData.icon !== undefined ? String(modelData.icon) : ""
                 size: "sm"
+                typeRoleOverride: root.compact ? DesktopTheme.text.caption : null
                 horizontalPaddingOverride: root.compact ? 6 : -1
                 variant: root.currentKey === key ? "secondary" : "ghost"
                 checkable: false

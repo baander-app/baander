@@ -31,7 +31,9 @@ private slots:
         QCOMPARE(plan.options.value(u"x11-name"_s), u"app.baander"_s);
         QCOMPARE(plan.options.value(u"title"_s), u"Bånder"_s);
         QCOMPARE(plan.options.value(u"input-conf"_s), u"/tmp/input.conf"_s);
-        QCOMPARE(plan.options.value(u"demuxer-max-bytes"_s), u"1073741824"_s);
+        QCOMPARE(plan.options.value(u"demuxer-max-bytes"_s), u"268435456"_s);
+        QCOMPARE(plan.options.value(u"demuxer-max-back-bytes"_s), u"33554432"_s);
+        QCOMPARE(plan.options.value(u"cache-secs"_s), u"120"_s);
         QCOMPARE(plan.options.value(u"hwdec"_s), u"auto"_s);
         QCOMPARE(informationLineHeadline(capabilities), u"HDR"_s);
     }

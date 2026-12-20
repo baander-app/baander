@@ -75,6 +75,8 @@ TestCase {
         property bool paused: false
         property int toggleCount: 0
         property real volume: 0.5
+        property bool sourceQualityAvailable: false
+        property string qualityTier: ""
         signal clientMessage(string name, var args)
 
         function sendKey(name) {
@@ -233,6 +235,53 @@ TestCase {
         verify(!screen.subtitlePanel.open);
         compare(chosenSubtitles.length, 1);
         compare(chosenSubtitles[0], "s-da");
+    }
+
+    function test_quality_selector_lists_choices_and_hides_unavailable_source() {
+        const qualityChoices = [
+            { id: "source", label: "Source (1080p)" },
+            { id: "1080p", label: "1080p" },
+            { id: "720p", label: "720p" }
+        ];
+        const screen = create(playerComponent, {
+            qualityChoices: qualityChoices,
+            selectedQualityKey: "auto"
+        });
+        verify(screen !== null);
+        wait(0);
+        verify(screen.qualityButton.visible);
+        compare(screen.qualityOptions.length, 3);
+        compare(screen.qualityOptions[0].key, "auto");
+        compare(screen.qualityOptions[1].key, "1080p");
+        compare(screen.qualityOptions[2].key, "720p");
+
+        const chosen = [];
+        screen.qualityChosen.connect(function(key) { chosen.push(key); });
+        screen.qualityButton.forceActiveFocus();
+        pressKey(Qt.Key_Return);
+        verify(screen.qualityPanel.open);
+        compare(screen.qualityPanel.optionRepeater.count, 3);
+        pressKey(Qt.Key_Down);
+        pressKey(Qt.Key_Return);
+        verify(!screen.qualityPanel.open);
+        compare(chosen.length, 1);
+        compare(chosen[0], "1080p");
+        verify(screen.qualityButton.activeFocus);
+
+        fakeEngine.sourceQualityAvailable = false;
+        fakeEngine.qualityTier = "";
+        const withEngine = create(playerWithEngineComponent, { qualityChoices: qualityChoices });
+        verify(withEngine !== null);
+        wait(0);
+        compare(withEngine.qualityOptions.length, 3);
+        fakeEngine.sourceQualityAvailable = true;
+        wait(0);
+        compare(withEngine.qualityOptions.length, 4);
+        compare(withEngine.qualityOptions[1].key, "source");
+        compare(withEngine.qualityOptions[1].label, "Source (1080p)");
+        fakeEngine.sourceQualityAvailable = false;
+        wait(0);
+        compare(withEngine.qualityOptions.length, 3);
     }
 
     function test_media_play_pause_keys_toggle_playback() {

@@ -37,8 +37,9 @@ test('role-bound primitives, weight overrides and input font bindings are accept
         font.weight: root.fontWeight
         font.letterSpacing: root.scriptRules.letterSpacing
         font.capitalization: root.typeRole.capitalization
-        lineHeight: root.scriptRules.lineHeight
-        lineHeightMode: Text.ProportionalHeight
+        lineHeight: root.scriptRules.lineHeightPx
+        lineHeightMode: root.scriptRules.lineHeightMode
+        clip: true
     }
   `), []);
   assert.deepEqual(auditSource('qml/desktop/components/DesktopButton.qml', `
@@ -91,6 +92,41 @@ test('icon glyphs may style glyph text, and comments are ignored', () => {
     TypeText { typeRole: Theme.text.body }
   `), []);
   assert.equal(stripComments('Text { // font.pixelSize: 15\n}').includes('pixelSize'), false);
+});
+
+test('proportional line heights and unconstrained text primitives are rejected', () => {
+  const proportional = auditSource('qml/screens/Example.qml', `
+    Text {
+        lineHeightMode: Text.ProportionalHeight
+    }
+  `);
+  assert.ok(proportional.some(v => v.includes('ProportionalHeight')));
+
+  const fixedHeight = auditSource('qml/screens/Example.qml', `
+    DesktopText {
+        height: 12
+        text: "Clipped"
+    }
+  `);
+  assert.ok(fixedHeight.some(v => v.includes('fixed height on a text primitive')));
+
+  const noElide = auditSource('qml/screens/Example.qml', `
+    DesktopText {
+        width: 80
+        text: "Long label"
+        elide: Text.ElideNone
+    }
+  `);
+  assert.ok(noElide.some(v => v.includes('single-line text must elide')));
+
+  assert.deepEqual(auditSource('qml/screens/Example.qml', `
+    DesktopText {
+        width: 80
+        text: "Long label"
+        wrapMode: Text.WordWrap
+        elide: Text.ElideNone
+    }
+  `), []);
 });
 
 test('the current QML tree passes the typography audit', () => {

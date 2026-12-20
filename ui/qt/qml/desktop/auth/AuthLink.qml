@@ -12,8 +12,6 @@ DesktopText {
     horizontalAlignment: alignCenter ? Text.AlignHCenter : Text.AlignLeft
     width: alignCenter && parent ? parent.width : implicitWidth
     textFormat: Text.PlainText
-    elide: Text.ElideNone
-
     MouseArea {
         anchors.fill: parent
         hoverEnabled: true

@@ -73,6 +73,8 @@ class VideoPlaybackEngine : public QObject
     Q_PROPERTY(QString outputRange READ outputRange NOTIFY informationLineChanged)
     Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY stateChanged)
     Q_PROPERTY(QVariantList tracks READ tracks NOTIFY tracksChanged)
+    Q_PROPERTY(QString qualityTier READ qualityTier NOTIFY qualityTierChanged)
+    Q_PROPERTY(bool sourceQualityAvailable READ sourceQualityAvailable NOTIFY deliveryChanged)
     Q_PROPERTY(double refreshRateHz READ refreshRateHz NOTIFY informationLineChanged)
     Q_PROPERTY(int droppedFrames READ droppedFrames NOTIFY informationLineChanged)
     Q_PROPERTY(VideoRenderMode renderMode READ renderMode WRITE setRenderMode NOTIFY renderModeChanged)
@@ -131,6 +133,8 @@ public:
     QString outputRange() const;
     QString errorMessage() const { return errorMessage_; }
     QVariantList tracks() const { return tracks_; }
+    QString qualityTier() const { return request_.qualityTier.value_or(QString()); }
+    bool sourceQualityAvailable() const { return delivery_.sourceQualityAvailable.value_or(false); }
     double refreshRateHz() const { return refreshRateHz_; }
     int droppedFrames() const { return droppedFrames_; }
     QString decoderName() const { return decoder_; }
@@ -152,6 +156,8 @@ public:
     Q_INVOKABLE void stop();
     Q_INVOKABLE void checkDeliveryExpiry();
     Q_INVOKABLE void retry();
+    /** Switches the manual quality tier at the current position, preserving pause; empty or auto clears it. */
+    Q_INVOKABLE bool selectQualityTier(const QString &qualityTier);
     /** Selects an audio stream in the loaded file by FFmpeg stream index and remembers it for renegotiation. */
     Q_INVOKABLE bool selectAudioTrack(int streamIndex);
     /** Selects a subtitle stream in the loaded file; a negative index turns subtitles off. */
@@ -171,6 +177,8 @@ signals:
     void volumeChanged();
     void informationLineChanged();
     void tracksChanged();
+    void qualityTierChanged();
+    void qualityTierFallback(const QString &requestedTier);
     void deliveryChanged();
     void errorOccurred(const QString &message);
     void finished();
@@ -186,6 +194,7 @@ private:
         Initial,
         Expiry,
         EncodedEnd,
+        Quality,
     };
 
     void resetForPlayback();

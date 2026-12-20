@@ -2,7 +2,10 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** Continue-watching/up-next card for a movie or episode viewing item. */
+/**
+ * Continue-watching/up-next card for a movie or episode viewing item, matching the web
+ * ViewingRows card: the whole card plays the item, with artwork above its labels.
+ */
 FocusScope {
     id: root
     property var item: ({})
@@ -14,18 +17,18 @@ FocusScope {
     readonly property string episodeLabel: root.buildEpisodeLabel()
     readonly property string resumeText: root.buildResumeText()
     readonly property bool isMovie: root.item && String(root.item.titleKind) === "movie"
-    readonly property string detailsPath: root.buildDetailsPath()
+    readonly property bool hovered: pointer.containsMouse
 
     readonly property alias poster: posterArt
     readonly property alias titleText: titleLabel
-    readonly property alias playButton: playButtonItem
-    readonly property alias detailsButton: detailsButtonItem
 
     signal playRequested(var item)
     signal detailsRequested(var item)
 
-    width: 156
-    height: 288
+    implicitWidth: 144
+    implicitHeight: cardColumn.implicitHeight + 16
+    width: implicitWidth
+    height: implicitHeight
     activeFocusOnTab: true
 
     function formatDuration(seconds) {
@@ -54,52 +57,27 @@ FocusScope {
         return "Resume at " + root.formatDuration(position);
     }
 
-    function buildDetailsPath() {
-        const kind = root.item && root.item.titleKind ? String(root.item.titleKind) : "";
-        const id = root.item && root.item.titleId ? String(root.item.titleId) : "";
-        if (id.length === 0) return "";
-        return kind === "movie" ? "/movies/" + encodeURIComponent(id)
-            : "/tv/episodes/" + encodeURIComponent(id);
-    }
-
     function activate() {
         root.playRequested(root.item);
     }
 
-    MouseArea {
-        anchors.fill: parent
-        hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
-        onClicked: {
-            root.forceActiveFocus();
-            root.activate();
-        }
-    }
-
-    Keys.onPressed: function(event) {
-        if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
-            root.activate();
-            event.accepted = true;
-        }
-    }
-
     Rectangle {
         anchors.fill: parent
-        radius: DesktopTheme.radius.lg
-        color: DesktopTheme.color.card
-        border.color: DesktopTheme.color.border
-        border.width: 1
+        radius: DesktopTheme.radius.md
+        color: root.hovered ? DesktopTheme.color.muted : "transparent"
     }
 
     Column {
-        anchors.fill: parent
-        anchors.margins: 8
-        spacing: 5
+        id: cardColumn
+        x: 8
+        y: 8
+        width: root.width - 16
+        spacing: 8
 
         Rectangle {
             width: parent.width
-            height: 204
-            radius: DesktopTheme.radius.md
+            height: Math.round(width * 3 / 2)
+            radius: DesktopTheme.radius.lg
             color: DesktopTheme.color.muted
             clip: true
 
@@ -116,8 +94,8 @@ FocusScope {
             width: parent.width
             visible: root.seriesTitle.length > 0
             text: root.seriesTitle
-            typeRole: DesktopTheme.text.caption
-            color: DesktopTheme.color.mutedForeground
+            typeRole: DesktopTheme.text.bodySm
+            color: DesktopTheme.color.foreground
             elide: Text.ElideRight
         }
 
@@ -128,45 +106,46 @@ FocusScope {
             typeRole: DesktopTheme.text.bodySm
             fontWeight: 500
             color: DesktopTheme.color.foreground
+            wrapMode: Text.Wrap
             elide: Text.ElideRight
+            maximumLineCount: 2
         }
 
         DesktopText {
             width: parent.width
-            visible: text.length > 0
-            text: root.episodeLabel.length > 0 ? root.episodeLabel : root.resumeText
+            visible: root.episodeLabel.length > 0
+            text: root.episodeLabel
             typeRole: DesktopTheme.text.caption
             color: DesktopTheme.color.mutedForeground
             elide: Text.ElideRight
         }
 
-        Row {
+        DesktopText {
             width: parent.width
-            spacing: 4
+            visible: root.resumeText.length > 0
+            text: root.resumeText
+            typeRole: DesktopTheme.text.caption
+            color: DesktopTheme.color.mutedForeground
+            elide: Text.ElideRight
+        }
+    }
 
-            DesktopButton {
-                id: playButtonItem
-                objectName: "viewingPlayButton"
-                width: Math.max(60, detailsButtonItem.visible ? parent.width - detailsButtonItem.width - 4 : parent.width)
-                height: 26
-                text: root.resume ? "Resume" : "Play"
-                iconName: "play"
-                size: "sm"
-                variant: "secondary"
-                onClicked: root.activate()
-            }
+    MouseArea {
+        id: pointer
+        anchors.fill: parent
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onClicked: {
+            root.forceActiveFocus();
+            root.activate();
+        }
+        onDoubleClicked: root.detailsRequested(root.item)
+    }
 
-            DesktopButton {
-                id: detailsButtonItem
-                objectName: "viewingDetailsButton"
-                visible: root.detailsPath.length > 0
-                width: 64
-                height: 26
-                text: "Details"
-                size: "sm"
-                variant: "ghost"
-                onClicked: root.detailsRequested(root.item)
-            }
+    Keys.onPressed: function(event) {
+        if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
+            root.activate();
+            event.accepted = true;
         }
     }
 
@@ -174,7 +153,7 @@ FocusScope {
         anchors.fill: parent
         anchors.margins: -DesktopTheme.focus.ringOffset
         z: 100
-        radius: DesktopTheme.focus.ringOffset + DesktopTheme.radius.lg
+        radius: DesktopTheme.focus.ringOffset + DesktopTheme.radius.md
         color: "transparent"
         border.width: DesktopTheme.focus.ringWidth
         border.color: DesktopTheme.focus.ringColor

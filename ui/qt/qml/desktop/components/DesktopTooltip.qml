@@ -12,6 +12,7 @@ Item {
     property string text: ""
     property bool shown: false
     property Item target: parent
+    readonly property alias label: label
 
     readonly property bool active: shown && text.length > 0
     readonly property Item host: {
@@ -32,8 +33,8 @@ Item {
         parent: root.overlayHost
         z: 2000
         visible: root.active
-        width: label.implicitWidth + 16
-        height: label.implicitHeight + 8
+        width: Math.min(label.implicitWidth, 304) + 16
+        height: label.implicitHeight + 4
         radius: DesktopTheme.radius.md
         color: DesktopTheme.color.popover
         border.color: DesktopTheme.color.border
@@ -52,9 +53,11 @@ Item {
         DesktopText {
             id: label
             anchors.centerIn: parent
+            width: Math.min(implicitWidth, 304)
             text: root.text
             typeRole: DesktopTheme.text.caption
             color: DesktopTheme.color.popoverForeground
+            wrapMode: Text.Wrap
             elide: Text.ElideNone
         }
     }

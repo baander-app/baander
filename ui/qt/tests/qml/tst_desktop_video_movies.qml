@@ -131,6 +131,7 @@ TestCase {
     Component { id: favoritesComponent; MoviesFavoritesPage { anchors.fill: parent } }
     Component { id: recentComponent; MoviesRecentlyWatchedPage { anchors.fill: parent } }
     Component { id: cardComponent; DesktopMovieCard { width: 168; height: 336 } }
+    Component { id: viewingCardComponent; DesktopViewingCard { width: 144 } }
     Component {
         id: addDialogComponent
         Item {
@@ -252,6 +253,32 @@ TestCase {
         compare(router.navigated[router.navigated.length - 1], "/movies/browse?genre=scifi");
         page.navigate("/movies/collections/col-1");
         compare(router.navigated[router.navigated.length - 1], "/movies/collections/col-1");
+    }
+
+    function test_movie_and_viewing_cards_fit_long_text_without_overflow() {
+        const movie = sampleMovie("movie-long", "A very long movie title that cannot fit on one card line");
+        const card = createTemporaryObject(cardComponent, testCase.Window.window.contentItem, { movie: movie });
+        wait(0);
+        verify(card.titleText.clip);
+        verify(card.titleText.mapToItem(card, 0, card.titleText.height).y <= card.height + 0.01);
+        compare(card.playButton.enabled, true);
+        verify(card.height >= card.posterHeight + 8);
+        verify(card.height <= 360);
+
+        const item = sampleViewing("episode", "episode-long", "A very long episode title that must wrap inside the card");
+        const viewing = createTemporaryObject(viewingCardComponent, testCase.Window.window.contentItem, {
+            item: item,
+            resume: true
+        });
+        wait(0);
+        compare(viewing.width, 144);
+        compare(viewing.poster.width, 128);
+        compare(viewing.poster.height, 192);
+        verify(viewing.titleText.clip);
+        verify(viewing.titleText.lineCount <= 2);
+        verify(viewing.titleText.mapToItem(viewing, 0, viewing.titleText.height).y <= viewing.height + 0.01);
+        verify(viewing.height >= 16 + 192);
+        verify(viewing.height <= 360);
     }
 
     function test_movies_home_error_state_and_retry() {

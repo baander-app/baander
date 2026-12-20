@@ -305,8 +305,8 @@ Rectangle {
                         anchors.rightMargin: -2
                         anchors.topMargin: -2
                         width: Math.max(14, badgeText.implicitWidth + 6)
-                        height: 14
-                        radius: 7
+                        height: Math.max(14, badgeText.implicitHeight)
+                        radius: height / 2
                         color: DesktopTheme.color.destructive
 
                         DesktopText {
@@ -453,15 +453,20 @@ Rectangle {
                     width: parent.width
                     spacing: 2
 
-                    DesktopText {
+                    Item {
                         visible: !root.collapsed && String(section.label || "").length > 0
-                        x: 12
-                        width: Math.max(0, parent.width - 24)
+                        width: parent.width
                         height: 24
-                        text: String(section.label || "").toUpperCase()
-                        typeRole: DesktopTheme.text.label
-                        color: DesktopTheme.color.mutedForeground
-                        elide: Text.ElideNone
+
+                        DesktopText {
+                            x: 12
+                            width: Math.max(0, parent.width - 24)
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: String(section.label || "").toUpperCase()
+                            typeRole: DesktopTheme.text.label
+                            color: DesktopTheme.color.mutedForeground
+                            elide: Text.ElideRight
+                        }
                     }
 
                     Repeater {

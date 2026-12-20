@@ -115,7 +115,6 @@ AuthPage {
                 fontWeight: DesktopTheme.font.weightSemiBold
                 color: DesktopTheme.color.foreground
                 horizontalAlignment: Text.AlignHCenter
-                elide: Text.ElideNone
             }
 
             // Another account is signed in: ask to sign out first, as the web page does.
@@ -227,7 +226,6 @@ AuthPage {
                     text: "Use 8 to 255 characters."
                     typeRole: DesktopTheme.text.caption
                     color: DesktopTheme.color.mutedForeground
-                    elide: Text.ElideNone
                 }
 
                 AuthButton {

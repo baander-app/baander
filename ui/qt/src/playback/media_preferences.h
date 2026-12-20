@@ -11,6 +11,15 @@
 
 namespace baander::playback {
 
+/** One manual quality from `/api/videos/{publicId}/playback-information`. */
+struct QualityChoiceOption
+{
+    QString id;
+    QString label;
+    int width = 0;
+    int height = 0;
+};
+
 /** One audio stream from `/api/videos/{publicId}/playback-information`. */
 struct AudioTrackOption
 {
@@ -51,6 +60,7 @@ struct PlaybackChapter
 struct VideoPlaybackInformation
 {
     bool valid = false;
+    QList<QualityChoiceOption> qualityChoices;
     QList<AudioTrackOption> audioTracks;
     QList<SubtitleTrackOption> subtitleTracks;
     QList<PlaybackChapter> chapters;

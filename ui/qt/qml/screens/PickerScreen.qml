@@ -574,7 +574,6 @@ FocusScope {
                             color: Theme.color.warningForeground
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
-                            elide: Text.ElideNone
                         }
                     }
 
@@ -598,7 +597,6 @@ FocusScope {
                             color: Theme.color.mutedForeground
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
-                            elide: Text.ElideNone
                         }
                     }
 

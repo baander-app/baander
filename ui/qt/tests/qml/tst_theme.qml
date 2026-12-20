@@ -22,8 +22,9 @@ TestCase {
         compare(item.font.capitalization, Font.AllUppercase);
         compare(item.font.family, Theme.font.ui);
         verify(Math.abs(item.font.letterSpacing - Theme.text.label.letterSpacing) < 0.01);
-        compare(item.lineHeight, Theme.text.label.lineHeight);
-        compare(item.lineHeightMode, Text.ProportionalHeight);
+        compare(item.lineHeight, Theme.text.label.size * Theme.text.label.lineHeight);
+        compare(item.lineHeightMode, Text.FixedHeight);
+        compare(item.clip, true);
         verify(Qt.colorEqual(item.color, "#f0f0f2"));
     }
 

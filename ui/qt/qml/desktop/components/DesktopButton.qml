@@ -85,8 +85,15 @@ FocusScope {
         return "transparent"
     }
 
-    implicitWidth: iconButton ? controlHeight : Math.max(48, contentRow.implicitWidth + 2 * horizontalPadding)
-    implicitHeight: controlHeight
+    readonly property int iconSize: root.size === "iconLg" ? 18
+        : (root.size === "iconXs" ? 12 : (root.size === "sm" ? 14 : 16))
+    readonly property real iconGap: root.text.length > 0 && root.iconName.length > 0
+        ? (root.size === "sm" ? 4 : 6) : 0
+    readonly property real contentWidth: (iconItem.visible ? iconItem.width : 0)
+        + (iconItem.visible && labelText.visible ? iconGap : 0)
+        + (labelText.visible ? labelText.implicitWidth : 0)
+    implicitWidth: iconButton ? controlHeight : Math.max(48, root.contentWidth + 2 * horizontalPadding)
+    implicitHeight: Math.max(controlHeight, contentRow.height)
     width: implicitWidth
     height: implicitHeight
     opacity: enabled ? 1.0 : 0.5
@@ -120,31 +127,41 @@ FocusScope {
         Behavior on color { ColorAnimation { duration: DesktopTheme.duration.hover } }
     }
 
-    Row {
+    Item {
         id: contentRow
+        x: root.horizontalPadding
+        width: Math.max(0, root.width - 2 * root.horizontalPadding)
+        height: Math.max(iconItem.visible ? iconItem.height : 0,
+                         labelText.visible ? labelText.implicitHeight : 0)
         anchors.verticalCenter: parent.verticalCenter
-        x: root.alignment === Text.AlignLeft ? root.horizontalPadding : Math.round((root.width - contentRow.width) / 2)
-        spacing: root.text.length > 0 && root.iconName.length > 0
-            ? (root.size === "sm" ? 4 : 6) : 0
+
+        readonly property real groupWidth: Math.min(root.contentWidth, width)
+        readonly property real groupStart: root.alignment === Text.AlignLeft
+            ? 0 : Math.round((width - groupWidth) / 2)
 
         DesktopIcon {
             id: iconItem
+            x: contentRow.groupStart
             visible: root.iconName.length > 0
             name: root.iconName
             color: root.foregroundColor
-            size: root.size === "iconLg" ? 18
-                : (root.size === "iconXs" ? 12 : (root.size === "sm" ? 14 : 16))
+            size: root.iconSize
             anchors.verticalCenter: parent.verticalCenter
         }
 
         DesktopText {
             id: labelText
+            x: contentRow.groupStart
+                + (iconItem.visible ? iconItem.width + root.iconGap : 0)
+            width: Math.min(implicitWidth, Math.max(0,
+                contentRow.groupWidth - (iconItem.visible ? iconItem.width + root.iconGap : 0)))
             visible: !root.iconOnly && root.text.length > 0
             text: root.text
             typeRole: root.typeRole
             fontWeight: root.labelWeight
             color: root.foregroundColor
             anchors.verticalCenter: parent.verticalCenter
+            elide: Text.ElideRight
         }
     }
 

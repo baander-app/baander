@@ -33,7 +33,10 @@ QJsonObject subtitleTrack(const QString &key, int index, const QString &language
 QJsonObject informationRoot()
 {
     return QJsonObject{{u"data"_s, QJsonObject{
-        {u"qualityChoices"_s, QJsonArray{}},
+        {u"qualityChoices"_s, QJsonArray{
+            QJsonObject{{u"id"_s, u"source"_s}, {u"label"_s, u"Source (1080p)"_s}, {u"width"_s, 1920}, {u"height"_s, 1080}},
+            QJsonObject{{u"id"_s, u"720p"_s}, {u"label"_s, u"720p"_s}, {u"width"_s, 1280}, {u"height"_s, 720}},
+        }},
         {u"audioTracks"_s, QJsonArray{
             audioTrack(u"a-commentary"_s, 4, u"eng"_s, 2, true, true),
             audioTrack(u"a-eng"_s, 1, u"eng"_s, 6, false),
@@ -58,6 +61,13 @@ private slots:
     {
         const VideoPlaybackInformation information = parseVideoPlaybackInformation(informationRoot());
         QVERIFY(information.valid);
+        QCOMPARE(information.qualityChoices.size(), 2);
+        QCOMPARE(information.qualityChoices.at(0).id, u"source"_s);
+        QCOMPARE(information.qualityChoices.at(0).label, u"Source (1080p)"_s);
+        QCOMPARE(information.qualityChoices.at(0).width, 1920);
+        QCOMPARE(information.qualityChoices.at(0).height, 1080);
+        QCOMPARE(information.qualityChoices.at(1).id, u"720p"_s);
+        QCOMPARE(information.qualityChoices.at(1).width, 1280);
         QCOMPARE(information.audioTracks.size(), 3);
         QCOMPARE(information.audioTracks.at(0).key, u"a-commentary"_s);
         QVERIFY(information.audioTracks.at(0).isDefault);

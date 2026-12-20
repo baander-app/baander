@@ -62,6 +62,20 @@ VideoPlaybackInformation parseVideoPlaybackInformation(const QJsonObject &root)
     }
     information.valid = true;
 
+    const QJsonArray qualities = data.value(QStringLiteral("qualityChoices")).toArray();
+    for (const QJsonValue &value : qualities) {
+        if (!value.isObject()) continue;
+        const QJsonObject object = value.toObject();
+        QualityChoiceOption choice;
+        choice.id = stringValue(object, QStringLiteral("id"));
+        if (choice.id.isEmpty()) continue;
+        choice.label = stringValue(object, QStringLiteral("label"));
+        if (choice.label.isEmpty()) choice.label = choice.id;
+        choice.width = optionalInt(object, QStringLiteral("width")).value_or(0);
+        choice.height = optionalInt(object, QStringLiteral("height")).value_or(0);
+        information.qualityChoices.append(choice);
+    }
+
     const QJsonArray audio = data.value(QStringLiteral("audioTracks")).toArray();
     for (const QJsonValue &value : audio) {
         if (!value.isObject()) continue;

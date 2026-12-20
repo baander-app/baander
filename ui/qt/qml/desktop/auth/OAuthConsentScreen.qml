@@ -72,7 +72,6 @@ AuthPage {
                 text: "It will be able to:"
                 typeRole: DesktopTheme.text.bodySm
                 color: DesktopTheme.color.mutedForeground
-                elide: Text.ElideNone
             }
 
             Column {

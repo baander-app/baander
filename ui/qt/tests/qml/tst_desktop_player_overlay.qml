@@ -36,6 +36,8 @@ TestCase {
                 property real volume: 0.8
                 property string informationLine: "1920×1080 · HEVC"
                 property string errorMessage: ""
+                property string qualityTier: ""
+                property bool sourceQualityAvailable: false
                 property var tracks: [
                     { type: "audio", id: 1, streamIndex: 1, title: "English", selected: true },
                     { type: "sub", id: 2, streamIndex: 2, title: "English", selected: false }
@@ -53,6 +55,7 @@ TestCase {
                 function setVolume(level) { volumeCalls += 1; lastVolume = Number(level); volume = Number(level); }
                 function selectAudioTrack(index) {}
                 function selectSubtitleTrack(index, key) {}
+                function selectQualityTier(key) { qualityTier = String(key); }
             }
 
             property QtObject videoSession: QtObject {
@@ -69,6 +72,14 @@ TestCase {
                 ]
                 property string selectedAudioKey: "a1"
                 property string selectedSubtitleKey: "off"
+                property var qualityChoices: [
+                    { id: "source", label: "Source (1080p)" },
+                    { id: "1080p", label: "1080p" },
+                    { id: "720p", label: "720p" }
+                ]
+                property string selectedQualityKey: "auto"
+                property string qualityMessage: ""
+                property bool sourceQualityAvailable: false
                 property bool skipIntroVisible: true
                 property bool countdownVisible: true
                 property int countdownSeconds: 8
@@ -78,6 +89,7 @@ TestCase {
                 property int seekRelativeCalls: 0
                 property var audioKeyCalls: []
                 property var subtitleKeyCalls: []
+                property var qualityKeyCalls: []
                 function skipIntro() { skipIntroCalls += 1; skipIntroVisible = false; }
                 function cancelCountdown() { cancelCalls += 1; countdownVisible = false; }
                 function seekRelative(delta) { seekRelativeCalls += 1; }
@@ -85,6 +97,10 @@ TestCase {
                 function selectSubtitleTrack(key) {
                     subtitleKeyCalls = subtitleKeyCalls.concat([String(key)]);
                     selectedSubtitleKey = String(key);
+                }
+                function selectQuality(key) {
+                    qualityKeyCalls = qualityKeyCalls.concat([String(key)]);
+                    selectedQualityKey = String(key);
                 }
             }
 
@@ -187,6 +203,27 @@ TestCase {
         overlay.chooseSubtitleKey("s1");
         compare(controller.videoSession.subtitleKeyCalls[0], "s1");
         compare(overlay.selectedSubtitleKey, "s1");
+
+        compare(overlay.qualityOptions.length, 3);
+        compare(overlay.qualityOptions[0].value, "auto");
+        compare(overlay.qualityOptions[1].value, "1080p");
+        verify(overlay.qualityCombo.visible);
+        overlay.chooseQualityKey("720p");
+        compare(controller.videoSession.qualityKeyCalls[0], "720p");
+        compare(overlay.selectedQualityKey, "720p");
+        controller.videoSession.sourceQualityAvailable = true;
+        wait(0);
+        compare(overlay.qualityOptions.length, 4);
+        compare(overlay.qualityOptions[1].value, "source");
+        controller.videoSession.qualityMessage = "The chosen quality is not available for this video, so it plays in Auto quality.";
+        wait(0);
+        verify(overlay.qualityNoticeText.visible);
+        verify(overlay.qualityNoticeText.text.indexOf("Auto") >= 0);
+        controller.videoSession.sourceQualityAvailable = false;
+        controller.videoSession.qualityMessage = "";
+        controller.videoSession.selectedQualityKey = "auto";
+        wait(0);
+        compare(overlay.qualityOptions.length, 3);
 
         verify(overlay.skipIntroButton.visible);
         overlay.skipIntroButton.activate();

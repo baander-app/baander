@@ -130,7 +130,7 @@ FocusScope {
             anchors.rightMargin: 6
             anchors.verticalCenter: parent.verticalCenter
             text: root.currentLabel.length > 0 ? root.currentLabel : root.placeholderText
-            typeRole: DesktopTheme.text.bodySm
+            typeRole: DesktopTheme.text.body
             color: root.currentLabel.length > 0 ? DesktopTheme.color.foreground : DesktopTheme.color.mutedForeground
             elide: Text.ElideRight
         }
@@ -217,7 +217,7 @@ FocusScope {
                         anchors.rightMargin: 8
                         anchors.verticalCenter: parent.verticalCenter
                         text: root.optionLabel(modelData)
-                        typeRole: DesktopTheme.text.bodySm
+                        typeRole: DesktopTheme.text.body
                         color: DesktopTheme.color.foreground
                     }
                     MouseArea {

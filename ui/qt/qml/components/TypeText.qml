@@ -11,8 +11,8 @@ Text {
     /** Render this text in the mono family while keeping the role's size and weight. */
     property bool mono: false
     readonly property bool monoFont: root.typeRole.mono || root.mono
-    readonly property var scriptRules: Typography.textRules(root.text, root.typeRole)
-    readonly property string family: root.monoFont ? Theme.font.mono : Theme.font.ui
+    readonly property var scriptRules: Typography.textRules(root.text, root.typeRole, Theme.font, root.mono)
+    readonly property string family: root.scriptRules.family
 
     color: Theme.color.foreground
     font.family: root.family
@@ -21,9 +21,12 @@ Text {
     font.letterSpacing: root.scriptRules.letterSpacing
     font.capitalization: root.typeRole.capitalization
     font.features: root.monoFont ? ({ "tnum": 1 }) : ({})
-    lineHeight: root.scriptRules.lineHeight
-    lineHeightMode: Text.ProportionalHeight
+    lineHeight: root.scriptRules.lineHeightPx
+    lineHeightMode: root.scriptRules.lineHeightMode
     wrapMode: Text.NoWrap
     elide: Text.ElideRight
     verticalAlignment: Text.AlignVCenter
+    // A text item never paints outside its own bounds, even when a parent constrains it below
+    // its implicit line box. Size containers from implicitHeight instead of clipping glyphs.
+    clip: true
 }

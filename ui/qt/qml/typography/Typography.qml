@@ -2,13 +2,18 @@ pragma Singleton
 import QtQuick
 
 /**
- * Script and input typography rules from the design language. The web app reads
- * the same rules from its token CSS custom properties; the Qt client applies
- * them to each text item from the characters its text contains.
+ * Typography engine shared by the TV and desktop text primitives. It combines
+ * a generated text role with the script rules from the design language and
+ * returns the values a QML Text needs: resolved size, weight, family, tracking
+ * and a pixel line box. The web app reads the same role and script rules from
+ * its token CSS; keeping the conversion here means both clients lay out text
+ * to the same CSS line-height (a multiple of the font size) rather than Qt's
+ * ProportionalHeight, which multiplies the font's larger natural line box.
  *
- * Qt's QML font value accepts one family name per item. Geist is always first so
- * Latin, Latin Extended, Vietnamese and Cyrillic stay in Geist; every other script
- * falls back through the bundled Noto faces registered by the application.
+ * Scripts are detected from code points because QML has no Unicode property
+ * escapes. Latin, Latin Extended, Vietnamese and Cyrillic stay in the UI
+ * family; kana and Hangul select their bundled CJK face so Japanese and Korean
+ * glyphs do not fall through to the default Simplified Chinese order.
  */
 QtObject {
     id: root
@@ -19,6 +24,8 @@ QtObject {
     readonly property real burmeseSizeBoost: 2
     readonly property real inputLineHeight: 2
     readonly property real inputLetterSpacing: 0
+    readonly property string japaneseFamily: "Noto Sans JP"
+    readonly property string koreanFamily: "Noto Sans KR"
 
     function isThai(cp) {
         return cp >= 0x0E00 && cp <= 0x0E7F;
@@ -158,13 +165,23 @@ QtObject {
         return tokens;
     }
 
+    function familyFor(profile, mono, fonts) {
+        const uiFamily = fonts && fonts.ui ? String(fonts.ui) : "Geist";
+        const monoFamily = fonts && fonts.mono ? String(fonts.mono) : "Geist Mono";
+        if (mono) return monoFamily;
+        if (profile.kana) return root.japaneseFamily;
+        if (profile.hangul) return root.koreanFamily;
+        return uiFamily;
+    }
+
     /**
      * Resolves a role's text rules for the scripts present in the text. The most
      * demanding script sets the line-height minimum, any Thai, Burmese, Hangul or
      * CJK character removes tracking for the whole element, and wholly Burmese
-     * text adds the two-pixel size step.
+     * text adds the two-pixel size step. lineHeight stays the CSS multiplier;
+     * lineHeightPx is the resolved line box for Qt's FixedHeight mode.
      */
-    function textRules(text, role) {
+    function textRules(text, role, fonts, monoOverride) {
         const profile = scriptProfile(text);
         const cjk = profile.han || profile.kana || profile.hangul;
         const noTracking = cjk || profile.thai || profile.burmese;
@@ -172,15 +189,21 @@ QtObject {
         if (cjk) minimumLineHeight = root.cjkLineHeight;
         if (profile.thai) minimumLineHeight = Math.max(minimumLineHeight, root.thaiLineHeight);
         if (profile.burmese) minimumLineHeight = Math.max(minimumLineHeight, root.burmeseLineHeight);
+        const size = role.size + (profile.burmeseOnly ? root.burmeseSizeBoost : 0);
+        const lineHeight = Math.max(role.lineHeight, minimumLineHeight);
+        const mono = role.mono === true || monoOverride === true;
         return {
             profile: profile,
             tokens: scriptTokens(profile),
-            size: role.size + (profile.burmeseOnly ? root.burmeseSizeBoost : 0),
+            size: size,
             weight: role.weight,
             letterSpacing: noTracking ? 0 : role.letterSpacing,
-            lineHeight: Math.max(role.lineHeight, minimumLineHeight),
+            lineHeight: lineHeight,
+            lineHeightPx: size * lineHeight,
+            lineHeightMode: Text.FixedHeight,
             capitalization: role.capitalization,
-            mono: role.mono === true,
+            mono: mono,
+            family: familyFor(profile, mono, fonts),
         };
     }
 
