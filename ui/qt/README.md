@@ -50,8 +50,8 @@ expected value. Embedded stream selection stays available alongside sidecar trac
 transitions the engine to its error state. The box capability profile
 declares Matroska, MP4, WebM, H.264, HEVC, AV1, VVC, ten-bit HDR and passthrough codecs (`ac3`, `eac3`, `dts`, `truehd`);
 disc titles request the `source` quality tier. On Linux, mpv runs in `NativeWindow` mode with `demuxer-max-bytes`
-set to 256 MiB, `cache-secs` set to 120 s so low-bitrate streams cache only two minutes instead of the full byte cap,
-and `demuxer-max-back-bytes` at 32 MiB, `gpu-next` over Vulkan with `target-colorspace-hint`, and the Bånder app id
+set to 64 MiB, `cache-secs` set to 60 s so low-bitrate streams cache only one minute instead of the full byte cap,
+and `demuxer-max-back-bytes` at 8 MiB, `gpu-next` over Vulkan with `target-colorspace-hint`, and the Bånder app id
 and title. Without KWin colour management and Vulkan it plays SDR and says why in the information line. The app
 overlay uses LayerShellQt when available
 available (keyboard mode Exclusive while browsing and None during playback, with mpv's `input.conf` forwarding keys

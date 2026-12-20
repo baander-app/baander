@@ -331,9 +331,9 @@ private slots:
 
         QCOMPARE(fixture.backend->initializedOptions.value(u"vo"_s), u"null"_s);
         QCOMPARE(fixture.backend->initializedOptions.value(u"ao"_s), u"null"_s);
-        QCOMPARE(fixture.backend->initializedOptions.value(u"demuxer-max-bytes"_s), u"268435456"_s);
-        QCOMPARE(fixture.backend->initializedOptions.value(u"demuxer-max-back-bytes"_s), u"33554432"_s);
-        QCOMPARE(fixture.backend->initializedOptions.value(u"cache-secs"_s), u"120"_s);
+        QCOMPARE(fixture.backend->initializedOptions.value(u"demuxer-max-bytes"_s), u"67108864"_s);
+        QCOMPARE(fixture.backend->initializedOptions.value(u"demuxer-max-back-bytes"_s), u"8388608"_s);
+        QCOMPARE(fixture.backend->initializedOptions.value(u"cache-secs"_s), u"60"_s);
         QCOMPARE(fixture.backend->initializedOptions.value(u"wayland-app-id"_s), u"app.baander"_s);
         QCOMPARE(fixture.backend->initializedOptions.value(u"target-colorspace-hint"_s), u"yes"_s);
         QVERIFY(capturedDelivery.value(u"videoCodecs"_s).toArray().contains(u"hevc"_s));

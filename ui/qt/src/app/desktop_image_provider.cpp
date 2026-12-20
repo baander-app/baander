@@ -42,7 +42,7 @@ DesktopImageProvider::DesktopImageProvider(baander::desktop::DesktopAuthControll
     : auth_(auth)
     , cache_(std::make_shared<QCache<QString, QImage>>())
 {
-    cache_->setMaxCost(64 * 1024);
+    cache_->setMaxCost(32 * 1024);
 }
 
 QQuickImageResponse *DesktopImageProvider::requestImageResponse(const QString &id, const QSize &requestedSize)

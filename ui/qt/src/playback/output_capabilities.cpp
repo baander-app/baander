@@ -11,11 +11,11 @@ namespace baander::playback {
 
 namespace {
 
-constexpr const char *kDemuxerMaxBytes = "268435456"; // 256 MiB, about 30 s of a 70 Mbps remux.
-constexpr const char *kDemuxerMaxBackBytes = "33554432"; // 32 MiB; re-seeking covers the rest.
+constexpr const char *kDemuxerMaxBytes = "67108864"; // 64 MiB, about 7 s of a 70 Mbps remux.
+constexpr const char *kDemuxerMaxBackBytes = "8388608"; // 8 MiB; re-seeking covers the rest.
 // Without a time bound mpv reads ahead until the byte cap, so a low-bitrate file would cache
-// up to the full byte cap. Two minutes keeps low-bitrate playback in tens of megabytes.
-constexpr const char *kCacheSecs = "120";
+// up to the full byte cap. One minute keeps low-bitrate playback in a few tens of megabytes.
+constexpr const char *kCacheSecs = "60";
 
 QStringList defaultVulkanIcdDirectories(const QProcessEnvironment &environment)
 {
