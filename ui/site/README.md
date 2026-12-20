@@ -7,8 +7,9 @@ at `/concepts/`, `THIRD_PARTY.md` at `/licensing/` and `deploy/preset/README.md`
 at `/deploy/`. Its design system pages under `/design-system/` publish the rules of
 `ui/DESIGN.md` and `ui/ICON-GUIDE.md` beside the generated design token values. The
 PHP builder writes a complete
-artifact to `var/website/`, including `.vercel/output/` for Vercel. Serving the site
-requires no application server, account, database or worker deployment.
+artifact to `var/website/`, including `.vercel/output/` for Vercel, and publishes
+`deploy/compose/install.sh` at `/install.sh` for the one-command turnkey install.
+Serving the site requires no application server, account, database or worker deployment.
 
 ## Build and inspect locally
 

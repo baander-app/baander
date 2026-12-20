@@ -175,7 +175,8 @@ explains the worker deployment and its lifecycle.
 To host your own collection, begin with the
 **[installation guide](docs-book/part-1-operator-guide/getting-started/installation.md)**.
 The turnkey Docker Compose installation starts the published images from one
-[Compose file](deploy/compose/docker-compose.yml); the source-checkout procedure
+[Compose file](deploy/compose/docker-compose.yml) with one command,
+`curl -fsSL https://baander.app/install.sh | bash`; the source-checkout procedure
 builds the frontend and images, prepares private configuration and starts the
 deployment. Both create your first administrator account and scan your first
 library.

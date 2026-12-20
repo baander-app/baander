@@ -125,6 +125,17 @@ final class WebsiteBuilderTest extends TestCase
         self::assertStringContainsString('Sitemap: https://baander.app/sitemap.xml', (string) file_get_contents($this->root . '/var/website/robots.txt'));
     }
 
+    public function testPublishesTheTurnkeyInstallerAtTheSiteRoot(): void
+    {
+        mkdir($this->root . '/deploy/compose', 0700, true);
+        file_put_contents($this->root . '/deploy/compose/install.sh', "#!/usr/bin/env bash\necho install\n");
+        $this->builder()->build();
+        self::assertSame(
+            "#!/usr/bin/env bash\necho install\n",
+            file_get_contents($this->root . '/var/website/install.sh'),
+        );
+    }
+
     public function testFailedRebuildRetainsExistingArtifactAndSource(): void
     {
         $this->builder()->build();

@@ -191,6 +191,10 @@ final class WebsiteBuilder
                 $this->write($staging . $url, (string) file_get_contents($source));
             }
             $this->copySiteAssets($staging);
+            $installer = $this->root . '/deploy/compose/install.sh';
+            if (is_file($installer)) {
+                $this->write($staging . '/install.sh', (string) file_get_contents($this->checkedSource($installer)));
+            }
             $afterRender?->__invoke($staging, $this->pages);
             $this->validateArtifact($staging);
             $this->promote($staging);

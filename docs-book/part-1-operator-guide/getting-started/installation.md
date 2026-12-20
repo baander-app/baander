@@ -31,6 +31,46 @@ The controller runs the same [deployment preset](../../../deploy/preset/README.m
 source installation below, so it keeps the generated secrets, size profile, kill
 order, gateway and managed worker pair.
 
+### One-command install
+
+On the Docker host, run:
+
+```bash
+curl -fsSL https://baander.app/install.sh | bash
+```
+
+The installer needs Docker with the Compose plugin on a rootful daemon and `curl`
+to download the script and Compose file. It writes `docker-compose.yml` into `~/baander` (or `--dir`),
+writes a private `.env`, starts the deployment with `docker compose up -d --wait`,
+creates the sign-in clients and a super administrator, and prints the generated
+administrator password once. It creates no library until you give it a media
+directory; add `--media` to copy that directory into the media volume, register
+the library and start its scan in the same command:
+
+```bash
+curl -fsSL https://baander.app/install.sh | bash -s -- --media /path/to/music
+```
+
+Choose the origin or port and the library options in the same form, for example:
+
+```bash
+curl -fsSL https://baander.app/install.sh | bash -s -- \
+    --port 8080 --media /path/to/movies --media-type movie --library-name Movies
+```
+
+`curl -fsSL https://baander.app/install.sh | bash -s -- --help` prints every
+option; the same values are accepted as `BAANDER_*` environment variables. The
+defaults expose `http://localhost:8080`, select the 16 GB `transcode` starting
+point, name the deployment `baander`, and create the administrator
+`admin@baander.app`. Supply `--admin-password` or `BAANDER_ADMIN_PASSWORD` to
+choose the password; otherwise the installer prints a random one and does not
+store it. On a later run it leaves an existing administrator and library with the
+same email or slug unchanged. The script also runs from a checkout as
+`bash deploy/compose/install.sh`.
+
+The installer performs the manual steps below. Follow them when you want to
+manage the launcher yourself, use your own built images, or inspect each phase.
+
 ### 1. Get the Compose file
 
 Download the file into a directory of its own, or copy it from a source checkout:
@@ -132,9 +172,10 @@ applies to both installation paths.
 
 ### Stop, update and reset
 
-`docker compose down` sends the controller a stop signal; it retires the worker pair
-and stops the deployment containers while keeping the volumes, state and generated
-secrets. Change `BAANDER_VERSION` in `.env` and run `docker compose up -d --wait` again
+Run these commands from the Compose file's directory (`~/baander` for the
+one-command install). `docker compose down` sends the controller a stop signal; it retires
+the worker pair and stops the deployment containers while keeping the volumes, state and
+generated secrets. Change `BAANDER_VERSION` in `.env` and run `docker compose up -d --wait` again
 to replace the deployment with the selected images. Changing `BAANDER_SIZE`,
 `BAANDER_CAPABILITY` or hardware options in `.env` takes effect on the next
 controller start and replaces the deployment; the database and media volumes stay.
@@ -612,6 +653,28 @@ Not verified: pulls from GHCR and Forgejo (the local images were used), the
 publication visibility of the worker, operator and PostgreSQL packages, ARM64
 images, device passthrough configured through the turnkey environment, browser
 sign-in, upgrade, backup and restore.
+
+### One-command installer, 2026-12-20
+
+The installer ran from the checkout on the same host's rootful Docker 29.9.2
+daemon with cgroup v2 and SELinux enforcing, against locally built images
+(`BAANDER_VERSION=local`, `BAANDER_POSTGRES_VERSION=local`,
+`BAANDER_PULL_IMAGES=false`) and a disposable deployment named `onecmd-test`
+on port 18585 with two generated audio files. It wrote `docker-compose.yml` and
+a 0600 `.env` to the install directory, brought the controller to healthy and
+all deployment services to running or healthy, created the two OAuth clients
+and a super administrator, copied the files into the media volume, created the
+library `test-music` and scanned 2 files with 2 processed. `app:health:check`
+reported every component `OK`, and `app:library:stats test-music` reported 2
+songs and 1 album. A second run of the same command left the existing
+administrator and library unchanged. The launcher stopped and its state volume,
+deployment volumes and networks were removed after the run. The generated
+password appeared once on standard output, and the installer did not log it.
+
+Not verified: fetching `install.sh` or `docker-compose.yml` over the network from
+`baander.app` or GitHub (the from-checkout and piped-download paths were covered
+by unit tests with a stub Docker CLI and curl), pulls from GHCR, browser sign-in,
+ARM64 images, hardware passthrough and upgrades.
 
 ## What's Next
 
