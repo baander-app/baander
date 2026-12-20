@@ -77,6 +77,7 @@ TestCase {
         property real volume: 0.5
         property bool sourceQualityAvailable: false
         property string qualityTier: ""
+        property string deliveryKind: ""
         signal clientMessage(string name, var args)
 
         function sendKey(name) {
@@ -239,9 +240,9 @@ TestCase {
 
     function test_quality_selector_lists_choices_and_hides_unavailable_source() {
         const qualityChoices = [
-            { id: "source", label: "Source (1080p)" },
-            { id: "1080p", label: "1080p" },
-            { id: "720p", label: "720p" }
+            { id: "source", label: "Source (1080p)", height: 1080 },
+            { id: "720p", label: "720p", height: 720 },
+            { id: "1080p", label: "1080p", height: 1080 }
         ];
         const screen = create(playerComponent, {
             qualityChoices: qualityChoices,
@@ -279,7 +280,21 @@ TestCase {
         compare(withEngine.qualityOptions.length, 4);
         compare(withEngine.qualityOptions[1].key, "source");
         compare(withEngine.qualityOptions[1].label, "Source (1080p)");
+        compare(withEngine.qualityOptions[2].key, "1080p");
+        compare(withEngine.qualityOptions[2].label, "1080p · Transcode");
+        compare(withEngine.qualityOptions[3].key, "720p");
+        compare(withEngine.qualityOptions[3].label, "720p · Transcode");
+        fakeEngine.deliveryKind = "original";
+        wait(0);
+        compare(withEngine.qualityButton.text, "Quality: Auto · Direct play");
+        fakeEngine.deliveryKind = "encoded";
+        wait(0);
+        compare(withEngine.qualityButton.text, "Quality: Auto · Transcoding");
+        fakeEngine.deliveryKind = "copy";
+        wait(0);
+        compare(withEngine.qualityButton.text, "Quality: Auto · Direct stream");
         fakeEngine.sourceQualityAvailable = false;
+        fakeEngine.deliveryKind = "";
         wait(0);
         compare(withEngine.qualityOptions.length, 3);
     }

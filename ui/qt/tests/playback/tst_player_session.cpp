@@ -960,8 +960,8 @@ private slots:
         fixture.sourceQualityAvailable = true;
         const QJsonArray qualities{
             QJsonObject{{u"id"_s, u"source"_s}, {u"label"_s, u"Source (1080p)"_s}, {u"width"_s, 1920}, {u"height"_s, 1080}},
-            QJsonObject{{u"id"_s, u"1080p"_s}, {u"label"_s, u"1080p"_s}, {u"width"_s, 1920}, {u"height"_s, 1080}},
             QJsonObject{{u"id"_s, u"720p"_s}, {u"label"_s, u"720p"_s}, {u"width"_s, 1280}, {u"height"_s, 720}},
+            QJsonObject{{u"id"_s, u"1080p"_s}, {u"label"_s, u"1080p"_s}, {u"width"_s, 1920}, {u"height"_s, 1080}},
         };
         fixture.info.insert(u"video-1"_s, information(
             QJsonArray{audioTrack(u"a1-en"_s, 1, u"eng"_s, 6, true)},
@@ -973,7 +973,11 @@ private slots:
         QTRY_COMPARE(fixture.session.state(), u"ready"_s);
         QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
         QCOMPARE(fixture.session.qualityChoices().size(), 3);
+        QCOMPARE(fixture.session.qualityChoices().at(0).toMap().value(u"id"_s).toString(), u"source"_s);
+        QCOMPARE(fixture.session.qualityChoices().at(1).toMap().value(u"id"_s).toString(), u"1080p"_s);
+        QCOMPARE(fixture.session.qualityChoices().at(2).toMap().value(u"id"_s).toString(), u"720p"_s);
         QCOMPARE(fixture.session.selectedQualityKey(), u"auto"_s);
+        QCOMPARE(fixture.session.deliveryKind(), u"original"_s);
         QVERIFY(fixture.session.sourceQualityAvailable());
 
         QVERIFY(!fixture.session.selectQuality(u"480p"_s));

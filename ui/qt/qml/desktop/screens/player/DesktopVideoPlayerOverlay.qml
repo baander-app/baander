@@ -126,6 +126,28 @@ FocusScope {
     readonly property bool qualitySourceAvailable: (root.session && root.session.sourceQualityAvailable !== undefined
         ? root.session.sourceQualityAvailable === true
         : (root.engine && root.engine.sourceQualityAvailable === true))
+    readonly property string deliveryKind: root.session && root.session.deliveryKind !== undefined
+        ? String(root.session.deliveryKind)
+        : (root.engine && root.engine.deliveryKind !== undefined ? String(root.engine.deliveryKind) : "")
+    readonly property string streamModeLabel: {
+        switch (root.deliveryKind) {
+        case "original": return "Direct play"
+        case "copy": return "Direct stream"
+        case "encoded": return "Transcoding"
+        case "cached": return root.selectedQualityKey === "auto" || root.selectedQualityKey === "source"
+            ? "Cached stream" : "Cached transcode"
+        default: return ""
+        }
+    }
+    readonly property string streamModeVariant: {
+        switch (root.deliveryKind) {
+        case "original":
+        case "copy": return "success"
+        case "encoded": return "warning"
+        case "cached": return "info"
+        default: return "default"
+        }
+    }
     readonly property var qualityOptions: root.buildQualityOptions()
     readonly property string positionText: root.formatTime(root.position)
     readonly property string durationText: root.formatTime(root.duration)
@@ -149,6 +171,7 @@ FocusScope {
     readonly property alias subtitleCombo: subtitleComboItem
     readonly property alias qualityCombo: qualityComboItem
     readonly property alias qualityNoticeText: qualityNoticeLabel
+    readonly property alias streamModeBadge: streamModeBadgeItem
     readonly property alias skipIntroButton: skipIntroControl
     readonly property alias countdownCard: countdownCardItem
     readonly property alias countdownCancelButton: countdownCancelControl
@@ -363,14 +386,32 @@ FocusScope {
         const out = [{ value: "auto", label: "Auto" }];
         const source = root.session && root.session.qualityChoices !== undefined
             ? (root.session.qualityChoices || []) : (root.qualityChoices || []);
+        const choices = [];
         for (let i = 0; i < source.length; ++i) {
             const choice = source[i];
             if (!choice || !choice.id) continue;
             const key = String(choice.id);
             if (key === "source" && !root.qualitySourceAvailable) continue;
-            out.push({
+            choices.push({
                 value: key,
-                label: String(choice.label || key)
+                baseLabel: String(choice.label || key),
+                height: Number(choice.height || 0),
+                width: Number(choice.width || 0)
+            });
+        }
+        choices.sort(function(a, b) {
+            const aSource = a.value === "source";
+            const bSource = b.value === "source";
+            if (aSource !== bSource) return aSource ? -1 : 1;
+            if (a.height !== b.height) return b.height - a.height;
+            if (a.width !== b.width) return b.width - a.width;
+            return a.value < b.value ? -1 : (a.value > b.value ? 1 : 0);
+        });
+        for (let i = 0; i < choices.length; ++i) {
+            const choice = choices[i];
+            out.push({
+                value: choice.value,
+                label: choice.value === "source" ? choice.baseLabel : choice.baseLabel + " · Transcode"
             });
         }
         return out;
@@ -727,7 +768,7 @@ FocusScope {
 
                 Item {
                     width: parent.width
-                    height: Math.max(18, readoutRow.implicitHeight)
+                    height: Math.max(20, readoutRow.implicitHeight)
 
                     Row {
                         id: readoutRow
@@ -767,12 +808,23 @@ FocusScope {
                         }
                     }
 
+                    DesktopBadge {
+                        id: streamModeBadgeItem
+                        objectName: "desktopPlayerStreamMode"
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: root.streamModeLabel.length > 0
+                        text: root.streamModeLabel
+                        variant: root.streamModeVariant
+                    }
+
                     DesktopText {
                         id: infoLine
                         objectName: "desktopPlayerInformation"
-                        anchors.right: parent.right
+                        anchors.right: streamModeBadgeItem.visible ? streamModeBadgeItem.left : parent.right
+                        anchors.rightMargin: streamModeBadgeItem.visible ? 8 : 0
                         anchors.verticalCenter: parent.verticalCenter
-                        width: Math.min(implicitWidth, Math.max(0, parent.width * 0.5))
+                        width: Math.min(implicitWidth, Math.max(0, parent.width * (streamModeBadgeItem.visible ? 0.35 : 0.5)))
                         visible: text.length > 0
                         text: root.informationLine
                         typeRole: DesktopTheme.text.caption
@@ -890,12 +942,22 @@ FocusScope {
                             onOptionSelected: function(value) { root.chooseSubtitleKey(value); }
                         }
 
+                        DesktopText {
+                            id: qualityLabel
+                            objectName: "desktopPlayerQualityLabel"
+                            visible: root.qualityOptions.length > 1 && !root.discTitlePlaying
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Quality"
+                            typeRole: DesktopTheme.text.caption
+                            color: DesktopTheme.color.mutedForeground
+                        }
+
                         DesktopComboBox {
                             id: qualityComboItem
                             objectName: "desktopPlayerQuality"
                             visible: root.qualityOptions.length > 1 && !root.discTitlePlaying
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 132
+                            width: 196
                             height: 32
                             placeholderText: "Quality"
                             options: root.qualityOptions

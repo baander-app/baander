@@ -45,6 +45,7 @@ class VideoPlayerSession : public QObject
     Q_PROPERTY(QString selectedQualityKey READ selectedQualityKey NOTIFY qualityChanged)
     Q_PROPERTY(QString qualityMessage READ qualityMessage NOTIFY qualityChanged)
     Q_PROPERTY(bool sourceQualityAvailable READ sourceQualityAvailable NOTIFY qualityChanged)
+    Q_PROPERTY(QString deliveryKind READ deliveryKind NOTIFY qualityChanged)
     Q_PROPERTY(bool skipIntroVisible READ skipIntroVisible NOTIFY skipIntroChanged)
     Q_PROPERTY(bool countdownVisible READ countdownVisible NOTIFY countdownChanged)
     Q_PROPERTY(int countdownSeconds READ countdownSeconds NOTIFY countdownChanged)
@@ -92,6 +93,7 @@ public:
     QString selectedQualityKey() const { return selectedQualityKey_; }
     QString qualityMessage() const { return qualityMessage_; }
     bool sourceQualityAvailable() const;
+    QString deliveryKind() const;
     bool skipIntroVisible() const { return skipIntroVisible_; }
     bool countdownVisible() const { return countdownActive_; }
     int countdownSeconds() const;

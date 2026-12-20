@@ -79,6 +79,25 @@ FocusScope {
     readonly property bool qualitySourceAvailable: (session && session.sourceQualityAvailable !== undefined
         ? session.sourceQualityAvailable === true
         : (engine && engine.sourceQualityAvailable === true))
+    readonly property string resolvedDeliveryKind: session && session.deliveryKind !== undefined
+        ? String(session.deliveryKind)
+        : (engine && engine.deliveryKind !== undefined ? String(engine.deliveryKind) : "")
+    readonly property string streamModeLabel: {
+        switch (root.resolvedDeliveryKind) {
+        case "original": return "Direct play"
+        case "copy": return "Direct stream"
+        case "encoded": return "Transcoding"
+        case "cached": return root.resolvedSelectedQualityKey === "auto" || root.resolvedSelectedQualityKey === "source"
+            ? "Cached stream" : "Cached transcode"
+        default: return ""
+        }
+    }
+    readonly property string qualityButtonText: {
+        const short = root.qualityShortLabel(root.resolvedSelectedQualityKey);
+        return root.streamModeLabel.length > 0
+            ? "Quality: " + short + " · " + root.streamModeLabel
+            : "Quality: " + short;
+    }
     readonly property bool screenSkipIntroVisible: session && session.skipIntroVisible !== undefined
         ? session.skipIntroVisible : skipIntroVisible
     readonly property bool screenCountdownVisible: session && session.countdownVisible !== undefined
@@ -182,17 +201,45 @@ FocusScope {
         return out;
     }
 
+    function qualityShortLabel(key) {
+        if (!key || key === "auto") return "Auto";
+        const source = root.resolvedQualityChoices || [];
+        for (let i = 0; i < source.length; ++i) {
+            const choice = source[i];
+            if (choice && String(choice.id) === String(key)) return String(choice.label || key);
+        }
+        return String(key);
+    }
+
     function buildQualityOptions() {
         const source = root.resolvedQualityChoices || [];
         const out = [{ key: "auto", label: "Auto" }];
+        const choices = [];
         for (let i = 0; i < source.length; i++) {
             const choice = source[i];
             if (!choice || !choice.id) continue;
             const key = String(choice.id);
             if (key === "source" && !root.qualitySourceAvailable) continue;
-            out.push({
+            choices.push({
                 key: key,
-                label: String(choice.label || key)
+                baseLabel: String(choice.label || key),
+                height: Number(choice.height || 0),
+                width: Number(choice.width || 0)
+            });
+        }
+        choices.sort(function(a, b) {
+            const aSource = a.key === "source";
+            const bSource = b.key === "source";
+            if (aSource !== bSource) return aSource ? -1 : 1;
+            if (a.height !== b.height) return b.height - a.height;
+            if (a.width !== b.width) return b.width - a.width;
+            return a.key < b.key ? -1 : (a.key > b.key ? 1 : 0);
+        });
+        for (let i = 0; i < choices.length; ++i) {
+            const choice = choices[i];
+            out.push({
+                key: choice.key,
+                label: choice.key === "source" ? choice.baseLabel : choice.baseLabel + " · Transcode"
             });
         }
         return out;
@@ -682,7 +729,7 @@ FocusScope {
                 id: qualityControl
                 objectName: "playerQualityButton"
                 visible: root.qualityOptions.length > 1 && !root.discTitlePlaying
-                text: "Quality"
+                text: root.qualityButtonText
                 variant: "secondary"
                 onActivated: root.toggleQualityPanel()
             }

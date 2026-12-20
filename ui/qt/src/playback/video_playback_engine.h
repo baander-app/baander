@@ -75,6 +75,7 @@ class VideoPlaybackEngine : public QObject
     Q_PROPERTY(QVariantList tracks READ tracks NOTIFY tracksChanged)
     Q_PROPERTY(QString qualityTier READ qualityTier NOTIFY qualityTierChanged)
     Q_PROPERTY(bool sourceQualityAvailable READ sourceQualityAvailable NOTIFY deliveryChanged)
+    Q_PROPERTY(QString deliveryKind READ deliveryKind NOTIFY deliveryChanged)
     Q_PROPERTY(double refreshRateHz READ refreshRateHz NOTIFY informationLineChanged)
     Q_PROPERTY(int droppedFrames READ droppedFrames NOTIFY informationLineChanged)
     Q_PROPERTY(VideoRenderMode renderMode READ renderMode WRITE setRenderMode NOTIFY renderModeChanged)
@@ -135,6 +136,7 @@ public:
     QVariantList tracks() const { return tracks_; }
     QString qualityTier() const { return request_.qualityTier.value_or(QString()); }
     bool sourceQualityAvailable() const { return delivery_.sourceQualityAvailable.value_or(false); }
+    QString deliveryKind() const;
     double refreshRateHz() const { return refreshRateHz_; }
     int droppedFrames() const { return droppedFrames_; }
     QString decoderName() const { return decoder_; }

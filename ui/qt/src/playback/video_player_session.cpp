@@ -340,6 +340,15 @@ void VideoPlayerSession::rebuildTrackLists()
 void VideoPlayerSession::rebuildQualityChoices()
 {
     qualityChoicesData_ = information_.qualityChoices;
+    // Source first, then the encode tiers from highest to lowest; the server sends them ascending.
+    std::sort(qualityChoicesData_.begin(), qualityChoicesData_.end(),
+              [](const QualityChoiceOption &left, const QualityChoiceOption &right) {
+                  const bool leftSource = left.id == QStringLiteral("source");
+                  const bool rightSource = right.id == QStringLiteral("source");
+                  if (leftSource != rightSource) return leftSource;
+                  if (left.height != right.height) return left.height > right.height;
+                  return left.id < right.id;
+              });
     qualityChoices_.clear();
     for (const QualityChoiceOption &choice : qualityChoicesData_) {
         qualityChoices_.append(QVariantMap{
@@ -363,6 +372,11 @@ void VideoPlayerSession::syncQualityFromEngine()
 bool VideoPlayerSession::sourceQualityAvailable() const
 {
     return engine_ != nullptr && engine_->sourceQualityAvailable();
+}
+
+QString VideoPlayerSession::deliveryKind() const
+{
+    return engine_ != nullptr ? engine_->deliveryKind() : QString();
 }
 
 void VideoPlayerSession::fail(const QString &message)

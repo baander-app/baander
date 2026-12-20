@@ -317,6 +317,7 @@ private slots:
         fixture.engine.play(request);
         QTRY_COMPARE(fixture.backend->loads.size(), 1);
         QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        QCOMPARE(fixture.engine.deliveryKind(), u"original"_s);
 
         const FakeMediaBackend::LoadCall load = fixture.backend->loads.first();
         QCOMPARE(load.url, u"https://media.baander.app/api/stream/video?id=video-arrival&sig=sig&exp=4102444800"_s);

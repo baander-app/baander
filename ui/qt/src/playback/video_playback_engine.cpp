@@ -1224,6 +1224,11 @@ QString VideoPlaybackEngine::outputRange() const
     return outputPlan_.dynamicRange.isEmpty() ? outputCaps_.dynamicRange() : outputPlan_.dynamicRange;
 }
 
+QString VideoPlaybackEngine::deliveryKind() const
+{
+    return delivery_.valid ? deliveryKindName(delivery_.kind) : QString();
+}
+
 QString VideoPlaybackEngine::informationLine() const
 {
     if (outputPlan_.dynamicRange.isEmpty() && !injectedCapabilities_) return {};
