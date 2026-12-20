@@ -1,4 +1,5 @@
 import type Hls from 'hls.js'
+import { supportsNativeAirPlay } from '@/features/session/services/native-receiver'
 import type { PresentationChoice } from './video-presentation'
 import { observeNativeSubtitleTiming } from './native-subtitle-timing'
 import {
@@ -47,6 +48,20 @@ export function attachHlsPlayback({
   onSubtitleChoices,
   onPresentationControls
 }: AttachmentOptions) {
+  if (supportsNativeAirPlay() && video.canPlayType('application/vnd.apple.mpegurl') !== '') {
+    return attachNativeAirPlayHls({
+      video,
+      url,
+      position,
+      onReady,
+      getSubtitlePreference,
+      manageSubtitles,
+      onSubtitlePreferenceChange,
+      onSubtitleChoices,
+      onQualityChoices,
+      onPresentationControls,
+    })
+  }
   let disposed = false
   let player: Hls | null = null
   let disposeSubtitleTiming: (() => void) | null = null
@@ -199,4 +214,60 @@ export function attachHlsPlayback({
       fail()
     })
   return dispose
+}
+
+/**
+ * Safari can route native HLS directly to an AirPlay receiver, while hls.js uses
+ * Media Source Extensions that the receiver cannot fetch. Prefer the native
+ * element source when Safari exposes the system AirPlay picker.
+ */
+function attachNativeAirPlayHls({
+  video,
+  url,
+  position,
+  onReady,
+  getSubtitlePreference,
+  manageSubtitles,
+  onSubtitlePreferenceChange,
+  onSubtitleChoices,
+  onQualityChoices,
+  onPresentationControls,
+}: Pick<AttachmentOptions, 'video' | 'url' | 'position' | 'onReady' | 'getSubtitlePreference' | 'manageSubtitles' | 'onSubtitlePreferenceChange' | 'onSubtitleChoices' | 'onQualityChoices' | 'onPresentationControls'>): () => void {
+  let disposed = false
+  let subtitlesReleased = false
+  const subtitles = manageSubtitles && getSubtitlePreference && onSubtitlePreferenceChange
+    ? observeSubtitleSelection({
+      video,
+      getPreference: getSubtitlePreference,
+      onChange: onSubtitlePreferenceChange,
+      onChoices: onSubtitleChoices
+    })
+    : null
+  const releaseSubtitles = () => {
+    if (subtitlesReleased) return
+    subtitlesReleased = true
+    subtitles?.dispose()
+  }
+  const applyPosition = () => {
+    if (disposed || position <= 0) return
+    try { video.currentTime = position } catch { /* metadata may not be seekable yet */ }
+  }
+  const ready = () => subtitles?.ready()
+  onQualityChoices?.([], null)
+  onPresentationControls?.({
+    setQuality: () => {},
+    refreshSubtitles: () => subtitles?.refresh(),
+    releaseSubtitles,
+  })
+  video.addEventListener('loadedmetadata', applyPosition)
+  video.addEventListener('loadedmetadata', ready)
+  video.src = url
+  onReady()
+  return () => {
+    if (disposed) return
+    disposed = true
+    video.removeEventListener('loadedmetadata', applyPosition)
+    video.removeEventListener('loadedmetadata', ready)
+    releaseSubtitles()
+  }
 }

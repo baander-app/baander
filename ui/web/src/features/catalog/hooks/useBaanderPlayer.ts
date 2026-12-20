@@ -42,7 +42,7 @@ import {
   type NegotiatedDelivery
 } from '@/features/player/services/media-delivery'
 import { getPlaybackClientRequestId } from '@/features/session/services/playback-session-coordinator'
-import { registerNativeReceiver } from '@/features/session/services/native-receiver'
+import { registerNativeReceiver, supportsNativeAirPlay } from '@/features/session/services/native-receiver'
 import { TranscodeSessionRelease } from '../services/transcode-session-release'
 import {
   WAITING_SPINNER_DELAY_MS,
@@ -383,10 +383,12 @@ export function useBaanderPlayer({
     video.style.height = '100%'
     video.controls = !coordinated
     if (coordinated) {
-      video.disableRemotePlayback = true
+      if (!supportsNativeAirPlay()) {
+        video.disableRemotePlayback = true
+        video.setAttribute('x-webkit-airplay', 'deny')
+        video.setAttribute('controlsList', 'noremoteplayback')
+      }
       video.disablePictureInPicture = true
-      video.setAttribute('x-webkit-airplay', 'deny')
-      video.setAttribute('controlsList', 'noremoteplayback')
     }
     container.appendChild(video)
     videoRef.current = video

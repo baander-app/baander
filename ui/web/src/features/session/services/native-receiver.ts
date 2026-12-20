@@ -31,6 +31,7 @@ function syncStore(element: HTMLMediaElement | null = activeElement): void {
     supported: supportsNativeAirPlay(),
     available: registration?.available === true,
     wireless: media?.webkitCurrentPlaybackTargetIsWireless === true,
+    paused: element?.paused ?? false,
     targetKind: registration?.kind ?? null,
   })
 }
@@ -46,6 +47,10 @@ export function registerNativeReceiver(kind: 'song' | 'video', element: HTMLMedi
   if (!supportsNativeAirPlay()) return () => undefined
   const media = element as AirPlayMediaElement
   media.setAttribute('x-webkit-airplay', 'allow')
+  if (element.tagName === 'VIDEO') {
+    element.setAttribute('playsinline', '')
+    ;(element as HTMLVideoElement).playsInline = true
+  }
   const registration: Registration = { kind, available: true, remove: () => undefined }
   const availability = (event: Event) => {
     registration.available = (event as AvailabilityEvent).availability !== 'not-available'
@@ -58,12 +63,14 @@ export function registerNativeReceiver(kind: 'song' | 'video', element: HTMLMedi
     }
     if (media.webkitCurrentPlaybackTargetIsWireless === true) makeActive(element)
   }
-  const play = () => makeActive(element)
+  const play = () => { makeActive(element); syncStore(element) }
+  const pause = () => { makeActive(element); syncStore(element) }
   const loaded = () => makeActive(element)
   element.addEventListener('webkitplaybacktargetavailabilitychanged', availability)
   element.addEventListener('webkitcurrentplaybacktargetiswirelesschanged', wireless)
   element.addEventListener('play', play)
   element.addEventListener('playing', play)
+  element.addEventListener('pause', pause)
   element.addEventListener('loadedmetadata', loaded)
   if (activeElement === null) activeElement = element
   registration.remove = () => {
@@ -71,6 +78,7 @@ export function registerNativeReceiver(kind: 'song' | 'video', element: HTMLMedi
     element.removeEventListener('webkitcurrentplaybacktargetiswirelesschanged', wireless)
     element.removeEventListener('play', play)
     element.removeEventListener('playing', play)
+    element.removeEventListener('pause', pause)
     element.removeEventListener('loadedmetadata', loaded)
   }
   registrations.set(element, registration)
@@ -104,5 +112,5 @@ export function resetNativeReceiverForTests(): void {
   for (const registration of registrations.values()) registration.remove()
   registrations.clear()
   activeElement = null
-  useNativeReceiverStore.setState({ supported: false, available: false, wireless: false, targetKind: null })
+  useNativeReceiverStore.setState({ supported: false, available: false, wireless: false, paused: false, targetKind: null })
 }

@@ -57,7 +57,8 @@ baander-cast-companion run \
   --credential-file ~/.config/baander-cast-companion/credential.json \
   --listen 0.0.0.0:8099 \
   --discovery-interval 30s \
-  --ssdp-addr 239.255.255.250:1900
+  --ssdp-addr 239.255.255.250:1900 \
+  --cast-app-id 01234567
 ```
 
 Flags:
@@ -69,6 +70,7 @@ Flags:
 | `--listen` | `0.0.0.0:8099` | Bind address for the scoped LAN media proxy. |
 | `--discovery-interval` | `30s` | SSDP discovery interval. |
 | `--ssdp-addr` | `239.255.255.250:1900` | SSDP multicast destination for MediaRenderer searches. |
+| `--cast-app-id` | `BAANDER_CAST_RECEIVER_APP_ID` | Custom CAF receiver application ID; empty disables Cast discovery. |
 
 Logs go to stderr. SIGINT and SIGTERM cancel discovery and channel loops, close
 WebSocket connections, stop renderer transport and revoke active receiver
@@ -133,6 +135,10 @@ Security limits:
   the local proxy origin for this request, while retaining their query tokens.
   This applies to master, media and subtitle playlists; unrelated URLs are left
   untouched.
+
+## Cast devices
+
+When `--cast-app-id` is set, the companion discovers `_googlecast._tcp` devices with mDNS, registers each as a `cast` playback endpoint, connects to its Cast V2 port over TLS, launches the configured custom CAF receiver and sends the same `urn:x-cast:app.baander.playback` load/control messages the web sender uses. The receiver plays through the companion's scoped LAN proxy, so the companion renews and revokes grants while the Cast receiver needs no browser token. Writes are serialized and incoming frames are bounded.
 
 ## Supported DLNA limits
 

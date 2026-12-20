@@ -152,6 +152,7 @@ export class BaanderCastReceiver {
     this.#media.pause?.()
     removeMediaListeners(this.#media, this)
     this.#media.src = ''
+    this.#media.remove?.()
     this.#media = null
   }
 
@@ -230,6 +231,8 @@ export class BaanderCastReceiver {
       error: errorOverride ?? this.#error,
       grantId: this.#grant?.id ?? null,
       expiresAt: this.#grant?.expiresAt ?? null,
+      duration: Number.isFinite(this.#media?.duration) ? this.#media.duration : 0,
+      volume: Number.isFinite(this.#media?.volume) ? this.#media.volume : 1,
       timestamp: this.#now(),
     }
     this.#context.sendCustomMessage(this.#namespace, this.#senderId, JSON.stringify(state))

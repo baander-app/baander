@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"baander.app/cast-companion/internal/api"
+	"baander.app/cast-companion/internal/cast"
 	"baander.app/cast-companion/internal/channel"
 	"baander.app/cast-companion/internal/dlna"
 	"baander.app/cast-companion/internal/media"
@@ -30,6 +31,10 @@ type RunOptions struct {
 	SSDPAddr          string
 	HTTPClient        *http.Client
 	Logger            *log.Logger
+
+	CastAppID         string
+	CastDiscovery     cast.Discovery
+	NewCastController func(ctx context.Context, device cast.Device) (channel.Controller, error)
 
 	// Optional injectable pieces for tests.
 	Discovery       dlna.Discovery
@@ -57,7 +62,6 @@ func (a *channelMediaAdapter) Release(ctx context.Context) error {
 }
 
 type activeReceiver struct {
-	device     dlna.Device
 	controller channel.Controller
 	cancel     context.CancelFunc
 }
@@ -153,19 +157,14 @@ func Run(ctx context.Context, opts RunOptions) error {
 		}
 	}
 
-	startReceiver := func(device dlna.Device) {
-		endpointID := strings.TrimSpace(device.EndpointID)
+	startEndpoint := func(kind, endpointID, name, host string, build func(context.Context) (channel.Controller, error)) {
+		endpointID = strings.TrimSpace(endpointID)
 		if endpointID == "" {
-			if strings.TrimSpace(device.UDN) == "" {
-				logger.Printf("discovery: receiver without UDN skipped")
-				return
-			}
-			device.EndpointID = dlna.EndpointIDForUDN(device.UDN)
-			endpointID = device.EndpointID
+			logger.Printf("discovery: receiver without identity skipped")
+			return
 		}
-		name := strings.TrimSpace(device.FriendlyName)
-		if name == "" {
-			name = strings.TrimSpace(device.UDN)
+		if strings.TrimSpace(name) == "" {
+			name = endpointID
 		}
 		mu.Lock()
 		_, exists := active[endpointID]
@@ -174,13 +173,13 @@ func Run(ctx context.Context, opts RunOptions) error {
 			return
 		}
 		controllerCtx, cancelController := context.WithTimeout(runCtx, 10*time.Second)
-		controller, err := newController(controllerCtx, device)
+		controller, err := build(controllerCtx)
 		cancelController()
 		if err != nil {
 			logger.Printf("discovery: receiver %s unavailable: %v", endpointID, err)
 			return
 		}
-		session := media.NewGrantSession(grantClient, registry, endpointID, proxy.BaseFor(device.Host))
+		session := media.NewGrantSession(grantClient, registry, endpointID, proxy.BaseFor(host))
 		receiverCtx, cancelReceiver := context.WithCancel(runCtx)
 		runnerConfig := channel.Config{
 			Base:            base,
@@ -190,6 +189,7 @@ func Run(ctx context.Context, opts RunOptions) error {
 			DeviceID:        credential.DeviceID,
 			EndpointID:      endpointID,
 			Name:            name,
+			Kind:            kind,
 			Controller:      controller,
 			Media:           &channelMediaAdapter{session: session},
 			ObserveInterval: opts.ObserveInterval,
@@ -205,7 +205,7 @@ func Run(ctx context.Context, opts RunOptions) error {
 			logger.Printf("discovery: receiver %s skipped: %v", endpointID, err)
 			return
 		}
-		record := &activeReceiver{device: device, controller: controller, cancel: cancelReceiver}
+		record := &activeReceiver{controller: controller, cancel: cancelReceiver}
 		mu.Lock()
 		if _, exists := active[endpointID]; exists {
 			mu.Unlock()
@@ -224,7 +224,57 @@ func Run(ctx context.Context, opts RunOptions) error {
 				reportFatal(err)
 			}
 		}()
-		logger.Printf("discovered receiver %s (%s)", name, endpointID)
+		logger.Printf("discovered %s receiver %s (%s)", kind, name, endpointID)
+	}
+
+	startDLNA := func(device dlna.Device) {
+		endpointID := strings.TrimSpace(device.EndpointID)
+		if endpointID == "" {
+			if strings.TrimSpace(device.UDN) == "" {
+				logger.Printf("discovery: receiver without UDN skipped")
+				return
+			}
+			device.EndpointID = dlna.EndpointIDForUDN(device.UDN)
+			endpointID = device.EndpointID
+		}
+		name := strings.TrimSpace(device.FriendlyName)
+		if name == "" {
+			name = strings.TrimSpace(device.UDN)
+		}
+		host := strings.TrimSpace(device.Host)
+		if host == "" && device.Location != nil {
+			host = device.Location.Hostname()
+		}
+		startEndpoint("dlna", endpointID, name, host, func(ctx context.Context) (channel.Controller, error) {
+			return newController(ctx, device)
+		})
+	}
+
+	castDiscovery := opts.CastDiscovery
+	castAppID := strings.TrimSpace(opts.CastAppID)
+	if castDiscovery == nil && castAppID != "" {
+		castDiscovery = &cast.MDNSDiscoverer{}
+	}
+	newCastController := opts.NewCastController
+	if newCastController == nil {
+		newCastController = func(ctx context.Context, device cast.Device) (channel.Controller, error) {
+			return cast.NewController(ctx, device, cast.ControllerOptions{AppID: castAppID})
+		}
+	}
+	startCast := func(device cast.Device) {
+		endpointID := strings.TrimSpace(device.EndpointID)
+		if endpointID == "" && strings.TrimSpace(device.UUID) != "" {
+			endpointID = cast.EndpointIDForUUID(device.UUID)
+			device.EndpointID = endpointID
+		}
+		name := strings.TrimSpace(device.FriendlyName)
+		if name == "" {
+			name = strings.TrimSpace(device.UUID)
+		}
+		host := strings.TrimSpace(device.Host)
+		startEndpoint("cast", endpointID, name, host, func(ctx context.Context) (channel.Controller, error) {
+			return newCastController(ctx, device)
+		})
 	}
 
 	discover := func() {
@@ -235,13 +285,30 @@ func Run(ctx context.Context, opts RunOptions) error {
 			if runCtx.Err() == nil {
 				logger.Printf("discovery: %v", err)
 			}
-			return
-		}
-		for _, device := range devices {
-			if runCtx.Err() != nil {
-				return
+		} else {
+			for _, device := range devices {
+				if runCtx.Err() != nil {
+					return
+				}
+				startDLNA(device)
 			}
-			startReceiver(device)
+		}
+		if castDiscovery != nil {
+			castCtx, cancelCast := context.WithTimeout(runCtx, 15*time.Second)
+			castDevices, err := castDiscovery.Discover(castCtx)
+			cancelCast()
+			if err != nil {
+				if runCtx.Err() == nil {
+					logger.Printf("cast discovery: %v", err)
+				}
+			} else {
+				for _, device := range castDevices {
+					if runCtx.Err() != nil {
+						return
+					}
+					startCast(device)
+				}
+			}
 		}
 	}
 

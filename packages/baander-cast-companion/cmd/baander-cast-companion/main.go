@@ -102,6 +102,7 @@ func runCompanion(args []string) int {
 	listen := flags.String("listen", "0.0.0.0:8099", "LAN proxy listen address")
 	discoveryInterval := flags.Duration("discovery-interval", 30*time.Second, "SSDP discovery interval")
 	ssdpAddr := flags.String("ssdp-addr", dlna.DefaultSSDPAddr, "SSDP multicast address")
+	castAppID := flags.String("cast-app-id", os.Getenv("BAANDER_CAST_RECEIVER_APP_ID"), "custom Cast receiver application id; empty disables Cast discovery")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
@@ -114,6 +115,7 @@ func runCompanion(args []string) int {
 		ListenAddr:        *listen,
 		DiscoveryInterval: *discoveryInterval,
 		SSDPAddr:          *ssdpAddr,
+		CastAppID:         *castAppID,
 		Logger:            logger,
 	})
 	if err != nil {

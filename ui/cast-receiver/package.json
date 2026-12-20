@@ -6,6 +6,7 @@
   "license": "Apache-2.0",
   "scripts": {
     "build": "node build.mjs",
+    "build:public": "node build.mjs ../../public/cast-receiver",
     "typecheck": "node --check src/receiver.js src/main.js build.mjs && node --check tests/receiver.test.mjs",
     "test": "node --test tests/*.test.mjs"
   }

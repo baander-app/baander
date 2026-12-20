@@ -607,10 +607,11 @@ outstanding.
   credentials, with narrow renewal tokens for the CAF receiver; the paired Linux
   companion in `packages/baander-cast-companion` connects outbound over a dedicated
   WebSocket, discovers DLNA renderers, runs their playback controls and proxies known
-  receiver resources over a LAN-scoped HTTP server. The web app adds a Cast sender
-  through the custom CAF receiver in `ui/cast-receiver`, configured with
-  `VITE_CAST_RECEIVER_APP_ID`. Open: companion Cast adapter, Cast Developer Console
-  registration and HTTPS receiver hosting, physical DLNA/Chromecast/AirPlay receiver
+  receiver resources over a LAN-scoped HTTP server. The web app and local
+  companion add Cast sender paths through the custom CAF receiver in
+  `ui/cast-receiver`, configured with `VITE_CAST_RECEIVER_APP_ID` and
+  `--cast-app-id`; the deployment serves the receiver from `/cast-receiver/`. Open:
+  Cast Developer Console registration, physical DLNA/Chromecast/AirPlay receiver
   qualification, and receiver hardware burn-in.
 
 - Queue authorization checks tracks one by one; assess a bounded Catalog batch

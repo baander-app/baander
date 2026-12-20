@@ -39,6 +39,19 @@ describe('native AirPlay receiver route', () => {
     expect(useNativeReceiverStore.getState()).toMatchObject({ wireless: false, targetKind: null })
   })
 
+  it('marks video inline for AirPlay and tracks paused route state', () => {
+    const video = document.createElement('video')
+    Object.defineProperty(video, 'paused', { configurable: true, value: true })
+    const unregister = registerNativeReceiver('video', video)
+    expect(video.getAttribute('x-webkit-airplay')).toBe('allow')
+    expect(video.getAttribute('playsinline')).toBe('')
+    ;(video as AirPlayElement).webkitCurrentPlaybackTargetIsWireless = true
+    video.dispatchEvent(new Event('webkitcurrentplaybacktargetiswirelesschanged'))
+    expect(useNativeReceiverStore.getState()).toMatchObject({ wireless: true, paused: true, targetKind: 'video' })
+    unregister()
+    expect(useNativeReceiverStore.getState()).toMatchObject({ wireless: false, paused: false, targetKind: null })
+  })
+
   it('tracks availability events and refuses a picker without a loaded element', () => {
     const video = document.createElement('video')
     const unregister = registerNativeReceiver('video', video)

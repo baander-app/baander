@@ -8,7 +8,7 @@ The custom Chromecast receiver for Bånder playback. It is a small CAF (Cast App
 node build.mjs
 ```
 
-The static files are written to `dist/`. Serve that directory over HTTPS from the origin registered with the Cast Developer Console. Configure the receiver application ID in the Bånder web build with `VITE_CAST_RECEIVER_APP_ID`.
+The static files are written to `dist/`. `npm run build:public` copies the same files to `public/cast-receiver/` so a normal Bånder deployment serves the receiver at `https://<server>/cast-receiver/` with no separate hosting. Register that HTTPS URL as a Custom Receiver in the Cast Developer Console and configure the receiver application ID in the Bånder web build with `VITE_CAST_RECEIVER_APP_ID`.
 
 ## Protocol
 

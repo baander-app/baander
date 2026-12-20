@@ -69,6 +69,7 @@ export function PlaybackDestinationSelector({ compact = false }: { compact?: boo
   const nativeAvailable = useNativeReceiverStore(state => state.available)
   const nativeWireless = useNativeReceiverStore(state => state.wireless)
   const nativeKind = useNativeReceiverStore(state => state.targetKind)
+  const nativePaused = useNativeReceiverStore(state => state.paused)
   const castConnected = useCastSenderStore(state => state.connected)
   const castReceiverName = useCastSenderStore(state => state.receiverName)
   const castError = useCastSenderStore(state => state.error)
@@ -149,7 +150,7 @@ export function PlaybackDestinationSelector({ compact = false }: { compact?: boo
               AirPlay…
             </DropdownMenuItem>
             {nativeWireless ? (
-              <Status role="status">Playing over AirPlay{nativeKind === 'video' ? ' (video)' : ''}. This browser’s sound processing and volume do not apply to the receiver.</Status>
+              <Status role="status">{nativePaused ? 'Paused' : 'Playing'} over AirPlay{nativeKind === 'video' ? ' (video)' : ''}. This browser’s sound processing and volume do not apply to the receiver.</Status>
             ) : (
               <Status>Open the system AirPlay picker for the current {nativeKind === 'video' ? 'video' : 'music'}.</Status>
             )}

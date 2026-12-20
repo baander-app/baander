@@ -10,9 +10,11 @@ Every Bånder browser tab is its own destination. A closed browser or a browser 
 
 ## AirPlay in Safari
 
-Safari on macOS and iOS exposes its system AirPlay picker on the media element. In Safari, the destination menu offers **AirPlay…**. Choose it to open the system picker and select an AirPlay receiver; the media element keeps its source and position, and Safari reports the wireless route in the destination menu.
+Safari on macOS and iOS exposes its system AirPlay picker on the media element. In Safari, the destination menu offers **AirPlay…**. Choose it to open the system picker and select an AirPlay receiver; the media element keeps its source, cursor and paused or playing state, and Safari reports the wireless route in the destination menu. Choosing a receiver while paused leaves the video paused at the same cursor; cancelling the picker changes nothing.
 
-AirPlay sends the media element's output around Bånder's Web Audio processing. The browser's equalizer, compressor and loudness controls therefore do not apply while a receiver is active, and returning to local playback restores the browser's own volume and processing. The AirPlay route is a Safari media-element route rather than a separate Bånder playback endpoint; Chrome, Firefox and Chromium do not offer this control.
+For video that uses Bånder's adaptive delivery, Safari is served a native HLS playlist (or the original file) instead of hls.js Media Source Extensions so the receiver can fetch the media itself. Music elements use their direct stream URL. The receiver must be able to reach the media URL on the same network; AirPlay does not create a proxy through the browser.
+
+AirPlay sends the media element's output around Bånder's Web Audio processing. The browser's equalizer, compressor and loudness controls therefore do not apply while a receiver is active, and returning to local playback restores the browser's own volume and processing. Safari does not expose a receiver name through this API, so Bånder names only the generic AirPlay route. The AirPlay route is a Safari media-element route rather than a separate Bånder playback endpoint; Chrome, Firefox and Chromium do not offer this control. Background and locked-screen playback lasts as long as Safari keeps the page and its media element alive; Safari can suspend or unload a background tab.
 
 ## DLNA and Chromecast through a companion
 
@@ -26,7 +28,7 @@ The companion does not hold a browser token. It cannot register browser or TV de
 
 ## Chromecast through the Cast receiver
 
-The web app can cast through the custom CAF receiver in `ui/cast-receiver` from Cast-enabled Chromium browsers when the server is built with `VITE_CAST_RECEIVER_APP_ID` set to a registered Cast receiver application. Serve the receiver's `dist/` over HTTPS, and make sure the receiver can fetch the server's media URLs (or use a LAN proxy); see the [casting qualification guide](../../part-2-developer-guide/casting-qualification.md). The destination menu then offers **Cast…**, which issues a receiver grant, loads the current item at its position and state into the custom receiver, and lets the receiver renew its grant with its narrow renewal credential. Local browser sound processing and volume do not apply while casting. The local companion currently controls DLNA renderers; companion Cast is not implemented yet.
+The web app can cast through the custom CAF receiver in `ui/cast-receiver` when the server is built with `VITE_CAST_RECEIVER_APP_ID` set to a registered Cast receiver application and serves the receiver at `/cast-receiver/` (or another HTTPS origin); see the [casting qualification guide](../../part-2-developer-guide/casting-qualification.md). The destination menu offers **Cast…** in Cast-enabled Chromium browsers, issuing a receiver grant, loading the current item at its position and state into the custom receiver, and renewing the grant with its narrow renewal credential. Local browser sound processing and volume do not apply while casting. The local companion also discovers Cast devices and controls the same custom receiver over their Cast connection, using the scoped LAN proxy for media; pass the receiver application ID with `--cast-app-id` or `BAANDER_CAST_RECEIVER_APP_ID`.
 
 ## Subsonic-compatible clients
 
@@ -35,8 +37,8 @@ For Chromecast and DLNA receivers, connect a client that implements the [Subsoni
 ## Limits
 
 - DLNA casting requires the local companion.
-- Chromecast casting through Bånder requires a registered Cast receiver application and HTTPS receiver hosting configured with `VITE_CAST_RECEIVER_APP_ID`; companion Cast is not implemented yet, and physical receiver checks remain outstanding.
-- AirPlay is available only in browsers that expose the system media picker, currently Safari; the receiver must be reachable from that browser's network.
+- Chromecast casting through Bånder requires a registered Cast receiver application configured with `VITE_CAST_RECEIVER_APP_ID` (and `--cast-app-id` for the companion); physical receiver checks remain outstanding.
+- AirPlay is available only in browsers that expose the system media picker, currently Safari; the receiver must be able to fetch the media URL from its network, and a browser tab suspended or closed by Safari ends the route.
 - Companion discovery and control depend on the receiver's advertised UPnP AV services; optional seek, volume or next-URI support is used only when the receiver advertises it. Physical receiver qualification remains outstanding.
 - Remote destinations do not synchronize multiroom playback.
 - Third-party client and physical receiver qualification depends on the receiver and client used.

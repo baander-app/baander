@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { attachHlsPlayback } from '../hls-playback'
 
 const hls = vi.hoisted(() => {
@@ -251,5 +251,56 @@ describe('rendition preferences', () => {
     hls.listeners.get('levelSwitched')?.forEach((handler) => handler())
     expect(instance.levelSwitches).toEqual([1])
     dispose()
+  })
+})
+
+describe('native AirPlay source', () => {
+  beforeEach(() => {
+    hls.constructorConfigs.length = 0
+    hls.destroyed.length = 0
+    hls.started.length = 0
+    hls.loaded.length = 0
+    hls.listeners.clear()
+  })
+  afterEach(() => {
+    Reflect.deleteProperty(HTMLMediaElement.prototype, 'webkitShowPlaybackTargetPicker')
+  })
+
+  it('uses receiver-fetchable native HLS instead of hls.js when Safari offers AirPlay', () => {
+    Object.defineProperty(HTMLMediaElement.prototype, 'webkitShowPlaybackTargetPicker', {
+      configurable: true,
+      writable: true,
+      value: vi.fn(),
+    })
+    const listeners = new Map<string, Array<() => void>>()
+    const video = {
+      src: '',
+      currentTime: 0,
+      canPlayType: (mime: string) => mime === 'application/vnd.apple.mpegurl' ? 'maybe' : '',
+      addEventListener: vi.fn((name: string, handler: () => void) => {
+        listeners.set(name, [...(listeners.get(name) ?? []), handler])
+      }),
+      removeEventListener: vi.fn((name: string, handler: () => void) => {
+        listeners.set(name, (listeners.get(name) ?? []).filter(existing => existing !== handler))
+      }),
+    } as unknown as HTMLVideoElement
+    const ready = vi.fn()
+    const presentation = vi.fn()
+    const dispose = attachHlsPlayback({
+      video,
+      url: 'https://media.baander.app/master.m3u8',
+      position: 17,
+      onError: vi.fn(),
+      onReady: ready,
+      onQualityChoices: vi.fn(),
+      onPresentationControls: presentation,
+    })
+    expect(video.src).toBe('https://media.baander.app/master.m3u8')
+    expect(ready).toHaveBeenCalledTimes(1)
+    expect(hls.constructorConfigs).toHaveLength(0)
+    listeners.get('loadedmetadata')?.forEach(handler => handler())
+    expect(video.currentTime).toBe(17)
+    dispose()
+    expect(video.removeEventListener).toHaveBeenCalledWith('loadedmetadata', expect.any(Function))
   })
 })

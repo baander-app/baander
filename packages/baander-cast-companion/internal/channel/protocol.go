@@ -57,7 +57,7 @@ type SnapshotData struct {
 	DesiredState        string           `json:"desiredState"`
 }
 
-// EndpointFrame registers this receiver as a DLNA playback endpoint.
+// EndpointFrame registers this receiver as a DLNA or Cast playback endpoint.
 type EndpointFrame struct {
 	Type         string   `json:"type"`
 	DeviceID     string   `json:"deviceId"`

@@ -13,6 +13,7 @@ read the manual from beginning to end.
 | Write an API client or understand authentication | [API Reference](development/api-reference.md) and [API Authentication](development/api-authentication.md) |
 | Change the web client | [Frontend Development](development/frontend-development.md) |
 | Choose tests for a change | [Testing](testing/README.md) |
+| Qualify Cast, AirPlay or DLNA receivers | [Casting Qualification](casting-qualification.md) |
 | Prepare a contribution or diagnose CI | [Contributing and CI](contributing/README.md) |
 
 ## Architecture

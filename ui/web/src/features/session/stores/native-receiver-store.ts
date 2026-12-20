@@ -4,6 +4,7 @@ export interface NativeReceiverState {
   supported: boolean
   available: boolean
   wireless: boolean
+  paused: boolean
   targetKind: 'song' | 'video' | null
 }
 
@@ -12,5 +13,6 @@ export const useNativeReceiverStore = create<NativeReceiverState>()(() => ({
   supported: false,
   available: false,
   wireless: false,
+  paused: false,
   targetKind: null,
 }))

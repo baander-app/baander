@@ -36,6 +36,7 @@ type Config struct {
 	DeviceID    string
 	EndpointID  string
 	Name        string
+	Kind        string
 	Controller  Controller
 	Media       MediaManager
 
@@ -75,6 +76,12 @@ func NewRunner(cfg Config) (*Runner, error) {
 	}
 	if strings.TrimSpace(cfg.Name) == "" {
 		return nil, errors.New("endpoint name is required")
+	}
+	if strings.TrimSpace(cfg.Kind) == "" {
+		cfg.Kind = "dlna"
+	}
+	if cfg.Kind != "dlna" && cfg.Kind != "cast" {
+		return nil, errors.New("endpoint kind must be dlna or cast")
 	}
 	if cfg.Controller == nil {
 		return nil, errors.New("controller is required")
@@ -295,7 +302,7 @@ func (r *Runner) runConnection(ctx context.Context, ws *wsClient) error {
 		DeviceID:     r.cfg.DeviceID,
 		EndpointID:   r.cfg.EndpointID,
 		Name:         r.cfg.Name,
-		Kind:         "dlna",
+		Kind:         r.cfg.Kind,
 		Capabilities: []string{"song", "video", "volume"},
 	}
 	if err := ws.writeJSON(endpoint); err != nil {
