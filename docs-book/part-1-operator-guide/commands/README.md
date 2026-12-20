@@ -49,6 +49,7 @@ Application console commands run inside `web`. The control and execution worker 
 | [app:oauth:client:rotate-secret](app-oauth-client-rotate-secret.md) | Give an OAuth client that authenticates with a secret a new one |
 | [app:oauth:generate-keys](app-oauth-generate-keys.md) | Create the access token signing key of the configured mode: an HMAC secret or an RSA key pair |
 | [app:oauth:purge-codes](app-oauth-purge-codes.md) | Delete authorization codes, device codes and pushed authorization requests that expired more than an hour ago |
+| [app:subsonic:password](app-subsonic-password.md) | Set or clear an account's password for the Subsonic-compatible API |
 | [app:user:change-email](app-user-change-email.md) | Change a user's email address; the new address counts as verified |
 | [app:user:create](app-user-create.md) | Create a new user account |
 | [app:user:delete](app-user-delete.md) | Delete a user account |

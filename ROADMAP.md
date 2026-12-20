@@ -595,6 +595,17 @@ run independently of it. Available hardware is Linux, an iPhone 13 and an Apple 
 no Android device or suitable Chromecast or DLNA receiver is identified, and AirPlay
 hardware acceptance is outstanding.
 
+- **Subsonic-compatible API.** The read and playback adapter under `/rest/` landed
+  with an app-specific encrypted password, token and legacy password authentication,
+  catalog browsing, search, stars, scrobbles, original and transcoded streams, and
+  library-scoped isolation; see the
+  [operator guide](docs-book/part-1-operator-guide/media/subsonic-api.md). Open:
+  playlist/queue management, API-key authentication, and qualification with real
+  client applications and AirPlay, Chromecast or DLNA receivers.
+- **Built-in receiver protocols.** AirPlay, Chromecast and DLNA sender/receiver
+  adapters, receiver media grants, the local casting companion and Cast receiver
+  hosting remain open.
+
 - Queue authorization checks tracks one by one; assess a bounded Catalog batch
   contract that keeps the per-item checks.
 - Safari has no automatic local recovery; ordinary playback works. A first reload once

@@ -447,6 +447,23 @@ services:
     App\Auth\Application\Port\TotpSecretCipherInterface:
         alias: App\Auth\Infrastructure\Security\Totp\SodiumTotpSecretCipher
 
+    # The Subsonic-compatible API authenticates with its own sealed password, or with the
+    # account password in legacy plain requests; login cookies and DPoP tokens never enter it.
+    App\Auth\Infrastructure\Security\Subsonic\SodiumSubsonicCredentialCipher:
+        arguments:
+            $encodedKey: '%env(AUTH_TOTP_ENCRYPTION_KEY)%'
+
+    App\Auth\Application\Port\SubsonicCredentialCipherInterface:
+        alias: App\Auth\Infrastructure\Security\Subsonic\SodiumSubsonicCredentialCipher
+
+    App\Auth\Infrastructure\Security\Subsonic\SubsonicAuthenticator: ~
+
+    App\Auth\Application\Port\SubsonicAuthenticationInterface:
+        alias: App\Auth\Infrastructure\Security\Subsonic\SubsonicAuthenticator
+
+    App\Auth\Application\Port\SubsonicCredentialAdministrationInterface:
+        alias: App\Auth\Infrastructure\Security\Subsonic\SubsonicAuthenticator
+
     # --- DPoP (RFC 9449) ---
     App\Auth\Application\Port\DpopJtiCacheInterface:
         alias: App\Auth\Infrastructure\Cache\RedisDpopJtiCache

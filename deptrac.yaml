@@ -34,13 +34,13 @@ deptrac:
     graphviz:
       groups:
         Shared: ['Shared Domain', 'Shared Application', 'Shared Infrastructure', 'Shared Live Snapshot Infrastructure', 'Shared Interface']
-        Activity: ['Activity Episode Advance Contract', 'Activity Viewing State Contract', 'Activity Watched Mark Move Contract', 'Activity Artist Merge Contract', 'Activity Album Merge Contract', 'Activity Love Contract', 'Activity Domain', 'Activity Application', 'Activity Infrastructure', 'Activity Resources', 'Activity Interface']
-        Auth: ['Auth Live Authority Contract', 'Auth Domain', 'Auth Identity Contract', 'Auth User Identifier Contract', 'Auth Device Approval Event Contract', 'Auth WebSocket Contract', 'Auth Self-Registration Contract', 'Auth Guest Account Contract', 'Auth People Directory Contract', 'Auth Application', 'Auth Infrastructure', 'Auth Resources', 'Auth Interface']
+        Activity: ['Activity Play Recording Contract', 'Activity Episode Advance Contract', 'Activity Viewing State Contract', 'Activity Watched Mark Move Contract', 'Activity Artist Merge Contract', 'Activity Album Merge Contract', 'Activity Love Contract', 'Activity Domain', 'Activity Application', 'Activity Infrastructure', 'Activity Resources', 'Activity Interface']
+        Auth: ['Auth Subsonic Contract', 'Auth Live Authority Contract', 'Auth Domain', 'Auth Identity Contract', 'Auth User Identifier Contract', 'Auth Device Approval Event Contract', 'Auth WebSocket Contract', 'Auth Self-Registration Contract', 'Auth Guest Account Contract', 'Auth People Directory Contract', 'Auth Application', 'Auth Infrastructure', 'Auth Resources', 'Auth Interface']
         Catalog: ['Catalog Disc Title Contract', 'Catalog Movie Discovery Contract', 'Catalog Movie Resource Contract', 'Catalog Member Viewing Contract', 'Catalog Playable Media Contract', 'Catalog Watchable Title Adapter', 'Catalog Watchable Title Contract', 'Catalog Video Contract', 'Catalog Video Refresh Contract', 'Catalog Song Availability Contract', 'Catalog Song Lookup Contract', 'Catalog Movie Contract', 'Catalog Director Contract', 'Catalog Person Contract', 'Catalog Domain', 'Catalog Application', 'Catalog Infrastructure', 'Catalog Video Match Adapters', 'Catalog Persistence Associations', 'Catalog Resources', 'Catalog Interface']
         Filesystem: ['Filesystem Infrastructure', 'Filesystem Application', 'Filesystem Command', 'Filesystem Mime', 'Filesystem Watcher']
         Library: ['Library Intro Settings Contract', 'Library Live Audience Contract', 'Library File Availability Contract', 'Library Type Lookup Contract', 'Library Read Scope Contract', 'Library Content Stats Contract', 'Library Files Discovered Contract', 'Library Disc Backup Contract', 'Library Provisioning Contract', 'Library Media Files Contract', 'Library Access Grant Contract', 'Library Domain', 'Library Application', 'Library Infrastructure', 'Library Resources', 'Library Interface']
         Lyrics: ['Lyrics Fetch Request Contract', 'Lyrics Album Merge Contract', 'Lyrics Domain', 'Lyrics Application', 'Lyrics Infrastructure', 'Lyrics Resources', 'Lyrics Interface']
-        Media: ['Media Video Quality Contract', 'Media Playback Access Contract', 'Media Original Playability Contract', 'Media Image Contract', 'Media Domain', 'Media Application', 'Media Infrastructure', 'Media Resources', 'Media Interface']
+        Media: ['Media Stream Contract', 'Media Video Quality Contract', 'Media Playback Access Contract', 'Media Original Playability Contract', 'Media Image Contract', 'Media Domain', 'Media Application', 'Media Infrastructure', 'Media Resources', 'Media Interface']
         Metadata: ['Metadata Sync Contract', 'Metadata MusicBrainz Lookup Contract', 'Metadata Video Provider Contract', 'Metadata Video Provider Data', 'Metadata Person Provider Contract', 'Metadata Domain', 'Metadata Application', 'Metadata Infrastructure', 'Metadata Interface']
         Notification: ['Notification Domain', 'Notification Application', 'Notification Infrastructure', 'Notification Resources', 'Notification Interface']
         Party: ['Party Watch Membership Contract', 'Party Playback Grant Contract', 'Party Item Completed Event Contract', 'Party Invitation Event Contract', 'Party Domain', 'Party Application', 'Party Infrastructure', 'Party Resources', 'Party Interface']
@@ -171,6 +171,11 @@ deptrac:
         - type: classLike
           value: '^App\\Activity\\Application\\(Port\\(LovePortInterface|LoveKind)|Exception\\LoveMemberGoneException)$'
 
+    - name: 'Activity Play Recording Contract'
+      collectors:
+        - type: classLike
+          value: '^App\\Activity\\Application\\Port\\PlaybackActivityRecorderInterface$'
+
     - name: 'Activity Application'
       collectors:
         - type: bool
@@ -178,6 +183,8 @@ deptrac:
             - type: classLike
               value: '^App\\Activity\\Application\\'
           must_not:
+            - type: classLike
+              value: '^App\\Activity\\Application\\Port\\PlaybackActivityRecorderInterface$'
             - type: classLike
               value: '^App\\Activity\\Application\\Port\\MovieHistoryReadInterface$'
             - type: classLike
@@ -274,6 +281,12 @@ deptrac:
         - type: classLike
           value: '^App\\Auth\\Application\\(Port\\PeopleDirectoryInterface|DTO\\DirectoryPerson)$'
 
+    # The Subsonic-compatible API authenticates protocol credentials and receives only the account identity.
+    - name: 'Auth Subsonic Contract'
+      collectors:
+        - type: classLike
+          value: '^App\\Auth\\Application\\(Port\\SubsonicAuthenticationInterface|DTO\\SubsonicAccount)$'
+
     - name: 'Auth Application'
       collectors:
         - type: bool
@@ -295,6 +308,8 @@ deptrac:
               value: '^App\\Auth\\Application\\Port\\GuestAccountsInterface$'
             - type: classLike
               value: '^App\\Auth\\Application\\(Port\\PeopleDirectoryInterface|DTO\\DirectoryPerson)$'
+            - type: classLike
+              value: '^App\\Auth\\Application\\(Port\\SubsonicAuthenticationInterface|DTO\\SubsonicAccount)$'
 
     - name: 'Auth Infrastructure'
       collectors:
@@ -677,6 +692,11 @@ deptrac:
         - type: classLike
           value: '^App\\Media\\Application\\Port\\VideoQualityChoicesPortInterface$'
 
+    - name: 'Media Stream Contract'
+      collectors:
+        - type: classLike
+          value: '^App\\Media\\Application\\Port\\StreamPortInterface$'
+
     # Download judges whether a device plays a video's source file as it is through this contract.
     - name: 'Media Original Playability Contract'
       collectors:
@@ -696,6 +716,8 @@ deptrac:
               value: '^App\\Media\\Application\\(Port\\OriginalPlayabilityInterface|DTO\\DeliveryDestination)$'
             - type: classLike
               value: '^App\\Media\\Application\\Port\\(PlaybackMediaAccessInterface|PlaybackMediaUnavailable|MediaReadScopeProviderInterface)$'
+            - type: classLike
+              value: '^App\\Media\\Application\\Port\\StreamPortInterface$'
             - type: classLike
               value: '^App\\Media\\(Application\\(Port\\(ImagePortInterface|StoragePortInterface|VideoArtworkImportInterface)|DTO\\PreparedVideoArtwork)|Domain\\Model\\(Image|ImageState|StoredFile)|Domain\\ReadModel\\ImageReadView)$'
 
@@ -1560,6 +1582,9 @@ deptrac:
     'Activity Love Contract':
       - 'Shared Domain'
       - 'Shared Application'
+    'Activity Play Recording Contract':
+      - Core
+      - 'Shared Domain'
     'Activity Application':
       - 'Session Viewing Authority Contract'
       - 'Activity Viewing State Contract'
@@ -1576,6 +1601,7 @@ deptrac:
       - 'Shared Domain'
       - 'Shared Application'
     'Activity Infrastructure':
+      - 'Activity Play Recording Contract'
       - 'Party Item Completed Event Contract'
       - 'Activity Movie History Contract'
       - 'Activity Love Contract'
@@ -1632,6 +1658,9 @@ deptrac:
     'Auth People Directory Contract':
       - Core
       - 'Shared Domain'
+    'Auth Subsonic Contract':
+      - Core
+      - 'Shared Domain'
     'Auth Application':
       - Core
       - 'Rate Limiter Contracts'
@@ -1650,6 +1679,7 @@ deptrac:
       - Core
       - 'Public HTTP Client'
       - 'Rate Limiter Contracts'
+      - 'Auth Subsonic Contract'
       - 'Auth Live Authority Contract'
       - 'Auth Guest Account Contract'
       - 'Auth People Directory Contract'
@@ -1727,6 +1757,9 @@ deptrac:
       - 'Shared Domain'
     'Catalog Application':
       - 'Activity Love Contract'
+      - 'Activity Play Recording Contract'
+      - 'Auth Subsonic Contract'
+      - 'Library Read Scope Contract'
       - 'Catalog Disc Title Contract'
       - 'Library Intro Settings Contract'
       - 'Catalog Video Refresh Contract'
@@ -1840,6 +1873,11 @@ deptrac:
       - 'Shared Interface'
     'Catalog Interface':
       - 'Activity Love Contract'
+      - 'Auth Subsonic Contract'
+      - 'Media Playback Access Contract'
+      - 'Media Stream Contract'
+      - 'Transcode Audio Rendition Contract'
+      - 'Transcode Delivery Contract'
       - 'Party Playback Grant Contract'
       - 'Catalog Movie Discovery Contract'
       - 'Catalog Movie Resource Contract'
@@ -1990,6 +2028,11 @@ deptrac:
 
     # --- Media ---
     'Media Video Quality Contract': []
+    'Media Stream Contract':
+      - Core
+      - 'Shared Domain'
+      - 'Shared Application'
+      - 'Media Domain'
     'Media Playback Access Contract':
       - Core
       - 'Shared Domain'
@@ -2009,6 +2052,7 @@ deptrac:
       - 'Transcode Quality Contract'
       - 'Media Video Quality Contract'
       - 'Media Original Playability Contract'
+      - 'Media Stream Contract'
       - Core
       - 'Media Playback Access Contract'
       - 'Catalog Video Contract'
@@ -2021,6 +2065,7 @@ deptrac:
       - 'Shared Application'
     'Media Infrastructure':
       - 'Media Playback Access Contract'
+      - 'Media Stream Contract'
       - 'Filesystem MIME Contract'
       - 'Catalog Person Contract'
       - Core
@@ -2044,6 +2089,7 @@ deptrac:
       - 'Shared Interface'
     'Media Interface':
       - 'Party Playback Grant Contract'
+      - 'Media Stream Contract'
       - 'Transcode Quality Contract'
       - 'Media Original Playability Contract'
       - Core

@@ -16,3 +16,4 @@ configured separately.
 | [Audio Transcoding](audio-transcoding.md) | Audio conversion, bitrate choices, caching and Bånder Audio Core |
 | [Hardware Acceleration](hardware-acceleration.md) | Configure and check the encoder and VAAPI device |
 | [Watch Parties](watch-parties.md) | Synchronized playback sessions, participant membership, host controls, and real-time WebSocket coordination |
+| [Subsonic-compatible API](subsonic-api.md) | Connect independent music clients, including clients that cast to AirPlay, Chromecast and DLNA receivers |

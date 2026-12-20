@@ -922,6 +922,10 @@ One browser endpoint a user registered for Web Push. A user keeps a fixed maximu
 
 The server pushes to subscriptions only while push is turned on and the server holds a VAPID key pair. Otherwise the notification is still created and its push is skipped without a retry; the step that fans a notification out to its subscriptions logs the skip.
 
+## Subsonic-compatible API
+
+The read and playback HTTP interface under `/rest/` that lets independent music clients list the libraries the account can read, browse artists, albums and songs, search, manage friends' stars, scrobble plays and stream original or transcoded audio. It authenticates with the account's email address and either an app-specific Subsonic password, stored encrypted for the salt-and-token challenge, or the account login password in legacy requests. It shares the catalog, library grants and media delivery paths with the first-party API.
+
 ## Audio playback
 
 ### Loudness target

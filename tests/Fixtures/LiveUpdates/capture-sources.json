@@ -201,6 +201,13 @@
     },
     {
       "parent": "users",
+      "child": "subsonic_credentials",
+      "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "users",
       "child": "member_series_subtitle_preferences",
       "foreign_key": "user_id",
       "action": "CASCADE",
@@ -1587,6 +1594,12 @@
       "mapping": "src/UserPreference/Infrastructure/Doctrine/Entity/EqProfileRecoveryEntity.php",
       "classification": "excluded",
       "reason": "Immutable idempotency receipts are read only when replaying profile creation; profile rows publish the visible change."
+    },
+    {
+      "table": "subsonic_credentials",
+      "mapping": "src/Auth/Infrastructure/Doctrine/Entity/SubsonicCredentialEntity.php",
+      "classification": "excluded",
+      "reason": "Only the Subsonic-compatible API authentication and its operator command read this app-specific credential; account login and live queries never list it, so it emits no query hints."
     },
     {
       "table": "catalog_outro_windows",
