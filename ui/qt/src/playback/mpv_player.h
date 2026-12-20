@@ -69,6 +69,9 @@ public slots:
     void processEvents();
 
 private:
+    void publishPosition(double position);
+    void flushPendingPosition();
+
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

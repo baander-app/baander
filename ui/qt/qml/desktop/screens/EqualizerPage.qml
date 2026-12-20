@@ -71,7 +71,6 @@ FocusScope {
     property string eqValidationError: ""
 
     focus: false
-    activeFocusOnTab: true
     anchors.fill: parent
 
     function focusInitial() {
@@ -1197,6 +1196,7 @@ FocusScope {
                                 anchors.fill: parent
                                 model: equalizerModel
                                 controller: root.controller
+                                active: root.visible
                             }
                         }
 
@@ -2946,14 +2946,4 @@ FocusScope {
         }
     }
 
-    Rectangle {
-        anchors.fill: parent
-        anchors.margins: 8
-        color: "transparent"
-        border.width: DesktopTheme.focus.ringWidth
-        border.color: DesktopTheme.focus.ringColor
-        radius: DesktopTheme.radius.md
-        visible: root.activeFocus
-        z: 1000
-    }
 }

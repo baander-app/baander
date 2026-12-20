@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Effects
 import Baander.DesktopTheme
 
 /**
@@ -17,6 +18,11 @@ FocusScope {
     property alias popup: popup
     readonly property int currentIndex: indexOfValue(value)
     readonly property string currentLabel: currentIndex >= 0 ? optionLabel(options[currentIndex]) : ""
+    readonly property bool opensUpward: popupPlacement.opensUpward
+    readonly property int optionHeight: 32
+    readonly property int popupGap: 4
+    readonly property int windowMargin: 8
+    readonly property int popupMaxHeight: 320
 
     signal optionSelected(string value)
 
@@ -55,6 +61,36 @@ FocusScope {
     }
 
     function close() { popup.close() }
+
+    function preferredPopupHeight() {
+        const count = Math.max(1, root.optionCount);
+        return Math.min(root.popupMaxHeight, count * (root.optionHeight + 2) + 6);
+    }
+
+    function updatePopupPlacement() {
+        const height = root.preferredPopupHeight();
+        const window = root.Window.window;
+        if (!window || !window.contentItem) {
+            popupPlacement.opensUpward = false;
+            popupPlacement.offsetY = root.height + root.popupGap;
+            popupPlacement.popupHeight = height;
+            popupPlacement.offsetX = 0;
+            return;
+        }
+        const origin = root.mapToItem(window.contentItem, 0, 0);
+        const spaceBelow = window.height - origin.y - root.height - root.popupGap - root.windowMargin;
+        const spaceAbove = origin.y - root.popupGap - root.windowMargin;
+        const opensUpward = spaceBelow < height && spaceAbove > spaceBelow;
+        const available = Math.max(64, opensUpward ? spaceAbove : spaceBelow);
+        const popupHeight = Math.min(height, available);
+        popupPlacement.popupHeight = popupHeight;
+        popupPlacement.opensUpward = opensUpward;
+        popupPlacement.offsetY = opensUpward
+            ? -(popupHeight + root.popupGap) : root.height + root.popupGap;
+        const maxX = Math.max(0, window.width - root.windowMargin - root.width);
+        const clampedX = Math.min(Math.max(origin.x, 0), maxX);
+        popupPlacement.offsetX = clampedX - origin.x;
+    }
 
     function selectIndex(index) {
         if (index < 0 || index >= optionCount) return
@@ -122,19 +158,39 @@ FocusScope {
         }
     }
 
+    QtObject {
+        id: popupPlacement
+        property bool opensUpward: false
+        property real offsetX: 0
+        property real offsetY: root.height + root.popupGap
+        property int popupHeight: root.preferredPopupHeight()
+    }
+
     Popup {
         id: popup
-        x: 0
-        y: root.height + 4
+        x: Math.round(popupPlacement.offsetX)
+        y: Math.round(popupPlacement.offsetY)
         width: root.width
+        height: popupPlacement.popupHeight
         padding: 4
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-        background: Rectangle {
-            color: DesktopTheme.color.popover
-            border.color: DesktopTheme.color.border
-            border.width: 1
-            radius: DesktopTheme.radius.xl
+        background: Item {
+            RectangularShadow {
+                anchors.fill: popupSurface
+                radius: popupSurface.radius
+                blur: 24
+                offset: Qt.vector2d(0, 4)
+                color: Qt.rgba(0, 0, 0, 0.4)
+            }
+            Rectangle {
+                id: popupSurface
+                anchors.fill: parent
+                color: DesktopTheme.color.popover
+                border.color: DesktopTheme.color.border
+                border.width: 1
+                radius: DesktopTheme.radius.xl
+            }
         }
         contentItem: FocusScope {
             id: popupFocus
@@ -149,7 +205,7 @@ FocusScope {
                 boundsBehavior: Flickable.StopAtBounds
                 delegate: Rectangle {
                     width: list.width
-                    height: 30
+                    height: root.optionHeight
                     radius: DesktopTheme.radius.sm
                     color: index === list.currentIndex ? DesktopTheme.color.highlight
                         : (itemMouse.containsMouse ? DesktopTheme.color.secondary : "transparent")
@@ -189,9 +245,11 @@ FocusScope {
                 }
             }
         }
-        onOpened: {
+        onAboutToShow: {
+            root.updatePopupPlacement();
             list.currentIndex = root.currentIndex;
-            popup.height = Math.min(240, Math.max(1, root.optionCount) * 32 + 12)
+        }
+        onOpened: {
             Qt.callLater(function() { popupFocus.forceActiveFocus() })
         }
         onClosed: {

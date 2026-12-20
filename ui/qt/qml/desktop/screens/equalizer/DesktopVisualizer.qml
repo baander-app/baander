@@ -14,8 +14,10 @@ Item {
     property var playback: null
     property string mode: ""
     property bool animated: true
+    property bool active: true
     property bool compact: false
     property real elapsed: 0
+    readonly property alias animationTimer: animationTimer
 
     readonly property string activeMode: {
         if (root.mode.length > 0) return root.mode;
@@ -83,9 +85,10 @@ Item {
     }
 
     onActiveModeChanged: canvas.requestPaint()
+    onActiveChanged: canvas.requestPaint()
     onWidthChanged: canvas.requestPaint()
     onHeightChanged: canvas.requestPaint()
-    onElapsedChanged: canvas.requestPaint()
+    onElapsedChanged: if (root.activeMode === "particles") canvas.requestPaint()
     onModeChanged: canvas.requestPaint()
     onPlayingChanged: canvas.requestPaint()
 
@@ -111,7 +114,8 @@ Item {
         id: animationTimer
         interval: 50
         repeat: true
-        running: root.animated && root.playing && root.visible
+        running: root.animated && root.active && root.playing && root.visible
+            && root.activeMode === "particles"
         onTriggered: root.elapsed += interval / 1000
     }
 

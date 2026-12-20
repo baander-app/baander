@@ -92,6 +92,7 @@ FocusScope {
         controller: root.controller
         playback: root.effectivePlayback
         compact: true
+        active: root.visible
     }
 
     Rectangle {

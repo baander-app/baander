@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import Baander.DesktopTheme
 
 /** Artwork thumbnail with a muted fallback when the image is missing or fails to load. */
@@ -7,6 +8,11 @@ Rectangle {
     property string source: ""
     property string iconName: "music"
     property int iconSize: 18
+
+    readonly property alias imageItem: image
+    readonly property size decodedSize: Qt.size(
+        Math.max(1, Math.round(width * Screen.devicePixelRatio)),
+        Math.max(1, Math.round(height * Screen.devicePixelRatio)))
 
     implicitWidth: 48
     implicitHeight: 48
@@ -31,9 +37,10 @@ Rectangle {
         id: image
         anchors.fill: parent
         source: root.resolvedSource
+        sourceSize: root.width > 0 && root.height > 0 ? root.decodedSize : Qt.size(0, 0)
         visible: root.hasImage
         asynchronous: true
-        cache: false
+        cache: true
         fillMode: Image.PreserveAspectCrop
         smooth: true
     }

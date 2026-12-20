@@ -157,4 +157,144 @@ if grep -Fq 'AND GPL-2.0-or-later' "$spec"; then
     fail "the Qt box package must not declare GPL media"
 fi
 
+# Native desktop packaging for macOS and Windows.
+require_file "$packaging_dir/../icons/app.baander.svg"
+require_file "$packaging_dir/../icons/app.baander.ico"
+require_file "$packaging_dir/../icons/app.baander.icns"
+[ -s "$packaging_dir/../icons/app.baander.ico" ] || fail "empty ICO icon"
+[ -s "$packaging_dir/../icons/app.baander.icns" ] || fail "empty ICNS icon"
+[ "$(head -c 4 "$packaging_dir/../icons/app.baander.icns")" = "icns" ] || fail "ICNS icon has no icns magic"
+require_file "$packaging_dir/../src/app/Info.plist.in"
+require_file "$packaging_dir/../src/app/baander.rc.in"
+require_executable "$packaging_dir/build-macos.sh"
+require_file "$packaging_dir/build-windows.ps1"
+require_file "$packaging_dir/windows/installer.iss.in"
+bash -n "$packaging_dir/build-macos.sh" || fail "build-macos.sh syntax"
+
+# CMake bundle metadata, Windows GUI subsystem and resource files, and CLI output.
+app_cmake="$packaging_dir/../src/app/CMakeLists.txt"
+for text in \
+    "MACOSX_BUNDLE TRUE" \
+    "MACOSX_BUNDLE_GUI_IDENTIFIER \"app.baander\"" \
+    "MACOSX_BUNDLE_ICON_FILE \"app.baander.icns\"" \
+    "MACOSX_BUNDLE_INFO_PLIST" \
+    "Info.plist.in" \
+    "WIN32_EXECUTABLE TRUE" \
+    "baander.rc.in" \
+    "app.baander.ico" \
+    "BAANDER_QT_VERSION"; do
+    require_text "$app_cmake" "$text"
+done
+plist="$packaging_dir/../src/app/Info.plist.in"
+for text in \
+    "CFBundleIdentifier" \
+    "CFBundleIconFile" \
+    "CFBundleShortVersionString" \
+    "LSMinimumSystemVersion" \
+    "LSApplicationCategoryType" \
+    "NSHighResolutionCapable"; do
+    require_text "$plist" "$text"
+done
+rc_template="$packaging_dir/../src/app/baander.rc.in"
+for text in \
+    "VERSIONINFO" \
+    "ICON \"@BAANDER_APP_ICON@\"" \
+    "FILEVERSION" \
+    "StringFileInfo" \
+    "Bånder"; do
+    require_text "$rc_template" "$text"
+done
+main_source="$packaging_dir/../src/app/main.cpp"
+for text in \
+    "AttachConsole(ATTACH_PARENT_PROCESS)" \
+    "CONOUT\$" \
+    "\"--help\"" \
+    "\"--version\"" \
+    "BAANDER_QT_VERSION" \
+    "app.baander.ico"; do
+    require_text "$main_source" "$text"
+done
+
+# macOS DMG builder: app bundle, Qt deployment, media rpaths, licenses and signing.
+macos_script="$packaging_dir/build-macos.sh"
+for text in \
+    "macdeployqt" \
+    "install_name_tool" \
+    "otool -L" \
+    "@rpath" \
+    "@loader_path" \
+    "hdiutil create" \
+    "ditto" \
+    "codesign" \
+    "notarytool" \
+    "stapler" \
+    "Geist-OFL.txt" \
+    "Noto-OFL.txt" \
+    "Lucide-LICENSE.txt" \
+    "qt-media-provenance.txt" \
+    "--sign-identity" \
+    "--notary-profile" \
+    "libmpv" \
+    "provenance.txt"; do
+    require_text "$macos_script" "$text"
+done
+
+# Windows portable ZIP and optional Inno Setup installer.
+windows_script="$packaging_dir/build-windows.ps1"
+for text in \
+    "windeployqt" \
+    "--compiler-runtime" \
+    "Compress-Archive" \
+    "ISCC" \
+    "libmpv" \
+    "qt-media-provenance.txt" \
+    "Geist-OFL.txt" \
+    "Noto-OFL.txt" \
+    "Lucide-LICENSE.txt" \
+    "[switch]\$Installer" \
+    "[string]\$Version" \
+    "[string]\$Windeployqt" \
+    "installer.iss.in"; do
+    require_text "$windows_script" "$text"
+done
+iss_template="$packaging_dir/windows/installer.iss.in"
+for text in \
+    "AppId=" \
+    "PrivilegesRequired=lowest" \
+    "LicenseFile=" \
+    "SetupIconFile=" \
+    "@APP_VERSION@" \
+    "@NUMERIC_VERSION@" \
+    "@STAGE_DIR@" \
+    "@ARCH@" \
+    "baander.exe"; do
+    require_text "$iss_template" "$text"
+done
+
+# Release workflow: tag/dispatch triggers, four jobs, shared media caches, assets and prerelease.
+workflow="$packaging_dir/../../../.github/workflows/qt-release.yaml"
+require_file "$workflow"
+for text in \
+    "tags:" \
+    "'v*'" \
+    "workflow_dispatch:" \
+    "tag:" \
+    "build-linux-rpm:" \
+    "build-macos-dmg:" \
+    "build-windows:" \
+    "publish-release:" \
+    "SHA256SUMS.txt" \
+    "--prerelease" \
+    "gh release" \
+    "qt-media-ffmpeg-\${{ hashFiles('docker/ffmpeg/**', 'packages/baander-audio-core/**') }}" \
+    "qt-media-macos-arm64-" \
+    "qt-media-windows-x86_64-" \
+    "build-rpm.sh" \
+    "build-macos.sh" \
+    "build-windows.ps1" \
+    "docker/ffmpeg/qt-media-check.sh" \
+    "check-api-routes.mjs"; do
+    require_text "$workflow" "$text"
+done
+
 echo "packaging check passed"

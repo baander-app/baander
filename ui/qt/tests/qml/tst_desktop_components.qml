@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import QtTest
 import Baander.DesktopTheme
 import Baander.Desktop.Components
@@ -148,6 +149,23 @@ TestCase {
         combo.close();
         wait(0);
         compare(combo.popup.opened, false);
+        verify(!combo.opensUpward);
+        compare(combo.popup.y, combo.height + combo.popupGap);
+
+        const bottomCombo = create(comboComponent, {
+            y: testCase.height - 40,
+            width: 180,
+            options: [{ label: "Albums", value: "albums" }, { label: "Artists", value: "artists" }],
+            value: "albums"
+        });
+        bottomCombo.open();
+        wait(0);
+        verify(bottomCombo.opensUpward);
+        compare(bottomCombo.popup.height, bottomCombo.preferredPopupHeight());
+        verify(bottomCombo.popup.y < 0);
+        verify(bottomCombo.popup.height >= bottomCombo.optionCount * (bottomCombo.optionHeight + 2) + 6);
+        bottomCombo.close();
+        wait(0);
     }
 
     Component { id: sliderComponent; DesktopSlider { width: 200 } }
@@ -338,4 +356,16 @@ TestCase {
     }
     Component { id: tableComponent; DesktopTable {} }
     Component { id: scrollComponent; DesktopScrollArea {} }
+
+    Component { id: artworkComponent; DesktopArtwork { width: 96; height: 64 } }
+
+    function test_artwork_requests_display_size_and_caches_textures() {
+        const artwork = create(artworkComponent, {});
+        verify(artwork !== null);
+        compare(artwork.imageItem.cache, true);
+        compare(artwork.imageItem.sourceSize.width, artwork.decodedSize.width);
+        compare(artwork.imageItem.sourceSize.height, artwork.decodedSize.height);
+        compare(artwork.decodedSize.width, Math.round(96 * Screen.devicePixelRatio));
+        compare(artwork.decodedSize.height, Math.round(64 * Screen.devicePixelRatio));
+    }
 }

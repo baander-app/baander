@@ -21,6 +21,15 @@
 #include <QSGRendererInterface>
 #include <QWindow>
 
+#include <cstdio>
+
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 Q_IMPORT_QML_PLUGIN(Baander_ThemePlugin)
 Q_IMPORT_QML_PLUGIN(Baander_TypographyPlugin)
 Q_IMPORT_QML_PLUGIN(Baander_DesktopThemePlugin)
@@ -31,13 +40,61 @@ Q_IMPORT_QML_PLUGIN(Baander_Desktop_AuthPlugin)
 
 namespace identity = baander::core::identity;
 
+namespace {
+
+void writeStandardOutput(const QByteArray &text)
+{
+#ifdef Q_OS_WIN
+    if (AttachConsole(ATTACH_PARENT_PROCESS)) {
+        HANDLE output = CreateFileW(L"CONOUT$", GENERIC_WRITE, FILE_SHARE_WRITE, nullptr,
+                                    OPEN_EXISTING, 0, nullptr);
+        if (output != INVALID_HANDLE_VALUE) {
+            DWORD written = 0;
+            WriteFile(output, text.constData(), static_cast<DWORD>(text.size()), &written, nullptr);
+            CloseHandle(output);
+            return;
+        }
+    }
+#endif
+    std::fwrite(text.constData(), 1, static_cast<size_t>(text.size()), stdout);
+    std::fflush(stdout);
+}
+
+bool handleInformationalOption(int argc, char *argv[])
+{
+    for (int i = 1; i < argc; ++i) {
+        const QByteArray argument(argv[i]);
+        if (argument == "--") break;
+        if (argument == "--help" || argument == "-h") {
+            writeStandardOutput(QByteArrayLiteral(
+                "Bånder Qt client\n"
+                "Usage: baander [--mode tv|desktop] [--help] [--version]\n\n"
+                "Options:\n"
+                "  --mode tv|desktop  Start in the TV or desktop shell for this launch\n"
+                "  -h, --help         Show this help and exit\n"
+                "  -V, --version      Show the application version and exit\n"));
+            return true;
+        }
+        if (argument == "--version" || argument == "-V") {
+            writeStandardOutput(QByteArrayLiteral("Bånder ") + QByteArrayLiteral(BAANDER_QT_VERSION)
+                                + QByteArrayLiteral("\n"));
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
 int main(int argc, char *argv[])
 {
+    if (handleInformationalOption(argc, argv)) return 0;
     identity::apply();
     QGuiApplication::setApplicationDisplayName(identity::displayName.toString());
     QGuiApplication::setDesktopFileName(identity::appId.toString());
     QGuiApplication::setOrganizationDomain(QStringLiteral("baander.app"));
     QIcon windowIcon = QIcon::fromTheme(QStringLiteral("app.baander"));
+    if (windowIcon.isNull()) windowIcon = QIcon(QStringLiteral(":/icons/app.baander.ico"));
     if (windowIcon.isNull()) windowIcon = QIcon(QStringLiteral(":/icons/app.baander.svg"));
     QGuiApplication::setWindowIcon(windowIcon);
     // An installed package keeps input.conf in share; a build tree uses the source copy.
@@ -52,6 +109,7 @@ int main(int argc, char *argv[])
         !baander::app::PlaybackOverlay::layerShellSupported();
 #endif
     QGuiApplication application(argc, argv);
+    QCoreApplication::setApplicationVersion(QStringLiteral(BAANDER_QT_VERSION));
     // The libmpv render context uses the OpenGL backend, so the scene graph must create an
     // OpenGL context before any QQuickWindow exists.
     if (useRenderContext) QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);

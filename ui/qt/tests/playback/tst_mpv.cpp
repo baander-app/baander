@@ -5,6 +5,7 @@
 #include "media_http_server.h"
 
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QSignalSpy>
@@ -89,6 +90,30 @@ private slots:
         QVERIFY2(player.initialize(options, &error), qPrintable(error));
         QCOMPARE(player.propertyString(u"target-colorspace-hint"_s), u"no"_s);
         QCOMPARE(player.propertyString(u"gpu-api"_s), u"opengl"_s);
+    }
+
+    void coalescesPositionNotificationsForUiBindings()
+    {
+        if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);
+        MediaHttpServer server(makeY4m(160, 90, 24, 240));
+        MpvPlayer player;
+        QElapsedTimer clock;
+        clock.start();
+        QList<qint64> emittedAt;
+        connect(&player, &MediaBackend::positionChanged, this, [&] { emittedAt.append(clock.elapsed()); });
+        QString error;
+        QVERIFY2(player.initialize(mpvTestOptions(), &error), qPrintable(error));
+        QVERIFY(player.load(server.url(), 0, false));
+        QTRY_VERIFY_WITH_TIMEOUT(emittedAt.size() >= 2, 5000);
+        QTest::qWait(900);
+        QVERIFY2(emittedAt.size() >= 4, qPrintable(QStringLiteral("emissions: %1").arg(emittedAt.size())));
+        QVERIFY2(emittedAt.size() <= 18, qPrintable(QStringLiteral("emissions: %1").arg(emittedAt.size())));
+        for (qsizetype i = 1; i < emittedAt.size(); ++i) {
+            const qint64 gap = emittedAt.at(i) - emittedAt.at(i - 1);
+            QVERIFY2(gap >= 70, qPrintable(QStringLiteral("gap %1 ms at %2").arg(gap).arg(i)));
+        }
+        QVERIFY(player.position() > 0.2);
+        player.stop();
     }
 
     void loadsSignedUrlWithStartPositionAndSelectsTracks()

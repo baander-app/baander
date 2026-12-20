@@ -1,6 +1,8 @@
 #include "playback/mpv_player.h"
 
+#include <QElapsedTimer>
 #include <QMetaObject>
+#include <QTimer>
 #include <QVariantMap>
 
 #ifdef BAANDER_QT_HAVE_MPV
@@ -8,6 +10,7 @@
 #include <mpv/render.h>
 #endif
 
+#include <algorithm>
 #include <atomic>
 #include <clocale>
 #include <cmath>
@@ -26,6 +29,8 @@ QString stringOption(const QMap<QString, QString> &options, const QString &key,
 }
 
 #ifdef BAANDER_QT_HAVE_MPV
+
+constexpr int kPositionPublishIntervalMs = 100;
 
 QVariant nodeToVariant(const mpv_node *node)
 {
@@ -80,6 +85,10 @@ struct MpvPlayer::Impl
     bool initialized = false;
     QMap<QString, QVariant> properties;
     QVariantList tracks;
+    QTimer positionTimer;
+    QElapsedTimer positionClock;
+    double pendingPosition = 0;
+    bool hasPendingPosition = false;
 #endif
     QString lastError;
 };
@@ -88,11 +97,17 @@ MpvPlayer::MpvPlayer(QObject *parent)
     : MediaBackend(parent)
     , impl_(std::make_unique<Impl>())
 {
+#ifdef BAANDER_QT_HAVE_MPV
+    impl_->positionTimer.setSingleShot(true);
+    impl_->positionTimer.setInterval(kPositionPublishIntervalMs);
+    connect(&impl_->positionTimer, &QTimer::timeout, this, &MpvPlayer::flushPendingPosition);
+#endif
 }
 
 MpvPlayer::~MpvPlayer()
 {
 #ifdef BAANDER_QT_HAVE_MPV
+    impl_->positionTimer.stop();
     destroyRenderContext();
     if (impl_ && impl_->handle != nullptr) {
         mpv_set_wakeup_callback(impl_->handle, nullptr, nullptr);
@@ -231,6 +246,9 @@ QString MpvPlayer::loadOptions(double startSeconds)
 bool MpvPlayer::load(const QString &url, double startSeconds, bool paused)
 {
     if (impl_->handle == nullptr) return false;
+    impl_->positionTimer.stop();
+    impl_->hasPendingPosition = false;
+    impl_->positionClock.invalidate();
     if (paused) setPaused(true);
     const QStringList arguments = {
         QStringLiteral("loadfile"), url, QStringLiteral("replace"), QStringLiteral("-1"), loadOptions(startSeconds),
@@ -243,7 +261,12 @@ bool MpvPlayer::load(const QString &url, double startSeconds, bool paused)
 
 void MpvPlayer::stop()
 {
-    if (impl_->handle != nullptr) command({QStringLiteral("stop")});
+    if (impl_->handle != nullptr) {
+        impl_->positionTimer.stop();
+        impl_->hasPendingPosition = false;
+        impl_->positionClock.invalidate();
+        command({QStringLiteral("stop")});
+    }
 }
 
 void MpvPlayer::setPaused(bool paused)
@@ -261,6 +284,9 @@ void MpvPlayer::togglePaused()
 void MpvPlayer::seek(double seconds)
 {
     if (impl_->handle != nullptr) {
+        impl_->positionTimer.stop();
+        impl_->hasPendingPosition = false;
+        impl_->positionClock.invalidate();
         command({QStringLiteral("seek"), QString::number(seconds, 'f', 3), QStringLiteral("absolute")});
     }
 }
@@ -268,6 +294,9 @@ void MpvPlayer::seek(double seconds)
 void MpvPlayer::seekRelative(double seconds)
 {
     if (impl_->handle != nullptr) {
+        impl_->positionTimer.stop();
+        impl_->hasPendingPosition = false;
+        impl_->positionClock.invalidate();
         command({QStringLiteral("seek"), QString::number(seconds, 'f', 3), QStringLiteral("relative")});
     }
 }
@@ -462,6 +491,40 @@ void MpvPlayer::destroyRenderContext()
 #endif
 }
 
+void MpvPlayer::publishPosition(double position)
+{
+#ifdef BAANDER_QT_HAVE_MPV
+    if (!std::isfinite(position)) return;
+    impl_->pendingPosition = std::max(0.0, position);
+    impl_->hasPendingPosition = true;
+    if (impl_->positionTimer.isActive()) return;
+    if (!impl_->positionClock.isValid()) {
+        flushPendingPosition();
+        return;
+    }
+    const qint64 elapsed = impl_->positionClock.elapsed();
+    if (elapsed >= kPositionPublishIntervalMs) {
+        flushPendingPosition();
+        return;
+    }
+    impl_->positionTimer.start(static_cast<int>(kPositionPublishIntervalMs - elapsed));
+#else
+    Q_UNUSED(position);
+#endif
+}
+
+void MpvPlayer::flushPendingPosition()
+{
+#ifdef BAANDER_QT_HAVE_MPV
+    if (!impl_->hasPendingPosition) return;
+    const double position = impl_->pendingPosition;
+    impl_->hasPendingPosition = false;
+    impl_->positionTimer.stop();
+    impl_->positionClock.restart();
+    emit positionChanged(position);
+#endif
+}
+
 void MpvPlayer::processRenderUpdate()
 {
     emit renderUpdate();
@@ -486,7 +549,7 @@ void MpvPlayer::processEvents()
             }
             impl_->properties.insert(name, value);
             if (name == QStringLiteral("time-pos")) {
-                emit positionChanged(value.toDouble());
+                publishPosition(value.toDouble());
             } else if (name == QStringLiteral("duration")) {
                 emit durationChanged(value.toDouble());
             } else if (name == QStringLiteral("pause")) {

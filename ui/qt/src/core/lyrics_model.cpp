@@ -172,6 +172,13 @@ void LyricsModel::applyLyrics(const QString &plain, const QString &synced, bool 
 
 void LyricsModel::updateCurrentLine()
 {
+    if (syncedLines_.isEmpty()) {
+        if (currentLine_ != -1) {
+            currentLine_ = -1;
+            emit currentLineChanged();
+        }
+        return;
+    }
     const int line = lyricLineIndexForPosition(syncedLines_, position_);
     if (line == currentLine_) return;
     currentLine_ = line;

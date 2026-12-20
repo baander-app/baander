@@ -48,7 +48,7 @@ subtitle offset is applied with `sub-delay` and authored ASS styles are kept wit
 revision checks use the signed asset grant's revision; a stale listing revision is retried once without the stale
 expected value. Embedded stream selection stays available alongside sidecar tracks, and a missing or failed sidecar
 transitions the engine to its error state. The box capability profile
-declares Matroska, MP4, WebM, HEVC, AV1, ten-bit HDR and passthrough codecs (`ac3`, `eac3`, `dts`, `truehd`);
+declares Matroska, MP4, WebM, H.264, HEVC, AV1, VVC, ten-bit HDR and passthrough codecs (`ac3`, `eac3`, `dts`, `truehd`);
 disc titles request the `source` quality tier. On Linux, mpv runs in `NativeWindow` mode with `demuxer-max-bytes`
 set to 1 GiB, `gpu-next` over Vulkan with `target-colorspace-hint`, and the Bånder app id and title. Without KWin
 colour management and Vulkan it plays SDR and says why in the information line. The app overlay uses LayerShellQt when
@@ -783,6 +783,12 @@ The `/downloads` page manages devices, choices, estimates, starting/cancelling/r
 states/reasons. Local transfer, fetch confirmation, presets and offline playback are not in the server API on master
 yet and are shown as unavailable rather than simulated.
 
+### Responsive UI updates
+
+`MpvPlayer::publishPosition()` coalesces libmpv's observed `time-pos` property changes into at most one `positionChanged` emission every 100 ms for QML bindings; `position()` still reads mpv's current property directly, and load, seek and stop discard any pending value so a jump is shown immediately. `tst_mpv` verifies the emission spacing and count.
+
+`DesktopArtwork` requests `Image.sourceSize` from its laid-out width and height times `Screen.devicePixelRatio` and enables Qt image caching, so grids and rows decode display-sized textures instead of full-resolution covers for every tile. `DesktopImageProvider` scales a decoded image to the requested size before inserting it in its source-and-size cache. `DesktopVisualizer` runs its 50 ms animation timer only while it is visible, active, playing and in particle mode; `DesktopLyricsOverlay` marks its background visualizer inactive while hidden, and response-based modes repaint on model or playback changes instead. `LyricsModel` skips the active-line search for empty synced lyrics and returns early for unchanged positions/states. `tst_qml` covers the visualizer's hidden and particle timer states and the artwork source size/cache binding.
+
 ### Desktop tests
 
 `tst_ui_mode_store` covers defaults, persistence, CLI override and invalid input; `tst_desktop_integration` loads
@@ -936,6 +942,16 @@ group membership; the CEC udev rule gives `/dev/cec0` to `baander`. The package 
 config keys, modes and spec contents without `rpmbuild`; `ctest` runs it as `tst_packaging`. A clean Tumbleweed VM
 install and boot, SDDM autologin, KWin's output-configuration restore, the TPM and CEC device permissions, killing
 the client and the box qualification run remain VM and box checks.
+
+## Desktop packaging and release
+
+The `app` target carries platform packaging metadata: on macOS it builds a `baander.app` bundle from `src/app/Info.plist.in` with bundle name, identifier `app.baander`, version, copyright and `app.baander.icns`; on Windows it builds a GUI-subsystem executable with `src/app/baander.rc.in` carrying the product version strings and `app.baander.ico`. `main.cpp` handles `--help`/`--version` before creating `QGuiApplication`, and on Windows attaches the parent console (`AttachConsole`/`CONOUT$`) so those options print when launched from a terminal. `ui/qt/icons/` contains the SVG, ICO and ICNS app icons generated from the cassette artwork.
+
+`bash ui/qt/packaging/build-macos.sh --media-prefix DIR` builds a DMG from an existing macOS CMake build. It requires a native media prefix with valid LGPL/Apache provenance, copies the `.app` bundle, runs `macdeployqt`, copies the media dylibs into `Contents/Frameworks/qt-media/lib`, rewrites install names to `@rpath`, adds `@loader_path`/`@executable_path` rpaths, removes build-prefix rpaths, copies `LICENSE.md`, the Geist and Noto OFL texts, `Lucide-LICENSE.txt` and the media provenance into the bundle, and creates `baander-<version>-macos-<arch>.dmg` with an Applications link. `--sign-identity` codesigns with hardened runtime; `--notary-profile` submits with `notarytool` and staples the result; without an identity the script uses an ad-hoc signature.
+
+`powershell -ExecutionPolicy Bypass -File ui/qt/packaging/build-windows.ps1 -BuildDir BUILD -MediaPrefix PREFIX -OutputDir DIR -Version VERSION` builds the portable Windows package. It finds `windeployqt`/`windeployqt6`, stages `baander.exe` with Qt's deployed DLLs and plugins, copies the media prefix's `bin/*.dll`, adds the license texts, writes `baander-<version>-windows-x64.zip`, and with `-Installer` configures and compiles the per-user Inno Setup script from `packaging/windows/installer.iss.in` into `baander-<version>-windows-x64-setup.exe`. `check-packaging.sh` checks the icons, CMake metadata, CLI source, packaging scripts, installer template and release workflow without running macOS or Windows tools.
+
+`.github/workflows/qt-release.yaml` runs on `v*` tags and `workflow_dispatch` with an optional `tag` input (an existing `vMAJOR.MINOR.PATCH[-prerelease]` tag). Four jobs build the Linux RPM, macOS DMG and Windows ZIP/installer using the same CI Tumbleweed toolchain, MSYS2 UCRT64 Qt packages and `qt-media-*` cache keys, run `qt-media-check`, route-manifest, packaging and Qt tests, and upload their assets; `publish-release` attaches them with `SHA256SUMS.txt` to a GitHub release and marks tags containing a hyphen as prereleases. Optional macOS signing uses the `QT_MACOS_CERTIFICATE_P12`, `QT_MACOS_CERTIFICATE_PASSWORD`, `QT_MACOS_SIGN_IDENTITY`, `QT_MACOS_NOTARY_APPLE_ID`, `QT_MACOS_NOTARY_TEAM_ID` and `QT_MACOS_NOTARY_PASSWORD` secrets; without them the DMG is ad-hoc signed and not notarized. `qt-media-cross.yaml` and the Linux cache workflow remain the source of the media prefix caches.
 
 ## CI
 

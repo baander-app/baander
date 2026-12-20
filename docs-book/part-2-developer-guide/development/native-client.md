@@ -1,0 +1,95 @@
+# Native Client
+
+Bånder's native client lives in `ui/qt/`. It is one C++20 process built with Qt 6.12
+and hosts two shells over the same `AppController`: a resizable desktop window with
+the web app's layout, and a full-screen TV shell driven by a remote. Switching shells
+changes which window is visible; playback, the queue, lyrics and live sessions stay in
+the process. The [client README](../../../ui/qt/README.md) describes the layers,
+engines, builds and packaging in detail.
+
+## Build and start
+
+The Qt client builds without the media prefix; video and music playback through
+libmpv require a native prefix built with `docker/ffmpeg/build-qt-media-native.py`
+on macOS or Windows, or `ui/qt/cmake/build-qt-media.sh` on Linux. Build and start
+the client from the repository root:
+
+```sh
+cmake -S ui/qt -B ui/qt/build -G Ninja
+cmake --build ui/qt/build
+ui/qt/build/src/app/baander --mode desktop
+ui/qt/build/src/app/baander --mode tv
+```
+
+The `--mode` option selects the shell for that launch without storing it. Without
+it, the client uses the last saved mode, or desktop for an ordinary session and TV
+when `BAANDER_TV_KIOSK=1` or the `baander-tv` session is set. `--help` and
+`--version` print and exit before a window is created.
+
+## Shared engines
+
+`MusicEngine` drives the queue in libmpv with gapless prefetch and crossfade, and
+builds the member's custom DSP chain from the saved audio preferences so the
+desktop, TV shell and web player choose the same equalizer bands, parametric
+filters, dynamics, stereo width, crossfeed, loudness contour and normalisation.
+`VideoPlaybackEngine` negotiates delivery, signs media URLs, retries a stale sidecar
+subtitle and restores the previous refresh rate when playback ends. On macOS,
+Windows and Linux without LayerShellQt it renders through `MpvVideoSurface` using a
+libmpv OpenGL render context; on the Linux TV box the overlay uses LayerShellQt and
+mpv's native output window. `LyricsModel` parses LRC lines and tracks the active line
+for the current playback position. The Qt music engine exposes no audio samples,
+FFT bins or RMS levels to the visualizer; `DesktopVisualizer` draws the configured
+equalizer response and playback state and labels live analysis modes unavailable.
+
+## Responsive updates
+
+The client keeps position and artwork work proportional to what the user can see:
+
+- `MpvPlayer` observes mpv's `time-pos` through libmpv. `publishPosition()` coalesces
+  those property events into at most one `positionChanged` emission per 100 ms, so
+  QML bindings for the progress bar, time labels, lyrics line and viewing-progress
+  reporter do not run for every mpv update. `position()` still reads mpv's current
+  property directly, and load, seek and stop clear any pending value so a jump is
+  shown immediately.
+- `DesktopArtwork` sets the image's `sourceSize` to the laid-out item size times
+  `Screen.devicePixelRatio` and enables the Qt image cache. `DesktopImageProvider`
+  scales a decoded image to that requested size before caching it by source URL and
+  size, so grids and lists keep display-sized covers instead of full-resolution
+  decodes for every tile.
+- `DesktopVisualizer` animates its particle mode with a 50 ms timer only while it is
+  visible, active, playing and in particle mode. The full-screen lyrics overlay
+  marks its background visualizer inactive while hidden, and response-based modes
+  repaint on their model or playback changes instead of running the timer.
+- `LyricsModel` skips the active-line search when no synced lines are loaded, and
+  returns immediately when the position or state has not changed.
+
+## Packaging and release builds
+
+The CMake application target carries the platform bundle metadata: a macOS
+`Baander.app` bundle with `Info.plist` values from `ui/qt/src/app/Info.plist.in`, the
+`app.baander.icns` icon and `macdeployqt` deployment, and a Windows GUI executable
+with a version and icon resource from `ui/qt/src/app/baander.rc.in`. The Linux TV
+box package remains the RPM built by `ui/qt/packaging/build-rpm.sh`; the TV box
+installs it and reads `server_url` from `/etc/baander/box.conf` before the first
+boot.
+
+`ui/qt/packaging/build-macos.sh` builds a DMG from an existing macOS build and media
+prefix, copies the media dylibs into the bundle, rewrites their install names and
+rpath entries to `@rpath`/`@loader_path`, adds the license texts and signs with a
+Developer ID identity when `--sign-identity` is supplied; `--notary-profile`
+submits and staples the DMG. Without an identity the bundle receives an ad-hoc
+signature. `ui/qt/packaging/build-windows.ps1` builds a portable ZIP with
+`windeployqt`, the media DLLs and licenses, and optionally compiles the per-user
+Inno Setup installer from `ui/qt/packaging/windows/installer.iss.in` when
+`-Installer` is given; neither needs administrator rights.
+
+`.github/workflows/qt-release.yaml` runs on `v*` tags or a manual dispatch with an
+existing tag input. It builds the Linux RPM, macOS DMG and Windows package in four
+jobs, restores the same Qt media prefix caches as CI, runs the route and media
+checks, and attaches the packages with `SHA256SUMS.txt` to a GitHub release. A tag
+containing a hyphen is marked as a prerelease. macOS signing uses optional
+`QT_MACOS_CERTIFICATE_P12`, `QT_MACOS_CERTIFICATE_PASSWORD`,
+`QT_MACOS_SIGN_IDENTITY`, `QT_MACOS_NOTARY_APPLE_ID`, `QT_MACOS_NOTARY_TEAM_ID` and
+`QT_MACOS_NOTARY_PASSWORD` secrets; without them the release job writes an ad-hoc
+signed, unnotarized DMG. The macOS and Windows packages are built and checked in CI
+but have not yet been signed or run through the box qualification on those systems.

@@ -208,4 +208,31 @@ TestCase {
         shell.closeFullscreenLyrics();
         compare(shell.lyricsFullscreenOpen, false);
     }
+
+    function test_visualizer_pauses_hidden_and_static_modes() {
+        const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
+        const overlay = createTemporaryObject(overlayComponent, testCase.Window.window.contentItem, {
+            controller: controller
+        });
+        wait(0);
+        const visualizer = overlay.visualizer;
+        verify(visualizer !== null);
+        compare(visualizer.active, true);
+        compare(visualizer.animationTimer.running, false);
+
+        visualizer.setMode("particles");
+        wait(0);
+        compare(visualizer.activeMode, "particles");
+        compare(visualizer.animationTimer.running, true);
+
+        overlay.visible = false;
+        wait(0);
+        compare(visualizer.active, false);
+        compare(visualizer.animationTimer.running, false);
+
+        overlay.visible = true;
+        wait(0);
+        compare(visualizer.active, true);
+        compare(visualizer.animationTimer.running, true);
+    }
 }

@@ -211,6 +211,14 @@ TestCase {
         keyClick(Qt.Key_Space);
         wait(0);
         compare(controller.videoEngine.toggleCalls, before + 1);
+
+        overlay.audioCombo.open();
+        wait(0);
+        verify(overlay.audioCombo.opensUpward);
+        compare(overlay.audioCombo.popup.height, overlay.audioCombo.preferredPopupHeight());
+        verify(overlay.audioCombo.popup.y < 0);
+        overlay.audioCombo.close();
+        wait(0);
     }
 
     function test_player_loading_error_retry_and_disc_menu_layer() {
