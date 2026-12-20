@@ -8,6 +8,7 @@ use App\Transcode\Domain\Service\AudioProcessingRules;
 use App\Transcode\Domain\ValueObject\AacImplementation;
 use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Domain\ValueObject\LoudnessStandard;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class AudioProcessingRulesTest extends TestCase
@@ -71,15 +72,32 @@ class AudioProcessingRulesTest extends TestCase
 
     public function testDownmixFilterFor71ReturnsDolbyCoefficients(): void
     {
-        $filter = AudioProcessingRules::downmixFilter(8);
+        $this->assertSame(
+            'pan=stereo|FL=0.2612*FC+0.2612*FL+0.1847*SL+0.1847*BL+0.0739*LFE|FR=0.2612*FC+0.2612*FR+0.1847*SR+0.1847*BR+0.0739*LFE',
+            AudioProcessingRules::downmixFilter(8, '7.1'),
+        );
+    }
 
-        $this->assertStringContainsString('pan=stereo', $filter);
-        // ITU-R BS.775-3 coefficients with corrected LFE contribution
-        $this->assertStringContainsString('FL=0.2612*FC', $filter);
-        $this->assertStringContainsString('0.2612*FL', $filter);
-        $this->assertStringContainsString('SL', $filter);
-        $this->assertStringContainsString('BL', $filter);
-        $this->assertStringContainsString('0.0739*LFE', $filter);
+    /** The pan names only 7.1's speakers, so FFmpeg downmixes any other eight channels from their labels. */
+    #[DataProvider('otherEightChannelLayouts')]
+    public function testDownmixFilterLeavesEveryOtherEightChannelLayoutToFfmpeg(string $layout): void
+    {
+        $this->assertSame('', AudioProcessingRules::downmixFilter(8, $layout));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function otherEightChannelLayouts(): iterable
+    {
+        yield 'front centre pair' => ['7.1(wide)'];
+        yield 'top front pair' => ['5.1.2(back)'];
+        yield 'layout the probe left empty' => [''];
+        yield 'unknown layout' => ['unknown'];
+    }
+
+    public function testDownmixFilterForSevenChannelsReturnsEmpty(): void
+    {
+        $this->assertSame('', AudioProcessingRules::downmixFilter(7, '6.1'));
+        $this->assertSame('', AudioProcessingRules::downmixFilter(7, '7.0'));
     }
 
     public function testDownmixFilterForStereoReturnsEmpty(): void

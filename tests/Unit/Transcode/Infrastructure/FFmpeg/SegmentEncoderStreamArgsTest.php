@@ -954,6 +954,18 @@ final class SegmentEncoderStreamArgsTest extends TestCase
             AudioProfile::streamingStereo()));
     }
 
+    public function testAStereoProfileLeavesAFrontCentrePairSourceToFfmpegsDownmix(): void
+    {
+        $probe = VideoProbeResult::fromProbeOutput([
+            'streams' => [['codec_type' => 'audio', 'channels' => 8, 'channel_layout' => '7.1(wide)', 'sample_rate' => '48000']],
+        ]);
+
+        self::assertSame(
+            'equalizer=f=2000:t=q:w=1:g=3.0,aformat=channel_layouts=stereo',
+            $this->encoder()->buildAudioFiltersForProfile($probe, AudioProfile::streamingStereo()),
+        );
+    }
+
     public function testTheSelectedAacImplementationNamesTheEncoderAndDecodesOnlyAacSources(): void
     {
         foreach ([[AacImplementation::Bac, 'libbac'], [AacImplementation::FdkAac, 'libfdk_aac'], [AacImplementation::Ffmpeg, 'aac']] as [$implementation, $codec]) {

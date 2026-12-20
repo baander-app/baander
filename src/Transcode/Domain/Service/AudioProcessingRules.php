@@ -47,11 +47,14 @@ final class AudioProcessingRules
      * LFE at ~0.07 (standard practice — full-range sub channel should
      * not dominate the stereo downmix).
      *
-     * Returns empty string if source has no surround channels.
+     * Returns empty string if source has no surround channels, and for every eight-channel layout but
+     * 7.1: pan names only 7.1's speakers and silently drops a channel it does not name, such as the
+     * FLC FRC pair of 7.1(wide) or the TFL TFR pair of 5.1.2(back). FFmpeg downmixes those from the
+     * decoded frames' labels, as it does seven channels.
      */
     public static function downmixFilter(int $sourceChannels, string $sourceLayout = ''): string
     {
-        if ($sourceChannels === 8) {
+        if ($sourceChannels === 8 && $sourceLayout === '7.1') {
             // 7.1 → Stereo (ITU-R BS.775-3)
             // FL sum ≈ 0.97, FR sum ≈ 0.97
             return 'pan=stereo|'
