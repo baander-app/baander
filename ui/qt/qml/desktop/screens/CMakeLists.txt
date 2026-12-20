@@ -24,6 +24,7 @@ qt_add_qml_module(desktop_screens
         media/DesktopCreditsList.qml
         media/DesktopWatchedMenu.qml
         player/DesktopDiscMenuOverlay.qml
+        movies/DesktopMovieEditDialog.qml
         player/DesktopVideoPlayerOverlay.qml
         music/MusicHomePage.qml
         music/MusicAlbumsPage.qml

@@ -5,6 +5,7 @@
 #include <QJSValue>
 #include <QObject>
 #include <QString>
+#include <QUrl>
 #include <QVariantMap>
 
 namespace baander::desktop {
@@ -54,6 +55,9 @@ public:
                                     const QVariantMap &query, const QJSValue &callback = QJSValue());
     Q_INVOKABLE int del(const QString &path, const QVariantMap &body = {},
                         const QJSValue &callback = QJSValue());
+    /** Posts one local file as multipart/form-data under fieldName. */
+    Q_INVOKABLE int upload(const QString &path, const QString &fieldName, const QUrl &fileUrl,
+                           const QJSValue &callback = QJSValue());
     Q_INVOKABLE QString imageSource(const QString &url) const;
     Q_INVOKABLE void reset();
 
@@ -66,6 +70,8 @@ signals:
 private:
     int dispatch(const QString &method, const QString &path, const QVariantMap &body,
                  const QVariantMap &query, const QJSValue &callback);
+    int sendRequest(const baander::core::ApiRequest &request, const QJSValue &callback);
+    int deliverLocalResponse(const QVariantMap &response, const QJSValue &callback);
     static QString pathWithQuery(const QString &path, const QVariantMap &query);
     static QVariantMap responseMap(const baander::core::ApiResponse &response, bool sessionChanged);
 

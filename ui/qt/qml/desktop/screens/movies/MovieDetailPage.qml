@@ -74,6 +74,19 @@ FocusScope {
         ? Math.max(0, Math.min(1, Number(root.movie.progress))) : 0
     readonly property int tmdbCollectionId: root.hasMovie && root.movie.tmdbCollectionId !== undefined
         && root.movie.tmdbCollectionId !== null ? Number(root.movie.tmdbCollectionId) : 0
+    readonly property bool canEditMovie: {
+        if (!root.auth) return false;
+        if (root.auth.isAdmin === true || root.auth.isSuperAdmin === true) return true;
+        const roles = root.auth.roles || root.auth.memberRoles || [];
+        for (let i = 0; i < roles.length; ++i) {
+            const role = String(roles[i]);
+            if (role === "ROLE_ADMIN" || role === "ROLE_SUPER_ADMIN") return true;
+        }
+        if (typeof root.auth.hasRole === "function") {
+            return root.auth.hasRole("ROLE_ADMIN") === true || root.auth.hasRole("ROLE_SUPER_ADMIN") === true;
+        }
+        return false;
+    }
     readonly property bool empty: !root.loading && root.errorMessage.length === 0 && (root.notFound || !root.hasMovie)
     readonly property string emptyText: root.notFound ? "This movie is no longer in your library."
         : "Could not load this movie."
@@ -85,6 +98,8 @@ FocusScope {
     readonly property alias watchedButton: watchedButtonItem
     readonly property alias favoriteButton: favoriteButtonItem
     readonly property alias addToCollectionButton: addToCollectionButtonItem
+    readonly property alias editButton: editButtonItem
+    readonly property alias editDialog: editDialogItem
     readonly property alias versionCombo: versionComboItem
     readonly property alias actionErrorText: actionErrorLabel
     readonly property alias extrasRow: extrasRowItem
@@ -368,6 +383,18 @@ FocusScope {
         root.addDialog.openFor(root.movieId, root.displayTitle);
     }
 
+    function openEditDialog() {
+        if (!root.hasMovie || !root.canEditMovie) return;
+        root.editDialog.openFor(root.movie);
+    }
+
+    function applyEditedMovie(updated) {
+        if (!updated || typeof updated !== "object") return;
+        const base = root.movie && typeof root.movie === "object" ? root.movie : {};
+        root.movie = Object.assign({}, base, updated);
+        root.actionError = "";
+    }
+
     function playExtra(extra) {
         if (!extra) return;
         if (!root.controller || typeof root.controller.playViewingItem !== "function") {
@@ -567,6 +594,17 @@ FocusScope {
                         size: "md"
                         onClicked: root.openAddDialog()
                     }
+
+                    DesktopButton {
+                        id: editButtonItem
+                        objectName: "movieEditButton"
+                        visible: root.canEditMovie
+                        text: "Edit metadata"
+                        iconName: "edit"
+                        variant: "secondary"
+                        size: "md"
+                        onClicked: root.openEditDialog()
+                    }
                 }
 
                 DesktopText {
@@ -755,5 +793,13 @@ FocusScope {
         id: addDialogItem
         api: root.api
         onCreateCollectionRequested: root.navigate("/movies/collections")
+    }
+
+    DesktopMovieEditDialog {
+        id: editDialogItem
+        api: root.api
+        movie: root.movie
+        onMovieUpdated: function(updated) { root.applyEditedMovie(updated); }
+        onSaved: function(updated) { root.applyEditedMovie(updated); }
     }
 }

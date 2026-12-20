@@ -36,6 +36,16 @@ TestCase {
             function put(path, body, callback) { return dispatch("PUT", path, body || {}, {}, callback); }
             function patch(path, body, callback) { return dispatch("PATCH", path, body || {}, {}, callback); }
             function remove(path, body, callback) { return dispatch("DELETE", path, body || {}, {}, callback); }
+            function upload(path, fieldName, fileUrl, callback) {
+                return dispatch("UPLOAD", path, { fieldName: fieldName, fileUrl: String(fileUrl) }, {}, callback);
+            }
+        }
+    }
+
+    Component {
+        id: fakeAuthComponent
+        QtObject {
+            property var roles: ["ROLE_ADMIN"]
         }
     }
 
@@ -401,6 +411,132 @@ TestCase {
         page.selectedVideoId = "video-2";
         wait(0);
         compare(page.selectedVideo.publicId, "video-2");
+    }
+
+    function test_movie_metadata_edit_poster_backdrop_and_admin_visibility() {
+        const api = makeApi(testCase.Window.window.contentItem);
+        const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
+        const router = makeRouter(testCase.Window.window.contentItem, "/movies/movie-1", "movies");
+        const auth = createTemporaryObject(fakeAuthComponent, testCase.Window.window.contentItem);
+        const movie = sampleMovie("movie-1", "Arrival");
+        movie.summary = "Original summary";
+        movie.overview = "Original overview";
+        movie.tagline = "Original tagline";
+        movie.originalLanguage = "en";
+        movie.releaseDate = "2016-11-10";
+        let stored = Object.assign({}, movie);
+        let patchRequests = [];
+        api.responder = function(method, path, body) {
+            if (method === "GET" && path === "/api/movies/movie-1") return respondOk({ data: stored });
+            if (method === "GET" && path === "/api/movies/movie-1/credits") {
+                return respondOk({ data: [], meta: { current_page: 1, last_page: 1, total: 0 } });
+            }
+            if (method === "GET" && path === "/api/user/movies/loved/state") return respondOk({ data: {} });
+            if (method === "PATCH" && path === "/api/movies/movie-1") {
+                patchRequests = patchRequests.concat([body]);
+                const updated = Object.assign({}, stored);
+                for (const key in body) {
+                    if (key === "clearFields") {
+                        for (let i = 0; i < body.clearFields.length; ++i) updated[body.clearFields[i]] = null;
+                    } else {
+                        updated[key] = body[key];
+                    }
+                }
+                stored = updated;
+                return respondOk({ data: updated });
+            }
+            if (method === "UPLOAD" && path === "/api/movies/movie-1/artwork/poster") {
+                return respondOk({ data: { publicId: "img-poster", url: "/api/images/img-poster/file",
+                    size: 12, width: 4, height: 6 } });
+            }
+            if (method === "UPLOAD" && path === "/api/movies/movie-1/artwork/backdrop") {
+                return respondOk({ data: { publicId: "img-backdrop", url: "/api/images/img-backdrop/file",
+                    size: 20, width: 8, height: 4 } });
+            }
+            if (method === "DELETE" && path === "/api/movies/movie-1/artwork/poster") {
+                return { ok: true, status: 204, data: null, error: "", errorCode: "",
+                         errorReason: "", retryAfterSeconds: 0, networkError: 0 };
+            }
+            return respondOk({ data: null });
+        };
+        const page = createTemporaryObject(detailComponent, testCase.Window.window.contentItem, {
+            api: api, controller: controller, router: router, auth: auth, params: { publicId: "movie-1" }
+        });
+        wait(0);
+        verify(page.editButton.visible);
+        page.editButton.activate();
+        wait(0);
+        verify(page.editDialog.opened);
+        const titleField = findChild(page.editDialog, "movieEditTitle");
+        const yearField = findChild(page.editDialog, "movieEditYear");
+        const summaryField = findChild(page.editDialog, "movieEditSummary");
+        const ratingField = findChild(page.editDialog, "movieEditRating");
+        const languageField = findChild(page.editDialog, "movieEditLanguage");
+        const releaseField = findChild(page.editDialog, "movieEditReleaseDate");
+        verify(titleField !== null);
+        compare(titleField.text, "Arrival");
+        compare(yearField.text, "2024");
+        compare(summaryField.text, "Original summary");
+        compare(ratingField.text, "7.5");
+        compare(languageField.text, "en");
+        compare(releaseField.text, "2016-11-10");
+
+        titleField.text = "Arrival Remastered";
+        yearField.text = "2017";
+        summaryField.text = "New summary";
+        ratingField.text = "";
+        languageField.text = "fr";
+        wait(0);
+        page.editDialog.confirmButton.activate();
+        wait(0);
+        compare(patchRequests.length, 1);
+        compare(patchRequests[0].title, "Arrival Remastered");
+        compare(patchRequests[0].year, 2017);
+        compare(patchRequests[0].summary, "New summary");
+        compare(patchRequests[0].originalLanguage, "fr");
+        verify(patchRequests[0].clearFields.indexOf("rating") >= 0);
+        compare(page.movie.title, "Arrival Remastered");
+        compare(page.displayTitle, "Arrival Remastered");
+        compare(page.videos.length, 1);
+
+        page.editButton.activate();
+        wait(0);
+        page.editDialog.uploadArtwork("poster", "file:///tmp/poster.png");
+        wait(0);
+        const uploads = requestsFor(api, "UPLOAD", "/api/movies/movie-1/artwork/poster");
+        compare(uploads.length, 1);
+        compare(uploads[0].body.fieldName, "image");
+        compare(page.movie.posterUrl, "/api/images/img-poster/file");
+        verify(page.movie.lockedFields.indexOf("posterUrl") >= 0);
+        page.editDialog.uploadArtwork("backdrop", "file:///tmp/backdrop.webp");
+        wait(0);
+        compare(page.movie.backdropUrl, "/api/images/img-backdrop/file");
+        page.editDialog.removeArtwork("poster");
+        wait(0);
+        compare(requestsFor(api, "DELETE", "/api/movies/movie-1/artwork/poster").length, 1);
+        compare(page.movie.posterUrl, null);
+
+        // Invalid input keeps the dialog open and sends no metadata change.
+        const before = patchRequests.length;
+        const currentTitle = findChild(page.editDialog, "movieEditTitle");
+        const currentYear = findChild(page.editDialog, "movieEditYear");
+        currentTitle.text = "Another title";
+        currentYear.text = "not-a-year";
+        wait(0);
+        page.editDialog.confirmButton.activate();
+        wait(0);
+        compare(patchRequests.length, before);
+        verify(page.editDialog.opened);
+        verify(page.editDialog.errorText.indexOf("Year") >= 0);
+        page.editDialog.reject();
+
+        const memberAuth = createTemporaryObject(fakeAuthComponent, testCase.Window.window.contentItem,
+            { roles: ["ROLE_USER"] });
+        const memberPage = createTemporaryObject(detailComponent, testCase.Window.window.contentItem, {
+            api: api, controller: controller, router: router, auth: memberAuth, params: { publicId: "movie-1" }
+        });
+        wait(0);
+        verify(!memberPage.editButton.visible);
     }
 
     function test_movie_detail_not_found_and_retry() {
