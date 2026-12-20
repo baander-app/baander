@@ -89,10 +89,13 @@ bool handleInformationalOption(int argc, char *argv[])
 int main(int argc, char *argv[])
 {
     if (handleInformationalOption(argc, argv)) return 0;
+    QGuiApplication application(argc, argv);
     identity::apply();
+    QCoreApplication::setApplicationVersion(QStringLiteral(BAANDER_QT_VERSION));
     QGuiApplication::setApplicationDisplayName(identity::displayName.toString());
     QGuiApplication::setDesktopFileName(identity::appId.toString());
     QGuiApplication::setOrganizationDomain(QStringLiteral("baander.app"));
+    // QIcon loads pixmaps, which require the running QGuiApplication instance.
     QIcon windowIcon = QIcon::fromTheme(QStringLiteral("app.baander"));
     if (windowIcon.isNull()) windowIcon = QIcon(QStringLiteral(":/icons/app.baander.ico"));
     if (windowIcon.isNull()) windowIcon = QIcon(QStringLiteral(":/icons/app.baander.svg"));
@@ -108,8 +111,6 @@ int main(int argc, char *argv[])
 #else
         !baander::app::PlaybackOverlay::layerShellSupported();
 #endif
-    QGuiApplication application(argc, argv);
-    QCoreApplication::setApplicationVersion(QStringLiteral(BAANDER_QT_VERSION));
     // The libmpv render context uses the OpenGL backend, so the scene graph must create an
     // OpenGL context before any QQuickWindow exists.
     if (useRenderContext) QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
