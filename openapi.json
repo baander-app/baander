@@ -12415,6 +12415,214 @@
                 }
             }
         },
+        "/api/movies/{publicId}/artwork/{kind}": {
+            "post": {
+                "tags": [
+                    "Movie Artwork"
+                ],
+                "summary": "Upload a poster or backdrop image for a movie",
+                "operationId": "post_movie_artwork_set",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Movie public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "kind",
+                        "in": "path",
+                        "description": "Artwork slot",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "poster",
+                                "backdrop"
+                            ]
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "description": "Artwork image file (multipart form upload with field name \"image\")",
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "image": {
+                                        "type": "string",
+                                        "format": "binary",
+                                        "description": "Image file (jpeg, png, or webp, max 10 MB)"
+                                    }
+                                },
+                                "required": [
+                                    "image"
+                                ]
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Artwork uploaded successfully",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "publicId": {
+                                            "type": "string",
+                                            "minLength": 21,
+                                            "maxLength": 21,
+                                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                                        },
+                                        "url": {
+                                            "type": "string"
+                                        },
+                                        "size": {
+                                            "type": "integer"
+                                        },
+                                        "width": {
+                                            "type": "integer"
+                                        },
+                                        "height": {
+                                            "type": "integer"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Movie not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation error (invalid public ID, missing file, oversized file, or unsupported type)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Movie Artwork"
+                ],
+                "summary": "Remove a poster or backdrop image from a movie",
+                "operationId": "delete_movie_artwork_remove",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Movie public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "kind",
+                        "in": "path",
+                        "description": "Artwork slot",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "poster",
+                                "backdrop"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Artwork removed successfully"
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Movie or artwork not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid public ID or artwork kind",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/movies/": {
             "get": {
                 "tags": [
@@ -12626,6 +12834,46 @@
                                     "summary": {
                                         "type": "string",
                                         "nullable": true
+                                    },
+                                    "overview": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "tagline": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "runtime": {
+                                        "type": "integer",
+                                        "nullable": true
+                                    },
+                                    "rating": {
+                                        "type": "number",
+                                        "format": "float",
+                                        "nullable": true
+                                    },
+                                    "originalLanguage": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "releaseDate": {
+                                        "type": "string",
+                                        "format": "date",
+                                        "nullable": true
+                                    },
+                                    "lockedFields": {
+                                        "type": "array",
+                                        "nullable": true,
+                                        "items": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "clearFields": {
+                                        "type": "array",
+                                        "nullable": true,
+                                        "items": {
+                                            "type": "string"
+                                        }
                                     }
                                 }
                             }
@@ -38716,6 +38964,73 @@
                         "type": "string",
                         "nullable": true,
                         "default": null
+                    },
+                    "overview": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null
+                    },
+                    "tagline": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null
+                    },
+                    "runtime": {
+                        "type": "integer",
+                        "description": "Runtime in minutes",
+                        "nullable": true,
+                        "minimum": 0,
+                        "default": null
+                    },
+                    "rating": {
+                        "type": "number",
+                        "format": "float",
+                        "description": "Rating from 0 to 10",
+                        "nullable": true,
+                        "minimum": 0,
+                        "maximum": 10,
+                        "default": null
+                    },
+                    "originalLanguage": {
+                        "type": "string",
+                        "description": "Original language code, such as en",
+                        "nullable": true,
+                        "default": null
+                    },
+                    "releaseDate": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "Release date as YYYY-MM-DD",
+                        "nullable": true,
+                        "default": null
+                    },
+                    "lockedFields": {
+                        "type": "array",
+                        "description": "Full list of locked field names. Replaces the existing list.",
+                        "nullable": true,
+                        "items": {
+                            "type": "string"
+                        },
+                        "default": null
+                    },
+                    "clearFields": {
+                        "type": "array",
+                        "description": "Nullable fields to clear, by field name.",
+                        "nullable": true,
+                        "items": {
+                            "type": "string",
+                            "enum": [
+                                "year",
+                                "summary",
+                                "overview",
+                                "tagline",
+                                "runtime",
+                                "rating",
+                                "originalLanguage",
+                                "releaseDate"
+                            ]
+                        },
+                        "default": null
                     }
                 }
             },
@@ -42264,6 +42579,13 @@
                         "type": "string",
                         "description": "Collection name",
                         "nullable": true
+                    },
+                    "lockedFields": {
+                        "type": "array",
+                        "description": "Fields locked against automatic metadata updates",
+                        "items": {
+                            "type": "string"
+                        }
                     },
                     "videoIds": {
                         "type": "array",
@@ -52699,6 +53021,9 @@
         },
         {
             "name": "Artist Cover"
+        },
+        {
+            "name": "Movie Artwork"
         },
         {
             "name": "Discovery",

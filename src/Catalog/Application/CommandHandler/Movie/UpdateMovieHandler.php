@@ -31,11 +31,34 @@ final readonly class UpdateMovieHandler
             ?? throw new NotFoundException(sprintf('Movie "%s" not found.', $command->publicId));
 
         try {
+            if ($command->lockedFields !== null) {
+                $lockChanges = CatalogInput::lockChanges($movie->getLockedFields(), $command->lockedFields, [], []);
+                foreach ($lockChanges['unlock'] as $field) {
+                    $movie->unlockField($field);
+                }
+            }
+
             $movie->edit(
                 title: $command->title,
                 year: $command->year,
                 summary: $command->summary,
+                overview: $command->overview,
+                tagline: $command->tagline,
+                runtime: $command->runtime,
+                rating: $command->rating,
+                originalLanguage: $command->originalLanguage,
+                releaseDate: $command->releaseDate,
+                clearFields: $command->clearFields ?? [],
             );
+
+            if ($command->lockedFields !== null) {
+                foreach (array_diff($movie->getLockedFields(), $command->lockedFields) as $field) {
+                    $movie->unlockField($field);
+                }
+                foreach ($command->lockedFields as $field) {
+                    $movie->lockField($field);
+                }
+            }
         } catch (InvalidArgumentException $exception) {
             throw new InvalidInputException($exception->getMessage(), [], $exception);
         }

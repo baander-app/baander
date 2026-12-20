@@ -87,6 +87,11 @@ use OpenApi\Spec as OA;
             type: 'string',
             nullable: true,
         ),
+        'lockedFields' => new OA\Schema(
+            description: 'Fields locked against automatic metadata updates',
+            type: 'array',
+            items: new OA\Schema(type: 'string'),
+        ),
         'videoIds' => new OA\Schema(
             description: 'Video public identifiers',
             type: 'array',
@@ -161,6 +166,7 @@ final class MovieResource extends AbstractResource
             'tmdbCollectionId' => $source->getTmdbCollectionId(),
             'collectionName' => $source->getCollectionName(),
             'releaseDate' => $source->getReleaseDate(),
+            'lockedFields' => $source->getLockedFields(),
             'videoIds' => $source->getVideoPublicIds(),
             'createdAt' => $source->getCreatedAt()->format(\DateTimeInterface::ATOM),
             'updatedAt' => $source->getUpdatedAt()->format(\DateTimeInterface::ATOM),

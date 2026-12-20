@@ -186,6 +186,66 @@ final class CatalogMetadataCommandsTest extends TestCase
         }
     }
 
+    public function testAMovieUpdateTakesEveryMetadataFieldClearsFieldsAndKeepsLocks(): void
+    {
+        $admin = $this->createAdminUser();
+        $movie = $this->movie();
+        $metadata = [
+            'title' => 'Help!',
+            'year' => 1965,
+            'summary' => 'The Beatles on the run.',
+            'overview' => 'Full theatrical overview.',
+            'tagline' => 'The film that started it all.',
+            'runtime' => 92,
+            'rating' => 8.1,
+            'originalLanguage' => 'en',
+            'releaseDate' => '1965-07-29',
+        ];
+
+        $api = $this->assertJsonResponse($this->authenticatedRequest('PATCH', '/api/movies/' . $movie, $admin, $metadata), 200, 'data')['data'];
+        self::assertSame($metadata, array_intersect_key($api, $metadata));
+        self::assertSame(array_keys($metadata), $api['lockedFields']);
+
+        $stored = $this->entityManager->getRepository(MovieEntity::class)->findOneBy(['publicId' => PublicId::fromString($movie)]);
+        self::assertInstanceOf(MovieEntity::class, $stored);
+        $this->entityManager->refresh($stored);
+        self::assertSame('1965-07-29', $stored->getReleaseDate()?->format('Y-m-d'));
+        self::assertSame(8.1, $stored->getRating());
+
+        $cleared = $this->assertJsonResponse($this->authenticatedRequest('PATCH', '/api/movies/' . $movie, $admin, [
+            'clearFields' => ['year', 'summary', 'overview', 'tagline', 'runtime', 'rating', 'originalLanguage', 'releaseDate'],
+        ]), 200, 'data')['data'];
+        foreach (['year', 'summary', 'overview', 'tagline', 'runtime', 'rating', 'originalLanguage', 'releaseDate'] as $field) {
+            self::assertNull($cleared[$field], $field);
+        }
+
+        $unlocked = $this->assertJsonResponse($this->authenticatedRequest('PATCH', '/api/movies/' . $movie, $admin, [
+            'lockedFields' => ['title'],
+        ]), 200, 'data')['data'];
+        self::assertSame(['title'], $unlocked['lockedFields']);
+
+        $update = $this->command('app:movie:update');
+        self::assertSame(Command::SUCCESS, $update->execute([
+            'public-id' => $movie,
+            '--overview' => 'Command overview',
+            '--tagline' => 'Command tagline',
+            '--runtime' => '93',
+            '--rating' => '8.25',
+            '--original-language' => 'da',
+            '--release-date' => '1965-07-30',
+            '--clear' => ['summary'],
+            '--json' => true,
+        ]), $update->getDisplay());
+        $cli = $this->decode($update);
+        self::assertSame('Command overview', $cli['overview']);
+        self::assertSame('Command tagline', $cli['tagline']);
+        self::assertSame(93, $cli['runtime']);
+        self::assertSame(8.25, $cli['rating']);
+        self::assertSame('da', $cli['originalLanguage']);
+        self::assertSame('1965-07-30', $cli['releaseDate']);
+        self::assertNull($cli['summary']);
+    }
+
     public function testAMovieUpdateTakesTitleYearAndSummaryAndPrintsTheApiData(): void
     {
         $admin = $this->createAdminUser();

@@ -11,7 +11,15 @@ use InvalidArgumentException;
 
 final class Movie
 {
-    private const array LOCKABLE_FIELDS = ['title', 'year', 'summary'];
+    private const array LOCKABLE_FIELDS = [
+        'title', 'year', 'summary', 'overview', 'tagline', 'runtime', 'rating',
+        'originalLanguage', 'releaseDate', 'posterUrl', 'backdropUrl',
+    ];
+
+    /** Fields an administrator may explicitly clear; post-processing never needs to clear a title. */
+    private const array CLEARABLE_FIELDS = [
+        'year', 'summary', 'overview', 'tagline', 'runtime', 'rating', 'originalLanguage', 'releaseDate',
+    ];
 
     private function __construct(
         private MovieState $state,
@@ -79,18 +87,115 @@ final class Movie
         return $this->state->handMatched;
     }
 
-    public function edit(?string $title = null, ?int $year = null, ?string $summary = null): void
-    {
+    /**
+     * @param list<string> $clearFields nullable metadata fields to clear before applying supplied values
+     */
+    public function edit(
+        ?string $title = null,
+        ?int $year = null,
+        ?string $summary = null,
+        ?string $overview = null,
+        ?string $tagline = null,
+        ?int $runtime = null,
+        ?float $rating = null,
+        ?string $originalLanguage = null,
+        ?string $releaseDate = null,
+        array $clearFields = [],
+    ): void {
+        $clear = [];
+        foreach ($clearFields as $field) {
+            if (!in_array($field, self::CLEARABLE_FIELDS, true)) {
+                throw new InvalidArgumentException(sprintf('Field "%s" cannot be cleared.', $field));
+            }
+            $clear[$field] = true;
+        }
+
         if ($title !== null && trim($title) === '') {
             throw new InvalidArgumentException('Movie title cannot be empty.');
         }
-        $this->state->title = $title ?? $this->state->title;
-        $this->state->year = $year ?? $this->state->year;
-        $this->state->summary = $summary ?? $this->state->summary;
-        foreach (['title' => $title, 'year' => $year, 'summary' => $summary] as $field => $value) {
-            if ($value !== null) {
-                $this->lockField($field);
+        if ($runtime !== null && $runtime < 0) {
+            throw new InvalidArgumentException('Movie runtime cannot be negative.');
+        }
+        if ($rating !== null && (!is_finite($rating) || $rating < 0.0 || $rating > 10.0)) {
+            throw new InvalidArgumentException('Movie rating must be between 0 and 10.');
+        }
+
+        $text = [
+            'summary' => $summary,
+            'overview' => $overview,
+            'tagline' => $tagline,
+            'originalLanguage' => $originalLanguage,
+        ];
+        foreach ($text as $field => $value) {
+            if ($value !== null && trim($value) === '') {
+                $text[$field] = null;
+                $clear[$field] = true;
             }
+        }
+
+        $normalizedReleaseDate = null;
+        if ($releaseDate !== null) {
+            $trimmed = trim($releaseDate);
+            if ($trimmed === '') {
+                $clear['releaseDate'] = true;
+            } else {
+                $date = DateTimeImmutable::createFromFormat('!Y-m-d', $trimmed);
+                if ($date === false || $date->format('Y-m-d') !== $trimmed) {
+                    throw new InvalidArgumentException('Movie release date must be a valid date in YYYY-MM-DD format.');
+                }
+                $normalizedReleaseDate = $trimmed;
+            }
+        }
+
+        foreach (array_keys($clear) as $field) {
+            match ($field) {
+                'year' => $this->state->year = null,
+                'summary' => $this->state->summary = null,
+                'overview' => $this->state->overview = null,
+                'tagline' => $this->state->tagline = null,
+                'runtime' => $this->state->runtime = null,
+                'rating' => $this->state->rating = null,
+                'originalLanguage' => $this->state->originalLanguage = null,
+                'releaseDate' => $this->state->releaseDate = null,
+            };
+        }
+
+        $values = [
+            'title' => $title,
+            'year' => $year,
+            'summary' => $text['summary'],
+            'overview' => $text['overview'],
+            'tagline' => $text['tagline'],
+            'runtime' => $runtime,
+            'rating' => $rating,
+            'originalLanguage' => $text['originalLanguage'],
+            'releaseDate' => $normalizedReleaseDate,
+        ];
+        foreach ($values as $field => $value) {
+            if ($value === null) {
+                continue;
+            }
+            match ($field) {
+                'title' => $this->state->title = $value,
+                'year' => $this->state->year = $value,
+                'summary' => $this->state->summary = $value,
+                'overview' => $this->state->overview = $value,
+                'tagline' => $this->state->tagline = $value,
+                'runtime' => $this->state->runtime = $value,
+                'rating' => $this->state->rating = $value,
+                'originalLanguage' => $this->state->originalLanguage = $value,
+                'releaseDate' => $this->state->releaseDate = $value,
+            };
+        }
+
+        $touched = array_keys($clear);
+        foreach ($values as $field => $value) {
+            if ($value !== null) {
+                $touched[] = $field;
+            }
+        }
+        foreach (array_unique($touched) as $field) {
+            $this->lockField($field);
         }
         $this->state->updatedAt = new DateTimeImmutable();
     }
@@ -102,6 +207,28 @@ final class Movie
             $this->state->lockedFields[] = $field;
             $this->state->updatedAt = new DateTimeImmutable();
         }
+    }
+
+    public function unlockField(string $field): void
+    {
+        LockedFields::assertLockable(self::LOCKABLE_FIELDS, $field, 'unlock');
+        $this->state->lockedFields = array_values(array_filter(
+            $this->state->lockedFields,
+            static fn (string $locked): bool => $locked !== $field,
+        ));
+        $this->state->updatedAt = new DateTimeImmutable();
+    }
+
+    public function setPosterUrl(?string $posterUrl): void
+    {
+        $this->state->posterUrl = $posterUrl;
+        $this->state->updatedAt = new DateTimeImmutable();
+    }
+
+    public function setBackdropUrl(?string $backdropUrl): void
+    {
+        $this->state->backdropUrl = $backdropUrl;
+        $this->state->updatedAt = new DateTimeImmutable();
     }
 
     public function isFieldLocked(string $field): bool
@@ -137,16 +264,32 @@ final class Movie
         if (!$this->isFieldLocked('summary')) {
             $this->state->summary = $summary ?? $this->state->summary;
         }
-        $this->state->overview = $overview ?? $this->state->overview;
-        $this->state->tagline = $tagline ?? $this->state->tagline;
-        $this->state->posterUrl = $posterUrl ?? $this->state->posterUrl;
-        $this->state->backdropUrl = $backdropUrl ?? $this->state->backdropUrl;
-        $this->state->runtime = $runtime ?? $this->state->runtime;
-        $this->state->rating = $rating ?? $this->state->rating;
-        $this->state->originalLanguage = $originalLanguage ?? $this->state->originalLanguage;
+        if (!$this->isFieldLocked('overview')) {
+            $this->state->overview = $overview ?? $this->state->overview;
+        }
+        if (!$this->isFieldLocked('tagline')) {
+            $this->state->tagline = $tagline ?? $this->state->tagline;
+        }
+        if (!$this->isFieldLocked('posterUrl')) {
+            $this->state->posterUrl = $posterUrl ?? $this->state->posterUrl;
+        }
+        if (!$this->isFieldLocked('backdropUrl')) {
+            $this->state->backdropUrl = $backdropUrl ?? $this->state->backdropUrl;
+        }
+        if (!$this->isFieldLocked('runtime')) {
+            $this->state->runtime = $runtime ?? $this->state->runtime;
+        }
+        if (!$this->isFieldLocked('rating')) {
+            $this->state->rating = $rating ?? $this->state->rating;
+        }
+        if (!$this->isFieldLocked('originalLanguage')) {
+            $this->state->originalLanguage = $originalLanguage ?? $this->state->originalLanguage;
+        }
         $this->state->tmdbCollectionId = $tmdbCollectionId ?? $this->state->tmdbCollectionId;
         $this->state->collectionName = $collectionName ?? $this->state->collectionName;
-        $this->state->releaseDate = $releaseDate ?? $this->state->releaseDate;
+        if (!$this->isFieldLocked('releaseDate')) {
+            $this->state->releaseDate = $releaseDate ?? $this->state->releaseDate;
+        }
         $this->state->updatedAt = new DateTimeImmutable();
     }
 

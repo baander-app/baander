@@ -859,6 +859,20 @@ export interface IntroCorrectionRequest {
   endSeconds?: number | null;
 }
 
+export type UpdateMovieRequestClearFieldsItem = typeof UpdateMovieRequestClearFieldsItem[keyof typeof UpdateMovieRequestClearFieldsItem];
+
+
+export const UpdateMovieRequestClearFieldsItem = {
+  year: 'year',
+  summary: 'summary',
+  overview: 'overview',
+  tagline: 'tagline',
+  runtime: 'runtime',
+  rating: 'rating',
+  originalLanguage: 'originalLanguage',
+  releaseDate: 'releaseDate',
+} as const;
+
 export interface UpdateMovieRequest {
   /** @nullable */
   title?: string | null;
@@ -866,6 +880,43 @@ export interface UpdateMovieRequest {
   year?: number | null;
   /** @nullable */
   summary?: string | null;
+  /** @nullable */
+  overview?: string | null;
+  /** @nullable */
+  tagline?: string | null;
+  /**
+     * Runtime in minutes
+     * @minimum 0
+     * @nullable
+     */
+  runtime?: number | null;
+  /**
+     * Rating from 0 to 10
+     * @minimum 0
+     * @maximum 10
+     * @nullable
+     */
+  rating?: number | null;
+  /**
+     * Original language code, such as en
+     * @nullable
+     */
+  originalLanguage?: string | null;
+  /**
+     * Release date as YYYY-MM-DD
+     * @nullable
+     */
+  releaseDate?: string | null;
+  /**
+     * Full list of locked field names. Replaces the existing list.
+     * @nullable
+     */
+  lockedFields?: string[] | null;
+  /**
+     * Nullable fields to clear, by field name.
+     * @nullable
+     */
+  clearFields?: UpdateMovieRequestClearFieldsItem[] | null;
 }
 
 export type ApplyMatchRequestFieldsItem = {
@@ -3533,6 +3584,8 @@ export interface MovieResource {
      * @nullable
      */
   collectionName?: string | null;
+  /** Fields locked against automatic metadata updates */
+  lockedFields?: string[];
   /**
      * Video public identifiers
      * @items.minLength 21
@@ -11471,6 +11524,24 @@ export type GetEpisodeSuccessor200 = {
   data: EpisodeSuccessorResource;
 };
 
+export type PostMovieArtworkSetBody = {
+  /** Image file (jpeg, png, or webp, max 10 MB) */
+  image: Blob | File;
+};
+
+export type PostMovieArtworkSet200 = {
+  /**
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  publicId?: string;
+  url?: string;
+  size?: number;
+  width?: number;
+  height?: number;
+};
+
 export type GetMovieIndexParams = {
   /**
    * Page number
@@ -11533,6 +11604,22 @@ export type PatchMovieUpdateBody = {
   year?: number | null;
   /** @nullable */
   summary?: string | null;
+  /** @nullable */
+  overview?: string | null;
+  /** @nullable */
+  tagline?: string | null;
+  /** @nullable */
+  runtime?: number | null;
+  /** @nullable */
+  rating?: number | null;
+  /** @nullable */
+  originalLanguage?: string | null;
+  /** @nullable */
+  releaseDate?: string | null;
+  /** @nullable */
+  lockedFields?: string[] | null;
+  /** @nullable */
+  clearFields?: string[] | null;
 };
 
 export type PatchMovieUpdate200 = {
@@ -30508,6 +30595,157 @@ export function useGetEpisodeSuccessor<TData = Awaited<ReturnType<typeof getEpis
 
 
 
+
+export const getPostMovieArtworkSetUrl = (publicId: string,
+    kind: 'poster' | 'backdrop',) => {
+
+
+
+
+  return `/api/movies/${encodeURIComponent(String(publicId))}/artwork/${encodeURIComponent(String(kind))}`
+}
+
+/**
+ * @summary Upload a poster or backdrop image for a movie
+ */
+export const postMovieArtworkSet = async (publicId: string,
+    kind: 'poster' | 'backdrop',
+    postMovieArtworkSetBody: PostMovieArtworkSetBody, options?: Parameters<typeof customInstance>[1]): Promise<PostMovieArtworkSet200> => {
+    const formData = new FormData();
+formData.append(`image`, postMovieArtworkSetBody.image);
+
+  return customInstance<PostMovieArtworkSet200>(getPostMovieArtworkSetUrl(publicId,kind),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
+  }
+);}
+
+
+
+
+
+export const getPostMovieArtworkSetMutationKey = () => ['postMovieArtworkSet'] as const;
+
+export const getPostMovieArtworkSetMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postMovieArtworkSet>>, TError,PostMovieArtworkSetMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postMovieArtworkSet>>, TError,PostMovieArtworkSetMutationVariables, TContext> => {
+
+const mutationKey = getPostMovieArtworkSetMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postMovieArtworkSet>>, PostMovieArtworkSetMutationVariables> = (props) => {
+          const {publicId,kind,data} = props ?? {};
+
+          return  postMovieArtworkSet(publicId,kind,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostMovieArtworkSetMutationResult = NonNullable<Awaited<ReturnType<typeof postMovieArtworkSet>>>
+    export type PostMovieArtworkSetMutationBody = BodyType<PostMovieArtworkSetBody>
+    export type PostMovieArtworkSetMutationError = ErrorType<ApiError | ValidationError>
+    export type PostMovieArtworkSetMutationVariables = {publicId: string;kind: 'poster' | 'backdrop';data: BodyType<PostMovieArtworkSetBody>}
+
+    /** @summary Upload a poster or backdrop image for a movie */
+export const usePostMovieArtworkSet = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postMovieArtworkSet>>, TError,PostMovieArtworkSetMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postMovieArtworkSet>>,
+        TError,
+        PostMovieArtworkSetMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostMovieArtworkSetMutationOptions(options), queryClient);
+    }
+
+export const getDeleteMovieArtworkRemoveUrl = (publicId: string,
+    kind: 'poster' | 'backdrop',) => {
+
+
+
+
+  return `/api/movies/${encodeURIComponent(String(publicId))}/artwork/${encodeURIComponent(String(kind))}`
+}
+
+/**
+ * @summary Remove a poster or backdrop image from a movie
+ */
+export const deleteMovieArtworkRemove = async (publicId: string,
+    kind: 'poster' | 'backdrop', options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getDeleteMovieArtworkRemoveUrl(publicId,kind),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteMovieArtworkRemoveMutationKey = () => ['deleteMovieArtworkRemove'] as const;
+
+export const getDeleteMovieArtworkRemoveMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteMovieArtworkRemove>>, TError,DeleteMovieArtworkRemoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteMovieArtworkRemove>>, TError,DeleteMovieArtworkRemoveMutationVariables, TContext> => {
+
+const mutationKey = getDeleteMovieArtworkRemoveMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteMovieArtworkRemove>>, DeleteMovieArtworkRemoveMutationVariables> = (props) => {
+          const {publicId,kind} = props ?? {};
+
+          return  deleteMovieArtworkRemove(publicId,kind,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteMovieArtworkRemoveMutationResult = NonNullable<Awaited<ReturnType<typeof deleteMovieArtworkRemove>>>
+
+    export type DeleteMovieArtworkRemoveMutationError = ErrorType<ApiError | ValidationError>
+    export type DeleteMovieArtworkRemoveMutationVariables = {publicId: string;kind: 'poster' | 'backdrop'}
+
+    /** @summary Remove a poster or backdrop image from a movie */
+export const useDeleteMovieArtworkRemove = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteMovieArtworkRemove>>, TError,DeleteMovieArtworkRemoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteMovieArtworkRemove>>,
+        TError,
+        DeleteMovieArtworkRemoveMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteMovieArtworkRemoveMutationOptions(options), queryClient);
+    }
 
 export const getGetMovieIndexUrl = (params?: GetMovieIndexParams,) => {
   const normalizedParams = new URLSearchParams();
