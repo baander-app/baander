@@ -26,6 +26,9 @@ interface ReceiverPlaybackGrantStoreInterface
     /** @return array{media:?array<string,mixed>,desired_state:string}|null The session's current selection and desired state. */
     public function sessionPlayback(string $owner, string $sessionId): ?array;
 
+    /** @return array<string, mixed>|null The active grant matching its renewal credential hash. */
+    public function findActiveWithRenewalHash(string $grantId, string $renewalTokenHash): ?array;
+
     /** @return array<string, mixed>|null The owner's grant with its status after the guarded extension. */
     public function renew(string $owner, string $grantId, \DateTimeImmutable $expiresAt): ?array;
 

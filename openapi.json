@@ -18911,6 +18911,52 @@
                 }
             }
         },
+        "/api/receiver-grants/{grantId}/renew-with-token": {
+            "post": {
+                "tags": [
+                    "Media"
+                ],
+                "summary": "Renew a receiver grant with its narrow receiver renewal credential",
+                "operationId": "post_receiver_grant_renew_token",
+                "parameters": [
+                    {
+                        "name": "grantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Renewed receiver grant",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ReceiverGrantResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Receiver renewal refused",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/receiver/track": {
             "get": {
                 "tags": [
@@ -46136,6 +46182,10 @@
                     "token": {
                         "type": "string",
                         "description": "Opaque media delivery token; returned only when issued."
+                    },
+                    "renewalToken": {
+                        "type": "string",
+                        "description": "Narrow receiver renewal credential; returned only when issued."
                     },
                     "url": {
                         "type": "string",

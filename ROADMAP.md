@@ -602,15 +602,16 @@ outstanding.
   [operator guide](docs-book/part-1-operator-guide/media/subsonic-api.md). Open:
   playlist/queue management, API-key authentication, and qualification with real
   client applications and AirPlay, Chromecast or DLNA receivers.
-- **Receiver media grants and DLNA companion.** Scoped, revocable receiver grants
-  deliver tracks, video and grant-checked HLS routes without browser credentials;
-  the paired Linux companion in `packages/baander-cast-companion` connects outbound
-  over a dedicated WebSocket, discovers DLNA renderers, runs their playback controls
-  and proxies known receiver resources over a LAN-scoped HTTP server. Separate grant
-  issuance/renewal/revocation is authenticated for the paired companion, and the web
-  settings page creates one-use pairing codes and unpairs companions. Open: physical
-  DLNA/Chromecast receiver qualification, Chromecast/Cast receiver and sender
-  adapters, Cast registration and receiver hosting, and receiver hardware burn-in.
+- **Receiver media grants, DLNA companion and Cast sender.** Scoped, revocable
+  receiver grants deliver tracks, video and grant-checked HLS routes without browser
+  credentials, with narrow renewal tokens for the CAF receiver; the paired Linux
+  companion in `packages/baander-cast-companion` connects outbound over a dedicated
+  WebSocket, discovers DLNA renderers, runs their playback controls and proxies known
+  receiver resources over a LAN-scoped HTTP server. The web app adds a Cast sender
+  through the custom CAF receiver in `ui/cast-receiver`, configured with
+  `VITE_CAST_RECEIVER_APP_ID`. Open: companion Cast adapter, Cast Developer Console
+  registration and HTTPS receiver hosting, physical DLNA/Chromecast/AirPlay receiver
+  qualification, and receiver hardware burn-in.
 
 - Queue authorization checks tracks one by one; assess a bounded Catalog batch
   contract that keeps the per-item checks.

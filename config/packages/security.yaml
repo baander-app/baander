@@ -50,6 +50,7 @@ security:
         - { path: '^/api/receiver/', roles: PUBLIC_ACCESS, methods: [GET, HEAD, OPTIONS] }
         # Companion registration, channel tickets and receiver grants authenticate themselves.
         - { path: '^/api/companions/(register|channel)$', roles: PUBLIC_ACCESS, methods: [POST] }
+        - { path: '^/api/receiver-grants/[0-9a-f-]{36}/renew-with-token$', roles: PUBLIC_ACCESS, methods: [POST] }
         - { path: '^/api/companions/[0-9a-f-]{36}/receiver-grants', roles: PUBLIC_ACCESS, methods: [POST, DELETE] }
         # Signed video delivery. Video and job IDs are public IDs, subtitle tracks are keyed s<index>
         # or, for a sidecar file, x and 32 hex, and served whole as full.vtt; DeliveryRouteInventoryTest

@@ -157,7 +157,7 @@ include __DIR__ . '/header.php';
         <p>Move what's playing to another device where you're signed in to Bånder, such as the living-room computer, a tablet or your phone. The track, the queue, the position and whether it was playing or paused all move with it.</p>
         <p>Pause, play and seek from the device you started on, or bring playback back. Movies move between devices the same way.</p>
         <aside class="feature-note" aria-label="Playback receivers">
-          <p><strong>More screens.</strong> AirPlay is available in Safari through the system picker. DLNA receivers work through the local playback companion; Chromecast casting through it is planned and not available yet. You can also connect an independent <a href="/docs/operator-guide/media/subsonic-api/">Subsonic-compatible client</a> through the server.</p>
+          <p><strong>More screens.</strong> AirPlay is available in Safari through the system picker. DLNA receivers work through the local playback companion. Chromecast casting is available in Cast-enabled Chromium browsers when a Cast receiver application is configured. You can also connect an independent <a href="/docs/operator-guide/media/subsonic-api/">Subsonic-compatible client</a> through the server.</p>
         </aside>
         <a class="text-action" href="/features/destinations/">Read the destinations page <span class="arrow" aria-hidden="true">→</span></a>
       </div>

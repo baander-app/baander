@@ -1,0 +1,12 @@
+{
+  "name": "@baander/cast-receiver",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "node --check src/receiver.js src/main.js build.mjs && node --check tests/receiver.test.mjs",
+    "test": "node --test tests/*.test.mjs"
+  }
+}

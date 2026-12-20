@@ -222,7 +222,7 @@ final class PlaybackSchemaMappingTest extends TestCase
         $this->manager->flush();
         $this->manager->persist(new ReceiverPlaybackGrantEntity(
             Uuid::generate(), $owner, $session->getId(), $destination, 'song', (new PublicId())->toString(),
-            ['kind' => 'original'], hash('sha256', 'receiver-token'), $now, $later,
+            ['kind' => 'original'], hash('sha256', 'receiver-token'), hash('sha256', 'receiver-renewal'), $now, $later,
         ));
         $this->manager->flush();
         $this->manager->clear();

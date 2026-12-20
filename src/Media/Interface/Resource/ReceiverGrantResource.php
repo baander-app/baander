@@ -12,6 +12,7 @@ use OpenApi\Spec as OA;
     properties: [
         'id' => new OA\Schema(type: 'string', description: 'Grant identifier used for renewal and revocation.'),
         'token' => new OA\Schema(type: 'string', description: 'Opaque media delivery token; returned only when issued.'),
+        'renewalToken' => new OA\Schema(type: 'string', description: 'Narrow receiver renewal credential; returned only when issued.'),
         'url' => new OA\Schema(type: 'string', description: 'Relative receiver media URL; returned when issued.'),
         'expiresAt' => new OA\Schema(type: 'string', format: 'date-time'),
         'mediaKind' => new OA\Schema(type: 'string', enum: ['song', 'video']),

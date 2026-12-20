@@ -45,6 +45,7 @@ final readonly class ReceiverPlaybackGrantStore implements ReceiverPlaybackGrant
             $grant['media_public_id'],
             $grant['delivery'],
             $grant['token_hash'],
+            $grant['renewal_token_hash'] ?? null,
             new \DateTimeImmutable($grant['created_at']),
             new \DateTimeImmutable($grant['expires_at']),
         ));
@@ -82,6 +83,18 @@ final readonly class ReceiverPlaybackGrantStore implements ReceiverPlaybackGrant
         )[0] ?? null;
 
         return $row === null ? null : ['media' => $row['media'], 'desired_state' => $row['desiredState']];
+    }
+
+    public function findActiveWithRenewalHash(string $grantId, string $renewalTokenHash): ?array
+    {
+        $row = $this->rows(
+            'SELECT g FROM ' . ReceiverPlaybackGrantEntity::class . ' g'
+            . ' WHERE g.id = :id AND g.renewalTokenHash = :hash AND g.revokedAt IS NULL AND g.expiresAt > CURRENT_TIMESTAMP()',
+            ['id' => Uuid::fromString($grantId)->toString(), 'hash' => $renewalTokenHash],
+            limit: 1,
+        )[0] ?? null;
+
+        return $row === null ? null : self::columns($row);
     }
 
     public function renew(string $owner, string $grantId, \DateTimeImmutable $expiresAt): ?array

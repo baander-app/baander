@@ -84,6 +84,9 @@ final class ReceiverPlaybackGrantTest extends TestCase
         self::assertSame($this->destination->toString(), $resolved['destination_id']);
         self::assertNull($this->grants->resolve('not-a-token'));
 
+        self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/D', $issued['renewalToken']);
+        $tokenRenewed = $this->grants->renewWithToken($issued['id'], $issued['renewalToken']);
+        self::assertArrayHasKey('expiresAt', $tokenRenewed);
         $renewed = $this->grants->renew($this->owner, $issued['id']);
         self::assertArrayHasKey('expiresAt', $renewed);
         $unknown = str_repeat('f', 64);

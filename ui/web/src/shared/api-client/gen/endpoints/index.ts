@@ -6709,6 +6709,8 @@ export interface ReceiverGrantResource {
   id: string;
   /** Opaque media delivery token; returned only when issued. */
   token?: string;
+  /** Narrow receiver renewal credential; returned only when issued. */
+  renewalToken?: string;
   /** Relative receiver media URL; returned when issued. */
   url?: string;
   expiresAt: string;
@@ -12346,6 +12348,10 @@ export type PostReceiverGrantCreate200 = {
 
 export type PostReceiverGrantRenew200 = {
   data: ReceiverGrantResource;
+};
+
+export type PostReceiverGrantRenewToken200 = {
+  data?: ReceiverGrantResource;
 };
 
 export type GetReceiverTrackParams = {
@@ -37896,6 +37902,78 @@ export const useDeleteReceiverGrantRevoke = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getDeleteReceiverGrantRevokeMutationOptions(options), queryClient);
+    }
+
+export const getPostReceiverGrantRenewTokenUrl = (grantId: string,) => {
+
+
+
+
+  return `/api/receiver-grants/${encodeURIComponent(String(grantId))}/renew-with-token`
+}
+
+/**
+ * @summary Renew a receiver grant with its narrow receiver renewal credential
+ */
+export const postReceiverGrantRenewToken = async (grantId: string, options?: Parameters<typeof customInstance>[1]): Promise<PostReceiverGrantRenewToken200> => {
+
+  return customInstance<PostReceiverGrantRenewToken200>(getPostReceiverGrantRenewTokenUrl(grantId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getPostReceiverGrantRenewTokenMutationKey = () => ['postReceiverGrantRenewToken'] as const;
+
+export const getPostReceiverGrantRenewTokenMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postReceiverGrantRenewToken>>, TError,PostReceiverGrantRenewTokenMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postReceiverGrantRenewToken>>, TError,PostReceiverGrantRenewTokenMutationVariables, TContext> => {
+
+const mutationKey = getPostReceiverGrantRenewTokenMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postReceiverGrantRenewToken>>, PostReceiverGrantRenewTokenMutationVariables> = (props) => {
+          const {grantId} = props ?? {};
+
+          return  postReceiverGrantRenewToken(grantId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostReceiverGrantRenewTokenMutationResult = NonNullable<Awaited<ReturnType<typeof postReceiverGrantRenewToken>>>
+
+    export type PostReceiverGrantRenewTokenMutationError = ErrorType<ApiError>
+    export type PostReceiverGrantRenewTokenMutationVariables = {grantId: string}
+
+    /** @summary Renew a receiver grant with its narrow receiver renewal credential */
+export const usePostReceiverGrantRenewToken = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postReceiverGrantRenewToken>>, TError,PostReceiverGrantRenewTokenMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postReceiverGrantRenewToken>>,
+        TError,
+        PostReceiverGrantRenewTokenMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostReceiverGrantRenewTokenMutationOptions(options), queryClient);
     }
 
 export const getGetReceiverTrackUrl = (params: GetReceiverTrackParams,) => {

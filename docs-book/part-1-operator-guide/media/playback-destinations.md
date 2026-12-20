@@ -24,13 +24,18 @@ A local companion on the receiver's network supplies DLNA discovery and control 
 
 The companion does not hold a browser token. It cannot register browser or TV destinations and answers only its own DLNA or Cast destinations. Receiver media URLs carry an opaque grant token; the companion's LAN proxy forwards only GET and HEAD requests under `/api/receiver/` for grants issued by that companion, preserving byte ranges, and rewrites HLS manifest URLs to the local proxy. Unpairing the companion in **Playback companions** revokes its credential and receiver grants; signing a browser out does not unpair it. Keep the credential file private and use HTTPS between the companion and the server.
 
+## Chromecast through the Cast receiver
+
+The web app can cast through the custom CAF receiver in `ui/cast-receiver` from Cast-enabled Chromium browsers when the server is built with `VITE_CAST_RECEIVER_APP_ID` set to a registered Cast receiver application. Serve the receiver's `dist/` over HTTPS, and make sure the receiver can fetch the server's media URLs (or use a LAN proxy); see the [casting qualification guide](../../part-2-developer-guide/casting-qualification.md). The destination menu then offers **Cast…**, which issues a receiver grant, loads the current item at its position and state into the custom receiver, and lets the receiver renew its grant with its narrow renewal credential. Local browser sound processing and volume do not apply while casting. The local companion currently controls DLNA renderers; companion Cast is not implemented yet.
+
 ## Subsonic-compatible clients
 
 For Chromecast and DLNA receivers, connect a client that implements the [Subsonic-compatible API](subsonic-api.md). Those clients discover receivers on their own network and control them directly; Bånder authorizes the account and serves the catalog and streams. Automatic browser recovery of local playback is not available while playback is routed outside the browser.
 
 ## Limits
 
-- DLNA casting requires the local companion; Chromecast through the companion requires the companion build and Cast receiver configuration described in the developer guide.
+- DLNA casting requires the local companion.
+- Chromecast casting through Bånder requires a registered Cast receiver application and HTTPS receiver hosting configured with `VITE_CAST_RECEIVER_APP_ID`; companion Cast is not implemented yet, and physical receiver checks remain outstanding.
 - AirPlay is available only in browsers that expose the system media picker, currently Safari; the receiver must be reachable from that browser's network.
 - Companion discovery and control depend on the receiver's advertised UPnP AV services; optional seek, volume or next-URI support is used only when the receiver advertises it. Physical receiver qualification remains outstanding.
 - Remote destinations do not synchronize multiroom playback.

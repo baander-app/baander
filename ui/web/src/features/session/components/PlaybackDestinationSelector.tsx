@@ -5,6 +5,9 @@ import { Button } from '@/shared/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/shared/components/ui/dropdown-menu'
 import { usePlaybackSession } from '../hooks/use-playback-session'
 import { showNativeReceiver } from '../services/native-receiver'
+import { castPlaybackMedia, sendCastCommand, stopCast, supportsCastSender } from '../services/cast-sender'
+import { useCastSenderStore } from '../stores/cast-sender-store'
+import { usePlayerStore } from '@/features/player/stores/player-store'
 import { useNativeReceiverStore } from '../stores/native-receiver-store'
 import { canOverrideHold, hasUnconfirmedPlayback } from '../services/playback-status'
 import { textRole } from '@/shared/theme'
@@ -66,6 +69,10 @@ export function PlaybackDestinationSelector({ compact = false }: { compact?: boo
   const nativeAvailable = useNativeReceiverStore(state => state.available)
   const nativeWireless = useNativeReceiverStore(state => state.wireless)
   const nativeKind = useNativeReceiverStore(state => state.targetKind)
+  const castConnected = useCastSenderStore(state => state.connected)
+  const castReceiverName = useCastSenderStore(state => state.receiverName)
+  const castError = useCastSenderStore(state => state.error)
+  const castSupported = supportsCastSender()
   const progress = recovering ? 'Recovering local playback…' : unconfirmed ? 'Previous playback is unconfirmed.' : uncertain ? 'Playback at the destination is uncertain.' : snapshot?.transfer ? 'Transferring playback…' : refusal
   const perform = async (action: () => Promise<void>): Promise<boolean> => {
     setBusy(true)
@@ -91,6 +98,25 @@ export function PlaybackDestinationSelector({ compact = false }: { compact?: boo
     if (await perform(override)) setOpen(false)
   }
   const overrideConsequence = 'Play here anyway ends its hold; if it is still playing, it continues until it reconnects.'
+  const castCurrent = async () => {
+    if (!snapshot?.media) return
+    const destinationId = snapshot.destinations.find(destination => destination.incarnationId === endpoint?.incarnationId)?.destinationId
+      ?? snapshot.destinations.find(destination => destination.destinationId === snapshot.selectedDestinationId)?.destinationId
+      ?? snapshot.destinations[0]?.destinationId
+    if (!destinationId) {
+      setFailure('Cast needs a registered playback destination.')
+      return
+    }
+    if (await perform(() => castPlaybackMedia({
+      destinationId,
+      mediaKind: snapshot.media!.kind as 'song' | 'video',
+      mediaPublicId: snapshot.media!.publicId,
+      position: snapshot.position,
+      paused: snapshot.desiredState === 'paused',
+    }))) {
+      usePlayerStore.getState().runtimeActions.setIsPlaying(false)
+    }
+  }
   return (
     <DropdownMenu open={open} onOpenChange={openMenu}>
       <DropdownMenuTrigger asChild>
@@ -129,6 +155,23 @@ export function PlaybackDestinationSelector({ compact = false }: { compact?: boo
             )}
           </>
         ) : null}
+        {castSupported || castConnected ? (
+          <>
+            <DropdownMenuSeparator />
+            {castConnected ? (
+              <>
+                <DropdownMenuItem onSelect={() => { sendCastCommand({ type: 'stop' }); stopCast() }}>Stop casting</DropdownMenuItem>
+                <Status role="status">Playing on {castReceiverName ?? 'Cast receiver'} over Cast. This browser’s sound processing and volume do not apply to the receiver.</Status>
+              </>
+            ) : (
+              <>
+                <DropdownMenuItem disabled={busy || !snapshot?.media || !connected} onSelect={() => { void castCurrent() }}>Cast…</DropdownMenuItem>
+                <Status>Send the current {snapshot?.media?.kind === 'video' ? 'video' : 'music'} to a Chromecast receiver.</Status>
+              </>
+            )}
+          </>
+        ) : null}
+        {castError ? <Status role="alert">{castError}</Status> : null}
         {active?.available && active.incarnationId !== endpoint?.incarnationId && endpoint ? (
           <>
             <DropdownMenuSeparator />

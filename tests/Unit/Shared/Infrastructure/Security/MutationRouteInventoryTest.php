@@ -82,7 +82,7 @@ final class MutationRouteInventoryTest extends TestCase
         'companions' => [
             'companion_pairing_code_create', 'companion_register', 'companion_channel_ticket', 'companion_revoke',
             'companion_receiver_grant_create', 'companion_receiver_grant_renew', 'companion_receiver_grant_revoke',
-            'receiver_grant_create', 'receiver_grant_renew', 'receiver_grant_revoke',
+            'receiver_grant_create', 'receiver_grant_renew', 'receiver_grant_revoke', 'receiver_grant_renew_token',
         ],
         'radio' => [
             'radio_session_start', 'radio_session_stop', 'radio_source_create',

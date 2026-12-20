@@ -30,6 +30,13 @@ interface ReceiverPlaybackGrantInterface
      */
     public function renew(Uuid $owner, string $grantId): array;
 
+    /**
+     * Extend an active grant using its narrow receiver renewal token.
+     *
+     * @return array{id:string,expiresAt:string,mediaKind:string,mediaPublicId:string,destinationId:string,delivery:array<string,mixed>}
+     */
+    public function renewWithToken(string $grantId, #[\SensitiveParameter] string $renewalToken): array;
+
     public function revoke(Uuid $owner, string $grantId): void;
 
     /**

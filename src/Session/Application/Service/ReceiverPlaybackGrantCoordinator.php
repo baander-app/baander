@@ -50,9 +50,10 @@ final readonly class ReceiverPlaybackGrantCoordinator implements ReceiverPlaybac
         }
 
         $token = bin2hex(random_bytes(32));
+        $renewalToken = bin2hex(random_bytes(32));
         $grantId = (new Uuid())->toString();
 
-        return $this->transactions->run(function () use ($owner, $ownerId, $destinationId, $mediaKind, $mediaPublicId, $delivery, $lifetime, $token, $grantId): array {
+        return $this->transactions->run(function () use ($owner, $ownerId, $destinationId, $mediaKind, $mediaPublicId, $delivery, $lifetime, $token, $renewalToken, $grantId): array {
             $destination = $this->grants->destination($ownerId, $destinationId)
                 ?? throw new ConflictException('The playback destination was not found.');
             $session = $this->sessions->lockSession($ownerId);
@@ -70,6 +71,7 @@ final readonly class ReceiverPlaybackGrantCoordinator implements ReceiverPlaybac
                 'media_public_id' => $mediaPublicId,
                 'delivery' => $delivery,
                 'token_hash' => hash('sha256', $token),
+                'renewal_token_hash' => hash('sha256', $renewalToken),
                 'created_at' => $now->format(\DateTimeInterface::ATOM),
                 'expires_at' => $expiresAt->format(\DateTimeInterface::ATOM),
             ]);
@@ -77,6 +79,7 @@ final readonly class ReceiverPlaybackGrantCoordinator implements ReceiverPlaybac
             return [
                 'id' => $grantId,
                 'token' => $token,
+                'renewalToken' => $renewalToken,
                 'expiresAt' => $expiresAt->format(\DateTimeInterface::ATOM),
                 'mediaKind' => $mediaKind,
                 'mediaPublicId' => $mediaPublicId,
@@ -120,6 +123,50 @@ final readonly class ReceiverPlaybackGrantCoordinator implements ReceiverPlaybac
                 throw new ConflictException('The receiver playback grant can no longer be renewed.');
             }
             $updated = $this->grants->renew($ownerId, $grantId, $expiresAt)
+                ?? throw new ConflictException('The receiver playback grant is no longer active.');
+
+            return [
+                'id' => $grantId,
+                'expiresAt' => (new \DateTimeImmutable($updated['expires_at']))->format(\DateTimeInterface::ATOM),
+                'mediaKind' => $grant['media_kind'],
+                'mediaPublicId' => $grant['media_public_id'],
+                'destinationId' => $grant['destination_id'],
+                'delivery' => $grant['delivery'],
+            ];
+        });
+    }
+
+    public function renewWithToken(string $grantId, #[\SensitiveParameter] string $renewalToken): array
+    {
+        try {
+            $grantId = Uuid::fromString($grantId)->toString();
+        } catch (InvalidArgumentException $error) {
+            throw new InvalidInputException('The receiver playback grant identifier is invalid.', previous: $error);
+        }
+        if ($renewalToken === '' || preg_match('/^[a-f0-9]{64}$/D', $renewalToken) !== 1) {
+            throw new ConflictException('The receiver playback grant is unavailable.');
+        }
+
+        return $this->transactions->run(function () use ($grantId, $renewalToken): array {
+            $grant = $this->grants->findActiveWithRenewalHash($grantId, hash('sha256', $renewalToken))
+                ?? throw new ConflictException('The receiver playback grant is unavailable.');
+            $now = new \DateTimeImmutable();
+            $session = $this->grants->sessionPlayback($grant['user_id'], $grant['session_id'])
+                ?? throw new ConflictException('The playback session is unavailable.');
+            if ($session['desired_state'] === PlaybackState::Stopped->value) {
+                throw new ConflictException('The playback session is stopped.');
+            }
+            $this->assertMediaSelection($session['media'] ?? null, $grant['media_kind'], $grant['media_public_id']);
+            $this->assertLibraryAccess(Uuid::fromString($grant['user_id']), $grant['media_kind'], $grant['media_public_id']);
+            $latest = (new \DateTimeImmutable($grant['created_at']))->modify('+' . self::MAX_RENEWED_LIFETIME_SECONDS . ' seconds');
+            $expiresAt = $now->modify('+' . self::RENEWAL_SECONDS . ' seconds');
+            if ($expiresAt > $latest) {
+                $expiresAt = $latest;
+            }
+            if ($expiresAt <= $now) {
+                throw new ConflictException('The receiver playback grant can no longer be renewed.');
+            }
+            $updated = $this->grants->renew($grant['user_id'], $grantId, $expiresAt)
                 ?? throw new ConflictException('The receiver playback grant is no longer active.');
 
             return [

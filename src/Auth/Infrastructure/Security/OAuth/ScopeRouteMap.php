@@ -42,6 +42,7 @@ final class ScopeRouteMap
         'stream_segment_segment', 'stream_segment_subtitle_segment', 'subtitle_asset_file',
         'receiver_track', 'receiver_video', 'receiver_master_manifest', 'receiver_media_manifest',
         'receiver_init_segment', 'receiver_segment', 'receiver_subtitle_manifest', 'receiver_subtitle_segment',
+        'receiver_grant_renew_token',
         'companion_register', 'companion_channel_ticket', 'companion_receiver_grant_create',
         'companion_receiver_grant_renew', 'companion_receiver_grant_revoke',
         'spa_index', 'spa_catchall',
