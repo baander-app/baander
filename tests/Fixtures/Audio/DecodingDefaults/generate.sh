@@ -67,7 +67,7 @@ fi
 printf '%s\n' "$set" > SET
 {
     "$ffmpeg" -hide_banner -version | sed -n 1p
-    "$cxx" -O1 -std=c++17 -I"$repository_dir/packages/baander-audio-core/include" \
+    "$cxx" -O1 -std=c++26 -I"$repository_dir/packages/baander-audio-core/include" \
         -o bin/bac-tool "$source_dir/bac-tool.cpp" "$bac_build/libbac.a" -lpthread
 
     # Layout sources at 48 kHz, as WAV in FFmpeg's channel order and

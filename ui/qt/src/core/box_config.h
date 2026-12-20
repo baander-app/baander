@@ -39,6 +39,19 @@ public:
     bool save(QString *error = nullptr) const;
 
     /**
+     * Validates an http/https origin with no path, query, credentials or fragment and returns
+     * it normalized, or an empty string with `error` set. Accepts an empty result as failure.
+     */
+    static QString normalizeServerUrl(const QString &text, QString *error = nullptr);
+
+    /**
+     * Updates server_url in `path` atomically without loading the rest of the file.
+     * Creates the file with 0644 when absent; preserves 0600/0644 on an existing regular file.
+     */
+    static bool persistServerUrl(const QString &path, const QUrl &serverBaseUrl,
+                                 QString *error = nullptr);
+
+    /**
      * Updates refresh_rate_matching in `path` atomically without loading the rest of the file.
      * Creates the file with 0644 when absent; preserves 0600/0644 on an existing regular file.
      */

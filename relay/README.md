@@ -4,7 +4,7 @@ Operators can start with the book's [Registry chapter](../docs-book/part-1-opera
 for component roles, readiness, maintenance and recovery. This page retains the
 service contract, deployment inventory and qualification evidence.
 
-The registry is a C++20 service backed exclusively by rqlite's HTTP API. Its
+The registry is a C++26 service backed exclusively by rqlite's HTTP API. Its
 container deployment path replaces the obsolete PHP service. Existing SQLite
 data and legacy volumes are left untouched; they are never opened or migrated.
 
@@ -710,7 +710,7 @@ The image build context allowlists native sources, qualification and inventory
 tooling, Composer metadata and the generated autoloader. Local data, keys and
 operator configuration are excluded. Build stages use PHP to capture evidence and
 generate inventories; the final API and voter images contain no PHP runtime.
-The API image builds C++20 Release code, with the hardening flags described under
+The API image builds C++26 Release code, with the hardening flags described under
 [Local checks](#local-checks), against static OpenSSL 3.5.9 and the CMake dependency
 checksums above. The voter image uses
 a clean build of the rqlite 10.5.1 source commit. The API, voter and backup images,

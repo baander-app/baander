@@ -201,6 +201,49 @@ QUrl parseServerUrl(const QString &text)
     return url;
 }
 
+QString normalizedServerUrl(const QString &text, QString *error)
+{
+    const QString trimmed = text.trimmed();
+    if (trimmed.isEmpty()) {
+        setError(error, QStringLiteral("Enter the server address."));
+        return {};
+    }
+    const QUrl url(trimmed, QUrl::StrictMode);
+    if (!url.isValid() || url.isEmpty()) {
+        setError(error, QStringLiteral("Enter a valid server address."));
+        return {};
+    }
+    const QString scheme = url.scheme().toLower();
+    if (scheme != QStringLiteral("http") && scheme != QStringLiteral("https")) {
+        setError(error, QStringLiteral("The server address must use http or https."));
+        return {};
+    }
+    if (url.host().isEmpty()) {
+        setError(error, QStringLiteral("The server address needs a host name."));
+        return {};
+    }
+    if (url.hasQuery() || url.hasFragment() || !url.userName().isEmpty() || !url.password().isEmpty()) {
+        setError(error, QStringLiteral("The server address cannot carry a query, fragment or credentials."));
+        return {};
+    }
+    if (!url.path().isEmpty() && url.path() != QStringLiteral("/")) {
+        setError(error, QStringLiteral("The server address cannot carry a path."));
+        return {};
+    }
+    QUrl normalized(url);
+    normalized.setScheme(scheme);
+    normalized.setPath(QString());
+    normalized.setQuery(QString());
+    normalized.setFragment(QString());
+    const QString result = normalized.toString(QUrl::FullyEncoded);
+    if (result.isEmpty()) {
+        setError(error, QStringLiteral("Enter a valid server address."));
+        return {};
+    }
+    setError(error, {});
+    return result;
+}
+
 bool validCecPhysicalAddress(const QString &text)
 {
     const QStringList parts = text.trimmed().split(QLatin1Char('.'));
@@ -318,6 +361,24 @@ BoxConfig BoxConfig::load(const QString &path, QString *error)
     config.error_.clear();
     setError(error, {});
     return config;
+}
+
+QString BoxConfig::normalizeServerUrl(const QString &text, QString *error)
+{
+    return normalizedServerUrl(text, error);
+}
+
+bool BoxConfig::persistServerUrl(const QString &path, const QUrl &serverBaseUrl, QString *error)
+{
+    const QString normalized = normalizedServerUrl(serverBaseUrl.toString(), error);
+    if (normalized.isEmpty()) return false;
+    QString text;
+    if (!readConfigText(path, &text, error)) return false;
+    bool found = false;
+    text = replaceConfigValue(text, QStringLiteral("server_url"), normalized, &found);
+    if (!atomicWriteConfig(path, text.toUtf8(), error)) return false;
+    setError(error, {});
+    return true;
 }
 
 bool BoxConfig::persistRefreshRateMatching(const QString &path, bool enabled, QString *error)

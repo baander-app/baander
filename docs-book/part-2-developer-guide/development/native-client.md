@@ -1,6 +1,6 @@
 # Native Client
 
-Bånder's native client lives in `ui/qt/`. It is one C++20 process built with Qt 6.12
+Bånder's native client lives in `ui/qt/`. It is one C++26 process built with Qt 6.12
 and hosts two shells over the same `AppController`: a resizable desktop window with
 the web app's layout, and a full-screen TV shell driven by a remote. Switching shells
 changes which window is visible; playback, the queue, lyrics and live sessions stay in

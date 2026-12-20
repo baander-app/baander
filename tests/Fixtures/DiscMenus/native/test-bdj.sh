@@ -18,7 +18,7 @@ cflags=$(pkg-config --cflags libbluray)
 libs=$(pkg-config --libs libbluray)
 read -r -a bluray_cflags <<< "$cflags"
 read -r -a bluray_libs <<< "$libs"
-"${CXX:-c++}" -std=c++17 -O2 -Wall -Wextra -Werror -pthread \
+"${CXX:-c++}" -std=c++26 -O2 -Wall -Wextra -Werror -pthread \
     "${bluray_cflags[@]}" "$source_dir/qualify-bdj.cpp" \
     "${bluray_libs[@]}" -o "$scratch_dir/qualify-bdj"
 

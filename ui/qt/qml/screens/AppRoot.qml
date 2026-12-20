@@ -20,6 +20,7 @@ FocusScope {
         ? String(root.controller.route) : "signIn"
 
     property alias shell: appShell
+    property alias serverSetupScreen: rootServerSetup
     property alias signInScreen: rootSignIn
     property alias pickerScreen: pickerScreen
     property alias memberSettingsScreen: memberSettingsScreen
@@ -71,7 +72,8 @@ FocusScope {
     }
 
     function focusRoute() {
-        if (root.route === "signIn") rootSignIn.focusInitial();
+        if (root.route === "serverSetup") rootServerSetup.focusInitial();
+        else if (root.route === "signIn") rootSignIn.focusInitial();
         else if (root.route === "picker") pickerScreen.focusInitial();
         else if (root.route === "memberSettings") memberSettingsScreen.focusInitial();
         else if (root.route === "boxSettings") root.boxSettingsScreen.focusInitial();
@@ -216,6 +218,24 @@ FocusScope {
             controller: root.controller
             onBackToRailRequested: root.focusRail()
         }
+    }
+
+    ServerSetupScreen {
+        id: rootServerSetup
+        objectName: "rootServerSetupScreen"
+        anchors.fill: parent
+        visible: root.route === "serverSetup"
+        enabled: visible
+        serverBaseUrl: root.controller ? root.controller.serverBaseUrl : ""
+        configPath: root.controller && root.controller.boxConfigPath !== undefined
+            ? String(root.controller.boxConfigPath) : ""
+        errorMessage: root.controller && root.controller.serverSetupErrorMessage !== undefined
+            ? String(root.controller.serverSetupErrorMessage) : ""
+        uiMode: root.uiMode
+        onSubmitted: function(url) {
+            if (root.controller) root.controller.saveServerUrl(url);
+        }
+        onSwitchToDesktopRequested: root.switchToDesktop()
     }
 
     SignInScreen {

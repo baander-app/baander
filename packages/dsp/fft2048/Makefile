@@ -5,7 +5,7 @@ EMCC ?= emcc
 SRC  := fft2048.cpp
 WASM := fft2048.wasm
 
-CFLAGS := -O3 -ffast-math -fno-math-errno -msimd128
+CFLAGS := -std=c++26 -O3 -ffast-math -fno-math-errno -msimd128
 LDFLAGS := \
   -s STANDALONE_WASM=1 \
   --no-entry \

@@ -23,7 +23,7 @@ source_directory=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 mkdir -- "$capture_directory"
 mkdir -- "$capture_directory/folder" "$capture_directory/iso"
 read -r -a library_flags <<< "$(pkg-config --cflags --libs dvdnav)"
-"${CXX:-c++}" -std=c++17 -O2 -Wall -Wextra -Werror \
+"${CXX:-c++}" -std=c++26 -O2 -Wall -Wextra -Werror \
     "$source_directory/qualify-dvd.cpp" "${library_flags[@]}" \
     -o "$capture_directory/qualify-dvd"
 

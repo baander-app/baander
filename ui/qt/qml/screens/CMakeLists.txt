@@ -24,6 +24,7 @@ qt_add_qml_module(screens
         PlayerScreen.qml
         QrCodeView.qml
         SearchScreen.qml
+        ServerSetupScreen.qml
         MemberSettingsScreen.qml
         SeriesDetailScreen.qml
         SeriesGrid.qml

@@ -288,7 +288,7 @@ CPP,
         $export = $work . '/negative-diagnostics.yaml';
         $log = $work . '/analyzer-negative.log';
         $status = $this->logged(
-            ['clang-tidy-19', $negative, '--export-fixes=' . $export, '--config=' . $this->config(), '--', '-std=c++20'],
+            ['clang-tidy-19', $negative, '--export-fixes=' . $export, '--config=' . $this->config(), '--', '-std=c++26'],
             $log,
         );
         $output = Pins::read($log);
@@ -303,7 +303,7 @@ CPP,
         file_put_contents($compiler, 'int broken() { return missing_symbol; }' . "\n");
         $export = $work . '/compiler-diagnostics.yaml';
         $status = $this->logged(
-            ['clang-tidy-19', $compiler, '--export-fixes=' . $export, '--config=' . $this->config(), '--', '-std=c++20'],
+            ['clang-tidy-19', $compiler, '--export-fixes=' . $export, '--config=' . $this->config(), '--', '-std=c++26'],
             $work . '/compiler-negative.log',
         );
         Diagnostics::mixCompilerControl($export, $work . '/build/_deps');

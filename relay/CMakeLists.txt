@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-cmake_minimum_required(VERSION 3.24)
+cmake_minimum_required(VERSION 3.25)
 project(baander_registry VERSION 0.1.0 LANGUAGES CXX)
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 26)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 include(FetchContent)
@@ -27,6 +27,9 @@ FetchContent_Declare(boost_headers URL https://archives.boost.io/release/1.88.0/
 # compiled Boost.URL sources; no system Boost substitution.
 FetchContent_MakeAvailable(boost_headers)
 set(JSON_BuildTests OFF CACHE BOOL "" FORCE)
+# nlohmann/json 3.12 uses std::is_trivial, which C++26 deprecates; keep third-party
+# headers as system headers so the project's -Werror stays on first-party code.
+set(JSON_SystemInclude ON CACHE BOOL "" FORCE)
 FetchContent_Declare(json URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz URL_HASH SHA256=42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
 FetchContent_MakeAvailable(json)
 file(GLOB_RECURSE BOOST_URL_SOURCES CONFIGURE_DEPENDS ${boost_headers_SOURCE_DIR}/libs/url/src/*.cpp)

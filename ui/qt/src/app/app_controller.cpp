@@ -305,9 +305,13 @@ AppController::AppController(const AppOptions &options, QObject *parent)
     });
 
     // Create the per-member sessions and endpoints first so the initial route reflects the
-    // stored members and an approved member is live immediately.
+    // stored members and an approved member is live immediately. An unconfigured box has no
+    // server to connect to yet, so its sessions start after the setup screen saves one.
     input_->start();
-    liveSessions_.start();
+    if (serverConfigured()) {
+        liveSessions_.start();
+        liveSessionsStarted_ = true;
+    }
     startInitialRoute();
 }
 
@@ -431,9 +435,19 @@ void AppController::handleDeviceFlowChanged()
     emit signInChanged();
 }
 
+bool AppController::serverConfigured() const
+{
+    return options_.serverBaseUrl.isValid() && !options_.serverBaseUrl.isEmpty();
+}
+
 void AppController::startInitialRoute()
 {
     lastDeviceFlowState_ = deviceFlow_.stateName();
+    if (!serverConfigured()) {
+        route_ = QStringLiteral("serverSetup");
+        emit routeChanged();
+        return;
+    }
     if (memberStore_.count() == 0) {
         route_ = QStringLiteral("signIn");
         beginNewMemberSignIn();
@@ -447,7 +461,8 @@ void AppController::startInitialRoute()
 void AppController::computeRoute()
 {
     QString next;
-    if (memberStore_.count() == 0) next = QStringLiteral("signIn");
+    if (!serverConfigured()) next = QStringLiteral("serverSetup");
+    else if (memberStore_.count() == 0) next = QStringLiteral("signIn");
     else if (activeMember_.hasActiveMember()) next = QStringLiteral("shell");
     else next = QStringLiteral("picker");
     setRoute(next);
@@ -458,6 +473,52 @@ void AppController::setRoute(const QString &route)
     if (route_ == route) return;
     route_ = route;
     emit routeChanged();
+}
+
+bool AppController::saveServerUrl(const QString &text)
+{
+    QString error;
+    const QString normalized = core::BoxConfig::normalizeServerUrl(text, &error);
+    if (normalized.isEmpty()) {
+        serverSetupErrorMessage_ = error.isEmpty()
+            ? QStringLiteral("Enter a valid server address.") : error;
+        emit serverSetupChanged();
+        return false;
+    }
+    const QUrl url(normalized);
+    if (!core::BoxConfig::persistServerUrl(boxConfigPath(), url, &error)) {
+        serverSetupErrorMessage_ = error.isEmpty()
+            ? QStringLiteral("The server address could not be saved.") : error;
+        emit serverSetupChanged();
+        return false;
+    }
+    serverSetupErrorMessage_.clear();
+    options_.serverBaseUrl = url;
+    flowApi_.setBaseUrl(url);
+    memberManager_.setServerBaseUrl(url);
+    liveSessions_.setServerBaseUrl(url);
+    boxServerUrl_ = normalized;
+    const core::BoxConfig saved = core::BoxConfig::load(boxConfigPath());
+    if (saved.isValid()) {
+        boxRefreshRateMatching_ = saved.refreshRateMatching();
+        options_.refreshRateMatching = boxRefreshRateMatching_;
+        options_.deviceName = saved.deviceName();
+        videoEngine_.setRefreshRateMatchingEnabled(boxRefreshRateMatching_);
+    }
+    emit boxSettingsChanged();
+    emit serverSetupChanged();
+    if (!liveSessionsStarted_) {
+        liveSessions_.start();
+        liveSessionsStarted_ = true;
+    }
+    if (memberStore_.count() == 0) {
+        setRoute(QStringLiteral("signIn"));
+        beginNewMemberSignIn();
+        return true;
+    }
+    route_ = activeMember_.hasActiveMember() ? QStringLiteral("shell") : QStringLiteral("picker");
+    emit routeChanged();
+    return true;
 }
 
 void AppController::beginNewMemberSignIn()

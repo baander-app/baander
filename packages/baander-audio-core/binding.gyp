@@ -94,10 +94,10 @@
         "BAC_AAC_HAVE_ENCODER",
         "BAC_AAC_HAVE_DECODER"
       ],
-      "cflags_cc": ["-std=c++17", "-O3", "-fvisibility=hidden", "-ffp-contract=off"],
+      "cflags_cc": ["-std=c++26", "-O3", "-fvisibility=hidden", "-ffp-contract=off"],
       "cflags_cc!": ["-fno-exceptions", "-fno-rtti"],
       "xcode_settings": {
-        "CLANG_CXX_LANGUAGE_STANDARD": "c++17",
+        "CLANG_CXX_LANGUAGE_STANDARD": "c++26",
         "GCC_ENABLE_CPP_EXCEPTIONS": "YES",
         "MACOSX_DEPLOYMENT_TARGET": "11.0",
         "OTHER_CFLAGS": ["-O3", "-ffp-contract=off"]
@@ -105,7 +105,7 @@
       "msvs_settings": {
         "VCCLCompilerTool": {
           "ExceptionHandling": 1,
-          "AdditionalOptions": ["/std:c++17", "/O2"]
+          "AdditionalOptions": ["/std:c++latest", "/O2"]
         }
       },
       "conditions": [

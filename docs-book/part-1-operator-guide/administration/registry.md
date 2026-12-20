@@ -12,7 +12,7 @@ chapter when you are responsible for the registry itself.
 
 ## What runs
 
-The public registry API is a C++20 TLS service backed by rqlite, which replicates
+The public registry API is a C++26 TLS service backed by rqlite, which replicates
 its SQLite data between voting members. The deployment inventory defines five
 voters; authoritative operations require a majority of three. Additional API-only
 hosts do not become voters. Database HTTP and Raft traffic stay on the private

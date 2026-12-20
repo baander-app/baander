@@ -58,45 +58,7 @@ QString DesktopServerConfig::defaultServerUrl()
 
 QString DesktopServerConfig::normalize(const QString &text, QString *error)
 {
-    const QString trimmed = text.trimmed();
-    if (trimmed.isEmpty()) {
-        setError(error, QStringLiteral("Enter the server address."));
-        return {};
-    }
-    const QUrl url(trimmed, QUrl::StrictMode);
-    if (!url.isValid() || url.isEmpty()) {
-        setError(error, QStringLiteral("Enter a valid server address."));
-        return {};
-    }
-    const QString scheme = url.scheme().toLower();
-    if (scheme != QStringLiteral("http") && scheme != QStringLiteral("https")) {
-        setError(error, QStringLiteral("The server address must use http or https."));
-        return {};
-    }
-    if (url.host().isEmpty()) {
-        setError(error, QStringLiteral("The server address needs a host name."));
-        return {};
-    }
-    if (url.hasQuery() || url.hasFragment() || !url.userName().isEmpty() || !url.password().isEmpty()) {
-        setError(error, QStringLiteral("The server address cannot carry a query, fragment or credentials."));
-        return {};
-    }
-    if (!url.path().isEmpty() && url.path() != QStringLiteral("/")) {
-        setError(error, QStringLiteral("The server address cannot carry a path."));
-        return {};
-    }
-    QUrl normalized(url);
-    normalized.setScheme(scheme);
-    normalized.setPath(QString());
-    normalized.setQuery(QString());
-    normalized.setFragment(QString());
-    const QString result = normalized.toString(QUrl::FullyEncoded);
-    if (result.isEmpty()) {
-        setError(error, QStringLiteral("Enter a valid server address."));
-        return {};
-    }
-    setError(error, {});
-    return result;
+    return core::BoxConfig::normalizeServerUrl(text, error);
 }
 
 void DesktopServerConfig::resolve()

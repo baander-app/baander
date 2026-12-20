@@ -416,6 +416,64 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!controller.playerOpen(), 5000);
     }
 
+    void unconfiguredBoxEntersServerUrlWithSetupAndStartsSignIn()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(u"box.conf"_s);
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        file.write("# box settings\ndevice_name=Living Room TV\nrefresh_rate_matching=off\n");
+        file.close();
+
+        FakeSessionServer server({});
+        server.extraHandler = [](const LocalHttpServer::Request &request) {
+            return mediaFixtureHandler(request);
+        };
+        AppOptions options = fixtureOptions(directory.path(), server);
+        options.serverBaseUrl = QUrl();
+        options.webSocketUrl = QUrl();
+        AppController controller(options);
+        controller.musicEngine().setLoudnessMeasurer(nullptr);
+
+        QCOMPARE(controller.route(), u"serverSetup"_s);
+        QCOMPARE(controller.serverBaseUrl(), QString());
+        QVERIFY(controller.boxServerUrl().isEmpty());
+        QVERIFY(controller.serverSetupErrorMessage().isEmpty());
+        QCOMPARE(controller.deviceFlow().stateName(), u"idle"_s);
+        QCOMPARE(controller.boxConfigPath(), path);
+
+        // An invalid address stays on the setup route, keeps the file and reports why.
+        QVERIFY(!controller.saveServerUrl(u"ftp://baander.test"_s));
+        QCOMPARE(controller.route(), u"serverSetup"_s);
+        QVERIFY(controller.serverSetupErrorMessage().contains(u"http"_s, Qt::CaseInsensitive));
+        QFile unchanged(path);
+        QVERIFY(unchanged.open(QIODevice::ReadOnly));
+        const QByteArray before = unchanged.readAll();
+        QVERIFY(!before.contains("server_url"));
+        unchanged.close();
+
+        QVERIFY(controller.saveServerUrl(u" " + server.baseUrl().toString() + u"/ "_s));
+        QVERIFY(controller.serverSetupErrorMessage().isEmpty());
+        QCOMPARE(controller.serverBaseUrl(), server.baseUrl().toString());
+        QCOMPARE(controller.boxServerUrl(), server.baseUrl().toString());
+        QCOMPARE(controller.route(), u"signIn"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.deviceFlow().stateName() == u"waiting"_s, 5000);
+
+        QFile saved(path);
+        QVERIFY(saved.open(QIODevice::ReadOnly));
+        const QByteArray after = saved.readAll();
+        QVERIFY(after.contains("# box settings"));
+        QVERIFY(after.contains("device_name=Living Room TV"));
+        QVERIFY(after.contains("refresh_rate_matching=off"));
+        QVERIFY(after.contains("server_url=" + server.baseUrl().toString().toUtf8()));
+        const BoxConfig reloaded = BoxConfig::load(path);
+        QVERIFY(reloaded.isValid());
+        QCOMPARE(reloaded.serverBaseUrl(), server.baseUrl());
+        QVERIFY(!reloaded.refreshRateMatching());
+        QCOMPARE(controller.boxRefreshRateMatching(), false);
+    }
+
     void boxSettingsReadConfigAndPersistRefreshRateMatchingLive()
     {
         QTemporaryDir directory;

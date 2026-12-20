@@ -32,6 +32,7 @@ public:
     QString deviceId() const { return deviceId_; }
     QString deviceName() const { return deviceName_; }
     QString pageId() const { return processPageIdentity(); }
+    void setServerBaseUrl(const QUrl &url) { serverBaseUrl_ = url; }
     void setWebSocketUrl(const QUrl &url);
 
     void start();

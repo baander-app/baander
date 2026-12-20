@@ -1,6 +1,6 @@
 # Bånder Qt client
 
-Bånder's native client, written in C++20 with Qt 6.12 Quick and built with CMake. It runs on Linux in two modes:
+Bånder's native client, written in C++26 with Qt 6.12 Quick and built with CMake. It runs on Linux in two modes:
 the 10-foot TV mode driven by a remote, and a resizable desktop window with the web app's layout. One process hosts
 both and switches live between them without restarting playback or live sessions.
 
@@ -120,7 +120,11 @@ the box settings screen. `tst_key_storage` covers Ed25519 DER/PEM round trips an
 native selection and fallback, the environment override, legacy backend-name aliases, and on macOS/Windows
 the real Keychain or Credential Manager round trip, rotation and deletion with unique test slots.
 
-The box configuration file accepts `refresh_rate_matching=off` (also `false`, `no`, `0`) to turn refresh-rate
+When `/etc/baander/box.conf` has no `server_url` (missing or invalid), the TV shell opens its server setup screen
+instead of starting sign-in: the remote enters the http/https origin with the on-screen keyboard in URL layout,
+and saving writes `server_url` atomically to the box configuration while preserving comments and unrelated keys,
+then starts device sign-in without a restart. The desktop shell keeps its own address field on its authentication
+screen. The box configuration file accepts `refresh_rate_matching=off` (also `false`, `no`, `0`) to turn refresh-rate
 switching off; it defaults on. `DisplayModeController` switches displays within a 0.05 % relative match of the video
 frame rate, prefers the active resolution and the native 1x rate, accepts integer multiples such as `23.976 x 5 =
 119.88`, remembers the pre-playback mode per display and restores it on stop and shutdown. Linux uses
@@ -163,10 +167,11 @@ deliver the remote as kernel key events, reading `CEC_RECEIVE` messages from `/d
 
 ## Application wiring
 
-`AppController` in `src/app` owns the startup lifecycle and the seams between the core, playback and QML layers. With no
-signed-in member it starts `DeviceFlow` and shows the sign-in screen; a signed-in box without an active member shows the
-picker, and picking a member (with PIN entry or member settings when needed) switches the active member and lands on the
-shell. The controller starts `MemberLiveSessions` for every signed-in member, gates their transfer prepares through
+`AppController` in `src/app` owns the startup lifecycle and the seams between the core, playback and QML layers. When
+the box has no configured server address it routes to `ServerSetupScreen` and waits; saving a valid address updates
+the API clients and starts `DeviceFlow`. With no signed-in member it starts `DeviceFlow` and shows the sign-in screen; a
+signed-in box without an active member shows the picker, and picking a member (with PIN entry or member settings when
+needed) switches the active member and lands on the shell. The controller starts `MemberLiveSessions` for every signed-in member, gates their transfer prepares through
 `SendArbitrator` and `WatchTogether` with the TV prompt and failure overlays, and binds the active member's catalog,
 viewing and lyrics models to that member's client. `EnginePlaybackAdapter` maps playback endpoint commands onto `MusicEngine` and
 `VideoPlayerSession`/`VideoPlaybackEngine`, so local screens and remote sends share the same player. `main.cpp`
@@ -279,7 +284,7 @@ methods and callbacks, and the auth screens' state transitions using a local HTT
 ## Build and test
 
 Install the Qt 6.12 development packages, OpenSSL development headers (3.2 or newer for the `ARGON2ID` KDF
-used by member PINs), CMake, Ninja, a C++20 compiler and Node.js.
+used by member PINs), CMake, Ninja, a C++26 compiler and Node.js.
 On openSUSE Tumbleweed (`layer-shell-qt6-devel` is optional; without it the overlay runs as a plain window):
 
 ```sh
@@ -949,7 +954,8 @@ group membership; the CEC udev rule gives `/dev/cec0` to `baander`. The package 
 `/etc/baander/box.conf` is a `%config(noreplace)` file with mode `0664` owned by `root:baander`: the owner sets
 `server_url` to the Bånder server's base URL (the `APP_URL` origin), and can set `device_name`,
 `refresh_rate_matching`, `cec_device` and `cec_physical_address`. The directory's write permission for the
-`baander` group lets the box settings screen save `refresh_rate_matching` through its atomic rename.
+`baander` group lets the box settings screen save `refresh_rate_matching` and the TV server setup screen save
+`server_url` through atomic renames.
 
 `bash ui/qt/packaging/tests/check-packaging.sh` checks the packaging sources, script syntax, desktop entries,
 config keys, modes and spec contents without `rpmbuild`; `ctest` runs it as `tst_packaging`. A clean Tumbleweed VM

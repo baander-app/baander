@@ -1,6 +1,6 @@
 # Bånder Audio Core
 
-A self-contained AAC-LC and HE-AAC v1/v2 encoder and decoder in C++17
+A self-contained AAC-LC and HE-AAC v1/v2 encoder and decoder in C++26
 with a C API, a command-line tool and a Node-API binding for the Electron
 app, over ADTS, LOAS/LATM and raw access units. Its
 [lossless mode](#lossless-mode) is an encoder and a decoder for native

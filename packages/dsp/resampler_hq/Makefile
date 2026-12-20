@@ -2,7 +2,7 @@ EMCC ?= emcc
 SRC  := resampler_hq.cpp
 WASM := resampler_hq.wasm
 
-CFLAGS := -O3 -ffast-math -fno-math-errno -msimd128
+CFLAGS := -std=c++26 -O3 -ffast-math -fno-math-errno -msimd128
 LDFLAGS := \
   -s STANDALONE_WASM=1 \
   --no-entry \

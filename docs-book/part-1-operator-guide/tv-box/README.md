@@ -64,11 +64,16 @@ refresh_rate_matching=on
 ```
 
 `server_url` is the origin the client sends requests and live-socket
-connections to, and the sign-in screen shows it. `device_name` is the name
-shown when a member approves the box from a phone or the web app. Set
+connections to, and the sign-in screen shows it. If the file omits
+`server_url` or holds an invalid one, the client opens a server setup screen on
+the TV instead of failing sign-in: use the remote and the on-screen keyboard to
+enter the server's http/https origin, then select Save. The client writes
+`server_url` back to `box.conf` atomically, keeping the other keys and
+comments, and begins sign-in without a restart. `device_name` is the name shown
+when a member approves the box from a phone or the web app. Set
 `refresh_rate_matching=off` to stop the client from matching the TV's refresh
 rate to a video's frame rate; it defaults to on. Restart the session after
-changing the file.
+changing the file by hand.
 
 Members sign in on the TV by scanning the QR code or opening the address with
 the short code and approving the box from the web app or a phone. Each member
@@ -194,8 +199,9 @@ gamepad check.
   `plasmashell` state in the Kiosk boot session line.
 - **The server cannot be reached or sign-in fails.** Check `server_url` in
   `/etc/baander/box.conf` for the server origin and confirm the box can reach
-  it. The sign-in screen shows the configured address and retries
-  automatically. If a member's entry is marked for approval again, approve it
+  it; if the address is missing or invalid, enter it on the TV server setup
+  screen with the remote's on-screen keyboard. The sign-in screen shows the
+  configured address and retries automatically. If a member's entry is marked for approval again, approve it
   from the phone or web app; if a different account approved the code, add
   that account as a new member.
 - **HDR is missing after resume or a refresh-rate switch.** Run

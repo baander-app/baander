@@ -200,7 +200,7 @@ Landlock read rule and seccomp filter as the metadata reader, and it exits when
 its parent process does: the parent-death signal is set before the filter is
 applied, and the filter refuses process creation and any change to that signal,
 so neither the runtime nor code a disc runs can leave a process behind or
-outlive the job. Build it with a C++20 compiler and the libdvdnav and
+outlive the job. Build it with a C++26 compiler and the libdvdnav and
 zlib development headers. Debian packages are `g++`, `libdvdnav-dev` and
 `zlib1g-dev`. `make check` builds both programs and runs the menu checks.
 

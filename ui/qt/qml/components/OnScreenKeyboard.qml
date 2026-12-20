@@ -11,11 +11,20 @@ FocusScope {
     property int keyGap: Theme.tile.gap
     property int activeKeyIndex: 0
     property bool allowFocusExit: false
+    /** "search" types letters for search; "url" adds digits and URL punctuation. */
+    property string layout: "search"
+    /** Whether results are joined in the preview; false shows the typed text itself. */
+    property bool resultsPreview: true
+    property string placeholder: "Use the arrows and OK to search."
+    property string emptyText: "No results found"
 
     readonly property var keys: buildKeys()
     readonly property int keyCount: keys.length
     readonly property int rowCount: Math.ceil(keyCount / columns)
     readonly property string resultPreview: {
+        if (!root.resultsPreview) {
+            return root.text.length > 0 ? root.text : root.placeholder;
+        }
         if (root.results && root.results.length > 0) {
             const labels = [];
             for (let i = 0; i < root.results.length; i++) {
@@ -26,8 +35,8 @@ FocusScope {
             }
             return labels.join("   ");
         }
-        if (root.text.length > 0) return "No results found";
-        return "Use the arrows and OK to search.";
+        if (root.text.length > 0) return root.emptyText;
+        return root.placeholder;
     }
 
     property alias keyRepeater: keyRepeater
@@ -42,6 +51,11 @@ FocusScope {
     height: implicitHeight
 
     function buildKeys() {
+        if (root.layout === "url") {
+            const list = "abcdefghijklmnopqrstuvwxyz0123456789.:/-_[]".split("");
+            list.push("backspace");
+            return list;
+        }
         const list = "abcdefghijklmnopqrstuvwxyz".split("");
         list.push("backspace");
         list.push("space");
@@ -94,7 +108,8 @@ FocusScope {
             anchors.margins: Theme.space.sm
             text: root.resultPreview
             typeRole: Theme.text.body
-            color: root.text.length > 0 && (!root.results || root.results.length === 0)
+            color: root.resultsPreview && root.text.length > 0
+                       && (!root.results || root.results.length === 0)
                 ? Theme.color.mutedForeground : Theme.color.foreground
             horizontalAlignment: Text.AlignLeft
             verticalAlignment: Text.AlignVCenter

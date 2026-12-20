@@ -2,7 +2,7 @@ EMCC ?= emcc
 SRC  := partitioned_convolver.cpp
 WASM := partitioned_convolver.wasm
 
-CFLAGS := -O3 -ffast-math -fno-math-errno -msimd128 -fno-exceptions -fno-rtti
+CFLAGS := -std=c++26 -O3 -ffast-math -fno-math-errno -msimd128 -fno-exceptions -fno-rtti
 LDFLAGS := \
   -s STANDALONE_WASM=1 \
   --no-entry \

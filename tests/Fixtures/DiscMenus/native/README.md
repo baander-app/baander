@@ -67,7 +67,7 @@ read budget.
 
 ## DVD-Video
 
-Build and run the [DVD fixture](../dvd/README.md) with a C++17 compiler,
+Build and run the [DVD fixture](../dvd/README.md) with a C++26 compiler,
 `pkg-config` and the libdvdnav development headers. Give the check a new
 capture directory with an existing parent.
 
@@ -84,7 +84,7 @@ bytes from the folder and ISO. [DVD navigation check](qualify-dvd.cpp)
 
 ## BD-J
 
-Build and run the [BD-J fixture](../bluray/README.md) with a C++17 compiler,
+Build and run the [BD-J fixture](../bluray/README.md) with a C++26 compiler,
 `pkg-config`, the libbluray headers and the BD-J runtime. The Debian proof used
 libbluray 1.3.4, `libbluray-bdj`, OpenJDK 21 and Xvfb. Set `JAVA_HOME` to that
 JRE. Give the check an existing capture directory with room for its two output

@@ -110,6 +110,48 @@ private slots:
         }
     }
 
+    void normalizesAndPersistsServerUrlAtomically()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        QString error;
+        QCOMPARE(BoxConfig::normalizeServerUrl(u" HTTPS://baander.app/ "_s, &error),
+                 u"https://baander.app"_s);
+        QVERIFY(error.isEmpty());
+        QCOMPARE(BoxConfig::normalizeServerUrl(u"http://[::1]:8080"_s, &error),
+                 u"http://[::1]:8080"_s);
+        QVERIFY(BoxConfig::normalizeServerUrl(u"ftp://baander.app"_s, &error).isEmpty());
+        QVERIFY(!error.isEmpty());
+        QVERIFY(BoxConfig::normalizeServerUrl(u"https://baander.app/path"_s, &error).isEmpty());
+        QVERIFY(!error.isEmpty());
+
+        const QString newPath = directory.filePath(u"new"_s);
+        QVERIFY(BoxConfig::persistServerUrl(newPath, QUrl(u"https://setup.baander.test/"_s), &error));
+        QVERIFY(error.isEmpty());
+        QFile created(newPath);
+        QVERIFY(created.open(QIODevice::ReadOnly));
+        QVERIFY(created.readAll().contains("server_url=https://setup.baander.test\n"));
+        QVERIFY(BoxConfig::load(newPath).isValid());
+
+        const QString existing = writeConfig(directory,
+                                             "# keep me\n"
+                                             "device_name=Living Room\n"
+                                             "refresh_rate_matching=off\n");
+        QVERIFY(BoxConfig::persistServerUrl(existing, QUrl(u"https://baander.test"_s), &error));
+        const QByteArray text = readAll(existing);
+        QVERIFY(text.contains("# keep me"));
+        QVERIFY(text.contains("device_name=Living Room"));
+        QVERIFY(text.contains("refresh_rate_matching=off"));
+        QVERIFY(text.contains("server_url=https://baander.test"));
+        const BoxConfig reloaded = BoxConfig::load(existing);
+        QVERIFY(reloaded.isValid());
+        QCOMPARE(reloaded.serverBaseUrl(), QUrl(u"https://baander.test"_s));
+        QCOMPARE(reloaded.refreshRateMatching(), false);
+
+        QVERIFY(!BoxConfig::persistServerUrl(newPath, QUrl(u"https://baander.test/path"_s), &error));
+        QVERIFY(!error.isEmpty());
+    }
+
     void parsesRefreshRateMatchingSetting()
     {
         QTemporaryDir directory;

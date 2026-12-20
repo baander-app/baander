@@ -94,6 +94,7 @@ TestCase {
             property string boxServerUrl: "https://baander.app"
             property string boxConfigPath: "/etc/baander/box.conf"
             property string boxSettingsStatusMessage: ""
+            property string serverSetupErrorMessage: ""
 
             property QtObject homeModel: QtObject {
                 property var rows: []
@@ -252,6 +253,7 @@ TestCase {
             signal shutdownFinished()
 
             function record(name, value) { calls = calls.concat([value === undefined ? name : name + ":" + value]); }
+            function saveServerUrl(url) { record("saveServerUrl", url); return true; }
             function retrySignIn() { record("retrySignIn"); }
             function addMemberRequested() { record("addMemberRequested"); }
             function startReapproval(id) { record("startReapproval", id); }
@@ -306,6 +308,51 @@ TestCase {
         const root = create(appRootComponent, { controller: controller, playbackOverlay: overlay });
         wait(0);
         return { controller: controller, overlay: overlay, root: root };
+    }
+
+    function test_unconfigured_server_routes_to_keyboard_setup() {
+        const f = createRoot();
+        f.controller.route = "serverSetup";
+        f.controller.serverBaseUrl = "";
+        f.controller.boxConfigPath = "/etc/baander/box.conf";
+        wait(0);
+        verify(f.root.serverSetupScreen.visible);
+        verify(!f.root.signInScreen.visible);
+        verify(f.root.serverSetupScreen.keyboard.keyRepeater.itemAt(0).activeFocus);
+        compare(activeFocusLeaves(f.root.serverSetupScreen), 1);
+
+        // Type "h:" with the remote, delete it, then type "http://baander.app" is long;
+        // verify keyboard content and save flow with a complete address.
+        const keyboard = f.root.serverSetupScreen.keyboard;
+        keyboard.focusKey(keyboard.keys.indexOf("h"));
+        pressKey(Qt.Key_Return);
+        keyboard.focusKey(keyboard.keys.indexOf(":"));
+        pressKey(Qt.Key_Return);
+        compare(keyboard.text, "h:");
+        compare(keyboard.previewText.text, "h:");
+        keyboard.focusKey(keyboard.keys.indexOf("backspace"));
+        pressKey(Qt.Key_Return);
+        compare(keyboard.text, "h");
+
+        keyboard.text = "https://baander.app";
+        keyboard.focusKey(keyboard.keys.indexOf("backspace"));
+        pressKey(Qt.Key_Down);
+        verify(f.root.serverSetupScreen.saveButton.activeFocus);
+        pressKey(Qt.Key_Return);
+        verify(f.controller.calls.indexOf("saveServerUrl:https://baander.app") >= 0);
+
+        f.controller.serverSetupErrorMessage = "Enter a valid server address.";
+        f.controller.signInChanged();
+        wait(0);
+        verify(f.root.serverSetupScreen.errorText.visible);
+        compare(f.root.serverSetupScreen.errorText.text, "Enter a valid server address.");
+
+        pressKey(Qt.Key_Up);
+        verify(keyboard.keyRepeater.itemAt(keyboard.activeKeyIndex).activeFocus);
+        pressKey(Qt.Key_Down);
+        verify(f.root.serverSetupScreen.saveButton.activeFocus);
+        pressKey(Qt.Key_Right);
+        verify(f.root.serverSetupScreen.switchToDesktopButton.activeFocus);
     }
 
     function test_startup_routes_sign_in_to_picker_to_shell() {

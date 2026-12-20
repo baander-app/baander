@@ -91,6 +91,7 @@ class AppController : public QObject
 
     Q_PROPERTY(QString route READ route NOTIFY routeChanged)
     Q_PROPERTY(QString serverBaseUrl READ serverBaseUrl NOTIFY routeChanged)
+    Q_PROPERTY(QString serverSetupErrorMessage READ serverSetupErrorMessage NOTIFY serverSetupChanged)
     Q_PROPERTY(QString signInState READ signInState NOTIFY signInChanged)
     Q_PROPERTY(QString userCode READ userCode NOTIFY signInChanged)
     Q_PROPERTY(QString verificationUri READ verificationUri NOTIFY signInChanged)
@@ -184,6 +185,7 @@ public:
 
     QString route() const { return route_; }
     QString serverBaseUrl() const;
+    QString serverSetupErrorMessage() const { return serverSetupErrorMessage_; }
     QString signInState() const;
     QString userCode() const;
     QString verificationUri() const;
@@ -273,6 +275,7 @@ public:
     bool shutdownComplete() const { return shutdownComplete_; }
 
     // QML entry points.
+    Q_INVOKABLE bool saveServerUrl(const QString &text);
     Q_INVOKABLE void retrySignIn();
     Q_INVOKABLE void addMemberRequested();
     Q_INVOKABLE void startReapproval(const QString &memberId);
@@ -342,6 +345,7 @@ public:
 
 signals:
     void routeChanged();
+    void serverSetupChanged();
     void signInChanged();
     void pickerEntriesChanged();
     void membersChanged();
@@ -365,6 +369,7 @@ signals:
     void shutdownFinished();
 
 private:
+    bool serverConfigured() const;
     void startInitialRoute();
     void computeRoute();
     void setRoute(const QString &route);
@@ -440,6 +445,8 @@ private:
     bool boxRefreshRateMatching_ = true;
     QString boxServerUrl_;
     QString boxSettingsStatusMessage_;
+    QString serverSetupErrorMessage_;
+    bool liveSessionsStarted_ = false;
     bool explicitSignIn_ = false;
     bool pinApprovalActive_ = false;
     bool shuttingDown_ = false;

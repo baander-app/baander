@@ -46,7 +46,7 @@ $(OUTPUT): src/probe.c src/confinement.h
 $(MENU_OUTPUT): $(MENU_SOURCES) $(MENU_HEADERS)
 	mkdir -p "$(dir $(MENU_OUTPUT))"
 	$(CXX) $(MENU_CPPFLAGS) -DBAANDER_BLURAY_TITLE_SECONDS=$(BLURAY_TITLE_SECONDS) $(CXXFLAGS) $(HARDENING_CXXFLAGS) \
-		-std=c++20 -Wall -Wextra -Werror $(MENU_SOURCES) -o "$@" $(LDFLAGS) $(HARDENING_LDFLAGS) $(MENU_LDLIBS)
+		-std=c++26 -Wall -Wextra -Werror $(MENU_SOURCES) -o "$@" $(LDFLAGS) $(HARDENING_LDFLAGS) $(MENU_LDLIBS)
 
 # BLURAY_FIXTURES names a directory with the generated hdmv, popup, bdj and
 # bdj-probe fixtures; without it the check runs only the self-contained checks.
@@ -61,16 +61,16 @@ check: all $(if $(BLURAY_FIXTURES),bluray-fixture-check)
 	$(CC) $(CFLAGS) $(HARDENING_CFLAGS) -std=c11 -Wall -Wextra -Werror tests/command_confinement_test.c \
 		-o "$(MENU_OUTPUT)-command-test" $(LDFLAGS) $(HARDENING_LDFLAGS)
 	"$(MENU_OUTPUT)-command-test" "$(MENU_OUTPUT)"
-	$(CXX) $(MENU_CPPFLAGS) $(CXXFLAGS) $(HARDENING_CXXFLAGS) -std=c++20 -Wall -Wextra -Werror tests/menu_test.cpp \
+	$(CXX) $(MENU_CPPFLAGS) $(CXXFLAGS) $(HARDENING_CXXFLAGS) -std=c++26 -Wall -Wextra -Werror tests/menu_test.cpp \
 		-o "$(MENU_OUTPUT)-test" $(LDFLAGS) $(HARDENING_LDFLAGS) $(MENU_LDLIBS)
 	"$(MENU_OUTPUT)-test"
-	$(CXX) $(MENU_CPPFLAGS) $(CXXFLAGS) $(HARDENING_CXXFLAGS) -std=c++20 -Wall -Wextra -Werror tests/bluray_menu_test.cpp \
+	$(CXX) $(MENU_CPPFLAGS) $(CXXFLAGS) $(HARDENING_CXXFLAGS) -std=c++26 -Wall -Wextra -Werror tests/bluray_menu_test.cpp \
 		-o "$(MENU_OUTPUT)-bluray-test" $(LDFLAGS) $(HARDENING_LDFLAGS) $(MENU_LDLIBS)
 	"$(MENU_OUTPUT)-bluray-test"
 
 bluray-fixture-check:
 	mkdir -p "$(dir $(MENU_OUTPUT))"
 	$(CXX) $(MENU_CPPFLAGS) -DBAANDER_BLURAY_TITLE_SECONDS=$(FIXTURE_TITLE_SECONDS) $(CXXFLAGS) $(HARDENING_CXXFLAGS) \
-		-std=c++20 -Wall -Wextra -Werror $(MENU_SOURCES) -o "$(MENU_OUTPUT)-fixture" $(LDFLAGS) $(HARDENING_LDFLAGS) \
+		-std=c++26 -Wall -Wextra -Werror $(MENU_SOURCES) -o "$(MENU_OUTPUT)-fixture" $(LDFLAGS) $(HARDENING_LDFLAGS) \
 		$(MENU_LDLIBS)
 	python3 tests/bluray_fixture_check.py "$(MENU_OUTPUT)-fixture" "$(BLURAY_FIXTURES)"

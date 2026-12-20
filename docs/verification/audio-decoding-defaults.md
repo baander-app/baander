@@ -320,7 +320,7 @@ The test files are generated, not committed. The scripts live in
 
 - `generate.sh` writes every file into a new directory outside the repository. It needs
   `BAC_BUILD`, a CMake build of `packages/baander-audio-core` with `libbac.a` and
-  `mps-enc`, an `FFMPEG` with FFmpeg's `aac` and `mp2` encoders, a C++17 compiler (`CXX`,
+  `mps-enc`, an `FFMPEG` with FFmpeg's `aac` and `mp2` encoders, a C++26 compiler (`CXX`,
   default `c++`) and PHP 8.5. It compiles `bac-tool.cpp` against `libbac.a`.
 - `measure.sh` decodes those files with the `FFMPEG` and `FFPROBE` of the project's image
   and prints the figures above. The access-unit counts and encoder delays are in the
