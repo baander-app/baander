@@ -3,7 +3,11 @@
 # (docs/verification/audio-decoding-defaults.md) into a new directory outside the
 # repository. Every signal is synthetic.
 #
-#   BAC_BUILD=/abs/cmake-build-of-baander-audio-core generate.sh /abs/new-directory
+#   BAC_BUILD=/abs/cmake-build-of-baander-audio-core generate.sh [--short] /abs/new-directory
+#
+# --short writes the same files at a fraction of the length: half a second for the
+# layout and tone sources and one second for the surround source. The FFmpeg image's
+# smoke decodes some of them (docker/ffmpeg/smoke-fixtures/README.md).
 #
 # BAC_BUILD holds libbac.a and mps-enc, built for example with
 #   cmake -S packages/baander-audio-core -B "$BAC_BUILD" -DCMAKE_BUILD_TYPE=Release \
@@ -12,8 +16,13 @@
 # Every FFmpeg run is single-threaded.
 set -euo pipefail
 
+set=full
+if [[ ${1:-} == --short ]]; then
+    set=short
+    shift
+fi
 if [[ $# != 1 || $1 != /* ]]; then
-    echo "Usage: BAC_BUILD=/abs/path $0 /absolute/path/to/new-directory" >&2
+    echo "Usage: BAC_BUILD=/abs/path $0 [--short] /absolute/path/to/new-directory" >&2
     exit 2
 fi
 
@@ -48,19 +57,26 @@ ff() { "$ffmpeg" -hide_banner -nostdin -loglevel error -y -threads 1 "$@"; }
 # Source channel k carries a sine at SIGNALS_TONES[k] of signals.php.
 tones='0.500000*sin(2*PI*250*t)|0.353973*sin(2*PI*330*t)|0.250594*sin(2*PI*440*t)|0.177407*sin(2*PI*60*t)|0.125594*sin(2*PI*550*t)|0.088914*sin(2*PI*660*t)|0.062946*sin(2*PI*770*t)|0.044563*sin(2*PI*880*t)'
 tones7=${tones%|*}
+seconds=3
+tone_seconds=2
+if [[ $set == short ]]; then
+    seconds=0.5
+    tone_seconds=0.5
+fi
 
+printf '%s\n' "$set" > SET
 {
     "$ffmpeg" -hide_banner -version | sed -n 1p
     "$cxx" -O1 -std=c++17 -I"$repository_dir/packages/baander-audio-core/include" \
         -o bin/bac-tool "$source_dir/bac-tool.cpp" "$bac_build/libbac.a" -lpthread
 
-    # Layout sources: three seconds at 48 kHz, as WAV in FFmpeg's channel order and
+    # Layout sources at 48 kHz, as WAV in FFmpeg's channel order and
     # as raw float32, which is also Bånder Audio Core's canonical order for these.
     for layout in '7.1' '7.1(wide)' '6.1(back)' '7.0'; do
         name=$(printf '%s' "$layout" | tr -d '()')
         exprs=$tones
         [[ $layout == 7.1* ]] || exprs=$tones7
-        ff -f lavfi -i "aevalsrc=exprs=${exprs}:c=${layout}:s=48000:d=3" -c:a pcm_f32le "pcm/$name.wav"
+        ff -f lavfi -i "aevalsrc=exprs=${exprs}:c=${layout}:s=48000:d=${seconds}" -c:a pcm_f32le "pcm/$name.wav"
         ff -i "pcm/$name.wav" -f f32le "pcm/$name.f32"
     done
 
@@ -81,16 +97,19 @@ tones7=${tones%|*}
     ff -i layout/bac-6.1.aac -c copy layout/bac-6.1.mka
 
     # MPEG Surround 5.1 over a stereo (tree 525) and a mono (tree 5151) AAC-LC core.
-    signals mps-source pcm/mps-5.1.f32
+    signals mps-source pcm/mps-5.1.f32 "$set"
     for tree in 525 5151; do
         "$bac_build/mps-enc" pcm/mps-5.1.f32 "surround/mps-$tree.loas" --tree "$tree" --verify
         bin/bac-tool loas-to-adts "surround/mps-$tree.loas" "surround/mps-$tree.aac"
     done
+    # The LOAS stream in a WAVE file, which stores LATM under format tag 0x1602: the
+    # form in which a library holds LATM.
+    ff -i surround/mps-525.loas -c copy -bitexact -f wav surround/mps-525-latm.wav
 
     # Sources ffprobe cannot name, and a non-AAC source.
-    ff -f lavfi -i 'sine=frequency=440:sample_rate=48000:duration=2' -ac 2 -c:a aac -b:a 128k -f adts pcm/tone-stereo.aac
+    ff -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=${tone_seconds}" -ac 2 -c:a aac -b:a 128k -f adts pcm/tone-stereo.aac
     signals unknown-tag-wav pcm/tone-stereo.aac unidentified/aac-in-wav-tag-1601.wav
-    ff -f lavfi -i 'sine=frequency=440:sample_rate=48000:duration=2' -ac 2 -c:a mp2 -b:a 192k unidentified/tone.mp2
+    ff -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=${tone_seconds}" -ac 2 -c:a mp2 -b:a 192k unidentified/tone.mp2
 
     sha256sum layout/* surround/* unidentified/* > SHA256SUMS
 } > generation.log 2>&1

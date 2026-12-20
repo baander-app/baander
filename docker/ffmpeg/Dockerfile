@@ -395,8 +395,8 @@ RUN set -xe \
     && make -j"$(nproc)" \
     && make install
 
-# The smoke, its lists and the clips are copied after the build, so that a change to
-# them does not rebuild FFmpeg. The Vulkan loader and lavapipe let the smoke run
+# The smoke, its lists, its fixtures and the clips are copied after the build, so that a
+# change to them does not rebuild FFmpeg. The Vulkan loader and lavapipe let the smoke run
 # libplacebo without a GPU.
 COPY docker/ffmpeg/vulkan-runtime-packages.txt /usr/src/smoke/
 RUN set -xe \
@@ -418,6 +418,7 @@ RUN --network=none set -xe \
        /usr/local/bin/dovi-tool /usr/src/dolby-vision-pictures /opt/baander/dolby-vision
 
 COPY docker/ffmpeg/smoke.sh docker/ffmpeg/expected-capabilities.txt /usr/src/smoke/
+COPY docker/ffmpeg/smoke-fixtures /usr/src/smoke/smoke-fixtures
 RUN set -xe \
     && WORKSPACE=/usr/src/ffmpeg-build-script/workspace \
     && SMOKE_EXPECT_FDK=1 SMOKE_EXPECT_VVC=1 SMOKE_CAPABILITIES=/usr/src/smoke/expected-capabilities.txt \

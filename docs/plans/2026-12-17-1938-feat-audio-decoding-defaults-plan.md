@@ -426,6 +426,14 @@ stateDiagram-v2
 - `measure.sh`, pointed at the short set, prints the note's layout and burst findings for the current image.
 - The CI image's checkout carries `docker/ffmpeg/smoke-fixtures/`.
 
+- As landed:
+  - `generate.sh --short` writes the short set and records the set's name in a `SET` file, which `measure.sh` reads. `signals.php` takes the set name as an argument and still writes the full set byte for byte. `bac-tool.cpp` needed no change: it decodes whatever length it is given. The short surround source has 48,000 samples, with bursts at samples 12,000 and 45,500, whose centres measure at 12,123 and 45,623.
+  - The nine streams total 233,877 bytes. The copy command and the `sha256sum` line are in `docker/ffmpeg/smoke-fixtures/README.md`. Two runs with a local build of the Dockerfile (`ffmpeg-baander-static:py-port`) and one with the pinned image (`sha256:29a74416…`) wrote all nine files byte for byte, the two WAVE files included. Only `layout/bac-6.1.mka`, which is not copied, differs between runs, because Matroska writes a random segment UID.
+  - On the pinned image's binary, `mps-525-latm.wav` and `mps-525.loas` both give 49 packets and the decoded-PCM MD5 `e99d1563748e81b981fac76973e13f20`, and ffprobe under `-format_whitelist wav` exits 0 on the WAVE file.
+  - `measure.sh` on the short set prints the same output with both binaries, and the findings match the note's: `libbac` decodes `mps-525.loas` to six silent channels of 6,144 samples; through `libbac`, the first burst of `mps-525.aac` arrives 5,509 samples late and the second is absent; through `aac`, the bursts arrive 3,987 and 3,995 samples late in stereo; `bac-tool` with trim and drain gives 50,176 samples, delay 1,521, and bursts 3,988 and 3,986 samples late. `measure.sh` now probes and decodes `mps-525-latm.wav` too.
+  - The final stage copies the directory to `/usr/src/smoke/smoke-fixtures`, one `COPY` line beside `smoke.sh`'s. No image was built with it yet. The CI image's checkout carries the directory because the root `.dockerignore` excludes nothing under `docker/ffmpeg/`; this was read, not built.
+  - Checks: `php -l` and `bash -n` on the changed scripts; PHPStan on `signals.php`, "[OK] No errors"; the import check, "Found 0 of 1 files that can be fixed".
+
 ### U2. Core: output speakers, configuration 7 as `7.1`
 
 **Goal:** the decoder's public API reports each output channel's speaker, and configuration 7's second front pair is the side pair.

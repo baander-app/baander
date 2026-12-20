@@ -18,6 +18,8 @@ ffmpeg=${FFMPEG:-ffmpeg}
 ffprobe=${FFPROBE:-ffprobe}
 cd -- "$1"
 mkdir -p decoded
+# full, or short for the files of generate.sh --short.
+set=$(cat SET 2>/dev/null || echo full)
 
 signals() { php "$source_dir/signals.php" "$@"; }
 
@@ -66,7 +68,7 @@ decode() {
     grep -i -E 'error|corrupt|failed' <<<"$log" | grep -v ashowinfo | sed -E 's/0x[0-9a-f]+/0x…/g' \
         | sort | uniq -c | sort -rn | head -n 3 | sed 's/^/  ffmpeg:/' || true
     if [[ -n $channels && -s $out ]]; then
-        signals slots "$out" "$channels" "$(labels_of "$last")" "$sources"
+        signals slots "$out" "$channels" "$(labels_of "$last")" "$sources" "$set"
     fi
 }
 
@@ -109,6 +111,7 @@ echo '== Sources ffprobe cannot name'
 probe unidentified/aac-in-wav-tag-1601.wav
 probe unidentified/tone.mp2
 probe surround/mps-525.loas
+probe surround/mps-525-latm.wav
 probe surround/mps-525.aac
 outcome unidentified/aac-in-wav-tag-1601.wav
 outcome unidentified/aac-in-wav-tag-1601.wav libbac
@@ -116,6 +119,7 @@ outcome unidentified/tone.mp2
 outcome unidentified/tone.mp2 libbac
 outcome surround/mps-525.loas
 outcome surround/mps-525.loas libbac
+outcome surround/mps-525-latm.wav
 outcome surround/mps-525.aac
 outcome surround/mps-525.aac libbac
 
@@ -172,7 +176,7 @@ decode layout/bac-7.1-top-front.aac libbac FL,FR,FC,LFE,BL,BR,TFL,TFR \
 echo
 echo '== MPEG Surround delay'
 echo 'source:'
-signals markers pcm/mps-5.1.f32 6
+signals markers pcm/mps-5.1.f32 6 "$set"
 for tree in 525 5151; do
     for decoder in libbac aac; do
         out=decoded/mps-$tree.aac.$decoder.f32
@@ -180,7 +184,7 @@ for tree in 525 5151; do
             -i "surround/mps-$tree.aac" -af ashowinfo -f f32le "$out" 2>&1)
         channels=$(grep -m1 -o 'channels:[0-9]*' <<<"$log" | cut -d: -f2)
         echo "mps-$tree.aac through FFmpeg with $decoder ($(grep -m1 -o 'chlayout:[^ ]*' <<<"$log")):"
-        signals markers "$out" "$channels"
+        signals markers "$out" "$channels" "$set"
     done
 done
 for run in 525:0:0 525:0:1 525:1:0 525:1:1 5151:0:0 5151:1:1; do
@@ -188,7 +192,7 @@ for run in 525:0:0 525:0:1 525:1:0 525:1:1 5151:0:0 5151:1:1; do
     out=decoded/mps-$tree.trim$trim.drain$drain.f32
     echo "mps-$tree.aac through Bånder Audio Core, trim $trim, drain $drain:"
     bin/bac-tool decode "surround/mps-$tree.aac" "$out" "$trim" "$drain" | sed 's/^[^:]*: /  /'
-    signals markers "$out" 6
+    signals markers "$out" 6 "$set"
 done
 for tree in 525 5151; do
     if cmp -s "decoded/mps-$tree.aac.libbac.f32" "decoded/mps-$tree.trim0.drain0.f32"; then

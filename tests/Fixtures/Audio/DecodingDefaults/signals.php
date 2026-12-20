@@ -5,18 +5,20 @@ declare(strict_types=1);
 
 /*
  * Test signals for the audio decoding defaults and the measures taken on their decodes.
+ * SET is full (the note's files, the default) or short (the FFmpeg image's smoke fixtures).
  *
- *   php signals.php mps-source OUT.f32
- *       Six channels L R C LFE Ls Rs at 48 kHz for 3 s: a bed tone of amplitude 0.05 per
- *       channel and, in every channel but the LFE, a 256-sample Hann-windowed 2 kHz burst
- *       of amplitude 0.5 at samples 24000 and 141500.
+ *   php signals.php mps-source OUT.f32 [SET]
+ *       Six channels L R C LFE Ls Rs at 48 kHz, 3 s long in the full set and 1 s in the
+ *       short one: a bed tone of amplitude 0.05 per channel and, in every channel but the
+ *       LFE, a 256-sample Hann-windowed 2 kHz burst of amplitude 0.5 at the set's marks,
+ *       the second 2,500 samples before the end.
  *   php signals.php unknown-tag-wav IN.aac OUT.wav
  *       Wraps an ADTS stream in a WAVE file with format tag 0x1601, which FFmpeg 8.1 maps
  *       to no codec, so ffprobe prints no codec_name for it.
- *   php signals.php slots FILE.f32 CHANNELS LABELS SOURCES
+ *   php signals.php slots FILE.f32 CHANNELS LABELS SOURCES [SET]
  *       For each output channel of an interleaved float32 decode, the source channels
  *       found in it and their level against the source (see SIGNALS_TONES).
- *   php signals.php markers FILE.f32 CHANNELS
+ *   php signals.php markers FILE.f32 CHANNELS [SET]
  *       The samples per channel, the first sample above 0.01 and where the two bursts of
  *       mps-source land, against their place in the source itself.
  *
@@ -25,20 +27,26 @@ declare(strict_types=1);
  * same expressions.
  */
 
-const SIGNALS_USAGE = 'Usage: php signals.php mps-source OUT.f32 | unknown-tag-wav IN.aac OUT.wav'
-    . ' | slots FILE.f32 CHANNELS LABELS SOURCES | markers FILE.f32 CHANNELS';
+const SIGNALS_USAGE = 'Usage: php signals.php mps-source OUT.f32 [SET] | unknown-tag-wav IN.aac OUT.wav'
+    . ' | slots FILE.f32 CHANNELS LABELS SOURCES [SET] | markers FILE.f32 CHANNELS [SET]';
 const SIGNALS_RATE = 48000;
 const SIGNALS_TONES = [
     [250.0, 0.5], [330.0, 0.353973], [440.0, 0.250594], [60.0, 0.177407],
     [550.0, 0.125594], [660.0, 0.088914], [770.0, 0.062946], [880.0, 0.044563],
 ];
-const SIGNALS_MPS_LENGTH = 144000;
 const SIGNALS_BURST = 256;
 const SIGNALS_MPS_BED = [250.0, 330.0, 440.0, 60.0, 550.0, 660.0];
 const SIGNALS_MPS_LFE = 3;
-const SIGNALS_MPS_MARKS = [24000, 141500];
-// The burst centres signalsMarkers() measures on the mps-source signal itself.
-const SIGNALS_SOURCE_BURSTS = [24115, 141623];
+/*
+ * Per set: the length of the surround source, where its bursts start, the burst centres
+ * signalsMarkers() measures on that source itself, and the stretch of a layout decode,
+ * as a start and a length in seconds, that signalsSlots() reads. Each stretch holds whole
+ * periods of every tone and lies inside the decode of a layout source of the set's length.
+ */
+const SIGNALS_SETS = [
+    'full' => ['length' => 144000, 'marks' => [24000, 141500], 'centres' => [24115, 141623], 'slots' => [1.0, 0.5]],
+    'short' => ['length' => 48000, 'marks' => [12000, 45500], 'centres' => [12123, 45623], 'slots' => [0.15, 0.2]],
+];
 
 function signalsRead(string $path, int $offset = 0, ?int $length = null): string
 {
@@ -76,13 +84,22 @@ function signalsBurst(int $offset): float
     return 0.5 * $window * sin(2 * M_PI * 2000 * $offset / SIGNALS_RATE);
 }
 
-function signalsMpsSource(string $out): void
+/**
+ * @return array{length: int, marks: list<int>, centres: list<int>, slots: list<float>}
+ */
+function signalsSet(string $name): array
 {
+    return SIGNALS_SETS[$name] ?? throw new InvalidArgumentException('SET must be full or short.');
+}
+
+function signalsMpsSource(string $out, string $set): void
+{
+    ['length' => $length, 'marks' => $marks] = signalsSet($set);
     $packed = '';
-    for ($n = 0; $n < SIGNALS_MPS_LENGTH; $n++) {
+    for ($n = 0; $n < $length; $n++) {
         foreach (SIGNALS_MPS_BED as $channel => $bed) {
             $x = 0.05 * sin(2 * M_PI * $bed * $n / SIGNALS_RATE);
-            foreach ($channel === SIGNALS_MPS_LFE ? [] : SIGNALS_MPS_MARKS as $mark) {
+            foreach ($channel === SIGNALS_MPS_LFE ? [] : $marks as $mark) {
                 if ($mark <= $n && $n < $mark + SIGNALS_BURST) {
                     $x += signalsBurst($n - $mark);
                 }
@@ -119,10 +136,10 @@ function signalsAmplitude(array $samples, float $frequency): float
     return 2 * hypot($cosine, $sine) / count($samples);
 }
 
-function signalsSlots(string $path, int $channels, string $labels, string $sources): string
+function signalsSlots(string $path, int $channels, string $labels, string $sources, string $set): string
 {
-    // From 1.0 s for 0.5 s: whole periods of every tone.
-    $pcm = signalsReadF32($path, $channels, SIGNALS_RATE, intdiv(SIGNALS_RATE, 2));
+    [$start, $length] = signalsSet($set)['slots'];
+    $pcm = signalsReadF32($path, $channels, (int) round($start * SIGNALS_RATE), (int) round($length * SIGNALS_RATE));
     $labelList = $labels === '' ? [] : explode(',', $labels);
     $lines = '';
     for ($slot = 0; $slot < $channels; $slot++) {
@@ -198,8 +215,9 @@ function signalsPeak(array $total, int $frames, int $low, int $high): array
     return [$best, $bestEnergy];
 }
 
-function signalsMarkers(string $path, int $channels): string
+function signalsMarkers(string $path, int $channels, string $set): string
 {
+    ['marks' => $marks, 'centres' => $centres] = signalsSet($set);
     $pcm = signalsReadF32($path, $channels);
     $frames = intdiv(count($pcm), $channels);
     $first = 'none';
@@ -210,21 +228,21 @@ function signalsMarkers(string $path, int $channels): string
         }
     }
     $total = signalsDifferenceEnergy($pcm, $channels, $frames);
-    [$firstBurst, $firstEnergy] = signalsPeak($total, $frames, 23000, 31000);
-    [$secondBurst, $secondEnergy] = signalsPeak($total, $frames, 130000, $frames);
+    [$firstBurst, $firstEnergy] = signalsPeak($total, $frames, $marks[0] - 1000, $marks[0] + 7000);
+    [$secondBurst, $secondEnergy] = signalsPeak($total, $frames, $marks[1] - 11500, $frames);
     if ($firstBurst === null) {
         throw new RuntimeException($path . ' holds no samples where the first burst belongs.');
     }
     $relative = $firstEnergy > 0 ? 10 * log10(max($secondEnergy, 1e-30) / $firstEnergy) : -300.0;
     $lines = sprintf("  %d samples x %d channels, first sample above 0.01 at %s\n", $frames, $channels, $first)
-        . sprintf("  first burst at %d, %+d samples against the source\n", $firstBurst, $firstBurst - SIGNALS_SOURCE_BURSTS[0]);
+        . sprintf("  first burst at %d, %+d samples against the source\n", $firstBurst, $firstBurst - $centres[0]);
     if ($secondBurst === null || $relative < -20) {
         return $lines . sprintf("  second burst absent (strongest point %.1f dB against the first burst)\n", $relative);
     }
     return $lines . sprintf(
         "  second burst at %d, %+d samples against the source, %+.1f dB\n",
         $secondBurst,
-        $secondBurst - SIGNALS_SOURCE_BURSTS[1],
+        $secondBurst - $centres[1],
         $relative,
     );
 }
@@ -247,7 +265,7 @@ function signalsRun(array $arguments): void
 {
     switch ($arguments[0] ?? '') {
         case 'mps-source':
-            signalsMpsSource(signalsArgument($arguments, 1));
+            signalsMpsSource(signalsArgument($arguments, 1), $arguments[2] ?? 'full');
             break;
         case 'unknown-tag-wav':
             signalsUnknownTagWav(signalsArgument($arguments, 1), signalsArgument($arguments, 2));
@@ -258,10 +276,11 @@ function signalsRun(array $arguments): void
                 signalsChannels($arguments, 2),
                 signalsArgument($arguments, 3),
                 signalsArgument($arguments, 4),
+                $arguments[5] ?? 'full',
             );
             break;
         case 'markers':
-            echo signalsMarkers(signalsArgument($arguments, 1), signalsChannels($arguments, 2));
+            echo signalsMarkers(signalsArgument($arguments, 1), signalsChannels($arguments, 2), $arguments[3] ?? 'full');
             break;
         default:
             throw new InvalidArgumentException(SIGNALS_USAGE);
