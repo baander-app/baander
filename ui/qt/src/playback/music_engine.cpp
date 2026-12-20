@@ -334,7 +334,6 @@ QMap<QString, QString> MusicEngine::musicOptions(bool bitPerfect) const
     options.insert(QStringLiteral("replaygain"), QStringLiteral("no"));
     options.insert(QStringLiteral("mute"), QStringLiteral("no"));
     options.insert(QStringLiteral("volume"), QString::number(playbackVolumePercent(), 'f', 4));
-    options.insert(QStringLiteral("audio-spdif"), QStringLiteral("ac3,eac3,dts,dts-hd,truehd"));
     if (!audioOutputAo_.isEmpty()) options.insert(QStringLiteral("ao"), audioOutputAo_);
     if (!audioOutputDevice_.isEmpty()) options.insert(QStringLiteral("audio-device"), audioOutputDevice_);
     if (!bitPerfect) {

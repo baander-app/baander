@@ -401,6 +401,7 @@ private slots:
         QVERIFY(!fixture.engine.bitPerfect());
         QVERIFY(fixture.engine.filterGraph().contains(u"biquad="_s));
         QCOMPARE(fixture.mainBackend->initializedOptions.value(u"audio-exclusive"_s), u"no"_s);
+        QVERIFY(!fixture.mainBackend->initializedOptions.contains(u"audio-spdif"_s));
         QVERIFY(fixture.mainBackend->initializedOptions.value(u"af"_s).contains(u"biquad="_s));
 
         // Turning equalizer, normalisation and crossfade off switches to the exclusive

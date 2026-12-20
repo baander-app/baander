@@ -115,8 +115,9 @@ MpvOutputPlan buildMpvOutputPlan(const OutputCapabilities &capabilities, const Q
     options.insert(QStringLiteral("target-colorspace-hint"),
                    capabilities.hdrAvailable() ? QStringLiteral("yes") : QStringLiteral("no"));
     options.insert(QStringLiteral("hwdec"), QStringLiteral("auto"));
-    options.insert(QStringLiteral("audio-spdif"),
-                   QStringLiteral("ac3,eac3,dts,dts-hd,truehd"));
+    // Compressed audio is decoded to PCM unless an explicit override requests passthrough.
+    // Requesting audio-spdif on an output without an IEC 61937 path makes mpv fail the
+    // audio stream (no target node on PipeWire) instead of falling back to PCM.
     options.insert(QStringLiteral("idle"), QStringLiteral("yes"));
     options.insert(QStringLiteral("force-window"), QStringLiteral("no"));
     options.insert(QStringLiteral("fullscreen"), QStringLiteral("yes"));

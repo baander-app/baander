@@ -35,7 +35,16 @@ private slots:
         QCOMPARE(plan.options.value(u"demuxer-max-back-bytes"_s), u"8388608"_s);
         QCOMPARE(plan.options.value(u"cache-secs"_s), u"60"_s);
         QCOMPARE(plan.options.value(u"hwdec"_s), u"auto"_s);
+        QVERIFY(!plan.options.contains(u"audio-spdif"_s));
         QCOMPARE(informationLineHeadline(capabilities), u"HDR"_s);
+    }
+
+    void passthroughIsOnlyRequestedThroughAnExplicitOverride()
+    {
+        OutputCapabilities capabilities;
+        const QMap<QString, QString> options =
+            buildVideoMpvOptions(capabilities, {{u"audio-spdif"_s, u"eac3"_s}});
+        QCOMPARE(options.value(u"audio-spdif"_s), u"eac3"_s);
     }
 
     void missingCompositorColorManagementFallsBackToSdr()
