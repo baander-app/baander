@@ -111,12 +111,64 @@ interface OfflineDownloadRepositoryInterface
     public function lockOwnedBy(Uuid $userId): array;
 
     /**
-     * Writes the state, stage, reason, progress, reservation and queue time the download holds,
-     * fenced by the generation it was read at; meant for a download the caller locked.
+     * Writes the state, stage, reason, progress, reservation, queue time, fetch time and purge time
+     * the download holds, fenced by the generation it was read at; meant for a download the caller
+     * locked.
      *
      * @return bool false when a claim came first or the download is gone
      */
     public function save(OfflineDownload $download): bool;
+
+    /**
+     * Claims an Original's checksum for the holder under the next generation and a lease of the
+     * given length, fenced by the generation the download was read at: an Original being prepared
+     * whose lease, if it has one, lapsed.
+     *
+     * @return ?DownloadLease null when another holder's lease is live or the download moved on
+     */
+    public function claimChecksum(OfflineDownload $download, string $holder, int $leaseSeconds): ?DownloadLease;
+
+    /**
+     * The Originals whose checksum no holder works on, unchanged for the given seconds, oldest first.
+     *
+     * @return list<Uuid>
+     */
+    public function awaitingChecksum(int $quietSeconds, int $limit): array;
+
+    /**
+     * Expires up to the limit of the fetched downloads whose grace period ended, skipping the ones
+     * another transaction holds.
+     *
+     * @return int how many it expired
+     */
+    public function expireFetched(int $limit): int;
+
+    /**
+     * Releases up to the limit of the ready downloads no device fetched for the given days or
+     * whose video was deleted, skipping the ones another transaction holds.
+     *
+     * @return int how many it released
+     */
+    public function releaseUnfetched(int $days, int $limit): int;
+
+    /**
+     * Locks FOR UPDATE the downloads among these that ended and whose files no holder writes:
+     * cancelled, failed, released or expired, with no live lease. Skips the ones another
+     * transaction holds, such as a failed download a retry queues again. Requires an open
+     * transaction.
+     *
+     * @param list<PublicId> $publicIds
+     * @return list<PublicId>
+     */
+    public function lockEndedWithFiles(array $publicIds): array;
+
+    /**
+     * The downloads among these that exist.
+     *
+     * @param list<PublicId> $publicIds
+     * @return list<PublicId>
+     */
+    public function existing(array $publicIds): array;
 
     /**
      * Claims a queued or paused download, or a preparing one whose lease lapsed, for the holder

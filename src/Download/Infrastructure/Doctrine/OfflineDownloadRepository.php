@@ -21,6 +21,7 @@ use App\Download\Domain\Repository\OfflineDownloadRepositoryInterface;
 use App\Download\Infrastructure\Doctrine\Entity\OfflineDownloadEntity;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\LockMode;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Types\Types;
@@ -239,7 +240,7 @@ final readonly class OfflineDownloadRepository implements OfflineDownloadReposit
 
         return $this->entityManager->createQuery(
             'UPDATE ' . self::ENTITY . ' d SET d.state = :state, d.stage = :stage, d.reason = :reason, d.progressPercent = :progress,'
-            . ' d.reservedBytes = :reserved, d.queuedAt = :queuedAt, d.updatedAt = CURRENT_TIMESTAMP()'
+            . ' d.reservedBytes = :reserved, d.queuedAt = :queuedAt, d.fetchedAt = :fetchedAt, d.purgeAfter = :purgeAfter, d.updatedAt = CURRENT_TIMESTAMP()'
             . ' WHERE d.id = :id AND d.generation = :generation',
         )
             ->setParameters([
@@ -252,7 +253,120 @@ final readonly class OfflineDownloadRepository implements OfflineDownloadReposit
                 'generation' => $state->generation,
             ])
             ->setParameter('queuedAt', $state->queuedAt, Types::DATETIMETZ_IMMUTABLE)
+            ->setParameter('fetchedAt', $state->fetchedAt, Types::DATETIMETZ_IMMUTABLE)
+            ->setParameter('purgeAfter', $state->purgeAfter, Types::DATETIMETZ_IMMUTABLE)
             ->execute() === 1;
+    }
+
+    public function claimChecksum(OfflineDownload $download, string $holder, int $leaseSeconds): ?DownloadLease
+    {
+        $state = $download->getState();
+        $claimed = $this->change(
+            'UPDATE ' . self::ENTITY . ' d SET d.generation = d.generation + 1, d.leaseHolder = :holder,'
+            . ' d.leaseExpiresAt = ' . self::expiresAfter($leaseSeconds) . ', d.updatedAt = CURRENT_TIMESTAMP()'
+            . ' WHERE d.id = :id AND d.generation = :generation AND d.state = :preparing AND d.stage = :checksum'
+            . ' AND (d.leaseExpiresAt IS NULL OR d.leaseExpiresAt <= CURRENT_TIMESTAMP())',
+            [
+                'holder' => $holder,
+                'id' => $state->id->toString(),
+                'generation' => $state->generation,
+                'preparing' => DownloadState::Preparing->value,
+                'checksum' => PreparationStage::Checksum->value,
+            ],
+        );
+
+        return $claimed ? new DownloadLease($state->id, $state->generation + 1, $holder) : null;
+    }
+
+    public function awaitingChecksum(int $quietSeconds, int $limit): array
+    {
+        // SQL: DQL reads no JSON field. The state predicate is the preparing lease index's.
+        $ids = $this->entityManager->getConnection()->fetchFirstColumn(
+            "SELECT id FROM offline_downloads WHERE state = 'preparing' AND stage = 'checksum' AND selection->>'original' = 'true'"
+            . ' AND (lease_expires_at IS NULL OR lease_expires_at <= clock_timestamp())'
+            . ' AND updated_at <= clock_timestamp() - make_interval(secs => :quiet)'
+            . ' ORDER BY updated_at, id LIMIT :limit',
+            ['quiet' => max(0, $quietSeconds), 'limit' => max(1, $limit)],
+            ['quiet' => ParameterType::INTEGER, 'limit' => ParameterType::INTEGER],
+        );
+
+        return array_map(Uuid::fromString(...), $ids);
+    }
+
+    public function expireFetched(int $limit): int
+    {
+        // SQL because DQL has no SKIP LOCKED. A download a cancellation or an account departure
+        // holds is about to end otherwise, and the next run expires what it skipped.
+        return (int) $this->entityManager->getConnection()->executeStatement(
+            "UPDATE offline_downloads SET state = 'expired', reason = NULL, updated_at = clock_timestamp() WHERE id IN ("
+            . " SELECT id FROM offline_downloads WHERE state = 'fetched' AND purge_after <= clock_timestamp()"
+            . ' ORDER BY purge_after LIMIT :limit FOR UPDATE SKIP LOCKED)',
+            ['limit' => max(1, $limit)],
+            ['limit' => ParameterType::INTEGER],
+        );
+    }
+
+    public function releaseUnfetched(int $days, int $limit): int
+    {
+        if ($days < 1) {
+            throw new \InvalidArgumentException('A prepared file waits at least a day for its fetch.');
+        }
+
+        // SQL because DQL has no SKIP LOCKED, as for expireFetched().
+        return (int) $this->entityManager->getConnection()->executeStatement(
+            "UPDATE offline_downloads SET state = 'released', reason = NULL, updated_at = clock_timestamp() WHERE id IN ("
+            . " SELECT id FROM offline_downloads WHERE state = 'ready' AND (ready_at <= clock_timestamp() - make_interval(days => :days) OR video_id IS NULL)"
+            . ' ORDER BY ready_at LIMIT :limit FOR UPDATE SKIP LOCKED)',
+            ['days' => $days, 'limit' => max(1, $limit)],
+            ['days' => ParameterType::INTEGER, 'limit' => ParameterType::INTEGER],
+        );
+    }
+
+    public function lockEndedWithFiles(array $publicIds): array
+    {
+        if ($publicIds === []) {
+            return [];
+        }
+
+        // SQL because DQL has no SKIP LOCKED: a failed download a retry holds goes on a later run.
+        return $this->entityManager->getConnection()->fetchFirstColumn(
+            'SELECT public_id FROM offline_downloads WHERE public_id IN (:ids)'
+            . " AND state IN ('cancelled', 'failed', 'released', 'expired')"
+            . ' AND (lease_expires_at IS NULL OR lease_expires_at <= clock_timestamp())'
+            . ' ORDER BY public_id FOR UPDATE SKIP LOCKED',
+            ['ids' => self::values($publicIds)],
+            ['ids' => ArrayParameterType::STRING],
+        ) |> self::publicIds(...);
+    }
+
+    public function existing(array $publicIds): array
+    {
+        if ($publicIds === []) {
+            return [];
+        }
+        $found = $this->entityManager->createQuery('SELECT d.publicId FROM ' . self::ENTITY . ' d WHERE d.publicId IN (:ids)')
+            ->setParameter('ids', self::values($publicIds))
+            ->getSingleColumnResult();
+
+        return self::publicIds($found);
+    }
+
+    /**
+     * @param list<mixed> $values
+     * @return list<PublicId>
+     */
+    private static function publicIds(array $values): array
+    {
+        return array_map(static fn (mixed $value): PublicId => PublicId::fromString((string) $value), $values);
+    }
+
+    /**
+     * @param list<PublicId> $publicIds
+     * @return list<string>
+     */
+    private static function values(array $publicIds): array
+    {
+        return array_map(static fn (PublicId $id): string => $id->toString(), $publicIds);
     }
 
     public function claim(Uuid $downloadId, string $holder, int $leaseSeconds): ?DownloadLease

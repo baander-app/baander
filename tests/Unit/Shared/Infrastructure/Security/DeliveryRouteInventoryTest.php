@@ -50,6 +50,8 @@ final class DeliveryRouteInventoryTest extends TestCase
         '{generation}' => '3',
         '{language}' => 's2',
         '{segment}' => 'full',
+        '{download}' => self::VIDEO_ID,
+        '{estimate}' => self::VIDEO_ID,
     ];
 
     private static RouteCollection $routes;
@@ -114,6 +116,19 @@ final class DeliveryRouteInventoryTest extends TestCase
             self::assertTrue($this->isPublic($path), $path);
             self::assertSame($route, $matcher->match($path)['_route'], $path);
         }
+    }
+
+    public function testADownloadTransferIsPublicAndTheRestOfTheDownloadApiIsNot(): void
+    {
+        $matcher = new UrlMatcher(self::$routes, new RequestContext());
+        $download = '/api/downloads/' . self::VIDEO_ID;
+
+        self::assertSame(['download_transfer'], $this->publicDeliveryRoutes('/api/downloads/'));
+        self::assertSame(['download_transfer'], $this->publicDeliveryRoutes('/api/downloads/', 'HEAD'));
+        self::assertSame('download_transfer', $matcher->match($download . '/file')['_route']);
+        self::assertFalse($this->isPublic($download . '/file', 'POST'));
+        self::assertFalse($this->isPublic($download . '/fetched', 'POST'));
+        self::assertFalse($this->isPublic($download));
     }
 
     /** @return iterable<string, array{string}> */

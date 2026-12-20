@@ -16,7 +16,7 @@ use OpenApi\Spec as OA;
     type: 'object',
     properties: [
         'id' => new OA\Schema(type: 'string', minLength: PublicId::LENGTH, maxLength: PublicId::LENGTH, pattern: PublicId::SCHEMA_PATTERN),
-        'video' => new OA\Schema(description: 'The public ID of the video the download is made from; null once the video is deleted, which leaves a prepared file to its member', type: 'string', minLength: PublicId::LENGTH, maxLength: PublicId::LENGTH, pattern: PublicId::SCHEMA_PATTERN, nullable: true),
+        'video' => new OA\Schema(description: 'The public ID of the video the download is made from; null once the video is deleted, after which the transfer refuses and the purge releases a prepared file. A file already on a device stays there.', type: 'string', minLength: PublicId::LENGTH, maxLength: PublicId::LENGTH, pattern: PublicId::SCHEMA_PATTERN, nullable: true),
         'device' => new OA\Schema(description: 'The public ID of the member\'s device the download is for', type: 'string', minLength: PublicId::LENGTH, maxLength: PublicId::LENGTH, pattern: PublicId::SCHEMA_PATTERN),
         'state' => new OA\Schema(type: 'string', enum: DownloadResource::STATES),
         'stage' => new OA\Schema(description: 'The step a preparing or paused download is at, or was at when it failed', type: 'string', enum: DownloadResource::STAGES, nullable: true),
@@ -63,13 +63,18 @@ use OpenApi\Spec as OA;
         ),
         'fileBytes' => new OA\Schema(description: 'The prepared file\'s size', type: 'integer', format: 'int64', nullable: true),
         'sha256' => new OA\Schema(description: 'The prepared file\'s SHA-256 in lowercase hex', type: 'string', nullable: true),
+        'transferUrl' => new OA\Schema(
+            description: 'Where the session that read the download fetches its file, as a path on this server, while the download is `ready` or `fetched`. It needs no authorization header, supports byte ranges and does not expire by time: it works for as long as the file stays and the session that read it lives, so a background transfer can resume it. A session that ended, such as by a logout, a credential change or the revocation of its client, gets `403`; reading the download again gives a working URL. Null in other states and for a request not made with a sign-in session\'s access token.',
+            type: 'string',
+            nullable: true,
+        ),
         'createdAt' => new OA\Schema(type: 'string', format: 'date-time'),
         'queuedAt' => new OA\Schema(description: 'When the download joined the queue last; a retry joins it again', type: 'string', format: 'date-time'),
         'readyAt' => new OA\Schema(type: 'string', format: 'date-time', nullable: true),
         'fetchedAt' => new OA\Schema(type: 'string', format: 'date-time', nullable: true),
         'purgeAfter' => new OA\Schema(description: 'When the server removes the file', type: 'string', format: 'date-time', nullable: true),
     ],
-    required: ['id', 'video', 'device', 'state', 'stage', 'reason', 'progressPercent', 'queuePosition', 'selection', 'estimate', 'fileBytes', 'sha256', 'createdAt', 'queuedAt', 'readyAt', 'fetchedAt', 'purgeAfter'],
+    required: ['id', 'video', 'device', 'state', 'stage', 'reason', 'progressPercent', 'queuePosition', 'selection', 'estimate', 'fileBytes', 'sha256', 'transferUrl', 'createdAt', 'queuedAt', 'readyAt', 'fetchedAt', 'purgeAfter'],
     component: 'DownloadResource',
 )]
 final class DownloadResource extends AbstractResource
@@ -137,6 +142,7 @@ final class DownloadResource extends AbstractResource
             ],
             'fileBytes' => $state->fileBytes,
             'sha256' => $state->sha256,
+            'transferUrl' => $source->transferUrl,
             'createdAt' => self::instant($state->createdAt),
             'queuedAt' => self::instant($state->queuedAt),
             'readyAt' => self::instant($state->readyAt),

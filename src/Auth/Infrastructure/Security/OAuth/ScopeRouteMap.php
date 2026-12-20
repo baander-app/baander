@@ -45,7 +45,7 @@ final class ScopeRouteMap
         'receiver_grant_renew_token',
         'companion_register', 'companion_channel_ticket', 'companion_receiver_grant_create',
         'companion_receiver_grant_renew', 'companion_receiver_grant_revoke',
-        'spa_index', 'spa_catchall',
+        'download_transfer', 'cast_receiver_entry', 'cast_receiver_directory', 'spa_index', 'spa_catchall',
     ];
 
     /**
@@ -242,6 +242,11 @@ final class ScopeRouteMap
         'download_show' => [self::LIBRARY],
         'download_delete' => [self::LIBRARY],
         'download_retry' => [self::LIBRARY],
+        'download_fetched' => [self::LIBRARY],
+        'download_preset_list' => [self::LIBRARY],
+        'download_preset_create' => [self::LIBRARY],
+        'download_preset_update' => [self::LIBRARY],
+        'download_preset_delete' => [self::LIBRARY],
         'image_show' => [self::LIBRARY],
         'image_file' => [self::LIBRARY],
         'image_blurhash' => [self::LIBRARY],

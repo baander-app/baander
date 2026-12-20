@@ -45,6 +45,26 @@ final class StreamSignatureRedactionProcessorTest extends TestCase
         self::assertSame(['exp' => 42], $other->context);
     }
 
+    public function testADownloadTransferTokenIsRemovedFromTheAccessLogLineAndTheUrlFieldAndItsChainIsKept(): void
+    {
+        $chain = '0194c1f2-5b7e-7d3a-9c41-2f6e8a1b3c5d';
+        $url = '/api/downloads/V1StGXR8_Z5jdHi6B-myT/file?chain=' . $chain . '&token=' . self::SIGNATURE;
+        $record = new LogRecord(
+            new \DateTimeImmutable(),
+            'swoole.access_log',
+            Level::Info,
+            '127.0.0.1 - - "GET ' . $url . ' HTTP/1.1" 206 1048576',
+            [],
+            ['url' => $url],
+        );
+
+        $redacted = (new StreamSignatureRedactionProcessor())($record);
+
+        $expected = '/api/downloads/V1StGXR8_Z5jdHi6B-myT/file?chain=' . $chain . '&token=[redacted]';
+        self::assertSame('127.0.0.1 - - "GET ' . $expected . ' HTTP/1.1" 206 1048576', $redacted->message);
+        self::assertSame(['url' => $expected], $redacted->extra);
+    }
+
     public function testWebSocketQueryTokensAreRemovedFromAccessLogsAndNestedRequestUrls(): void
     {
         $token = 'signed.websocket.access-token';

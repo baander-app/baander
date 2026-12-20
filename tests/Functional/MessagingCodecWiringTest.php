@@ -10,6 +10,7 @@ use App\Catalog\Application\Message\DrainAlbumMatchesMessage;
 use App\Catalog\Application\Message\DrainIntroAnalysisMessage;
 use App\Catalog\Application\Message\DrainVideoMatchesMessage;
 use App\Catalog\Application\Message\RefreshVideoMatchMessage;
+use App\Download\Application\Message\ComputeOriginalChecksum;
 use App\Library\Application\Command\ScanLibraryCommand;
 use App\Library\Application\DTO\DiscCandidateKind;
 use App\Library\Application\Message\DiscBackupObserved;
@@ -85,9 +86,10 @@ final class MessagingCodecWiringTest extends KernelTestCase
             new UpdateTranscodePositionCommand($id, 12.5, 'seek'),
             new PrepareSubtitleAsset('signed-subtitle-request'),
             new PrepareTimelinePreview('/media/movies/film.mkv', 'film-preview', 5400.5, 12.5, str_repeat('a', 64), 0),
+            new ComputeOriginalChecksum($id),
         ];
 
-        self::assertCount(30, $messages);
+        self::assertCount(31, $messages);
         $catalog = self::getContainer()->get(AsyncWorkloadCatalog::class);
         self::assertInstanceOf(AsyncWorkloadCatalog::class, $catalog);
         $covered = array_fill_keys(array_map(static fn (object $message): string => $message::class, $messages), true);

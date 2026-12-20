@@ -7,7 +7,6 @@ namespace App\Auth\Interface\Controller\User;
 use App\Auth\Application\Command\OAuth\RevokeSignedInDeviceCommand;
 use App\Auth\Application\Port\AuthenticatedUserIdentityInterface;
 use App\Auth\Application\Query\OAuth\ListSignedInDevicesQuery;
-use App\Auth\Domain\Model\OAuth\ValueObject\ChainId;
 use App\Auth\Interface\Resource\OAuth\SignedInDeviceResource;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Interface\Controller\ApiResponsesTrait;
@@ -146,13 +145,13 @@ final class SignedInDevicesController
         }
 
         try {
-            $id = ChainId::fromString($chainId);
+            $command = RevokeSignedInDeviceCommand::forChain(Uuid::fromString($user->getId()), $chainId);
         } catch (\InvalidArgumentException) {
             return $this->errorResponse('Invalid signed-in device ID.');
         }
 
         $revoked = $this->bus
-            ->dispatch(new RevokeSignedInDeviceCommand(Uuid::fromString($user->getId()), $id))
+            ->dispatch($command)
             ->last(HandledStamp::class)?->getResult();
         if ($revoked !== true) {
             return $this->notFound('Signed-in device not found.');

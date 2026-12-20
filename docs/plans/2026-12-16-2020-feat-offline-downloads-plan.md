@@ -1239,9 +1239,15 @@ Build, Download domain (U3, U4) and Encode (U6) start at once. Build's U2 starts
 - The cache sweep's budget ignores `downloads`, `encoder-qualification`, `qol-state`, `subtitle-assets` and `timeline-previews`, and still deletes video units by TTL and LRU.
 
 **Verification:**
-- `php scripts/test.php run functional tests/Functional/Download/DownloadTransferTest.php tests/Integration/SignedDeliveryFirewallTest.php`
+- `php scripts/test.php run functional tests tests/Functional/Download/DownloadTransferTest.php tests/Integration/SignedDeliveryFirewallTest.php`
 - `php scripts/test.php run unit tests/Unit/Transcode/Application/CommandHandler/`
 - `CommandDocsCoverageTest`
+
+- As landed: the transfer route is `GET`/`HEAD /api/downloads/{download}/file?chain=&token=`, public in security.yaml and `ScopeRouteMap`, with an HMAC-SHA256 capability under `STREAM_URL_HMAC_SECRET` over `download:<public id>:<transfer generation>:<chain>`. `DownloadResource::transferUrl` is present only while the row is `ready` or `fetched` and the request authenticated with an access token whose sign-in session has a chain; `DownloadTransfer` re-checks the token, state, live session, eligibility and, for an Original, the source pin on every request. A changed library file answers 409 `source_changed`; a stale token or ended session answers 403; a row that no longer holds a file answers 410. The response sets a strong ETag from the file's SHA-256, Last-Modified from `ready_at`, `Repr-Digest`, an attachment name with an ASCII fallback, and supports ranged GET and `If-Range` through `SwooleBinaryFileResponse`.
+- Fetch confirmation is `POST /api/downloads/{download}/fetched {sha256}`: a matching checksum moves a ready row to `fetched` with `purge_after` from `download.grace_hours`; a repeat keeps that deadline, a mismatch stays 422, a non-ready row 409 `not_ready`, and an ended row 410. Originals start at stage `checksum`: the create handler queues a signed `ComputeOriginalChecksum` message after the transaction commits, and its handler claims a lease, hashes the library file in 8 MiB pieces while renewing and recording progress, re-checks eligibility and the source pin, and completes or fails the row with `source_changed` / `source_unavailable`. Retrying a failed Original queues its checksum again.
+- `app:download:purge` runs `PurgeDownloadsCommand` inline and a seeded `scheduled_jobs` row runs it every 15 minutes. It expires fetched rows past their grace, releases ready rows after `download.unfetched_days` or when their video is gone, removes ended rows' files under row locks, removes orphan download and estimate directories once unchanged for an hour (estimates after a minute), drops source indexes after 30 days, re-queues unclaimed Original checksums after 15 minutes, and admits storage waiters after its transactions. `DownloadJobExecutor` also re-admits storage waiters when a download ends or becomes ready. The migration renumbers to `Version20261220170000` to remain after the existing migration history; it adds the transfer/purge indexes and the schedule. The cache sweep now ignores `downloads`, `encoder-qualification`, `qol-state`, `subtitle-assets` and `timeline-previews` in both directory listing and size accounting.
+- Transfer authorization uses `SignInSessionsInterface`: a chain is live while it holds an unconsumed, unexpired refresh token for an enabled, in-epoch account and a non-revoked client, so access-token rotation keeps URLs working and logout, password change from another session, client revocation and refresh reuse end them. The signed-in-devices command constructor now has an application-layer `forChain()` factory so the controller no longer imports Auth Domain; the audio-track inventory port is a published Catalog contract in deptrac.
+- Open: a transfer URL is not checked against a production-firewall integration test separate from the functional suite; `SignedDeliveryFirewallTest` covers other signed routes and `DownloadTransferTest` covers logout, revocation and password-change expiry through the test firewall.
 
 ### U13. Device presets
 
@@ -1272,6 +1278,46 @@ Build, Download domain (U3, U4) and Encode (U6) start at once. Build's U2 starts
 - Forgetting the device removes its presets.
 
 **Verification:** `php scripts/test.php run functional tests/Functional/Download/DownloadPresetTest.php` and `composer openapi`.
+
+- As landed: four routes under `/api/devices/{deviceId}/download-presets` and the
+  `library` scope manage a device's presets: `download_preset_list`,
+  `download_preset_create`, `download_preset_update` and `download_preset_delete`.
+  Update is a `PATCH` of `name`, `isDefault` or both; delete answers 204. A device that
+  is not the member's answers 404, and so does a preset of another device. A name is
+  trimmed and has 1 to 64 characters; a name the device already has answers 409
+  `name_taken`. A resolution that is neither `source` nor a ladder tier, a codec that
+  downloads are not encoded to, or a quality level above 5 answers 400.
+- Preset writes are serialized by a transaction-scoped advisory lock per member and
+  device. A new preset is inserted unmarked, and only then is the previous default
+  unmarked and the new one marked. The insert's foreign keys take their key-share locks
+  on the device and user rows before any preset row is locked, which is the order a
+  deletion's cascade takes
+  ([a-parent-delete-cascade-deadlocks-with-a-writer-that-holds-a-child-row.md](../solutions/runtime-errors/a-parent-delete-cascade-deadlocks-with-a-writer-that-holds-a-child-row.md)).
+  U4's schema already holds presets, so U13 adds no migration.
+- A start sends `presetId` in place of `selection` to `POST /api/downloads`; a request
+  that names both or neither answers 422. The checks run in this order: a repeated
+  `requestId` (200), a refused member (403, `downloads_disabled` included), a device that
+  is not the member's (422 `unknown_device`), a preset that is not the device's (422
+  `unknown_preset`), a choice the preset cannot have (409 with the choice's reason), and
+  an unreadable source (404). The download then joins the queue as a selection's does.
+- A preset's resolution is a ceiling. A source whose frame's reference tier is at or
+  below the ceiling keeps its own frame, named `source` or by the tier of that frame,
+  such as `1080p` for 1920x1080. A larger source takes the ceiling's tier. A tier
+  refused as `above_source` or `user_cap` gives way to the next one down. Any other
+  refusal answers 409, including `quality_policy`, and `server_cannot_encode` for a
+  Dolby Vision profile 5 source larger than lavapipe converts.
+- Each audio language takes one track in that language, the default one first, in the
+  preset's order. Languages are compared after `SubtitleLanguage::normalize`, so `dan`
+  matches `da`. An item with none of the languages takes its default track, or else its
+  first. A preset that keeps HDR makes an SDR download of an SDR source; on an HDR
+  source, a device that cannot show HDR answers 409 `device_cannot_decode`.
+- Left out: subtitles. A preset stores its subtitle language and burn-in flag, but a
+  start carries no subtitles, because neither the create request nor the encode carries
+  any yet (U11). The scenario "no subtitles on an item without its subtitle language"
+  therefore holds only because no start carries subtitles. A preset is always a
+  conversion, as U4's `PresetChoices` requires.
+- Open: no test runs two writers on one device at once, so the lock order is reasoned,
+  not tested.
 
 ### U14. Revocation and release
 

@@ -35,8 +35,8 @@ deptrac:
       groups:
         Shared: ['Shared Domain', 'Shared Application', 'Shared Infrastructure', 'Shared Live Snapshot Infrastructure', 'Shared Interface']
         Activity: ['Activity Play Recording Contract', 'Activity Episode Advance Contract', 'Activity Viewing State Contract', 'Activity Watched Mark Move Contract', 'Activity Artist Merge Contract', 'Activity Album Merge Contract', 'Activity Love Contract', 'Activity Domain', 'Activity Application', 'Activity Infrastructure', 'Activity Resources', 'Activity Interface']
-        Auth: ['Auth Subsonic Contract', 'Auth Live Authority Contract', 'Auth Domain', 'Auth Identity Contract', 'Auth User Identifier Contract', 'Auth Device Approval Event Contract', 'Auth WebSocket Contract', 'Auth Self-Registration Contract', 'Auth Guest Account Contract', 'Auth People Directory Contract', 'Auth Application', 'Auth Infrastructure', 'Auth Resources', 'Auth Interface']
-        Catalog: ['Catalog Disc Title Contract', 'Catalog Movie Discovery Contract', 'Catalog Movie Resource Contract', 'Catalog Member Viewing Contract', 'Catalog Playable Media Contract', 'Catalog Watchable Title Adapter', 'Catalog Watchable Title Contract', 'Catalog Video Contract', 'Catalog Video Refresh Contract', 'Catalog Song Availability Contract', 'Catalog Song Lookup Contract', 'Catalog Movie Contract', 'Catalog Director Contract', 'Catalog Person Contract', 'Catalog Domain', 'Catalog Application', 'Catalog Infrastructure', 'Catalog Video Match Adapters', 'Catalog Persistence Associations', 'Catalog Resources', 'Catalog Interface']
+        Auth: ['Auth Subsonic Contract', 'Auth Live Authority Contract', 'Auth SignIn Session Contract', 'Auth Domain', 'Auth Identity Contract', 'Auth User Identifier Contract', 'Auth Device Approval Event Contract', 'Auth WebSocket Contract', 'Auth Self-Registration Contract', 'Auth Guest Account Contract', 'Auth People Directory Contract', 'Auth Application', 'Auth Infrastructure', 'Auth Resources', 'Auth Interface']
+        Catalog: ['Catalog Disc Title Contract', 'Catalog Movie Discovery Contract', 'Catalog Movie Resource Contract', 'Catalog Member Viewing Contract', 'Catalog Playable Media Contract', 'Catalog Video Title Contract', 'Catalog Audio Track Contract', 'Catalog Watchable Title Adapter', 'Catalog Watchable Title Contract', 'Catalog Video Contract', 'Catalog Video Refresh Contract', 'Catalog Song Availability Contract', 'Catalog Song Lookup Contract', 'Catalog Movie Contract', 'Catalog Director Contract', 'Catalog Person Contract', 'Catalog Domain', 'Catalog Application', 'Catalog Infrastructure', 'Catalog Video Match Adapters', 'Catalog Persistence Associations', 'Catalog Resources', 'Catalog Interface']
         Filesystem: ['Filesystem Infrastructure', 'Filesystem Application', 'Filesystem Command', 'Filesystem Mime', 'Filesystem Watcher']
         Library: ['Library Intro Settings Contract', 'Library Live Audience Contract', 'Library File Availability Contract', 'Library Type Lookup Contract', 'Library Read Scope Contract', 'Library Content Stats Contract', 'Library Files Discovered Contract', 'Library Disc Backup Contract', 'Library Provisioning Contract', 'Library Media Files Contract', 'Library Access Grant Contract', 'Library Domain', 'Library Application', 'Library Infrastructure', 'Library Resources', 'Library Interface']
         Lyrics: ['Lyrics Fetch Request Contract', 'Lyrics Album Merge Contract', 'Lyrics Domain', 'Lyrics Application', 'Lyrics Infrastructure', 'Lyrics Resources', 'Lyrics Interface']
@@ -264,6 +264,12 @@ deptrac:
         - type: classLike
           value: '^App\\Auth\\Application\\(Port\\CurrentUserAuthorityReader|DTO\\CurrentUserAuthority)$'
 
+    # The sign-in session of the current request and whether one still lives, for the download transfer.
+    - name: 'Auth SignIn Session Contract'
+      collectors:
+        - type: classLike
+          value: '^App\\Auth\\Application\\Port\\SignInSessionsInterface$'
+
     # Whether self-registration is open, for the configuration check that needs mail behind it.
     - name: 'Auth Self-Registration Contract'
       collectors:
@@ -310,6 +316,8 @@ deptrac:
               value: '^App\\Auth\\Application\\(Port\\PeopleDirectoryInterface|DTO\\DirectoryPerson)$'
             - type: classLike
               value: '^App\\Auth\\Application\\(Port\\SubsonicAuthenticationInterface|DTO\\SubsonicAccount)$'
+            - type: classLike
+              value: '^App\\Auth\\Application\\Port\\SignInSessionsInterface$'
 
     - name: 'Auth Infrastructure'
       collectors:
@@ -399,6 +407,18 @@ deptrac:
         - type: classLike
           value: '^App\\Catalog\\Application\\(Port\\PlayableMediaReadInterface|Dto\\PlayableMedia)$'
 
+    # The title, year, series and numbers a downloaded file is named by.
+    - name: 'Catalog Video Title Contract'
+      collectors:
+        - type: classLike
+          value: '^App\\Catalog\\Application\\(Port\\VideoTitleReadInterface|Dto\\VideoTitle)$'
+
+    # A video's audio tracks, for the series audio preference that chooses among them.
+    - name: 'Catalog Audio Track Contract'
+      collectors:
+        - type: classLike
+          value: '^App\\Catalog\\Application\\Port\\AudioTrackInventoryPort$'
+
     - name: 'Catalog Disc Title Contract'
       collectors:
         - type: classLike
@@ -425,7 +445,11 @@ deptrac:
             - type: classLike
               value: '^App\\Catalog\\Application\\(Port\\PlayableMediaReadInterface|Dto\\PlayableMedia)$'
             - type: classLike
+              value: '^App\\Catalog\\Application\\(Port\\VideoTitleReadInterface|Dto\\VideoTitle)$'
+            - type: classLike
               value: '^App\\Catalog\\Application\\(Port\\WatchableTitlePortInterface|Dto\\Watchable(Targets?|Video))$'
+            - type: classLike
+              value: '^App\\Catalog\\Application\\Port\\AudioTrackInventoryPort$'
             - type: classLike
               value: '^App\\Catalog\\Application\\Port\\VideoMatchRefreshInterface$'
             - type: classLike
@@ -1658,6 +1682,9 @@ deptrac:
     'Auth Live Authority Contract':
       - Core
       - 'Shared Domain'
+    'Auth SignIn Session Contract':
+      - Core
+      - 'Shared Domain'
     'Auth WebSocket Contract': []
     'Auth Identity Contract': []
     'Auth User Identifier Contract':
@@ -1699,6 +1726,7 @@ deptrac:
       - 'Rate Limiter Contracts'
       - 'Auth Subsonic Contract'
       - 'Auth Live Authority Contract'
+      - 'Auth SignIn Session Contract'
       - 'Auth Guest Account Contract'
       - 'Auth People Directory Contract'
       - 'Auth WebSocket Contract'
@@ -1766,6 +1794,12 @@ deptrac:
       - Core
       - 'Shared Domain'
     'Catalog Playable Media Contract':
+      - Core
+      - 'Shared Domain'
+    'Catalog Video Title Contract':
+      - Core
+      - 'Shared Domain'
+    'Catalog Audio Track Contract':
       - Core
       - 'Shared Domain'
     'Catalog Disc Title Contract':
@@ -1838,6 +1872,8 @@ deptrac:
     'Catalog Infrastructure':
       - 'Catalog Disc Title Contract'
       - 'Catalog Playable Media Contract'
+      - 'Catalog Video Title Contract'
+      - 'Catalog Audio Track Contract'
       - 'Catalog Movie Discovery Contract'
       - 'Activity Movie History Contract'
       - 'Activity Love Contract'
@@ -2491,6 +2527,7 @@ deptrac:
     'UserPreference Application':
       - 'Catalog Video Contract'
       - 'Catalog Watchable Title Contract'
+      - 'Catalog Audio Track Contract'
       - 'Library Read Scope Contract'
       - Core
       - 'UserPreference Domain'
@@ -2566,6 +2603,9 @@ deptrac:
       - 'Download Work Source Contract'
       - 'Auth Guest Account Contract'
       - 'Auth Live Authority Contract'
+      - 'Auth SignIn Session Contract'
+      - 'Catalog Video Title Contract'
+      - 'Scheduler Schedulable Contract'
       - 'Catalog Video Contract'
       - 'Media Original Playability Contract'
       - 'Media Playback Access Contract'

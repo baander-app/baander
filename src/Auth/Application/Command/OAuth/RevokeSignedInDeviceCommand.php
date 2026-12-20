@@ -17,4 +17,10 @@ final readonly class RevokeSignedInDeviceCommand
         public ChainId $chainId,
     ) {
     }
+
+    /** @throws \InvalidArgumentException when the chain identifier is not a UUID */
+    public static function forChain(Uuid $userId, string $chainId): self
+    {
+        return new self($userId, ChainId::fromString($chainId));
+    }
 }

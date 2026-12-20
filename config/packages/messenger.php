@@ -6,6 +6,7 @@ use App\Catalog\Application\Command\BatchExtractCoversCommand;
 use App\Catalog\Application\Message\DrainAlbumMatchesMessage;
 use App\Catalog\Application\Message\DrainVideoMatchesMessage;
 use App\Catalog\Application\Message\RefreshVideoMatchMessage;
+use App\Download\Application\Message\ComputeOriginalChecksum;
 use App\Library\Application\Command\ScanLibraryCommand;
 use App\Library\Application\Message\DiscBackupObserved;
 use App\Library\Application\Message\FilesDiscovered;
@@ -179,6 +180,12 @@ return static function (ContainerConfigurator $container): void {
         PrepareTimelinePreview::class => [
             'transport' => 'async',
             'resource_class' => 'cpu',
+            'default' => true,
+        ],
+        // Reads a library file once to hash it, under a lease the handler renews.
+        ComputeOriginalChecksum::class => [
+            'transport' => 'async',
+            'resource_class' => 'io',
             'default' => true,
         ],
         SendWebhookCommand::class => [

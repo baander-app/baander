@@ -6,6 +6,7 @@ namespace App\Download\Application\Service;
 
 use App\Catalog\Application\Dto\VideoSourceMetadata;
 use App\Catalog\Application\Port\VideoPortInterface;
+use App\Download\Application\DTO\DownloadChoiceList;
 use App\Download\Application\DTO\DownloadChoiceReason;
 use App\Download\Application\DTO\DownloadDevice;
 use App\Download\Application\DTO\DownloadRefusal;
@@ -51,6 +52,19 @@ final readonly class DownloadOffer
         }
 
         return $this->source($member, $video) ?? DownloadRefusal::MediaUnavailable;
+    }
+
+    /**
+     * The choices the video offers the device; a refusal of the member. A member whose download
+     * permission is off is refused: the choices refuse every option for it, the Original first.
+     */
+    public function choices(Uuid $member, PublicId $video, DownloadDevice $device): DownloadChoiceList|DownloadRefusal
+    {
+        $choices = $this->choices->choices($member, $video, $device);
+
+        return $choices instanceof DownloadChoiceList && $choices->original === DownloadChoiceReason::DownloadsDisabled
+            ? DownloadRefusal::DownloadsDisabled
+            : $choices;
     }
 
     /** The video's source as the member's libraries hold it now; null when they do not or its file cannot be read. */

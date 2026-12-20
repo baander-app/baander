@@ -12,6 +12,7 @@ use App\Download\Application\DTO\RequestedDownload;
 use App\Download\Application\Service\DownloadEligibility;
 use App\Download\Application\Service\DownloadIntake;
 use App\Download\Application\Service\DownloadOffer;
+use App\Download\Application\Service\OriginalChecksums;
 use App\Download\Application\Service\StorageAdmission;
 use App\Download\Domain\Model\DownloadState;
 use App\Download\Domain\Model\OfflineDownload;
@@ -22,11 +23,12 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
  * Queues a member's failed download again. While its source is the file it was pinned to, the same
- * download waits at the back of the queue and its work child resumes from what it kept, or starts
- * again on another encoder. A source that changed since gets a new download of the same selection,
- * pinned to the file as it is now, under a request ID derived from the failed one, so a repeated
- * retry answers that download. The device's capabilities are not stored, so the new download is not
- * checked against the choices again.
+ * download waits at the back of the queue and its work child resumes from what it kept, unless the
+ * purge removed it, or starts again on another encoder; an Original is prepared by its checksum
+ * again. A source that changed since gets a new download of the same selection, pinned to the file
+ * as it is now, under a request ID derived from the failed one, so a repeated retry answers that
+ * download. The device's capabilities are not stored, so the new download is not checked against
+ * the choices again.
  *
  * The member's request lock comes first, then the admission lock, then the download's row.
  */
@@ -45,6 +47,7 @@ final readonly class RetryDownloadHandler
         private DownloadOffer $offer,
         private DownloadIntake $intake,
         private StorageAdmission $admission,
+        private OriginalChecksums $checksums,
         private TransactionPortInterface $transaction,
     ) {
     }
@@ -93,8 +96,11 @@ final readonly class RetryDownloadHandler
         self::assertFailed($download);
         $this->intake->assertBelowActiveLimit($command->member);
         $download->requeue();
-        $this->admission->admit($download);
+        if (!$download->getSelection()->original) {
+            $this->admission->admit($download);
+        }
         $this->downloads->save($download);
+        $this->checksums->start($download);
 
         return new RequestedDownload($download, false);
     }

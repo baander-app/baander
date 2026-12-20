@@ -10,10 +10,6 @@ use App\Shared\Domain\Model\Setting\SettingScope;
 use App\Shared\Domain\Model\Setting\SettingValueType;
 use App\Transcode\Application\DTO\RequestedQuality;
 
-/**
- * A setting nothing reads yet is marked not enforced, so the admin page does not promise a limit
- * that is not applied.
- */
 final class DownloadSettingDefinitions implements SettingDefinitionProviderInterface
 {
     public const string ALLOWED = 'download.allowed';
@@ -94,7 +90,6 @@ final class DownloadSettingDefinitions implements SettingDefinitionProviderInter
             group: self::GROUP,
             default: 24,
             min: 1,
-            enforced: false,
         );
 
         yield new SettingDefinition(
@@ -106,7 +101,6 @@ final class DownloadSettingDefinitions implements SettingDefinitionProviderInter
             group: self::GROUP,
             default: 30,
             min: 1,
-            enforced: false,
         );
     }
 }

@@ -25,7 +25,8 @@ use DateTimeImmutable;
  * Puts a member's new download in the queue, inside the caller's transaction and under the
  * member's request lock. A conversion reserves 2.2 times the size it is computed to have, or that
  * a fresh estimate of its samples measured, which it keeps; a quality level without one reserves
- * once its samples ran. The storage then admits it or makes it wait.
+ * once its samples ran. The storage then admits it or makes it wait. An Original's checksum is
+ * queued for once the caller's command returned.
  */
 final readonly class DownloadIntake
 {
@@ -38,6 +39,7 @@ final readonly class DownloadIntake
         private EstimateKeys $keys,
         private DownloadEstimateRepositoryInterface $estimates,
         private UserSettingsContractInterface $settings,
+        private OriginalChecksums $checksums,
     ) {
     }
 
@@ -64,6 +66,7 @@ final readonly class DownloadIntake
             $this->admission->admit($download);
         }
         $this->downloads->add($download);
+        $this->checksums->start($download);
 
         return $download;
     }

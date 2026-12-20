@@ -40,6 +40,24 @@ interface DownloadEstimateRepositoryInterface
     public function latestResult(string $sampleKey, ?string $cacheKey, DateTimeImmutable $since): ?EstimateResult;
 
     /**
+     * The estimates among these that ended, ready, failed or cancelled, and were unchanged for the
+     * given seconds: a measured result that replaced a running estimate ends it without its
+     * holder, which stops at its next write.
+     *
+     * @param list<PublicId> $publicIds
+     * @return list<PublicId>
+     */
+    public function settled(array $publicIds, int $quietSeconds): array;
+
+    /**
+     * The estimates among these that exist.
+     *
+     * @param list<PublicId> $publicIds
+     * @return list<PublicId>
+     */
+    public function existing(array $publicIds): array;
+
+    /**
      * The estimates a media worker may claim now, oldest first: running ones whose lease lapsed and
      * queued ones.
      *

@@ -12,6 +12,7 @@ use App\Download\Domain\Model\EstimateRequest;
 use App\Download\Domain\Model\EstimateResult;
 use App\Download\Domain\Model\EstimateState;
 use App\Download\Domain\Model\FailureReason;
+use App\Download\Domain\Model\FetchConfirmation;
 use App\Download\Domain\Model\OfflineDownload;
 use App\Download\Domain\Model\PauseReason;
 use App\Download\Domain\Model\PreparationStage;
@@ -154,6 +155,93 @@ final class OfflineDownloadTest extends TestCase
         self::assertGreaterThan(new DateTimeImmutable('2026-12-17 00:00:00'), $download->getState()->queuedAt, 'It joins the back of the queue.');
     }
 
+    public function testAFailedOriginalIsPreparedByItsChecksumAgainWithoutJoiningTheQueue(): void
+    {
+        $download = OfflineDownload::request(new Uuid(), new PublicId(), new Uuid(), DownloadSelection::original(), self::pin(), 'request');
+        $download->getState()->state = DownloadState::Failed;
+        $download->getState()->stage = PreparationStage::Checksum;
+        $download->getState()->reason = FailureReason::SourceUnavailable;
+        $download->getState()->progressPercent = 60;
+
+        self::assertTrue($download->requeue());
+
+        self::assertSame([DownloadState::Preparing, PreparationStage::Checksum, null, 0], [$download->getDownloadState(), $download->getStage(), $download->getReason(), $download->getProgressPercent()]);
+        self::assertTrue($download->awaitsChecksum());
+    }
+
+    public function testOnlyAnOriginalBeingPreparedAwaitsItsChecksum(): void
+    {
+        $original = OfflineDownload::request(new Uuid(), new PublicId(), new Uuid(), DownloadSelection::original(), self::pin(), 'request');
+        $conversion = self::conversion();
+        $conversion->getState()->state = DownloadState::Preparing;
+        $conversion->getState()->stage = PreparationStage::Checksum;
+
+        self::assertTrue($original->awaitsChecksum());
+        self::assertFalse($conversion->awaitsChecksum());
+        $original->getState()->state = DownloadState::Ready;
+        $original->getState()->stage = null;
+        self::assertFalse($original->awaitsChecksum());
+    }
+
+    public function testConfirmingAFetchWithTheFilesChecksumStartsTheGracePeriodOnce(): void
+    {
+        $download = self::ready();
+
+        $checksum = strtoupper(str_repeat('ab', 32));
+        $confirmed = $download->confirmFetch($checksum, 24);
+        $fetchedAt = $download->getState()->fetchedAt;
+        $purgeAfter = $download->getState()->purgeAfter;
+        $repeated = $download->confirmFetch(str_repeat('ab', 32), 48);
+
+        self::assertSame([FetchConfirmation::Confirmed, FetchConfirmation::Repeated], [$confirmed, $repeated]);
+        self::assertSame(DownloadState::Fetched, $download->getDownloadState());
+        self::assertNotNull($fetchedAt);
+        self::assertEquals($fetchedAt->modify('+24 hours'), $purgeAfter);
+        self::assertSame([$fetchedAt, $purgeAfter], [$download->getState()->fetchedAt, $download->getState()->purgeAfter], 'A repeat keeps the grace period it started.');
+    }
+
+    public function testAFetchWithAnotherChecksumKeepsTheDownloadAsItWas(): void
+    {
+        $download = self::ready();
+
+        $checksum = str_repeat('cd', 32);
+        self::assertSame(FetchConfirmation::ChecksumMismatch, $download->confirmFetch($checksum, 24));
+
+        self::assertSame(DownloadState::Ready, $download->getDownloadState());
+        self::assertNull($download->getState()->purgeAfter);
+    }
+
+    /** @return iterable<string, array{DownloadState, FetchConfirmation}> */
+    public static function unconfirmable(): iterable
+    {
+        yield 'queued' => [DownloadState::Queued, FetchConfirmation::NotReady];
+        yield 'preparing' => [DownloadState::Preparing, FetchConfirmation::NotReady];
+        yield 'paused' => [DownloadState::Paused, FetchConfirmation::NotReady];
+        yield 'failed' => [DownloadState::Failed, FetchConfirmation::NotReady];
+        yield 'cancelled' => [DownloadState::Cancelled, FetchConfirmation::Gone];
+        yield 'released' => [DownloadState::Released, FetchConfirmation::Gone];
+        yield 'expired' => [DownloadState::Expired, FetchConfirmation::Gone];
+    }
+
+    #[DataProvider('unconfirmable')]
+    public function testOnlyADownloadThatHoldsItsFileIsConfirmed(DownloadState $state, FetchConfirmation $answer): void
+    {
+        $download = self::ready();
+        $download->getState()->state = $state;
+
+        $checksum = str_repeat('ab', 32);
+        self::assertSame($answer, $download->confirmFetch($checksum, 24));
+        self::assertSame($state, $download->getDownloadState());
+        self::assertNull($download->getState()->fetchedAt);
+    }
+
+    public function testAGracePeriodLastsAtLeastAnHour(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        self::ready()->confirmFetch(str_repeat('ab', 32), 0);
+    }
+
     public function testOnlyAFailedDownloadIsQueuedAgain(): void
     {
         $download = self::conversion();
@@ -216,6 +304,18 @@ final class OfflineDownloadTest extends TestCase
     private static function conversion(): OfflineDownload
     {
         return OfflineDownload::request(new Uuid(), new PublicId(), new Uuid(), DownloadSelection::converted('720p', 'h264', RateMode::Bitrate, 4_000_000, [1]), self::pin(), 'request');
+    }
+
+    private static function ready(): OfflineDownload
+    {
+        $download = self::conversion();
+        $download->getState()->state = DownloadState::Ready;
+        $download->getState()->reason = null;
+        $download->getState()->fileBytes = 4096;
+        $download->getState()->sha256 = str_repeat('ab', 32);
+        $download->getState()->readyAt = new DateTimeImmutable();
+
+        return $download;
     }
 
     private static function pin(): SourcePin

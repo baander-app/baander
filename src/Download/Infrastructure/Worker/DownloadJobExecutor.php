@@ -28,10 +28,11 @@ use Symfony\Component\Filesystem\Filesystem;
 /**
  * Prepares one download in a media child: it claims the row under a new lease generation, checks the
  * member's eligibility, measures a quality-level download that has no estimate by its samples and
- * reserves its storage from the result, encodes the file, hashes it in pieces and makes the row ready. A run whose
- * slot is taken back or whose worker stops ends its running command, keeps its closed chunks and
- * audio tracks, and leaves the row paused or queued under its lease. Its work and its file live under
- * the download's directory in the convert storage.
+ * reserves its storage from the result, encodes the file, hashes it in pieces and makes the row ready.
+ * A run whose slot is taken back or whose worker stops ends its running command, keeps its closed
+ * chunks and audio tracks, and leaves the row paused or queued under its lease. A run that ends the
+ * download or makes it ready admits the downloads waiting for the storage it freed. Its work and its
+ * file live under the download's directory in the convert storage.
  */
 final readonly class DownloadJobExecutor
 {
@@ -70,7 +71,7 @@ final readonly class DownloadJobExecutor
             default => null,
         };
         if ($ending !== null) {
-            $this->downloads->release($lease, $ending);
+            $this->releaseStorage($this->downloads->release($lease, $ending));
 
             return;
         }
@@ -83,7 +84,7 @@ final readonly class DownloadJobExecutor
             $sha256 = $bytes === null ? null : $this->checksum($directory . '/' . self::FILE, $run);
         } catch (OfflineEncodeFailedException $failure) {
             $this->logger->warning('A download failed to encode.', ['download' => $download->getPublicId()->toString(), 'reason' => $failure->error->value, 'exception' => $failure]);
-            $this->downloads->release($lease, FailureReason::from($failure->error->value));
+            $this->releaseStorage($this->downloads->release($lease, FailureReason::from($failure->error->value)));
 
             return;
         }
@@ -97,6 +98,24 @@ final readonly class DownloadJobExecutor
         }
         if ($this->downloads->complete($lease, $bytes, $sha256)) {
             new Filesystem()->remove($directory . '/work');
+            $this->releaseStorage(true);
+        }
+    }
+
+    /**
+     * A download that ended or became ready frees the reservation, or its part above the file, for
+     * the downloads waiting for storage. Their admission runs in its own transaction; one that fails
+     * leaves them waiting for the next request, cancellation or purge, and the download as it ended.
+     */
+    private function releaseStorage(bool $released): void
+    {
+        if (!$released) {
+            return;
+        }
+        try {
+            $this->admission->readmit();
+        } catch (\Throwable $failure) {
+            $this->logger->error('The downloads waiting for storage could not be admitted again.', ['exception' => $failure]);
         }
     }
 

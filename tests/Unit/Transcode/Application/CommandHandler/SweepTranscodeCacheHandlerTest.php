@@ -281,6 +281,47 @@ final class SweepTranscodeCacheHandlerTest extends TestCase
         $this->assertContains($old->toString(), $result->deletedDirectories);
     }
 
+    public function testDirectoriesOtherServicesKeepInTheStorageRootAreNeitherCountedNorSwept(): void
+    {
+        $large = str_repeat('x', 65536);
+        $day = 3600 * 26;
+        $download = (new PublicId())->toString();
+        $foreign = [
+            'downloads/' . $download . '/file.mp4',
+            'downloads/sources/0123456789abcdef.index',
+            'downloads/estimates/' . (new PublicId())->toString() . '/sample.mp4',
+            'encoder-qualification/probe.mp4',
+            'qol-state/governor_state.json',
+            'subtitle-assets/0123456789abcdef/subtitles.ass',
+            'timeline-previews/0123456789abcdef/sprite.jpg',
+        ];
+        foreach ($foreign as $path) {
+            $this->writeSegment($this->cacheRoot . '/' . dirname($path), basename($path), $large, $day);
+        }
+        $expired = Uuid::v7()->toString();
+        $older = Uuid::v7()->toString();
+        $newer = Uuid::v7()->toString();
+        $this->writeSegment($this->cacheRoot . '/' . $expired . '/p1080', 'a.m4s', 'data', $day);
+        $this->writeSegment($this->cacheRoot . '/' . $older . '/p1080', 'a.m4s', 'old', 600);
+        $this->writeSegment($this->cacheRoot . '/' . $newer . '/p1080', 'a.m4s', 'new', 60);
+
+        // A budget of 4 bytes: the age limit takes the expired unit, the budget only the older idle one.
+        $result = $this->buildHandler()->sweep(['ttl_hours' => 24, 'max_gb' => 4 / 1024 ** 3]);
+
+        self::assertSame([$expired, $older], $result->deletedDirectories);
+        self::assertSame([$newer], $result->retainedDirectories);
+        self::assertSame([], $result->skippedActive);
+        self::assertSame([10, 3], [$result->totalCacheBytesBefore, $result->totalCacheBytesAfter]);
+        self::assertSame(7, $result->bytesFreed);
+        foreach (['downloads', 'encoder-qualification', 'qol-state', 'subtitle-assets', 'timeline-previews'] as $directory) {
+            self::assertNotContains($directory, [...$result->deletedDirectories, ...$result->retainedDirectories, ...$result->skippedActive]);
+        }
+        foreach ($foreign as $path) {
+            self::assertSame($large, file_get_contents($this->cacheRoot . '/' . $path), $path . ' stays.');
+        }
+        self::assertFileExists($this->cacheRoot . '/' . $newer . '/p1080/a.m4s');
+    }
+
     public function testSizeBudgetDoesNotEvictActiveDirectories(): void
     {
         $active = Uuid::v7();

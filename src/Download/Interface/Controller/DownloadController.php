@@ -59,7 +59,7 @@ final readonly class DownloadController
     #[OA\Operation\Post(
         path: '/api/downloads',
         summary: 'Start a download of a video to one of the caller\'s devices',
-        description: 'Checks the selection against the choices the video offers the device, pins the source file and queues the download. A conversion reserves 2.2 times its estimated size in the download storage before its first encode: the computed size of the bitrate and size modes, or a quality level\'s estimate measured within 30 days. A quality level without one measures its samples first, as its `sampling` stage, and reserves from them. A download the storage cannot hold yet waits as `queued` with `reason` `storage`; one whose reservation alone exceeds the storage limit is `failed` with `server_storage_full`. An Original is the source file itself, prepared by its checksum. A repeat of a `requestId` answers the download the first request created, as it stands, with 200.',
+        description: 'Checks the selection, or the selection one of the device\'s presets resolves to, against the choices the video offers the device, pins the source file and queues the download. A conversion reserves 2.2 times its estimated size in the download storage before its first encode: the computed size of the bitrate and size modes, or a quality level\'s estimate measured within 30 days. A quality level without one measures its samples first, as its `sampling` stage, and reserves from them. A download the storage cannot hold yet waits as `queued` with `reason` `storage`; one whose reservation alone exceeds the storage limit is `failed` with `server_storage_full`. An Original is the source file itself, prepared by its checksum. A repeat of a `requestId` answers the download the first request created, as it stands, with 200.',
         requestBody: new OA\RequestBody(
             required: true,
             content: new OA\MediaType\Json(schema: new OA\Schema(ref: DownloadCreateRequest::class)),
@@ -82,12 +82,12 @@ final readonly class DownloadController
             new OA\Response(response: '404', description: 'The caller\'s own libraries do not hold the video, or its file cannot be read', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class))),
             new OA\Response(
                 response: '409',
-                description: 'The caller has as many downloads queued, preparing or paused as their limit allows (`error.details.reason` `active_limit`)',
+                description: 'The caller has as many downloads queued, preparing or paused as their limit allows (`error.details.reason` `active_limit`), or the choices do not offer what the preset resolves to: `error.details.reason` is the choice\'s reason',
                 content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
             ),
             new OA\Response(
                 response: '422',
-                description: 'The request is invalid, `deviceId` is not one of the caller\'s devices (`error.details.reason` `unknown_device`), or the choices do not offer the selection: `error.details.reason` is the choice\'s reason',
+                description: 'The request is invalid or names both or neither of `selection` and `presetId`, `deviceId` is not one of the caller\'s devices (`error.details.reason` `unknown_device`), `presetId` is not one of the device\'s presets (`unknown_preset`), or the choices do not offer the selection: `error.details.reason` is the choice\'s reason',
                 content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
             ),
         ],
@@ -101,7 +101,7 @@ final readonly class DownloadController
                 PublicId::fromString($request->video),
                 PublicId::fromString($request->deviceId),
                 $request->device->device(),
-                $request->selection->selection()->selection(),
+                $request->selection === null ? PublicId::fromString((string) $request->presetId) : $request->selection->selection()->selection(),
                 strtolower($request->requestId),
             ));
         } catch (InvalidArgumentException $invalid) {
@@ -111,6 +111,7 @@ final readonly class DownloadController
         return match (true) {
             $answer === DownloadRefusal::MediaUnavailable => $this->notFound(),
             $answer instanceof DownloadRefusal => $this->refused($answer),
+            $answer instanceof DownloadChoiceReason && $request->presetId !== null => $this->errorResponse($this->trans('errors.client_error.default'), Response::HTTP_CONFLICT, ['reason' => $answer->value]),
             $answer instanceof DownloadChoiceReason => $this->errorResponse($this->trans('errors.validation.failed'), Response::HTTP_UNPROCESSABLE_ENTITY, ['reason' => $answer->value]),
             $answer instanceof RequestedDownload => $this->requested($answer),
             default => throw new LogicException('A download request answers a download or a refusal.'),

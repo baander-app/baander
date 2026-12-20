@@ -51,6 +51,11 @@ use Throwable;
  * Neither the TTL nor the size budget applies to them. Files the sweep cannot measure or remove
  * stay, are logged, and are named in the result; the next sweep tries them again.
  *
+ * Other services keep directories in the same storage root: the offline downloads (`downloads`),
+ * encoder qualification, QoL state, subtitle assets and timeline previews. They are no cache units,
+ * so the sweep neither counts them toward the size budget nor removes them, and the result names
+ * none of them. Any other child directory whose name is no UUID counts toward the budget but stays.
+ *
  * The sweep also fails each disc menu or title whose worker stopped renewing its lease, as its
  * player's next read would, and then deletes the disc menu sessions that failed or closed more
  * than a day ago, so a session it fails goes a day later. Both work a batch per statement, so

@@ -223,6 +223,31 @@ final class DownloadYieldTest extends TestCase
         self::assertSame([], $this->daemonChildren());
     }
 
+    public function testADownloadThatEndsOrBecomesReadyAdmitsTheDownloadsWaitingForItsStorage(): void
+    {
+        $this->assertJsonResponse($this->authenticatedRequest('PATCH', '/api/admin/settings', $this->createSuperAdminUser(), ['settings' => ['download.storage_limit_gb' => 1]]), 200);
+        $member = $this->member();
+        $departing = $this->member();
+        $completing = $this->download($member);
+        $ending = $this->download($departing);
+        $waiting = [$this->download($member), $this->download($member)];
+        $this->reserve($completing, 0.6, 'slot', '-4 minutes');
+        $this->reserve($ending, 0.3, 'slot', '-3 minutes');
+        $this->reserve($waiting[0], 0.3, 'storage', '-2 minutes');
+        $this->reserve($waiting[1], 0.3, 'storage', '-1 minute');
+        self::getContainer()->get(LibraryAccessPortInterface::class)->revoke($departing->getId(), $this->library()->getId());
+
+        $this->runDownload($ending, static fn (): bool => false);
+
+        self::assertSame([DownloadState::Cancelled, 'access_revoked'], $this->stateOf($ending));
+        self::assertSame([[DownloadState::Queued, 'slot'], [DownloadState::Queued, 'storage']], array_map($this->stateOf(...), $waiting), 'The ended download\'s reservation admits the first waiting download.');
+
+        $this->runDownload($completing, static fn (): bool => false);
+
+        self::assertSame([DownloadState::Ready, null], $this->stateOf($completing));
+        self::assertSame([DownloadState::Queued, 'slot'], $this->stateOf($waiting[1]), 'The ready download holds only its file\'s size.');
+    }
+
     public function testAYieldOrAStopDuringAHoldEndsTheStoppedCommandAndTheSlotServesTheNextChild(): void
     {
         foreach (['yield' => [DownloadState::Paused, 'live_playback'], 'stop' => [DownloadState::Queued, 'slot']] as $ending => $state) {
@@ -501,6 +526,15 @@ final class DownloadYieldTest extends TestCase
     private function client(?int $niceness = null): NativeExecutionClient
     {
         return new NativeExecutionClient($this->directory . '/native.sock', self::NAMESPACE, str_repeat('a', 32), 1, self::SLOT, ++$this->generation, new DeploymentProfile(), $niceness);
+    }
+
+    /** Gives a queued download a reservation in gigabytes, what it waits for and when it was queued. */
+    private function reserve(OfflineDownload $download, float $gigabytes, string $reason, string $queued): void
+    {
+        $this->connection->executeStatement(
+            'UPDATE offline_downloads SET reserved_bytes = ?, reason = ?, queued_at = ? WHERE id = ?',
+            [(int) ($gigabytes * 1024 ** 3), $reason, new DateTimeImmutable($queued)->format('Y-m-d H:i:s.uP'), $download->getId()->toString()],
+        );
     }
 
     /** @return array{DownloadState, ?string} */

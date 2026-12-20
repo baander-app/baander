@@ -15736,7 +15736,7 @@
                     "Downloads"
                 ],
                 "summary": "Start a download of a video to one of the caller's devices",
-                "description": "Checks the selection against the choices the video offers the device, pins the source file and queues the download. A conversion reserves 2.2 times its estimated size in the download storage before its first encode: the computed size of the bitrate and size modes, or a quality level's estimate measured within 30 days. A quality level without one measures its samples first, as its `sampling` stage, and reserves from them. A download the storage cannot hold yet waits as `queued` with `reason` `storage`; one whose reservation alone exceeds the storage limit is `failed` with `server_storage_full`. An Original is the source file itself, prepared by its checksum. A repeat of a `requestId` answers the download the first request created, as it stands, with 200.",
+                "description": "Checks the selection, or the selection one of the device's presets resolves to, against the choices the video offers the device, pins the source file and queues the download. A conversion reserves 2.2 times its estimated size in the download storage before its first encode: the computed size of the bitrate and size modes, or a quality level's estimate measured within 30 days. A quality level without one measures its samples first, as its `sampling` stage, and reserves from them. A download the storage cannot hold yet waits as `queued` with `reason` `storage`; one whose reservation alone exceeds the storage limit is `failed` with `server_storage_full`. An Original is the source file itself, prepared by its checksum. A repeat of a `requestId` answers the download the first request created, as it stands, with 200.",
                 "operationId": "post_download_create",
                 "requestBody": {
                     "content": {
@@ -15833,7 +15833,7 @@
                         }
                     },
                     "409": {
-                        "description": "The caller has as many downloads queued, preparing or paused as their limit allows (`error.details.reason` `active_limit`)",
+                        "description": "The caller has as many downloads queued, preparing or paused as their limit allows (`error.details.reason` `active_limit`), or the choices do not offer what the preset resolves to: `error.details.reason` is the choice's reason",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -15843,7 +15843,7 @@
                         }
                     },
                     "422": {
-                        "description": "The request is invalid, `deviceId` is not one of the caller's devices (`error.details.reason` `unknown_device`), or the choices do not offer the selection: `error.details.reason` is the choice's reason",
+                        "description": "The request is invalid or names both or neither of `selection` and `presetId`, `deviceId` is not one of the caller's devices (`error.details.reason` `unknown_device`), `presetId` is not one of the device's presets (`unknown_preset`), or the choices do not offer the selection: `error.details.reason` is the choice's reason",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -16408,6 +16408,561 @@
                     },
                     "404": {
                         "description": "The caller has no estimate with that ID",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/devices/{deviceId}/download-presets": {
+            "get": {
+                "tags": [
+                    "Downloads"
+                ],
+                "summary": "List the download presets of one of the caller's devices",
+                "description": "Answers the device's presets, oldest first.",
+                "operationId": "get_download_preset_list",
+                "parameters": [
+                    {
+                        "name": "deviceId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The presets",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/DownloadPresetResource"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The device is not one of the caller's",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Downloads"
+                ],
+                "summary": "Save download choices as a preset of one of the caller's devices",
+                "description": "Stores the choices under a name the device's other presets do not have. A preset saved as the default unmarks the device's default before it. `POST /api/downloads` starts a download from a preset by its `id`.",
+                "operationId": "post_download_preset_create",
+                "parameters": [
+                    {
+                        "name": "deviceId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/DownloadPresetCreateRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "description": "The preset, saved; `Location` names its route",
+                        "headers": {
+                            "Location": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/DownloadPresetResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The choices name a resolution, codec or rate mode no download has, or a quality level outside its range",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The device is not one of the caller's",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The device has a preset of that name (`error.details.reason` `name_taken`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The request is invalid",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/devices/{deviceId}/download-presets/{presetId}": {
+            "patch": {
+                "tags": [
+                    "Downloads"
+                ],
+                "summary": "Rename a preset of one of the caller's devices, or mark or unmark it as the device's default",
+                "description": "Marking a preset as the default unmarks the device's default before it.",
+                "operationId": "patch_download_preset_update",
+                "parameters": [
+                    {
+                        "name": "deviceId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "presetId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/DownloadPresetUpdateRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The preset as it now stands",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/DownloadPresetResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The device is not one of the caller's, or has no preset with that ID",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Another preset of the device has that name (`error.details.reason` `name_taken`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The request is invalid",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Downloads"
+                ],
+                "summary": "Delete a preset of one of the caller's devices",
+                "description": "A deleted default leaves the device without a default. Downloads started from the preset do not change.",
+                "operationId": "delete_download_preset_delete",
+                "parameters": [
+                    {
+                        "name": "deviceId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "presetId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "The preset is deleted"
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The device is not one of the caller's, or has no preset with that ID",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/downloads/{download}/file": {
+            "get": {
+                "tags": [
+                    "Downloads"
+                ],
+                "summary": "Fetch a prepared download's file",
+                "description": "Serves the file at a download's `transferUrl`, which needs no authorization header. Each request checks the token, that the session which read the download still lives, the download's state, and that the member may still download the video; an Original also checks that its library file is the one its checksum was taken of. The response supports byte ranges and `If-Range`, carries a strong `ETag` from the file's SHA-256, `Last-Modified` from when the download became ready, `Repr-Digest` and an attachment name, and is never cached. `HEAD` answers the same headers without the body.",
+                "operationId": "get_download_transfer",
+                "parameters": [
+                    {
+                        "name": "download",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "chain",
+                        "in": "query",
+                        "description": "The session the transfer URL was issued to",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "token",
+                        "in": "query",
+                        "description": "The download's transfer capability",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Range",
+                        "in": "header",
+                        "description": "One byte range, such as `bytes=1048576-`",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "If-Range",
+                        "in": "header",
+                        "description": "The `ETag` of the file a resumed transfer started; another answers the whole file",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The whole file",
+                        "content": {
+                            "application/octet-stream": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "206": {
+                        "description": "The requested range of the file",
+                        "content": {
+                            "application/octet-stream": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The token is wrong or of an earlier transfer generation, the session that read the download ended, or the member may no longer download the video; reading the download again gives a working URL while the member may",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "An Original's library file changed since its checksum was taken (`error.details.reason` `source_changed`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "410": {
+                        "description": "The server no longer keeps the file: the download expired, was released or cancelled",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "416": {
+                        "description": "The range lies outside the file"
+                    }
+                },
+                "security": []
+            }
+        },
+        "/api/downloads/{download}/fetched": {
+            "post": {
+                "tags": [
+                    "Downloads"
+                ],
+                "summary": "Confirm that a device holds a download's file",
+                "description": "Confirms the fetch with the SHA-256 of the file the device holds. The download becomes `fetched`, and the server removes its file once the grace period (`download.grace_hours`) after this confirmation ended; within it the same `transferUrl` fetches the file again. A repeat answers the download as it stands and keeps the grace period the first confirmation started.",
+                "operationId": "post_download_fetched",
+                "parameters": [
+                    {
+                        "name": "download",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/DownloadFetchedRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The download, fetched",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/DownloadResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The caller has no download with that ID",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The download's file is not prepared: it is queued, preparing, paused or failed (`error.details.reason` `not_ready`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "410": {
+                        "description": "The server no longer keeps the file: the download was cancelled, released or expired",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The request is invalid, or the device's file has another checksum (`error.details.reason` `checksum_mismatch`); the download stays as it was",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -38518,14 +39073,20 @@
                     },
                     "selection": {
                         "$ref": "#/components/schemas/DownloadSelectionRequest"
+                    },
+                    "presetId": {
+                        "type": "string",
+                        "description": "Public ID of one of the device's presets to start the download from, in place of a `selection`; a request names one of the two. The preset is checked against the choices the video offers the device now: its resolution is a ceiling, its audio languages take the video's tracks in them, and a choice it cannot have answers 409 with the choice's reason.",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
                     }
                 },
                 "required": [
                     "requestId",
                     "video",
                     "deviceId",
-                    "device",
-                    "selection"
+                    "device"
                 ]
             },
             "DownloadChoicesRequest": {
@@ -38568,6 +39129,60 @@
                     "video",
                     "device",
                     "selection"
+                ]
+            },
+            "DownloadPresetCreateRequest": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "Unique among the device's presets",
+                        "minLength": 1,
+                        "maxLength": 64
+                    },
+                    "isDefault": {
+                        "type": "boolean",
+                        "description": "Whether the preset becomes the device's default, which unmarks the default before it",
+                        "default": false
+                    },
+                    "choices": {
+                        "$ref": "#/components/schemas/DownloadPresetChoicesRequest"
+                    }
+                },
+                "required": [
+                    "name",
+                    "choices"
+                ]
+            },
+            "DownloadPresetUpdateRequest": {
+                "type": "object",
+                "description": "What changes; a field left out stays as it is",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "Unique among the device's presets",
+                        "minLength": 1,
+                        "maxLength": 64
+                    },
+                    "isDefault": {
+                        "type": "boolean",
+                        "description": "Whether the preset is the device's default; marking it unmarks the default before it"
+                    }
+                }
+            },
+            "DownloadFetchedRequest": {
+                "type": "object",
+                "properties": {
+                    "sha256": {
+                        "type": "string",
+                        "description": "The SHA-256 of the file the device holds, in hex",
+                        "minLength": 64,
+                        "maxLength": 64,
+                        "pattern": "^[0-9a-fA-F]{64}$"
+                    }
+                },
+                "required": [
+                    "sha256"
                 ]
             },
             "CreateLibraryRequest": {
@@ -45283,7 +45898,7 @@
                     },
                     "video": {
                         "type": "string",
-                        "description": "The public ID of the video the download is made from; null once the video is deleted, which leaves a prepared file to its member",
+                        "description": "The public ID of the video the download is made from; null once the video is deleted, after which the transfer refuses and the purge releases a prepared file. A file already on a device stays there.",
                         "nullable": true,
                         "minLength": 21,
                         "maxLength": 21,
@@ -45463,6 +46078,11 @@
                         "description": "The prepared file's SHA-256 in lowercase hex",
                         "nullable": true
                     },
+                    "transferUrl": {
+                        "type": "string",
+                        "description": "Where the session that read the download fetches its file, as a path on this server, while the download is `ready` or `fetched`. It needs no authorization header, supports byte ranges and does not expire by time: it works for as long as the file stays and the session that read it lives, so a background transfer can resume it. A session that ended, such as by a logout, a credential change or the revocation of its client, gets `403`; reading the download again gives a working URL. Null in other states and for a request not made with a sign-in session's access token.",
+                        "nullable": true
+                    },
                     "createdAt": {
                         "type": "string",
                         "format": "date-time"
@@ -45502,6 +46122,7 @@
                     "estimate",
                     "fileBytes",
                     "sha256",
+                    "transferUrl",
                     "createdAt",
                     "queuedAt",
                     "readyAt",
@@ -45977,6 +46598,97 @@
                     "queuePosition",
                     "progressPercent",
                     "reason"
+                ]
+            },
+            "DownloadPresetResource": {
+                "type": "object",
+                "description": "A named set of download choices a member keeps for one of their devices, to start a download from in one action. A device has at most one default preset.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "device": {
+                        "type": "string",
+                        "description": "The public ID of the member's device the preset is for",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "isDefault": {
+                        "type": "boolean"
+                    },
+                    "choices": {
+                        "type": "object",
+                        "properties": {
+                            "resolution": {
+                                "type": "string"
+                            },
+                            "videoCodec": {
+                                "type": "string"
+                            },
+                            "rateMode": {
+                                "type": "string",
+                                "enum": [
+                                    "quality",
+                                    "bitrate",
+                                    "size"
+                                ]
+                            },
+                            "rateValue": {
+                                "type": "integer",
+                                "format": "int64"
+                            },
+                            "audioLanguages": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                }
+                            },
+                            "subtitleLanguage": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "burnInSubtitles": {
+                                "type": "boolean"
+                            },
+                            "keepHdr": {
+                                "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "resolution",
+                            "videoCodec",
+                            "rateMode",
+                            "rateValue",
+                            "audioLanguages",
+                            "subtitleLanguage",
+                            "burnInSubtitles",
+                            "keepHdr"
+                        ]
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "updatedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "id",
+                    "device",
+                    "name",
+                    "isDefault",
+                    "choices",
+                    "createdAt",
+                    "updatedAt"
                 ]
             },
             "LibraryAccessResource": {
@@ -50100,6 +50812,69 @@
                         "default": false
                     }
                 }
+            },
+            "DownloadPresetChoicesRequest": {
+                "type": "object",
+                "description": "The choices a preset stores. The resolution is a ceiling: a start takes the source's own frame when it is no larger, and the next tier down when the source or the member's cap is smaller. Tracks differ per title, so a preset keeps rules: the audio languages a start takes a track in, in order, and a subtitle language.",
+                "properties": {
+                    "resolution": {
+                        "type": "string",
+                        "description": "`source` for the source's own size, or a ladder tier name such as `1080p` or `4K`",
+                        "maxLength": 16
+                    },
+                    "videoCodec": {
+                        "type": "string",
+                        "description": "`h264`, `hevc` or `av1`",
+                        "maxLength": 16
+                    },
+                    "rateMode": {
+                        "type": "string",
+                        "enum": [
+                            "quality",
+                            "bitrate",
+                            "size"
+                        ]
+                    },
+                    "rateValue": {
+                        "type": "integer",
+                        "format": "int64",
+                        "description": "The quality level from 1 (lowest) to 5 (highest), the average bitrate in bits per second, or the file size in bytes",
+                        "minimum": 1
+                    },
+                    "audioLanguages": {
+                        "type": "array",
+                        "description": "The languages a start takes an audio track in, in order, the first one the default. A title with none of them gets its default track.",
+                        "items": {
+                            "type": "string",
+                            "maxLength": 35,
+                            "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$"
+                        },
+                        "maxItems": 32
+                    },
+                    "subtitleLanguage": {
+                        "type": "string",
+                        "description": "The language of the subtitle track a download carries; null for none. A download carries no subtitles yet.",
+                        "nullable": true,
+                        "maxLength": 35,
+                        "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$"
+                    },
+                    "burnInSubtitles": {
+                        "type": "boolean",
+                        "description": "Whether the subtitle track is burned into the picture",
+                        "default": false
+                    },
+                    "keepHdr": {
+                        "type": "boolean",
+                        "description": "Whether a download keeps the source's HDR at 10 bits; an SDR source makes an SDR download",
+                        "default": false
+                    }
+                },
+                "required": [
+                    "resolution",
+                    "videoCodec",
+                    "rateMode",
+                    "rateValue"
+                ]
             },
             "PartyMediaReference": {
                 "type": "object",

@@ -114,6 +114,48 @@ final readonly class DownloadEstimateRepository implements DownloadEstimateRepos
         return is_array($result) ? EstimateResult::fromArray($result) : null;
     }
 
+    public function settled(array $publicIds, int $quietSeconds): array
+    {
+        if ($publicIds === []) {
+            return [];
+        }
+        if ($quietSeconds < 1) {
+            throw new \InvalidArgumentException('An estimate is settled after at least a second.');
+        }
+        $found = $this->entityManager->createQuery(
+            'SELECT e.publicId FROM ' . self::ENTITY . ' e WHERE e.publicId IN (:ids) AND e.state IN (:ended)'
+            . " AND e.updatedAt <= DATE_SUB(CURRENT_TIMESTAMP(), {$quietSeconds}, 'second')",
+        )
+            ->setParameters([
+                'ids' => self::values($publicIds),
+                'ended' => [EstimateState::Ready->value, EstimateState::Failed->value, EstimateState::Cancelled->value],
+            ])
+            ->getSingleColumnResult();
+
+        return array_map(static fn (mixed $id): PublicId => PublicId::fromString((string) $id), $found);
+    }
+
+    public function existing(array $publicIds): array
+    {
+        if ($publicIds === []) {
+            return [];
+        }
+        $found = $this->entityManager->createQuery('SELECT e.publicId FROM ' . self::ENTITY . ' e WHERE e.publicId IN (:ids)')
+            ->setParameter('ids', self::values($publicIds))
+            ->getSingleColumnResult();
+
+        return array_map(static fn (mixed $id): PublicId => PublicId::fromString((string) $id), $found);
+    }
+
+    /**
+     * @param list<PublicId> $publicIds
+     * @return list<string>
+     */
+    private static function values(array $publicIds): array
+    {
+        return array_map(static fn (PublicId $id): string => $id->toString(), $publicIds);
+    }
+
     public function claimable(int $limit): array
     {
         // SQL: the predicate is the partial queue index's. No row lock: the media worker reads

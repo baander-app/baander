@@ -114,7 +114,7 @@ final class InitialSchemaMigrationTest extends TestCase
         );
         $factory = $this->factory();
         $factory->getMetadataStorage()->ensureInitialized();
-        self::assertCount(112, $factory->getMigrationRepository()->getMigrations());
+        self::assertCount(113, $factory->getMigrationRepository()->getMigrations());
         self::assertSame(0, $this->migrate($factory));
         self::assertSame([
             'DoctrineMigrations\\Version20261017000000',
@@ -229,6 +229,7 @@ final class InitialSchemaMigrationTest extends TestCase
             'DoctrineMigrations\\Version20261220140000',
             'DoctrineMigrations\\Version20261220150000',
             'DoctrineMigrations\\Version20261220160000',
+            'DoctrineMigrations\\Version20261220170000',
         ], $this->connection->fetchFirstColumn('SELECT version FROM doctrine_migration_versions ORDER BY version'));
         self::assertSame(145, (int) $this->connection->fetchOne("SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'doctrine_migration_versions'"));
         foreach ([
@@ -1039,6 +1040,7 @@ SQL, [$jobs[0], $runtimeSession, $desired, str_repeat('a', 32)]);
             ['01a23840-8197-7059-95b0-8e961a61be72', '30 4 * * *', 'App\\Transcode\\Application\\Command\\SweepTranscodeCacheCommand', [], '04:30:00', false],
             ['01a26b47-f78b-7f57-b360-5b8b5a6a64e9', '* * * * *', 'App\\Auth\\Application\\Command\\User\\DisableExpiredGuestAccountsCommand', [], null, false],
             ['01a26cc6-149d-7017-9a53-d08aaa81235b', '45 4 * * *', 'App\\Party\\Application\\Command\\PurgeEndedPartiesCommand', [], '04:45:00', false],
+            ['01a285ac-0b7d-76db-abde-c9d9c202593f', '*/15 * * * *', 'App\\Download\\Application\\Command\\PurgeDownloadsCommand', [], null, false],
         ];
         self::assertCount(count($expected), $jobs);
         foreach ($jobs as $index => $job) {
@@ -1062,6 +1064,7 @@ SQL, [$jobs[0], $runtimeSession, $desired, str_repeat('a', 32)]);
                 $interval = match ($expression) {
                     '* * * * *' => 1,
                     '0 * * * *' => 60,
+                    '*/15 * * * *' => 15,
                     default => 10,
                 };
                 self::assertSame(0, (int) $next->format('i') % $interval);

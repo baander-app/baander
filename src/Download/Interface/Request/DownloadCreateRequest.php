@@ -34,10 +34,18 @@ use Symfony\Component\Validator\Constraints as Assert;
         ),
         'device' => new OA\Schema(ref: DownloadDeviceCapabilities::class),
         'selection' => new OA\Schema(ref: DownloadSelectionRequest::class),
+        'presetId' => new OA\Schema(
+            description: 'Public ID of one of the device\'s presets to start the download from, in place of a `selection`; a request names one of the two. The preset is checked against the choices the video offers the device now: its resolution is a ceiling, its audio languages take the video\'s tracks in them, and a choice it cannot have answers 409 with the choice\'s reason.',
+            type: 'string',
+            minLength: PublicId::LENGTH,
+            maxLength: PublicId::LENGTH,
+            pattern: PublicId::SCHEMA_PATTERN,
+        ),
     ],
-    required: ['requestId', 'video', 'deviceId', 'device', 'selection'],
+    required: ['requestId', 'video', 'deviceId', 'device'],
     component: 'DownloadCreateRequest',
 )]
+#[Assert\Expression('(this.selection === null) !== (this.presetId === null)', message: 'Name either a selection or a preset.')]
 final readonly class DownloadCreateRequest
 {
     public function __construct(
@@ -52,7 +60,10 @@ final readonly class DownloadCreateRequest
         #[Assert\Valid]
         public DownloadDeviceCapabilities $device,
         #[Assert\Valid]
-        public DownloadSelectionRequest $selection,
+        public ?DownloadSelectionRequest $selection = null,
+        #[Assert\Length(exactly: PublicId::LENGTH)]
+        #[Assert\Regex(pattern: PublicId::REGEX)]
+        public ?string $presetId = null,
     ) {
     }
 }

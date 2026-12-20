@@ -22,7 +22,14 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(name: 'idx_offline_downloads_video_id', columns: ['video_id'])]
 // The predicates are written as PostgreSQL reports them.
 #[ORM\Index(name: 'idx_offline_downloads_state_queued_at_id', columns: ['state', 'queued_at', 'id'], options: ['where' => "(state = ANY (ARRAY['queued'::text, 'paused'::text]))"])]
-#[ORM\Index(name: 'idx_offline_downloads_purge_after', columns: ['purge_after'], options: ['where' => '(purge_after IS NOT NULL)'])]
+#[ORM\Index(name: 'idx_offline_downloads_purge_after', columns: ['purge_after'], options: ['where' => "(state = 'fetched'::text)"])]
+#[ORM\Index(name: 'idx_offline_downloads_ready_at', columns: ['ready_at'], options: ['where' => "(state = 'ready'::text)"])]
+#[ORM\Index(
+    name: 'idx_offline_downloads_state_reason_reserved_bytes_file_bytes',
+    columns: ['state', 'reason', 'reserved_bytes', 'file_bytes'],
+    options: ['where' => "(((selection ->> 'original'::text) = 'false'::text) AND (state = ANY (ARRAY['queued'::text, 'preparing'::text, 'paused'::text, 'ready'::text, 'fetched'::text])))"],
+)]
+#[ORM\Index(name: 'idx_offline_downloads_queued_at_id', columns: ['queued_at', 'id'], options: ['where' => "((state = 'queued'::text) AND (reason = 'storage'::text))"])]
 #[ORM\Index(name: 'idx_offline_downloads_lease_expires_at', columns: ['lease_expires_at'], options: ['where' => "(state = 'preparing'::text)"])]
 class OfflineDownloadEntity
 {

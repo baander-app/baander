@@ -213,6 +213,21 @@ final class TranscodeStorageBoundaryTest extends TestCase
         self::assertSame(['ordinary'], $this->storage->getVideoDirectories());
     }
 
+    public function testVideoEnumerationLeavesOutTheDirectoriesTheSweepHandlesApartOrNeverTouches(): void
+    {
+        $video = $this->videoId->toString();
+        $children = [
+            $video, 'ordinary', 'audio-renditions', 'disc-menus', 'disc-menu-scratch',
+            'downloads', 'encoder-qualification', 'qol-state', 'subtitle-assets', 'timeline-previews',
+        ];
+        foreach ($children as $child) {
+            mkdir($this->root . '/' . $child . '/nested', 0700, true);
+        }
+
+        self::assertEqualsCanonicalizing([$video, 'ordinary'], $this->resolver->getVideoDirectories());
+        self::assertEqualsCanonicalizing([$video, 'ordinary'], $this->storage->getVideoDirectories());
+    }
+
     public function testConfiguredRootAliasProducesPathsCompatibleWithDeletion(): void
     {
         $alias = $this->fixture . '/cache-alias';

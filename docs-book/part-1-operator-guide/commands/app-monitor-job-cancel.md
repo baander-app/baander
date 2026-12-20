@@ -51,6 +51,7 @@ These jobs have checkpoints:
 | `BatchExtractCoversCommand` | The admin cover extraction or [app:album:extract-covers](app-album-extract-covers.md) | Its next page of 500 albums |
 | `ScanLibraryCommand` | A library scan from the admin panel, one job per library with **Scan all**, or [app:library:scan](app-library-scan.md) | Its next directory (an album or a movie folder) |
 | `PurgeEndedPartiesCommand` | The daily purge of ended parties, or [app:party:purge](app-party-purge.md) | Its next batch of 100 parties |
+| `PurgeDownloadsCommand` | The purge of download files every 15 minutes, or [app:download:purge](app-download-purge.md) | Its next batch of 100 downloads or directories |
 
 A cancelled library scan marks the library's scan `failed`, which ends its claim, so the next scan can start. The directories it queued for ingestion before it stopped are still ingested; the next scan picks up the rest.
 

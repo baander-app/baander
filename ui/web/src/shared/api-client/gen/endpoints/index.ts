@@ -1182,7 +1182,14 @@ export interface DownloadCreateRequest {
      */
   deviceId: string;
   device: DownloadDeviceCapabilities;
-  selection: DownloadSelectionRequest;
+  selection?: DownloadSelectionRequest;
+  /**
+     * Public ID of one of the device's presets to start the download from, in place of a `selection`; a request names one of the two. The preset is checked against the choices the video offers the device now: its resolution is a ceiling, its audio languages take the video's tracks in them, and a choice it cannot have answers 409 with the choice's reason.
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  presetId?: string;
 }
 
 export interface DownloadChoicesRequest {
@@ -1206,6 +1213,91 @@ export interface DownloadEstimateRequest {
   video: string;
   device: DownloadDeviceCapabilities;
   selection: DownloadSelectionRequest;
+}
+
+export type DownloadPresetChoicesRequestRateMode = typeof DownloadPresetChoicesRequestRateMode[keyof typeof DownloadPresetChoicesRequestRateMode];
+
+
+export const DownloadPresetChoicesRequestRateMode = {
+  quality: 'quality',
+  bitrate: 'bitrate',
+  size: 'size',
+} as const;
+
+/**
+ * The choices a preset stores. The resolution is a ceiling: a start takes the source's own frame when it is no larger, and the next tier down when the source or the member's cap is smaller. Tracks differ per title, so a preset keeps rules: the audio languages a start takes a track in, in order, and a subtitle language.
+ */
+export interface DownloadPresetChoicesRequest {
+  /**
+     * `source` for the source's own size, or a ladder tier name such as `1080p` or `4K`
+     * @maxLength 16
+     */
+  resolution: string;
+  /**
+     * `h264`, `hevc` or `av1`
+     * @maxLength 16
+     */
+  videoCodec: string;
+  rateMode: DownloadPresetChoicesRequestRateMode;
+  /**
+     * The quality level from 1 (lowest) to 5 (highest), the average bitrate in bits per second, or the file size in bytes
+     * @minimum 1
+     */
+  rateValue: number;
+  /**
+     * The languages a start takes an audio track in, in order, the first one the default. A title with none of them gets its default track.
+     * @maxItems 32
+     * @items.maxLength 35
+     * @items.pattern ^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$
+     */
+  audioLanguages?: string[];
+  /**
+     * The language of the subtitle track a download carries; null for none. A download carries no subtitles yet.
+     * @maxLength 35
+     * @nullable
+     * @pattern ^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$
+     */
+  subtitleLanguage?: string | null;
+  /** Whether the subtitle track is burned into the picture */
+  burnInSubtitles?: boolean;
+  /** Whether a download keeps the source's HDR at 10 bits; an SDR source makes an SDR download */
+  keepHdr?: boolean;
+}
+
+export interface DownloadPresetCreateRequest {
+  /**
+     * Unique among the device's presets
+     * @minLength 1
+     * @maxLength 64
+     */
+  name: string;
+  /** Whether the preset becomes the device's default, which unmarks the default before it */
+  isDefault?: boolean;
+  choices: DownloadPresetChoicesRequest;
+}
+
+/**
+ * What changes; a field left out stays as it is
+ */
+export interface DownloadPresetUpdateRequest {
+  /**
+     * Unique among the device's presets
+     * @minLength 1
+     * @maxLength 64
+     */
+  name?: string;
+  /** Whether the preset is the device's default; marking it unmarks the default before it */
+  isDefault?: boolean;
+}
+
+export interface DownloadFetchedRequest {
+  /**
+     * The SHA-256 of the file the device holds, in hex
+     * @minLength 64
+     * @maxLength 64
+     * @pattern ^[0-9a-fA-F]{64}$
+     */
+  sha256: string;
 }
 
 /**
@@ -6082,7 +6174,7 @@ export interface DownloadResource {
      */
   id: string;
   /**
-     * The public ID of the video the download is made from; null once the video is deleted, which leaves a prepared file to its member
+     * The public ID of the video the download is made from; null once the video is deleted, after which the transfer refuses and the purge releases a prepared file. A file already on a device stays there.
      * @minLength 21
      * @maxLength 21
      * @nullable
@@ -6136,6 +6228,11 @@ export interface DownloadResource {
      * @nullable
      */
   sha256: string | null;
+  /**
+     * Where the session that read the download fetches its file, as a path on this server, while the download is `ready` or `fetched`. It needs no authorization header, supports byte ranges and does not expire by time: it works for as long as the file stays and the session that read it lives, so a background transfer can resume it. A session that ended, such as by a logout, a credential change or the revocation of its client, gets `403`; reading the download again gives a working URL. Null in other states and for a request not made with a sign-in session's access token.
+     * @nullable
+     */
+  transferUrl: string | null;
   createdAt: string;
   /** When the download joined the queue last; a retry joins it again */
   queuedAt: string;
@@ -6540,6 +6637,51 @@ export interface DownloadEstimateResource {
   progressPercent: number;
   /** @nullable */
   reason: DownloadEstimateResourceReason;
+}
+
+export type DownloadPresetResourceChoicesRateMode = typeof DownloadPresetResourceChoicesRateMode[keyof typeof DownloadPresetResourceChoicesRateMode];
+
+
+export const DownloadPresetResourceChoicesRateMode = {
+  quality: 'quality',
+  bitrate: 'bitrate',
+  size: 'size',
+} as const;
+
+export type DownloadPresetResourceChoices = {
+  resolution: string;
+  videoCodec: string;
+  rateMode: DownloadPresetResourceChoicesRateMode;
+  rateValue: number;
+  audioLanguages: string[];
+  /** @nullable */
+  subtitleLanguage: string | null;
+  burnInSubtitles: boolean;
+  keepHdr: boolean;
+};
+
+/**
+ * A named set of download choices a member keeps for one of their devices, to start a download from in one action. A device has at most one default preset.
+ */
+export interface DownloadPresetResource {
+  /**
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  id: string;
+  /**
+     * The public ID of the member's device the preset is for
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  device: string;
+  name: string;
+  isDefault: boolean;
+  choices: DownloadPresetResourceChoices;
+  createdAt: string;
+  updatedAt: string;
 }
 
 /**
@@ -11977,6 +12119,29 @@ export type PostDownloadEstimateCreate202 = {
 
 export type GetDownloadEstimateShow200 = {
   data: DownloadEstimateResource;
+};
+
+export type GetDownloadPresetList200 = {
+  data: DownloadPresetResource[];
+};
+
+export type PostDownloadPresetCreate201 = {
+  data: DownloadPresetResource;
+};
+
+export type PatchDownloadPresetUpdate200 = {
+  data: DownloadPresetResource;
+};
+
+export type GetDownloadTransferParams = {
+  /** The session the transfer URL was issued to */
+  chain: string;
+  /** The download's transfer capability */
+  token: string;
+};
+
+export type PostDownloadFetched200 = {
+  data: DownloadResource;
 };
 
 export type GetAdminUserLibrariesIndex200 = {
@@ -34056,7 +34221,7 @@ export const getPostDownloadCreateUrl = () => {
 }
 
 /**
- * Checks the selection against the choices the video offers the device, pins the source file and queues the download. A conversion reserves 2.2 times its estimated size in the download storage before its first encode: the computed size of the bitrate and size modes, or a quality level's estimate measured within 30 days. A quality level without one measures its samples first, as its `sampling` stage, and reserves from them. A download the storage cannot hold yet waits as `queued` with `reason` `storage`; one whose reservation alone exceeds the storage limit is `failed` with `server_storage_full`. An Original is the source file itself, prepared by its checksum. A repeat of a `requestId` answers the download the first request created, as it stands, with 200.
+ * Checks the selection, or the selection one of the device's presets resolves to, against the choices the video offers the device, pins the source file and queues the download. A conversion reserves 2.2 times its estimated size in the download storage before its first encode: the computed size of the bitrate and size modes, or a quality level's estimate measured within 30 days. A quality level without one measures its samples first, as its `sampling` stage, and reserves from them. A download the storage cannot hold yet waits as `queued` with `reason` `storage`; one whose reservation alone exceeds the storage limit is `failed` with `server_storage_full`. An Original is the source file itself, prepared by its checksum. A repeat of a `requestId` answers the download the first request created, as it stands, with 200.
  * @summary Start a download of a video to one of the caller's devices
  */
 export const postDownloadCreate = async (downloadCreateRequest: DownloadCreateRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostDownloadCreate200 | PostDownloadCreate201> => {
@@ -34109,7 +34274,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PostDownloadCreateMutationVariables = {data: BodyType<DownloadCreateRequest>}
 
     /**
- * Checks the selection against the choices the video offers the device, pins the source file and queues the download. A conversion reserves 2.2 times its estimated size in the download storage before its first encode: the computed size of the bitrate and size modes, or a quality level's estimate measured within 30 days. A quality level without one measures its samples first, as its `sampling` stage, and reserves from them. A download the storage cannot hold yet waits as `queued` with `reason` `storage`; one whose reservation alone exceeds the storage limit is `failed` with `server_storage_full`. An Original is the source file itself, prepared by its checksum. A repeat of a `requestId` answers the download the first request created, as it stands, with 200.
+ * Checks the selection, or the selection one of the device's presets resolves to, against the choices the video offers the device, pins the source file and queues the download. A conversion reserves 2.2 times its estimated size in the download storage before its first encode: the computed size of the bitrate and size modes, or a quality level's estimate measured within 30 days. A quality level without one measures its samples first, as its `sampling` stage, and reserves from them. A download the storage cannot hold yet waits as `queued` with `reason` `storage`; one whose reservation alone exceeds the storage limit is `failed` with `server_storage_full`. An Original is the source file itself, prepared by its checksum. A repeat of a `requestId` answers the download the first request created, as it stands, with 200.
  * @summary Start a download of a video to one of the caller's devices
  */
 export const usePostDownloadCreate = <TError = ErrorType<ApiError>,
@@ -34762,6 +34927,560 @@ export function useGetDownloadEstimateShow<TData = Awaited<ReturnType<typeof get
 
 
 
+
+export const getGetDownloadPresetListUrl = (deviceId: string,) => {
+
+
+
+
+  return `/api/devices/${encodeURIComponent(String(deviceId))}/download-presets`
+}
+
+/**
+ * Answers the device's presets, oldest first.
+ * @summary List the download presets of one of the caller's devices
+ */
+export const getDownloadPresetList = async (deviceId: string, options?: Parameters<typeof customInstance>[1]): Promise<GetDownloadPresetList200> => {
+
+  return customInstance<GetDownloadPresetList200>(getGetDownloadPresetListUrl(deviceId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDownloadPresetListQueryKey = (deviceId: string,) => {
+    return [
+    `/api/devices/${deviceId}/download-presets`
+    ] as const;
+    }
+
+
+export const getGetDownloadPresetListQueryOptions = <TData = Awaited<ReturnType<typeof getDownloadPresetList>>, TError = ErrorType<ApiError>>(deviceId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDownloadPresetList>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDownloadPresetListQueryKey(deviceId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDownloadPresetList>>> = ({ signal }) => getDownloadPresetList(deviceId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: deviceId !== null && deviceId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDownloadPresetList>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetDownloadPresetListQueryResult = NonNullable<Awaited<ReturnType<typeof getDownloadPresetList>>>
+export type GetDownloadPresetListQueryError = ErrorType<ApiError>
+
+
+/**
+ * Answers the device's presets, oldest first.
+ * @summary List the download presets of one of the caller's devices
+ */
+export function useGetDownloadPresetList<TData = Awaited<ReturnType<typeof getDownloadPresetList>>, TError = ErrorType<ApiError>>(
+ deviceId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDownloadPresetList>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDownloadPresetList>>,
+          TError,
+          Awaited<ReturnType<typeof getDownloadPresetList>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Answers the device's presets, oldest first.
+ * @summary List the download presets of one of the caller's devices
+ */
+export function useGetDownloadPresetList<TData = Awaited<ReturnType<typeof getDownloadPresetList>>, TError = ErrorType<ApiError>>(
+ deviceId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDownloadPresetList>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDownloadPresetList>>,
+          TError,
+          Awaited<ReturnType<typeof getDownloadPresetList>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Answers the device's presets, oldest first.
+ * @summary List the download presets of one of the caller's devices
+ */
+export function useGetDownloadPresetList<TData = Awaited<ReturnType<typeof getDownloadPresetList>>, TError = ErrorType<ApiError>>(
+ deviceId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDownloadPresetList>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Answers the device's presets, oldest first.
+ * @summary List the download presets of one of the caller's devices
+ */
+export function useGetDownloadPresetList<TData = Awaited<ReturnType<typeof getDownloadPresetList>>, TError = ErrorType<ApiError>>(
+ deviceId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDownloadPresetList>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetDownloadPresetListQueryOptions(deviceId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPostDownloadPresetCreateUrl = (deviceId: string,) => {
+
+
+
+
+  return `/api/devices/${encodeURIComponent(String(deviceId))}/download-presets`
+}
+
+/**
+ * Stores the choices under a name the device's other presets do not have. A preset saved as the default unmarks the device's default before it. `POST /api/downloads` starts a download from a preset by its `id`.
+ * @summary Save download choices as a preset of one of the caller's devices
+ */
+export const postDownloadPresetCreate = async (deviceId: string,
+    downloadPresetCreateRequest: DownloadPresetCreateRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostDownloadPresetCreate201> => {
+
+  return customInstance<PostDownloadPresetCreate201>(getPostDownloadPresetCreateUrl(deviceId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(downloadPresetCreateRequest)
+  }
+);}
+
+
+
+
+
+export const getPostDownloadPresetCreateMutationKey = () => ['postDownloadPresetCreate'] as const;
+
+export const getPostDownloadPresetCreateMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postDownloadPresetCreate>>, TError,PostDownloadPresetCreateMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postDownloadPresetCreate>>, TError,PostDownloadPresetCreateMutationVariables, TContext> => {
+
+const mutationKey = getPostDownloadPresetCreateMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postDownloadPresetCreate>>, PostDownloadPresetCreateMutationVariables> = (props) => {
+          const {deviceId,data} = props ?? {};
+
+          return  postDownloadPresetCreate(deviceId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostDownloadPresetCreateMutationResult = NonNullable<Awaited<ReturnType<typeof postDownloadPresetCreate>>>
+    export type PostDownloadPresetCreateMutationBody = BodyType<DownloadPresetCreateRequest>
+    export type PostDownloadPresetCreateMutationError = ErrorType<ApiError>
+    export type PostDownloadPresetCreateMutationVariables = {deviceId: string;data: BodyType<DownloadPresetCreateRequest>}
+
+    /**
+ * Stores the choices under a name the device's other presets do not have. A preset saved as the default unmarks the device's default before it. `POST /api/downloads` starts a download from a preset by its `id`.
+ * @summary Save download choices as a preset of one of the caller's devices
+ */
+export const usePostDownloadPresetCreate = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postDownloadPresetCreate>>, TError,PostDownloadPresetCreateMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postDownloadPresetCreate>>,
+        TError,
+        PostDownloadPresetCreateMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostDownloadPresetCreateMutationOptions(options), queryClient);
+    }
+
+export const getPatchDownloadPresetUpdateUrl = (deviceId: string,
+    presetId: string,) => {
+
+
+
+
+  return `/api/devices/${encodeURIComponent(String(deviceId))}/download-presets/${encodeURIComponent(String(presetId))}`
+}
+
+/**
+ * Marking a preset as the default unmarks the device's default before it.
+ * @summary Rename a preset of one of the caller's devices, or mark or unmark it as the device's default
+ */
+export const patchDownloadPresetUpdate = async (deviceId: string,
+    presetId: string,
+    downloadPresetUpdateRequest: DownloadPresetUpdateRequest, options?: Parameters<typeof customInstance>[1]): Promise<PatchDownloadPresetUpdate200> => {
+
+  return customInstance<PatchDownloadPresetUpdate200>(getPatchDownloadPresetUpdateUrl(deviceId,presetId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(downloadPresetUpdateRequest)
+  }
+);}
+
+
+
+
+
+export const getPatchDownloadPresetUpdateMutationKey = () => ['patchDownloadPresetUpdate'] as const;
+
+export const getPatchDownloadPresetUpdateMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof patchDownloadPresetUpdate>>, TError,PatchDownloadPresetUpdateMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof patchDownloadPresetUpdate>>, TError,PatchDownloadPresetUpdateMutationVariables, TContext> => {
+
+const mutationKey = getPatchDownloadPresetUpdateMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof patchDownloadPresetUpdate>>, PatchDownloadPresetUpdateMutationVariables> = (props) => {
+          const {deviceId,presetId,data} = props ?? {};
+
+          return  patchDownloadPresetUpdate(deviceId,presetId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PatchDownloadPresetUpdateMutationResult = NonNullable<Awaited<ReturnType<typeof patchDownloadPresetUpdate>>>
+    export type PatchDownloadPresetUpdateMutationBody = BodyType<DownloadPresetUpdateRequest>
+    export type PatchDownloadPresetUpdateMutationError = ErrorType<ApiError>
+    export type PatchDownloadPresetUpdateMutationVariables = {deviceId: string;presetId: string;data: BodyType<DownloadPresetUpdateRequest>}
+
+    /**
+ * Marking a preset as the default unmarks the device's default before it.
+ * @summary Rename a preset of one of the caller's devices, or mark or unmark it as the device's default
+ */
+export const usePatchDownloadPresetUpdate = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof patchDownloadPresetUpdate>>, TError,PatchDownloadPresetUpdateMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof patchDownloadPresetUpdate>>,
+        TError,
+        PatchDownloadPresetUpdateMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPatchDownloadPresetUpdateMutationOptions(options), queryClient);
+    }
+
+export const getDeleteDownloadPresetDeleteUrl = (deviceId: string,
+    presetId: string,) => {
+
+
+
+
+  return `/api/devices/${encodeURIComponent(String(deviceId))}/download-presets/${encodeURIComponent(String(presetId))}`
+}
+
+/**
+ * A deleted default leaves the device without a default. Downloads started from the preset do not change.
+ * @summary Delete a preset of one of the caller's devices
+ */
+export const deleteDownloadPresetDelete = async (deviceId: string,
+    presetId: string, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getDeleteDownloadPresetDeleteUrl(deviceId,presetId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteDownloadPresetDeleteMutationKey = () => ['deleteDownloadPresetDelete'] as const;
+
+export const getDeleteDownloadPresetDeleteMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteDownloadPresetDelete>>, TError,DeleteDownloadPresetDeleteMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteDownloadPresetDelete>>, TError,DeleteDownloadPresetDeleteMutationVariables, TContext> => {
+
+const mutationKey = getDeleteDownloadPresetDeleteMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteDownloadPresetDelete>>, DeleteDownloadPresetDeleteMutationVariables> = (props) => {
+          const {deviceId,presetId} = props ?? {};
+
+          return  deleteDownloadPresetDelete(deviceId,presetId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteDownloadPresetDeleteMutationResult = NonNullable<Awaited<ReturnType<typeof deleteDownloadPresetDelete>>>
+
+    export type DeleteDownloadPresetDeleteMutationError = ErrorType<ApiError>
+    export type DeleteDownloadPresetDeleteMutationVariables = {deviceId: string;presetId: string}
+
+    /**
+ * A deleted default leaves the device without a default. Downloads started from the preset do not change.
+ * @summary Delete a preset of one of the caller's devices
+ */
+export const useDeleteDownloadPresetDelete = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteDownloadPresetDelete>>, TError,DeleteDownloadPresetDeleteMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteDownloadPresetDelete>>,
+        TError,
+        DeleteDownloadPresetDeleteMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteDownloadPresetDeleteMutationOptions(options), queryClient);
+    }
+
+export const getGetDownloadTransferUrl = (download: string,
+    params: GetDownloadTransferParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/downloads/${encodeURIComponent(String(download))}/file?${stringifiedParams}` : `/api/downloads/${encodeURIComponent(String(download))}/file`
+}
+
+/**
+ * Serves the file at a download's `transferUrl`, which needs no authorization header. Each request checks the token, that the session which read the download still lives, the download's state, and that the member may still download the video; an Original also checks that its library file is the one its checksum was taken of. The response supports byte ranges and `If-Range`, carries a strong `ETag` from the file's SHA-256, `Last-Modified` from when the download became ready, `Repr-Digest` and an attachment name, and is never cached. `HEAD` answers the same headers without the body.
+ * @summary Fetch a prepared download's file
+ */
+export const getDownloadTransfer = async (download: string,
+    params: GetDownloadTransferParams, options?: Parameters<typeof customInstance>[1]): Promise<Blob> => {
+
+  return customInstance<Blob>(getGetDownloadTransferUrl(download,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDownloadTransferQueryKey = (download: string,
+    params?: GetDownloadTransferParams,) => {
+    return [
+    `/api/downloads/${download}/file`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetDownloadTransferQueryOptions = <TData = Awaited<ReturnType<typeof getDownloadTransfer>>, TError = ErrorType<ApiError | void>>(download: string,
+    params: GetDownloadTransferParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDownloadTransfer>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDownloadTransferQueryKey(download,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDownloadTransfer>>> = ({ signal }) => getDownloadTransfer(download,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: download !== null && download !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDownloadTransfer>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetDownloadTransferQueryResult = NonNullable<Awaited<ReturnType<typeof getDownloadTransfer>>>
+export type GetDownloadTransferQueryError = ErrorType<ApiError | void>
+
+
+/**
+ * Serves the file at a download's `transferUrl`, which needs no authorization header. Each request checks the token, that the session which read the download still lives, the download's state, and that the member may still download the video; an Original also checks that its library file is the one its checksum was taken of. The response supports byte ranges and `If-Range`, carries a strong `ETag` from the file's SHA-256, `Last-Modified` from when the download became ready, `Repr-Digest` and an attachment name, and is never cached. `HEAD` answers the same headers without the body.
+ * @summary Fetch a prepared download's file
+ */
+export function useGetDownloadTransfer<TData = Awaited<ReturnType<typeof getDownloadTransfer>>, TError = ErrorType<ApiError | void>>(
+ download: string,
+    params: GetDownloadTransferParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDownloadTransfer>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDownloadTransfer>>,
+          TError,
+          Awaited<ReturnType<typeof getDownloadTransfer>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Serves the file at a download's `transferUrl`, which needs no authorization header. Each request checks the token, that the session which read the download still lives, the download's state, and that the member may still download the video; an Original also checks that its library file is the one its checksum was taken of. The response supports byte ranges and `If-Range`, carries a strong `ETag` from the file's SHA-256, `Last-Modified` from when the download became ready, `Repr-Digest` and an attachment name, and is never cached. `HEAD` answers the same headers without the body.
+ * @summary Fetch a prepared download's file
+ */
+export function useGetDownloadTransfer<TData = Awaited<ReturnType<typeof getDownloadTransfer>>, TError = ErrorType<ApiError | void>>(
+ download: string,
+    params: GetDownloadTransferParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDownloadTransfer>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDownloadTransfer>>,
+          TError,
+          Awaited<ReturnType<typeof getDownloadTransfer>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Serves the file at a download's `transferUrl`, which needs no authorization header. Each request checks the token, that the session which read the download still lives, the download's state, and that the member may still download the video; an Original also checks that its library file is the one its checksum was taken of. The response supports byte ranges and `If-Range`, carries a strong `ETag` from the file's SHA-256, `Last-Modified` from when the download became ready, `Repr-Digest` and an attachment name, and is never cached. `HEAD` answers the same headers without the body.
+ * @summary Fetch a prepared download's file
+ */
+export function useGetDownloadTransfer<TData = Awaited<ReturnType<typeof getDownloadTransfer>>, TError = ErrorType<ApiError | void>>(
+ download: string,
+    params: GetDownloadTransferParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDownloadTransfer>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Serves the file at a download's `transferUrl`, which needs no authorization header. Each request checks the token, that the session which read the download still lives, the download's state, and that the member may still download the video; an Original also checks that its library file is the one its checksum was taken of. The response supports byte ranges and `If-Range`, carries a strong `ETag` from the file's SHA-256, `Last-Modified` from when the download became ready, `Repr-Digest` and an attachment name, and is never cached. `HEAD` answers the same headers without the body.
+ * @summary Fetch a prepared download's file
+ */
+export function useGetDownloadTransfer<TData = Awaited<ReturnType<typeof getDownloadTransfer>>, TError = ErrorType<ApiError | void>>(
+ download: string,
+    params: GetDownloadTransferParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDownloadTransfer>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetDownloadTransferQueryOptions(download,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPostDownloadFetchedUrl = (download: string,) => {
+
+
+
+
+  return `/api/downloads/${encodeURIComponent(String(download))}/fetched`
+}
+
+/**
+ * Confirms the fetch with the SHA-256 of the file the device holds. The download becomes `fetched`, and the server removes its file once the grace period (`download.grace_hours`) after this confirmation ended; within it the same `transferUrl` fetches the file again. A repeat answers the download as it stands and keeps the grace period the first confirmation started.
+ * @summary Confirm that a device holds a download's file
+ */
+export const postDownloadFetched = async (download: string,
+    downloadFetchedRequest: DownloadFetchedRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostDownloadFetched200> => {
+
+  return customInstance<PostDownloadFetched200>(getPostDownloadFetchedUrl(download),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(downloadFetchedRequest)
+  }
+);}
+
+
+
+
+
+export const getPostDownloadFetchedMutationKey = () => ['postDownloadFetched'] as const;
+
+export const getPostDownloadFetchedMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postDownloadFetched>>, TError,PostDownloadFetchedMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postDownloadFetched>>, TError,PostDownloadFetchedMutationVariables, TContext> => {
+
+const mutationKey = getPostDownloadFetchedMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postDownloadFetched>>, PostDownloadFetchedMutationVariables> = (props) => {
+          const {download,data} = props ?? {};
+
+          return  postDownloadFetched(download,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostDownloadFetchedMutationResult = NonNullable<Awaited<ReturnType<typeof postDownloadFetched>>>
+    export type PostDownloadFetchedMutationBody = BodyType<DownloadFetchedRequest>
+    export type PostDownloadFetchedMutationError = ErrorType<ApiError>
+    export type PostDownloadFetchedMutationVariables = {download: string;data: BodyType<DownloadFetchedRequest>}
+
+    /**
+ * Confirms the fetch with the SHA-256 of the file the device holds. The download becomes `fetched`, and the server removes its file once the grace period (`download.grace_hours`) after this confirmation ended; within it the same `transferUrl` fetches the file again. A repeat answers the download as it stands and keeps the grace period the first confirmation started.
+ * @summary Confirm that a device holds a download's file
+ */
+export const usePostDownloadFetched = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postDownloadFetched>>, TError,PostDownloadFetchedMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postDownloadFetched>>,
+        TError,
+        PostDownloadFetchedMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostDownloadFetchedMutationOptions(options), queryClient);
+    }
 
 export const getGetAdminUserLibrariesIndexUrl = (userId: string,) => {
 

@@ -23,12 +23,15 @@ In this order (2026-12-17; [Master CI](#master-ci) names the jobs that fail on m
    already contained it; the plan stops below a tenth.
 2. Offline downloads with quality control, as the
    [plan](docs/plans/2026-12-16-2020-feat-offline-downloads-plan.md) lays out. Members can
-   request, list, cancel and retry downloads (U11), and downloads are held while a live
-   start waits for its first picture. Profile 5 sources convert through libplacebo on
-   lavapipe (U22's code half). Next: U12 (transfer, fetch confirmation, purge) and U13
-   (device presets). Open from U22: the stored encoder pin leaves out the tone-map path
-   (a deviation from KTD21), and the operator guide does not yet describe the Vulkan
-   devices downloads use.
+   request, list, cancel and retry downloads (U11), transfer a prepared file with resume
+   and confirm its fetch, and let the purge remove files after the grace period or
+   unfetched days (U12). Device presets save, rename, delete and start a download in one
+   action (U13); downloads are held while a live start waits for its first picture, and
+   profile 5 sources convert through libplacebo on lavapipe (U22's code half). Next: U14
+   (revocation and release), U15 (admin surfaces), then U17 to U21 (desktop download
+   service, UI, offline player, measurements and docs). Open from U22: the stored encoder
+   pin leaves out the tone-map path (a deviation from KTD21), and the operator guide does
+   not yet describe the Vulkan devices downloads use.
 
 After these, take work from the area sections. [Owner decisions](#owner-decisions)
 names what waits on the owner.

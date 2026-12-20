@@ -113,6 +113,10 @@ final class MutationRouteInventoryTest extends TestCase
         'offline downloads, DownloadRequestTest and DownloadEstimateTest' => [
             'download_create', 'download_delete', 'download_retry', 'download_estimate_create',
         ],
+        'fetch confirmation of the member\'s own download, DownloadTransferTest' => ['download_fetched'],
+        'download presets of the member\'s own devices, DownloadPresetTest' => [
+            'download_preset_create', 'download_preset_update', 'download_preset_delete',
+        ],
         'member viewing state, WatchedControllerTest' => ['activity_video_progress', 'activity_video_credits', 'activity_watched_update'],
         'notifications, push subscriptions and webhooks' => [
             'notification_mark_read', 'notification_mark_all_read', 'notification_delete', 'notification_preference_update',

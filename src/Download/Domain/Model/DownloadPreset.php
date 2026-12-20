@@ -15,17 +15,16 @@ use InvalidArgumentException;
  */
 final class DownloadPreset
 {
+    public const int NAME_LENGTH = 64;
+
     private function __construct(
         private DownloadPresetState $state,
     ) {
     }
 
-    /** @throws InvalidArgumentException when the name is blank */
+    /** @throws InvalidArgumentException when the name is blank or longer than NAME_LENGTH */
     public static function create(Uuid $userId, PublicId $devicePublicId, string $name, PresetChoices $choices, bool $isDefault): self
     {
-        if (trim($name) === '') {
-            throw new InvalidArgumentException('A preset has a name.');
-        }
         $now = new DateTimeImmutable();
 
         return new self(new DownloadPresetState(
@@ -33,7 +32,7 @@ final class DownloadPreset
             publicId: new PublicId(),
             userId: $userId,
             devicePublicId: $devicePublicId,
-            name: $name,
+            name: self::name($name),
             choices: $choices,
             isDefault: $isDefault,
             createdAt: $now,
@@ -89,5 +88,35 @@ final class DownloadPreset
     public function getState(): DownloadPresetState
     {
         return $this->state;
+    }
+
+    /** @throws InvalidArgumentException when the name is blank or longer than NAME_LENGTH */
+    public function rename(string $name): void
+    {
+        $this->state->name = self::name($name);
+        $this->state->updatedAt = new DateTimeImmutable();
+    }
+
+    /** Makes this the device's default preset; the caller unmarks the device's previous default first. */
+    public function markDefault(): void
+    {
+        $this->state->isDefault = true;
+        $this->state->updatedAt = new DateTimeImmutable();
+    }
+
+    public function unmarkDefault(): void
+    {
+        $this->state->isDefault = false;
+        $this->state->updatedAt = new DateTimeImmutable();
+    }
+
+    private static function name(string $name): string
+    {
+        $name = trim($name);
+        if ($name === '' || mb_strlen($name) > self::NAME_LENGTH) {
+            throw new InvalidArgumentException(sprintf('A preset\'s name has 1 to %d characters.', self::NAME_LENGTH));
+        }
+
+        return $name;
     }
 }

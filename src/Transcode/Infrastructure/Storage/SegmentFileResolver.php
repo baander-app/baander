@@ -18,6 +18,40 @@ final class SegmentFileResolver
      */
     public const string AUDIO_RENDITION_DIRECTORY = 'audio-renditions';
 
+    /**
+     * Cache-root child of the offline downloads. The Download context's workers write each download's
+     * file and its estimate samples below it, and `SourceVideoBytes` caches its source indexes in `sources/`.
+     */
+    private const string DOWNLOAD_DIRECTORY = 'downloads';
+
+    /** Cache-root child where the playback and download encoder qualification checks write their clips. */
+    private const string ENCODER_QUALIFICATION_DIRECTORY = 'encoder-qualification';
+
+    /** Cache-root child where the QoL context keeps its algorithm profile and learning state. */
+    private const string QOL_STATE_DIRECTORY = 'qol-state';
+
+    /** Cache-root child where `SubtitleAssetPreparation` keeps prepared subtitle assets under its own byte budget. */
+    private const string SUBTITLE_ASSET_DIRECTORY = 'subtitle-assets';
+
+    /** Cache-root child where `VideoTimelinePreview` keeps its previews. */
+    private const string TIMELINE_PREVIEW_DIRECTORY = 'timeline-previews';
+
+    /**
+     * Cache-root children that are not video directories. The cache sweep handles audio renditions
+     * and disc menu files in passes of their own; the rest belong to other services, so the sweep
+     * neither counts nor removes them.
+     */
+    private const array NON_VIDEO_DIRECTORIES = [
+        self::AUDIO_RENDITION_DIRECTORY,
+        DiscMenuFiles::DIRECTORY,
+        DiscMenuFiles::SCRATCH_DIRECTORY,
+        self::DOWNLOAD_DIRECTORY,
+        self::ENCODER_QUALIFICATION_DIRECTORY,
+        self::QOL_STATE_DIRECTORY,
+        self::SUBTITLE_ASSET_DIRECTORY,
+        self::TIMELINE_PREVIEW_DIRECTORY,
+    ];
+
     /** Suffix of a rendition that an encoder is still writing. */
     public const string PARTIAL_SUFFIX = '.part';
 
@@ -53,7 +87,10 @@ final class SegmentFileResolver
     }
 
     /**
-     * List the per-video cache directories currently on disk.
+     * List the per-video cache directories currently on disk: every child directory of the root
+     * except the audio renditions and disc menu files, which the cache sweep lists on its own, and
+     * the directories other services keep there (downloads, encoder qualification, QoL state,
+     * subtitle assets, timeline previews), which are no cache units.
      *
      * @return list<string>
      */
@@ -63,11 +100,7 @@ final class SegmentFileResolver
 
         return array_values(array_filter(
             $this->childDirectories($this->basePath),
-            static fn (string $entry): bool => !in_array(
-                $entry,
-                [self::AUDIO_RENDITION_DIRECTORY, DiscMenuFiles::DIRECTORY, DiscMenuFiles::SCRATCH_DIRECTORY],
-                true,
-            ),
+            static fn (string $entry): bool => !in_array($entry, self::NON_VIDEO_DIRECTORIES, true),
         ));
     }
 

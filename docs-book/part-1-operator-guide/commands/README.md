@@ -209,6 +209,7 @@ Application console commands run inside `web`. The control and execution worker 
 | [app:qol:reset](app-qol-reset.md) | Discard the stream governor's learning data in every web server worker |
 | [app:qol:status](app-qol-status.md) | Show the stream governor status of every web server worker |
 | [app:qol:streams](app-qol-streams.md) | List the streams every web server worker has admitted, with their predicted cost |
+| [app:download:purge](app-download-purge.md) | Remove the server's copies of downloads past their grace period or never fetched, and the files of ended downloads |
 | [app:transcode:cache-sweep](app-transcode-cache-sweep.md) | Delete old transcode cache directories by age and size budget |
 | [app:transcode:job:cleanup](app-transcode-job-cleanup.md) | Expire stale transcode sessions and remove the transcode jobs no session uses, with their output |
 | [app:transcode:session:list](app-transcode-session-list.md) | List the active transcode sessions of every user, or of one user |

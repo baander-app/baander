@@ -176,7 +176,8 @@ final class OfflineDownload
     }
 
     /**
-     * A failed download waits for a slot again at the back of the queue, under the pins it has.
+     * A failed conversion waits for a slot again at the back of the queue, under the pins it has; a
+     * failed Original, which takes no slot, is prepared by its checksum again.
      *
      * @return bool false when the download did not fail
      */
@@ -186,14 +187,56 @@ final class OfflineDownload
             return false;
         }
         $now = new DateTimeImmutable();
-        $this->state->state = DownloadState::Queued;
-        $this->state->reason = QueueReason::Slot;
-        $this->state->stage = null;
+        $original = $this->state->selection->original;
+        $this->state->state = $original ? DownloadState::Preparing : DownloadState::Queued;
+        $this->state->reason = $original ? null : QueueReason::Slot;
+        $this->state->stage = $original ? PreparationStage::Checksum : null;
         $this->state->progressPercent = 0;
         $this->state->queuedAt = $now;
         $this->state->updatedAt = $now;
 
         return true;
+    }
+
+    public function awaitsChecksum(): bool
+    {
+        return $this->state->selection->original
+            && $this->state->state === DownloadState::Preparing
+            && $this->state->stage === PreparationStage::Checksum;
+    }
+
+    /**
+     * A device confirms it holds the prepared file: with the file's SHA-256 the download becomes
+     * fetched, and the server keeps the file for the grace period from now, so a device that lost
+     * it can fetch it again. A repeated confirmation keeps the grace period the first one started.
+     *
+     * @param string $sha256 the device's file's SHA-256 in hex, of either case
+     * @param int $graceHours how long the server keeps the file after the fetch
+     *
+     * @throws InvalidArgumentException when the grace period is shorter than an hour
+     */
+    public function confirmFetch(string $sha256, int $graceHours): FetchConfirmation
+    {
+        if ($graceHours < 1) {
+            throw new InvalidArgumentException('A grace period lasts at least an hour.');
+        }
+        $state = $this->state->state;
+        if (!$state->holdsFile()) {
+            return $state->isActive() || $state === DownloadState::Failed ? FetchConfirmation::NotReady : FetchConfirmation::Gone;
+        }
+        if ($this->state->sha256 === null || !hash_equals($this->state->sha256, strtolower($sha256))) {
+            return FetchConfirmation::ChecksumMismatch;
+        }
+        if ($state === DownloadState::Fetched) {
+            return FetchConfirmation::Repeated;
+        }
+        $now = new DateTimeImmutable();
+        $this->state->state = DownloadState::Fetched;
+        $this->state->fetchedAt = $now;
+        $this->state->purgeAfter = $now->modify(sprintf('+%d hours', $graceHours));
+        $this->state->updatedAt = $now;
+
+        return FetchConfirmation::Confirmed;
     }
 
     /**
