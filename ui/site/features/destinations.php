@@ -44,7 +44,7 @@ return [
         ],
     ],
     'guide' => [
-        'needs' => 'Two browsers signed in to the same Bånder account on an instance with music in its library. Bånder is pre-release and installs by building from source; the <a href="/docs/operator-guide/getting-started/installation/">installation guide</a> has the steps.',
+        'needs' => 'Two browsers signed in to the same Bånder account on an instance with music in its library. Bånder is pre-release; install it from pre-built Docker Compose images or build from source, and the <a href="/docs/operator-guide/getting-started/installation/">installation guide</a> has the steps.',
         'steps' => [
             ['title' => 'Sign in twice', 'text' => 'Open Bånder in a second browser, sign in with the same account and leave it open.'],
             ['title' => 'Play a song', 'text' => 'In the first browser, start any track. If a <strong>Settings conflict</strong> dialog appears in either browser, choose one of its two answers to close it.'],
@@ -54,7 +54,7 @@ return [
         ],
     ],
     'planned' => [
-        ['title' => 'Casting to receivers', 'text' => 'Casting to AirPlay, Chromecast and DLNA receivers is planned and not available yet.'],
+        ['title' => 'Casting to receivers', 'text' => 'Built-in casting from Bånder to AirPlay, Chromecast and DLNA receivers is planned and not available yet. Independent Subsonic-compatible clients connect through the server\'s Subsonic API and handle their own casting.'],
     ],
     'limits' => [
         'A destination is a browser tab that is open and signed in to your account. Music cannot move to a browser that is closed or signed out.',

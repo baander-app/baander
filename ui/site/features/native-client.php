@@ -41,7 +41,7 @@ return [
         ],
     ],
     'guide' => [
-        'needs' => 'A checkout of the repository with Qt 6.12 development packages, CMake, Ninja and a C++20 compiler. The Linux TV box also uses a media prefix; the <a href="/docs/developer-guide/development/native-client/#build-and-start">native client page</a> has the commands and the <a href="/docs/operator-guide/tv-box/">TV box guide</a> covers the kiosk package. Bånder is pre-release and installs by building from source; the <a href="/docs/operator-guide/getting-started/installation/">installation guide</a> has the steps.',
+        'needs' => 'A checkout of the repository with Qt 6.12 development packages, CMake, Ninja and a C++20 compiler. The Linux TV box also uses a media prefix; the <a href="/docs/developer-guide/development/native-client/#build-and-start">native client page</a> has the commands and the <a href="/docs/operator-guide/tv-box/">TV box guide</a> covers the kiosk package. Bånder is pre-release; install it from pre-built Docker Compose images or build from source, and the <a href="/docs/operator-guide/getting-started/installation/">installation guide</a> has the steps.',
         'steps' => [
             ['title' => 'Build the client', 'text' => 'Configure <code>ui/qt</code> with CMake and Ninja, then build the <code>baander</code> target.'],
             ['title' => 'Choose a shell', 'text' => 'Run the client with <code>--mode desktop</code> for a resizable window, or <code>--mode tv</code> for the full-screen TV shell.'],

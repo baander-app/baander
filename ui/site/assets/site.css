@@ -175,6 +175,16 @@ code, kbd, samp, pre { font-family: var(--font-mono); }
 .manual-chapters .eyebrow { grid-column: 1 / -1; }
 .manual-chapters h3 { font-size: 20px; }
 .manual-chapters > a:hover h3 { color: var(--color-accent-text); text-decoration: underline; text-underline-offset: .2em; }
+.differentiators-section { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 64px; align-items: baseline; }
+.differentiators-section .section-intro > :last-child { margin-bottom: 0; }
+.differentiators { display: grid; }
+.differentiators > a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; padding: 24px 0; border-bottom: 1px solid var(--color-border); color: var(--color-foreground); text-decoration: none; }
+.differentiators > a:first-child { padding-top: 0; }
+.differentiators > a:last-child { border-bottom: 0; padding-bottom: 0; }
+.differentiators h3 { font-size: 20px; }
+.differentiators p { grid-column: 1; color: var(--color-muted-foreground); font-size: 14px; }
+.differentiators .arrow { grid-area: 1 / 2; }
+.differentiators > a:hover h3 { color: var(--color-accent-text); text-decoration: underline; text-underline-offset: .2em; }
 .developer-path { margin-top: 32px; font-size: 14px; color: var(--color-muted-foreground); }
 .site-footer { max-width: 1200px; margin: auto; border-top: 1px solid var(--color-border); padding: 48px 32px 24px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); gap: 40px 48px; font-size: 14px; }
 .footer-brand { display: inline-flex; align-items: center; gap: 12px; font-size: 20px; font-weight: 600; color: var(--color-foreground); text-decoration: none; }
@@ -363,7 +373,7 @@ code, kbd, samp, pre { font-family: var(--font-mono); }
   .hero-description br { display: none; }
   .actions { gap: 16px 24px; }
   .home-section { padding: 48px 0; }
-  .operating-model, .hosting { grid-template-columns: 1fr; }
+  .operating-model, .hosting, .differentiators-section { grid-template-columns: 1fr; gap: 32px; }
   .experience-feature, .experience-feature-reversed { grid-template-columns: 1fr; }
   .experience-feature-reversed .section-intro, .experience-feature-reversed .feature-screenshot { order: initial; }
   .wide-feature-intro { grid-template-columns: 1fr; gap: 0; margin-bottom: 32px; }

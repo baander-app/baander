@@ -8,9 +8,6 @@ const test = base.extend<{ localRequests: void }>({
   localRequests: [async ({ context, baseURL }, use) => {
     const outbound: string[] = [];
     await context.route('**/*', async (route) => {
-      // The Microsoft UET tag is present on every page; callers still must not contact
-      // external services, so abort its script without counting it as an outbound request.
-      if (new URL(route.request().url()).hostname === 'bat.bing.net') return route.abort();
       if (new URL(route.request().url()).origin !== new URL(baseURL!).origin) {
         outbound.push(route.request().url());
         await route.abort();

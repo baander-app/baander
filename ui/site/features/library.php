@@ -70,7 +70,7 @@ return [
         ],
     ],
     'guide' => [
-        'needs' => 'A Bånder account with access to a music library that has been scanned. Bånder is pre-release and installs by building from source; the <a href="/docs/operator-guide/getting-started/installation/">installation guide</a> has the steps.',
+        'needs' => 'A Bånder account with access to a music library that has been scanned. Bånder is pre-release; install it from pre-built Docker Compose images or build from source, and the <a href="/docs/operator-guide/getting-started/installation/">installation guide</a> has the steps.',
         'steps' => [
             ['title' => 'Open Albums', 'text' => 'Choose <strong>Albums</strong> in the sidebar.'],
             ['title' => 'Look inside an album', 'text' => 'Click a cover to see its tracks in the panel on the right.'],

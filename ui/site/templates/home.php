@@ -13,7 +13,7 @@ include __DIR__ . '/header.php';
         <a class="button" href="/docs/operator-guide/getting-started/">Start hosting <span class="arrow" aria-hidden="true">→</span></a>
         <a class="text-action" href="#how-it-works">How Bånder works <span class="arrow" aria-hidden="true">↓</span></a>
       </div>
-      <p class="release-note">Pre-release · Current installation builds from source</p>
+      <p class="release-note">Pre-release · Install from pre-built images or build from source</p>
     </div>
     <figure class="app-screenshot hero-screenshot">
       <?php
@@ -156,8 +156,8 @@ include __DIR__ . '/header.php';
       <div>
         <p>Move what's playing to another device where you're signed in to Bånder, such as the living-room computer, a tablet or your phone. The track, the queue, the position and whether it was playing or paused all move with it.</p>
         <p>Pause, play and seek from the device you started on, or bring playback back. Movies move between devices the same way.</p>
-        <aside class="feature-note" aria-label="Planned casting support">
-          <p><strong>Planned: AirPlay, Chromecast and DLNA.</strong> Casting to these receivers is in development and isn't available yet.</p>
+        <aside class="feature-note" aria-label="Playback receivers">
+          <p><strong>More screens.</strong> Built-in casting from Bånder to AirPlay, Chromecast and DLNA receivers is planned and not available yet. For those receivers now, connect an independent <a href="/docs/operator-guide/media/subsonic-api/">Subsonic-compatible client</a> through the server.</p>
         </aside>
         <a class="text-action" href="/features/destinations/">Read the destinations page <span class="arrow" aria-hidden="true">→</span></a>
       </div>
@@ -173,6 +173,20 @@ include __DIR__ . '/header.php';
       ?>
       <figcaption>Playback destinations · Captured in Bånder with sample music</figcaption>
     </figure>
+  </section>
+
+  <section class="home-section differentiators-section" aria-labelledby="differentiators-title">
+    <div class="section-intro">
+      <p class="eyebrow">Why Bånder</p>
+      <h2 id="differentiators-title">Built to be yours.</h2>
+      <p>A player that takes sound seriously, playback that follows you, films that keep their discs' menus, and a server with nothing to sell you.</p>
+    </div>
+    <div class="differentiators">
+      <a href="/features/equalizer/"><h3>Sound you can shape</h3><p>Ten graphic or parametric bands, a compressor, stereo width, crossfeed, loudness contour and named profiles for each device.</p><span class="arrow" aria-hidden="true">→</span></a>
+      <a href="/features/destinations/"><h3>Playback that moves with you</h3><p>Send the song, queue and position to another signed-in Bånder browser and keep control from the first. Connect a Subsonic-compatible client for AirPlay, Chromecast or DLNA receivers.</p><span class="arrow" aria-hidden="true">→</span></a>
+      <a href="/features/disc-menus/"><h3>Discs played as discs</h3><p>DVD warnings, introductions, menus, scene selection and extras run in the browser, with the disc's own buttons driven by keyboard or mouse.</p><span class="arrow" aria-hidden="true">→</span></a>
+      <a href="/docs/operator-guide/getting-started/installation/"><h3>Nothing to sell you</h3><p>No vendor account, no ads, no subscription and no first-party telemetry. Run it on your host and connect only the services you choose.</p><span class="arrow" aria-hidden="true">→</span></a>
+    </div>
   </section>
 
   <section id="how-it-works" class="home-section operating-model" aria-labelledby="how-title">
@@ -193,8 +207,8 @@ include __DIR__ . '/header.php';
     <div class="section-intro">
       <p class="eyebrow">Running Bånder</p>
       <h2 id="hosting-title">Know what you're hosting.</h2>
-      <p>Bånder is pre-release software. An installation builds its images from source and starts them through the deployment preset, from one private configuration that holds its secrets, sizes and network address. That procedure has not yet been run end to end.</p>
-      <p>The web application uses PostgreSQL and Redis. Background work runs in a separate control and execution worker pair that shares the media and output storage; the preset starts and stops that pair together with the web services.</p>
+      <p>Bånder is pre-release software. Install it from one Docker Compose file with pre-built images, or build its images from source and start them through the deployment preset from one private configuration that holds its secrets, sizes and network address.</p>
+      <p>The web application uses PostgreSQL and Redis. Background work runs in a separate control and execution worker pair that shares the media and output storage; the preset starts and stops that pair together with the web services. Already running another media server? The <a href="/docs/operator-guide/getting-started/migrating-to-baander/">migration guides</a> cover bringing your files and accounts across.</p>
       <a class="button" href="/docs/operator-guide/getting-started/">Read the installation guide <span class="arrow" aria-hidden="true">→</span></a>
     </div>
     <div class="hosting-reference">

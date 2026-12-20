@@ -71,7 +71,7 @@ final class SiteMenuTest extends TestCase
         );
         self::assertSame([['Features', '/features/']], self::titlesAndUrls($features['groups'][0]['entries']));
         self::assertSame(
-            ['/features/library/', '/features/player/', '/features/equalizer/', '/features/playlists/', '/features/destinations/'],
+            ['/features/library/', '/features/player/', '/features/native-client/', '/features/equalizer/', '/features/playlists/', '/features/destinations/'],
             array_column($features['groups'][1]['entries'], 'url'),
         );
         self::assertSame([['Audio Core', '/bac/'], ['Strategy', '/strategy/']], self::titlesAndUrls($more['groups'][0]['entries']));

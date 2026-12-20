@@ -58,7 +58,7 @@ return [
         ],
     ],
     'guide' => [
-        'needs' => 'A Bånder instance with music in its library. Bånder is pre-release and installs by building from source; the <a href="/docs/operator-guide/getting-started/installation/">installation guide</a> has the steps.',
+        'needs' => 'A Bånder instance with music in its library. Bånder is pre-release; install it from pre-built Docker Compose images or build from source, and the <a href="/docs/operator-guide/getting-started/installation/">installation guide</a> has the steps.',
         'steps' => [
             ['title' => 'Start something', 'text' => 'Click an album cover and choose <strong>Play</strong>, or double-click a track.'],
             ['title' => 'Look at the queue', 'text' => 'It is under <strong>Queue</strong> in the panel on the right. If you closed the panel, press <kbd>Q</kbd> to bring it back.'],

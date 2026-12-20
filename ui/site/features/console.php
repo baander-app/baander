@@ -66,7 +66,7 @@ return [
         ],
     ],
     'guide' => [
-        'needs' => 'Shell access to the Docker host of a running Bånder instance. Bånder is pre-release and installs by building from source; the <a href="/docs/operator-guide/getting-started/installation/">installation guide</a> has the steps.',
+        'needs' => 'Shell access to the Docker host of a running Bånder instance. Bånder is pre-release; install it from pre-built Docker Compose images or build from source, and the <a href="/docs/operator-guide/getting-started/installation/">installation guide</a> has the steps.',
         'steps' => [
             ['title' => "Open the installation's shell", 'text' => 'On the Docker host, change to the installation\'s checkout and define the <code>dc</code> function as the installation guide\'s <a href="/docs/operator-guide/getting-started/installation/#command-context">command context</a> describes.'],
             ['title' => 'Run a command', 'text' => 'Enter <code>dc exec web php bin/console app:health:check</code>. <code>dc exec web</code> runs what follows inside the application container.'],

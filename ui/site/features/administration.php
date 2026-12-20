@@ -71,7 +71,7 @@ return [
         ],
     ],
     'guide' => [
-        'needs' => 'A Bånder instance and an account with the administrator role; granting library access and changing settings need a super administrator. Bånder is pre-release and installs by building from source; the <a href="/docs/operator-guide/getting-started/installation/">installation guide</a> has the steps.',
+        'needs' => 'A Bånder instance and an account with the administrator role; granting library access and changing settings need a super administrator. Bånder is pre-release; install it from pre-built Docker Compose images or build from source, and the <a href="/docs/operator-guide/getting-started/installation/">installation guide</a> has the steps.',
         'steps' => [
             ['title' => 'Open the administration', 'text' => 'Open <strong>Settings</strong> and choose <strong>Admin</strong> under Administration.'],
             ['title' => 'Find a job', 'text' => 'Choose the <strong>Jobs</strong> tab, then select a job to open its details.'],

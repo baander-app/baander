@@ -56,7 +56,7 @@ return [
         ],
     ],
     'guide' => [
-        'needs' => 'A Bånder instance whose server encodes video, with a DVD backup in a movie library. Bånder is pre-release and installs by building from source; the <a href="/docs/operator-guide/getting-started/installation/">installation guide</a> has the steps.',
+        'needs' => 'A Bånder instance whose server encodes video, with a DVD backup in a movie library. Bånder is pre-release; install it from pre-built Docker Compose images or build from source, and the <a href="/docs/operator-guide/getting-started/installation/">installation guide</a> has the steps.',
         'steps' => [
             ['title' => 'Open the movie', 'text' => "Find the disc's movie under <strong>All Movies</strong> and open its page."],
             ['title' => 'Open the disc menu', 'text' => 'Press <strong>Disc menu</strong>. Press <strong>Skip to menu</strong> if you do not want to wait for the intro.'],

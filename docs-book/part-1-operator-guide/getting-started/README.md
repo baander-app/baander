@@ -12,3 +12,4 @@ background workers that handle scans, metadata and media conversions.
 | [Storage and Data](storage-and-data.md) | What must be preserved across PostgreSQL, Redis, source media, and generated output, plus shared media mount requirements |
 | [System Requirements](system-requirements.md) | Host software, choosing a capability and size starting point, sizing media slots, and measured memory and CPU consumption |
 | [Installation](installation.md) | Step-by-step installation: production image builds, the private preset configuration, rendering and starting the deployment, the first account, and your first library scan |
+| [Migrating to Bånder](migrating-to-baander.md) | Moving music and movies from Plex, Jellyfin or Navidrome, with guides for what carries over and what is recreated |

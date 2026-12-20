@@ -56,7 +56,7 @@ return [
         ],
     ],
     'guide' => [
-        'needs' => 'A Bånder account on an instance with music in its library and, for sharing, a second account on the same instance. Bånder is pre-release and installs by building from source; the <a href="/docs/operator-guide/getting-started/installation/">installation guide</a> has the steps.',
+        'needs' => 'A Bånder account on an instance with music in its library and, for sharing, a second account on the same instance. Bånder is pre-release; install it from pre-built Docker Compose images or build from source, and the <a href="/docs/operator-guide/getting-started/installation/">installation guide</a> has the steps.',
         'steps' => [
             ['title' => 'Create a playlist', 'text' => 'Choose <strong>Playlists</strong> in the sidebar and press the <strong>+</strong> beside the heading. Type a name and choose <strong>Create</strong>.'],
             ['title' => 'Add songs', 'text' => 'Open an album, right-click a song, point to <strong>Add to Playlist</strong> and choose your playlist.'],

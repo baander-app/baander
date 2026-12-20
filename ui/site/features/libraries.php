@@ -71,7 +71,7 @@ return [
         ],
     ],
     'guide' => [
-        'needs' => 'A Bånder instance with its worker deployment running, an administrator account, and a directory of music that the app and worker containers can read at the same path. Bånder is pre-release and installs by building from source; the <a href="/docs/operator-guide/getting-started/installation/">installation guide</a> has the steps.',
+        'needs' => 'A Bånder instance with its worker deployment running, an administrator account, and a directory of music that the app and worker containers can read at the same path. Bånder is pre-release; install it from pre-built Docker Compose images or build from source, and the <a href="/docs/operator-guide/getting-started/installation/">installation guide</a> has the steps.',
         'steps' => [
             ['title' => 'Open the library administration', 'text' => 'Open <strong>Settings</strong>, choose <strong>Admin</strong> under Administration, then <strong>Library</strong> in the admin sidebar.'],
             ['title' => 'Add the library', 'text' => 'Choose <strong>Add Library</strong>. Enter a <strong>Name</strong> and the <strong>Path</strong> of the directory inside the container, leave <strong>Type</strong> on Music and choose <strong>Create</strong>.'],

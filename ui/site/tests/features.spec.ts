@@ -7,9 +7,6 @@ const test = base.extend<{ localRequests: void }>({
   localRequests: [async ({ context, baseURL }, use) => {
     const outbound: string[] = [];
     await context.route('**/*', async (route) => {
-      // The Microsoft UET tag is present on every page; callers still must not contact
-      // external services, so abort its script without counting it as an outbound request.
-      if (new URL(route.request().url()).hostname === 'bat.bing.net') return route.abort();
       if (new URL(route.request().url()).origin !== new URL(baseURL!).origin) {
         outbound.push(route.request().url());
         await route.abort();
@@ -283,7 +280,7 @@ test('listener and operator pages say before their steps that Bånder is pre-rel
     const group = await page.getByRole('navigation', { name: 'Breadcrumb' }).locator('span').last().textContent();
     if (group === 'For building on it') continue;
     const needs = page.locator('section[aria-labelledby="try-it-title"] .section-intro p');
-    await expect(needs, path).toContainText('Bånder is pre-release and installs by building from source');
+    await expect(needs, path).toContainText('Bånder is pre-release; install it from pre-built Docker Compose images or build from source');
     await expect(needs.getByRole('link', { name: 'installation guide' }), path).toHaveAttribute('href', '/docs/operator-guide/getting-started/installation/');
     checked++;
   }
@@ -330,5 +327,26 @@ test('every entry under More in Bånder links to a manual page the site serves, 
     expect(response?.status(), links[0]).toBe(200);
     const fragment = new URL(links[0], 'https://baander.app').hash.slice(1);
     if (fragment) await expect(page.locator(`[id="${fragment}"]`), links[0]).toHaveCount(1);
+  }
+});
+
+test('the homepage presents Bånder\'s differentiators without naming another server and links to the migration guides', async ({ page }) => {
+  await page.goto('/');
+  const main = page.locator('main');
+  const text = (await main.textContent())!;
+  expect(text).not.toMatch(/\b(?:Plex|Jellyfin|Navidrome|Emby)\b/i);
+  const differentiators = page.locator('section[aria-labelledby="differentiators-title"]');
+  await expect(differentiators.getByRole('heading', { name: 'Built to be yours.' })).toBeVisible();
+  const links = await differentiators.locator('.differentiators a').evaluateAll((items) => items.map((item) => item.getAttribute('href')));
+  expect(links).toEqual(['/features/equalizer/', '/features/destinations/', '/features/disc-menus/', '/docs/operator-guide/getting-started/installation/']);
+  await expect(page.getByRole('link', { name: 'migration guides' })).toHaveAttribute('href', '/docs/operator-guide/getting-started/migrating-to-baander/');
+  for (const path of [
+    '/docs/operator-guide/getting-started/migrating-to-baander/',
+    '/docs/operator-guide/getting-started/migrating-from-plex/',
+    '/docs/operator-guide/getting-started/migrating-from-jellyfin/',
+    '/docs/operator-guide/getting-started/migrating-from-navidrome/',
+  ]) {
+    const response = await page.goto(path);
+    expect(response?.status(), path).toBe(200);
   }
 });
