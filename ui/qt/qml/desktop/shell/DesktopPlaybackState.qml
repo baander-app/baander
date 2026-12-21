@@ -195,6 +195,7 @@ QtObject {
     function lyricLineText(line) {
         if (line === null || line === undefined) return "";
         if (typeof line === "string") return line;
+        if (line.content !== undefined && line.content !== null) return String(line.content);
         if (line.text !== undefined) return String(line.text);
         if (line.line !== undefined) return String(line.line);
         return String(line);

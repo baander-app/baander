@@ -189,6 +189,8 @@ TestCase {
         shell.contextPanel.showTab("lyrics");
         wait(0);
         compare(shell.contextPanel.activeTab, "lyrics");
+        compare(findChild(shell.contextPanel, "contextLyricLine-0").text, "First line");
+        compare(findChild(shell.contextPanel, "contextLyricLine-1").text, "Second line");
         verify(shell.contextPanel.fullscreenLyricsButton !== null);
         shell.contextPanel.fullscreenLyricsButton.activate();
         wait(0);
