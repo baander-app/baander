@@ -441,7 +441,8 @@ OpsPage {
                 spacing: 6
                 visible: root.focusedKey.length === 0
 
-                Row {
+                Flow {
+                    width: parent.width
                     spacing: 8
                     DesktopTextField {
                         id: searchField
@@ -485,7 +486,8 @@ OpsPage {
                     }
                 }
 
-                Row {
+                Flow {
+                    width: parent.width
                     spacing: 8
                     DesktopComboBox {
                         id: sortField

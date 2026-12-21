@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Window
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 import Baander.Screens
@@ -640,7 +641,7 @@ FocusScope {
     Rectangle {
         anchors.fill: parent
         visible: root.loading || root.hasError
-        color: "#000000"
+        color: DesktopTheme.color.background
         opacity: 0.94
     }
 
@@ -666,7 +667,7 @@ FocusScope {
                 color: DesktopTheme.color.border
             }
 
-            Row {
+            RowLayout {
                 anchors.fill: parent
                 anchors.leftMargin: 16
                 anchors.rightMargin: 16
@@ -675,7 +676,7 @@ FocusScope {
                 DesktopIconButton {
                     id: backControl
                     objectName: "desktopPlayerBackButton"
-                    anchors.verticalCenter: parent.verticalCenter
+                    Layout.alignment: Qt.AlignVCenter
                     iconName: "close"
                     tooltip: "Back"
                     variant: "ghost"
@@ -686,8 +687,9 @@ FocusScope {
                 DesktopText {
                     id: titleLabel
                     objectName: "desktopPlayerTitle"
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Math.min(implicitWidth, Math.max(160, parent.width - 60))
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.alignment: Qt.AlignVCenter
                     text: root.title
                     typeRole: DesktopTheme.text.body
                     fontWeight: DesktopTheme.font.weightSemiBold
@@ -725,7 +727,7 @@ FocusScope {
                     height: visible ? skipRow.implicitHeight : 0
                     visible: root.skipIntroVisible || root.creditWarning.length > 0
 
-                    Row {
+                    RowLayout {
                         id: skipRow
                         width: parent.width
                         spacing: 12
@@ -733,6 +735,7 @@ FocusScope {
                         DesktopButton {
                             id: skipIntroControl
                             objectName: "desktopPlayerSkipIntro"
+                            Layout.alignment: Qt.AlignVCenter
                             visible: root.skipIntroVisible
                             text: "Skip Intro"
                             variant: "primary"
@@ -743,10 +746,10 @@ FocusScope {
                         DesktopText {
                             id: creditWarningLabel
                             objectName: "desktopPlayerCreditWarning"
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.alignment: Qt.AlignVCenter
                             visible: text.length > 0
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: Math.max(0, parent.width
-                                - (skipIntroControl.visible ? skipIntroControl.width + skipRow.spacing : 0))
                             text: root.creditWarning
                             typeRole: DesktopTheme.text.bodySm
                             color: DesktopTheme.color.warning
@@ -766,14 +769,13 @@ FocusScope {
                     elide: Text.ElideRight
                 }
 
-                Item {
+                RowLayout {
+                    id: readoutRow
                     width: parent.width
-                    height: Math.max(20, readoutRow.implicitHeight)
+                    spacing: 8
 
                     Row {
-                        id: readoutRow
-                        anchors.left: parent.left
-                        anchors.verticalCenter: parent.verticalCenter
+                        Layout.alignment: Qt.AlignVCenter
                         spacing: 4
 
                         DesktopText {
@@ -808,29 +810,27 @@ FocusScope {
                         }
                     }
 
-                    DesktopBadge {
-                        id: streamModeBadgeItem
-                        objectName: "desktopPlayerStreamMode"
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: root.streamModeLabel.length > 0
-                        text: root.streamModeLabel
-                        variant: root.streamModeVariant
-                    }
-
                     DesktopText {
                         id: infoLine
                         objectName: "desktopPlayerInformation"
-                        anchors.right: streamModeBadgeItem.visible ? streamModeBadgeItem.left : parent.right
-                        anchors.rightMargin: streamModeBadgeItem.visible ? 8 : 0
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: Math.min(implicitWidth, Math.max(0, parent.width * (streamModeBadgeItem.visible ? 0.35 : 0.5)))
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.alignment: Qt.AlignVCenter
                         visible: text.length > 0
                         text: root.informationLine
                         typeRole: DesktopTheme.text.caption
                         color: DesktopTheme.color.mutedForeground
                         horizontalAlignment: Text.AlignRight
                         elide: Text.ElideRight
+                    }
+
+                    DesktopBadge {
+                        id: streamModeBadgeItem
+                        objectName: "desktopPlayerStreamMode"
+                        Layout.alignment: Qt.AlignVCenter
+                        visible: root.streamModeLabel.length > 0
+                        text: root.streamModeLabel
+                        variant: root.streamModeVariant
                     }
                 }
 
@@ -1044,7 +1044,7 @@ FocusScope {
         objectName: "desktopPlayerErrorPanel"
         visible: root.hasError
         anchors.centerIn: parent
-        width: Math.min(560, Math.max(320, root.width - 48))
+        width: Math.min(560, Math.max(0, root.width - 48))
         height: errorColumn.implicitHeight + 40
         radius: DesktopTheme.radius.lg
         color: DesktopTheme.color.popover
@@ -1112,7 +1112,7 @@ FocusScope {
         anchors.rightMargin: 20
         anchors.bottom: parent.bottom
         anchors.bottomMargin: root.chromeVisible ? 184 : 20
-        width: 320
+        width: Math.min(320, Math.max(0, root.width - 40))
         height: countdownColumn.implicitHeight + 28
         radius: DesktopTheme.radius.lg
         color: DesktopTheme.color.popover

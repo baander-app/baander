@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -158,7 +159,7 @@ FocusScope {
             DesktopErrorState {
                 id: errorState
                 width: parent.width
-                height: 200
+                height: Math.max(160, implicitHeight)
                 visible: root.state === "error"
                 title: "Could not load party invitations"
                 message: root.errorMessage
@@ -168,7 +169,7 @@ FocusScope {
             DesktopEmptyState {
                 id: emptyState
                 width: parent.width
-                height: 240
+                height: Math.max(160, implicitHeight)
                 visible: root.state === "ready" && root.invitations.length === 0
                 iconName: "party"
                 title: "No party invitations right now."
@@ -195,15 +196,16 @@ FocusScope {
                         border.width: 1
                         border.color: DesktopTheme.color.border
 
-                        Row {
+                        RowLayout {
                             anchors.fill: parent
                             anchors.leftMargin: 14
                             anchors.rightMargin: 14
                             spacing: 12
 
                             Column {
-                                width: Math.max(0, parent.width - joinButton.width - 12)
-                                anchors.verticalCenter: parent.verticalCenter
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                Layout.alignment: Qt.AlignVCenter
                                 spacing: 3
 
                                 DesktopText {
@@ -230,7 +232,7 @@ FocusScope {
                             DesktopButton {
                                 id: joinButton
                                 objectName: "partyInvitationJoin-" + partyId
-                                anchors.verticalCenter: parent.verticalCenter
+                                Layout.alignment: Qt.AlignVCenter
                                 text: root.pendingPartyId === partyId ? "Joining…" : "Join"
                                 size: "sm"
                                 variant: "primary"

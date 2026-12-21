@@ -115,7 +115,10 @@ FocusScope {
                 DesktopTabs {
                     id: tabsBar
                     objectName: "adminLibraryTabs"
-                    x: 24
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.leftMargin: 24
+                    anchors.rightMargin: 24
                     anchors.verticalCenter: parent.verticalCenter
                     model: root.tabModel
                     currentKey: root.currentTab

@@ -334,7 +334,8 @@ Column {
         focus: true
         padding: 20
         width: Math.min(440, parent && parent.width > 0 ? parent.width - 48 : 440)
-        height: revokeColumn.implicitHeight + 40
+        height: Math.min(parent && parent.height > 0 ? Math.max(160, parent.height - 48) : 9999,
+                       revokeColumn.implicitHeight + 40)
         x: parent ? Math.round((parent.width - width) / 2) : 0
         y: parent ? Math.max(24, Math.round((parent.height - height) / 2)) : 24
         background: Rectangle {
@@ -344,47 +345,53 @@ Column {
             radius: DesktopTheme.radius.xl
         }
 
-        contentItem: Column {
-            id: revokeColumn
-            spacing: 12
+        contentItem: DesktopScrollArea {
+            id: dialogScroll
 
-            DesktopText {
-                width: parent.width
-                text: "Revoke connection"
-                typeRole: DesktopTheme.text.title
-                color: DesktopTheme.color.popoverForeground
-            }
+            Column {
+                id: revokeColumn
+                width: dialogScroll.availableWidth
+                spacing: 12
 
-            DesktopText {
-                width: parent.width
-                text: "Revoke \"" + (root.revokeTarget && root.revokeTarget.name ? String(root.revokeTarget.name) : "this connection")
-                    + "\"? Clients using it will no longer receive tokens."
-                typeRole: DesktopTheme.text.caption
-                color: DesktopTheme.color.mutedForeground
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
-            }
-
-            Row {
-                anchors.right: parent.right
-                spacing: 8
-
-                DesktopButton {
-                    id: revokeCancelButton
-                    objectName: "settingsRevokeConnectionCancel"
-                    text: "Cancel"
-                    variant: "outline"
-                    onClicked: revokeDialog.close()
+                DesktopText {
+                    width: parent.width
+                    text: "Revoke connection"
+                    typeRole: DesktopTheme.text.title
+                    color: DesktopTheme.color.popoverForeground
                 }
 
-                DesktopButton {
-                    id: revokeConfirmButton
-                    objectName: "settingsRevokeConnectionConfirm"
-                    text: "Revoke"
-                    variant: "destructive"
-                    enabled: !root.revoking && root.revokeTarget !== null
-                    onClicked: root.confirmRevoke()
+                DesktopText {
+                    width: parent.width
+                    text: "Revoke \"" + (root.revokeTarget && root.revokeTarget.name ? String(root.revokeTarget.name) : "this connection")
+                        + "\"? Clients using it will no longer receive tokens."
+                    typeRole: DesktopTheme.text.caption
+                    color: DesktopTheme.color.mutedForeground
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
                 }
+
+                Row {
+                    anchors.right: parent.right
+                    spacing: 8
+
+                    DesktopButton {
+                        id: revokeCancelButton
+                        objectName: "settingsRevokeConnectionCancel"
+                        text: "Cancel"
+                        variant: "outline"
+                        onClicked: revokeDialog.close()
+                    }
+
+                    DesktopButton {
+                        id: revokeConfirmButton
+                        objectName: "settingsRevokeConnectionConfirm"
+                        text: "Revoke"
+                        variant: "destructive"
+                        enabled: !root.revoking && root.revokeTarget !== null
+                        onClicked: root.confirmRevoke()
+                    }
+                }
+
             }
         }
     }

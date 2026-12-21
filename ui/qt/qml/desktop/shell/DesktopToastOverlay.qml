@@ -79,10 +79,13 @@ Item {
 
                     DesktopIcon {
                         anchors.verticalCenter: parent.verticalCenter
-                        name: toastKind === "error" ? "error" : (toastKind === "warning" ? "warning" : "check")
+                        name: toastKind === "error" ? "error"
+                            : (toastKind === "warning" ? "warning"
+                                : (toastKind === "success" ? "check" : "info"))
                         size: 14
-                        color: toastKind === "error" ? DesktopTheme.color.destructive
-                            : (toastKind === "warning" ? DesktopTheme.color.warning : DesktopTheme.color.success)
+                        tone: toastKind === "error" ? "danger"
+                            : (toastKind === "warning" ? "warning"
+                                : (toastKind === "success" ? "success" : "info"))
                     }
 
                     DesktopText {

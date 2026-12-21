@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 import "ops"
@@ -251,11 +252,12 @@ OpsPage {
                             width: parent.width
                             spacing: 8
 
-                            Row {
+                            RowLayout {
                                 width: parent.width
                                 spacing: 10
                                 Column {
-                                    width: parent.width - 130
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                     spacing: 2
                                     DesktopText {
                                         width: parent.width
@@ -275,6 +277,7 @@ OpsPage {
                                 }
                                 DesktopButton {
                                     objectName: "partyEndButton-" + String(modelData.publicId)
+                                    Layout.alignment: Qt.AlignVCenter
                                     text: "End Party"
                                     size: "sm"
                                     variant: "destructive"
@@ -283,38 +286,39 @@ OpsPage {
                             }
 
                             Grid {
+                                id: statsGrid
                                 width: parent.width
-                                columns: 3
+                                columns: width >= 520 ? 3 : 2
                                 columnSpacing: 16
                                 rowSpacing: 6
                                 OpsKeyValue {
-                                    width: (parent.width - 32) / 3
+                                    width: (statsGrid.width - statsGrid.columnSpacing * (statsGrid.columns - 1)) / statsGrid.columns
                                     label: "Host"
                                     value: modelData.hostName ? String(modelData.hostName) : "No host"
                                 }
                                 OpsKeyValue {
-                                    width: (parent.width - 32) / 3
+                                    width: (statsGrid.width - statsGrid.columnSpacing * (statsGrid.columns - 1)) / statsGrid.columns
                                     label: "Room"
                                     value: modelData.roomName ? String(modelData.roomName) : "No room"
                                 }
                                 OpsKeyValue {
-                                    width: (parent.width - 32) / 3
+                                    width: (statsGrid.width - statsGrid.columnSpacing * (statsGrid.columns - 1)) / statsGrid.columns
                                     label: "Playback"
                                     value: root.playbackLabel(modelData.playbackState)
                                 }
                                 OpsKeyValue {
-                                    width: (parent.width - 32) / 3
+                                    width: (statsGrid.width - statsGrid.columnSpacing * (statsGrid.columns - 1)) / statsGrid.columns
                                     label: "Running time"
                                     value: fmt.durationSeconds(modelData.runningSeconds)
                                 }
                                 OpsKeyValue {
-                                    width: (parent.width - 32) / 3
+                                    width: (statsGrid.width - statsGrid.columnSpacing * (statsGrid.columns - 1)) / statsGrid.columns
                                     label: "Members"
                                     value: String(modelData.members && modelData.members.length !== undefined ? modelData.members.length : 0)
                                         + " / " + String(modelData.maxMembers)
                                 }
                                 OpsKeyValue {
-                                    width: (parent.width - 32) / 3
+                                    width: (statsGrid.width - statsGrid.columnSpacing * (statsGrid.columns - 1)) / statsGrid.columns
                                     label: "Transcode slots"
                                     value: String(modelData.transcodeSlotsInUse)
                                 }
@@ -383,47 +387,54 @@ OpsPage {
                     delegate: Rectangle {
                         objectName: "partyRoomRow-" + String(modelData.publicId)
                         width: parent.width
-                        height: 44
+                        implicitHeight: roomColumn.implicitHeight + 16
+                        height: implicitHeight
                         radius: DesktopTheme.radius.md
                         color: DesktopTheme.color.card
                         border.width: 1
                         border.color: DesktopTheme.color.border
 
-                        Row {
-                            anchors.fill: parent
-                            anchors.leftMargin: 12
-                            anchors.rightMargin: 8
-                            spacing: 12
-                            DesktopText {
-                                width: Math.max(100, parent.width - 420)
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: String(modelData.name || "")
-                                typeRole: DesktopTheme.text.bodySm
-                                color: DesktopTheme.color.foreground
-                                elide: Text.ElideRight
+                        Column {
+                            id: roomColumn
+                            x: 12
+                            y: 8
+                            width: parent.width - 20
+                            spacing: 4
+
+                            RowLayout {
+                                width: parent.width
+                                spacing: 8
+                                DesktopText {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 40
+                                    Layout.alignment: Qt.AlignVCenter
+                                    text: String(modelData.name || "")
+                                    typeRole: DesktopTheme.text.bodySm
+                                    color: DesktopTheme.color.foreground
+                                    elide: Text.ElideRight
+                                }
+                                DesktopText {
+                                    Layout.alignment: Qt.AlignVCenter
+                                    text: modelData.runningPartyId ? "Party running" : "Waiting"
+                                    typeRole: DesktopTheme.text.caption
+                                    color: modelData.runningPartyId ? DesktopTheme.color.success : DesktopTheme.color.mutedForeground
+                                }
+                                DesktopButton {
+                                    objectName: "partyRoomDelete-" + String(modelData.publicId)
+                                    Layout.alignment: Qt.AlignVCenter
+                                    text: "Delete Room"
+                                    size: "sm"
+                                    variant: "destructive"
+                                    onClicked: root.askDeleteRoom(modelData)
+                                }
                             }
+
                             DesktopText {
-                                width: 160
-                                anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width
                                 text: "Owner: " + String(modelData.ownerName || "—")
                                 typeRole: DesktopTheme.text.caption
                                 color: DesktopTheme.color.mutedForeground
                                 elide: Text.ElideRight
-                            }
-                            DesktopText {
-                                width: 130
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: modelData.runningPartyId ? "Party running" : "Waiting"
-                                typeRole: DesktopTheme.text.caption
-                                color: modelData.runningPartyId ? DesktopTheme.color.success : DesktopTheme.color.mutedForeground
-                            }
-                            DesktopButton {
-                                objectName: "partyRoomDelete-" + String(modelData.publicId)
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: "Delete Room"
-                                size: "sm"
-                                variant: "destructive"
-                                onClicked: root.askDeleteRoom(modelData)
                             }
                         }
                     }

@@ -52,7 +52,10 @@ skips the CEC checks with a reason instead of failing them.
 
 ## Configure the server address
 
-The box reads `/etc/baander/box.conf`. It is a plain `key=value` file with
+The box reads `$XDG_CONFIG_HOME/baander/box.conf`, which is
+`~/.config/baander/box.conf` for a regular user and
+`/var/lib/baander/.config/baander/box.conf` for the packaged box user. Set
+`BAANDER_BOX_CONFIG` to use another file. It is a plain `key=value` file with
 `#` comments. Set `server_url` to the Bånder server's base URL, with no path,
 query or fragment, and optionally name the device:
 
@@ -198,7 +201,8 @@ gamepad check.
   `baander-qualify` reports the detected session, Wayland, KWin and
   `plasmashell` state in the Kiosk boot session line.
 - **The server cannot be reached or sign-in fails.** Check `server_url` in
-  `/etc/baander/box.conf` for the server origin and confirm the box can reach
+  `/var/lib/baander/.config/baander/box.conf` (or the `BAANDER_BOX_CONFIG`
+  file) for the server origin and confirm the box can reach
   it; if the address is missing or invalid, enter it on the TV server setup
   screen with the remote's on-screen keyboard. The sign-in screen shows the
   configured address and retries automatically. If a member's entry is marked for approval again, approve it

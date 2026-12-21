@@ -161,7 +161,7 @@ FocusScope {
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.margins: 24
-        height: 52
+        height: Math.max(52, header.implicitHeight)
 
         ExtrasPageHeader {
             id: header
@@ -232,7 +232,7 @@ FocusScope {
             id: errorState
             anchors.centerIn: parent
             width: Math.min(parent.width - 48, 480)
-            height: 220
+            height: Math.max(170, implicitHeight)
             visible: root.state === "error" && !root.recapMode
             title: root.errorNotFound ? "Party not found" : "Could not load the party link"
             message: root.errorMessage

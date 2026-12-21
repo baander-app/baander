@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Window
 import Baander.DesktopTheme
 
 /**
@@ -17,6 +18,9 @@ Popup {
     property int submenuIndex: -1
     property var submenuModel: []
     property int submenuCurrentIndex: 0
+    property real baseWindowX: 0
+    property real baseWindowY: 0
+    property var windowContent: null
 
     readonly property int itemCount: model ? model.length : 0
     readonly property int submenuCount: submenuModel ? submenuModel.length : 0
@@ -77,23 +81,86 @@ Popup {
         return 0
     }
 
+    readonly property Item placementParent: root.parent && typeof root.parent.mapToItem === "function"
+        ? root.parent : null
+
+    function activeWindowContent() {
+        if (!root.placementParent || !root.placementParent.Window) return null;
+        const win = root.placementParent.Window.window;
+        return win && win.contentItem ? win.contentItem : null;
+    }
+
+    function placeInWindow(wx, wy) {
+        if (root.placementParent && root.windowContent) {
+            const point = root.placementParent.mapFromItem(root.windowContent, wx, wy);
+            root.x = Math.round(point.x);
+            root.y = Math.round(point.y);
+        } else {
+            root.x = Math.round(wx);
+            root.y = Math.round(wy);
+        }
+    }
+
     function showAt(parentX, parentY) {
-        root.baseWidth = root.width
-        x = parentX
-        y = parentY
-        open()
+        const margin = 8;
+        root.baseWidth = root.width > 0 ? root.width : 220;
+        root.baseHeight = Math.min(360, Math.max(1, root.itemCount) * root.itemHeight + 12);
+        root.width = root.baseWidth;
+        root.height = root.baseHeight;
+        root.submenuIndex = -1;
+        root.submenuModel = [];
+        const content = root.activeWindowContent();
+        root.windowContent = content;
+        let wx = parentX;
+        let wy = parentY;
+        if (content) {
+            if (root.placementParent) {
+                const point = root.placementParent.mapToItem(content, parentX, parentY);
+                wx = point.x;
+                wy = point.y;
+            }
+            const maxX = Math.max(margin, content.width - root.width - margin);
+            wx = Math.max(margin, Math.min(wx, maxX));
+            if (wy + root.height + margin > content.height) {
+                const above = wy - root.height;
+                if (above >= margin) wy = above;
+                else wy = Math.max(margin, content.height - root.height - margin);
+            }
+            wy = Math.max(margin, wy);
+        }
+        root.baseWindowX = wx;
+        root.baseWindowY = wy;
+        root.placeInWindow(wx, wy);
+        root.open();
+    }
+
+    function sizeForSubmenu() {
+        if (!root.submenuOpen) return { width: root.baseWidth, height: root.baseHeight };
+        const mainHeight = root.baseHeight > 0 ? root.baseHeight
+            : Math.min(360, Math.max(1, root.itemCount) * root.itemHeight + 12);
+        const submenuHeight = Math.min(360, Math.max(1, root.submenuCount) * root.itemHeight + 12);
+        return {
+            width: root.baseWidth + 4 + root.submenuWidth,
+            height: Math.max(mainHeight, submenuHeight)
+        };
     }
 
     function updateSubmenuSize() {
-        if (!root.submenuOpen) {
-            root.width = root.baseWidth
-            root.height = root.baseHeight
-            return
+        const size = root.sizeForSubmenu();
+        root.width = size.width;
+        root.height = size.height;
+        if (root.windowContent) {
+            const margin = 8;
+            let wx = root.baseWindowX;
+            let wy = root.baseWindowY;
+            if (root.submenuOpen) {
+                wx = Math.min(wx, Math.max(margin, root.windowContent.width - root.width - margin));
+                wy = Math.min(wy, Math.max(margin, root.windowContent.height - root.height - margin));
+            }
+            wx = Math.max(margin, wx);
+            wy = Math.max(margin, wy);
+            root.placeInWindow(wx, wy);
         }
-        root.width = root.baseWidth + 4 + root.submenuWidth
-        const mainHeight = Math.min(360, Math.max(1, root.itemCount) * root.itemHeight + 12)
-        const submenuHeight = Math.min(360, Math.max(1, root.submenuCount) * root.itemHeight + 12)
-        root.height = Math.max(mainHeight, submenuHeight)
     }
 
     function openSubmenu(index) {
@@ -114,8 +181,7 @@ Popup {
         root.submenuModel = []
         root.submenuCurrentIndex = 0
         submenuList.currentIndex = 0
-        root.width = root.baseWidth
-        root.height = root.baseHeight
+        root.updateSubmenuSize()
     }
 
     function triggerIndex(index) {
@@ -200,8 +266,8 @@ Popup {
                     anchors.verticalCenter: parent.verticalCenter
                     name: parent.parent.item.icon !== undefined ? String(parent.parent.item.icon) : ""
                     size: 16
-                    color: parent.parent.item.danger === true ? DesktopTheme.color.destructive
-                        : DesktopTheme.color.foreground
+                    tone: !parent.parent.isEnabled ? "muted"
+                        : (parent.parent.item.danger === true ? "danger" : "default")
                 }
 
                 DesktopText {
@@ -212,8 +278,9 @@ Popup {
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.entryLabel(modelData)
                     typeRole: DesktopTheme.text.bodySm
-                    color: parent.parent.item.danger === true ? DesktopTheme.color.destructive
-                        : (parent.parent.isEnabled ? DesktopTheme.color.foreground : DesktopTheme.color.mutedForeground)
+                    color: !parent.parent.isEnabled ? DesktopTheme.color.mutedForeground
+                        : (parent.parent.item.danger === true ? DesktopTheme.color.destructive
+                            : DesktopTheme.color.foreground)
                     elide: Text.ElideRight
                 }
 
@@ -345,9 +412,6 @@ Popup {
     }
 
     onOpened: {
-        root.baseWidth = root.width
-        root.baseHeight = Math.min(360, Math.max(1, itemCount) * itemHeight + 12)
-        height = root.baseHeight
         root.submenuIndex = -1
         root.submenuModel = []
         submenuList.currentIndex = 0

@@ -46,7 +46,7 @@ return [
             ['title' => 'Build the client', 'text' => 'Configure <code>ui/qt</code> with CMake and Ninja, then build the <code>baander</code> target.'],
             ['title' => 'Choose a shell', 'text' => 'Run the client with <code>--mode desktop</code> for a resizable window, or <code>--mode tv</code> for the full-screen TV shell.'],
             ['title' => 'Play from the queue', 'text' => 'Open an album or a movie and start it. The queue, equalizer, lyrics and live sessions stay available while you browse.'],
-            ['title' => 'Use the TV box', 'text' => 'On a TV box, install the <code>baander-tv</code> RPM and set <code>server_url</code> in <code>/etc/baander/box.conf</code> before the first boot.'],
+            ['title' => 'Use the TV box', 'text' => 'On a TV box, install the <code>baander-tv</code> RPM and set <code>server_url</code> in <code>/var/lib/baander/.config/baander/box.conf</code> before the first boot.'],
         ],
     ],
     'limits' => [

@@ -128,8 +128,9 @@ OpsPage {
             width: Math.max(0, parent.width - 48)
             spacing: 14
 
-            Row {
-                spacing: 20
+            Flow {
+                width: parent.width
+                spacing: 16
                 visible: !root.loading
                 OpsStatCard {
                     objectName: "radioStationsStat"
@@ -153,13 +154,14 @@ OpsPage {
                 }
             }
 
-            Row {
+            Flow {
+                width: parent.width
                 spacing: 8
 
                 DesktopTextField {
                     id: searchField
                     objectName: "radioSearchField"
-                    width: 240
+                    width: Math.min(240, parent.width)
                     placeholderText: "Search stations..."
                     onAccepted: root.applyFilters()
                 }
@@ -167,7 +169,7 @@ OpsPage {
                 DesktopComboBox {
                     id: countryField
                     objectName: "radioCountryFilter"
-                    width: 220
+                    width: Math.min(220, parent.width)
                     options: root.countryOptions
                     value: root.countryFilter
                     placeholderText: "All countries"

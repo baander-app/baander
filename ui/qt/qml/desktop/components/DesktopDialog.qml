@@ -29,7 +29,7 @@ Popup {
     focus: true
     padding: 20
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-    width: parent && parent.width > 0 ? Math.min(480, parent.width - 48) : 480
+    width: parent && parent.width > 0 ? Math.min(480, Math.max(0, parent.width - 48)) : 480
     x: parent ? Math.round((parent.width - width) / 2) : 0
     y: parent ? Math.max(24, Math.round((parent.height - height) / 2)) : 24
     background: Rectangle {
@@ -53,67 +53,89 @@ Popup {
         root.rejected()
     }
 
-    contentItem: Column {
-        id: bodyColumn
-        spacing: 14
-        width: 420
+    function maxDialogHeight() {
+        const available = root.parent && root.parent.height > 0
+            ? root.parent.height - 48 : bodyColumn.implicitHeight + root.topPadding + root.bottomPadding;
+        return Math.max(120, available);
+    }
 
-        DesktopText {
-            width: parent.width
-            visible: root.title.length > 0
-            text: root.title
-            typeRole: DesktopTheme.text.title
-            color: DesktopTheme.color.popoverForeground
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
-        }
+    function fitHeight() {
+        return Math.min(bodyColumn.implicitHeight + root.topPadding + root.bottomPadding,
+                        root.maxDialogHeight());
+    }
 
-        DesktopText {
-            width: parent.width
-            visible: root.message.length > 0
-            text: root.message
-            typeRole: DesktopTheme.text.bodySm
-            color: DesktopTheme.color.mutedForeground
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
-        }
+    contentItem: Flickable {
+        id: bodyFlick
+        width: root.width - root.leftPadding - root.rightPadding
+        height: Math.max(0, root.height - root.topPadding - root.bottomPadding)
+        contentWidth: width
+        contentHeight: bodyColumn.implicitHeight
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-        Loader {
-            id: extraLoader
-            width: parent.width
-            active: root.contentComponent !== null
-            sourceComponent: root.contentComponent
-        }
+        Column {
+            id: bodyColumn
+            spacing: 14
+            width: bodyFlick.width
 
-        Row {
-            anchors.right: parent.right
-            spacing: 8
-
-            DesktopButton {
-                id: cancelButton
-                objectName: "dialogCancelButton"
-                visible: root.showCancel
-                text: root.cancelText
-                variant: "ghost"
-                onClicked: root.reject()
+            DesktopText {
+                width: parent.width
+                visible: root.title.length > 0
+                text: root.title
+                typeRole: DesktopTheme.text.title
+                color: DesktopTheme.color.popoverForeground
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
             }
 
-            DesktopButton {
-                id: confirmButton
-                objectName: "dialogConfirmButton"
-                text: root.confirmText
-                variant: root.danger ? "destructive" : "primary"
-                onClicked: root.accept()
+            DesktopText {
+                width: parent.width
+                visible: root.message.length > 0
+                text: root.message
+                typeRole: DesktopTheme.text.bodySm
+                color: DesktopTheme.color.mutedForeground
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+            }
+
+            Loader {
+                id: extraLoader
+                width: parent.width
+                active: root.contentComponent !== null
+                sourceComponent: root.contentComponent
+            }
+
+            Row {
+                anchors.right: parent.right
+                spacing: 8
+
+                DesktopButton {
+                    id: cancelButton
+                    objectName: "dialogCancelButton"
+                    visible: root.showCancel
+                    text: root.cancelText
+                    variant: "ghost"
+                    onClicked: root.reject()
+                }
+
+                DesktopButton {
+                    id: confirmButton
+                    objectName: "dialogConfirmButton"
+                    text: root.confirmText
+                    variant: root.danger ? "destructive" : "primary"
+                    onClicked: root.accept()
+                }
             }
         }
     }
 
     onAboutToShow: {
         decisionMade = false
-        height = bodyColumn.implicitHeight + topPadding + bottomPadding
+        height = root.fitHeight()
     }
     onOpened: {
-        height = bodyColumn.implicitHeight + topPadding + bottomPadding
+        height = root.fitHeight()
         Qt.callLater(function() {
             const target = root.danger && root.showCancel ? cancelButton : confirmButton
             if (target.visible) target.forceActiveFocus()

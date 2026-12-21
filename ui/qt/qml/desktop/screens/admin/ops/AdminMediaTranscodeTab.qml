@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -128,15 +129,17 @@ FocusScope {
                 onActionActivated: root.loadSessions()
             }
 
-            Row {
+            GridLayout {
                 width: parent.width
-                spacing: 12
+                columns: width >= 560 ? 4 : 2
+                columnSpacing: 12
+                rowSpacing: 12
                 visible: !root.loading && root.loadError.length === 0
 
-                OpsStatCard { objectName: "transcodeActiveCard"; width: (parent.width - 36) / 4; label: "Active"; value: String(root.activeCount); accent: "info" }
-                OpsStatCard { objectName: "transcodePreparingCard"; width: (parent.width - 36) / 4; label: "Preparing"; value: String(root.preparingCount); accent: "warning" }
-                OpsStatCard { objectName: "transcodeCompletedCard"; width: (parent.width - 36) / 4; label: "Completed"; value: String(root.completedCount); accent: "success" }
-                OpsStatCard { objectName: "transcodeFailedCard"; width: (parent.width - 36) / 4; label: "Failed"; value: String(root.failedCount); accent: root.failedCount > 0 ? "danger" : "default" }
+                OpsStatCard { objectName: "transcodeActiveCard"; Layout.fillWidth: true; Layout.minimumWidth: 130; label: "Active"; value: String(root.activeCount); accent: "info" }
+                OpsStatCard { objectName: "transcodePreparingCard"; Layout.fillWidth: true; Layout.minimumWidth: 130; label: "Preparing"; value: String(root.preparingCount); accent: "warning" }
+                OpsStatCard { objectName: "transcodeCompletedCard"; Layout.fillWidth: true; Layout.minimumWidth: 130; label: "Completed"; value: String(root.completedCount); accent: "success" }
+                OpsStatCard { objectName: "transcodeFailedCard"; Layout.fillWidth: true; Layout.minimumWidth: 130; label: "Failed"; value: String(root.failedCount); accent: root.failedCount > 0 ? "danger" : "default" }
             }
 
             DesktopCard {
@@ -156,12 +159,14 @@ FocusScope {
                     }
                     Repeater {
                         model: root.activeSessions
-                        delegate: Row {
+                        delegate: RowLayout {
                             width: parent.width
                             spacing: 12
-                            DesktopBadge { text: root.stateLabel(modelData.state); variant: root.stateVariant(modelData.state) }
+                            DesktopBadge { Layout.alignment: Qt.AlignVCenter; text: root.stateLabel(modelData.state); variant: root.stateVariant(modelData.state) }
                             Column {
-                                width: parent.width - 180
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                Layout.alignment: Qt.AlignVCenter
                                 spacing: 2
                                 DesktopText {
                                     width: parent.width
@@ -176,14 +181,17 @@ FocusScope {
                                         + (modelData.currentSegmentIndex != null ? " · seg " + String(modelData.currentSegmentIndex) : "")
                                     typeRole: DesktopTheme.text.caption
                                     color: DesktopTheme.color.mutedForeground
+                                    elide: Text.ElideRight
                                 }
                             }
                             DesktopText {
-                                width: 120
+                                Layout.preferredWidth: 120
+                                Layout.alignment: Qt.AlignVCenter
                                 horizontalAlignment: Text.AlignRight
                                 text: root.elapsed(modelData.createdAt)
                                 typeRole: DesktopTheme.text.caption
                                 color: DesktopTheme.color.mutedForeground
+                                elide: Text.ElideRight
                             }
                         }
                     }
@@ -201,12 +209,14 @@ FocusScope {
                     spacing: 8
                     Repeater {
                         model: root.historySessions
-                        delegate: Row {
+                        delegate: RowLayout {
                             width: parent.width
                             spacing: 12
-                            DesktopBadge { text: root.stateLabel(modelData.state); variant: root.stateVariant(modelData.state) }
+                            DesktopBadge { Layout.alignment: Qt.AlignVCenter; text: root.stateLabel(modelData.state); variant: root.stateVariant(modelData.state) }
                             Column {
-                                width: parent.width - 180
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                Layout.alignment: Qt.AlignVCenter
                                 spacing: 2
                                 DesktopText {
                                     width: parent.width
@@ -220,14 +230,17 @@ FocusScope {
                                     text: "Session " + fmt.truncate(modelData.publicId, 12)
                                     typeRole: DesktopTheme.text.caption
                                     color: DesktopTheme.color.mutedForeground
+                                    elide: Text.ElideRight
                                 }
                             }
                             DesktopText {
-                                width: 120
+                                Layout.preferredWidth: 120
+                                Layout.alignment: Qt.AlignVCenter
                                 horizontalAlignment: Text.AlignRight
                                 text: fmt.time(modelData.updatedAt)
                                 typeRole: DesktopTheme.text.caption
                                 color: DesktopTheme.color.mutedForeground
+                                elide: Text.ElideRight
                             }
                         }
                     }

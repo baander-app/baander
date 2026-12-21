@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -100,18 +101,20 @@ FocusScope {
     Rectangle {
         id: backdrop
         anchors.fill: parent
-        color: root.hasVideoBehind ? "transparent" : "#000000"
+        color: root.hasVideoBehind ? "transparent" : DesktopTheme.color.background
     }
 
-    Row {
+    RowLayout {
         x: 20
         y: 16
+        width: parent.width - 40
         spacing: 10
         z: 2
 
         DesktopButton {
             id: closeControl
             objectName: "desktopDiscMenuCloseButton"
+            Layout.alignment: Qt.AlignVCenter
             text: "Close"
             iconName: "close"
             variant: "ghost"
@@ -120,7 +123,9 @@ FocusScope {
         }
 
         DesktopText {
-            anchors.verticalCenter: parent.verticalCenter
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.alignment: Qt.AlignVCenter
             text: root.title.length > 0 ? root.title : "Disc menu"
             typeRole: DesktopTheme.text.title
             color: DesktopTheme.color.foreground
@@ -171,7 +176,7 @@ FocusScope {
         objectName: "desktopDiscMenuErrorPanel"
         visible: root.errorMessage.length > 0
         anchors.centerIn: parent
-        width: Math.min(720, Math.max(340, root.width - 48))
+        width: Math.min(720, Math.max(0, root.width - 48))
         height: errorColumn.implicitHeight + 32
         radius: DesktopTheme.radius.lg
         color: DesktopTheme.color.popover
@@ -230,8 +235,13 @@ FocusScope {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 20
+        width: Math.max(0, parent.width
+            - (skipControl.visible ? 2 * skipControl.width + 72 : 40))
         text: root.notice
         typeRole: DesktopTheme.text.bodySm
         color: DesktopTheme.color.foreground
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
+        elide: Text.ElideNone
     }
 }

@@ -17,6 +17,12 @@ Item {
     onWidthChanged: curve.requestPaint()
     onHeightChanged: curve.requestPaint()
     Connections {
+        target: DesktopTheme
+        ignoreUnknownSignals: true
+        function onMoodChanged() { curve.requestPaint() }
+        function onAccentNameChanged() { curve.requestPaint() }
+    }
+    Connections {
         target: root.model
         ignoreUnknownSignals: true
         function onBandsChanged() { curve.requestPaint() }
@@ -57,7 +63,9 @@ Item {
                 return h / 2 - (bounded / root.maxDb) * h / 2;
             };
 
-            ctx.strokeStyle = Qt.rgba(1, 1, 1, 0.08);
+            ctx.strokeStyle = Qt.rgba(DesktopTheme.color.mutedForeground.r,
+                                      DesktopTheme.color.mutedForeground.g,
+                                      DesktopTheme.color.mutedForeground.b, 0.08);
             ctx.lineWidth = 1;
             const markers = [100, 1000, 10000];
             for (let i = 0; i < markers.length; ++i) {
@@ -87,7 +95,9 @@ Item {
             }
             ctx.stroke();
 
-            ctx.strokeStyle = Qt.rgba(1, 1, 1, 0.06);
+            ctx.strokeStyle = Qt.rgba(DesktopTheme.color.mutedForeground.r,
+                                      DesktopTheme.color.mutedForeground.g,
+                                      DesktopTheme.color.mutedForeground.b, 0.06);
             ctx.lineWidth = 1;
             const gridLines = [6, 12];
             for (let i = 0; i < gridLines.length; ++i) {

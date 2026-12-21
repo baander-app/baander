@@ -146,14 +146,14 @@ FocusScope {
                 color: DesktopTheme.color.foreground
             }
 
-            Row {
+            Flow {
                 width: parent.width
                 spacing: 10
 
                 DesktopTextField {
                     id: searchFieldItem
                     objectName: "moviesPeopleSearch"
-                    width: 320
+                    width: Math.min(320, parent.width)
                     label: "Search movie people"
                     placeholderText: "Name"
                     onAccepted: root.applySearch()
@@ -161,7 +161,6 @@ FocusScope {
 
                 DesktopButton {
                     objectName: "moviesPeopleSearchButton"
-                    anchors.bottom: parent.bottom
                     text: "Search"
                     iconName: "search"
                     variant: "secondary"

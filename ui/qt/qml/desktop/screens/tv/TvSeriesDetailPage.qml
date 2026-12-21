@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -583,14 +584,15 @@ FocusScope {
                     width: parent.width
                     height: seriesHeaderRow.height
 
-                    Row {
+                    RowLayout {
                         id: seriesHeaderRow
                         width: parent.width
                         spacing: 20
 
                     Rectangle {
-                        width: 184
-                        height: 276
+                        Layout.preferredWidth: Math.min(184, Math.max(96, parent.width * 0.25))
+                        Layout.preferredHeight: Math.round(Layout.preferredWidth * 1.5)
+                        Layout.alignment: Qt.AlignTop
                         radius: DesktopTheme.radius.lg
                         color: DesktopTheme.color.muted
                         clip: true
@@ -605,7 +607,9 @@ FocusScope {
                     }
 
                     Column {
-                        width: Math.max(0, parent.width - 204)
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.alignment: Qt.AlignTop
                         spacing: 10
 
                         DesktopText {
@@ -639,11 +643,13 @@ FocusScope {
                             elide: Text.ElideRight
                         }
 
-                        Row {
+                        RowLayout {
+                            width: parent.width
                             spacing: 8
 
                             DesktopWatchedMenu {
                                 id: seriesWatchMenuItem
+                                Layout.alignment: Qt.AlignVCenter
                                 kind: "series"
                                 publicId: root.seriesId
                                 api: root.api
@@ -654,10 +660,13 @@ FocusScope {
                             }
 
                             DesktopText {
-                                anchors.verticalCenter: parent.verticalCenter
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                Layout.alignment: Qt.AlignVCenter
                                 text: "Series watched options"
                                 typeRole: DesktopTheme.text.caption
                                 color: DesktopTheme.color.mutedForeground
+                                elide: Text.ElideRight
                             }
                         }
 
@@ -698,7 +707,7 @@ FocusScope {
                     border.color: DesktopTheme.color.border
                     border.width: 1
 
-                    Row {
+                    RowLayout {
                         id: nextEpisodeRow
                         x: 14
                         y: 14
@@ -706,7 +715,8 @@ FocusScope {
                         spacing: 12
 
                         Column {
-                            width: Math.max(0, parent.width - 240)
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             spacing: 2
 
                             DesktopText {
@@ -738,6 +748,7 @@ FocusScope {
                         DesktopButton {
                             id: nextEpisodePlayButtonItem
                             objectName: "seriesNextEpisodePlay"
+                            Layout.alignment: Qt.AlignVCenter
                             text: "Play next"
                             iconName: "play"
                             variant: "primary"
@@ -746,6 +757,7 @@ FocusScope {
                         }
 
                         DesktopButton {
+                            Layout.alignment: Qt.AlignVCenter
                             text: "Details"
                             variant: "ghost"
                             size: "sm"
@@ -848,20 +860,23 @@ FocusScope {
                                 readonly property var episode: modelData
                                 readonly property bool watched: root.episodeWatched(root.episodes[index])
                                 width: parent.width
-                                height: 96
+                                height: episodeLayout.implicitHeight + 20
                                 radius: DesktopTheme.radius.md
                                 color: DesktopTheme.color.card
                                 border.color: DesktopTheme.color.border
                                 border.width: 1
 
-                                Row {
-                                    anchors.fill: parent
-                                    anchors.margins: 10
+                                RowLayout {
+                                    id: episodeLayout
+                                    x: 10
+                                    y: 10
+                                    width: parent.width - 20
                                     spacing: 12
 
                                     Rectangle {
-                                        width: 112
-                                        height: 74
+                                        Layout.preferredWidth: Math.min(112, Math.max(72, episodeLayout.width * 0.18))
+                                        Layout.preferredHeight: Math.round(Layout.preferredWidth * 74 / 112)
+                                        Layout.alignment: Qt.AlignTop
                                         radius: DesktopTheme.radius.sm
                                         color: DesktopTheme.color.muted
                                         clip: true
@@ -877,11 +892,13 @@ FocusScope {
                                     }
 
                                     Column {
-                                        width: Math.max(0, parent.width - 112 - 420)
-                                        anchors.verticalCenter: parent.verticalCenter
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        Layout.alignment: Qt.AlignVCenter
                                         spacing: 3
 
                                         DesktopButton {
+                                            width: parent.width
                                             text: root.episodeTitle(episodeRow.episode)
                                             variant: "link"
                                             size: "sm"
@@ -914,40 +931,40 @@ FocusScope {
                                                 color: DesktopTheme.color.mutedForeground
                                             }
                                         }
-                                    }
 
-                                    Item { width: Math.max(0, parent.width - 600); height: 1 }
+                                        Flow {
+                                            width: parent.width
+                                            spacing: 8
 
-                                    DesktopButton {
-                                        objectName: "seriesEpisodePlay-" + index
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: root.episodeResumeSeconds(episodeRow.episode) > 0 ? "Resume" : "Play"
-                                        iconName: "play"
-                                        variant: "secondary"
-                                        size: "sm"
-                                        enabled: root.episodePlayable(episodeRow.episode)
-                                        onClicked: root.playEpisode(episodeRow.episode)
-                                    }
+                                            DesktopButton {
+                                                objectName: "seriesEpisodePlay-" + index
+                                                text: root.episodeResumeSeconds(episodeRow.episode) > 0 ? "Resume" : "Play"
+                                                iconName: "play"
+                                                variant: "secondary"
+                                                size: "sm"
+                                                enabled: root.episodePlayable(episodeRow.episode)
+                                                onClicked: root.playEpisode(episodeRow.episode)
+                                            }
 
-                                    DesktopButton {
-                                        objectName: "seriesEpisodeDetails-" + index
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: "Details"
-                                        variant: "ghost"
-                                        size: "sm"
-                                        onClicked: root.openEpisode(episodeRow.episode)
-                                    }
+                                            DesktopButton {
+                                                objectName: "seriesEpisodeDetails-" + index
+                                                text: "Details"
+                                                variant: "ghost"
+                                                size: "sm"
+                                                onClicked: root.openEpisode(episodeRow.episode)
+                                            }
 
-                                    DesktopWatchedMenu {
-                                        id: episodeWatchMenuItem
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        kind: "episode"
-                                        publicId: episodeRow.episode ? String(episodeRow.episode.publicId) : ""
-                                        api: root.api
-                                        onFinished: function(ok, watched, error) {
-                                            if (ok) root.applyWatched("episode",
-                                                episodeRow.episode.publicId, watched);
-                                            else root.actionError = error;
+                                            DesktopWatchedMenu {
+                                                id: episodeWatchMenuItem
+                                                kind: "episode"
+                                                publicId: episodeRow.episode ? String(episodeRow.episode.publicId) : ""
+                                                api: root.api
+                                                onFinished: function(ok, watched, error) {
+                                                    if (ok) root.applyWatched("episode",
+                                                        episodeRow.episode.publicId, watched);
+                                                    else root.actionError = error;
+                                                }
+                                            }
                                         }
                                     }
                                 }

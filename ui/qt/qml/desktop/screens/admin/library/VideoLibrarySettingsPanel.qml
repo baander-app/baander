@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -277,16 +278,22 @@ FocusScope {
                 color: DesktopTheme.color.mutedForeground
             }
 
-            Row {
+            RowLayout {
+                width: parent.width
                 spacing: 8
                 visible: !root.loading && root.orderError.length > 0
                 DesktopText {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     text: root.orderError
                     typeRole: DesktopTheme.text.bodySm
                     color: DesktopTheme.color.destructive
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
                 }
                 DesktopButton {
                     id: retryOrderButton
+                    Layout.alignment: Qt.AlignTop
                     objectName: "videoOrderRetryButton"
                     text: "Retry provider order"
                     size: "sm"
@@ -457,7 +464,7 @@ FocusScope {
 
         contentComponent: Component {
             Column {
-                width: 420
+                width: parent ? parent.width : 420
                 spacing: 10
 
                 DesktopText {
@@ -468,11 +475,13 @@ FocusScope {
                     color: DesktopTheme.color.mutedForeground
                 }
 
-                Row {
+                RowLayout {
+                    width: parent.width
                     spacing: 8
                     visible: !root.previewLoading && root.previewError.length > 0
                     DesktopText {
-                        width: 320
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         text: root.previewError
                         typeRole: DesktopTheme.text.bodySm
                         color: DesktopTheme.color.destructive
@@ -480,6 +489,7 @@ FocusScope {
                         elide: Text.ElideNone
                     }
                     DesktopButton {
+                        Layout.alignment: Qt.AlignTop
                         text: "Retry preview"
                         size: "sm"
                         variant: "outline"

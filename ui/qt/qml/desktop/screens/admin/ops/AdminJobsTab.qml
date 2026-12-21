@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -423,9 +424,10 @@ FocusScope {
                         actionText: "Retry"
                         onActionActivated: root.loadOverview()
                     }
-                    Row {
+                    Flow {
+                        width: parent.width
                         visible: !root.overviewLoading && root.overviewError.length === 0
-                        spacing: 20
+                        spacing: 16
                         Repeater {
                             model: root.overview && root.overview.counts ? Object.keys(root.overview.counts) : []
                             delegate: DesktopText {
@@ -453,14 +455,14 @@ FocusScope {
                     width: parent.width
                     spacing: 10
 
-                    Row {
+                    Flow {
                         width: parent.width
                         spacing: 8
 
                         DesktopComboBox {
                             id: statusField
                             objectName: "jobsStatusFilter"
-                            width: 130
+                            width: Math.min(130, parent.width)
                             options: [
                                 { label: "All statuses", value: "" },
                                 { label: "Queued", value: "queued" },
@@ -475,14 +477,14 @@ FocusScope {
                         DesktopTextField {
                             id: nameField
                             objectName: "jobsNameFilter"
-                            width: 180
+                            width: Math.min(180, parent.width)
                             placeholderText: "Filter by name..."
                         }
 
                         DesktopTextField {
                             id: queueField
                             objectName: "jobsQueueFilter"
-                            width: 180
+                            width: Math.min(180, parent.width)
                             placeholderText: "Filter by queue..."
                         }
 
@@ -588,17 +590,23 @@ FocusScope {
                         spacing: 8
                         visible: !root.jobDetailLoading && root.jobDetailError.length === 0 && root.jobDetail !== null
 
-                        Row {
+                        RowLayout {
+                            width: parent.width
                             spacing: 10
                             DesktopBadge {
+                                Layout.alignment: Qt.AlignTop
                                 text: String(root.jobDetail ? root.jobDetail.status : "")
                                 variant: root.jobDetail && root.jobDetail.status === "failed" ? "danger"
                                     : (root.jobDetail && root.jobDetail.status === "finished" ? "success" : "warning")
                             }
                             DesktopText {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 text: String(root.jobDetail ? (root.jobDetail.name || "Unnamed Job") : "")
                                 typeRole: DesktopTheme.text.subtitle
                                 color: DesktopTheme.color.foreground
+                                wrapMode: Text.WordWrap
+                                elide: Text.ElideNone
                             }
                         }
 
@@ -666,19 +674,20 @@ FocusScope {
                     width: parent.width
                     spacing: 10
 
-                    Row {
+                    Flow {
+                        width: parent.width
                         spacing: 8
                         DesktopTextField {
                             id: fromField
                             objectName: "jobsAnalyticsFrom"
-                            width: 230
+                            width: Math.min(230, parent.width)
                             label: "From (ISO)"
                             text: root.fromValue
                         }
                         DesktopTextField {
                             id: toField
                             objectName: "jobsAnalyticsTo"
-                            width: 230
+                            width: Math.min(230, parent.width)
                             label: "To (ISO)"
                             text: root.toValue
                         }
@@ -720,8 +729,9 @@ FocusScope {
                             width: parent.width
                             visible: !root.summaryLoading && root.summaryError.length === 0 && root.analyticsSummary !== null
                             spacing: 4
-                            Row {
-                                spacing: 24
+                            Flow {
+                                width: parent.width
+                                spacing: 16
                                 DesktopText {
                                     text: "Success rate: " + (root.analyticsSummary ? Math.round(Number(root.analyticsSummary.successRate || 0) * 100) + "%" : "—")
                                     typeRole: DesktopTheme.text.bodySm
@@ -733,8 +743,9 @@ FocusScope {
                                     color: DesktopTheme.color.foreground
                                 }
                             }
-                            Row {
-                                spacing: 12
+                            Flow {
+                                width: parent.width
+                                spacing: 8
                                 Repeater {
                                     model: root.analyticsSummary && root.analyticsSummary.statusCounts ? Object.keys(root.analyticsSummary.statusCounts) : []
                                     delegate: DesktopBadge {
@@ -875,9 +886,10 @@ FocusScope {
                         actionText: "Retry"
                         onActionActivated: root.loadTransport()
                     }
-                    Row {
+                    Flow {
+                        width: parent.width
                         visible: !root.transportLoading && root.transportError.length === 0 && root.transport !== null
-                        spacing: 24
+                        spacing: 16
                         DesktopText {
                             text: "Async queue: " + (root.transport ? String(root.transport.asyncQueueDepth) : "—")
                             typeRole: DesktopTheme.text.bodySm
@@ -945,52 +957,62 @@ FocusScope {
                             model: root.failedItems
                             delegate: Rectangle {
                                 width: parent.width
-                                height: 40
+                                implicitHeight: failedContent.implicitHeight + 16
+                                height: implicitHeight
                                 radius: DesktopTheme.radius.md
                                 color: root.selectedFailedId === String(modelData.id) ? DesktopTheme.color.highlight : DesktopTheme.color.card
-                                Row {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 10
-                                    anchors.rightMargin: 10
-                                    spacing: 10
-                                    DesktopText {
-                                        width: parent.width - 260
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: String(modelData.messageClass || "Message") + " · " + String(modelData.id)
-                                            + (modelData.errorClass ? " · " + String(modelData.errorClass) : "")
-                                        typeRole: DesktopTheme.text.bodySm
-                                        color: DesktopTheme.color.foreground
-                                        elide: Text.ElideRight
+                                Column {
+                                    id: failedContent
+                                    x: 10
+                                    y: 8
+                                    width: parent.width - 20
+                                    spacing: 6
+                                    RowLayout {
+                                        width: parent.width
+                                        spacing: 10
+                                        DesktopText {
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            Layout.alignment: Qt.AlignVCenter
+                                            text: String(modelData.messageClass || "Message") + " · " + String(modelData.id)
+                                                + (modelData.errorClass ? " · " + String(modelData.errorClass) : "")
+                                            typeRole: DesktopTheme.text.bodySm
+                                            color: DesktopTheme.color.foreground
+                                            elide: Text.ElideRight
+                                        }
+                                        DesktopText {
+                                            Layout.preferredWidth: 110
+                                            Layout.alignment: Qt.AlignVCenter
+                                            text: fmt.dateTime(modelData.failedAt)
+                                            typeRole: DesktopTheme.text.caption
+                                            color: DesktopTheme.color.mutedForeground
+                                            elide: Text.ElideRight
+                                        }
                                     }
-                                    DesktopText {
-                                        width: 110
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: fmt.dateTime(modelData.failedAt)
-                                        typeRole: DesktopTheme.text.caption
-                                        color: DesktopTheme.color.mutedForeground
-                                        elide: Text.ElideRight
-                                    }
-                                    DesktopButton {
-                                        objectName: "failedItemView-" + String(modelData.id)
-                                        text: "View"
-                                        size: "sm"
-                                        variant: "ghost"
-                                        onClicked: root.openFailed(modelData.id)
-                                    }
-                                    DesktopButton {
-                                        objectName: "failedItemRetry-" + String(modelData.id)
-                                        text: "Retry"
-                                        size: "sm"
-                                        variant: "ghost"
-                                        onClicked: root.retryFailedItem(modelData.id)
-                                    }
-                                    DesktopButton {
-                                        objectName: "failedItemDelete-" + String(modelData.id)
-                                        text: "Delete"
-                                        size: "sm"
-                                        variant: "destructive"
-                                        onClicked: root.askDialog("deleteFailed", String(modelData.id), "Delete failed message?",
-                                            "Delete failed message " + String(modelData.id) + "? This cannot be undone.", "Delete", true)
+                                    Row {
+                                        spacing: 6
+                                        DesktopButton {
+                                            objectName: "failedItemView-" + String(modelData.id)
+                                            text: "View"
+                                            size: "sm"
+                                            variant: "ghost"
+                                            onClicked: root.openFailed(modelData.id)
+                                        }
+                                        DesktopButton {
+                                            objectName: "failedItemRetry-" + String(modelData.id)
+                                            text: "Retry"
+                                            size: "sm"
+                                            variant: "ghost"
+                                            onClicked: root.retryFailedItem(modelData.id)
+                                        }
+                                        DesktopButton {
+                                            objectName: "failedItemDelete-" + String(modelData.id)
+                                            text: "Delete"
+                                            size: "sm"
+                                            variant: "destructive"
+                                            onClicked: root.askDialog("deleteFailed", String(modelData.id), "Delete failed message?",
+                                                "Delete failed message " + String(modelData.id) + "? This cannot be undone.", "Delete", true)
+                                        }
                                     }
                                 }
                             }

@@ -175,7 +175,7 @@ FocusScope {
             DesktopErrorState {
                 id: errorState
                 width: parent.width
-                height: 190
+                height: Math.max(160, implicitHeight)
                 visible: root.state === "error"
                 title: "Could not load the recap"
                 message: root.errorMessage
@@ -262,7 +262,7 @@ FocusScope {
                                 spacing: 8
 
                                 DesktopText {
-                                    width: Math.max(0, parent.width - markLabel.width)
+                                    width: Math.max(0, parent.width - markLabel.width - 8)
                                     text: itemData ? String(itemData.title || "Item") : "Item"
                                     typeRole: DesktopTheme.text.bodySm
                                     color: DesktopTheme.color.foreground

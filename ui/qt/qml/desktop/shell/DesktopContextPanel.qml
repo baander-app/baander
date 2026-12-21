@@ -61,10 +61,9 @@ Rectangle {
 
     Column {
         id: topColumn
-        anchors.left: parent.left
         anchors.top: parent.top
         x: 12
-        width: parent.width - 12
+        width: Math.max(0, parent.width - 24)
         spacing: 0
 
         Item {
@@ -183,18 +182,20 @@ Rectangle {
                         elide: Text.ElideRight
                     }
 
-                    Row {
-                        anchors.horizontalCenter: parent.horizontalCenter
+                    Flow {
+                        width: parent.width
                         spacing: 6
 
                         DesktopBadge {
                             visible: playback.sourceTitle.length > 0
+                            width: Math.min(implicitWidth, parent.width)
                             text: playback.sourceTitle
                             variant: "default"
                         }
 
                         DesktopBadge {
                             visible: playback.outputModeText.length > 0
+                            width: Math.min(implicitWidth, parent.width)
                             text: playback.outputModeText
                             variant: playback.outputMode === "bit-perfect" ? "success" : "default"
                         }
@@ -239,7 +240,7 @@ Rectangle {
                     delegate: Component {
                         DesktopListRow {
                             width: ListView.view ? ListView.view.width : 240
-                            height: 46
+                            height: implicitHeight
                             title: modelData && modelData.title !== undefined ? String(modelData.title)
                                 : (modelData && modelData.name !== undefined ? String(modelData.name) : "Untitled")
                             subtitle: modelData && modelData.artistName !== undefined ? String(modelData.artistName)
@@ -456,6 +457,7 @@ Rectangle {
                 id: lyricsScroll
                 objectName: "contextLyricsScroll"
                 anchors.fill: parent
+                anchors.topMargin: 44
                 visible: playback.lyricsState !== "loading" && playback.lyricsState !== "error" && playback.hasLyrics
                 Column {
                     x: 12

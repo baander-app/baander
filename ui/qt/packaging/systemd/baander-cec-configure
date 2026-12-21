@@ -2,7 +2,7 @@
 # Configure the kernel CEC adapter as a playback device using the addresses in box.conf.
 set -eu
 
-config=${BAANDER_BOX_CONFIG:-/etc/baander/box.conf}
+config=${BAANDER_BOX_CONFIG:-/var/lib/baander/.config/baander/box.conf}
 device=/dev/cec0
 address=1.0.0.0
 

@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -178,6 +179,7 @@ FocusScope {
         anchors.fill: parent
 
         Column {
+            id: headerColumn
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
@@ -261,7 +263,7 @@ FocusScope {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.topMargin: root.librariesError.length > 0 ? 112 : 48
+            anchors.topMargin: headerColumn.height + 10
             anchors.bottom: parent.bottom
 
             DesktopSkeleton {
@@ -302,61 +304,74 @@ FocusScope {
                     topPadding: 4
                     bottomPadding: 24
 
-                    Row {
+                    GridLayout {
                         width: parent.width
-                        spacing: 10
+                        columns: width >= 480 ? 3 : 2
+                        columnSpacing: 10
+                        rowSpacing: 10
 
                         Rectangle {
-                            width: (parent.width - 20) / 3
-                            height: 74
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 120
+                            height: Math.max(74, statColumn1.implicitHeight + 20)
                             radius: DesktopTheme.radius.lg
                             color: DesktopTheme.color.card
                             border.color: DesktopTheme.color.border
                             border.width: 1
 
                             Column {
+                                id: statColumn1
                                 x: 12
                                 y: 10
+                                width: parent.width - 24
                                 spacing: 4
-                                DesktopText { text: "Duplicate Groups"; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground }
-                                DesktopText { text: String(root.totalDuplicates); typeRole: DesktopTheme.text.title; color: DesktopTheme.color.foreground }
+                                DesktopText { width: parent.width; text: "Duplicate Groups"; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground; elide: Text.ElideRight }
+                                DesktopText { width: parent.width; text: String(root.totalDuplicates); typeRole: DesktopTheme.text.title; color: DesktopTheme.color.foreground; elide: Text.ElideRight }
                             }
                         }
 
                         Rectangle {
-                            width: (parent.width - 20) / 3
-                            height: 74
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 120
+                            height: Math.max(74, statColumn2.implicitHeight + 20)
                             radius: DesktopTheme.radius.lg
                             color: DesktopTheme.color.card
                             border.color: DesktopTheme.color.border
                             border.width: 1
 
                             Column {
+                                id: statColumn2
                                 x: 12
                                 y: 10
+                                width: parent.width - 24
                                 spacing: 4
-                                DesktopText { text: "Albums Affected"; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground }
-                                DesktopText { text: String(root.totalAlbumsAffected); typeRole: DesktopTheme.text.title; color: DesktopTheme.color.foreground }
+                                DesktopText { width: parent.width; text: "Albums Affected"; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground; elide: Text.ElideRight }
+                                DesktopText { width: parent.width; text: String(root.totalAlbumsAffected); typeRole: DesktopTheme.text.title; color: DesktopTheme.color.foreground; elide: Text.ElideRight }
                             }
                         }
 
                         Rectangle {
-                            width: (parent.width - 20) / 3
-                            height: 74
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 120
+                            height: Math.max(74, statColumn3.implicitHeight + 20)
                             radius: DesktopTheme.radius.lg
                             color: DesktopTheme.color.card
                             border.color: DesktopTheme.color.border
                             border.width: 1
 
                             Column {
+                                id: statColumn3
                                 x: 12
                                 y: 10
+                                width: parent.width - 24
                                 spacing: 4
-                                DesktopText { text: "Status"; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground }
+                                DesktopText { width: parent.width; text: "Status"; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground; elide: Text.ElideRight }
                                 DesktopText {
+                                    width: parent.width
                                     text: root.totalDuplicates === 0 ? "Clean" : "Action Needed"
                                     typeRole: DesktopTheme.text.title
                                     color: root.totalDuplicates === 0 ? DesktopTheme.color.success : DesktopTheme.color.warning
+                                    elide: Text.ElideRight
                                 }
                             }
                         }
@@ -397,7 +412,7 @@ FocusScope {
                                 width: parent.width - 28
                                 spacing: 8
 
-                                Row {
+                                RowLayout {
                                     width: parent.width
                                     spacing: 8
 
@@ -413,7 +428,7 @@ FocusScope {
                                         color: group.confidence >= 0.85 ? DesktopTheme.color.success : DesktopTheme.color.warning
                                     }
 
-                                    Item { width: parent.width - 330; height: 1 }
+                                    Item { Layout.fillWidth: true; height: 1 }
 
                                     DesktopButton {
                                         text: "Merge"
@@ -478,7 +493,7 @@ FocusScope {
 
         contentComponent: Component {
             Column {
-                width: 420
+                width: parent ? parent.width : 420
                 spacing: 8
 
                 DesktopText {
@@ -501,7 +516,7 @@ FocusScope {
                     model: root.mergeGroup && root.mergeGroup.albums ? root.mergeGroup.albums : []
                     delegate: Rectangle {
                         readonly property bool selected: root.mergeTargetId === String(modelData.publicId)
-                        width: 420
+                        width: parent.width
                         height: targetRow.implicitHeight + 18
                         radius: DesktopTheme.radius.md
                         color: selected ? DesktopTheme.color.highlight : DesktopTheme.color.card

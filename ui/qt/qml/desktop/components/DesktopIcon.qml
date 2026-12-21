@@ -10,7 +10,7 @@ import Baander.DesktopTheme
 Item {
     id: root
     property string name: ""
-    property color color: DesktopTheme.color.foreground
+    property color color
     property int size: 16
     property bool filled: false
 
@@ -19,6 +19,27 @@ Item {
 
     readonly property string path: LucideIcons.pathFor(root.name)
     readonly property bool known: LucideIcons.has(root.name)
+    /** Semantic color role; setting `color` explicitly still acts as an override. */
+    property string tone: "default"
+    readonly property color toneColor: {
+        switch (root.tone) {
+        case "muted": return DesktopTheme.color.mutedForeground
+        case "accent": return DesktopTheme.color.accentText
+        case "primary": return DesktopTheme.color.primary
+        case "success": return DesktopTheme.color.success
+        case "warning": return DesktopTheme.color.warning
+        case "danger":
+        case "destructive": return DesktopTheme.color.destructive
+        case "info": return DesktopTheme.color.info
+        case "onPrimary": return DesktopTheme.color.primaryForeground
+        case "onDestructive": return DesktopTheme.color.destructiveForeground
+        case "onSecondary": return DesktopTheme.color.secondaryForeground
+        case "onHighlight": return DesktopTheme.color.highlightForeground
+        case "popover": return DesktopTheme.color.popoverForeground
+        default: return DesktopTheme.color.foreground
+        }
+    }
+    color: root.toneColor
 
     Shape {
         width: 24

@@ -30,7 +30,7 @@ TestCase {
             keyStorageSummary: "Files"
             keyStorageBackend: "file"
             serverBaseUrl: "https://baander.app"
-            configPath: "/etc/baander/box.conf"
+            configPath: "/home/baander/.config/baander/box.conf"
         }
     }
 

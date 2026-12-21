@@ -439,15 +439,17 @@ OpsPage {
             Item {
                 id: toolbar
                 width: parent.width
-                height: 96
+                height: toolbarColumn.implicitHeight + 20
 
                 Column {
+                    id: toolbarColumn
                     x: 16
                     y: 10
                     width: parent.width - 32
                     spacing: 8
 
-                    Row {
+                    Flow {
+                        width: parent.width
                         spacing: 8
 
                         DesktopTextField {
@@ -509,7 +511,8 @@ OpsPage {
                         }
                     }
 
-                    Row {
+                    Flow {
+                        width: parent.width
                         spacing: 8
 
                         DesktopTextField {
@@ -791,7 +794,7 @@ OpsPage {
                                         DesktopText { width: 105; text: "Time"; typeRole: DesktopTheme.text.caption; color: DesktopTheme.color.mutedForeground }
                                         DesktopText { width: 80; text: "Level"; typeRole: DesktopTheme.text.caption; color: DesktopTheme.color.mutedForeground }
                                         DesktopText { width: 120; text: "Source"; typeRole: DesktopTheme.text.caption; color: DesktopTheme.color.mutedForeground }
-                                        DesktopText { width: parent.width - 305; text: "Message"; typeRole: DesktopTheme.text.caption; color: DesktopTheme.color.mutedForeground }
+                                        DesktopText { width: Math.max(80, parent.width - 305); text: "Message"; typeRole: DesktopTheme.text.caption; color: DesktopTheme.color.mutedForeground }
                                     }
 
                                     Rectangle {
@@ -863,7 +866,7 @@ OpsPage {
                                                     elide: Text.ElideRight
                                                 }
                                                 DesktopText {
-                                                    width: parent.width - 305
+                                                    width: Math.max(80, parent.width - 305)
                                                     anchors.verticalCenter: parent.verticalCenter
                                                     text: fmt.safeText(String(modelData.message || ""))
                                                     typeRole: DesktopTheme.text.caption

@@ -22,7 +22,7 @@ Rectangle {
         }
     }
 
-    implicitHeight: 92
+    implicitHeight: Math.max(92, cardColumn.implicitHeight + 28)
     height: implicitHeight
     radius: DesktopTheme.radius.lg
     color: DesktopTheme.color.card
@@ -30,6 +30,7 @@ Rectangle {
     border.color: DesktopTheme.color.border
 
     Column {
+        id: cardColumn
         anchors.fill: parent
         anchors.margins: 14
         spacing: 4

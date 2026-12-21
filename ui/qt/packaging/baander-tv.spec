@@ -44,7 +44,7 @@ a KWin Wayland single-app session with no desktop shell, an SDDM autologin drop-
 the HDMI-CEC adapter units and the box configuration file.
 
 Install this package on an openSUSE Tumbleweed TV box and set server_url in
-/etc/baander/box.conf before the first boot into the Bånder session.
+/var/lib/baander/.config/baander/box.conf before the first boot into the Bånder session.
 
 %prep
 
@@ -64,7 +64,10 @@ install -Dpm0644 %{_baander_packaging_dir}/app.baander.desktop %{buildroot}%{_da
 install -Dpm0644 %{_baander_packaging_dir}/icons/app.baander.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/app.baander.svg
 install -Dpm0644 %{_baander_packaging_dir}/baander-tv-session.desktop %{buildroot}%{_datadir}/wayland-sessions/baander-tv-session.desktop
 install -Dpm0644 %{_baander_packaging_dir}/sddm/10-baander-autologin.conf %{buildroot}%{_sysconfdir}/sddm.conf.d/10-baander-autologin.conf
-install -Dpm0644 %{_baander_packaging_dir}/box.conf %{buildroot}%{_sysconfdir}/baander/box.conf
+install -d -m 0700 %{buildroot}%{_localstatedir}/lib/baander
+install -d -m 0700 %{buildroot}%{_localstatedir}/lib/baander/.config
+install -d -m 0700 %{buildroot}%{_localstatedir}/lib/baander/.config/baander
+install -Dpm0644 %{_baander_packaging_dir}/box.conf %{buildroot}%{_localstatedir}/lib/baander/.config/baander/box.conf
 install -Dpm0644 %{_baander_packaging_dir}/sysusers/baander-tv.conf %{buildroot}%{_sysusersdir}/baander-tv.conf
 install -Dpm0644 %{_baander_packaging_dir}/tmpfiles/baander-tv.conf %{buildroot}%{_tmpfilesdir}/baander-tv.conf
 
@@ -126,8 +129,10 @@ systemctl daemon-reload >/dev/null 2>&1 || :
 %dir %{_libdir}/baander
 %{_libdir}/baander/qt-media
 
-%dir %attr(0775,root,baander) %{_sysconfdir}/baander
-%config(noreplace) %attr(0664,root,baander) %{_sysconfdir}/baander/box.conf
+%dir %attr(0700,baander,baander) %{_localstatedir}/lib/baander
+%dir %attr(0700,baander,baander) %{_localstatedir}/lib/baander/.config
+%dir %attr(0700,baander,baander) %{_localstatedir}/lib/baander/.config/baander
+%config(noreplace) %attr(0664,root,baander) %{_localstatedir}/lib/baander/.config/baander/box.conf
 %config(noreplace) %{_sysconfdir}/sddm.conf.d/10-baander-autologin.conf
 %config(noreplace) %{_sysusersdir}/baander-tv.conf
 %config(noreplace) %{_tmpfilesdir}/baander-tv.conf

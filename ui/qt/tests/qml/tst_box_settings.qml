@@ -44,7 +44,7 @@ TestCase {
             keyStorageSummary: "Files (no TPM found)"
             keyStorageBackend: "file"
             serverBaseUrl: "https://baander.app"
-            configPath: "/etc/baander/box.conf"
+            configPath: "/home/baander/.config/baander/box.conf"
         }
     }
 
@@ -55,7 +55,7 @@ TestCase {
 
         compare(screen.headingText.text, "Box settings");
         compare(screen.serverUrlText.text, "https://baander.app");
-        compare(screen.configPathText.text, "/etc/baander/box.conf");
+        compare(screen.configPathText.text, "/home/baander/.config/baander/box.conf");
         compare(screen.keyStorageSummaryText.text, "Files (no TPM found)");
         compare(screen.keyStorageBackendText.text, "Files");
         compare(screen.refreshRateButton.text, "Refresh rate matching: On");

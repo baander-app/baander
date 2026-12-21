@@ -545,7 +545,8 @@ Column {
         focus: true
         padding: 20
         width: Math.min(440, parent && parent.width > 0 ? parent.width - 48 : 440)
-        height: renameColumn.implicitHeight + 40
+        height: Math.min(parent && parent.height > 0 ? Math.max(160, parent.height - 48) : 9999,
+                       renameColumn.implicitHeight + 40)
         x: parent ? Math.round((parent.width - width) / 2) : 0
         y: parent ? Math.max(24, Math.round((parent.height - height) / 2)) : 24
         background: Rectangle {
@@ -555,65 +556,71 @@ Column {
             radius: DesktopTheme.radius.xl
         }
 
-        contentItem: Column {
-            id: renameColumn
-            spacing: 12
+        contentItem: DesktopScrollArea {
+            id: renameScroll
 
-            DesktopText {
-                width: parent.width
-                text: "Rename device"
-                typeRole: DesktopTheme.text.title
-                color: DesktopTheme.color.popoverForeground
-            }
+            Column {
+                id: renameColumn
+                width: renameScroll.availableWidth
+                spacing: 12
 
-            DesktopText {
-                width: parent.width
-                text: "Give this device a recognizable name."
-                typeRole: DesktopTheme.text.caption
-                color: DesktopTheme.color.mutedForeground
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
-            }
-
-            DesktopTextField {
-                id: renameField
-                objectName: "settingsRenameField"
-                width: parent.width
-                label: "Device name"
-                maximumLength: 255
-                onAccepted: root.submitRename()
-            }
-
-            DesktopText {
-                width: parent.width
-                visible: root.renameError.length > 0
-                text: root.renameError
-                typeRole: DesktopTheme.text.caption
-                color: DesktopTheme.color.destructive
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
-            }
-
-            Row {
-                anchors.right: parent.right
-                spacing: 8
-
-                DesktopButton {
-                    id: renameCancelButton
-                    objectName: "settingsRenameCancel"
-                    text: "Cancel"
-                    variant: "outline"
-                    onClicked: renameDialog.close()
+                DesktopText {
+                    width: parent.width
+                    text: "Rename device"
+                    typeRole: DesktopTheme.text.title
+                    color: DesktopTheme.color.popoverForeground
                 }
 
-                DesktopButton {
-                    id: renameSaveButton
-                    objectName: "settingsRenameSave"
-                    text: "Rename"
-                    variant: "primary"
-                    enabled: !root.deleting
-                    onClicked: root.submitRename()
+                DesktopText {
+                    width: parent.width
+                    text: "Give this device a recognizable name."
+                    typeRole: DesktopTheme.text.caption
+                    color: DesktopTheme.color.mutedForeground
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
                 }
+
+                DesktopTextField {
+                    id: renameField
+                    objectName: "settingsRenameField"
+                    width: parent.width
+                    label: "Device name"
+                    maximumLength: 255
+                    onAccepted: root.submitRename()
+                }
+
+                DesktopText {
+                    width: parent.width
+                    visible: root.renameError.length > 0
+                    text: root.renameError
+                    typeRole: DesktopTheme.text.caption
+                    color: DesktopTheme.color.destructive
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
+                }
+
+                Row {
+                    anchors.right: parent.right
+                    spacing: 8
+
+                    DesktopButton {
+                        id: renameCancelButton
+                        objectName: "settingsRenameCancel"
+                        text: "Cancel"
+                        variant: "outline"
+                        onClicked: renameDialog.close()
+                    }
+
+                    DesktopButton {
+                        id: renameSaveButton
+                        objectName: "settingsRenameSave"
+                        text: "Rename"
+                        variant: "primary"
+                        enabled: !root.deleting
+                        onClicked: root.submitRename()
+                    }
+                }
+
             }
         }
     }
@@ -626,7 +633,8 @@ Column {
         focus: true
         padding: 20
         width: Math.min(440, parent && parent.width > 0 ? parent.width - 48 : 440)
-        height: forgetColumn.implicitHeight + 40
+        height: Math.min(parent && parent.height > 0 ? Math.max(160, parent.height - 48) : 9999,
+                       forgetColumn.implicitHeight + 40)
         x: parent ? Math.round((parent.width - width) / 2) : 0
         y: parent ? Math.max(24, Math.round((parent.height - height) / 2)) : 24
         background: Rectangle {
@@ -636,47 +644,53 @@ Column {
             radius: DesktopTheme.radius.xl
         }
 
-        contentItem: Column {
-            id: forgetColumn
-            spacing: 12
+        contentItem: DesktopScrollArea {
+            id: forgetScroll
 
-            DesktopText {
-                width: parent.width
-                text: "Forget device"
-                typeRole: DesktopTheme.text.title
-                color: DesktopTheme.color.popoverForeground
-            }
+            Column {
+                id: forgetColumn
+                width: forgetScroll.availableWidth
+                spacing: 12
 
-            DesktopText {
-                width: parent.width
-                text: "Remove \"" + (root.forgetTarget && root.forgetTarget.name ? String(root.forgetTarget.name) : "Unknown Device")
-                    + "\" from your account? Session history from this device will be preserved."
-                typeRole: DesktopTheme.text.caption
-                color: DesktopTheme.color.mutedForeground
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
-            }
-
-            Row {
-                anchors.right: parent.right
-                spacing: 8
-
-                DesktopButton {
-                    id: forgetCancelButton
-                    objectName: "settingsForgetCancel"
-                    text: "Cancel"
-                    variant: "outline"
-                    onClicked: forgetDialog.close()
+                DesktopText {
+                    width: parent.width
+                    text: "Forget device"
+                    typeRole: DesktopTheme.text.title
+                    color: DesktopTheme.color.popoverForeground
                 }
 
-                DesktopButton {
-                    id: forgetConfirmButton
-                    objectName: "settingsForgetConfirm"
-                    text: "Forget"
-                    variant: "destructive"
-                    enabled: !root.deleting && root.forgetTarget !== null
-                    onClicked: root.confirmForget()
+                DesktopText {
+                    width: parent.width
+                    text: "Remove \"" + (root.forgetTarget && root.forgetTarget.name ? String(root.forgetTarget.name) : "Unknown Device")
+                        + "\" from your account? Session history from this device will be preserved."
+                    typeRole: DesktopTheme.text.caption
+                    color: DesktopTheme.color.mutedForeground
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
                 }
+
+                Row {
+                    anchors.right: parent.right
+                    spacing: 8
+
+                    DesktopButton {
+                        id: forgetCancelButton
+                        objectName: "settingsForgetCancel"
+                        text: "Cancel"
+                        variant: "outline"
+                        onClicked: forgetDialog.close()
+                    }
+
+                    DesktopButton {
+                        id: forgetConfirmButton
+                        objectName: "settingsForgetConfirm"
+                        text: "Forget"
+                        variant: "destructive"
+                        enabled: !root.deleting && root.forgetTarget !== null
+                        onClicked: root.confirmForget()
+                    }
+                }
+
             }
         }
     }
@@ -689,7 +703,8 @@ Column {
         focus: true
         padding: 20
         width: Math.min(440, parent && parent.width > 0 ? parent.width - 48 : 440)
-        height: revokeColumn.implicitHeight + 40
+        height: Math.min(parent && parent.height > 0 ? Math.max(160, parent.height - 48) : 9999,
+                       revokeColumn.implicitHeight + 40)
         x: parent ? Math.round((parent.width - width) / 2) : 0
         y: parent ? Math.max(24, Math.round((parent.height - height) / 2)) : 24
         background: Rectangle {
@@ -699,47 +714,53 @@ Column {
             radius: DesktopTheme.radius.xl
         }
 
-        contentItem: Column {
-            id: revokeColumn
-            spacing: 12
+        contentItem: DesktopScrollArea {
+            id: revokeScroll
 
-            DesktopText {
-                width: parent.width
-                text: "Revoke sign-in"
-                typeRole: DesktopTheme.text.title
-                color: DesktopTheme.color.popoverForeground
-            }
+            Column {
+                id: revokeColumn
+                width: revokeScroll.availableWidth
+                spacing: 12
 
-            DesktopText {
-                width: parent.width
-                text: "Sign out \"" + (root.revokeTarget && root.revokeTarget.deviceName ? String(root.revokeTarget.deviceName) : "Unknown Device")
-                    + "\"? It will have to sign in again to use your account."
-                typeRole: DesktopTheme.text.caption
-                color: DesktopTheme.color.mutedForeground
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
-            }
-
-            Row {
-                anchors.right: parent.right
-                spacing: 8
-
-                DesktopButton {
-                    id: revokeCancelButton
-                    objectName: "settingsRevokeCancel"
-                    text: "Cancel"
-                    variant: "outline"
-                    onClicked: revokeDialog.close()
+                DesktopText {
+                    width: parent.width
+                    text: "Revoke sign-in"
+                    typeRole: DesktopTheme.text.title
+                    color: DesktopTheme.color.popoverForeground
                 }
 
-                DesktopButton {
-                    id: revokeConfirmButton
-                    objectName: "settingsRevokeConfirm"
-                    text: "Revoke"
-                    variant: "destructive"
-                    enabled: !root.deleting && root.revokeTarget !== null
-                    onClicked: root.confirmRevoke()
+                DesktopText {
+                    width: parent.width
+                    text: "Sign out \"" + (root.revokeTarget && root.revokeTarget.deviceName ? String(root.revokeTarget.deviceName) : "Unknown Device")
+                        + "\"? It will have to sign in again to use your account."
+                    typeRole: DesktopTheme.text.caption
+                    color: DesktopTheme.color.mutedForeground
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
                 }
+
+                Row {
+                    anchors.right: parent.right
+                    spacing: 8
+
+                    DesktopButton {
+                        id: revokeCancelButton
+                        objectName: "settingsRevokeCancel"
+                        text: "Cancel"
+                        variant: "outline"
+                        onClicked: revokeDialog.close()
+                    }
+
+                    DesktopButton {
+                        id: revokeConfirmButton
+                        objectName: "settingsRevokeConfirm"
+                        text: "Revoke"
+                        variant: "destructive"
+                        enabled: !root.deleting && root.revokeTarget !== null
+                        onClicked: root.confirmRevoke()
+                    }
+                }
+
             }
         }
     }

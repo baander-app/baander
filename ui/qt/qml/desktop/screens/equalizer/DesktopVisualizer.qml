@@ -103,6 +103,12 @@ Item {
         function onVisualizerModeChanged() { canvas.requestPaint() }
     }
     Connections {
+        target: DesktopTheme
+        ignoreUnknownSignals: true
+        function onMoodChanged() { canvas.requestPaint() }
+        function onAccentNameChanged() { canvas.requestPaint() }
+    }
+    Connections {
         target: root.activePlayback
         ignoreUnknownSignals: true
         function onPlayingChanged() { canvas.requestPaint() }
@@ -133,6 +139,10 @@ Item {
             const accent = DesktopTheme.color.accentText;
             const muted = DesktopTheme.color.mutedForeground;
             const foreground = DesktopTheme.color.foreground;
+            const primary = DesktopTheme.color.primary;
+            const withAlpha = function(color, alpha) {
+                return Qt.rgba(color.r, color.g, color.b, alpha);
+            };
             const renderMode = root.activeMode;
             const sampleCount = 64;
 
@@ -156,7 +166,7 @@ Item {
                 const trackHeight = 14;
                 const gap = 14;
                 const top = h / 2 - trackHeight - gap / 2;
-                ctx.fillStyle = Qt.rgba(1, 1, 1, 0.08);
+                ctx.fillStyle = withAlpha(foreground, 0.08);
                 ctx.fillRect(pad, top, w - pad * 2, trackHeight);
                 ctx.fillRect(pad, top + trackHeight + gap, w - pad * 2, trackHeight);
                 const volume = Math.max(0, Math.min(1, root.volume));
@@ -174,7 +184,7 @@ Item {
             if (renderMode === "phase") {
                 const cx = w / 2;
                 const cy = h / 2;
-                ctx.strokeStyle = Qt.rgba(1, 1, 1, 0.16);
+                ctx.strokeStyle = withAlpha(foreground, 0.16);
                 ctx.lineWidth = 1;
                 ctx.beginPath();
                 ctx.moveTo(cx, 12);
@@ -182,7 +192,7 @@ Item {
                 ctx.moveTo(12, cy);
                 ctx.lineTo(w - 12, cy);
                 ctx.stroke();
-                ctx.strokeStyle = Qt.rgba(1, 1, 1, 0.08);
+                ctx.strokeStyle = withAlpha(foreground, 0.08);
                 ctx.beginPath();
                 ctx.moveTo(cx - Math.min(w, h) * 0.3, cy - Math.min(w, h) * 0.3);
                 ctx.lineTo(cx + Math.min(w, h) * 0.3, cy + Math.min(w, h) * 0.3);
@@ -198,7 +208,7 @@ Item {
             }
 
             if (renderMode === "spectrogram") {
-                ctx.strokeStyle = Qt.rgba(1, 1, 1, 0.05);
+                ctx.strokeStyle = withAlpha(foreground, 0.05);
                 ctx.lineWidth = 1;
                 for (let line = 1; line < 6; ++line) {
                     const y = h * line / 6;
@@ -280,7 +290,7 @@ Item {
             const values = sampleResponse(sampleCount);
             const gap = 2;
             const barWidth = Math.max(1, (w - gap * (values.length - 1)) / values.length);
-            ctx.fillStyle = Qt.rgba(0.65, 0.55, 0.98, 0.45);
+            ctx.fillStyle = withAlpha(primary, 0.45);
             for (let i = 0; i < values.length; ++i) {
                 const barHeight = Math.max(1, values[i] * h * 0.86);
                 ctx.fillRect(i * (barWidth + gap), h - barHeight, barWidth, barHeight);

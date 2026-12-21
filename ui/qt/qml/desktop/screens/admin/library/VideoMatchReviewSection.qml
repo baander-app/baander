@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -172,24 +173,26 @@ FocusScope {
         reloadReviews();
     }
 
-    Column {
+    ColumnLayout {
         anchors.fill: parent
         spacing: 10
 
         DesktopText {
+            Layout.fillWidth: true
             text: "Video reviews"
             typeRole: DesktopTheme.text.subtitle
             color: DesktopTheme.color.foreground
+            elide: Text.ElideRight
         }
 
-        Row {
-            width: parent.width
-            spacing: 10
+        Flow {
+            Layout.fillWidth: true
+            spacing: 8
 
             DesktopComboBox {
                 id: kindCombo
                 objectName: "videoReviewKindFilter"
-                width: 150
+                width: Math.min(150, parent.width)
                 label: "Kind"
                 options: [
                     { label: "All kinds", value: "" },
@@ -204,7 +207,7 @@ FocusScope {
             DesktopComboBox {
                 id: libraryCombo
                 objectName: "videoReviewLibraryFilter"
-                width: 210
+                width: Math.min(210, parent.width)
                 label: "Library"
                 options: {
                     const items = [{ label: "All libraries", value: "" }];
@@ -224,7 +227,7 @@ FocusScope {
             DesktopComboBox {
                 id: reasonCombo
                 objectName: "videoReviewReasonFilter"
-                width: 240
+                width: Math.min(240, parent.width)
                 label: "Reason"
                 options: {
                     const items = [{ label: "All reasons", value: "" }];
@@ -248,15 +251,21 @@ FocusScope {
             }
         }
 
-        Row {
+        RowLayout {
+            Layout.fillWidth: true
             spacing: 8
             visible: root.librariesError.length > 0
             DesktopText {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 text: root.librariesError
                 typeRole: DesktopTheme.text.bodySm
                 color: DesktopTheme.color.destructive
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
             }
             DesktopButton {
+                Layout.alignment: Qt.AlignTop
                 text: "Retry libraries"
                 size: "sm"
                 variant: "ghost"
@@ -265,7 +274,7 @@ FocusScope {
         }
 
         DesktopText {
-            width: parent.width
+            Layout.fillWidth: true
             visible: root.pausedProviders.length > 0
             text: {
                 if (root.pausedProviders.length === 0) return "";
@@ -283,7 +292,7 @@ FocusScope {
         }
 
         DesktopText {
-            width: parent.width
+            Layout.fillWidth: true
             visible: root.loading && root.reviews.length === 0
             text: "Loading video reviews…"
             typeRole: DesktopTheme.text.bodySm
@@ -291,22 +300,28 @@ FocusScope {
         }
 
         DesktopText {
-            width: parent.width
+            Layout.fillWidth: true
             visible: !root.loading && root.errorText.length === 0 && root.reviews.length === 0
             text: "No video files or titles need review for these filters."
             typeRole: DesktopTheme.text.bodySm
             color: DesktopTheme.color.mutedForeground
         }
 
-        Row {
+        RowLayout {
+            Layout.fillWidth: true
             spacing: 8
             visible: root.errorText.length > 0
             DesktopText {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 text: root.errorText
                 typeRole: DesktopTheme.text.bodySm
                 color: DesktopTheme.color.destructive
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
             }
             DesktopButton {
+                Layout.alignment: Qt.AlignTop
                 text: "Retry video reviews"
                 size: "sm"
                 variant: "ghost"
@@ -316,16 +331,19 @@ FocusScope {
         }
 
         DesktopText {
-            width: parent.width
+            Layout.fillWidth: true
             visible: root.loadMoreError.length > 0
             text: root.loadMoreError
             typeRole: DesktopTheme.text.bodySm
             color: DesktopTheme.color.destructive
+            wrapMode: Text.WordWrap
+            elide: Text.ElideNone
         }
 
         DesktopScrollArea {
-            width: parent.width
-            height: 360
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: 140
             visible: root.reviews.length > 0
 
             Column {

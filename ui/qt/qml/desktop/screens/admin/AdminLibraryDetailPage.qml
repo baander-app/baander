@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 import "library"
@@ -263,7 +264,7 @@ FocusScope {
                 width: parent.width
                 height: 72
 
-                Row {
+                RowLayout {
                     x: 24
                     width: parent.width - 48
                     anchors.verticalCenter: parent.verticalCenter
@@ -272,6 +273,7 @@ FocusScope {
                     DesktopButton {
                         id: backButton
                         objectName: "libraryDetailBackButton"
+                        Layout.alignment: Qt.AlignVCenter
                         text: "Back"
                         iconName: "chevron-left"
                         size: "sm"
@@ -280,18 +282,23 @@ FocusScope {
                     }
 
                     Column {
-                        width: parent.width - backButton.width - actionRow.width - 32
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         spacing: 2
 
-                        Row {
+                        RowLayout {
+                            width: parent.width
                             spacing: 8
                             DesktopText {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 text: root.library ? String(root.library.name || "") : "Library"
                                 typeRole: DesktopTheme.text.title
                                 color: DesktopTheme.color.foreground
                                 elide: Text.ElideRight
                             }
                             DesktopBadge {
+                                Layout.alignment: Qt.AlignVCenter
                                 visible: root.library !== null && root.library.scanStatus !== null && root.library.scanStatus !== undefined
                                 text: root.library ? String(root.library.scanStatus || "") : ""
                                 variant: root.library && root.library.scanStatus === "completed" ? "success"
@@ -311,6 +318,7 @@ FocusScope {
 
                     Row {
                         id: actionRow
+                        Layout.alignment: Qt.AlignVCenter
                         spacing: 8
 
                         DesktopButton {
@@ -437,9 +445,11 @@ FocusScope {
                             color: DesktopTheme.color.mutedForeground
                         }
 
-                        Row {
+                        GridLayout {
                             width: parent.width
-                            spacing: 8
+                            columns: width >= 640 ? 6 : (width >= 420 ? 3 : 2)
+                            columnSpacing: 8
+                            rowSpacing: 8
                             visible: !root.statsLoading && root.stats !== null
 
                             Repeater {
@@ -452,27 +462,34 @@ FocusScope {
                                     { label: "Duration", value: root.formatDuration(root.stats.totalDuration) }
                                 ]
                                 delegate: Rectangle {
-                                    width: (parent.width - 40) / 6
-                                    height: 64
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 90
+                                    height: Math.max(64, statColumn.implicitHeight + 16)
                                     radius: DesktopTheme.radius.md
                                     color: DesktopTheme.color.card
                                     border.color: DesktopTheme.color.border
                                     border.width: 1
 
                                     Column {
+                                        id: statColumn
                                         x: 10
                                         y: 8
+                                        width: parent.width - 20
                                         spacing: 4
                                         DesktopText {
+                                            width: parent.width
                                             text: String(modelData.label)
                                             typeRole: DesktopTheme.text.caption
                                             color: DesktopTheme.color.mutedForeground
+                                            elide: Text.ElideRight
                                         }
                                         DesktopText {
+                                            width: parent.width
                                             text: typeof modelData.value === "number"
                                                 ? root.formatNumber(modelData.value) : String(modelData.value)
                                             typeRole: DesktopTheme.text.body
                                             color: DesktopTheme.color.foreground
+                                            elide: Text.ElideRight
                                         }
                                     }
                                 }
@@ -610,7 +627,7 @@ FocusScope {
 
         contentComponent: Component {
             Column {
-                width: 420
+                width: parent ? parent.width : 420
                 spacing: 10
 
                 DesktopText {
@@ -662,7 +679,7 @@ FocusScope {
 
         contentComponent: Component {
             DesktopText {
-                width: 420
+                width: parent ? parent.width : 420
                 visible: root.deleteError.length > 0
                 text: root.deleteError
                 typeRole: DesktopTheme.text.bodySm

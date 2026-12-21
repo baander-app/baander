@@ -92,7 +92,7 @@ TestCase {
             property string boxKeyStorageSummary: "Files (no TPM found)"
             property string boxKeyStorageBackend: "file"
             property string boxServerUrl: "https://baander.app"
-            property string boxConfigPath: "/etc/baander/box.conf"
+            property string boxConfigPath: "/home/baander/.config/baander/box.conf"
             property string boxSettingsStatusMessage: ""
             property string serverSetupErrorMessage: ""
 
@@ -314,7 +314,7 @@ TestCase {
         const f = createRoot();
         f.controller.route = "serverSetup";
         f.controller.serverBaseUrl = "";
-        f.controller.boxConfigPath = "/etc/baander/box.conf";
+        f.controller.boxConfigPath = "/home/baander/.config/baander/box.conf";
         wait(0);
         verify(f.root.serverSetupScreen.visible);
         verify(!f.root.signInScreen.visible);

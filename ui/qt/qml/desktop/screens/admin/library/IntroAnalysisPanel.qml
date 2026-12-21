@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -289,15 +290,21 @@ FocusScope {
                 color: DesktopTheme.color.mutedForeground
             }
 
-            Row {
+            RowLayout {
+                width: parent.width
                 spacing: 8
                 visible: !root.loading && root.errorText.length > 0
                 DesktopText {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     text: root.errorText
                     typeRole: DesktopTheme.text.bodySm
                     color: DesktopTheme.color.destructive
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
                 }
                 DesktopButton {
+                    Layout.alignment: Qt.AlignTop
                     text: "Retry intro settings"
                     size: "sm"
                     variant: "ghost"
@@ -368,7 +375,8 @@ FocusScope {
                         onOptionSelected: function(optionValue) { root.selectSeason(optionValue) }
                     }
 
-                    Row {
+                    Flow {
+                        width: parent.width
                         spacing: 8
 
                         DesktopButton {
@@ -538,7 +546,7 @@ FocusScope {
 
         contentComponent: Component {
             Column {
-                width: 420
+                width: parent ? parent.width : 420
                 spacing: 8
 
                 DesktopText {

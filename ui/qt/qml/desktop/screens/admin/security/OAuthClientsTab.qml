@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -422,17 +423,19 @@ FocusScope {
         anchors.fill: parent
 
         Column {
+            id: headerColumn
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
             spacing: 8
 
-            Row {
+            RowLayout {
                 width: parent.width
                 spacing: 10
 
                 DesktopText {
-                    width: parent.width - createClientButton.width - 10
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     text: root.isSuperAdmin
                         ? "Apps that sign users in through OAuth. A client secret is shown once, when it is created or rotated."
                         : "Apps that sign users in through OAuth. Only super admins can create, rotate, or revoke clients, or replace their keys."
@@ -445,6 +448,7 @@ FocusScope {
                 DesktopButton {
                     id: createClientButton
                     objectName: "oauthCreateClientButton"
+                    Layout.alignment: Qt.AlignTop
                     visible: root.isSuperAdmin
                     text: "Create client"
                     iconName: "plus"
@@ -479,7 +483,7 @@ FocusScope {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.topMargin: root.isSuperAdmin ? 76 : 92
+            anchors.topMargin: headerColumn.height + 10
             anchors.bottom: parent.bottom
 
             DesktopSkeleton {
@@ -521,72 +525,86 @@ FocusScope {
                         delegate: Rectangle {
                             readonly property var client: modelData
                             width: parent.width
-                            height: clientRow.implicitHeight + 20
+                            implicitHeight: clientColumn.implicitHeight + 20
+                            height: implicitHeight
                             radius: DesktopTheme.radius.md
                             color: DesktopTheme.color.card
                             border.color: DesktopTheme.color.border
                             border.width: 1
 
-                            Row {
-                                id: clientRow
+                            Column {
+                                id: clientColumn
                                 x: 10
                                 y: 10
                                 width: parent.width - 20
-                                spacing: 10
+                                spacing: 8
 
-                                Column {
-                                    width: Math.max(180, parent.width * 0.34)
-                                    spacing: 2
+                                RowLayout {
+                                    width: parent.width
+                                    spacing: 10
 
-                                    DesktopText {
-                                        width: parent.width
-                                        text: String(client.name || "")
-                                        typeRole: DesktopTheme.text.bodySm
-                                        color: DesktopTheme.color.foreground
-                                        elide: Text.ElideRight
+                                    Column {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 80
+                                        spacing: 2
+
+                                        DesktopText {
+                                            width: parent.width
+                                            text: String(client.name || "")
+                                            typeRole: DesktopTheme.text.bodySm
+                                            color: DesktopTheme.color.foreground
+                                            elide: Text.ElideRight
+                                        }
+
+                                        DesktopText {
+                                            width: parent.width
+                                            text: String(client.clientId || "")
+                                            typeRole: DesktopTheme.text.caption
+                                            color: DesktopTheme.color.mutedForeground
+                                            elide: Text.ElideMiddle
+                                        }
                                     }
 
-                                    DesktopText {
-                                        width: parent.width
-                                        text: String(client.clientId || "")
-                                        typeRole: DesktopTheme.text.caption
-                                        color: DesktopTheme.color.mutedForeground
-                                        elide: Text.ElideMiddle
+                                    Column {
+                                        Layout.preferredWidth: 150
+                                        Layout.alignment: Qt.AlignTop
+                                        spacing: 2
+
+                                        DesktopText {
+                                            width: parent.width
+                                            text: root.clientTypeLabel(client.type)
+                                            typeRole: DesktopTheme.text.bodySm
+                                            color: DesktopTheme.color.foreground
+                                            elide: Text.ElideRight
+                                        }
+
+                                        DesktopText {
+                                            width: parent.width
+                                            visible: client.type === "confidential"
+                                            text: root.authMethodLabel(client.authMethod)
+                                            typeRole: DesktopTheme.text.caption
+                                            color: DesktopTheme.color.mutedForeground
+                                            elide: Text.ElideRight
+                                        }
+
+                                        DesktopText {
+                                            width: parent.width
+                                            text: root.formatDate(client.createdAt)
+                                            typeRole: DesktopTheme.text.caption
+                                            color: DesktopTheme.color.mutedForeground
+                                            elide: Text.ElideRight
+                                        }
                                     }
-                                }
 
-                                Column {
-                                    width: Math.max(100, parent.width * 0.18)
-                                    spacing: 2
-
-                                    DesktopText {
-                                        text: root.clientTypeLabel(client.type)
-                                        typeRole: DesktopTheme.text.bodySm
-                                        color: DesktopTheme.color.foreground
+                                    DesktopBadge {
+                                        Layout.alignment: Qt.AlignTop
+                                        text: client.revoked ? "Revoked" : "Active"
+                                        variant: client.revoked ? "danger" : "success"
                                     }
-
-                                    DesktopText {
-                                        visible: client.type === "confidential"
-                                        text: root.authMethodLabel(client.authMethod)
-                                        typeRole: DesktopTheme.text.caption
-                                        color: DesktopTheme.color.mutedForeground
-                                    }
-                                }
-
-                                DesktopText {
-                                    width: 100
-                                    text: root.formatDate(client.createdAt)
-                                    typeRole: DesktopTheme.text.caption
-                                    color: DesktopTheme.color.mutedForeground
-                                }
-
-                                DesktopBadge {
-                                    text: client.revoked ? "Revoked" : "Active"
-                                    variant: client.revoked ? "danger" : "success"
                                 }
 
                                 Flow {
-                                    width: Math.max(160, parent.width - 650)
+                                    width: parent.width
                                     spacing: 6
                                     visible: root.isSuperAdmin
 
@@ -644,7 +662,7 @@ FocusScope {
 
         contentComponent: Component {
             Column {
-                width: 420
+                width: parent ? parent.width : 420
                 spacing: 8
 
                 DesktopText {
@@ -667,7 +685,7 @@ FocusScope {
                         text: "Copy the secret for " + String(root.createResult ? root.createResult.name : "")
                             + " now. It will not be shown again; if you lose it, rotate the secret."
                         typeRole: DesktopTheme.text.bodySm
-                        color: DesktopTheme.color.destructive
+                        color: DesktopTheme.color.warning
                         wrapMode: Text.WordWrap
                         elide: Text.ElideNone
                     }
@@ -864,7 +882,7 @@ FocusScope {
 
         contentComponent: Component {
             Column {
-                width: 420
+                width: parent ? parent.width : 420
                 spacing: 8
 
                 DesktopText {
@@ -887,7 +905,7 @@ FocusScope {
                         text: "Copy the secret for " + String(root.rotateTarget ? root.rotateTarget.name : "")
                             + " now. It will not be shown again; if you lose it, rotate the secret."
                         typeRole: DesktopTheme.text.bodySm
-                        color: DesktopTheme.color.destructive
+                        color: DesktopTheme.color.warning
                         wrapMode: Text.WordWrap
                         elide: Text.ElideNone
                     }
@@ -945,7 +963,7 @@ FocusScope {
 
         contentComponent: Component {
             Column {
-                width: 420
+                width: parent ? parent.width : 420
                 spacing: 8
 
                 DesktopText {
@@ -1019,7 +1037,7 @@ FocusScope {
 
         contentComponent: Component {
             DesktopText {
-                width: 420
+                width: parent ? parent.width : 420
                 visible: root.revokeError.length > 0
                 text: root.revokeError
                 typeRole: DesktopTheme.text.bodySm

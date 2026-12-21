@@ -70,8 +70,8 @@ The CMake application target carries the platform bundle metadata: a macOS
 `app.baander.icns` icon and `macdeployqt` deployment, and a Windows GUI executable
 with a version and icon resource from `ui/qt/src/app/baander.rc.in`. The Linux TV
 box package remains the RPM built by `ui/qt/packaging/build-rpm.sh`; the TV box
-installs it and reads `server_url` from `/etc/baander/box.conf` before the first
-boot.
+installs it and reads `server_url` from the `baander` user's XDG config file,
+`/var/lib/baander/.config/baander/box.conf`, before the first boot.
 
 `ui/qt/packaging/build-macos.sh` builds a DMG from an existing macOS build and media
 prefix, copies the media dylibs into the bundle, rewrites their install names and

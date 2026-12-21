@@ -418,8 +418,8 @@ DesktopDialog {
 
     contentComponent: Component {
         DesktopScrollArea {
-            width: 420
-            height: 500
+            width: parent ? parent.width : 420
+            height: 420
 
             Column {
                 width: parent.width
@@ -562,7 +562,7 @@ DesktopDialog {
                         delegate: Column {
                             id: providerDelegate
                             readonly property var providerEntry: modelData
-                            width: 420
+                            width: parent.width
                             spacing: 6
 
                             DesktopText {
@@ -593,7 +593,7 @@ DesktopDialog {
                             Repeater {
                                 model: providerDelegate.providerEntry.problem ? [] : providerDelegate.providerEntry.candidates
                                 delegate: Rectangle {
-                                    width: 420
+                                    width: parent.width
                                     height: candidateRow.implicitHeight + 16
                                     radius: DesktopTheme.radius.md
                                     color: DesktopTheme.color.card
@@ -769,7 +769,7 @@ DesktopDialog {
                             model: root.fileChoices && root.fileChoices.files ? root.fileChoices.files.items : []
                             delegate: Rectangle {
                                 readonly property var fileEntry: modelData
-                                width: 420
+                                width: parent.width
                                 height: fileRow.implicitHeight + 16
                                 radius: DesktopTheme.radius.md
                                 color: DesktopTheme.color.card
@@ -928,7 +928,7 @@ DesktopDialog {
                                 model: root.episodeChoices && root.episodeChoices.episodes ? root.episodeChoices.episodes.items : []
                                 delegate: DesktopCheckBox {
                                     readonly property var episodeEntry: modelData
-                                    width: 420
+                                    width: parent.width
                                     text: root.episodeLabel(episodeEntry)
                                     checked: root.episodeSelected(episodeEntry.publicId)
                                     enabled: !root.assignmentBusy

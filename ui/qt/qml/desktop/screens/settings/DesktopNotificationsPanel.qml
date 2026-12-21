@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -50,7 +51,8 @@ FocusScope {
 
     Rectangle {
         anchors.fill: parent
-        color: "#66000000"
+        color: Qt.rgba(DesktopTheme.color.background.r, DesktopTheme.color.background.g,
+                       DesktopTheme.color.background.b, 0.4)
         MouseArea {
             anchors.fill: parent
             onClicked: root.closePanel()
@@ -62,8 +64,8 @@ FocusScope {
         objectName: "desktopNotificationsPanel"
         x: root.panelX
         y: root.panelY
-        width: Math.min(root.panelWidth, Math.max(220, root.width - root.panelX - 16))
-        height: Math.min(root.panelMaxHeight, root.height - root.panelY - 16)
+        width: Math.max(180, Math.min(root.panelWidth, root.width - root.panelX - 16))
+        height: Math.max(160, Math.min(root.panelMaxHeight, root.height - root.panelY - 16))
         radius: DesktopTheme.radius.xl
         color: DesktopTheme.color.popover
         border.color: DesktopTheme.color.border
@@ -73,71 +75,66 @@ FocusScope {
             anchors.fill: parent
         }
 
-        Column {
+        ColumnLayout {
             anchors.fill: parent
             anchors.margins: 12
             spacing: 8
 
-            Item {
-                width: parent.width
-                height: headerRow.implicitHeight
+            RowLayout {
+                id: headerRow
+                Layout.fillWidth: true
+                spacing: 8
 
-                Row {
-                    id: headerRow
-                    anchors.left: parent.left
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 8
-
-                    DesktopText {
-                        text: "Notifications"
-                        typeRole: DesktopTheme.text.label
-                        color: DesktopTheme.color.mutedForeground
-                    }
-
-                    DesktopBadge {
-                        visible: root.center ? root.center.unreadCount > 0 : false
-                        text: root.center ? String(root.center.unreadCount) : "0"
-                        variant: "danger"
-                    }
+                DesktopText {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.alignment: Qt.AlignVCenter
+                    text: "Notifications"
+                    typeRole: DesktopTheme.text.label
+                    color: DesktopTheme.color.mutedForeground
+                    elide: Text.ElideRight
                 }
 
-                Row {
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 4
+                DesktopBadge {
+                    Layout.alignment: Qt.AlignVCenter
+                    visible: root.center ? root.center.unreadCount > 0 : false
+                    text: root.center ? String(root.center.unreadCount) : "0"
+                    variant: "danger"
+                }
 
-                    DesktopButton {
-                        id: markAllButton
-                        objectName: "desktopNotificationsMarkAll"
-                        visible: root.center ? root.center.unreadCount > 0 : false
-                        text: "Mark all read"
-                        variant: "ghost"
-                        size: "sm"
-                        onClicked: if (root.center) root.center.markAllRead()
-                    }
+                DesktopButton {
+                    id: markAllButton
+                    objectName: "desktopNotificationsMarkAll"
+                    Layout.alignment: Qt.AlignVCenter
+                    visible: root.center ? root.center.unreadCount > 0 : false
+                    text: "Mark all read"
+                    variant: "ghost"
+                    size: "sm"
+                    onClicked: if (root.center) root.center.markAllRead()
+                }
 
-                    DesktopIconButton {
-                        id: closeButton
-                        objectName: "desktopNotificationsClose"
-                        iconName: "close"
-                        tooltip: "Close notifications"
-                        size: "iconSm"
-                        variant: "ghost"
-                        onClicked: root.closePanel()
-                    }
+                DesktopIconButton {
+                    id: closeButton
+                    objectName: "desktopNotificationsClose"
+                    Layout.alignment: Qt.AlignVCenter
+                    iconName: "close"
+                    tooltip: "Close notifications"
+                    size: "iconSm"
+                    variant: "ghost"
+                    onClicked: root.closePanel()
                 }
             }
 
             Rectangle {
-                width: parent.width
-                height: 1
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
                 color: DesktopTheme.color.border
             }
 
             DesktopText {
                 id: actionErrorLabel
                 objectName: "desktopNotificationsActionError"
-                width: parent.width
+                Layout.fillWidth: true
                 visible: root.center ? root.center.actionError.length > 0 : false
                 text: root.center ? root.center.actionError : ""
                 typeRole: DesktopTheme.text.caption
@@ -147,8 +144,9 @@ FocusScope {
             }
 
             DesktopScrollArea {
-                width: parent.width
-                height: Math.max(80, parent.height - headerRow.height - 24)
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.minimumHeight: 80
 
                 Column {
                     width: parent.width
@@ -165,7 +163,7 @@ FocusScope {
                         horizontalAlignment: Text.AlignHCenter
                     }
 
-                    Row {
+                    RowLayout {
                         width: parent.width
                         visible: root.center ? (root.center.errorMessage.length > 0 && root.center.notifications.length === 0) : false
                         spacing: 8
@@ -173,7 +171,9 @@ FocusScope {
                         DesktopText {
                             id: errorLabel
                             objectName: "desktopNotificationsError"
-                            width: Math.max(80, parent.width - retryButton.width - 8)
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.alignment: Qt.AlignTop
                             text: root.center ? root.center.errorMessage : ""
                             typeRole: DesktopTheme.text.caption
                             color: DesktopTheme.color.destructive
@@ -184,6 +184,7 @@ FocusScope {
                         DesktopButton {
                             id: retryButton
                             objectName: "desktopNotificationsRetry"
+                            Layout.alignment: Qt.AlignTop
                             text: "Retry"
                             variant: "ghost"
                             size: "sm"
@@ -224,21 +225,23 @@ FocusScope {
                                 width: parent.width - 20
                                 spacing: 4
 
-                                Row {
+                                RowLayout {
                                     width: parent.width
                                     spacing: 6
 
                                     Rectangle {
                                         visible: !notification.isRead
-                                        width: 6
-                                        height: 6
+                                        Layout.alignment: Qt.AlignVCenter
+                                        Layout.preferredWidth: 6
+                                        Layout.preferredHeight: 6
                                         radius: 3
-                                        anchors.verticalCenter: parent.verticalCenter
                                         color: DesktopTheme.color.primary
                                     }
 
                                     DesktopText {
-                                        width: Math.max(40, parent.width - 60)
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        Layout.alignment: Qt.AlignVCenter
                                         text: notification.title
                                             ? String(notification.title)
                                             : String(notification.eventType || "Notification")

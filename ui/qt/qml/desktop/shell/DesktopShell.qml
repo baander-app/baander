@@ -344,6 +344,7 @@ FocusScope {
     DesktopNotificationsPanel {
         id: notificationsPanel
         center: notificationCenter
+        panelX: sidebar.width + 12
         onCloseRequested: notificationCenter.closePanel()
     }
 

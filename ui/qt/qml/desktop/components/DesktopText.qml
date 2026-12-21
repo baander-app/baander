@@ -6,10 +6,17 @@ import Baander.Typography
 Text {
     id: root
     property QtObject typeRole: DesktopTheme.text.body
-    /** Semantic weight override for emphasis; defaults to the role's weight. */
+    /** Role's weight; set `fontWeight` to override without changing the role. */
     property int fontWeight: root.typeRole.weight
     /** Render this text in the mono family while keeping the role's size and weight. */
     property bool mono: false
+    /**
+     * Fit mode: `elide` is a single line with right ellipsis, `wrap` wraps words and takes
+     * its implicit height from the wrapped lines, and `bounded` wraps inside an explicit
+     * height. `maxLines` bounds a `wrap` label with a trailing ellipsis.
+     */
+    property string fit: "elide"
+    property int maxLines: 0
     readonly property bool monoFont: root.typeRole.mono || root.mono
     readonly property var scriptRules: Typography.textRules(root.text, root.typeRole, DesktopTheme.font, root.mono)
     readonly property string family: root.scriptRules.family
@@ -24,8 +31,9 @@ Text {
     lineHeight: root.scriptRules.lineHeightPx
     lineHeightMode: root.scriptRules.lineHeightMode
     verticalAlignment: Text.AlignVCenter
-    elide: Text.ElideRight
-    wrapMode: Text.NoWrap
+    wrapMode: root.fit === "elide" ? Text.NoWrap : Text.WordWrap
+    elide: root.fit === "elide" || root.maxLines > 0 ? Text.ElideRight : Text.ElideNone
+    maximumLineCount: root.maxLines > 0 ? root.maxLines : 0
     // A text item never paints outside its own bounds, even when a parent constrains it below
     // its implicit line box. Size containers from implicitHeight instead of clipping glyphs.
     clip: true

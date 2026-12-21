@@ -35,7 +35,7 @@ FocusScope {
             visible: root.iconName.length > 0
             name: root.iconName
             size: 30
-            color: DesktopTheme.color.mutedForeground
+            tone: "muted"
         }
 
         DesktopText {

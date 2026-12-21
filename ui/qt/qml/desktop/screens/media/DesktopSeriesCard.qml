@@ -18,7 +18,8 @@ FocusScope {
     signal openRequested()
 
     width: 168
-    height: 308
+    implicitHeight: cardColumn.implicitHeight + 16
+    height: implicitHeight
     activeFocusOnTab: true
 
     function buildMeta() {
@@ -68,8 +69,10 @@ FocusScope {
     }
 
     Column {
-        anchors.fill: parent
-        anchors.margins: 8
+        id: cardColumn
+        x: 8
+        y: 8
+        width: root.width - 16
         spacing: 6
 
         Rectangle {

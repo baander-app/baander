@@ -181,7 +181,8 @@ FocusScope {
                 radius: popupSurface.radius
                 blur: 24
                 offset: Qt.vector2d(0, 4)
-                color: Qt.rgba(0, 0, 0, 0.4)
+                color: Qt.rgba(DesktopTheme.color.background.r, DesktopTheme.color.background.g,
+                               DesktopTheme.color.background.b, 0.45)
             }
             Rectangle {
                 id: popupSurface

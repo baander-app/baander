@@ -30,7 +30,7 @@ FocusScope {
     signal playRequested()
 
     implicitWidth: 168
-    implicitHeight: 168 + 14 + titleLabel.implicitHeight + (subtitle.length > 0 ? subtitleLabel.implicitHeight + 2 : 0)
+    implicitHeight: width + 14 + titleLabel.implicitHeight + (subtitle.length > 0 ? subtitleLabel.implicitHeight + 2 : 0)
         + (subtitle2.length > 0 ? subtitle2Label.implicitHeight + 2 : 0)
     activeFocusOnTab: true
 

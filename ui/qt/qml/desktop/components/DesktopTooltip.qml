@@ -22,6 +22,8 @@ Item {
         return candidate.Window.window === window ? candidate : null;
     }
     readonly property Item overlayHost: root.host !== null && root.host !== undefined ? root.host : root
+    readonly property real availableWidth: root.overlayHost && root.overlayHost.width > 0
+        ? Math.max(80, Math.min(304, root.overlayHost.width - 16)) : 304
     property alias bubble: bubble
 
     visible: root.active
@@ -33,27 +35,35 @@ Item {
         parent: root.overlayHost
         z: 2000
         visible: root.active
-        width: Math.min(label.implicitWidth, 304) + 16
-        height: label.implicitHeight + 4
+        width: Math.min(label.implicitWidth, root.availableWidth) + 16
+        height: label.implicitHeight + 8
         radius: DesktopTheme.radius.md
         color: DesktopTheme.color.popover
         border.color: DesktopTheme.color.border
         border.width: 1
         x: {
             if (!root.active || !root.target) return 0;
-            const point = root.target.mapToItem(root.overlayHost, 0, 0);
-            return Math.round(point.x + (root.target.width - width) / 2);
+            const host = root.overlayHost;
+            const point = root.target.mapToItem(host, 0, 0);
+            const preferred = point.x + (root.target.width - width) / 2;
+            const maxX = Math.max(8, host.width - width - 8);
+            return Math.round(Math.max(8, Math.min(preferred, maxX)));
         }
         y: {
             if (!root.active || !root.target) return 0;
-            const point = root.target.mapToItem(root.overlayHost, 0, 0);
-            return Math.round(point.y + root.target.height + 6);
+            const host = root.overlayHost;
+            const point = root.target.mapToItem(host, 0, 0);
+            const below = point.y + root.target.height + 6;
+            const above = point.y - height - 6;
+            const preferred = below + height + 8 <= host.height ? below : above;
+            const maxY = Math.max(8, host.height - height - 8);
+            return Math.round(Math.max(8, Math.min(preferred, maxY)));
         }
 
         DesktopText {
             id: label
             anchors.centerIn: parent
-            width: Math.min(implicitWidth, 304)
+            width: Math.min(implicitWidth, root.availableWidth)
             text: root.text
             typeRole: DesktopTheme.text.caption
             color: DesktopTheme.color.popoverForeground

@@ -650,7 +650,7 @@ FocusScope {
                             delegate: MusicCoverCard {
                                 readonly property var album: modelData || ({})
                                 width: 168
-                                height: 216
+                                height: implicitHeight
                                 contextKind: "album"
                                 contextItem: album
                                 api: page.api
@@ -691,7 +691,7 @@ FocusScope {
                 visible: page.viewMode === "list" && page.state === "ready"
                 spacing: 10
 
-                Row {
+                Flow {
                     width: parent.width
                     spacing: 8
 
@@ -836,7 +836,7 @@ FocusScope {
                                             delegate: MusicCoverCard {
                                                 readonly property var album: modelData || ({})
                                                 width: 112
-                                                height: 150
+                                                height: implicitHeight
                                                 contextKind: "album"
                                                 contextItem: album
                                                 api: page.api
@@ -983,7 +983,7 @@ FocusScope {
                                         coverImage: { url: String(rec.coverImageUrl || "") }
                                     })
                                     width: 138
-                                    height: 188
+                                    height: implicitHeight
                                     contextKind: rec.target_type === "artist" ? "artist"
                                         : (rec.target_type === "album" ? "album" : "song")
                                     contextItem: contextTarget

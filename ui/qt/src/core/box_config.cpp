@@ -5,6 +5,7 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QList>
+#include <QStandardPaths>
 #include <QStringList>
 #include <QUuid>
 
@@ -268,7 +269,9 @@ QString defaultDeviceName()
 
 QString BoxConfig::defaultPath()
 {
-    return QStringLiteral("/etc/baander/box.conf");
+    QString configHome = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
+    if (configHome.isEmpty()) configHome = QDir::homePath() + QStringLiteral("/.config");
+    return QDir(configHome).filePath(QStringLiteral("baander/box.conf"));
 }
 
 BoxConfig BoxConfig::load(const QString &path, QString *error)

@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -152,25 +153,26 @@ FocusScope {
                     kind: "success"
                 }
 
-                Row {
-                    visible: !root.allPassed
+                Flow {
+                    width: parent.width
                     spacing: 8
+                    visible: !root.allPassed
                     OpsNotice {
-                        width: (parent.width - 16) / 2
+                        width: Math.min(parent.width, (parent.width - 8) / 2)
                         visible: Number(root.summary.errors || 0) > 0
                         text: Number(root.summary.errors || 0) > 0
                             ? String(root.summary.errors) + (Number(root.summary.errors) === 1 ? " error" : " errors") : ""
                         kind: "error"
                     }
                     OpsNotice {
-                        width: (parent.width - 16) / 2
+                        width: Math.min(parent.width, (parent.width - 8) / 2)
                         visible: Number(root.summary.warnings || 0) > 0
                         text: Number(root.summary.warnings || 0) > 0
                             ? String(root.summary.warnings) + (Number(root.summary.warnings) === 1 ? " warning" : " warnings") : ""
                         kind: "warning"
                     }
                     OpsNotice {
-                        width: (parent.width - 16) / 2
+                        width: Math.min(parent.width, (parent.width - 8) / 2)
                         visible: Number(root.summary.passed || 0) > 0
                         text: Number(root.summary.passed || 0) > 0 ? String(root.summary.passed) + " passed" : ""
                         kind: "success"
@@ -186,16 +188,19 @@ FocusScope {
                 color: DesktopTheme.color.mutedForeground
             }
 
-            Row {
+            GridLayout {
                 width: parent.width
-                spacing: 12
+                columns: Math.max(1, Math.min(root.categories.length, Math.floor(width / 260)))
+                columnSpacing: 12
+                rowSpacing: 12
                 visible: !root.loading && root.loadError.length === 0
 
                 Repeater {
                     model: root.categories
                     delegate: DesktopCard {
                         objectName: "configHealthCategory-" + String(modelData.category)
-                        width: (parent.width - 12 * Math.max(0, root.categories.length - 1)) / Math.max(1, root.categories.length)
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignTop
                         title: String(modelData.category)
 
                         Column {

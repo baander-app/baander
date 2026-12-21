@@ -120,7 +120,7 @@ the box settings screen. `tst_key_storage` covers Ed25519 DER/PEM round trips an
 native selection and fallback, the environment override, legacy backend-name aliases, and on macOS/Windows
 the real Keychain or Credential Manager round trip, rotation and deletion with unique test slots.
 
-When `/etc/baander/box.conf` has no `server_url` (missing or invalid), the TV shell opens its server setup screen
+When the box configuration at `$XDG_CONFIG_HOME/baander/box.conf` (usually `~/.config/baander/box.conf`; `/var/lib/baander/.config/baander/box.conf` for the packaged TV box user) has no `server_url` (missing or invalid), the TV shell opens its server setup screen
 instead of starting sign-in: the remote enters the http/https origin with the on-screen keyboard in URL layout,
 and saving writes `server_url` atomically to the box configuration while preserving comments and unrelated keys,
 then starts device sign-in without a restart. The desktop shell keeps its own address field on its authentication
@@ -206,7 +206,7 @@ operation results are announced with `authenticatedChanged`, `initializingChange
 The server address is stored under `serverUrl` in the shared
 `QSettings(QSettings::IniFormat, QSettings::UserScope, "baander", "desktop")` file (`~/.config/baander/desktop.ini`
 on Linux), beside the desktop foundation's `uiMode` key. Without a saved value it reads `BAANDER_SERVER_URL`, then
-`server_url` from the box configuration at `/etc/baander/box.conf` (or `BAANDER_BOX_CONFIG`). Addresses must be
+`server_url` from the box configuration at `$XDG_CONFIG_HOME/baander/box.conf` (or `BAANDER_BOX_CONFIG`). Addresses must be
 `http` or `https` with no path, credentials, query or fragment; `setServerUrl` saves a new address and clears any
 local session for the previous server. Qt's normal TLS verification and `SSL_CERT_FILE` trust, which the preview
 setup uses, apply to the API client.
@@ -559,7 +559,10 @@ single-line field heights cover a line-height-2 box while multi-line line spacin
 
 Both text primitives default to a single line with right elision, clip at their own item bounds, and centre their
 line box vertically; containers size themselves from `implicitHeight` and long single-line labels elide instead of
-painting past their parent. Fixed-height labels on text primitives are rejected by the typography audit.
+painting past their parent. `DesktopText` accepts `fit: "wrap"` for word-wrapped labels that take their height
+from the wrapped lines, with optional `maxLines` for a bounded multi-line label, while `fit: "elide"` keeps the
+single-line default. Fixed heights on text primitives and explicit heights on wrapped `DesktopText` blocks are
+rejected by the typography and layout audits.
 
 QML's `font.family` accepts one family name, not an ordered fallback list. Every non-kana, non-Hangul text item
 keeps Geist first, so Latin, Latin Extended, Vietnamese and Cyrillic stay in Geist, and Qt's font fallback reaches
@@ -574,6 +577,23 @@ the `tst_typography_audit` CTest and its self-test as `tst_typography_audit_self
 `node ui/qt/scripts/check-typography.mjs` across the whole QML tree, including the desktop screens and shell.
 `tst_fonts` verifies the resource families load and resolve variable weights 400–700, and `tst_typography.qml`
 covers roles, script rules, inputs, mono overrides and tabular numerals.
+
+### Layout and color audit
+
+Desktop screens use `DesktopTheme` tokens for every color and `DesktopIcon.tone` for semantic icon roles
+(`default`, `muted`, `accent`, `success`, `warning`, `danger`, `info`, `onPrimary`, `onDestructive`,
+`onSecondary`, `onHighlight`, `popover`). Raw hex, named colors and numeric `Qt.rgba`/`Qt.hsla` literals are rejected;
+compositing derives alpha from a token's components (`Qt.rgba(DesktopTheme.color.x.r, ..., alpha)`). `DesktopMenu`,
+`DesktopTooltip` and `DesktopComboBox` clamp their popups to the window content item, and `DesktopTabs` scrolls
+horizontally when tabs exceed the strip width. Filter bars and headers wrap with `Flow` or layouts instead of
+fixed-width rows, and cards size from their text so multiple caption lines stay visible at the 1024 × 680 minimum.
+
+`ui/qt/scripts/check-layout-colors.mjs` fails on raw desktop QML color literals and explicit heights on wrapped
+`DesktopText`; it runs as `tst_layout_color_audit` and its self-test as `tst_layout_color_audit_self`. Run it
+directly with `node ui/qt/scripts/check-layout-colors.mjs`. `tst_desktop_layout_audit.qml` covers text
+containment, music header wrapping, cover-card caption heights, menu/submenu/tooltip clamping at window corners,
+disabled and danger icon tones, and WCAG contrast of every semantic foreground/background pair across all four
+moods and eight accents.
 
 ## Desktop mode
 
@@ -945,8 +965,8 @@ The package installs:
   the `app.baander` identity, `Bånder` name and icon used by the process, QML window and mpv video window.
 - `/usr/share/wayland-sessions/baander-tv-session.desktop`, `/usr/libexec/baander-tv-session` and
   `/usr/libexec/baander-tv-client`.
-- `/etc/sddm.conf.d/10-baander-autologin.conf`, `/etc/baander/box.conf`, the sysusers and tmpfiles definitions, and
-  the HDMI-CEC udev rule, systemd units and configure helper from `ui/qt/packaging/udev/` and `systemd/`.
+- `/etc/sddm.conf.d/10-baander-autologin.conf`, `/var/lib/baander/.config/baander/box.conf`, the sysusers and
+  tmpfiles definitions, and the HDMI-CEC udev rule, systemd units and configure helper from `ui/qt/packaging/udev/` and `systemd/`.
 
 The Wayland session runs `kwin_wayland` with `dbus-run-session`, `--no-lockscreen`, `--no-global-shortcuts`,
 `--no-kactivities` and `--exit-with-session=/usr/libexec/baander-tv-client`. It starts no Plasma session or panel.
@@ -960,18 +980,19 @@ exits with a non-zero status or is killed; a clean exit (status 0) ends the sess
 ends. No desktop or panel is installed or started by the package.
 
 The package's `%pre` script creates the system user and group `baander`; the sysusers file repeats the user
-definition, the tmpfiles file creates `/var/lib/baander` with mode `0700` owned by `baander` and `/etc/baander` with
-mode `0775` owned by `root:baander`, and `%post` adds `baander` to the `tss` group when that group exists. On
+definition, the tmpfiles file creates `/var/lib/baander`, `/var/lib/baander/.config` and
+`/var/lib/baander/.config/baander` with mode `0700` owned by `baander`, and `%post` adds `baander` to the `tss`
+group when that group exists. On
 Tumbleweed `/dev/tpmrm0` is `root:tss` with mode `0660`, so the client can open the TPM resource manager through its
 group membership; the CEC udev rule gives `/dev/cec0` to `baander`. The package requires `kwin6`,
 `libkscreen6-plugin` (for `kscreen-doctor`), `sddm`, `dbus-1-daemon`, `v4l-utils` (for `cec-ctl`),
 `gpm` (for `inputattach`), `system-user-tss` and `libvulkan1`.
 
-`/etc/baander/box.conf` is a `%config(noreplace)` file with mode `0664` owned by `root:baander`: the owner sets
-`server_url` to the Bånder server's base URL (the `APP_URL` origin), and can set `device_name`,
-`refresh_rate_matching`, `cec_device` and `cec_physical_address`. The directory's write permission for the
-`baander` group lets the box settings screen save `refresh_rate_matching` and the TV server setup screen save
-`server_url` through atomic renames.
+`/var/lib/baander/.config/baander/box.conf` is a `%config(noreplace)` file with mode `0664` owned by
+`root:baander`: the owner sets `server_url` to the Bånder server's base URL (the `APP_URL` origin), and can set
+`device_name`, `refresh_rate_matching`, `cec_device` and `cec_physical_address`. The `baander` user owns the
+configuration directory, so the box settings screen saves `refresh_rate_matching` and the TV server setup screen
+saves `server_url` through atomic renames without write access to `/etc`.
 
 `bash ui/qt/packaging/tests/check-packaging.sh` checks the packaging sources, script syntax, desktop entries,
 config keys, modes and spec contents without `rpmbuild`; `ctest` runs it as `tst_packaging`. A clean Tumbleweed VM

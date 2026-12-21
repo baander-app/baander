@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -490,7 +491,7 @@ FocusScope {
             DesktopErrorState {
                 id: roomsErrorState
                 width: parent.width
-                height: 200
+                height: Math.max(160, implicitHeight)
                 visible: root.roomsState === "error"
                 title: "Could not load your party rooms"
                 message: root.roomsError
@@ -500,7 +501,7 @@ FocusScope {
             DesktopEmptyState {
                 id: roomsEmptyState
                 width: parent.width
-                height: 220
+                height: Math.max(160, implicitHeight)
                 visible: root.roomsState === "ready" && root.rooms.length === 0
                 iconName: "party"
                 title: root.mayHost ? "No party rooms yet." : "No party rooms."
@@ -538,12 +539,14 @@ FocusScope {
                             width: parent.width - 28
                             spacing: 10
 
-                            Row {
+                            RowLayout {
                                 width: parent.width
                                 spacing: 8
 
                                 Column {
-                                    width: Math.max(0, parent.width - (root.mayHost ? 320 : 120))
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    Layout.alignment: Qt.AlignVCenter
                                     spacing: 2
 
                                     DesktopText {
@@ -567,9 +570,9 @@ FocusScope {
                                 }
 
                                 Row {
+                                    Layout.alignment: Qt.AlignVCenter
                                     spacing: 6
                                     visible: !renaming
-                                    anchors.verticalCenter: parent.verticalCenter
 
                                     DesktopButton {
                                         text: "Open"
@@ -596,7 +599,7 @@ FocusScope {
                                 }
                             }
 
-                            Row {
+                            RowLayout {
                                 width: parent.width
                                 spacing: 8
                                 visible: renaming
@@ -604,7 +607,8 @@ FocusScope {
                                 DesktopTextField {
                                     id: renameInput
                                     objectName: "partyRenameRoomInput"
-                                    width: Math.max(0, parent.width - 160)
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                     placeholderText: "Room name"
                                     maximumLength: 100
                                     text: root.renameText
@@ -612,6 +616,7 @@ FocusScope {
                                 }
 
                                 DesktopButton {
+                                    Layout.alignment: Qt.AlignVCenter
                                     text: root.busy ? "Saving…" : "Save"
                                     size: "sm"
                                     variant: "primary"
@@ -620,6 +625,7 @@ FocusScope {
                                 }
 
                                 DesktopButton {
+                                    Layout.alignment: Qt.AlignVCenter
                                     text: "Cancel"
                                     size: "sm"
                                     variant: "ghost"
@@ -658,7 +664,7 @@ FocusScope {
                                 Repeater {
                                     model: roomMembers
 
-                                    delegate: Row {
+                                    delegate: RowLayout {
                                         readonly property var personData: modelData
                                         readonly property string personId: personData && personData.userId
                                             ? String(personData.userId) : ""
@@ -666,7 +672,9 @@ FocusScope {
                                         spacing: 8
 
                                         DesktopText {
-                                            width: Math.max(0, parent.width - forgetButton.width - 8)
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            Layout.alignment: Qt.AlignVCenter
                                             text: personData ? String(personData.displayName || personId) : ""
                                             typeRole: DesktopTheme.text.bodySm
                                             color: DesktopTheme.color.foreground
@@ -675,6 +683,7 @@ FocusScope {
 
                                         DesktopButton {
                                             id: forgetButton
+                                            Layout.alignment: Qt.AlignVCenter
                                             text: "Forget"
                                             size: "sm"
                                             variant: "ghost"

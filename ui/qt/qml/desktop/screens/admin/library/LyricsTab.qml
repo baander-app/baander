@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -188,14 +189,17 @@ FocusScope {
                 elide: Text.ElideNone
             }
 
-            Row {
+            GridLayout {
                 width: parent.width
-                spacing: 14
+                columns: width >= 640 ? 2 : 1
+                columnSpacing: 14
+                rowSpacing: 14
 
                 Rectangle {
                     id: coveragePanel
                     objectName: "lyricsCoveragePanel"
-                    width: (parent.width - 14) / 2
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
                     height: coverageColumn.implicitHeight + 28
                     radius: DesktopTheme.radius.lg
                     color: DesktopTheme.color.card
@@ -225,7 +229,7 @@ FocusScope {
                             id: coverageErrorState
                             objectName: "lyricsCoverageErrorState"
                             width: parent.width
-                            height: 150
+                            height: implicitHeight
                             visible: !root.coverageLoading && root.coverageError.length > 0
                             title: "Failed to load coverage"
                             message: root.coverageError
@@ -269,17 +273,65 @@ FocusScope {
                                 }
                             }
 
-                            Row { width: parent.width
-                                DesktopText { width: parent.width - 100; text: "Total tracks"; typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.mutedForeground }
-                                DesktopText { text: root.formatCount(root.coverageValue("totalTracks")); typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.foreground }
+                            RowLayout {
+                                width: parent.width
+                                spacing: 8
+                                DesktopText {
+                                    Layout.fillWidth: true
+                                    text: "Total tracks"
+                                    typeRole: DesktopTheme.text.bodySm
+                                    color: DesktopTheme.color.mutedForeground
+                                    wrapMode: Text.WordWrap
+                                    elide: Text.ElideNone
+                                }
+                                DesktopText {
+                                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                                    Layout.maximumWidth: parent.width * 0.55
+                                    text: root.formatCount(root.coverageValue("totalTracks"))
+                                    typeRole: DesktopTheme.text.bodySm
+                                    color: DesktopTheme.color.foreground
+                                    elide: Text.ElideRight
+                                }
                             }
-                            Row { width: parent.width
-                                DesktopText { width: parent.width - 100; text: "With lyrics"; typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.mutedForeground }
-                                DesktopText { text: root.formatCount(root.coverageValue("tracksWithLyrics")); typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.success }
+                            RowLayout {
+                                width: parent.width
+                                spacing: 8
+                                DesktopText {
+                                    Layout.fillWidth: true
+                                    text: "With lyrics"
+                                    typeRole: DesktopTheme.text.bodySm
+                                    color: DesktopTheme.color.mutedForeground
+                                    wrapMode: Text.WordWrap
+                                    elide: Text.ElideNone
+                                }
+                                DesktopText {
+                                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                                    Layout.maximumWidth: parent.width * 0.55
+                                    text: root.formatCount(root.coverageValue("tracksWithLyrics"))
+                                    typeRole: DesktopTheme.text.bodySm
+                                    color: DesktopTheme.color.success
+                                    elide: Text.ElideRight
+                                }
                             }
-                            Row { width: parent.width
-                                DesktopText { width: parent.width - 100; text: "Without lyrics"; typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.mutedForeground }
-                                DesktopText { text: root.formatCount(root.coverageValue("tracksWithoutLyrics")); typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.destructive }
+                            RowLayout {
+                                width: parent.width
+                                spacing: 8
+                                DesktopText {
+                                    Layout.fillWidth: true
+                                    text: "Without lyrics"
+                                    typeRole: DesktopTheme.text.bodySm
+                                    color: DesktopTheme.color.mutedForeground
+                                    wrapMode: Text.WordWrap
+                                    elide: Text.ElideNone
+                                }
+                                DesktopText {
+                                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                                    Layout.maximumWidth: parent.width * 0.55
+                                    text: root.formatCount(root.coverageValue("tracksWithoutLyrics"))
+                                    typeRole: DesktopTheme.text.bodySm
+                                    color: DesktopTheme.color.destructive
+                                    elide: Text.ElideRight
+                                }
                             }
 
                             DesktopText {
@@ -291,18 +343,24 @@ FocusScope {
 
                             Repeater {
                                 model: root.sourceEntries()
-                                delegate: Row {
+                                delegate: RowLayout {
                                     width: coverageColumn.width
+                                    spacing: 8
                                     DesktopText {
-                                        width: parent.width - 100
+                                        Layout.fillWidth: true
                                         text: String(modelData.source)
                                         typeRole: DesktopTheme.text.bodySm
                                         color: DesktopTheme.color.mutedForeground
+                                        wrapMode: Text.WordWrap
+                                        elide: Text.ElideNone
                                     }
                                     DesktopText {
+                                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                                        Layout.maximumWidth: coverageColumn.width * 0.45
                                         text: root.formatCount(modelData.count)
                                         typeRole: DesktopTheme.text.bodySm
                                         color: DesktopTheme.color.foreground
+                                        elide: Text.ElideRight
                                     }
                                 }
                             }
@@ -313,7 +371,8 @@ FocusScope {
                 Rectangle {
                     id: syncPanel
                     objectName: "lyricsSyncPanel"
-                    width: (parent.width - 14) / 2
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
                     height: syncColumn.implicitHeight + 28
                     radius: DesktopTheme.radius.lg
                     color: DesktopTheme.color.card
@@ -343,7 +402,7 @@ FocusScope {
                             id: syncErrorState
                             objectName: "lyricsSyncErrorState"
                             width: parent.width
-                            height: 150
+                            height: implicitHeight
                             visible: !root.syncLoading && root.syncError.length > 0
                             title: "Failed to load sync status"
                             message: root.syncError
@@ -363,21 +422,85 @@ FocusScope {
                             spacing: 8
                             visible: !root.syncLoading && root.syncError.length === 0 && root.syncStatus !== null
 
-                            Row { width: parent.width
-                                DesktopText { width: parent.width - 100; text: "Last sync"; typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.mutedForeground }
-                                DesktopText { text: root.formatTimestamp((root.syncStatus ? root.syncStatus.lastSyncAt : null)); typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.foreground }
+                            RowLayout {
+                                width: parent.width
+                                spacing: 8
+                                DesktopText {
+                                    Layout.fillWidth: true
+                                    text: "Last sync"
+                                    typeRole: DesktopTheme.text.bodySm
+                                    color: DesktopTheme.color.mutedForeground
+                                    wrapMode: Text.WordWrap
+                                    elide: Text.ElideNone
+                                }
+                                DesktopText {
+                                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                                    Layout.maximumWidth: parent.width * 0.55
+                                    text: root.formatTimestamp((root.syncStatus ? root.syncStatus.lastSyncAt : null))
+                                    typeRole: DesktopTheme.text.bodySm
+                                    color: DesktopTheme.color.foreground
+                                    elide: Text.ElideRight
+                                }
                             }
-                            Row { width: parent.width
-                                DesktopText { width: parent.width - 100; text: "Jobs in the past 7 days"; typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.mutedForeground }
-                                DesktopText { text: String(root.syncValue("recentJobs") || 0); typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.foreground }
+                            RowLayout {
+                                width: parent.width
+                                spacing: 8
+                                DesktopText {
+                                    Layout.fillWidth: true
+                                    text: "Jobs in the past 7 days"
+                                    typeRole: DesktopTheme.text.bodySm
+                                    color: DesktopTheme.color.mutedForeground
+                                    wrapMode: Text.WordWrap
+                                    elide: Text.ElideNone
+                                }
+                                DesktopText {
+                                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                                    Layout.maximumWidth: parent.width * 0.55
+                                    text: String(root.syncValue("recentJobs") || 0)
+                                    typeRole: DesktopTheme.text.bodySm
+                                    color: DesktopTheme.color.foreground
+                                    elide: Text.ElideRight
+                                }
                             }
-                            Row { width: parent.width
-                                DesktopText { width: parent.width - 100; text: "Completed jobs"; typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.mutedForeground }
-                                DesktopText { text: String(root.syncValue("completedJobs") || 0); typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.success }
+                            RowLayout {
+                                width: parent.width
+                                spacing: 8
+                                DesktopText {
+                                    Layout.fillWidth: true
+                                    text: "Completed jobs"
+                                    typeRole: DesktopTheme.text.bodySm
+                                    color: DesktopTheme.color.mutedForeground
+                                    wrapMode: Text.WordWrap
+                                    elide: Text.ElideNone
+                                }
+                                DesktopText {
+                                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                                    Layout.maximumWidth: parent.width * 0.55
+                                    text: String(root.syncValue("completedJobs") || 0)
+                                    typeRole: DesktopTheme.text.bodySm
+                                    color: DesktopTheme.color.success
+                                    elide: Text.ElideRight
+                                }
                             }
-                            Row { width: parent.width
-                                DesktopText { width: parent.width - 100; text: "Failed jobs"; typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.mutedForeground }
-                                DesktopText { text: String(root.syncValue("failedJobs") || 0); typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.destructive }
+                            RowLayout {
+                                width: parent.width
+                                spacing: 8
+                                DesktopText {
+                                    Layout.fillWidth: true
+                                    text: "Failed jobs"
+                                    typeRole: DesktopTheme.text.bodySm
+                                    color: DesktopTheme.color.mutedForeground
+                                    wrapMode: Text.WordWrap
+                                    elide: Text.ElideNone
+                                }
+                                DesktopText {
+                                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                                    Layout.maximumWidth: parent.width * 0.55
+                                    text: String(root.syncValue("failedJobs") || 0)
+                                    typeRole: DesktopTheme.text.bodySm
+                                    color: DesktopTheme.color.destructive
+                                    elide: Text.ElideRight
+                                }
                             }
 
                             DesktopText {
@@ -398,33 +521,145 @@ FocusScope {
                                 spacing: 6
                                 visible: root.hasLatestRun()
 
-                                Row { width: parent.width
-                                    DesktopText { width: parent.width - 130; text: "Queued"; typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.mutedForeground }
-                                    DesktopText { text: String(root.latestRunValue("queued") || 0); typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.foreground }
+                                RowLayout {
+                                    width: parent.width
+                                    spacing: 8
+                                    DesktopText {
+                                        Layout.fillWidth: true
+                                        text: "Queued"
+                                        typeRole: DesktopTheme.text.bodySm
+                                        color: DesktopTheme.color.mutedForeground
+                                        wrapMode: Text.WordWrap
+                                        elide: Text.ElideNone
+                                    }
+                                    DesktopText {
+                                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                                        Layout.maximumWidth: parent.width * 0.55
+                                        text: String(root.latestRunValue("queued") || 0)
+                                        typeRole: DesktopTheme.text.bodySm
+                                        color: DesktopTheme.color.foreground
+                                        elide: Text.ElideRight
+                                    }
                                 }
-                                Row { width: parent.width
-                                    DesktopText { width: parent.width - 130; text: "Found"; typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.mutedForeground }
-                                    DesktopText { text: String(root.latestRunValue("found") || 0); typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.foreground }
+                                RowLayout {
+                                    width: parent.width
+                                    spacing: 8
+                                    DesktopText {
+                                        Layout.fillWidth: true
+                                        text: "Found"
+                                        typeRole: DesktopTheme.text.bodySm
+                                        color: DesktopTheme.color.mutedForeground
+                                        wrapMode: Text.WordWrap
+                                        elide: Text.ElideNone
+                                    }
+                                    DesktopText {
+                                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                                        Layout.maximumWidth: parent.width * 0.55
+                                        text: String(root.latestRunValue("found") || 0)
+                                        typeRole: DesktopTheme.text.bodySm
+                                        color: DesktopTheme.color.foreground
+                                        elide: Text.ElideRight
+                                    }
                                 }
-                                Row { width: parent.width
-                                    DesktopText { width: parent.width - 130; text: "No match"; typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.mutedForeground }
-                                    DesktopText { text: String(root.latestRunValue("noMatch") || 0); typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.foreground }
+                                RowLayout {
+                                    width: parent.width
+                                    spacing: 8
+                                    DesktopText {
+                                        Layout.fillWidth: true
+                                        text: "No match"
+                                        typeRole: DesktopTheme.text.bodySm
+                                        color: DesktopTheme.color.mutedForeground
+                                        wrapMode: Text.WordWrap
+                                        elide: Text.ElideNone
+                                    }
+                                    DesktopText {
+                                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                                        Layout.maximumWidth: parent.width * 0.55
+                                        text: String(root.latestRunValue("noMatch") || 0)
+                                        typeRole: DesktopTheme.text.bodySm
+                                        color: DesktopTheme.color.foreground
+                                        elide: Text.ElideRight
+                                    }
                                 }
-                                Row { width: parent.width
-                                    DesktopText { width: parent.width - 130; text: "Skipped for a missing artist"; typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.mutedForeground }
-                                    DesktopText { text: String(root.latestRunValue("skippedNoArtist") || 0); typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.foreground }
+                                RowLayout {
+                                    width: parent.width
+                                    spacing: 8
+                                    DesktopText {
+                                        Layout.fillWidth: true
+                                        text: "Skipped for a missing artist"
+                                        typeRole: DesktopTheme.text.bodySm
+                                        color: DesktopTheme.color.mutedForeground
+                                        wrapMode: Text.WordWrap
+                                        elide: Text.ElideNone
+                                    }
+                                    DesktopText {
+                                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                                        Layout.maximumWidth: parent.width * 0.55
+                                        text: String(root.latestRunValue("skippedNoArtist") || 0)
+                                        typeRole: DesktopTheme.text.bodySm
+                                        color: DesktopTheme.color.foreground
+                                        elide: Text.ElideRight
+                                    }
                                 }
-                                Row { width: parent.width
-                                    DesktopText { width: parent.width - 130; text: "Skipped for a missing length"; typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.mutedForeground }
-                                    DesktopText { text: String(root.latestRunValue("skippedNoLength") || 0); typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.foreground }
+                                RowLayout {
+                                    width: parent.width
+                                    spacing: 8
+                                    DesktopText {
+                                        Layout.fillWidth: true
+                                        text: "Skipped for a missing length"
+                                        typeRole: DesktopTheme.text.bodySm
+                                        color: DesktopTheme.color.mutedForeground
+                                        wrapMode: Text.WordWrap
+                                        elide: Text.ElideNone
+                                    }
+                                    DesktopText {
+                                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                                        Layout.maximumWidth: parent.width * 0.55
+                                        text: String(root.latestRunValue("skippedNoLength") || 0)
+                                        typeRole: DesktopTheme.text.bodySm
+                                        color: DesktopTheme.color.foreground
+                                        elide: Text.ElideRight
+                                    }
                                 }
-                                Row { width: parent.width
-                                    DesktopText { width: parent.width - 130; text: "Rejected"; typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.mutedForeground }
-                                    DesktopText { text: String(root.latestRunValue("rejected") || 0); typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.foreground }
+                                RowLayout {
+                                    width: parent.width
+                                    spacing: 8
+                                    DesktopText {
+                                        Layout.fillWidth: true
+                                        text: "Rejected"
+                                        typeRole: DesktopTheme.text.bodySm
+                                        color: DesktopTheme.color.mutedForeground
+                                        wrapMode: Text.WordWrap
+                                        elide: Text.ElideNone
+                                    }
+                                    DesktopText {
+                                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                                        Layout.maximumWidth: parent.width * 0.55
+                                        text: String(root.latestRunValue("rejected") || 0)
+                                        typeRole: DesktopTheme.text.bodySm
+                                        color: DesktopTheme.color.foreground
+                                        elide: Text.ElideRight
+                                    }
                                 }
-                                Row { width: parent.width
-                                    DesktopText { width: parent.width - 130; text: "Unavailable"; typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.mutedForeground }
-                                    DesktopText { text: String(root.latestRunValue("unavailable") || 0); typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.foreground }
+                                RowLayout {
+                                    width: parent.width
+                                    spacing: 8
+                                    DesktopText {
+                                        Layout.fillWidth: true
+                                        text: "Unavailable"
+                                        typeRole: DesktopTheme.text.bodySm
+                                        color: DesktopTheme.color.mutedForeground
+                                        wrapMode: Text.WordWrap
+                                        elide: Text.ElideNone
+                                    }
+                                    DesktopText {
+                                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                                        Layout.maximumWidth: parent.width * 0.55
+                                        text: String(root.latestRunValue("unavailable") || 0)
+                                        typeRole: DesktopTheme.text.bodySm
+                                        color: DesktopTheme.color.foreground
+                                        elide: Text.ElideRight
+                                    }
                                 }
                             }
 

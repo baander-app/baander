@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 import Baander.Typography
@@ -111,26 +112,26 @@ AuthPage {
             elide: Text.ElideNone
         }
 
-        Item {
+        RowLayout {
+            id: serverRow
             width: parent.width
-            height: serverRow.implicitHeight
+            spacing: 8
 
-            Row {
-                id: serverRow
-                anchors.horizontalCenter: parent.horizontalCenter
-                spacing: 8
+            DesktopText {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.alignment: Qt.AlignVCenter
+                text: "Server: " + (root.serverUrl.length > 0 ? root.serverUrl
+                                 : (root.auth && root.auth.serverUrl ? root.auth.serverUrl : "not set"))
+                typeRole: DesktopTheme.text.caption
+                color: DesktopTheme.color.mutedForeground
+                elide: Text.ElideRight
+            }
 
-                DesktopText {
-                    text: "Server: " + (root.serverUrl.length > 0 ? root.serverUrl
-                                     : (root.auth && root.auth.serverUrl ? root.auth.serverUrl : "not set"))
-                    typeRole: DesktopTheme.text.caption
-                    color: DesktopTheme.color.mutedForeground
-                }
-
-                AuthLink {
-                    text: "Change"
-                    onClicked: root.changeServerRequested()
-                }
+            AuthLink {
+                Layout.alignment: Qt.AlignVCenter
+                text: "Change"
+                onClicked: root.changeServerRequested()
             }
         }
 

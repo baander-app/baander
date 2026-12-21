@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -237,13 +238,14 @@ FocusScope {
             width: Math.max(0, parent.width - 48)
             spacing: 14
 
-            Row {
+            Flow {
+                width: parent.width
                 spacing: 8
 
                 DesktopComboBox {
                     id: modeField
                     objectName: "recommendationsMode"
-                    width: 170
+                    width: Math.min(170, parent.width)
                     enabled: !root.generatingBlocked
                     options: [
                         { label: "Incremental", value: "incremental" },
@@ -416,13 +418,16 @@ FocusScope {
                 }
             }
 
-            Row {
+            GridLayout {
                 width: parent.width
-                spacing: 12
+                columns: width >= 640 ? 2 : 1
+                columnSpacing: 12
+                rowSpacing: 12
 
                 DesktopCard {
                     objectName: "recommendationsQualityCard"
-                    width: (parent.width - 12) / 2
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
                     title: "Source Quality"
 
                     Column {
@@ -471,7 +476,8 @@ FocusScope {
 
                 DesktopCard {
                     objectName: "recommendationsFreshnessCard"
-                    width: (parent.width - 12) / 2
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
                     title: "Freshness"
 
                     Column {
@@ -546,23 +552,27 @@ FocusScope {
                             delegate: Rectangle {
                                 objectName: "recommendationJob-" + String(modelData.public_id)
                                 width: parent.width
-                                height: 44
+                                height: Math.max(44, jobRow.implicitHeight + 16)
                                 radius: DesktopTheme.radius.md
                                 color: root.selectedJobId === String(modelData.public_id)
                                     ? DesktopTheme.color.highlight : DesktopTheme.color.card
-                                Row {
-                                    anchors.fill: parent
+                                RowLayout {
+                                    id: jobRow
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
                                     anchors.leftMargin: 10
                                     anchors.rightMargin: 10
+                                    anchors.verticalCenter: parent.verticalCenter
                                     spacing: 10
                                     DesktopBadge {
-                                        anchors.verticalCenter: parent.verticalCenter
+                                        Layout.alignment: Qt.AlignVCenter
                                         text: String(modelData.status || "")
                                         variant: root.jobStatusVariant(modelData.status)
                                     }
                                     DesktopText {
-                                        width: Math.max(80, parent.width - 360)
-                                        anchors.verticalCenter: parent.verticalCenter
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        Layout.alignment: Qt.AlignVCenter
                                         text: (modelData.is_full ? "Full" : "Incremental") + " · "
                                             + String(modelData.completed_songs || 0) + "/" + String(modelData.total_songs || 0)
                                             + " · " + fmt.dateTime(modelData.created_at)
@@ -573,7 +583,7 @@ FocusScope {
                                     }
                                     DesktopButton {
                                         objectName: "recommendationJobView-" + String(modelData.public_id)
-                                        anchors.verticalCenter: parent.verticalCenter
+                                        Layout.alignment: Qt.AlignVCenter
                                         text: "View"
                                         size: "sm"
                                         variant: "ghost"
@@ -582,7 +592,7 @@ FocusScope {
                                     DesktopButton {
                                         objectName: "recommendationJobRequeue-" + String(modelData.public_id)
                                         visible: modelData.status === "failed" || modelData.status === "cancelled"
-                                        anchors.verticalCenter: parent.verticalCenter
+                                        Layout.alignment: Qt.AlignVCenter
                                         text: "Retry"
                                         size: "sm"
                                         variant: "secondary"
@@ -591,7 +601,7 @@ FocusScope {
                                     DesktopButton {
                                         objectName: "recommendationJobCancel-" + String(modelData.public_id)
                                         visible: modelData.status === "pending" || modelData.status === "in_progress"
-                                        anchors.verticalCenter: parent.verticalCenter
+                                        Layout.alignment: Qt.AlignVCenter
                                         text: "Cancel"
                                         size: "sm"
                                         variant: "destructive"
@@ -631,17 +641,23 @@ FocusScope {
                         width: parent.width
                         spacing: 6
                         visible: !root.jobDetailLoading && root.jobDetailError.length === 0 && root.selectedJob !== null
-                        Row {
+                        RowLayout {
+                            width: parent.width
                             spacing: 10
                             DesktopBadge {
+                                Layout.alignment: Qt.AlignVCenter
                                 text: root.selectedJob ? String(root.selectedJob.status || "") : ""
                                 variant: root.selectedJob ? root.jobStatusVariant(root.selectedJob.status) : "default"
                             }
                             DesktopText {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                Layout.alignment: Qt.AlignVCenter
                                 text: root.selectedJob ? String(root.selectedJob.public_id || "") : ""
                                 typeRole: DesktopTheme.text.bodySm
                                 mono: true
                                 color: DesktopTheme.color.foreground
+                                elide: Text.ElideMiddle
                             }
                         }
                         Grid {

@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -329,6 +330,7 @@ FocusScope {
         anchors.fill: parent
 
         Column {
+            id: headerColumn
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
@@ -400,7 +402,7 @@ FocusScope {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.topMargin: 46
+            anchors.topMargin: headerColumn.height + 8
             anchors.bottom: parent.bottom
 
             DesktopSkeleton {
@@ -446,53 +448,51 @@ FocusScope {
                             readonly property var entry: root.viewMode === "tree" ? modelData.genre : modelData
                             readonly property int entryDepth: root.viewMode === "tree" ? modelData.depth : 0
                             width: parent.width
-                            height: 48
+                            height: Math.max(48, rowContent.implicitHeight + 16)
                             radius: DesktopTheme.radius.md
                             color: DesktopTheme.color.card
                             border.color: DesktopTheme.color.border
                             border.width: 1
 
-                            Row {
+                            RowLayout {
+                                id: rowContent
                                 anchors.left: parent.left
-                                anchors.leftMargin: 12 + entryDepth * 18
                                 anchors.right: parent.right
+                                anchors.leftMargin: 12 + entryDepth * 18
                                 anchors.rightMargin: 12
                                 anchors.verticalCenter: parent.verticalCenter
                                 spacing: 10
 
-                                DesktopText {
-                                    width: Math.max(120, parent.width * 0.26)
-                                    text: String(entry.name || "")
-                                    typeRole: DesktopTheme.text.bodySm
-                                    color: DesktopTheme.color.foreground
-                                    elide: Text.ElideRight
-                                }
+                                Column {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    spacing: 2
 
-                                DesktopText {
-                                    width: Math.max(90, parent.width * 0.18)
-                                    text: String(entry.slug || "")
-                                    typeRole: DesktopTheme.text.caption
-                                    color: DesktopTheme.color.mutedForeground
-                                    elide: Text.ElideRight
-                                }
+                                    DesktopText {
+                                        width: parent.width
+                                        text: String(entry.name || "")
+                                        typeRole: DesktopTheme.text.bodySm
+                                        color: DesktopTheme.color.foreground
+                                        elide: Text.ElideRight
+                                    }
 
-                                DesktopText {
-                                    width: Math.max(70, parent.width * 0.14)
-                                    text: entry.mbid ? String(entry.mbid).slice(0, 8) + "..." : "-"
-                                    typeRole: DesktopTheme.text.caption
-                                    color: DesktopTheme.color.mutedForeground
-                                    elide: Text.ElideRight
-                                }
-
-                                DesktopText {
-                                    width: Math.max(70, parent.width * 0.17)
-                                    text: root.parentName(entry.parentId)
-                                    typeRole: DesktopTheme.text.caption
-                                    color: DesktopTheme.color.mutedForeground
-                                    elide: Text.ElideRight
+                                    DesktopText {
+                                        width: parent.width
+                                        text: {
+                                            const parts = [];
+                                            if (String(entry.slug || "").length > 0) parts.push(String(entry.slug));
+                                            parts.push(entry.mbid ? String(entry.mbid).slice(0, 8) + "..." : "-");
+                                            parts.push(root.parentName(entry.parentId));
+                                            return parts.join(" · ");
+                                        }
+                                        typeRole: DesktopTheme.text.caption
+                                        color: DesktopTheme.color.mutedForeground
+                                        elide: Text.ElideRight
+                                    }
                                 }
 
                                 Row {
+                                    Layout.alignment: Qt.AlignVCenter
                                     spacing: 6
                                     DesktopButton {
                                         text: "Members"
@@ -536,7 +536,7 @@ FocusScope {
 
         contentComponent: Component {
             Column {
-                width: 420
+                width: parent ? parent.width : 420
                 spacing: 10
 
                 DesktopText {
@@ -624,7 +624,7 @@ FocusScope {
 
         contentComponent: Component {
             DesktopText {
-                width: 420
+                width: parent ? parent.width : 420
                 visible: root.deleteError.length > 0
                 text: root.deleteError
                 typeRole: DesktopTheme.text.bodySm
@@ -648,7 +648,7 @@ FocusScope {
 
         contentComponent: Component {
             Column {
-                width: 420
+                width: parent ? parent.width : 420
                 spacing: 10
 
                 DesktopText {

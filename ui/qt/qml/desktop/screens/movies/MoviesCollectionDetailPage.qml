@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -235,12 +236,14 @@ FocusScope {
             width: Math.max(0, parent.width - 56)
             spacing: 16
 
-            Row {
+            RowLayout {
                 width: parent.width
                 spacing: 10
 
                 DesktopText {
-                    anchors.verticalCenter: parent.verticalCenter
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.alignment: Qt.AlignVCenter
                     text: root.displayTitle
                     typeRole: DesktopTheme.text.hero
                     color: DesktopTheme.color.foreground
@@ -248,17 +251,17 @@ FocusScope {
                 }
 
                 DesktopText {
-                    anchors.verticalCenter: parent.verticalCenter
+                    Layout.alignment: Qt.AlignVCenter
                     visible: text.length > 0
                     text: root.countText
                     typeRole: DesktopTheme.text.bodySm
                     color: DesktopTheme.color.mutedForeground
+                    elide: Text.ElideRight
                 }
-
-                Item { width: Math.max(0, parent.width - 560); height: 1 }
 
                 DesktopButton {
                     objectName: "collectionAllLink"
+                    Layout.alignment: Qt.AlignVCenter
                     text: "All collections"
                     variant: "link"
                     size: "sm"
@@ -283,14 +286,14 @@ FocusScope {
                 spacing: 12
                 visible: root.collection !== null && !root.loading && root.errorMessage.length === 0
 
-                Row {
+                Flow {
                     width: parent.width
                     spacing: 10
 
                     DesktopTextField {
                         id: nameFieldItem
                         objectName: "collectionRenameField"
-                        width: 320
+                        width: Math.min(320, parent.width)
                         placeholderText: "Collection name"
                         maximumLength: 255
                         onAccepted: root.rename()
@@ -299,7 +302,6 @@ FocusScope {
                     DesktopButton {
                         id: renameButtonItem
                         objectName: "collectionRenameButton"
-                        anchors.bottom: parent.bottom
                         text: "Rename"
                         variant: "outline"
                         size: "sm"
@@ -311,7 +313,6 @@ FocusScope {
                     DesktopButton {
                         id: deleteButtonItem
                         objectName: "collectionDeleteButton"
-                        anchors.bottom: parent.bottom
                         text: "Delete collection"
                         variant: "ghost"
                         size: "sm"
@@ -327,9 +328,12 @@ FocusScope {
                     visible: root.confirmDelete
 
                     DesktopText {
+                        width: parent.width
                         text: "Delete this collection? Its movies stay in your library."
                         typeRole: DesktopTheme.text.bodySm
                         color: DesktopTheme.color.foreground
+                        wrapMode: Text.WordWrap
+                        elide: Text.ElideNone
                     }
 
                     Row {
@@ -397,10 +401,13 @@ FocusScope {
                 }
 
                 DesktopText {
+                    width: parent.width
                     visible: root.empty
                     text: "Add movies from their menus to start this collection."
                     typeRole: DesktopTheme.text.bodySm
                     color: DesktopTheme.color.mutedForeground
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
                 }
 
                 Flow {

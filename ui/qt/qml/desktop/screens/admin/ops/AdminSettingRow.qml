@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -168,54 +169,65 @@ Rectangle {
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.margins: 10
-        spacing: 6
+        spacing: 8
 
-        Row {
+        Column {
             width: parent.width
-            spacing: 8
+            spacing: 2
 
-            Column {
-                width: Math.max(80, parent.width - 330)
-                spacing: 2
-                Row {
-                    spacing: 8
-                    DesktopText {
-                        id: labelText
-                        text: String(root.definition.label || root.settingKey)
-                        typeRole: DesktopTheme.text.bodySm
-                        color: DesktopTheme.color.foreground
-                    }
-                    DesktopBadge {
-                        visible: root.definition.enforced === false
-                        text: "Not yet enforced"
-                        variant: "outline"
-                    }
-                    DesktopBadge {
-                        visible: root.storedValueValid === false
-                        text: "Stored value invalid"
-                        variant: "warning"
-                    }
+            DesktopText {
+                id: labelText
+                width: parent.width
+                text: String(root.definition.label || root.settingKey)
+                typeRole: DesktopTheme.text.bodySm
+                color: DesktopTheme.color.foreground
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+            }
+
+            Flow {
+                width: parent.width
+                spacing: 6
+
+                DesktopBadge {
+                    visible: root.definition.enforced === false
+                    text: "Not yet enforced"
+                    variant: "outline"
                 }
-                DesktopText {
-                    width: parent.width
-                    text: String(root.definition.description || "")
-                    typeRole: DesktopTheme.text.caption
-                    color: DesktopTheme.color.mutedForeground
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
-                }
-                DesktopText {
-                    visible: !root.storedValueValid
-                    text: "The stored value is no longer allowed; the default applies."
-                    typeRole: DesktopTheme.text.caption
-                    color: DesktopTheme.color.warning
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
+                DesktopBadge {
+                    visible: root.storedValueValid === false
+                    text: "Stored value invalid"
+                    variant: "warning"
                 }
             }
 
+            DesktopText {
+                width: parent.width
+                text: String(root.definition.description || "")
+                typeRole: DesktopTheme.text.caption
+                color: DesktopTheme.color.mutedForeground
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+            }
+            DesktopText {
+                width: parent.width
+                visible: !root.storedValueValid
+                text: "The stored value is no longer allowed; the default applies."
+                typeRole: DesktopTheme.text.caption
+                color: DesktopTheme.color.warning
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+            }
+        }
+
+        RowLayout {
+            width: parent.width
+            spacing: 8
+
             Item {
-                width: root.settingType === "boolean" ? 44 : (root.settingType === "enum" ? 180 : 150)
+                Layout.fillWidth: true
+                Layout.minimumWidth: 120
+                Layout.maximumWidth: 220
                 height: 34
 
                 DesktopSwitch {
@@ -275,22 +287,22 @@ Rectangle {
             DesktopButton {
                 objectName: (root.settingType === "integer" || root.settingType === "string") ? "settingSave-" + root.settingKey : ""
                 visible: root.settingType === "integer" || root.settingType === "string"
+                Layout.alignment: Qt.AlignVCenter
                 text: root.saving ? "Saving..." : "Save"
                 size: "sm"
                 variant: "secondary"
                 enabled: root.canEdit && !root.saving
-                anchors.verticalCenter: parent.verticalCenter
                 onClicked: root.saveText()
             }
 
             DesktopButton {
                 objectName: "settingReset-" + root.settingKey
                 visible: root.canEdit
+                Layout.alignment: Qt.AlignVCenter
                 text: "Reset"
                 size: "sm"
                 variant: "ghost"
                 enabled: root.explicitNow && !root.saving
-                anchors.verticalCenter: parent.verticalCenter
                 onClicked: root.resetSetting()
             }
         }
@@ -313,6 +325,8 @@ Rectangle {
             text: root.statusMessage
             typeRole: DesktopTheme.text.caption
             color: DesktopTheme.color.success
+            wrapMode: Text.WordWrap
+            elide: Text.ElideNone
         }
     }
 

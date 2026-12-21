@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -440,14 +441,16 @@ Column {
                 }
             }
 
-            Row {
+            RowLayout {
+                width: parent.width
                 visible: root.languageError.length > 0 || root.languageLoadError.length > 0 || root.languageLoading
                 spacing: 8
 
                 DesktopText {
                     id: languageErrorLabel
                     objectName: "settingsLanguageError"
-                    width: Math.max(120, parent.width - languageRetryButton.width - 8)
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     text: root.languageLoading ? "Loading language setting…"
                         : (root.languageError.length > 0 ? root.languageError
                             : (root.languageLoadError.length > 0 ? "Unable to load your language."
@@ -462,6 +465,7 @@ Column {
                 DesktopButton {
                     id: languageRetryButton
                     objectName: "settingsLanguageRetry"
+                    Layout.alignment: Qt.AlignTop
                     visible: !root.languageLoading && (root.languageLoadError.length > 0
                         || (!root.languageAvailable && root.store && root.store.settingsLoaded))
                     text: "Retry"

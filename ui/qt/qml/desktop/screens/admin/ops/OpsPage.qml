@@ -77,7 +77,7 @@ FocusScope {
             anchors.verticalCenter: parent.verticalCenter
             name: root.iconName
             size: 18
-            color: DesktopTheme.color.mutedForeground
+            tone: "muted"
         }
 
         Column {

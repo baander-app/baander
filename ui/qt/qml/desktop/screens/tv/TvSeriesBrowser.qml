@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -258,14 +259,14 @@ FocusScope {
                 color: DesktopTheme.color.foreground
             }
 
-            Row {
+            Flow {
                 width: parent.width
                 spacing: 10
 
                 DesktopTextField {
                     id: searchFieldItem
                     objectName: "tvSearchField"
-                    width: 320
+                    width: Math.min(320, parent.width)
                     label: "Search TV shows"
                     placeholderText: "Show name"
                     onAccepted: root.applySearch()
@@ -273,7 +274,6 @@ FocusScope {
 
                 DesktopButton {
                     objectName: "tvSearchButton"
-                    anchors.bottom: parent.bottom
                     text: "Search"
                     iconName: "search"
                     variant: "secondary"
@@ -284,7 +284,7 @@ FocusScope {
                 DesktopComboBox {
                     id: libraryComboItem
                     objectName: "tvLibraryCombo"
-                    width: 220
+                    width: Math.min(220, parent.width)
                     label: "Library"
                     options: root.libraryOptions
                     value: root.library
@@ -316,17 +316,24 @@ FocusScope {
                     }
                 }
 
-                Row {
+                RowLayout {
+                    width: parent.width
                     spacing: 8
                     visible: root.viewingError.length > 0 && root.continueItems.length === 0
 
                     DesktopText {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.alignment: Qt.AlignVCenter
                         text: "Unable to load Continue Watching. " + root.viewingError
                         typeRole: DesktopTheme.text.bodySm
                         color: DesktopTheme.color.mutedForeground
+                        wrapMode: Text.WordWrap
+                        elide: Text.ElideNone
                     }
 
                     DesktopButton {
+                        Layout.alignment: Qt.AlignVCenter
                         text: "Retry Continue Watching"
                         size: "sm"
                         variant: "ghost"
@@ -362,17 +369,24 @@ FocusScope {
                     color: DesktopTheme.color.foreground
                 }
 
-                Row {
+                RowLayout {
+                    width: parent.width
                     spacing: 8
                     visible: root.viewingError.length > 0 && root.upNextItems.length === 0
 
                     DesktopText {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.alignment: Qt.AlignVCenter
                         text: "Unable to load Up Next. " + root.viewingError
                         typeRole: DesktopTheme.text.bodySm
                         color: DesktopTheme.color.mutedForeground
+                        wrapMode: Text.WordWrap
+                        elide: Text.ElideNone
                     }
 
                     DesktopButton {
+                        Layout.alignment: Qt.AlignVCenter
                         text: "Retry Up Next"
                         size: "sm"
                         variant: "ghost"

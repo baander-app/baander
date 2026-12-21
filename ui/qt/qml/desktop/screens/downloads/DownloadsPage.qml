@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -1016,19 +1017,25 @@ FocusScope {
                     width: parent.width - 28
                     spacing: 5
 
-                    Row {
+                    RowLayout {
+                        width: parent.width
                         spacing: 8
 
                         DesktopIcon {
+                            Layout.alignment: Qt.AlignTop
                             name: "warning"
                             size: 15
-                            color: DesktopTheme.color.warning
+                            tone: "warning"
                         }
 
                         DesktopText {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             text: "Local transfer and offline playback are unavailable"
                             typeRole: DesktopTheme.text.subtitle
                             color: DesktopTheme.color.foreground
+                            wrapMode: Text.WordWrap
+                            elide: Text.ElideNone
                         }
                     }
 
@@ -1153,7 +1160,7 @@ FocusScope {
                     DesktopErrorState {
                         id: downloadsErrorState
                         width: parent.width
-                        height: 180
+                        height: Math.max(160, implicitHeight)
                         visible: root.downloadsState === "error"
                         title: "Could not load downloads"
                         message: root.downloadsError
@@ -1163,7 +1170,7 @@ FocusScope {
                     DesktopEmptyState {
                         id: downloadsEmptyState
                         width: parent.width
-                        height: 190
+                        height: Math.max(160, implicitHeight)
                         visible: root.downloadsState === "ready" && root.downloads.length === 0
                         iconName: "download"
                         title: "No downloads yet."
@@ -1199,18 +1206,20 @@ FocusScope {
                                     width: parent.width - 24
                                     spacing: 6
 
-                                    Row {
+                                    RowLayout {
                                         width: parent.width
                                         spacing: 8
 
                                         DesktopBadge {
+                                            Layout.alignment: Qt.AlignVCenter
                                             text: root.stateLabel(downloadState)
                                             variant: root.stateVariant(downloadState)
-                                            anchors.verticalCenter: parent.verticalCenter
                                         }
 
                                         DesktopText {
-                                            width: Math.max(0, parent.width - 220)
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            Layout.alignment: Qt.AlignVCenter
                                             text: downloadData
                                                 ? ("Video " + String(downloadData.video || "deleted")
                                                     + " · Device " + String(downloadData.device || ""))
@@ -1221,6 +1230,7 @@ FocusScope {
                                         }
 
                                         DesktopButton {
+                                            Layout.alignment: Qt.AlignVCenter
                                             text: root.pendingAction === "cancel:" + downloadId ? "Cancelling…" : "Cancel"
                                             size: "sm"
                                             variant: "ghost"
@@ -1230,6 +1240,7 @@ FocusScope {
                                         }
 
                                         DesktopButton {
+                                            Layout.alignment: Qt.AlignVCenter
                                             text: root.pendingAction === "retry:" + downloadId ? "Retrying…" : "Retry"
                                             size: "sm"
                                             variant: "secondary"
@@ -1366,7 +1377,7 @@ FocusScope {
                     DesktopErrorState {
                         id: choicesErrorState
                         width: parent.width
-                        height: 170
+                        height: Math.max(150, implicitHeight)
                         visible: root.choicesState === "error"
                         title: "Could not load the video's choices"
                         message: root.choicesError
@@ -1428,6 +1439,7 @@ FocusScope {
                             }
 
                             Flow {
+                                id: resolutionFlow
                                 width: parent.width
                                 spacing: 6
 
@@ -1437,6 +1449,7 @@ FocusScope {
 
                                     delegate: Column {
                                         readonly property var optionData: modelData
+                                        width: Math.min(resolutionFlow.width, 280)
                                         readonly property string optionId: optionData && optionData.id ? String(optionData.id) : ""
                                         readonly property bool selected: !root.choiceOriginal && root.selectedResolution === optionId
                                         spacing: 2
@@ -1479,6 +1492,7 @@ FocusScope {
                             }
 
                             Flow {
+                                id: codecFlow
                                 width: parent.width
                                 spacing: 6
 
@@ -1488,6 +1502,7 @@ FocusScope {
 
                                     delegate: Column {
                                         readonly property var codecData: modelData
+                                        width: Math.min(codecFlow.width, 280)
                                         readonly property string codecName: codecData && codecData.codec ? String(codecData.codec) : ""
                                         readonly property bool selected: !root.choiceOriginal && root.selectedCodec === codecName
                                         spacing: 2
@@ -1558,6 +1573,7 @@ FocusScope {
                             }
 
                             Flow {
+                                id: rateFlow
                                 width: parent.width
                                 spacing: 6
 
@@ -1567,6 +1583,7 @@ FocusScope {
 
                                     delegate: Column {
                                         readonly property var modeData: modelData
+                                        width: Math.min(rateFlow.width, 280)
                                         readonly property string modeName: modeData && modeData.mode ? String(modeData.mode) : ""
                                         readonly property bool selected: !root.choiceOriginal && root.selectedRateMode === modeName
                                         spacing: 2
@@ -1630,9 +1647,11 @@ FocusScope {
                                     readonly property var streamIndex: trackData && trackData.streamIndex !== undefined
                                         ? Number(trackData.streamIndex) : -1
                                     readonly property bool selected: root.selectedAudioStreams.indexOf(streamIndex) >= 0
+                                    width: parent ? parent.width : 0
                                     spacing: 2
 
                                     DesktopCheckBox {
+                                        width: parent.width
                                         text: "Track " + String(streamIndex)
                                             + (trackData && trackData.codec ? " · " + String(trackData.codec).toUpperCase() : "")
                                             + (trackData && trackData.language ? " · " + String(trackData.language) : "")

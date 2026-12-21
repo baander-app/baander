@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -289,51 +290,76 @@ FocusScope {
             width: Math.max(0, parent.width - 56)
             spacing: 16
 
-            Row {
+            Item {
+                id: browseHeader
                 width: parent.width
-                spacing: 10
+                readonly property real actionSpacing: 10
+                readonly property real actionsNaturalWidth: browseBackButton.implicitWidth
+                    + sortComboItem.width + browseViewToggle.implicitWidth + actionSpacing * 2
+                readonly property bool inlineActions: width >= actionsNaturalWidth + 160
+                height: inlineActions ? Math.max(titleRow.height, actionsFlow.height)
+                    : titleRow.height + 10 + actionsFlow.height
 
-                DesktopText {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: "All Movies"
-                    typeRole: DesktopTheme.text.hero
-                    color: DesktopTheme.color.foreground
+                RowLayout {
+                    id: titleRow
+                    width: browseHeader.inlineActions
+                        ? Math.max(120, browseHeader.width - browseHeader.actionsNaturalWidth - 12)
+                        : browseHeader.width
+                    spacing: 10
+
+                    DesktopText {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.alignment: Qt.AlignVCenter
+                        text: "All Movies"
+                        typeRole: DesktopTheme.text.hero
+                        color: DesktopTheme.color.foreground
+                        elide: Text.ElideRight
+                    }
                 }
 
-                Item { width: Math.max(0, parent.width - 430); height: 1 }
+                Flow {
+                    id: actionsFlow
+                    x: browseHeader.inlineActions ? browseHeader.width - actionsFlow.width : 0
+                    y: browseHeader.inlineActions ? 0 : titleRow.height + 10
+                    width: browseHeader.inlineActions ? browseHeader.actionsNaturalWidth : browseHeader.width
+                    spacing: browseHeader.actionSpacing
 
-                DesktopButton {
-                    objectName: "moviesBrowseBack"
-                    text: "Movies home"
-                    variant: "ghost"
-                    size: "sm"
-                    onClicked: root.navigate("/movies")
-                }
+                    DesktopButton {
+                        id: browseBackButton
+                        objectName: "moviesBrowseBack"
+                        text: "Movies home"
+                        variant: "ghost"
+                        size: "sm"
+                        onClicked: root.navigate("/movies")
+                    }
 
-                DesktopComboBox {
-                    id: sortComboItem
-                    objectName: "moviesSortCombo"
-                    width: 190
-                    height: 34
-                    options: [
-                        { label: "Title (A–Z)", value: "title_asc" },
-                        { label: "Title (Z–A)", value: "title_desc" },
-                        { label: "Newest releases", value: "year_desc" },
-                        { label: "Oldest releases", value: "year_asc" },
-                        { label: "Highest rated", value: "rating_desc" },
-                        { label: "Recently added", value: "added_desc" }
-                    ]
-                    value: root.sort
-                    onOptionSelected: function(value) { root.changeSort(value); }
-                }
+                    DesktopComboBox {
+                        id: sortComboItem
+                        objectName: "moviesSortCombo"
+                        width: 190
+                        height: 34
+                        options: [
+                            { label: "Title (A–Z)", value: "title_asc" },
+                            { label: "Title (Z–A)", value: "title_desc" },
+                            { label: "Newest releases", value: "year_desc" },
+                            { label: "Oldest releases", value: "year_asc" },
+                            { label: "Highest rated", value: "rating_desc" },
+                            { label: "Recently added", value: "added_desc" }
+                        ]
+                        value: root.sort
+                        onOptionSelected: function(value) { root.changeSort(value); }
+                    }
 
-                DesktopButton {
-                    objectName: "moviesViewToggle"
-                    text: root.viewMode === "grid" ? "List view" : "Grid view"
-                    iconName: root.viewMode === "grid" ? "queue" : "browse"
-                    variant: "ghost"
-                    size: "sm"
-                    onClicked: root.toggleView()
+                    DesktopButton {
+                        id: browseViewToggle
+                        objectName: "moviesViewToggle"
+                        text: root.viewMode === "grid" ? "List view" : "Grid view"
+                        iconName: root.viewMode === "grid" ? "queue" : "browse"
+                        variant: "ghost"
+                        size: "sm"
+                        onClicked: root.toggleView()
+                    }
                 }
             }
 
@@ -401,18 +427,25 @@ FocusScope {
                 }
             }
 
-            Row {
+            RowLayout {
+                width: parent.width
                 spacing: 8
                 visible: root.genresError.length > 0
 
                 DesktopText {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.alignment: Qt.AlignVCenter
                     text: "Could not load genre filters. " + root.genresError
                     typeRole: DesktopTheme.text.bodySm
                     color: DesktopTheme.color.mutedForeground
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
                 }
 
                 DesktopButton {
                     objectName: "moviesRetryGenres"
+                    Layout.alignment: Qt.AlignVCenter
                     text: "Retry genres"
                     size: "sm"
                     variant: "ghost"

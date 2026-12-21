@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -372,6 +373,7 @@ FocusScope {
         anchors.fill: parent
 
         Column {
+            id: headerColumn
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
@@ -429,7 +431,7 @@ FocusScope {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.topMargin: 54
+            anchors.topMargin: headerColumn.height + 10
             anchors.bottom: parent.bottom
 
             DesktopSkeleton {
@@ -490,18 +492,22 @@ FocusScope {
                                 width: parent.width - 28
                                 spacing: 8
 
-                                Row {
+                                RowLayout {
                                     width: parent.width
                                     spacing: 8
 
                                     Column {
-                                        width: parent.width - typeBadge.width - 8
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
                                         spacing: 2
 
-                                        Row {
+                                        RowLayout {
+                                            width: parent.width
                                             spacing: 8
 
                                             DesktopText {
+                                                Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
                                                 text: String(library.name || "")
                                                 typeRole: DesktopTheme.text.body
                                                 color: DesktopTheme.color.foreground
@@ -509,6 +515,7 @@ FocusScope {
                                             }
 
                                             DesktopBadge {
+                                                Layout.alignment: Qt.AlignVCenter
                                                 visible: library.scanStatus !== null && library.scanStatus !== undefined
                                                 text: root.scanLabel(library.scanStatus)
                                                 variant: root.scanVariant(library.scanStatus)
@@ -526,12 +533,13 @@ FocusScope {
 
                                     DesktopBadge {
                                         id: typeBadge
+                                        Layout.alignment: Qt.AlignTop
                                         text: root.typeLabel(library.type)
                                         variant: "outline"
                                     }
                                 }
 
-                                Row {
+                                RowLayout {
                                     width: parent.width
                                     spacing: 8
 
@@ -540,10 +548,12 @@ FocusScope {
                                         text: "Last scan: " + root.formatRelativeTime(library.lastScan)
                                         typeRole: DesktopTheme.text.caption
                                         color: DesktopTheme.color.mutedForeground
+                                        elide: Text.ElideRight
                                     }
 
                                     DesktopText {
-                                        width: Math.max(20, parent.width - parent.spacing - lastScanText.width)
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 20
                                         horizontalAlignment: Text.AlignRight
                                         text: "/" + String(library.slug || "")
                                         typeRole: DesktopTheme.text.caption
@@ -614,7 +624,7 @@ FocusScope {
 
         contentComponent: Component {
             Column {
-                width: 420
+                width: parent ? parent.width : 420
                 spacing: 10
 
                 DesktopText {
@@ -728,7 +738,7 @@ FocusScope {
 
         contentComponent: Component {
             Column {
-                width: 420
+                width: parent ? parent.width : 420
                 spacing: 10
 
                 DesktopText {
@@ -806,7 +816,7 @@ FocusScope {
 
         contentComponent: Component {
             Column {
-                width: 420
+                width: parent ? parent.width : 420
                 spacing: 10
 
                 DesktopText {
@@ -859,7 +869,7 @@ FocusScope {
 
         contentComponent: Component {
             DesktopText {
-                width: 420
+                width: parent ? parent.width : 420
                 visible: root.deleteError.length > 0
                 text: root.deleteError
                 typeRole: DesktopTheme.text.bodySm

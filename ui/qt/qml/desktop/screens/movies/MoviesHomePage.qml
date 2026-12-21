@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -234,44 +235,72 @@ FocusScope {
             width: Math.max(0, parent.width - 56)
             spacing: 22
 
-            Row {
+            Item {
+                id: moviesHomeHeader
                 width: parent.width
-                spacing: 10
+                readonly property real actionSpacing: 10
+                readonly property real actionsNaturalWidth: moviesFavoritesLink.implicitWidth
+                    + moviesRecentLink.implicitWidth + moviesBrowseLink.implicitWidth
+                    + actionSpacing * 2
+                readonly property bool inlineActions: width >= actionsNaturalWidth + 160
+                height: inlineActions ? Math.max(titleRow.height, actionsFlow.height)
+                    : titleRow.height + 10 + actionsFlow.height
 
-                DesktopText {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: "Movies"
-                    typeRole: DesktopTheme.text.hero
-                    color: DesktopTheme.color.foreground
+                RowLayout {
+                    id: titleRow
+                    width: moviesHomeHeader.inlineActions
+                        ? Math.max(120, moviesHomeHeader.width - moviesHomeHeader.actionsNaturalWidth - 12)
+                        : moviesHomeHeader.width
+                    spacing: 10
+
+                    DesktopText {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.alignment: Qt.AlignVCenter
+                        text: "Movies"
+                        typeRole: DesktopTheme.text.hero
+                        color: DesktopTheme.color.foreground
+                        elide: Text.ElideRight
+                    }
                 }
 
-                Item { width: Math.max(0, parent.width - 720); height: 1 }
+                Flow {
+                    id: actionsFlow
+                    x: moviesHomeHeader.inlineActions ? moviesHomeHeader.width - actionsFlow.width : 0
+                    y: moviesHomeHeader.inlineActions ? 0 : titleRow.height + 10
+                    width: moviesHomeHeader.inlineActions
+                        ? moviesHomeHeader.actionsNaturalWidth : moviesHomeHeader.width
+                    spacing: moviesHomeHeader.actionSpacing
 
-                DesktopButton {
-                    objectName: "moviesFavoritesLink"
-                    text: "Favorites"
-                    iconName: "favorites"
-                    variant: "ghost"
-                    size: "sm"
-                    onClicked: root.navigate("/movies/favorites")
-                }
+                    DesktopButton {
+                        id: moviesFavoritesLink
+                        objectName: "moviesFavoritesLink"
+                        text: "Favorites"
+                        iconName: "favorites"
+                        variant: "ghost"
+                        size: "sm"
+                        onClicked: root.navigate("/movies/favorites")
+                    }
 
-                DesktopButton {
-                    objectName: "moviesRecentLink"
-                    text: "Recently Watched"
-                    iconName: "clock"
-                    variant: "ghost"
-                    size: "sm"
-                    onClicked: root.navigate("/movies/recent")
-                }
+                    DesktopButton {
+                        id: moviesRecentLink
+                        objectName: "moviesRecentLink"
+                        text: "Recently Watched"
+                        iconName: "clock"
+                        variant: "ghost"
+                        size: "sm"
+                        onClicked: root.navigate("/movies/recent")
+                    }
 
-                DesktopButton {
-                    objectName: "moviesBrowseLink"
-                    text: "Browse all movies"
-                    iconName: "browse"
-                    variant: "secondary"
-                    size: "sm"
-                    onClicked: root.navigate("/movies/browse")
+                    DesktopButton {
+                        id: moviesBrowseLink
+                        objectName: "moviesBrowseLink"
+                        text: "Browse all movies"
+                        iconName: "browse"
+                        variant: "secondary"
+                        size: "sm"
+                        onClicked: root.navigate("/movies/browse")
+                    }
                 }
             }
 
@@ -303,7 +332,8 @@ FocusScope {
                     spacing: 0
 
                     DesktopArtwork {
-                        width: parent.height * 1.4
+                        id: featuredArtwork
+                        width: Math.min(parent.width * 0.55, parent.height * 1.4)
                         height: parent.height
                         source: root.featured && (root.featured.backdropUrl || root.featured.posterUrl)
                             ? String(root.featured.backdropUrl || root.featured.posterUrl) : ""
@@ -312,7 +342,7 @@ FocusScope {
                     }
 
                     Column {
-                        width: Math.max(0, parent.width - parent.height * 1.4)
+                        width: Math.max(0, parent.width - featuredArtwork.width)
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 10
 
@@ -350,8 +380,9 @@ FocusScope {
                             maximumLineCount: 4
                         }
 
-                        Row {
+                        Flow {
                             x: 24
+                            width: parent.width - 48
                             spacing: 8
 
                             DesktopButton {
@@ -399,17 +430,24 @@ FocusScope {
                     }
                 }
 
-                Row {
+                RowLayout {
+                    width: parent.width
                     spacing: 8
                     visible: root.viewingError.length > 0 && root.movieContinueWatching.length === 0
 
                     DesktopText {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.alignment: Qt.AlignVCenter
                         text: "Unable to load Continue Watching. " + root.viewingError
                         typeRole: DesktopTheme.text.bodySm
                         color: DesktopTheme.color.mutedForeground
+                        wrapMode: Text.WordWrap
+                        elide: Text.ElideNone
                     }
 
                     DesktopButton {
+                        Layout.alignment: Qt.AlignVCenter
                         text: "Retry Continue Watching"
                         size: "sm"
                         variant: "ghost"
@@ -452,17 +490,24 @@ FocusScope {
                     color: DesktopTheme.color.mutedForeground
                 }
 
-                Row {
+                RowLayout {
+                    width: parent.width
                     spacing: 8
                     visible: root.viewingError.length > 0 && root.upNextItems.length === 0
 
                     DesktopText {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.alignment: Qt.AlignVCenter
                         text: "Unable to load Up Next. " + root.viewingError
                         typeRole: DesktopTheme.text.bodySm
                         color: DesktopTheme.color.mutedForeground
+                        wrapMode: Text.WordWrap
+                        elide: Text.ElideNone
                     }
 
                     DesktopButton {
+                        Layout.alignment: Qt.AlignVCenter
                         text: "Retry Up Next"
                         size: "sm"
                         variant: "ghost"
@@ -492,19 +537,22 @@ FocusScope {
                 spacing: 10
                 visible: root.recentlyAdded.length > 0 || root.loading || root.errorMessage.length > 0
 
-                Row {
+                RowLayout {
                     width: parent.width
                     spacing: 8
 
                     DesktopText {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.alignment: Qt.AlignVCenter
                         text: "Recently Added"
                         typeRole: DesktopTheme.text.subtitle
                         color: DesktopTheme.color.foreground
+                        elide: Text.ElideRight
                     }
 
-                    Item { width: Math.max(0, parent.width - 180); height: 1 }
-
                     DesktopButton {
+                        Layout.alignment: Qt.AlignVCenter
                         text: "View all"
                         variant: "link"
                         size: "sm"
@@ -540,19 +588,22 @@ FocusScope {
                 visible: root.recentlyWatched.length > 0 || root.recentLoading
                     || root.recentError.length > 0
 
-                Row {
+                RowLayout {
                     width: parent.width
                     spacing: 8
 
                     DesktopText {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.alignment: Qt.AlignVCenter
                         text: "Recently Watched"
                         typeRole: DesktopTheme.text.subtitle
                         color: DesktopTheme.color.foreground
+                        elide: Text.ElideRight
                     }
 
-                    Item { width: Math.max(0, parent.width - 200); height: 1 }
-
                     DesktopButton {
+                        Layout.alignment: Qt.AlignVCenter
                         text: "View history"
                         variant: "link"
                         size: "sm"
@@ -573,17 +624,24 @@ FocusScope {
                     }
                 }
 
-                Row {
+                RowLayout {
+                    width: parent.width
                     spacing: 8
                     visible: root.recentError.length > 0
 
                     DesktopText {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.alignment: Qt.AlignVCenter
                         text: root.recentError
                         typeRole: DesktopTheme.text.bodySm
                         color: DesktopTheme.color.mutedForeground
+                        wrapMode: Text.WordWrap
+                        elide: Text.ElideNone
                     }
 
                     DesktopButton {
+                        Layout.alignment: Qt.AlignVCenter
                         text: "Retry Recently Watched"
                         size: "sm"
                         variant: "ghost"
@@ -617,19 +675,22 @@ FocusScope {
                 spacing: 10
                 visible: root.genres.length > 0
 
-                Row {
+                RowLayout {
                     width: parent.width
                     spacing: 8
 
                     DesktopText {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.alignment: Qt.AlignVCenter
                         text: "Explore genres"
                         typeRole: DesktopTheme.text.subtitle
                         color: DesktopTheme.color.foreground
+                        elide: Text.ElideRight
                     }
 
-                    Item { width: Math.max(0, parent.width - 130); height: 1 }
-
                     DesktopButton {
+                        Layout.alignment: Qt.AlignVCenter
                         text: "All genres"
                         variant: "link"
                         size: "sm"
@@ -661,19 +722,22 @@ FocusScope {
                 spacing: 10
                 visible: root.franchises.length > 0
 
-                Row {
+                RowLayout {
                     width: parent.width
                     spacing: 8
 
                     DesktopText {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.alignment: Qt.AlignVCenter
                         text: "Franchises"
                         typeRole: DesktopTheme.text.subtitle
                         color: DesktopTheme.color.foreground
+                        elide: Text.ElideRight
                     }
 
-                    Item { width: Math.max(0, parent.width - 150); height: 1 }
-
                     DesktopButton {
+                        Layout.alignment: Qt.AlignVCenter
                         text: "All collections"
                         variant: "link"
                         size: "sm"
@@ -753,19 +817,22 @@ FocusScope {
                 visible: root.collections.length > 0 || root.collectionsLoading
                     || root.collectionsError.length > 0
 
-                Row {
+                RowLayout {
                     width: parent.width
                     spacing: 8
 
                     DesktopText {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.alignment: Qt.AlignVCenter
                         text: "Your collections"
                         typeRole: DesktopTheme.text.subtitle
                         color: DesktopTheme.color.foreground
+                        elide: Text.ElideRight
                     }
 
-                    Item { width: Math.max(0, parent.width - 150); height: 1 }
-
                     DesktopButton {
+                        Layout.alignment: Qt.AlignVCenter
                         text: "All collections"
                         variant: "link"
                         size: "sm"
@@ -786,17 +853,24 @@ FocusScope {
                     }
                 }
 
-                Row {
+                RowLayout {
+                    width: parent.width
                     spacing: 8
                     visible: root.collectionsError.length > 0
 
                     DesktopText {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.alignment: Qt.AlignVCenter
                         text: root.collectionsError
                         typeRole: DesktopTheme.text.bodySm
                         color: DesktopTheme.color.mutedForeground
+                        wrapMode: Text.WordWrap
+                        elide: Text.ElideNone
                     }
 
                     DesktopButton {
+                        Layout.alignment: Qt.AlignVCenter
                         text: "Retry collections"
                         size: "sm"
                         variant: "ghost"

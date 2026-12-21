@@ -33,7 +33,7 @@ Item {
             x: (flick.width - width) / 2
             y: Math.max(24, (flick.height - height) / 2)
             color: DesktopTheme.color.card
-            radius: 16
+            radius: DesktopTheme.radius.xl
             border.color: DesktopTheme.color.border
             border.width: 1
 

@@ -109,7 +109,7 @@ FocusScope {
         }
 
         DesktopText {
-            width: Math.max(0, row.width - 40 - 64 - quarterWidth - quarterWidth)
+            width: root.titleWidth
             height: row.height
             text: root.title + (root.available ? "" : " \u00B7 Unavailable")
             typeRole: DesktopTheme.text.bodySm
@@ -158,7 +158,9 @@ FocusScope {
         }
     }
 
-    readonly property real quarterWidth: Math.round(row.width * 0.25)
+    readonly property real quarterWidth: Math.max(0,
+        Math.min(Math.round(row.width * 0.25), Math.floor(Math.max(0, row.width - 104) / 2)))
+    readonly property real titleWidth: Math.max(0, row.width - 40 - 64 - quarterWidth * 2)
 
     MouseArea {
         anchors.fill: parent

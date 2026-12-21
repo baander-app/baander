@@ -44,6 +44,20 @@ class BoxConfigTest : public QObject
     Q_OBJECT
 
 private slots:
+    void defaultPathUsesXdgConfigHome()
+    {
+        const QByteArray previous = qgetenv("XDG_CONFIG_HOME");
+        const bool hadValue = qEnvironmentVariableIsSet("XDG_CONFIG_HOME");
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        qputenv("XDG_CONFIG_HOME", QFile::encodeName(directory.path()));
+        const QString path = BoxConfig::defaultPath();
+        if (hadValue) qputenv("XDG_CONFIG_HOME", previous);
+        else qunsetenv("XDG_CONFIG_HOME");
+        QCOMPARE(path, QDir(directory.path()).filePath(u"baander/box.conf"_s));
+        QVERIFY(!path.startsWith(u"/etc/"_s));
+    }
+
     void loadsServerUrlAndDeviceNameFromKeyValueFile()
     {
         QTemporaryDir directory;

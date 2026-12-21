@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -1054,6 +1055,7 @@ FocusScope {
         anchors.fill: parent
 
         Column {
+            id: headerColumn
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
@@ -1085,14 +1087,14 @@ FocusScope {
                 }
             }
 
-            Row {
+            Flow {
                 width: parent.width
-                spacing: 10
+                spacing: 8
 
                 DesktopComboBox {
                     id: roleFilterCombo
                     objectName: "userRoleFilter"
-                    width: 170
+                    width: Math.min(170, parent.width)
                     options: [
                         { label: "All Roles", value: "" },
                         { label: "User", value: "ROLE_USER" },
@@ -1106,7 +1108,7 @@ FocusScope {
                 DesktopComboBox {
                     id: statusFilterCombo
                     objectName: "userStatusFilter"
-                    width: 170
+                    width: Math.min(170, parent.width)
                     options: [
                         { label: "All Status", value: "" },
                         { label: "Active", value: "active" },
@@ -1148,7 +1150,7 @@ FocusScope {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.topMargin: 92
+            anchors.topMargin: headerColumn.height + 10
             anchors.bottom: paginationRow.top
             anchors.bottomMargin: 8
 
@@ -1213,34 +1215,30 @@ FocusScope {
                                 width: parent.width - 24
                                 spacing: 8
 
-                                Row {
+                                Column {
                                     width: parent.width
-                                    spacing: 8
+                                    spacing: 4
 
-                                    Column {
-                                        width: parent.width - userBadges.width - 8
-                                        spacing: 2
-
-                                        DesktopText {
-                                            width: parent.width
-                                            text: user.email === null || user.email === undefined
-                                                ? "No email" : String(user.email)
-                                            typeRole: DesktopTheme.text.bodySm
-                                            color: DesktopTheme.color.foreground
-                                            elide: Text.ElideRight
-                                        }
-
-                                        DesktopText {
-                                            width: parent.width
-                                            text: String(user.name || "") + " · Created " + root.formatDate(user.createdAt)
-                                            typeRole: DesktopTheme.text.caption
-                                            color: DesktopTheme.color.mutedForeground
-                                            elide: Text.ElideRight
-                                        }
+                                    DesktopText {
+                                        width: parent.width
+                                        text: user.email === null || user.email === undefined
+                                            ? "No email" : String(user.email)
+                                        typeRole: DesktopTheme.text.bodySm
+                                        color: DesktopTheme.color.foreground
+                                        elide: Text.ElideRight
                                     }
 
-                                    Row {
+                                    DesktopText {
+                                        width: parent.width
+                                        text: String(user.name || "") + " · Created " + root.formatDate(user.createdAt)
+                                        typeRole: DesktopTheme.text.caption
+                                        color: DesktopTheme.color.mutedForeground
+                                        elide: Text.ElideRight
+                                    }
+
+                                    Flow {
                                         id: userBadges
+                                        width: parent.width
                                         spacing: 4
                                         Repeater {
                                             model: user.roles ? user.roles : []
@@ -1379,7 +1377,7 @@ FocusScope {
             }
         }
 
-        Row {
+        RowLayout {
             id: paginationRow
             anchors.left: parent.left
             anchors.right: parent.right
@@ -1388,17 +1386,20 @@ FocusScope {
             spacing: 8
 
             DesktopText {
+                Layout.alignment: Qt.AlignVCenter
                 text: root.total > 0 && root.users.length > 0
                     ? (root.offset + 1) + "–" + (root.offset + root.users.length) + " of " + root.total : ""
                 typeRole: DesktopTheme.text.caption
                 color: DesktopTheme.color.mutedForeground
+                elide: Text.ElideRight
             }
 
-            Item { width: parent.width - 360; height: 1 }
+            Item { Layout.fillWidth: true; height: 1 }
 
             DesktopButton {
                 id: previousButton
                 objectName: "usersPreviousButton"
+                Layout.alignment: Qt.AlignVCenter
                 text: "Previous"
                 size: "sm"
                 variant: "outline"
@@ -1409,6 +1410,7 @@ FocusScope {
             DesktopButton {
                 id: nextButton
                 objectName: "usersNextButton"
+                Layout.alignment: Qt.AlignVCenter
                 text: "Next"
                 size: "sm"
                 variant: "outline"
@@ -1435,7 +1437,7 @@ FocusScope {
 
         contentComponent: Component {
             Column {
-                width: 420
+                width: parent ? parent.width : 420
                 spacing: 8
 
                 DesktopText {
@@ -1510,7 +1512,7 @@ FocusScope {
 
         contentComponent: Component {
             Column {
-                width: 420
+                width: parent ? parent.width : 420
                 spacing: 8
 
                 DesktopText {
@@ -1538,7 +1540,7 @@ FocusScope {
 
                     DesktopTextField {
                         objectName: "guestSetupUrlField"
-                        width: parent.width - 80
+                        width: parent.width
                         readOnly: true
                         text: root.guestSetupLink ? String(root.guestSetupLink.setupUrl || "") : ""
                     }
@@ -1610,15 +1612,21 @@ FocusScope {
                         color: DesktopTheme.color.mutedForeground
                     }
 
-                    Row {
+                    RowLayout {
+                        width: parent.width
                         spacing: 8
                         visible: !root.guestLibrariesLoading && root.guestLibrariesError.length > 0
                         DesktopText {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             text: root.guestLibrariesError
                             typeRole: DesktopTheme.text.caption
                             color: DesktopTheme.color.destructive
+                            wrapMode: Text.WordWrap
+                            elide: Text.ElideNone
                         }
                         DesktopButton {
+                            Layout.alignment: Qt.AlignTop
                             text: "Retry"
                             size: "sm"
                             variant: "ghost"
@@ -1639,7 +1647,7 @@ FocusScope {
                         model: root.guestLibrariesLoading ? [] : root.guestLibraries
                         delegate: DesktopCheckBox {
                             readonly property var libraryEntry: modelData
-                            width: 420
+                            width: parent.width
                             text: String(libraryEntry.name || "")
                             checked: root.guestLibrarySelected(libraryEntry.publicId)
                             onToggled: function(checked) { root.toggleGuestLibrary(libraryEntry.publicId, checked) }
@@ -1678,7 +1686,7 @@ FocusScope {
 
         contentComponent: Component {
             Column {
-                width: 420
+                width: parent ? parent.width : 420
                 spacing: 8
 
                 DesktopText {
@@ -1774,7 +1782,7 @@ FocusScope {
 
         contentComponent: Component {
             Column {
-                width: 420
+                width: parent ? parent.width : 420
                 spacing: 8
 
                 DesktopText {
@@ -1834,7 +1842,7 @@ FocusScope {
 
         contentComponent: Component {
             Column {
-                width: 420
+                width: parent ? parent.width : 420
                 spacing: 8
 
                 DesktopText {
@@ -1845,15 +1853,21 @@ FocusScope {
                     color: DesktopTheme.color.mutedForeground
                 }
 
-                Row {
+                RowLayout {
+                    width: parent.width
                     spacing: 8
                     visible: !root.librariesLoading && root.librariesError.length > 0
                     DesktopText {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         text: root.librariesError
                         typeRole: DesktopTheme.text.bodySm
                         color: DesktopTheme.color.destructive
+                        wrapMode: Text.WordWrap
+                        elide: Text.ElideNone
                     }
                     DesktopButton {
+                        Layout.alignment: Qt.AlignTop
                         text: "Retry"
                         size: "sm"
                         variant: "ghost"
@@ -1883,7 +1897,7 @@ FocusScope {
                     model: root.librariesLoading ? [] : root.libraryAccessRows
                     delegate: DesktopCheckBox {
                         readonly property var accessRow: modelData
-                        width: 420
+                        width: parent.width
                         text: String(accessRow.name || "")
                         checked: accessRow.checked === true
                         enabled: !root.librariesSaving
@@ -1914,7 +1928,7 @@ FocusScope {
 
         contentComponent: Component {
             Column {
-                width: 420
+                width: parent ? parent.width : 420
                 spacing: 8
 
                 DesktopText {
@@ -1968,7 +1982,7 @@ FocusScope {
 
         contentComponent: Component {
             DesktopText {
-                width: 420
+                width: parent ? parent.width : 420
                 visible: root.resetTotpError.length > 0
                 text: root.resetTotpError
                 typeRole: DesktopTheme.text.bodySm
@@ -1999,7 +2013,7 @@ FocusScope {
 
         contentComponent: Component {
             DesktopText {
-                width: 420
+                width: parent ? parent.width : 420
                 visible: root.deleteError.length > 0
                 text: root.deleteError
                 typeRole: DesktopTheme.text.bodySm
@@ -2029,7 +2043,7 @@ FocusScope {
 
         contentComponent: Component {
             Column {
-                width: 420
+                width: parent ? parent.width : 420
                 spacing: 8
 
                 DesktopText {
@@ -2080,7 +2094,7 @@ FocusScope {
 
         contentComponent: Component {
             Column {
-                width: 420
+                width: parent ? parent.width : 420
                 spacing: 8
 
                 DesktopText {
@@ -2164,7 +2178,7 @@ FocusScope {
 
         contentComponent: Component {
             DesktopText {
-                width: 420
+                width: parent ? parent.width : 420
                 visible: root.toggleError.length > 0
                 text: root.toggleError
                 typeRole: DesktopTheme.text.bodySm
@@ -2190,7 +2204,7 @@ FocusScope {
 
         contentComponent: Component {
             DesktopScrollArea {
-                width: 420
+                width: parent ? parent.width : 420
                 height: 420
 
                 Column {
@@ -2205,11 +2219,13 @@ FocusScope {
                         color: DesktopTheme.color.mutedForeground
                     }
 
-                    Row {
+                    RowLayout {
+                        width: parent.width
                         spacing: 8
                         visible: !root.settingsLoading && root.settingsError.length > 0
                         DesktopText {
-                            width: 320
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             text: root.settingsError
                             typeRole: DesktopTheme.text.bodySm
                             color: DesktopTheme.color.destructive
@@ -2217,6 +2233,7 @@ FocusScope {
                             elide: Text.ElideNone
                         }
                         DesktopButton {
+                            Layout.alignment: Qt.AlignTop
                             text: "Retry"
                             size: "sm"
                             variant: "ghost"
@@ -2246,7 +2263,7 @@ FocusScope {
                         model: root.settingsLoading ? [] : root.userSettings
                         delegate: Rectangle {
                             readonly property var setting: modelData
-                            width: 420
+                            width: parent.width
                             height: settingColumn.implicitHeight + 18
                             radius: DesktopTheme.radius.md
                             color: DesktopTheme.color.card

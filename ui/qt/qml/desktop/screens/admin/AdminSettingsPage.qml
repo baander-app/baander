@@ -50,7 +50,10 @@ OpsPage {
     DesktopTabs {
         id: tabs
         objectName: "adminSettingsTabs"
-        x: 24
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: 24
+        anchors.rightMargin: 24
         y: 12
         model: root.tabModel
         currentKey: root.currentTab

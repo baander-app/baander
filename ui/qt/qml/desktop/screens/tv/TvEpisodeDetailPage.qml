@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -318,14 +319,15 @@ FocusScope {
                     width: parent.width
                     height: episodeHeaderRow.height
 
-                Row {
+                RowLayout {
                     id: episodeHeaderRow
                     width: parent.width
                     spacing: 20
 
                     Rectangle {
-                        width: 320
-                        height: 180
+                        Layout.preferredWidth: Math.min(320, Math.max(140, parent.width * 0.45))
+                        Layout.preferredHeight: Math.round(Layout.preferredWidth * 9 / 16)
+                        Layout.alignment: Qt.AlignTop
                         radius: DesktopTheme.radius.lg
                         color: DesktopTheme.color.muted
                         clip: true
@@ -341,7 +343,9 @@ FocusScope {
                     }
 
                     Column {
-                        width: Math.max(0, parent.width - 340)
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.alignment: Qt.AlignTop
                         spacing: 10
 
                         DesktopText {
@@ -372,7 +376,8 @@ FocusScope {
                             elide: Text.ElideNone
                         }
 
-                        Row {
+                        Flow {
+                            width: parent.width
                             spacing: 10
 
                             DesktopButton {

@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -399,81 +400,125 @@ FocusScope {
                     spacing: 10
                     visible: !root.syncLoading && root.syncError.length === 0
 
-                    Row {
+                    GridLayout {
                         width: parent.width
-                        spacing: 10
+                        columns: width >= 900 ? 6 : (width >= 560 ? 3 : 2)
+                        columnSpacing: 10
+                        rowSpacing: 10
 
                         Rectangle {
-                            width: (parent.width - 50) / 6
-                            height: 78
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 110
+                            height: Math.max(78, syncTotalColumn.implicitHeight + 20)
                             radius: DesktopTheme.radius.lg
                             color: DesktopTheme.color.card
                             border.color: DesktopTheme.color.border
                             border.width: 1
-                            Column { x: 10; y: 10; spacing: 4
-                                DesktopText { text: "Total Tracks"; typeRole: DesktopTheme.text.caption; color: DesktopTheme.color.mutedForeground }
-                                DesktopText { text: String(root.syncStatus ? (root.syncStatus.totalTracks || 0) : 0); typeRole: DesktopTheme.text.title; color: DesktopTheme.color.foreground }
+                            Column {
+                                id: syncTotalColumn
+                                x: 10
+                                y: 10
+                                width: parent.width - 20
+                                spacing: 4
+                                DesktopText { width: parent.width; text: "Total Tracks"; typeRole: DesktopTheme.text.caption; color: DesktopTheme.color.mutedForeground; elide: Text.ElideRight }
+                                DesktopText { width: parent.width; text: String(root.syncStatus ? (root.syncStatus.totalTracks || 0) : 0); typeRole: DesktopTheme.text.title; color: DesktopTheme.color.foreground; elide: Text.ElideRight }
                             }
                         }
                         Rectangle {
-                            width: (parent.width - 50) / 6
-                            height: 78
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 110
+                            height: Math.max(78, syncSyncedColumn.implicitHeight + 20)
                             radius: DesktopTheme.radius.lg
                             color: DesktopTheme.color.card
                             border.color: DesktopTheme.color.border
                             border.width: 1
-                            Column { x: 10; y: 10; spacing: 4
-                                DesktopText { text: "Synced"; typeRole: DesktopTheme.text.caption; color: DesktopTheme.color.mutedForeground }
-                                DesktopText { text: String(root.syncStatus ? (root.syncStatus.syncedTracks || 0) : 0); typeRole: DesktopTheme.text.title; color: DesktopTheme.color.success }
-                                DesktopText { text: root.coverageText(); typeRole: DesktopTheme.text.caption; color: DesktopTheme.color.mutedForeground }
+                            Column {
+                                id: syncSyncedColumn
+                                x: 10
+                                y: 10
+                                width: parent.width - 20
+                                spacing: 4
+                                DesktopText { width: parent.width; text: "Synced"; typeRole: DesktopTheme.text.caption; color: DesktopTheme.color.mutedForeground; elide: Text.ElideRight }
+                                DesktopText { width: parent.width; text: String(root.syncStatus ? (root.syncStatus.syncedTracks || 0) : 0); typeRole: DesktopTheme.text.title; color: DesktopTheme.color.success; elide: Text.ElideRight }
+                                DesktopText {
+                                    width: parent.width
+                                    text: root.coverageText()
+                                    typeRole: DesktopTheme.text.caption
+                                    color: DesktopTheme.color.mutedForeground
+                                    elide: Text.ElideRight
+                                }
                             }
                         }
                         Rectangle {
-                            width: (parent.width - 50) / 6
-                            height: 78
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 110
+                            height: Math.max(78, syncPendingColumn.implicitHeight + 20)
                             radius: DesktopTheme.radius.lg
                             color: DesktopTheme.color.card
                             border.color: DesktopTheme.color.border
                             border.width: 1
-                            Column { x: 10; y: 10; spacing: 4
-                                DesktopText { text: "Pending"; typeRole: DesktopTheme.text.caption; color: DesktopTheme.color.mutedForeground }
-                                DesktopText { text: String(root.syncStatus ? (root.syncStatus.pendingTracks || 0) : 0); typeRole: DesktopTheme.text.title; color: DesktopTheme.color.foreground }
+                            Column {
+                                id: syncPendingColumn
+                                x: 10
+                                y: 10
+                                width: parent.width - 20
+                                spacing: 4
+                                DesktopText { width: parent.width; text: "Pending"; typeRole: DesktopTheme.text.caption; color: DesktopTheme.color.mutedForeground; elide: Text.ElideRight }
+                                DesktopText { width: parent.width; text: String(root.syncStatus ? (root.syncStatus.pendingTracks || 0) : 0); typeRole: DesktopTheme.text.title; color: DesktopTheme.color.foreground; elide: Text.ElideRight }
                             }
                         }
                         Rectangle {
-                            width: (parent.width - 50) / 6
-                            height: 78
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 110
+                            height: Math.max(78, syncFailedColumn.implicitHeight + 20)
                             radius: DesktopTheme.radius.lg
                             color: DesktopTheme.color.card
                             border.color: DesktopTheme.color.border
                             border.width: 1
-                            Column { x: 10; y: 10; spacing: 4
-                                DesktopText { text: "Failed"; typeRole: DesktopTheme.text.caption; color: DesktopTheme.color.mutedForeground }
-                                DesktopText { text: String(root.syncStatus ? (root.syncStatus.failedTracks || 0) : 0); typeRole: DesktopTheme.text.title; color: DesktopTheme.color.destructive }
+                            Column {
+                                id: syncFailedColumn
+                                x: 10
+                                y: 10
+                                width: parent.width - 20
+                                spacing: 4
+                                DesktopText { width: parent.width; text: "Failed"; typeRole: DesktopTheme.text.caption; color: DesktopTheme.color.mutedForeground; elide: Text.ElideRight }
+                                DesktopText { width: parent.width; text: String(root.syncStatus ? (root.syncStatus.failedTracks || 0) : 0); typeRole: DesktopTheme.text.title; color: DesktopTheme.color.destructive; elide: Text.ElideRight }
                             }
                         }
                         Rectangle {
-                            width: (parent.width - 50) / 6
-                            height: 78
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 110
+                            height: Math.max(78, syncLastColumn.implicitHeight + 20)
                             radius: DesktopTheme.radius.lg
                             color: DesktopTheme.color.card
                             border.color: DesktopTheme.color.border
                             border.width: 1
-                            Column { x: 10; y: 10; spacing: 4
-                                DesktopText { text: "Last Sync"; typeRole: DesktopTheme.text.caption; color: DesktopTheme.color.mutedForeground }
-                                DesktopText { text: root.formatRelativeTime(root.syncStatus ? root.syncStatus.lastSyncAt : null); typeRole: DesktopTheme.text.body; color: DesktopTheme.color.foreground }
+                            Column {
+                                id: syncLastColumn
+                                x: 10
+                                y: 10
+                                width: parent.width - 20
+                                spacing: 4
+                                DesktopText { width: parent.width; text: "Last Sync"; typeRole: DesktopTheme.text.caption; color: DesktopTheme.color.mutedForeground; elide: Text.ElideRight }
+                                DesktopText { width: parent.width; text: root.formatRelativeTime(root.syncStatus ? root.syncStatus.lastSyncAt : null); typeRole: DesktopTheme.text.title; color: DesktopTheme.color.foreground; elide: Text.ElideRight }
                             }
                         }
                         Rectangle {
-                            width: (parent.width - 50) / 6
-                            height: 78
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 110
+                            height: Math.max(78, syncGenresColumn.implicitHeight + 20)
                             radius: DesktopTheme.radius.lg
                             color: DesktopTheme.color.card
                             border.color: DesktopTheme.color.border
                             border.width: 1
-                            Column { x: 10; y: 10; spacing: 4
-                                DesktopText { text: "Genres"; typeRole: DesktopTheme.text.caption; color: DesktopTheme.color.mutedForeground }
-                                DesktopText { text: String(root.genresCount); typeRole: DesktopTheme.text.title; color: DesktopTheme.color.foreground }
+                            Column {
+                                id: syncGenresColumn
+                                x: 10
+                                y: 10
+                                width: parent.width - 20
+                                spacing: 4
+                                DesktopText { width: parent.width; text: "Genres"; typeRole: DesktopTheme.text.caption; color: DesktopTheme.color.mutedForeground; elide: Text.ElideRight }
+                                DesktopText { width: parent.width; text: String(root.genresCount); typeRole: DesktopTheme.text.title; color: DesktopTheme.color.foreground; elide: Text.ElideRight }
                             }
                         }
                     }
@@ -503,14 +548,17 @@ FocusScope {
 
                             Repeater {
                                 model: root.syncStatus && root.syncStatus.sources ? root.syncStatus.sources : []
-                                delegate: Row {
+                                delegate: RowLayout {
                                     width: sourcesColumn.width
                                     spacing: 16
                                     DesktopText {
-                                        width: 140
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: 180
+                                        Layout.minimumWidth: 60
                                         text: String(modelData.name || "")
                                         typeRole: DesktopTheme.text.bodySm
                                         color: DesktopTheme.color.foreground
+                                        elide: Text.ElideRight
                                     }
                                     DesktopText {
                                         text: "Synced " + String(modelData.synced || 0)
@@ -560,19 +608,26 @@ FocusScope {
                         color: DesktopTheme.color.mutedForeground
                     }
 
-                    Row {
-                        spacing: 8
+                    Column {
+                        width: parent.width
+                        spacing: 4
                         visible: !root.providersLoading && root.providersError.length > 0
                         DesktopText {
+                            width: parent.width
                             text: "Unable to load metadata providers."
                             typeRole: DesktopTheme.text.bodySm
                             color: DesktopTheme.color.destructive
+                            wrapMode: Text.WordWrap
+                            elide: Text.ElideNone
                         }
                         DesktopText {
+                            width: parent.width
                             visible: root.providersError.length > 0
                             text: root.providersError
                             typeRole: DesktopTheme.text.caption
                             color: DesktopTheme.color.mutedForeground
+                            wrapMode: Text.WordWrap
+                            elide: Text.ElideNone
                         }
                         DesktopButton {
                             text: "Retry providers"
@@ -617,9 +672,11 @@ FocusScope {
                                     spacing: 2
 
                                     DesktopText {
+                                        width: parent.width
                                         text: String(provider.name || provider.id || "")
                                         typeRole: DesktopTheme.text.bodySm
                                         color: DesktopTheme.color.foreground
+                                        elide: Text.ElideRight
                                     }
 
                                     DesktopText {
@@ -663,13 +720,15 @@ FocusScope {
             }
 
             // Reviews and video matching
-            Row {
+            GridLayout {
                 width: parent.width
-                spacing: 14
+                columns: width >= 700 ? 2 : 1
+                columnSpacing: 14
+                rowSpacing: 14
 
                 Rectangle {
-                    width: (parent.width - 14) / 2
-                    height: albumReviewColumn.implicitHeight + 28
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: albumReviewColumn.implicitHeight + 28
                     radius: DesktopTheme.radius.lg
                     color: DesktopTheme.color.card
                     border.color: DesktopTheme.color.border
@@ -703,15 +762,21 @@ FocusScope {
                             height: 64
                         }
 
-                        Row {
+                        RowLayout {
+                            width: parent.width
                             spacing: 8
                             visible: !root.reviewsLoading && root.reviewsError.length > 0
                             DesktopText {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 text: root.reviewsError
                                 typeRole: DesktopTheme.text.bodySm
                                 color: DesktopTheme.color.destructive
+                                wrapMode: Text.WordWrap
+                                elide: Text.ElideNone
                             }
                             DesktopButton {
+                                Layout.alignment: Qt.AlignTop
                                 text: "Retry"
                                 size: "sm"
                                 variant: "ghost"
@@ -805,8 +870,8 @@ FocusScope {
                 VideoMatchReviewSection {
                     id: videoMatchSection
                     objectName: "videoMatchReviewSection"
-                    width: (parent.width - 14) / 2
-                    height: Math.max(420, albumReviewColumn.implicitHeight + 28)
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Math.max(420, albumReviewColumn.implicitHeight + 28)
                     api: root.api
                     auth: root.auth
                 }

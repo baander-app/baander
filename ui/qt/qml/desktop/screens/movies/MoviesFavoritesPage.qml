@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -113,21 +114,23 @@ FocusScope {
             width: Math.max(0, parent.width - 56)
             spacing: 16
 
-            Row {
+            RowLayout {
                 width: parent.width
                 spacing: 10
 
                 DesktopText {
-                    anchors.verticalCenter: parent.verticalCenter
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.alignment: Qt.AlignVCenter
                     text: "Favorites"
                     typeRole: DesktopTheme.text.hero
                     color: DesktopTheme.color.foreground
+                    elide: Text.ElideRight
                 }
-
-                Item { width: Math.max(0, parent.width - 420); height: 1 }
 
                 DesktopButton {
                     objectName: "moviesFavoritesBrowse"
+                    Layout.alignment: Qt.AlignVCenter
                     text: "Browse all movies"
                     variant: "link"
                     size: "sm"

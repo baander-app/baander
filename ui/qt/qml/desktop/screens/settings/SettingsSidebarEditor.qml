@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -375,14 +376,16 @@ Column {
                 elide: Text.ElideNone
             }
 
-            Row {
+            RowLayout {
                 width: parent.width
                 spacing: 8
 
                 DesktopComboBox {
                     id: mediaCombo
                     objectName: "settingsSidebarMedia"
-                    width: Math.min(220, parent.width)
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: 220
+                    Layout.minimumWidth: 120
                     options: root.mediaOptions()
                     value: root.currentMedia
                     enabled: !root.busy
@@ -393,6 +396,7 @@ Column {
                     id: retryButton
                     objectName: "settingsSidebarRetry"
                     visible: !root.loading && root.errorMessage.length > 0
+                    Layout.alignment: Qt.AlignVCenter
                     text: "Retry"
                     size: "sm"
                     variant: "ghost"
@@ -463,12 +467,15 @@ Column {
                             width: parent.width - 16
                             spacing: 4
 
-                            Row {
+                            RowLayout {
                                 width: parent.width
                                 spacing: 6
 
                                 DesktopButton {
                                     objectName: "settingsSidebarToggle-" + String(section.id)
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    Layout.alignment: Qt.AlignVCenter
                                     text: root.sectionLabelFor(section.id)
                                     iconName: sectionCollapsed ? "chevron-right" : "chevron-down"
                                     variant: "ghost"
@@ -478,7 +485,7 @@ Column {
                                 }
 
                                 DesktopText {
-                                    anchors.verticalCenter: parent.verticalCenter
+                                    Layout.alignment: Qt.AlignVCenter
                                     text: String(items.length)
                                     typeRole: DesktopTheme.text.caption
                                     color: DesktopTheme.color.mutedForeground
@@ -486,6 +493,7 @@ Column {
 
                                 DesktopButton {
                                     objectName: "settingsSidebarAddTo-" + String(section.id)
+                                    Layout.alignment: Qt.AlignVCenter
                                     text: "Add item"
                                     variant: "ghost"
                                     size: "sm"
@@ -513,28 +521,30 @@ Column {
                                         readonly property string itemRoute: helper.routeForItem(item)
                                         objectName: "settingsSidebarItem-" + String(item.id || index)
                                         width: sectionColumn.width
-                                        height: 32
+                                        height: Math.max(32, itemRow.implicitHeight + 8)
                                         radius: DesktopTheme.radius.sm
                                         color: DesktopTheme.color.card
                                         border.width: 1
                                         border.color: DesktopTheme.color.border
 
-                                        Row {
+                                        RowLayout {
+                                            id: itemRow
                                             x: 8
-                                            anchors.verticalCenter: parent.verticalCenter
                                             width: parent.width - 16
+                                            anchors.verticalCenter: parent.verticalCenter
                                             spacing: 6
 
                                             DesktopIcon {
-                                                anchors.verticalCenter: parent.verticalCenter
+                                                Layout.alignment: Qt.AlignVCenter
                                                 name: helper.displayIcon(item.icon)
                                                 size: 12
-                                                color: DesktopTheme.color.mutedForeground
+                                                tone: "muted"
                                             }
 
                                             DesktopText {
-                                                width: Math.max(40, parent.width - moveUp.width - moveDown.width - removeButton.width - 30)
-                                                anchors.verticalCenter: parent.verticalCenter
+                                                Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
+                                                Layout.alignment: Qt.AlignVCenter
                                                 text: String(item.label || "")
                                                 typeRole: DesktopTheme.text.bodySm
                                                 fontWeight: 500
@@ -545,6 +555,7 @@ Column {
                                             DesktopButton {
                                                 id: moveUp
                                                 objectName: "settingsSidebarMoveUp-" + String(item.id || index)
+                                                Layout.alignment: Qt.AlignVCenter
                                                 text: "^"
                                                 variant: "ghost"
                                                 size: "sm"
@@ -555,6 +566,7 @@ Column {
                                             DesktopButton {
                                                 id: moveDown
                                                 objectName: "settingsSidebarMoveDown-" + String(item.id || index)
+                                                Layout.alignment: Qt.AlignVCenter
                                                 text: "v"
                                                 variant: "ghost"
                                                 size: "sm"
@@ -565,6 +577,7 @@ Column {
                                             DesktopButton {
                                                 id: removeButton
                                                 objectName: "settingsSidebarRemove-" + String(item.id || index)
+                                                Layout.alignment: Qt.AlignVCenter
                                                 text: "Remove"
                                                 variant: "ghost"
                                                 size: "sm"
@@ -637,13 +650,16 @@ Column {
                         function onTextChanged() { root.newLabel = newLabelField.text }
                     }
 
-                    Row {
+                    RowLayout {
+                        width: parent.width
                         spacing: 8
 
                         DesktopComboBox {
                             id: newTypeCombo
                             objectName: "settingsSidebarNewType"
-                            width: 160
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 100
+                            Layout.preferredWidth: 160
                             options: helper.typeOptions
                             value: root.newType
                             enabled: root.canEdit
@@ -656,7 +672,9 @@ Column {
                         DesktopComboBox {
                             id: newIconCombo
                             objectName: "settingsSidebarNewIcon"
-                            width: 160
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 100
+                            Layout.preferredWidth: 160
                             options: helper.iconOptions
                             value: root.newIcon
                             enabled: root.canEdit

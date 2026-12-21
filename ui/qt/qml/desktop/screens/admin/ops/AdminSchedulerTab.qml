@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -392,12 +393,13 @@ FocusScope {
                         }
                     }
 
-                    Row {
-                        spacing: 12
+                    Flow {
+                        width: parent.width
+                        spacing: 8
                         DesktopComboBox {
                             id: formTypeField
                             objectName: "schedulerFormJobType"
-                            width: 180
+                            width: Math.min(180, parent.width)
                             label: "Job Type"
                             options: [
                                 { label: "Messenger", value: "messenger" },
@@ -415,7 +417,7 @@ FocusScope {
                         DesktopComboBox {
                             id: formCommandField
                             objectName: "schedulerFormCommand"
-                            width: 300
+                            width: Math.min(300, parent.width)
                             label: "Command"
                             options: root.commandOptions(root.formJobType)
                             value: root.formCommand
@@ -581,17 +583,23 @@ FocusScope {
                         spacing: 8
                         visible: !root.detailLoading && root.detailError.length === 0 && root.selectedJob !== null
 
-                        Row {
+                        RowLayout {
+                            width: parent.width
                             spacing: 10
                             DesktopBadge {
+                                Layout.alignment: Qt.AlignTop
                                 text: root.selectedJob ? String(root.selectedJob.status || "") : ""
                                 variant: root.selectedJob && root.selectedJob.status === "active" ? "success"
                                     : (root.selectedJob && root.selectedJob.status === "paused" ? "warning" : "danger")
                             }
                             DesktopText {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 text: root.selectedJob ? String(root.selectedJob.name || "") : ""
                                 typeRole: DesktopTheme.text.subtitle
                                 color: DesktopTheme.color.foreground
+                                wrapMode: Text.WordWrap
+                                elide: Text.ElideNone
                             }
                         }
 
@@ -617,7 +625,8 @@ FocusScope {
                             kind: "error"
                         }
 
-                        Row {
+                        Flow {
+                            width: parent.width
                             spacing: 8
                             DesktopButton {
                                 objectName: "schedulerEditButton"

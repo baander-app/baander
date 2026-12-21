@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -245,14 +246,16 @@ Column {
         }
     }
 
-    Row {
+    RowLayout {
+        width: root.width
         visible: root.localError.length > 0 || root.loadError.length > 0 || root.busy
         spacing: 8
 
         DesktopText {
             id: errorLabel
             objectName: "settingsAppearanceError"
-            width: Math.max(120, root.width - retryButton.width - 8)
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
             text: root.busy ? "Loading appearance…"
                 : (root.localError.length > 0 ? root.localError
                     : (root.loadError.length > 0 ? root.loadError : ""))
@@ -266,6 +269,7 @@ Column {
         DesktopButton {
             id: retryButton
             objectName: "settingsAppearanceRetry"
+            Layout.alignment: Qt.AlignTop
             visible: root.loadError.length > 0 && !root.busy
             text: "Retry"
             variant: "ghost"

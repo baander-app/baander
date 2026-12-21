@@ -33,7 +33,7 @@ FocusScope {
             anchors.horizontalCenter: parent.horizontalCenter
             name: "warning"
             size: 28
-            color: DesktopTheme.color.destructive
+            tone: "warning"
         }
 
         DesktopText {

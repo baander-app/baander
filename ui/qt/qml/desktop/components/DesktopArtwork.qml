@@ -30,7 +30,7 @@ Rectangle {
         visible: !root.hasImage
         name: root.iconName
         size: root.iconSize
-        color: DesktopTheme.color.mutedForeground
+        tone: "muted"
     }
 
     Image {

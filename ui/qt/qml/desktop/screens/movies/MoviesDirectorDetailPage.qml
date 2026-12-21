@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -189,7 +190,7 @@ FocusScope {
             width: Math.max(0, parent.width - 56)
             spacing: 16
 
-            Row {
+            Flow {
                 width: parent.width
                 spacing: 10
 
@@ -213,12 +214,14 @@ FocusScope {
                 }
             }
 
-            Row {
+            RowLayout {
                 width: parent.width
                 spacing: 12
 
                 DesktopText {
-                    anchors.verticalCenter: parent.verticalCenter
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.alignment: Qt.AlignVCenter
                     text: root.displayTitle
                     typeRole: DesktopTheme.text.hero
                     color: DesktopTheme.color.foreground
@@ -226,22 +229,23 @@ FocusScope {
                 }
 
                 DesktopText {
-                    anchors.verticalCenter: parent.verticalCenter
+                    Layout.alignment: Qt.AlignVCenter
                     visible: text.length > 0
                     text: root.countText
                     typeRole: DesktopTheme.text.bodySm
                     color: DesktopTheme.color.mutedForeground
+                    elide: Text.ElideRight
                 }
             }
 
-            Row {
+            Flow {
                 width: parent.width
                 spacing: 10
 
                 DesktopTextField {
                     id: searchFieldItem
                     objectName: "directorMoviesSearch"
-                    width: 320
+                    width: Math.min(320, parent.width)
                     label: "Search this director’s movies"
                     placeholderText: "Movie title"
                     onAccepted: root.applySearch()
@@ -249,7 +253,6 @@ FocusScope {
 
                 DesktopButton {
                     objectName: "directorMoviesSearchButton"
-                    anchors.bottom: parent.bottom
                     text: "Search"
                     iconName: "search"
                     variant: "secondary"

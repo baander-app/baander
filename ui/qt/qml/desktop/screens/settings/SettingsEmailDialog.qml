@@ -31,7 +31,8 @@ Popup {
     closePolicy: Popup.CloseOnEscape
     padding: 20
     width: Math.min(456, parent && parent.width > 0 ? parent.width - 48 : 456)
-    height: contentColumn.implicitHeight + topPadding + bottomPadding
+    height: Math.min(parent && parent.height > 0 ? Math.max(160, parent.height - 48) : 9999,
+                   contentColumn.implicitHeight + topPadding + bottomPadding)
     x: parent ? Math.round((parent.width - width) / 2) : 0
     y: parent ? Math.max(24, Math.round((parent.height - height) / 2)) : 24
     background: Rectangle {
@@ -103,103 +104,108 @@ Popup {
         })
     }
 
-    contentItem: Column {
-        id: contentColumn
-        spacing: 12
+    contentItem: DesktopScrollArea {
+        id: dialogScroll
 
-        DesktopText {
-            width: parent.width
-            text: "Change email"
-            typeRole: DesktopTheme.text.title
-            color: DesktopTheme.color.popoverForeground
-        }
+        Column {
+            id: contentColumn
+            width: dialogScroll.availableWidth
+            spacing: 12
 
-        DesktopText {
-            width: parent.width
-            text: "The address changes only after you open the link sent to the new address."
-            typeRole: DesktopTheme.text.caption
-            color: DesktopTheme.color.mutedForeground
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
-        }
-
-        DesktopTextField {
-            id: emailField
-            objectName: "settingsChangeEmailField"
-            width: parent.width
-            label: "New email"
-            placeholderText: "you@baander.app"
-            inputMethodHints: Qt.ImhEmailCharactersOnly
-            enabled: !root.busy && root.hasPassword
-        }
-
-        DesktopTextField {
-            id: passwordField
-            objectName: "settingsChangeEmailPassword"
-            width: parent.width
-            visible: root.hasPassword
-            label: "Current password"
-            echoMode: TextInput.Password
-            enabled: !root.busy && root.hasPassword
-            onAccepted: root.submit()
-        }
-
-        DesktopTextField {
-            id: totpField
-            objectName: "settingsChangeEmailTotp"
-            width: parent.width
-            visible: root.totpEnabled
-            label: "Authentication code"
-            maximumLength: 6
-            placeholderText: "6-digit code"
-            inputMethodHints: Qt.ImhDigitsOnly
-            enabled: !root.busy
-            onAccepted: root.submit()
-        }
-
-        DesktopText {
-            id: passwordlessNote
-            width: parent.width
-            visible: !root.hasPassword
-            text: "This account has no password. Passkey confirmation is unavailable in the desktop client; use the web app in a browser."
-            typeRole: DesktopTheme.text.caption
-            color: DesktopTheme.color.mutedForeground
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
-        }
-
-        DesktopText {
-            id: errorLabel
-            objectName: "settingsChangeEmailError"
-            width: parent.width
-            visible: root.errorText.length > 0
-            text: root.errorText
-            typeRole: DesktopTheme.text.bodySm
-            color: DesktopTheme.color.destructive
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
-        }
-
-        Row {
-            anchors.right: parent.right
-            spacing: 8
-
-            DesktopButton {
-                id: cancelButton
-                objectName: "settingsChangeEmailCancel"
-                text: "Cancel"
-                variant: "outline"
-                enabled: !root.busy
-                onClicked: root.closeDialog()
+            DesktopText {
+                width: parent.width
+                text: "Change email"
+                typeRole: DesktopTheme.text.title
+                color: DesktopTheme.color.popoverForeground
             }
 
-            DesktopButton {
-                id: confirmButton
-                objectName: "settingsChangeEmailSave"
-                text: root.busy ? "Saving…" : "Save"
-                variant: "primary"
+            DesktopText {
+                width: parent.width
+                text: "The address changes only after you open the link sent to the new address."
+                typeRole: DesktopTheme.text.caption
+                color: DesktopTheme.color.mutedForeground
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+            }
+
+            DesktopTextField {
+                id: emailField
+                objectName: "settingsChangeEmailField"
+                width: parent.width
+                label: "New email"
+                placeholderText: "you@baander.app"
+                inputMethodHints: Qt.ImhEmailCharactersOnly
+                enabled: !root.busy && root.hasPassword
+            }
+
+            DesktopTextField {
+                id: passwordField
+                objectName: "settingsChangeEmailPassword"
+                width: parent.width
+                visible: root.hasPassword
+                label: "Current password"
+                echoMode: TextInput.Password
+                enabled: !root.busy && root.hasPassword
+                onAccepted: root.submit()
+            }
+
+            DesktopTextField {
+                id: totpField
+                objectName: "settingsChangeEmailTotp"
+                width: parent.width
+                visible: root.totpEnabled
+                label: "Authentication code"
+                maximumLength: 6
+                placeholderText: "6-digit code"
+                inputMethodHints: Qt.ImhDigitsOnly
                 enabled: !root.busy
-                onClicked: root.submit()
+                onAccepted: root.submit()
+            }
+
+            DesktopText {
+                id: passwordlessNote
+                width: parent.width
+                visible: !root.hasPassword
+                text: "This account has no password. Passkey confirmation is unavailable in the desktop client; use the web app in a browser."
+                typeRole: DesktopTheme.text.caption
+                color: DesktopTheme.color.mutedForeground
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+            }
+
+            DesktopText {
+                id: errorLabel
+                objectName: "settingsChangeEmailError"
+                width: parent.width
+                visible: root.errorText.length > 0
+                text: root.errorText
+                typeRole: DesktopTheme.text.bodySm
+                color: DesktopTheme.color.destructive
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+            }
+
+            Row {
+                anchors.right: parent.right
+                spacing: 8
+
+                DesktopButton {
+                    id: cancelButton
+                    objectName: "settingsChangeEmailCancel"
+                    text: "Cancel"
+                    variant: "outline"
+                    enabled: !root.busy
+                    onClicked: root.closeDialog()
+                }
+
+                DesktopButton {
+                    id: confirmButton
+                    objectName: "settingsChangeEmailSave"
+                    text: root.busy ? "Saving…" : "Save"
+                    variant: "primary"
+                    enabled: !root.busy
+                    onClicked: root.submit()
+                }
             }
         }
     }

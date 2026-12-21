@@ -8,8 +8,9 @@ namespace baander::core {
 /**
  * The TV box configuration file: `key=value` lines, comments starting with `#`.
  * `server_url` is the server's base URL (the APP_URL origin); `device_name` is the name
- * the box sends in the device authorization request. The installed file lives at
- * /etc/baander/box.conf; tests load a path of their own.
+ * the box sends in the device authorization request. The installed file lives in the
+ * user's XDG config directory at `$XDG_CONFIG_HOME/baander/box.conf` (usually
+ * `~/.config/baander/box.conf`); tests load a path of their own.
  */
 class BoxConfig
 {

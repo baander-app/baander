@@ -9,12 +9,19 @@ Rectangle {
     visible: text.length > 0
     width: parent ? parent.width : 0
     height: visible ? alertText.implicitHeight + 20 : 0
-    radius: 8
-    color: tone === "error" ? Qt.rgba(0.94, 0.27, 0.27, 0.12)
-           : tone === "success" ? Qt.rgba(0.2, 0.83, 0.6, 0.12)
-           : DesktopTheme.color.secondary
+    radius: DesktopTheme.radius.sm
+    color: tone === "error"
+        ? Qt.rgba(DesktopTheme.color.destructive.r, DesktopTheme.color.destructive.g,
+                  DesktopTheme.color.destructive.b, 0.12)
+        : tone === "success"
+            ? Qt.rgba(DesktopTheme.color.success.r, DesktopTheme.color.success.g,
+                      DesktopTheme.color.success.b, 0.12)
+            : DesktopTheme.color.secondary
     border.width: 1
-    border.color: tone === "error" ? Qt.rgba(0.94, 0.27, 0.27, 0.35) : DesktopTheme.color.border
+    border.color: tone === "error"
+        ? Qt.rgba(DesktopTheme.color.destructive.r, DesktopTheme.color.destructive.g,
+                  DesktopTheme.color.destructive.b, 0.35)
+        : DesktopTheme.color.border
 
     DesktopText {
         id: alertText

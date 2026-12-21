@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -171,6 +172,7 @@ FocusScope {
         anchors.fill: parent
 
         Column {
+            id: headerColumn
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
@@ -232,7 +234,7 @@ FocusScope {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.topMargin: 96
+            anchors.topMargin: headerColumn.height + 10
             anchors.bottom: paginationRow.top
             anchors.bottomMargin: 8
 
@@ -275,63 +277,90 @@ FocusScope {
                         delegate: Rectangle {
                             readonly property var block: modelData
                             width: parent.width
-                            height: 62
+                            implicitHeight: blockColumn.implicitHeight + 16
+                            height: implicitHeight
                             radius: DesktopTheme.radius.md
                             color: DesktopTheme.color.card
                             border.color: DesktopTheme.color.border
                             border.width: 1
 
-                            Row {
+                            Column {
+                                id: blockColumn
                                 x: 10
                                 y: 8
                                 width: parent.width - 20
-                                spacing: 8
+                                spacing: 4
 
-                                DesktopText {
-                                    width: Math.max(90, parent.width * 0.17)
-                                    text: String(block.ipAddress || "")
-                                    typeRole: DesktopTheme.text.caption
-                                    color: DesktopTheme.color.foreground
-                                    elide: Text.ElideRight
+                                RowLayout {
+                                    width: parent.width
+                                    spacing: 8
+
+                                    DesktopText {
+                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: parent.width * 0.28
+                                        Layout.minimumWidth: 70
+                                        Layout.alignment: Qt.AlignVCenter
+                                        text: String(block.ipAddress || "")
+                                        typeRole: DesktopTheme.text.caption
+                                        color: DesktopTheme.color.foreground
+                                        elide: Text.ElideRight
+                                    }
+
+                                    DesktopText {
+                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: parent.width * 0.72
+                                        Layout.minimumWidth: 80
+                                        Layout.alignment: Qt.AlignVCenter
+                                        text: block.email && String(block.email).length > 0 ? String(block.email) : "—"
+                                        typeRole: DesktopTheme.text.bodySm
+                                        color: DesktopTheme.color.foreground
+                                        elide: Text.ElideRight
+                                    }
+
+                                    DesktopText {
+                                        Layout.preferredWidth: 80
+                                        Layout.alignment: Qt.AlignVCenter
+                                        text: root.relativeTime(block.createdAt)
+                                        typeRole: DesktopTheme.text.caption
+                                        color: DesktopTheme.color.mutedForeground
+                                        elide: Text.ElideRight
+                                    }
+
+                                    DesktopButton {
+                                        objectName: "loginBlockDeleteButton-" + String(block.publicId)
+                                        Layout.alignment: Qt.AlignVCenter
+                                        text: "Delete"
+                                        size: "sm"
+                                        variant: "destructive"
+                                        onClicked: root.openDelete(block)
+                                    }
                                 }
 
-                                DesktopText {
-                                    width: Math.max(100, parent.width * 0.22)
-                                    text: block.email && String(block.email).length > 0 ? String(block.email) : "—"
-                                    typeRole: DesktopTheme.text.bodySm
-                                    color: DesktopTheme.color.foreground
-                                    elide: Text.ElideRight
-                                }
+                                RowLayout {
+                                    width: parent.width
+                                    spacing: 8
 
-                                DesktopText {
-                                    width: Math.max(80, parent.width * 0.17)
-                                    text: root.truncate(block.fieldValue, 30)
-                                    typeRole: DesktopTheme.text.caption
-                                    color: DesktopTheme.color.warning
-                                    elide: Text.ElideRight
-                                }
+                                    DesktopText {
+                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: parent.width * 0.45
+                                        Layout.minimumWidth: 80
+                                        Layout.alignment: Qt.AlignVCenter
+                                        text: root.truncate(block.fieldValue, 30)
+                                        typeRole: DesktopTheme.text.caption
+                                        color: DesktopTheme.color.warning
+                                        elide: Text.ElideRight
+                                    }
 
-                                DesktopText {
-                                    width: Math.max(90, parent.width * 0.22)
-                                    text: root.truncate(block.userAgent, 40)
-                                    typeRole: DesktopTheme.text.caption
-                                    color: DesktopTheme.color.mutedForeground
-                                    elide: Text.ElideRight
-                                }
-
-                                DesktopText {
-                                    width: 80
-                                    text: root.relativeTime(block.createdAt)
-                                    typeRole: DesktopTheme.text.caption
-                                    color: DesktopTheme.color.mutedForeground
-                                }
-
-                                DesktopButton {
-                                    objectName: "loginBlockDeleteButton-" + String(block.publicId)
-                                    text: "Delete"
-                                    size: "sm"
-                                    variant: "destructive"
-                                    onClicked: root.openDelete(block)
+                                    DesktopText {
+                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: parent.width * 0.55
+                                        Layout.minimumWidth: 80
+                                        Layout.alignment: Qt.AlignVCenter
+                                        text: root.truncate(block.userAgent, 40)
+                                        typeRole: DesktopTheme.text.caption
+                                        color: DesktopTheme.color.mutedForeground
+                                        elide: Text.ElideRight
+                                    }
                                 }
                             }
                         }
@@ -340,7 +369,7 @@ FocusScope {
             }
         }
 
-        Row {
+        RowLayout {
             id: paginationRow
             anchors.left: parent.left
             anchors.right: parent.right
@@ -350,17 +379,20 @@ FocusScope {
             visible: root.total > root.limit
 
             DesktopText {
+                Layout.alignment: Qt.AlignVCenter
                 text: root.total > 0 ? (root.offset + 1) + "–"
                     + Math.min(root.offset + root.blocks.length, root.total) + " of " + root.total : ""
                 typeRole: DesktopTheme.text.caption
                 color: DesktopTheme.color.mutedForeground
+                elide: Text.ElideRight
             }
 
-            Item { width: parent.width - 320; height: 1 }
+            Item { Layout.fillWidth: true; height: 1 }
 
             DesktopButton {
                 id: previousButton
                 objectName: "loginBlocksPreviousButton"
+                Layout.alignment: Qt.AlignVCenter
                 text: "Previous"
                 size: "sm"
                 variant: "outline"
@@ -371,6 +403,7 @@ FocusScope {
             DesktopButton {
                 id: nextButton
                 objectName: "loginBlocksNextButton"
+                Layout.alignment: Qt.AlignVCenter
                 text: "Next"
                 size: "sm"
                 variant: "outline"
@@ -396,7 +429,7 @@ FocusScope {
 
         contentComponent: Component {
             DesktopText {
-                width: 420
+                width: parent ? parent.width : 420
                 visible: root.deleteError.length > 0
                 text: root.deleteError
                 typeRole: DesktopTheme.text.bodySm
@@ -425,7 +458,7 @@ FocusScope {
 
         contentComponent: Component {
             DesktopText {
-                width: 420
+                width: parent ? parent.width : 420
                 visible: root.clearError.length > 0
                 text: root.clearError
                 typeRole: DesktopTheme.text.bodySm

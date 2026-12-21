@@ -555,7 +555,7 @@ DesktopDialog {
 
     contentComponent: Component {
         DesktopScrollArea {
-            width: 420
+            width: parent ? parent.width : 420
             height: 480
 
             Column {
@@ -632,7 +632,7 @@ DesktopDialog {
                         model: root.candidateEntries
                         delegate: Rectangle {
                             readonly property var entry: modelData
-                            width: 420
+                            width: parent.width
                             height: candidateColumn.implicitHeight + 18
                             radius: DesktopTheme.radius.md
                             color: DesktopTheme.color.card
@@ -821,7 +821,7 @@ DesktopDialog {
                             model: root.fieldRows
                             delegate: Rectangle {
                                 readonly property var row: modelData
-                                width: 420
+                                width: parent.width
                                 height: fieldColumn.implicitHeight + 14
                                 radius: DesktopTheme.radius.md
                                 color: DesktopTheme.color.card
@@ -873,7 +873,7 @@ DesktopDialog {
                             model: root.creditRows
                             delegate: Rectangle {
                                 readonly property var row: modelData
-                                width: 420
+                                width: parent.width
                                 height: creditColumn.implicitHeight + 14
                                 radius: DesktopTheme.radius.md
                                 color: DesktopTheme.color.card
@@ -936,7 +936,7 @@ DesktopDialog {
                             model: root.artistActions
                             delegate: DesktopCheckBox {
                                 readonly property var actionEntry: modelData
-                                width: 420
+                                width: parent.width
                                 text: actionEntry.label
                                 checked: root.ticks[actionEntry.key] === true
                                 enabled: !root.applying

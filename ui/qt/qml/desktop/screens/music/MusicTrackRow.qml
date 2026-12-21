@@ -89,6 +89,7 @@ FocusScope {
         }
 
         DesktopArtwork {
+            id: artwork
             anchors.verticalCenter: parent.verticalCenter
             width: 36
             height: 36
@@ -101,7 +102,10 @@ FocusScope {
 
         Item {
             id: activateArea
-            width: Math.max(60, parent.width - (root.numberText.length > 0 ? 40 : 10) - 46 - actionRow.width - 30)
+            width: Math.max(0, parent.width - (root.numberText.length > 0 ? 40 : 10)
+                - (artwork.visible ? artwork.width + parent.spacing : 0)
+                - (durationLabel.visible ? durationLabel.width : 0)
+                - actionRow.width - parent.spacing * 3)
             height: parent.height
 
             MouseArea {
@@ -124,7 +128,7 @@ FocusScope {
                     spacing: 6
 
                     DesktopText {
-                        width: Math.min(implicitWidth, parent.width - badgeSlot.width)
+                        width: Math.max(0, Math.min(implicitWidth, parent.width - badgeSlot.width - 6))
                         text: root.title
                         typeRole: DesktopTheme.text.bodySm
                         fontWeight: 500
@@ -158,6 +162,7 @@ FocusScope {
         }
 
         DesktopText {
+            id: durationLabel
             visible: root.durationText.length > 0
             anchors.verticalCenter: parent.verticalCenter
             width: 48

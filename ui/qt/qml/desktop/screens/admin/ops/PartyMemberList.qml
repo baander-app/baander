@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -30,22 +31,23 @@ Column {
             radius: DesktopTheme.radius.md
             color: DesktopTheme.color.secondary
 
-            Row {
+            RowLayout {
                 anchors.fill: parent
                 anchors.leftMargin: 10
                 anchors.rightMargin: 6
                 spacing: 10
                 DesktopText {
-                    width: Math.max(80, parent.width - 270)
-                    anchors.verticalCenter: parent.verticalCenter
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 40
+                    Layout.alignment: Qt.AlignVCenter
                     text: String(modelData.name || "")
                     typeRole: DesktopTheme.text.bodySm
                     color: DesktopTheme.color.foreground
                     elide: Text.ElideRight
                 }
                 DesktopText {
-                    width: 160
-                    anchors.verticalCenter: parent.verticalCenter
+                    Layout.preferredWidth: 140
+                    Layout.alignment: Qt.AlignVCenter
                     text: (String(modelData.role || "") === "host" ? "Host" : "Member")
                         + " · " + String(modelData.state || "")
                     typeRole: DesktopTheme.text.caption
@@ -54,7 +56,7 @@ Column {
                 }
                 DesktopButton {
                     objectName: "partyRemoveMember-" + String(modelData.userId)
-                    anchors.verticalCenter: parent.verticalCenter
+                    Layout.alignment: Qt.AlignVCenter
                     text: "Remove"
                     size: "sm"
                     variant: "ghost"

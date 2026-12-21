@@ -677,22 +677,26 @@ FocusScope {
                 iconName: "radio"
             }
 
-            Row {
+            Item {
                 width: parent.width
-                spacing: 10
+                height: Math.max(tabStrip.implicitHeight, refreshAllButton.height)
 
                 DesktopTabs {
                     id: tabStrip
                     objectName: "radioTabs"
+                    anchors.left: parent.left
+                    anchors.right: refreshAllButton.left
+                    anchors.rightMargin: 8
+                    anchors.verticalCenter: parent.verticalCenter
                     model: root.tabs
                     currentKey: root.activeTab
                     onTabSelected: function(key) { root.selectTab(key); }
                 }
 
-                Item { width: Math.max(0, parent.width - tabStrip.width - refreshAllButton.width - 20); height: 1 }
-
                 DesktopButton {
                     id: refreshAllButton
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
                     text: "Refresh"
                     iconName: "refresh"
                     size: "sm"
@@ -837,7 +841,6 @@ FocusScope {
                 DesktopErrorState {
                     id: countriesErrorState
                     width: parent.width
-                    height: 180
                     visible: root.countriesState === "error"
                     title: "Could not load radio countries"
                     message: root.countriesError
@@ -847,7 +850,6 @@ FocusScope {
                 DesktopEmptyState {
                     id: countriesEmptyState
                     width: parent.width
-                    height: 200
                     visible: root.countriesState === "ready" && root.visibleCountries.length === 0
                     iconName: "browse"
                     title: root.countryFilter.length > 0 ? "No countries match your filter." : "No countries available."
@@ -985,7 +987,6 @@ FocusScope {
                 DesktopErrorState {
                     id: stationsErrorState
                     width: parent.width
-                    height: 180
                     visible: root.stationsState === "error"
                     title: "Could not load radio stations"
                     message: root.stationsError
@@ -995,7 +996,6 @@ FocusScope {
                 DesktopEmptyState {
                     id: stationsEmptyState
                     width: parent.width
-                    height: 200
                     visible: root.stationsState === "ready" && root.stations.length === 0
                     iconName: "radio"
                     title: (root.stationQuery.trim().length > 0 || root.stationCountry.length > 0)
@@ -1043,7 +1043,6 @@ FocusScope {
                 DesktopErrorState {
                     id: starredErrorState
                     width: parent.width
-                    height: 180
                     visible: root.starredState === "error" || root.starredStationsState === "error"
                     title: "Could not load starred stations"
                     message: root.starredError.length > 0 ? root.starredError : root.starredStationsError
@@ -1056,7 +1055,6 @@ FocusScope {
                 DesktopEmptyState {
                     id: starredEmptyState
                     width: parent.width
-                    height: 220
                     visible: root.starredState === "ready" && root.starredStationsState === "ready"
                         && root.starredStations.length === 0
                     iconName: "star"

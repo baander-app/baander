@@ -33,11 +33,11 @@ FocusScope {
         border.color: root.checked ? DesktopTheme.color.primary : DesktopTheme.color.inputBoundary
 
         DesktopIcon {
-            anchors.centerIn: parent
+            anchors.horizontalCenter: parent.horizontalCenter
             name: "check"
             size: 12
             visible: root.checked
-            color: DesktopTheme.color.primaryForeground
+            tone: "onPrimary"
         }
     }
 

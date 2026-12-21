@@ -97,7 +97,8 @@ FocusScope {
 
     Rectangle {
         anchors.fill: parent
-        color: Qt.rgba(0, 0, 0, 0.5)
+        color: Qt.rgba(DesktopTheme.color.background.r, DesktopTheme.color.background.g,
+                       DesktopTheme.color.background.b, 0.5)
     }
 
     // Top bar
@@ -276,7 +277,8 @@ FocusScope {
                     width: parent.active ? Math.min(lineLabel.implicitWidth + 48, parent.width) : 0
                     height: parent.height
                     radius: DesktopTheme.radius.md
-                    color: Qt.rgba(0.65, 0.55, 0.98, 0.12)
+                    color: Qt.rgba(DesktopTheme.color.primary.r, DesktopTheme.color.primary.g,
+                                   DesktopTheme.color.primary.b, 0.12)
                 }
 
                 DesktopText {
@@ -348,7 +350,8 @@ FocusScope {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         height: 112
-        color: Qt.rgba(0, 0, 0, 0.35)
+        color: Qt.rgba(DesktopTheme.color.background.r, DesktopTheme.color.background.g,
+                       DesktopTheme.color.background.b, 0.35)
 
         Rectangle {
             anchors.left: parent.left
@@ -414,6 +417,7 @@ FocusScope {
                     iconName: "previous"
                     tooltip: "Previous"
                     size: "iconSm"
+                    variant: "ghost"
                     enabled: root.effectivePlayback.hasTrack
                     onClicked: root.effectivePlayback.playPrevious()
                 }
@@ -435,6 +439,7 @@ FocusScope {
                     iconName: "next"
                     tooltip: "Next"
                     size: "iconSm"
+                    variant: "ghost"
                     enabled: root.effectivePlayback.hasTrack
                     onClicked: root.effectivePlayback.playNext()
                 }

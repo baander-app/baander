@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -472,12 +473,13 @@ FocusScope {
             width: Math.max(0, parent.width - 56)
             spacing: 18
 
-            Row {
+            RowLayout {
                 width: parent.width
                 spacing: 10
 
                 DesktopButton {
                     objectName: "movieBackButton"
+                    Layout.alignment: Qt.AlignVCenter
                     text: "Back"
                     iconName: "chevron-left"
                     variant: "ghost"
@@ -490,12 +492,13 @@ FocusScope {
                 }
 
                 DesktopText {
-                    anchors.verticalCenter: parent.verticalCenter
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.alignment: Qt.AlignVCenter
                     text: root.displayTitle
                     typeRole: DesktopTheme.text.hero
                     color: DesktopTheme.color.foreground
                     elide: Text.ElideRight
-                    width: Math.max(120, parent.width - 720)
                 }
             }
 
@@ -516,7 +519,7 @@ FocusScope {
                 spacing: 18
                 visible: root.hasMovie && !root.loading && root.errorMessage.length === 0
 
-                Row {
+                Flow {
                     width: parent.width
                     spacing: 8
 
@@ -635,13 +638,17 @@ FocusScope {
                     }
                 }
 
-                Row {
+                RowLayout {
+                    id: movieInfoRow
                     width: parent.width
                     spacing: 22
 
+                    readonly property real posterWidth: Math.min(200, Math.max(120, width * 0.3))
+
                     Rectangle {
-                        width: 200
-                        height: 300
+                        Layout.preferredWidth: movieInfoRow.posterWidth
+                        Layout.preferredHeight: movieInfoRow.posterWidth * 1.5
+                        Layout.alignment: Qt.AlignTop
                         radius: DesktopTheme.radius.lg
                         color: DesktopTheme.color.muted
                         clip: true
@@ -655,7 +662,9 @@ FocusScope {
                     }
 
                     Column {
-                        width: Math.max(0, parent.width - 222)
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.alignment: Qt.AlignTop
                         spacing: 10
 
                         DesktopText {

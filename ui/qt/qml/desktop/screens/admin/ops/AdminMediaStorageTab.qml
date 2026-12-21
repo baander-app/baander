@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -162,26 +163,31 @@ FocusScope {
                 onActionActivated: root.loadStats()
             }
 
-            Row {
+            GridLayout {
                 width: parent.width
-                spacing: 12
+                columns: width >= 520 ? 3 : 2
+                columnSpacing: 12
+                rowSpacing: 12
                 visible: !root.statsLoading && root.statsError.length === 0
 
                 OpsStatCard {
                     objectName: "mediaTotalImagesCard"
-                    width: (parent.width - 24) / 3
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 130
                     label: "Total Images"
                     value: root.stats && root.stats.totalImages != null ? String(root.stats.totalImages) : "0"
                 }
                 OpsStatCard {
                     objectName: "mediaTotalSizeCard"
-                    width: (parent.width - 24) / 3
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 130
                     label: "Total Size"
                     value: root.stats && root.stats.totalSize != null ? fmt.bytes(root.stats.totalSize) : "0 B"
                 }
                 OpsStatCard {
                     objectName: "mediaTypesCard"
-                    width: (parent.width - 24) / 3
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 130
                     label: "Types"
                     value: root.stats && root.stats.byType ? String(root.stats.byType.length) : "0"
                     sub: {
@@ -205,28 +211,32 @@ FocusScope {
                     spacing: 6
                     Repeater {
                         model: root.stats && root.stats.byType ? root.stats.byType : []
-                        delegate: Row {
+                        delegate: RowLayout {
                             width: parent.width
+                            spacing: 8
                             DesktopText {
-                                width: parent.width - 220
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 text: String(modelData.type || "")
                                 typeRole: DesktopTheme.text.bodySm
                                 color: DesktopTheme.color.foreground
                                 elide: Text.ElideRight
                             }
                             DesktopText {
-                                width: 110
+                                Layout.preferredWidth: 110
                                 horizontalAlignment: Text.AlignRight
                                 text: String(modelData.count) + " images"
                                 typeRole: DesktopTheme.text.caption
                                 color: DesktopTheme.color.mutedForeground
+                                elide: Text.ElideRight
                             }
                             DesktopText {
-                                width: 100
+                                Layout.preferredWidth: 100
                                 horizontalAlignment: Text.AlignRight
                                 text: fmt.bytes(modelData.size)
                                 typeRole: DesktopTheme.text.bodySm
                                 color: DesktopTheme.color.foreground
+                                elide: Text.ElideRight
                             }
                         }
                     }

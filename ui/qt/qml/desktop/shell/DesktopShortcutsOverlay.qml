@@ -28,7 +28,8 @@ FocusScope {
 
     Rectangle {
         anchors.fill: parent
-        color: "#99000000"
+        color: Qt.rgba(DesktopTheme.color.background.r, DesktopTheme.color.background.g,
+                       DesktopTheme.color.background.b, 0.6)
         MouseArea {
             anchors.fill: parent
             onClicked: root.requestClose()

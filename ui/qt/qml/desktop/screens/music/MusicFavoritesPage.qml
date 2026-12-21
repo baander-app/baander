@@ -336,7 +336,7 @@ FocusScope {
                                 MusicCoverCard {
                                     objectName: page.tab + "FavoriteCard-" + index
                                     width: 168
-                                    height: 216
+                                    height: implicitHeight
                                     contextKind: page.tab === "albums" ? "album" : "artist"
                                     contextItem: item
                                     api: page.api

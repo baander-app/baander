@@ -242,7 +242,7 @@ FocusScope {
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.margins: 24
-        height: 52
+        height: Math.max(52, header.implicitHeight)
 
         ExtrasPageHeader {
             id: header
@@ -329,7 +329,7 @@ FocusScope {
             id: errorState
             anchors.centerIn: parent
             width: Math.min(parent.width - 48, 480)
-            height: 220
+            height: Math.max(170, implicitHeight)
             visible: root.state === "error" && !root.recapMode
             title: root.notFound ? "Party room not found" : "Could not load the party room"
             message: root.errorMessage
@@ -443,17 +443,21 @@ FocusScope {
 
             Rectangle {
                 id: recapsSidebar
-                width: 260
+                width: Math.min(260, Math.max(120, Math.round(parent.width * 0.30)))
                 height: parent.height
                 color: DesktopTheme.color.sidebar
                 border.width: 1
                 border.color: DesktopTheme.color.border
 
-                Column {
-                    x: 14
-                    y: 14
-                    width: parent.width - 28
-                    spacing: 10
+                DesktopScrollArea {
+                    id: recapsScroll
+                    anchors.fill: parent
+
+                    Column {
+                        x: 14
+                        y: 14
+                        width: Math.max(0, recapsScroll.availableWidth - 28)
+                        spacing: 10
 
                     DesktopText {
                         width: parent.width
@@ -544,6 +548,9 @@ FocusScope {
                                 }
                             }
                         }
+                    }
+
+                        Item { width: 1; height: 12 }
                     }
                 }
             }

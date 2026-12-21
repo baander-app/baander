@@ -587,6 +587,9 @@ FocusScope {
                         anchors.fill: parent
                         anchors.leftMargin: 8
                         anchors.rightMargin: 8
+                        readonly property real quarterWidth: Math.max(0,
+                            Math.min(Math.round(width * 0.25), Math.floor(Math.max(0, width - 104) / 2)))
+                        readonly property real titleWidth: Math.max(0, width - 40 - 64 - quarterWidth * 2)
 
                         DesktopText {
                             width: 40
@@ -600,8 +603,7 @@ FocusScope {
                         }
 
                         DesktopText {
-                            width: Math.max(0, songTableHeaderRow.width - 40 - 64
-                                - parent.parent.width * 0.5)
+                            width: songTableHeaderRow.titleWidth
                             height: songTableHeaderRow.height
                             text: "Title"
                             typeRole: DesktopTheme.text.label
@@ -612,7 +614,7 @@ FocusScope {
                         }
 
                         DesktopText {
-                            width: songTableHeaderRow.width * 0.25
+                            width: songTableHeaderRow.quarterWidth
                             height: songTableHeaderRow.height
                             text: "Artist"
                             typeRole: DesktopTheme.text.label
@@ -620,10 +622,11 @@ FocusScope {
                             leftPadding: 8
                             elide: Text.ElideRight
                             verticalAlignment: Text.AlignVCenter
+                            visible: width > 0
                         }
 
                         DesktopText {
-                            width: songTableHeaderRow.width * 0.25
+                            width: songTableHeaderRow.quarterWidth
                             height: songTableHeaderRow.height
                             text: "Album"
                             typeRole: DesktopTheme.text.label
@@ -631,6 +634,7 @@ FocusScope {
                             leftPadding: 8
                             elide: Text.ElideRight
                             verticalAlignment: Text.AlignVCenter
+                            visible: width > 0
                         }
 
                         DesktopText {

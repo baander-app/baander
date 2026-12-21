@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -141,18 +142,19 @@ FocusScope {
             width: Math.max(0, parent.width - 48)
             spacing: 14
 
-            Row {
+            Flow {
+                width: parent.width
                 spacing: 8
                 DesktopTextField {
                     id: fromField
                     objectName: "activityFrom"
-                    width: 150
+                    width: Math.min(150, parent.width)
                     label: "From (YYYY-MM-DD)"
                 }
                 DesktopTextField {
                     id: toField
                     objectName: "activityTo"
-                    width: 150
+                    width: Math.min(150, parent.width)
                     label: "To (YYYY-MM-DD)"
                 }
                 DesktopButton {
@@ -171,31 +173,37 @@ FocusScope {
                 kind: "error"
             }
 
-            Row {
+            GridLayout {
                 width: parent.width
-                spacing: 12
+                columns: width >= 640 ? 4 : (width >= 360 ? 2 : 1)
+                columnSpacing: 12
+                rowSpacing: 12
 
                 OpsStatCard {
                     objectName: "activityPlaysCard"
-                    width: (parent.width - 36) / 4
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 130
                     label: "Total Plays"
                     value: root.summaryLoading ? "…" : (root.summary ? fmt.count(root.summary.total_plays) : "—")
                 }
                 OpsStatCard {
                     objectName: "activityUniqueTracksCard"
-                    width: (parent.width - 36) / 4
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 130
                     label: "Unique Tracks"
                     value: root.summaryLoading ? "…" : (root.summary ? fmt.count(root.summary.unique_tracks) : "—")
                 }
                 OpsStatCard {
                     objectName: "activityUniqueArtistsCard"
-                    width: (parent.width - 36) / 4
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 130
                     label: "Unique Artists"
                     value: root.summaryLoading ? "…" : (root.summary ? fmt.count(root.summary.unique_artists) : "—")
                 }
                 OpsStatCard {
                     objectName: "activityListeningTimeCard"
-                    width: (parent.width - 36) / 4
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 130
                     label: "Listening Time"
                     value: root.summaryLoading ? "…" : (root.summary ? fmt.durationSeconds(root.summary.total_listening_time) : "—")
                 }
@@ -210,25 +218,30 @@ FocusScope {
                 onActionActivated: root.loadSummary()
             }
 
-            Row {
+            GridLayout {
                 width: parent.width
-                spacing: 12
+                columns: width >= 560 ? 3 : 2
+                columnSpacing: 12
+                rowSpacing: 12
 
                 OpsStatCard {
                     objectName: "engagementUsersCard"
-                    width: (parent.width - 24) / 3
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 130
                     label: "Active Users"
                     value: root.engagementLoading ? "…" : (root.engagement ? fmt.count(root.engagement.active_users) : "—")
                 }
                 OpsStatCard {
                     objectName: "engagementPlaysPerUserCard"
-                    width: (parent.width - 24) / 3
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 130
                     label: "Avg Plays/User"
                     value: root.engagementLoading ? "…" : (root.engagement ? Number(root.engagement.avg_plays_per_user || 0).toFixed(1) : "—")
                 }
                 OpsStatCard {
                     objectName: "engagementSessionCard"
-                    width: (parent.width - 24) / 3
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 130
                     label: "Avg Session"
                     value: root.engagementLoading ? "…" : (root.engagement ? fmt.durationSeconds(Math.round(Number(root.engagement.avg_session_length || 0))) : "—")
                 }
@@ -243,13 +256,16 @@ FocusScope {
                 onActionActivated: root.loadEngagement()
             }
 
-            Row {
+            GridLayout {
                 width: parent.width
-                spacing: 12
+                columns: width >= 640 ? 2 : 1
+                columnSpacing: 12
+                rowSpacing: 12
 
                 DesktopCard {
                     objectName: "activityTopTracksCard"
-                    width: (parent.width - 12) / 2
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
                     title: "Top Tracks"
 
                     Column {
@@ -282,7 +298,8 @@ FocusScope {
 
                 DesktopCard {
                     objectName: "activityTopArtistsCard"
-                    width: (parent.width - 12) / 2
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
                     title: "Top Artists"
 
                     Column {

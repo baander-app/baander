@@ -234,21 +234,20 @@ FocusScope {
                 color: DesktopTheme.color.foreground
             }
 
-            Row {
+            Flow {
                 width: parent.width
                 spacing: 10
 
                 DesktopTextField {
                     id: searchFieldItem
                     objectName: "collectionsSearch"
-                    width: 320
+                    width: Math.min(320, parent.width)
                     placeholderText: "Search collections"
                     onAccepted: root.applySearch()
                 }
 
                 DesktopButton {
                     objectName: "collectionsSearchButton"
-                    anchors.bottom: parent.bottom
                     text: "Search"
                     iconName: "search"
                     variant: "outline"
@@ -268,19 +267,22 @@ FocusScope {
                 }
 
                 DesktopText {
+                    width: parent.width
                     text: "Keep movies together for a mood, a theme, or your next movie night."
                     typeRole: DesktopTheme.text.bodySm
                     color: DesktopTheme.color.mutedForeground
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
                 }
 
-                Row {
+                Flow {
                     width: parent.width
                     spacing: 10
 
                     DesktopTextField {
                         id: nameFieldItem
                         objectName: "collectionNameField"
-                        width: 320
+                        width: Math.min(320, parent.width)
                         placeholderText: "Collection name"
                         maximumLength: 255
                         onAccepted: root.createCollection()
@@ -289,7 +291,6 @@ FocusScope {
                     DesktopButton {
                         id: createButtonItem
                         objectName: "collectionCreateButton"
-                        anchors.bottom: parent.bottom
                         text: root.creating ? "Creating…" : "Create collection"
                         variant: "primary"
                         size: "sm"
@@ -301,11 +302,13 @@ FocusScope {
                 DesktopText {
                     id: createErrorLabel
                     objectName: "collectionCreateError"
+                    width: parent.width
                     visible: text.length > 0
                     text: root.createError
                     typeRole: DesktopTheme.text.bodySm
                     color: DesktopTheme.color.destructive
-                    elide: Text.ElideRight
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
                 }
             }
 

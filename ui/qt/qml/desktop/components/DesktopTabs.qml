@@ -37,32 +37,44 @@ FocusScope {
         root.select(String(entry.key !== undefined ? entry.key : entry))
     }
 
-    Row {
-        id: tabRow
+    Flickable {
+        id: tabFlick
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
-        spacing: 2
+        height: tabRow.implicitHeight
+        contentWidth: tabRow.implicitWidth
+        contentHeight: height
+        flickableDirection: Flickable.HorizontalFlick
+        boundsBehavior: Flickable.StopAtBounds
+        interactive: contentWidth > width
         clip: true
 
-        Repeater {
-            id: tabRepeater
-            model: root.model
-            delegate: DesktopButton {
-                id: tabButton
-                readonly property string key: String(modelData.key !== undefined ? modelData.key : modelData)
-                objectName: "tab-" + key
-                text: String(modelData.label !== undefined ? modelData.label : key)
-                iconName: modelData.icon !== undefined ? String(modelData.icon) : ""
-                size: "sm"
-                typeRoleOverride: root.compact ? DesktopTheme.text.caption : null
-                horizontalPaddingOverride: root.compact ? 6 : -1
-                variant: root.currentKey === key ? "secondary" : "ghost"
-                checkable: false
-                rightClickEnabled: root.contextMenuEnabled
-                onClicked: root.select(key)
-                onContextMenuRequested: function(x, y) {
-                    root.tabContextRequested(index, key, tabButton, x, y)
+        Row {
+            id: tabRow
+            width: implicitWidth
+            height: tabFlick.height
+            spacing: 2
+
+            Repeater {
+                id: tabRepeater
+                model: root.model
+                delegate: DesktopButton {
+                    id: tabButton
+                    readonly property string key: String(modelData.key !== undefined ? modelData.key : modelData)
+                    objectName: "tab-" + key
+                    text: String(modelData.label !== undefined ? modelData.label : key)
+                    iconName: modelData.icon !== undefined ? String(modelData.icon) : ""
+                    size: "sm"
+                    typeRoleOverride: root.compact ? DesktopTheme.text.caption : null
+                    horizontalPaddingOverride: root.compact ? 6 : -1
+                    variant: root.currentKey === key ? "secondary" : "ghost"
+                    checkable: false
+                    rightClickEnabled: root.contextMenuEnabled
+                    onClicked: root.select(key)
+                    onContextMenuRequested: function(x, y) {
+                        root.tabContextRequested(index, key, tabButton, x, y)
+                    }
                 }
             }
         }

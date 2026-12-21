@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -493,12 +494,13 @@ FocusScope {
             width: Math.max(0, parent.width - 48)
             spacing: 14
 
-            Row {
+            RowLayout {
                 width: parent.width
                 spacing: 10
 
                 Column {
-                    width: Math.max(0, parent.width - refreshButton.width - 12)
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     spacing: 3
 
                     DesktopText {
@@ -533,6 +535,7 @@ FocusScope {
                 DesktopButton {
                     id: refreshButton
                     objectName: "partySessionRefresh"
+                    Layout.alignment: Qt.AlignTop
                     text: "Refresh"
                     iconName: "refresh"
                     size: "sm"
@@ -551,7 +554,7 @@ FocusScope {
             DesktopErrorState {
                 id: errorState
                 width: parent.width
-                height: 200
+                height: Math.max(160, implicitHeight)
                 visible: root.state === "error"
                 title: "Could not read the party"
                 message: root.errorMessage
@@ -642,7 +645,8 @@ FocusScope {
                             elide: Text.ElideNone
                         }
 
-                        Row {
+                        Flow {
+                            width: parent.width
                             spacing: 8
 
                             DesktopButton {
@@ -701,7 +705,7 @@ FocusScope {
                                 radius: DesktopTheme.radius.md
                                 color: DesktopTheme.color.secondary
 
-                                Row {
+                                RowLayout {
                                     id: memberRow
                                     x: 10
                                     y: 8
@@ -709,13 +713,19 @@ FocusScope {
                                     spacing: 8
 
                                     Column {
-                                        width: Math.max(0, parent.width - 190)
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        Layout.alignment: Qt.AlignVCenter
                                         spacing: 2
 
-                                        Row {
+                                        RowLayout {
+                                            width: parent.width
                                             spacing: 6
 
                                             DesktopText {
+                                                Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
+                                                Layout.alignment: Qt.AlignVCenter
                                                 text: memberData ? String(memberData.displayName || "Member") : "Member"
                                                 typeRole: DesktopTheme.text.bodySm
                                                 fontWeight: 500
@@ -724,12 +734,14 @@ FocusScope {
                                             }
 
                                             DesktopBadge {
+                                                Layout.alignment: Qt.AlignVCenter
                                                 visible: memberData && memberData.role === "host"
                                                 text: "Host"
                                                 variant: "secondary"
                                             }
 
                                             DesktopBadge {
+                                                Layout.alignment: Qt.AlignVCenter
                                                 visible: self
                                                 text: "You"
                                                 variant: "outline"
@@ -747,8 +759,8 @@ FocusScope {
                                     }
 
                                     Row {
+                                        Layout.alignment: Qt.AlignVCenter
                                         spacing: 6
-                                        anchors.verticalCenter: parent.verticalCenter
 
                                         DesktopButton {
                                             visible: self && memberData && memberData.state === "stepped_out"
@@ -815,14 +827,16 @@ FocusScope {
                             id: requestsRepeater
                             model: root.joinRequests
 
-                            delegate: Row {
+                            delegate: RowLayout {
                                 readonly property var requestData: modelData
                                 readonly property string requestUserId: requestData && requestData.userId ? String(requestData.userId) : ""
                                 width: parent.width
                                 spacing: 8
 
                                 DesktopText {
-                                    width: Math.max(0, parent.width - 160)
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    Layout.alignment: Qt.AlignVCenter
                                     text: requestData ? String(requestData.displayName || requestUserId) : ""
                                     typeRole: DesktopTheme.text.bodySm
                                     color: DesktopTheme.color.foreground
@@ -831,6 +845,7 @@ FocusScope {
 
                                 DesktopButton {
                                     objectName: "partyAdmit-" + requestUserId
+                                    Layout.alignment: Qt.AlignVCenter
                                     text: "Admit"
                                     size: "sm"
                                     variant: "primary"
@@ -840,6 +855,7 @@ FocusScope {
 
                                 DesktopButton {
                                     objectName: "partyDecline-" + requestUserId
+                                    Layout.alignment: Qt.AlignVCenter
                                     text: "Decline"
                                     size: "sm"
                                     variant: "ghost"
@@ -891,7 +907,7 @@ FocusScope {
                                 radius: DesktopTheme.radius.md
                                 color: DesktopTheme.color.secondary
 
-                                Row {
+                                RowLayout {
                                     id: queueRow
                                     x: 10
                                     y: 7
@@ -899,7 +915,9 @@ FocusScope {
                                     spacing: 6
 
                                     Column {
-                                        width: Math.max(0, parent.width - (root.isHost ? 210 : 0))
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        Layout.alignment: Qt.AlignVCenter
                                         spacing: 2
 
                                         DesktopText {
@@ -929,9 +947,9 @@ FocusScope {
                                     }
 
                                     Row {
+                                        Layout.alignment: Qt.AlignVCenter
                                         spacing: 4
                                         visible: root.isHost
-                                        anchors.verticalCenter: parent.verticalCenter
 
                                         DesktopButton {
                                             text: "Up"
@@ -972,7 +990,7 @@ FocusScope {
                         width: parent.width
                         spacing: 10
 
-                        Row {
+                        Flow {
                             width: parent.width
                             spacing: 12
 
@@ -1017,7 +1035,7 @@ FocusScope {
                     elide: Text.ElideNone
                 }
 
-                Row {
+                Flow {
                     width: parent.width
                     spacing: 8
 

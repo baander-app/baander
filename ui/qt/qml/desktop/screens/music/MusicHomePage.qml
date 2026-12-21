@@ -426,7 +426,7 @@ FocusScope {
                             id: rowList
                             objectName: "musicHomeRow-" + String(row.id || "")
                             width: parent.width
-                            height: 230
+                            height: 252
                             orientation: ListView.Horizontal
                             spacing: 14
                             clip: true
@@ -436,7 +436,7 @@ FocusScope {
                             delegate: MusicCoverCard {
                                 objectName: "musicHomeCard-" + String(row.id || "") + "-" + index
                                 width: 164
-                                height: 218
+                                height: implicitHeight
                                 contextKind: String(modelData.contextKind || "")
                                 contextItem: modelData.contextItem || ({})
                                 api: page.api

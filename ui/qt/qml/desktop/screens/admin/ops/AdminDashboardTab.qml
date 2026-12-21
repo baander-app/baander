@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -235,7 +236,8 @@ FocusScope {
             width: Math.max(0, scroll.availableWidth - 48)
             spacing: 16
 
-            Row {
+            Flow {
+                width: parent.width
                 spacing: 8
 
                 DesktopButton {
@@ -300,13 +302,16 @@ FocusScope {
                 kind: root.healthKind
             }
 
-            Row {
+            GridLayout {
                 width: parent.width
-                spacing: 12
+                columns: width >= 640 ? 4 : (width >= 400 ? 2 : 1)
+                columnSpacing: 12
+                rowSpacing: 12
 
                 OpsStatCard {
                     objectName: "dashboardUptimeCard"
-                    width: (parent.width - 36) / 4
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 140
                     label: "Uptime"
                     value: root.statsLoading ? "…" : root.uptimeText
                     sub: root.stats ? root.workers.length + (root.workers.length === 1 ? " worker" : " workers") : "Loading..."
@@ -315,7 +320,8 @@ FocusScope {
 
                 OpsStatCard {
                     objectName: "dashboardMemoryCard"
-                    width: (parent.width - 36) / 4
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 140
                     label: "Memory"
                     value: root.statsLoading ? "…" : root.memoryText
                     sub: root.statsLoading ? "Loading..." : root.memoryPeakText
@@ -324,7 +330,8 @@ FocusScope {
 
                 OpsStatCard {
                     objectName: "dashboardRedisCard"
-                    width: (parent.width - 36) / 4
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 140
                     label: "Redis"
                     value: root.statsLoading ? "…" : (root.redisConnected ? "Connected" : "Disconnected")
                     sub: root.stats && root.stats.redis && root.stats.redis.error ? String(root.stats.redis.error) : "Runtime cache"
@@ -333,7 +340,8 @@ FocusScope {
 
                 OpsStatCard {
                     objectName: "dashboardJobsCard"
-                    width: (parent.width - 36) / 4
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 140
                     label: "Jobs"
                     value: root.statusLoading ? "…" : String(root.totalJobs)
                     sub: root.statusLoading ? "Loading..." : root.pendingJobs + " pending"
@@ -357,28 +365,34 @@ FocusScope {
                 color: DesktopTheme.color.mutedForeground
             }
 
-            Row {
+            GridLayout {
                 width: parent.width
-                spacing: 12
+                columns: width >= 620 ? 3 : 1
+                columnSpacing: 12
+                rowSpacing: 12
 
                 Rectangle {
                     objectName: "dashboardFailedTranscodeCard"
-                    width: (parent.width - 24) / 3
-                    height: 112
+                    Layout.fillWidth: true
                     radius: DesktopTheme.radius.lg
                     color: DesktopTheme.color.card
                     border.width: 1
                     border.color: root.failedTranscodes > 0 ? DesktopTheme.color.warning : DesktopTheme.color.border
+                    implicitHeight: transcodeCardColumn.implicitHeight + 28
+                    height: implicitHeight
                     Column {
+                        id: transcodeCardColumn
                         anchors.fill: parent
                         anchors.margins: 14
                         spacing: 4
-                        DesktopText { text: "Failed Transcodes"; typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.mutedForeground }
+                        DesktopText { width: parent.width; text: "Failed Transcodes"; typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.mutedForeground; elide: Text.ElideRight }
                         DesktopText {
+                            width: parent.width
                             text: root.transcodeLoading ? "…" : String(root.failedTranscodes)
                             typeRole: DesktopTheme.text.title
                             fontWeight: 600
                             color: root.failedTranscodes > 0 ? DesktopTheme.color.warning : DesktopTheme.color.foreground
+                            elide: Text.ElideRight
                         }
                         DesktopText {
                             width: parent.width
@@ -400,22 +414,26 @@ FocusScope {
 
                 Rectangle {
                     objectName: "dashboardRecommendationsCard"
-                    width: (parent.width - 24) / 3
-                    height: 112
+                    Layout.fillWidth: true
                     radius: DesktopTheme.radius.lg
                     color: DesktopTheme.color.card
                     border.width: 1
                     border.color: root.recsStale ? DesktopTheme.color.warning : DesktopTheme.color.border
+                    implicitHeight: recsCardColumn.implicitHeight + 28
+                    height: implicitHeight
                     Column {
+                        id: recsCardColumn
                         anchors.fill: parent
                         anchors.margins: 14
                         spacing: 4
-                        DesktopText { text: "Recommendations"; typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.mutedForeground }
+                        DesktopText { width: parent.width; text: "Recommendations"; typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.mutedForeground; elide: Text.ElideRight }
                         DesktopText {
+                            width: parent.width
                             text: root.freshnessLoading ? "…" : (root.freshness ? (root.recsStale ? "Stale" : "Fresh") : "—")
                             typeRole: DesktopTheme.text.title
                             fontWeight: 600
                             color: root.recsStale ? DesktopTheme.color.warning : DesktopTheme.color.foreground
+                            elide: Text.ElideRight
                         }
                         DesktopText {
                             width: parent.width
@@ -439,23 +457,27 @@ FocusScope {
 
                 Rectangle {
                     objectName: "dashboardStorageCard"
-                    width: (parent.width - 24) / 3
-                    height: 112
+                    Layout.fillWidth: true
                     radius: DesktopTheme.radius.lg
                     color: DesktopTheme.color.card
                     border.width: 1
                     border.color: DesktopTheme.color.border
+                    implicitHeight: storageCardColumn.implicitHeight + 28
+                    height: implicitHeight
                     Column {
+                        id: storageCardColumn
                         anchors.fill: parent
                         anchors.margins: 14
                         spacing: 4
-                        DesktopText { text: "Storage"; typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.mutedForeground }
+                        DesktopText { width: parent.width; text: "Storage"; typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.mutedForeground; elide: Text.ElideRight }
                         DesktopText {
+                            width: parent.width
                             text: root.storageLoading ? "…"
                                 : (root.storageStats && root.storageStats.totalSize != null ? fmt.bytes(root.storageStats.totalSize) : "—")
                             typeRole: DesktopTheme.text.title
                             fontWeight: 600
                             color: DesktopTheme.color.foreground
+                            elide: Text.ElideRight
                         }
                         DesktopText {
                             width: parent.width
@@ -506,9 +528,10 @@ FocusScope {
                         onActionActivated: root.loadStatus()
                     }
 
-                    Row {
+                    Flow {
+                        width: parent.width
                         visible: !root.statusLoading && root.statusError.length === 0
-                        spacing: 24
+                        spacing: 16
 
                         DesktopText { text: "Queued " + String(root.counts.queued || 0); typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.info }
                         DesktopText { text: "Running " + String(root.counts.running || 0); typeRole: DesktopTheme.text.bodySm; color: DesktopTheme.color.warning }
@@ -530,12 +553,14 @@ FocusScope {
                         visible: !root.statusLoading && root.statusError.length === 0
                         Repeater {
                             model: root.runningJobs
-                            delegate: Row {
+                            delegate: RowLayout {
                                 width: parent.width
                                 spacing: 10
-                                DesktopBadge { text: String(modelData.status || "running"); variant: "warning" }
+                                DesktopBadge { Layout.alignment: Qt.AlignVCenter; text: String(modelData.status || "running"); variant: "warning" }
                                 DesktopText {
-                                    width: parent.width - 120
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    Layout.alignment: Qt.AlignVCenter
                                     text: String(modelData.name || modelData.jobId || "Job") + " · " + String(modelData.queue || "")
                                         + (modelData.progress != null ? " · " + String(modelData.progress) + "%" : "")
                                     typeRole: DesktopTheme.text.bodySm
@@ -582,17 +607,20 @@ FocusScope {
 
                     Repeater {
                         model: !root.transcodeLoading && root.transcodeError.length === 0 ? root.transcodeSessions.slice(0, 8) : []
-                        delegate: Row {
+                        delegate: RowLayout {
                             width: parent.width
                             spacing: 10
                             DesktopBadge {
+                                Layout.alignment: Qt.AlignVCenter
                                 text: String(modelData.state || "unknown")
                                 variant: modelData.state === "failed" ? "danger"
                                     : (modelData.state === "active" || modelData.state === "preparing" ? "warning"
                                         : (modelData.state === "completed" ? "success" : "default"))
                             }
                             DesktopText {
-                                width: parent.width - 220
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                Layout.alignment: Qt.AlignVCenter
                                 text: String(modelData.priority || "normal") + " · video "
                                     + fmt.truncate(modelData.videoId, 8)
                                     + (modelData.currentSegmentIndex != null ? " · segment " + String(modelData.currentSegmentIndex) : "")
@@ -601,11 +629,13 @@ FocusScope {
                                 elide: Text.ElideRight
                             }
                             DesktopText {
-                                width: 100
+                                Layout.preferredWidth: 100
+                                Layout.alignment: Qt.AlignVCenter
                                 horizontalAlignment: Text.AlignRight
                                 text: fmt.time(modelData.updatedAt)
                                 typeRole: DesktopTheme.text.caption
                                 color: DesktopTheme.color.mutedForeground
+                                elide: Text.ElideRight
                             }
                         }
                     }

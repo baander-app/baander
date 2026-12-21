@@ -281,7 +281,7 @@ FocusScope {
                                 readonly property var artist: modelData || ({})
                                 objectName: "musicArtistCard-" + index
                                 width: 168
-                                height: 216
+                                height: implicitHeight
                                 contextKind: "artist"
                                 contextItem: artist
                                 api: page.api

@@ -111,7 +111,11 @@ grep -Eq '^server_url=https?://' "$packaging_dir/box.conf" || fail "box.conf ser
 
 require_text "$packaging_dir/sysusers/baander-tv.conf" "baander"
 require_text "$packaging_dir/tmpfiles/baander-tv.conf" "/var/lib/baander"
-require_text "$packaging_dir/tmpfiles/baander-tv.conf" "/etc/baander"
+require_text "$packaging_dir/tmpfiles/baander-tv.conf" "/var/lib/baander/.config/baander"
+if grep -Fq "/etc/baander" "$packaging_dir/tmpfiles/baander-tv.conf"; then
+    fail "tmpfiles still creates a system-wide box configuration directory"
+fi
+require_text "$packaging_dir/systemd/baander-cec-configure" "/var/lib/baander/.config/baander/box.conf"
 require_text "$packaging_dir/systemd/baander-cec-adapter.service" "ExecStart=/usr/libexec/baander-cec-configure"
 require_text "$packaging_dir/udev/99-baander-cec.rules" 'KERNEL=="cec[0-9]*"'
 require_text "$packaging_dir/udev/99-baander-cec.rules" 'OWNER="baander"'
@@ -129,7 +133,7 @@ for text in \
     "%{_datadir}/licenses/baander-tv/Lucide-LICENSE.txt" \
     "%{_datadir}/licenses/baander-tv" \
     "%{_sysconfdir}/sddm.conf.d/10-baander-autologin.conf" \
-    "%{_sysconfdir}/baander/box.conf" \
+    "%{_localstatedir}/lib/baander/.config/baander/box.conf" \
     "%{_sysusersdir}/baander-tv.conf" \
     "%{_tmpfilesdir}/baander-tv.conf" \
     "%{_udevrulesdir}/99-baander-cec.rules" \
@@ -145,8 +149,11 @@ for text in \
     "Provides:       user(baander)"; do
     require_text "$spec" "$text"
 done
-if ! grep -Fq '%attr(0664,root,baander) %{_sysconfdir}/baander/box.conf' "$spec"; then
+if ! grep -Fq '%attr(0664,root,baander) %{_localstatedir}/lib/baander/.config/baander/box.conf' "$spec"; then
     fail "box.conf is not writable by the baander group"
+fi
+if grep -Fq "/etc/baander" "$spec"; then
+    fail "the TV box package still installs the box configuration under /etc"
 fi
 require_text "$packaging_dir/build-rpm.sh" "--media-prefix"
 require_text "$packaging_dir/build-rpm.sh" "rpmbuild -bb"

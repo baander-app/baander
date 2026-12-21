@@ -15,12 +15,23 @@ Item {
 
     signal backRequested()
 
-    implicitHeight: Math.max(44, Math.max(titleColumn.implicitHeight, actionRow.implicitHeight))
+    readonly property alias titleRow: titleRow
+    readonly property alias actionRow: actionRow
+    readonly property alias titleText: titleText
+    readonly property alias actionRowWidth: actionRow.width
+    readonly property bool actionsInline: root.width >= 220 + actionRow.implicitWidth + 16
+
+    implicitHeight: root.actionsInline
+        ? Math.max(44, Math.max(titleColumn.implicitHeight, actionRow.implicitHeight))
+        : titleColumn.implicitHeight + 10 + actionRow.implicitHeight
 
     Row {
         id: titleRow
-        anchors.left: parent.left
-        anchors.verticalCenter: parent.verticalCenter
+        x: 0
+        y: root.actionsInline ? Math.max(0, (root.height - height) / 2) : 0
+        width: root.actionsInline
+            ? Math.max(0, root.width - actionRow.width - 12)
+            : root.width
         spacing: 10
 
         DesktopIconButton {
@@ -36,29 +47,36 @@ Item {
 
         Column {
             id: titleColumn
+            width: Math.max(0, titleRow.width - (backButton.visible ? backButton.width + titleRow.spacing : 0))
             anchors.verticalCenter: parent.verticalCenter
             spacing: 2
 
             DesktopText {
                 id: titleText
+                width: parent.width
                 text: root.title
                 typeRole: DesktopTheme.text.title
                 color: DesktopTheme.color.foreground
+                elide: Text.ElideRight
             }
 
             DesktopText {
+                width: parent.width
                 visible: root.subtitle.length > 0
                 text: root.subtitle
                 typeRole: DesktopTheme.text.bodySm
                 color: DesktopTheme.color.mutedForeground
+                elide: Text.ElideRight
             }
         }
     }
 
-    Row {
+    Flow {
         id: actionRow
-        anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
+        x: root.actionsInline ? Math.max(0, root.width - width) : 0
+        y: root.actionsInline ? Math.max(0, (root.height - height) / 2)
+            : titleRow.y + titleRow.height + 10
+        width: root.actionsInline ? implicitWidth : root.width
         spacing: 8
     }
 }
