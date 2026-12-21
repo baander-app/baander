@@ -209,9 +209,10 @@ private:
     void signAndLoad(const MediaDelivery &delivery, DeliveryPurpose purpose,
                      double position, bool paused);
     void handleEncodedSignResult(const EncodedSignResult &result, int generation, int serial,
-                                 double position, bool paused);
+                                 int operation, double position, bool paused);
     void pollEncodedSign();
     void scheduleEncodedSignPoll();
+    void beginEncodedSeek();
     void startEncodedHeartbeat();
     void sendEncodedHeartbeat();
     void sendEncodedControl(const QString &action, double position);
@@ -259,6 +260,7 @@ private:
     double position_ = 0;
     double duration_ = 0;
     double mediaStart_ = 0;
+    bool durationFromSource_ = false;
     bool paused_ = false;
     double volume_ = 1.0;
     QVariantList tracks_;
@@ -305,6 +307,11 @@ private:
     double encodedWaitPosition_ = 0;
     bool encodedWaitPaused_ = false;
     bool encodedSignInFlight_ = false;
+    int encodedOperationSerial_ = 0;
+    bool encodedSeekPending_ = false;
+    bool encodedSeekControlInFlight_ = false;
+    double encodedSeekSentPosition_ = 0;
+    bool holdBackendPaused_ = false;
 
     bool presentationActive_ = false;
     int presentationSequence_ = 0;

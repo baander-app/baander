@@ -151,6 +151,12 @@ public:
         emit positionChanged(position);
     }
 
+    void emitDuration(double duration)
+    {
+        duration_ = duration;
+        emit durationChanged(duration);
+    }
+
     void emitEndAt(double position, const QString &reason, double duration)
     {
         position_ = position;
@@ -1024,6 +1030,365 @@ private slots:
 
         fixture.engine.stop();
         QTRY_COMPARE(deletes.size(), 1);
+    }
+
+    void encodedStreamShowsSourceDurationAndSeeksThroughTheServer()
+    {
+        EngineFixture fixture;
+        QList<QJsonObject> signBodies;
+        QList<QJsonObject> controls;
+        int signs = 0;
+        int postSeekPolls = 0;
+        bool seekAccepted = false;
+        fixture.server.setHandler([&](const LocalHttpServer::Request &request) {
+            if (request.path == "/api/stream/delivery") {
+                const QJsonObject body = requestBody(request);
+                return jsonResponse(200, QJsonObject{
+                    {u"kind"_s, u"encoded"_s},
+                    {u"url"_s, QJsonValue::Null},
+                    {u"requestId"_s, body.value(u"requestId"_s).toString()},
+                    {u"jobId"_s, u"job-seek"_s},
+                    {u"selection"_s, QJsonObject{
+                        {u"container"_s, u"mp4"_s}, {u"transport"_s, u"hls"_s},
+                        {u"videoStreamIndex"_s, 0}, {u"audioStreamIndex"_s, 2},
+                    }},
+                });
+            }
+            if (request.path == "/api/stream/sign") {
+                ++signs;
+                const QJsonObject body = requestBody(request);
+                signBodies.append(body);
+                QJsonObject answer{
+                    {u"requestId"_s, body.value(u"requestId"_s).toString()},
+                    {u"jobId"_s, u"job-seek"_s},
+                    {u"jobIds"_s, QJsonArray{u"job-seek"_s}},
+                    {u"sessionId"_s, u"session-seek"_s},
+                    {u"generation"_s, 1},
+                    {u"revision"_s, 1},
+                    {u"position"_s, 0},
+                    {u"startTime"_s, 0},
+                    {u"duration"_s, 3600},
+                    {u"ready"_s, true},
+                    {u"status"_s, u"running"_s},
+                    {u"renditionSet"_s, u"job-seek.1"_s},
+                    {u"url"_s, u"https://cdn.baander.app/api/transcode/video-arrival/master.m3u8?set=job-seek.1&exp=4102444800&sig=sig1"_s},
+                };
+                if (body.value(u"refresh"_s).toBool() && seekAccepted) {
+                    ++postSeekPolls;
+                    if (postSeekPolls == 1) {
+                        answer.insert(u"generation"_s, 2);
+                        answer.insert(u"revision"_s, 2);
+                        answer.insert(u"position"_s, 1200);
+                        answer.insert(u"startTime"_s, QJsonValue::Null);
+                        answer.insert(u"duration"_s, QJsonValue::Null);
+                        answer.insert(u"ready"_s, false);
+                        answer.insert(u"renditionSet"_s, u""_s);
+                        answer.insert(u"url"_s, QJsonValue::Null);
+                    } else {
+                        answer.insert(u"generation"_s, 2);
+                        answer.insert(u"revision"_s, 2);
+                        answer.insert(u"position"_s, 1200);
+                        answer.insert(u"startTime"_s, 1180);
+                        answer.insert(u"renditionSet"_s, u"job-seek.2"_s);
+                        answer.insert(u"url"_s, u"https://cdn.baander.app/api/transcode/video-arrival/master.m3u8?set=job-seek.2&exp=4102444800&sig=sig2"_s);
+                    }
+                }
+                return jsonResponse(200, answer);
+            }
+            if (request.path == "/api/transcode/sessions/session-seek/position") {
+                const QJsonObject body = requestBody(request);
+                controls.append(body);
+                if (body.value(u"action"_s).toString() == u"seek"_s) seekAccepted = true;
+                return jsonResponse(200, QJsonObject{
+                    {u"status"_s, u"ok"_s},
+                    {u"position"_s, body.value(u"position"_s).toDouble()},
+                });
+            }
+            if (request.method == "DELETE" && request.path == "/api/transcode/sessions/session-seek") {
+                return jsonResponse(200, QJsonObject{{u"message"_s, u"Session cancelled."_s}});
+            }
+            return jsonResponse(404, QJsonObject{});
+        });
+
+        fixture.engine.play(videoRequest());
+        QTRY_COMPARE(fixture.backend->loads.size(), 1);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        QCOMPARE(fixture.engine.duration(), 3600.0);
+
+        // mpv reads the growing EVENT playlist and reports only the published segments.
+        fixture.backend->emitDuration(63);
+        QCOMPARE(fixture.engine.duration(), 3600.0);
+        fixture.backend->emitPosition(30);
+        QCOMPARE(fixture.engine.position(), 30.0);
+
+        fixture.engine.seek(1200);
+        QCOMPARE(fixture.engine.position(), 1200.0);
+        QCOMPARE(fixture.engine.state(), u"loading"_s);
+        QTRY_COMPARE(controls.size(), 1);
+        QCOMPARE(controls.first().value(u"action"_s).toString(), u"seek"_s);
+        QCOMPARE(controls.first().value(u"position"_s).toDouble(), 1200.0);
+        QVERIFY(!controls.first().value(u"requestId"_s).toString().isEmpty());
+
+        QTRY_COMPARE(fixture.backend->loads.size(), 2);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        const FakeMediaBackend::LoadCall second = fixture.backend->loads.at(1);
+        QVERIFY(second.url.contains(u"set=job-seek.2"_s));
+        QCOMPARE(second.start, 20.0);
+        QCOMPARE(fixture.engine.position(), 1200.0);
+        QCOMPARE(fixture.engine.duration(), 3600.0);
+        QVERIFY(signBodies.last().value(u"refresh"_s).toBool());
+        QCOMPARE(signBodies.last().value(u"jobIds"_s).toArray().at(0).toString(), u"job-seek"_s);
+
+        fixture.backend->emitDuration(84);
+        QCOMPARE(fixture.engine.duration(), 3600.0);
+        QVERIFY(signs >= 3);
+    }
+
+    void pausedEncodedSeekKeepsPause()
+    {
+        EngineFixture fixture;
+        QList<QJsonObject> controls;
+        bool seekAccepted = false;
+        fixture.server.setHandler([&](const LocalHttpServer::Request &request) {
+            if (request.path == "/api/stream/delivery") {
+                const QJsonObject body = requestBody(request);
+                return jsonResponse(200, QJsonObject{
+                    {u"kind"_s, u"encoded"_s},
+                    {u"url"_s, QJsonValue::Null},
+                    {u"requestId"_s, body.value(u"requestId"_s).toString()},
+                    {u"jobId"_s, u"job-paused"_s},
+                    {u"selection"_s, QJsonObject{
+                        {u"container"_s, u"mp4"_s}, {u"transport"_s, u"hls"_s},
+                        {u"videoStreamIndex"_s, 0}, {u"audioStreamIndex"_s, 2},
+                    }},
+                });
+            }
+            if (request.path == "/api/stream/sign") {
+                const QJsonObject body = requestBody(request);
+                const bool next = seekAccepted;
+                return jsonResponse(200, QJsonObject{
+                    {u"requestId"_s, body.value(u"requestId"_s).toString()},
+                    {u"jobId"_s, u"job-paused"_s},
+                    {u"jobIds"_s, QJsonArray{u"job-paused"_s}},
+                    {u"sessionId"_s, u"session-paused"_s},
+                    {u"generation"_s, next ? 2 : 1},
+                    {u"revision"_s, next ? 2 : 1},
+                    {u"position"_s, next ? 1800 : 0},
+                    {u"startTime"_s, next ? 1770 : 0},
+                    {u"duration"_s, 3600},
+                    {u"ready"_s, true},
+                    {u"status"_s, u"running"_s},
+                    {u"renditionSet"_s, next ? u"job-paused.2"_s : u"job-paused.1"_s},
+                    {u"url"_s, next
+                        ? u"https://cdn.baander.app/api/transcode/video-arrival/master.m3u8?set=job-paused.2&exp=4102444800&sig=sig2"_s
+                        : u"https://cdn.baander.app/api/transcode/video-arrival/master.m3u8?set=job-paused.1&exp=4102444800&sig=sig1"_s},
+                });
+            }
+            if (request.path == "/api/transcode/sessions/session-paused/position") {
+                const QJsonObject body = requestBody(request);
+                controls.append(body);
+                if (body.value(u"action"_s).toString() == u"seek"_s) seekAccepted = true;
+                return jsonResponse(200, QJsonObject{
+                    {u"status"_s, u"ok"_s},
+                    {u"position"_s, body.value(u"position"_s).toDouble()},
+                });
+            }
+            if (request.method == "DELETE" && request.path == "/api/transcode/sessions/session-paused") {
+                return jsonResponse(200, QJsonObject{{u"message"_s, u"Session cancelled."_s}});
+            }
+            return jsonResponse(404, QJsonObject{});
+        });
+
+        fixture.engine.play(videoRequest());
+        QTRY_COMPARE(fixture.backend->loads.size(), 1);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        fixture.backend->emitPosition(25);
+        fixture.engine.pause();
+        QTRY_COMPARE(controls.size(), 1);
+        QCOMPARE(controls.first().value(u"action"_s).toString(), u"pause"_s);
+        QCOMPARE(fixture.engine.state(), u"paused"_s);
+
+        fixture.engine.seek(1800);
+        QTRY_COMPARE(controls.size(), 2);
+        QCOMPARE(controls.at(1).value(u"action"_s).toString(), u"seek"_s);
+        QCOMPARE(controls.at(1).value(u"position"_s).toDouble(), 1800.0);
+        QTRY_COMPARE(fixture.backend->loads.size(), 2);
+        QTRY_COMPARE(fixture.engine.state(), u"paused"_s);
+        QVERIFY(fixture.backend->loads.at(1).url.contains(u"set=job-paused.2"_s));
+        QCOMPARE(fixture.backend->loads.at(1).start, 30.0);
+        QCOMPARE(fixture.backend->loads.at(1).paused, true);
+        QCOMPARE(fixture.engine.position(), 1800.0);
+        QCOMPARE(fixture.engine.duration(), 3600.0);
+        QCOMPARE(fixture.engine.paused(), true);
+
+        fixture.engine.resume();
+        QTRY_COMPARE(controls.size(), 3);
+        QCOMPARE(controls.at(2).value(u"action"_s).toString(), u"resume"_s);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        QCOMPARE(fixture.engine.paused(), false);
+    }
+
+    void seekWhileEncodedStreamPreparesMovesTheSessionCursor()
+    {
+        EngineFixture fixture;
+        QList<QJsonObject> signBodies;
+        QList<QJsonObject> controls;
+        bool seekAccepted = false;
+        fixture.server.setHandler([&](const LocalHttpServer::Request &request) {
+            if (request.path == "/api/stream/delivery") {
+                const QJsonObject body = requestBody(request);
+                return jsonResponse(200, QJsonObject{
+                    {u"kind"_s, u"encoded"_s},
+                    {u"url"_s, QJsonValue::Null},
+                    {u"requestId"_s, body.value(u"requestId"_s).toString()},
+                    {u"jobId"_s, u"job-prep"_s},
+                    {u"selection"_s, QJsonObject{
+                        {u"container"_s, u"mp4"_s}, {u"transport"_s, u"hls"_s},
+                        {u"videoStreamIndex"_s, 0}, {u"audioStreamIndex"_s, 2},
+                    }},
+                });
+            }
+            if (request.path == "/api/stream/sign") {
+                const QJsonObject body = requestBody(request);
+                signBodies.append(body);
+                if (seekAccepted && body.value(u"refresh"_s).toBool()) {
+                    return jsonResponse(200, QJsonObject{
+                        {u"requestId"_s, body.value(u"requestId"_s).toString()},
+                        {u"jobId"_s, u"job-prep"_s},
+                        {u"jobIds"_s, QJsonArray{u"job-prep"_s}},
+                        {u"sessionId"_s, u"session-prep"_s},
+                        {u"generation"_s, 2},
+                        {u"revision"_s, 2},
+                        {u"position"_s, 500},
+                        {u"startTime"_s, 490},
+                        {u"duration"_s, 3600},
+                        {u"ready"_s, true},
+                        {u"status"_s, u"running"_s},
+                        {u"renditionSet"_s, u"job-prep.2"_s},
+                        {u"url"_s, u"https://cdn.baander.app/api/transcode/video-arrival/master.m3u8?set=job-prep.2&exp=4102444800&sig=sig2"_s},
+                    });
+                }
+                return jsonResponse(200, QJsonObject{
+                    {u"requestId"_s, body.value(u"requestId"_s).toString()},
+                    {u"jobId"_s, u"job-prep"_s},
+                    {u"jobIds"_s, QJsonArray{u"job-prep"_s}},
+                    {u"sessionId"_s, u"session-prep"_s},
+                    {u"generation"_s, 1},
+                    {u"revision"_s, 1},
+                    {u"position"_s, 0},
+                    {u"startTime"_s, QJsonValue::Null},
+                    {u"duration"_s, QJsonValue::Null},
+                    {u"ready"_s, false},
+                    {u"status"_s, u"running"_s},
+                    {u"renditionSet"_s, u""_s},
+                    {u"url"_s, QJsonValue::Null},
+                });
+            }
+            if (request.path == "/api/transcode/sessions/session-prep/position") {
+                const QJsonObject body = requestBody(request);
+                controls.append(body);
+                if (body.value(u"action"_s).toString() == u"seek"_s) seekAccepted = true;
+                return jsonResponse(200, QJsonObject{
+                    {u"status"_s, u"ok"_s},
+                    {u"position"_s, body.value(u"position"_s).toDouble()},
+                });
+            }
+            if (request.method == "DELETE" && request.path == "/api/transcode/sessions/session-prep") {
+                return jsonResponse(200, QJsonObject{{u"message"_s, u"Session cancelled."_s}});
+            }
+            return jsonResponse(404, QJsonObject{});
+        });
+
+        fixture.engine.play(videoRequest());
+        QTRY_COMPARE(signBodies.size(), 1);
+        QTRY_COMPARE(fixture.engine.state(), u"loading"_s);
+        fixture.engine.seek(500);
+        QCOMPARE(fixture.engine.position(), 500.0);
+        QTRY_COMPARE(controls.size(), 1);
+        QCOMPARE(controls.first().value(u"action"_s).toString(), u"seek"_s);
+        QCOMPARE(controls.first().value(u"position"_s).toDouble(), 500.0);
+        QTRY_COMPARE(fixture.backend->loads.size(), 1);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        QVERIFY(fixture.backend->loads.first().url.contains(u"set=job-prep.2"_s));
+        QCOMPARE(fixture.backend->loads.first().start, 10.0);
+        QCOMPARE(fixture.engine.position(), 500.0);
+        QCOMPARE(fixture.engine.duration(), 3600.0);
+    }
+
+    void rapidEncodedSeeksSendTheLatestCursor()
+    {
+        EngineFixture fixture;
+        QList<QJsonObject> controls;
+        bool seekAccepted = false;
+        double seekTarget = 0;
+        fixture.server.setHandler([&](const LocalHttpServer::Request &request) {
+            if (request.path == "/api/stream/delivery") {
+                const QJsonObject body = requestBody(request);
+                return jsonResponse(200, QJsonObject{
+                    {u"kind"_s, u"encoded"_s},
+                    {u"url"_s, QJsonValue::Null},
+                    {u"requestId"_s, body.value(u"requestId"_s).toString()},
+                    {u"jobId"_s, u"job-rapid"_s},
+                    {u"selection"_s, QJsonObject{
+                        {u"container"_s, u"mp4"_s}, {u"transport"_s, u"hls"_s},
+                        {u"videoStreamIndex"_s, 0}, {u"audioStreamIndex"_s, 2},
+                    }},
+                });
+            }
+            if (request.path == "/api/stream/sign") {
+                const QJsonObject body = requestBody(request);
+                const bool next = seekAccepted && body.value(u"refresh"_s).toBool();
+                return jsonResponse(200, QJsonObject{
+                    {u"requestId"_s, body.value(u"requestId"_s).toString()},
+                    {u"jobId"_s, u"job-rapid"_s},
+                    {u"jobIds"_s, QJsonArray{u"job-rapid"_s}},
+                    {u"sessionId"_s, u"session-rapid"_s},
+                    {u"generation"_s, next ? 2 : 1},
+                    {u"revision"_s, next ? 2 : 1},
+                    {u"position"_s, next ? seekTarget : 0},
+                    {u"startTime"_s, next ? seekTarget - 20 : 0},
+                    {u"duration"_s, 3600},
+                    {u"ready"_s, true},
+                    {u"status"_s, u"running"_s},
+                    {u"renditionSet"_s, next ? u"job-rapid.2"_s : u"job-rapid.1"_s},
+                    {u"url"_s, next
+                        ? u"https://cdn.baander.app/api/transcode/video-arrival/master.m3u8?set=job-rapid.2&exp=4102444800&sig=sig2"_s
+                        : u"https://cdn.baander.app/api/transcode/video-arrival/master.m3u8?set=job-rapid.1&exp=4102444800&sig=sig1"_s},
+                });
+            }
+            if (request.path == "/api/transcode/sessions/session-rapid/position") {
+                const QJsonObject body = requestBody(request);
+                controls.append(body);
+                if (body.value(u"action"_s).toString() == u"seek"_s) {
+                    seekAccepted = true;
+                    seekTarget = body.value(u"position"_s).toDouble();
+                }
+                return jsonResponse(200, QJsonObject{
+                    {u"status"_s, u"ok"_s},
+                    {u"position"_s, body.value(u"position"_s).toDouble()},
+                });
+            }
+            if (request.method == "DELETE" && request.path == "/api/transcode/sessions/session-rapid") {
+                return jsonResponse(200, QJsonObject{{u"message"_s, u"Session cancelled."_s}});
+            }
+            return jsonResponse(404, QJsonObject{});
+        });
+
+        fixture.engine.play(videoRequest());
+        QTRY_COMPARE(fixture.backend->loads.size(), 1);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        fixture.engine.seek(900);
+        fixture.engine.seek(1500);
+        QCOMPARE(fixture.engine.position(), 1500.0);
+        QTRY_COMPARE(fixture.backend->loads.size(), 2);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        QCOMPARE(controls.size(), 2);
+        QCOMPARE(controls.at(0).value(u"position"_s).toDouble(), 900.0);
+        QCOMPARE(controls.at(1).value(u"position"_s).toDouble(), 1500.0);
+        QVERIFY(fixture.backend->loads.at(1).url.contains(u"set=job-rapid.2"_s));
+        QCOMPARE(fixture.backend->loads.at(1).start, 20.0);
+        QCOMPARE(fixture.engine.position(), 1500.0);
+        QCOMPARE(fixture.engine.duration(), 3600.0);
     }
 
     void reportsProgressOnPauseSeekAndEndThroughTheEngine()
