@@ -13,14 +13,24 @@ Item {
     property string publicId: ""
     property bool busy: false
     property string errorMessage: ""
+    property bool showButton: true
 
     readonly property alias button: menuButton
     readonly property alias menu: menuPopup
 
     signal finished(bool ok, bool watched, string error)
 
-    implicitWidth: menuButton.width
-    implicitHeight: menuButton.height
+    implicitWidth: root.showButton ? menuButton.implicitWidth : 0
+    implicitHeight: root.showButton ? menuButton.implicitHeight : 0
+
+    function openAt(source, x, y) {
+        if (!root.api || root.publicId.length === 0) return;
+        const mapped = source && typeof root.mapFromItem === "function"
+            ? root.mapFromItem(source, x, y) : ({ x: x, y: y });
+        if (menuPopup.opened) menuPopup.close();
+        menuPopup.showAt(mapped.x, mapped.y);
+        root.forceActiveFocus();
+    }
 
     function mark(watched) {
         if (root.busy) return;
@@ -54,6 +64,7 @@ Item {
     DesktopIconButton {
         id: menuButton
         objectName: "watchedMenuButton"
+        visible: root.showButton
         iconName: "more"
         tooltip: "Watched options"
         size: "iconSm"

@@ -395,6 +395,67 @@ TestCase {
         compare(api.requestsFor("PUT", "/api/user/artists/loved/artist1").length, 1);
     }
 
+    function test_party_entries_start_in_room_and_add_to_active_party() {
+        let activeSessions = [];
+        const api = createApi(songRoutes({
+            "GET /api/user/settings": ok(envelope([{ key: "party.may_host", value: true }])),
+            "GET /api/party/rooms": ok(envelope([{ publicId: "room1", name: "Friday" }])),
+            "GET /api/party/sessions/": function() { return ok(envelope(activeSessions.slice())); },
+            "POST /api/party/sessions/": ok(envelope({ publicId: "party-new" }), 201),
+            "POST /api/party/sessions/party-active/queue": ok(envelope({}))
+        }));
+        const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
+        const router = createTemporaryObject(fakeRouterComponent, testCase.Window.window.contentItem);
+        const auth = createTemporaryObject(fakeAuthComponent, testCase.Window.window.contentItem);
+        const host = createTemporaryObject(contextMenuHostComponent, testCase.Window.window.contentItem, {
+            api: api, controller: controller, router: router, auth: auth
+        });
+        const menuRoot = host.menu;
+        menuRoot.openFor(10, 10, "song", sampleSong());
+        wait(0);
+        compare(menuRoot.party.mayHost, true);
+        compare(menuRoot.party.rooms.length, 1);
+        verify(entryIndex(menuRoot, "partyStart") >= 0);
+        verify(entryIndex(menuRoot, "partyStartInRoom") >= 0);
+        compare(entryIndex(menuRoot, "partyAdd"), -1);
+
+        triggerMenuId(menuRoot, "partyStart");
+        wait(0);
+        let startRequests = api.requestsFor("POST", "/api/party/sessions/");
+        compare(startRequests.length, 1);
+        compare(startRequests[0].body.kind, "jam");
+        compare(startRequests[0].body.item.type, "song");
+        compare(startRequests[0].body.item.id, "song1");
+        compare(router.navigations[router.navigations.length - 1], "/party/party-new");
+
+        menuRoot.openFor(10, 10, "song", sampleSong());
+        wait(0);
+        const roomIndex = entryIndex(menuRoot, "partyStartInRoom");
+        verify(roomIndex >= 0);
+        menuRoot.menu.triggerIndex(roomIndex);
+        wait(0);
+        compare(menuRoot.menu.submenuOpen, true);
+        compare(menuRoot.menu.submenuModel[0].id, "partyRoom:room1");
+        menuRoot.menu.triggerSubmenuIndex(0);
+        wait(0);
+        startRequests = api.requestsFor("POST", "/api/party/sessions/");
+        compare(startRequests.length, 2);
+        compare(startRequests[1].body.roomId, "room1");
+
+        activeSessions = [{ publicId: "party-active", kind: "jam" }];
+        menuRoot.openFor(10, 10, "song", sampleSong());
+        wait(0);
+        compare(menuRoot.party.followedPartyId, "party-active");
+        verify(entryIndex(menuRoot, "partyAdd") >= 0);
+        triggerMenuId(menuRoot, "partyAdd");
+        wait(0);
+        const addRequests = api.requestsFor("POST", "/api/party/sessions/party-active/queue");
+        compare(addRequests.length, 1);
+        compare(addRequests[0].body.item.type, "song");
+        compare(addRequests[0].body.item.id, "song1");
+        verify(String(addRequests[0].body.requestId).length > 0);
+    }
+
     Component {
         id: rowHostComponent
         Item {
@@ -496,7 +557,11 @@ TestCase {
 
     function test_movie_card_opens_its_action_menu_on_right_click() {
         const api = createApi({
-            "GET /api/user/movies/loved/state": ok(envelope({ movie1: false }))
+            "GET /api/user/movies/loved/state": ok(envelope({ movie1: false })),
+            "GET /api/user/settings": ok(envelope([{ key: "party.may_host", value: true }])),
+            "GET /api/party/rooms": ok(envelope([])),
+            "GET /api/party/sessions/": ok(envelope([])),
+            "POST /api/party/sessions/": ok(envelope({ publicId: "party-movie" }), 201)
         });
         const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
         const router = createTemporaryObject(fakeRouterComponent, testCase.Window.window.contentItem);
@@ -507,6 +572,19 @@ TestCase {
         mouseClick(host.card, 40, 40, Qt.RightButton);
         wait(0);
         compare(host.card.menu.opened, true);
-        host.card.menu.close();
+        compare(host.card.party.mayHost, true);
+        let partyIndex = -1;
+        for (let i = 0; i < host.card.menu.model.length; ++i) {
+            if (host.card.menu.model[i].id === "partyStart") partyIndex = i;
+        }
+        verify(partyIndex >= 0);
+        host.card.menu.triggerIndex(partyIndex);
+        wait(0);
+        const startRequests = api.requestsFor("POST", "/api/party/sessions/");
+        compare(startRequests.length, 1);
+        compare(startRequests[0].body.kind, "watch_party");
+        compare(startRequests[0].body.item.type, "video");
+        compare(startRequests[0].body.item.id, "video1");
+        compare(router.navigations[router.navigations.length - 1], "/party/party-movie");
     }
 }

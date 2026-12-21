@@ -64,6 +64,24 @@ FocusScope {
         { label: "Ascending", value: "asc" },
         { label: "Descending", value: "desc" }
     ]
+    readonly property var allColumns: [
+        { id: "#", label: "#", width: 40 },
+        { id: "title", label: "Title", width: 300, sortField: "title" },
+        { id: "artist", label: "Artist", width: 150, sortField: "artist" },
+        { id: "album", label: "Album", width: 150, sortField: "album" },
+        { id: "year", label: "Year", width: 60, sortField: "year" },
+        { id: "genre", label: "Genre", width: 120 },
+        { id: "duration", label: "Duration", width: 64 },
+        { id: "bitrate", label: "Bitrate", width: 90 },
+        { id: "format", label: "Format", width: 80 },
+        { id: "createdAt", label: "Date Added", width: 120, sortField: "added" }
+    ]
+    property var columnOrder: ["#", "title", "artist", "album", "year", "genre", "duration", "bitrate", "format", "createdAt"]
+    property var visibleColumns: ["#", "title", "artist", "album", "year", "duration"]
+    property var columnWidths: ({
+        "#": 40, title: 300, artist: 150, album: 150, year: 60,
+        genre: 120, duration: 64, bitrate: 90, format: 80, createdAt: 120
+    })
 
     readonly property var timelineGroups: page.groupTimeline(page.timelineAlbums)
     readonly property var activityGroups: page.groupActivity(page.activityEntries)
@@ -84,6 +102,7 @@ FocusScope {
     readonly property alias listLoadMore: listLoadMore
     readonly property alias activityLoadMore: activityLoadMore
     readonly property alias refreshButton: refreshButton
+    readonly property alias listHeader: listHeaderItem
     readonly property alias sortCombo: sortCombo
     readonly property alias orderCombo: orderCombo
 
@@ -214,6 +233,28 @@ FocusScope {
             page.albumPage = meta.current_page !== undefined ? Number(meta.current_page) : page.albumPage + 1;
             page.albumLastPage = meta.last_page !== undefined ? Math.max(1, Number(meta.last_page)) : page.albumLastPage;
         });
+    }
+
+    function toggleColumn(columnId) {
+        const next = page.visibleColumns.slice();
+        const index = next.indexOf(columnId);
+        if (index >= 0) next.splice(index, 1);
+        else next.push(columnId);
+        page.visibleColumns = next;
+    }
+
+    function sortByField(field) {
+        if (String(field || "").length === 0) return;
+        if (page.songSort !== field) {
+            page.songSort = field;
+            page.songOrder = "asc";
+        } else if (page.songOrder === "asc") {
+            page.songOrder = "desc";
+        } else {
+            page.songSort = "title";
+            page.songOrder = "asc";
+        }
+        page.loadList(true);
     }
 
     function loadList(reset) {
@@ -686,6 +727,20 @@ FocusScope {
                     }
                 }
 
+                MusicListHeader {
+                    id: listHeaderItem
+                    objectName: "musicBrowseListHeader"
+                    width: parent.width
+                    columns: page.allColumns
+                    visibleColumns: page.visibleColumns
+                    columnOrder: page.columnOrder
+                    columnWidths: page.columnWidths
+                    sortField: page.songSort
+                    sortDirection: page.songOrder
+                    onSortRequested: function(field) { page.sortByField(field); }
+                    onColumnToggled: function(columnId) { page.toggleColumn(columnId); }
+                }
+
                 DesktopText {
                     visible: page.loadMoreError.length > 0
                     text: page.loadMoreError
@@ -697,34 +752,27 @@ FocusScope {
                     id: listSongsView
                     objectName: "musicBrowseSongList"
                     width: parent.width
-                    height: Math.max(120, parent.height - 86)
+                    height: Math.max(120, parent.height - 136)
                     clip: true
                     spacing: 2
                     model: page.songs
                     boundsBehavior: Flickable.StopAtBounds
                     ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-                    delegate: MusicTrackRow {
-                        readonly property int songIndex: index
+                    delegate: MusicListRow {
+                        objectName: "musicBrowseSongRow-" + index
                         width: ListView.view.width
-                        songData: modelData || ({})
+                        song: modelData || ({})
+                        songIndex: index
+                        columns: page.allColumns
+                        visibleColumns: page.visibleColumns
+                        columnOrder: page.columnOrder
+                        columnWidths: page.columnWidths
                         api: page.api
                         controller: page.controller
                         router: page.router
                         auth: page.auth
-                        numberText: String(index + 1)
-                        title: String(modelData.title || "Unknown")
-                        subtitle: [modelData.artistName, modelData.albumName].filter(function(v) {
-                            return v !== undefined && v !== null && String(v).length > 0;
-                        }).join(" · ")
-                        durationText: player.formatDuration(modelData.length !== undefined ? modelData.length : modelData.duration)
-                        available: modelData.available !== false
-                        badgeText: modelData.available === false ? "Unavailable" : ""
-                        showAdd: true
-                        showDetails: true
                         onActivated: page.playSong(songIndex)
-                        onAddRequested: page.openAddDialog(songIndex)
-                        onDetailsRequested: page.openSongDetails(songIndex)
                     }
                 }
 

@@ -305,6 +305,36 @@ TestCase {
         compare(controller.playEpisodeCalls[0].videoId, "video-episode-1");
         compare(controller.playEpisodeCalls[0].startSeconds, 30);
 
+        const seriesHeader = findChild(page, "seriesHeaderArea");
+        verify(seriesHeader !== null);
+        mouseClick(seriesHeader, 40, 40, Qt.RightButton);
+        wait(0);
+        compare(page.seriesWatchMenu.menu.opened, true);
+        page.seriesWatchMenu.menu.triggerIndex(0);
+        wait(0);
+        compare(requestsFor(api, "PUT", "/api/activity/watched/series/series-1").length, 1);
+
+        const seasonTabs = page.seasonTabsControl;
+        mouseClick(seasonTabs, 20, 12, Qt.RightButton);
+        wait(0);
+        const seasonContextMenu = findChild(page, "seasonContextWatchMenu");
+        verify(seasonContextMenu !== null);
+        compare(seasonContextMenu.menu.opened, true);
+        seasonContextMenu.menu.triggerIndex(0);
+        wait(0);
+        compare(requestsFor(api, "PUT", "/api/activity/watched/season/season-1").length, 1);
+
+        const episodeRow = page.episodeRepeater.itemAt(0);
+        verify(episodeRow !== null);
+        mouseClick(episodeRow, 20, 20, Qt.RightButton);
+        wait(0);
+        const episodeMenu = findChild(episodeRow, "watchedMenu");
+        verify(episodeMenu !== null);
+        verify(episodeMenu.opened);
+        episodeMenu.triggerIndex(0);
+        wait(0);
+        compare(requestsFor(api, "PUT", "/api/activity/watched/episode/episode-1").length, 1);
+
         page.markWatched("episode", "episode-1", true);
         wait(0);
         verify(page.episodeWatched(page.episodes[0]));
@@ -417,5 +447,17 @@ TestCase {
         compare(router.navigated[router.navigated.length - 1], "/people/person-1");
         page.backToSeries();
         compare(router.navigated[router.navigated.length - 1], "/tv/series/series-1");
+
+        const headerArea = findChild(page, "episodeHeaderArea");
+        verify(headerArea !== null);
+        mouseClick(headerArea, 40, 40, Qt.RightButton);
+        wait(0);
+        const headerWatchMenu = findChild(page, "episodeHeaderWatchMenu");
+        verify(headerWatchMenu !== null);
+        compare(headerWatchMenu.menu.opened, true);
+        headerWatchMenu.menu.triggerIndex(0);
+        wait(0);
+        compare(requestsFor(api, "PUT", "/api/activity/watched/episode/episode-1").length, 2);
+        compare(page.isWatched, true);
     }
 }

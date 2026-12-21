@@ -35,6 +35,7 @@ FocusScope {
     property int creditsPage: 1
     property var nextEpisode: null
     property var watchedOverrides: ({})
+    property string contextSeasonId: ""
     property string actionError: ""
 
     readonly property string seriesId: root.param("publicId")
@@ -506,6 +507,19 @@ FocusScope {
 
     Component.onCompleted: root.load()
 
+    DesktopWatchedMenu {
+        id: seasonContextWatchMenu
+        objectName: "seasonContextWatchMenu"
+        showButton: false
+        kind: "season"
+        publicId: ""
+        api: root.api
+        onFinished: function(ok, watched, error) {
+            if (ok) root.applyWatched("season", root.contextSeasonId, watched);
+            else root.actionError = error;
+        }
+    }
+
     Connections {
         target: root.router
         enabled: root.router !== null
@@ -563,9 +577,16 @@ FocusScope {
                 spacing: 18
                 visible: root.series !== null && !root.loading && root.errorMessage.length === 0
 
-                Row {
+                Item {
+                    id: seriesHeaderArea
+                    objectName: "seriesHeaderArea"
                     width: parent.width
-                    spacing: 20
+                    height: seriesHeaderRow.height
+
+                    Row {
+                        id: seriesHeaderRow
+                        width: parent.width
+                        spacing: 20
 
                     Rectangle {
                         width: 184
@@ -651,6 +672,19 @@ FocusScope {
                             elide: Text.ElideNone
                         }
                     }
+                    }
+
+                    MouseArea {
+                        id: seriesHeaderContextArea
+                        anchors.fill: parent
+                        acceptedButtons: Qt.RightButton
+                        z: 100
+                        onPressed: function(mouse) {
+                            if (mouse.button !== Qt.RightButton) return;
+                            seriesWatchMenuItem.openAt(seriesHeaderArea, mouse.x, mouse.y);
+                            mouse.accepted = true;
+                        }
+                    }
                 }
 
                 Rectangle {
@@ -731,7 +765,14 @@ FocusScope {
                         width: parent.width
                         model: root.seasonTabs
                         currentKey: root.selectedSeasonId
+                        contextMenuEnabled: true
                         onTabSelected: function(key) { root.selectSeason(key); }
+                        onTabContextRequested: function(index, key, source, x, y) {
+                            if (String(key).length === 0 || String(key) === "unseasoned") return;
+                            root.contextSeasonId = String(key);
+                            seasonContextWatchMenu.publicId = String(key);
+                            seasonContextWatchMenu.openAt(source, x, y);
+                        }
                     }
 
                     Row {
@@ -898,6 +939,7 @@ FocusScope {
                                     }
 
                                     DesktopWatchedMenu {
+                                        id: episodeWatchMenuItem
                                         anchors.verticalCenter: parent.verticalCenter
                                         kind: "episode"
                                         publicId: episodeRow.episode ? String(episodeRow.episode.publicId) : ""
@@ -907,6 +949,17 @@ FocusScope {
                                                 episodeRow.episode.publicId, watched);
                                             else root.actionError = error;
                                         }
+                                    }
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    acceptedButtons: Qt.RightButton
+                                    z: 100
+                                    onPressed: function(mouse) {
+                                        if (mouse.button !== Qt.RightButton) return;
+                                        episodeWatchMenuItem.openAt(episodeRow, mouse.x, mouse.y);
+                                        mouse.accepted = true;
                                     }
                                 }
                             }

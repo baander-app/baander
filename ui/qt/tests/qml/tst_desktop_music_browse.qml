@@ -316,6 +316,31 @@ TestCase {
         wait(0);
         compare(api.lastRequest("GET", "/api/songs/").query.order, "desc");
 
+        const listHeader = page.listHeader;
+        compare(listHeader.orderedColumns().length, 6);
+        listHeader.columnMenu.showAt(10, 10);
+        wait(0);
+        compare(listHeader.columnMenu.opened, true);
+        const yearToggle = findChild(listHeader.columnMenu.contentItem, "musicListColumnToggle-year");
+        verify(yearToggle !== null);
+        yearToggle.toggle();
+        wait(0);
+        compare(page.visibleColumns.indexOf("year"), -1);
+        compare(listHeader.orderedColumns().length, 5);
+        yearToggle.toggle();
+        wait(0);
+        verify(page.visibleColumns.indexOf("year") >= 0);
+        listHeader.columnMenu.close();
+        page.sortByField("year");
+        wait(0);
+        compare(api.lastRequest("GET", "/api/songs/").query.sort, "year");
+        const listRow = findChild(page, "musicBrowseSongRow-0");
+        verify(listRow !== null);
+        mouseClick(listRow, 40, 20, Qt.RightButton);
+        wait(0);
+        compare(listRow.contextMenu.menu.opened, true);
+        listRow.contextMenu.menu.close();
+
         page.setViewMode("timeline");
         wait(0);
         compare(page.state, "ready");

@@ -43,6 +43,7 @@ Item {
     readonly property alias addDialog: addDialog
     readonly property alias lyricsDialog: lyricsDialog
     readonly property alias infoDialog: infoDialog
+    readonly property alias party: partyHelper
 
     function hostItem() {
         if (root.Window.window && root.Window.window.contentItem) return root.Window.window.contentItem;
@@ -172,6 +173,8 @@ Item {
             if (entries.length > 0 && entries[entries.length - 1].separator !== true) entries.push({ separator: true });
             entries.push({ id: "addToPlaylist", label: "Add to Playlist", submenu: playlistSubmenu() });
             entries.push({ id: "addToQueue", label: "Add to Queue", enabled: available });
+            const songParty = partyHelper.menuEntries();
+            for (let i = 0; i < songParty.length; ++i) entries.push(songParty[i]);
             entries.push({ separator: true });
             entries.push({ id: "favorite", label: favoriteLabel(), enabled: favoriteEnabled() });
             entries.push({ id: "lyrics", label: "Lyrics" });
@@ -185,6 +188,8 @@ Item {
             entries.push({ id: "shuffleAll", label: "Shuffle All" });
             entries.push({ id: "playNext", label: "Play Next" });
             entries.push({ id: "playLast", label: "Play Last" });
+            const albumParty = partyHelper.menuEntries();
+            for (let i = 0; i < albumParty.length; ++i) entries.push(albumParty[i]);
             if (album.artistId.length > 0) {
                 entries.push({ separator: true });
                 entries.push({ id: "goToArtist", label: "Go to Artist" });
@@ -228,6 +233,17 @@ Item {
         root.playlistsError = "";
         root.playlistsGeneration += 1;
         root.infoMessage = "";
+        const partyType = root.kind === "song" ? "song" : (root.kind === "album" ? "album" : "");
+        let partyId = "";
+        let partyUnavailable = false;
+        if (partyType === "song") {
+            const song = songData();
+            partyId = song.publicId;
+            partyUnavailable = !song.available;
+        } else if (partyType === "album") {
+            partyId = albumData().publicId;
+        }
+        partyHelper.prepare(partyType, partyId, partyUnavailable);
         if (root.kind.length === 0 || favoriteId(root.kind).length === 0) return;
         root.refreshModel();
         menu.showAt(x, y);
@@ -575,6 +591,7 @@ Item {
         else if (id === "lyrics") lyricsDialog.openFor(songData());
         else if (id === "info") root.showInfo();
         else if (id === "choosePlaylist") root.choosePlaylist();
+        else if (id.indexOf("party") === 0) partyHelper.trigger(id);
         else if (id.indexOf("playlist:") === 0) {
             const playlistId = id.slice("playlist:".length);
             if (root.kind === "album") root.addAlbumToPlaylist(playlistId);
@@ -591,6 +608,19 @@ Item {
         id: player
         controller: root.controller
         api: root.api
+    }
+
+    DesktopPartyActions {
+        id: partyHelper
+        api: root.api
+        auth: root.auth
+        router: root.router
+        controller: root.controller
+    }
+
+    Connections {
+        target: partyHelper
+        function onChanged() { root.refreshModel(); }
     }
 
     DesktopMenu {

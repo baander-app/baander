@@ -20,6 +20,7 @@ FocusScope {
     property QtObject typeRoleOverride: null
     property int fontWeightOverride: -1
     property var foregroundOverride: null
+    property bool rightClickEnabled: false
     property bool destructive: variant === "destructive"
     readonly property bool hovered: mouse.containsMouse
     readonly property bool pressed: mouse.pressed
@@ -102,6 +103,7 @@ FocusScope {
 
     signal clicked()
     signal activated()
+    signal contextMenuRequested(real x, real y)
 
     function activate() {
         if (!root.enabled) return
@@ -173,6 +175,18 @@ FocusScope {
         onClicked: {
             root.forceActiveFocus()
             root.activate()
+        }
+    }
+
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.RightButton
+        enabled: root.rightClickEnabled
+        z: 1001
+        onPressed: function(mouse) {
+            if (mouse.button !== Qt.RightButton) return;
+            root.contextMenuRequested(mouse.x, mouse.y);
+            mouse.accepted = true;
         }
     }
 

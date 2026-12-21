@@ -10,11 +10,13 @@ FocusScope {
     property var model: []
     property string currentKey: ""
     property bool compact: false
+    property bool contextMenuEnabled: false
 
     readonly property int count: model ? model.length : 0
     property alias repeater: tabRepeater
 
     signal tabSelected(string key)
+    signal tabContextRequested(int index, string key, var source, real x, real y)
 
     implicitWidth: tabRow.implicitWidth
     implicitHeight: 32
@@ -47,6 +49,7 @@ FocusScope {
             id: tabRepeater
             model: root.model
             delegate: DesktopButton {
+                id: tabButton
                 readonly property string key: String(modelData.key !== undefined ? modelData.key : modelData)
                 objectName: "tab-" + key
                 text: String(modelData.label !== undefined ? modelData.label : key)
@@ -56,7 +59,11 @@ FocusScope {
                 horizontalPaddingOverride: root.compact ? 6 : -1
                 variant: root.currentKey === key ? "secondary" : "ghost"
                 checkable: false
+                rightClickEnabled: root.contextMenuEnabled
                 onClicked: root.select(key)
+                onContextMenuRequested: function(x, y) {
+                    root.tabContextRequested(index, key, tabButton, x, y)
+                }
             }
         }
     }

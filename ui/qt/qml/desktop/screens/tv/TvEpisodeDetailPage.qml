@@ -259,6 +259,19 @@ FocusScope {
 
     Component.onCompleted: root.load()
 
+    DesktopWatchedMenu {
+        id: episodeHeaderWatchMenu
+        objectName: "episodeHeaderWatchMenu"
+        showButton: false
+        kind: "episode"
+        publicId: root.episodeId
+        api: root.api
+        onFinished: function(ok, watched, error) {
+            if (ok) root.watchedOverride = watched;
+            else root.actionError = error;
+        }
+    }
+
     Rectangle {
         anchors.fill: parent
         color: DesktopTheme.color.background
@@ -299,7 +312,14 @@ FocusScope {
                 spacing: 18
                 visible: root.hasEpisode && !root.loading && root.errorMessage.length === 0
 
+                Item {
+                    id: episodeHeaderArea
+                    objectName: "episodeHeaderArea"
+                    width: parent.width
+                    height: episodeHeaderRow.height
+
                 Row {
+                    id: episodeHeaderRow
                     width: parent.width
                     spacing: 20
 
@@ -431,6 +451,19 @@ FocusScope {
                             color: DesktopTheme.color.destructive
                             wrapMode: Text.WordWrap
                             elide: Text.ElideNone
+                        }
+                    }
+                    }
+
+                    MouseArea {
+                        id: episodeHeaderContextArea
+                        anchors.fill: parent
+                        acceptedButtons: Qt.RightButton
+                        z: 100
+                        onPressed: function(mouse) {
+                            if (mouse.button !== Qt.RightButton) return;
+                            episodeHeaderWatchMenu.openAt(episodeHeaderArea, mouse.x, mouse.y);
+                            mouse.accepted = true;
                         }
                     }
                 }

@@ -6,10 +6,13 @@ qt_add_qml_module(desktop_screens
         DesktopPlaceholderPage.qml
         DesktopRouteView.qml
         DesktopItemContextMenu.qml
+        DesktopPartyActions.qml
         music/MusicAddToPlaylistDialog.qml
         music/MusicApi.qml
         music/MusicLyricsDialog.qml
         music/MusicBrowsePage.qml
+        music/MusicListHeader.qml
+        music/MusicListRow.qml
         music/MusicBrowserColumn.qml
         music/MusicColumnBrowser.qml
         music/MusicCoverCard.qml

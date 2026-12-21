@@ -4995,6 +4995,42 @@
     },
     {
       "method": "get",
+      "path": "/api/party/sessions/",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.kind"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/party/sessions/",
+      "request": [
+        "kind",
+        "item",
+        "roomId"
+      ],
+      "responses": {
+        "201": [
+          "data.publicId"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/party/sessions/{publicId}/queue",
+      "request": [
+        "requestId",
+        "item"
+      ],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "get",
       "path": "/api/party/sessions/invitations",
       "request": [],
       "responses": {

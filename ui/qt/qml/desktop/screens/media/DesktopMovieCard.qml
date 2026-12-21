@@ -13,6 +13,7 @@ FocusScope {
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
     property var controller: typeof appController !== "undefined" ? appController : null
     property var router: null
+    property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property string collectionId: ""
 
     property bool favorite: false
@@ -21,6 +22,7 @@ FocusScope {
     property bool busy: false
     property string actionError: ""
     property var pendingPlay: null
+    property int partyRevision: 0
 
     readonly property string movieId: root.movie && root.movie.publicId ? String(root.movie.publicId) : ""
     readonly property string movieTitle: root.movie && root.movie.title ? String(root.movie.title) : "Untitled"
@@ -46,6 +48,7 @@ FocusScope {
     readonly property alias menu: actionMenu
     readonly property alias playButton: playButtonState
     readonly property alias errorLabel: errorText
+    readonly property alias party: partyHelper
 
     signal changed()
     signal openRequested()
@@ -92,9 +95,13 @@ FocusScope {
     }
 
     function buildActions() {
+        root.partyRevision;
         const list = [];
         list.push({ id: "play", label: root.resumable ? "Resume" : "Play", icon: "play",
                     enabled: root.primaryVideo() !== null && !root.busy });
+        list.push({ id: "open", label: "Open details", icon: "info" });
+        const partyEntries = partyHelper.menuEntries();
+        for (let i = 0; i < partyEntries.length; ++i) list.push(partyEntries[i]);
         list.push({ id: root.isWatched ? "unwatched" : "watched",
                     label: root.isWatched ? "Mark as unwatched" : "Mark as watched", icon: "check",
                     enabled: root.movieId.length > 0 && !root.busy });
@@ -108,8 +115,14 @@ FocusScope {
             list.push({ id: "removeFromCollection", label: "Remove from this collection", icon: "trash",
                         danger: true, enabled: root.movieId.length > 0 && !root.busy });
         }
-        list.push({ id: "open", label: "Open details", icon: "info" });
         return list;
+    }
+
+    function prepareContextMenu() {
+        const videoId = root.movie && root.movie.defaultVideoPublicId
+            ? String(root.movie.defaultVideoPublicId) : "";
+        partyHelper.prepare("video", videoId, videoId.length === 0);
+        root.refreshFavoriteState();
     }
 
     function refreshFavoriteState() {
@@ -270,6 +283,7 @@ FocusScope {
         else if (id === "addToCollection") root.addToCollectionRequested(root.movie);
         else if (id === "removeFromCollection") root.removeFromCollection();
         else if (id === "open") root.openDetail();
+        else if (id.indexOf("party") === 0) partyHelper.trigger(id);
     }
 
     QtObject {
@@ -293,7 +307,7 @@ FocusScope {
             if (mouse.button !== Qt.RightButton) return;
             if (actionMenu.opened) actionMenu.close();
             else {
-                root.refreshFavoriteState();
+                root.prepareContextMenu();
                 actionMenu.showAt(mouse.x, mouse.y);
             }
             mouse.accepted = true;
@@ -440,6 +454,19 @@ FocusScope {
         width: 220
         model: root.actions
         onTriggered: function(id) { root.triggerAction(id); }
-        onOpened: root.refreshFavoriteState()
+        onOpened: root.prepareContextMenu()
+    }
+
+    DesktopPartyActions {
+        id: partyHelper
+        api: root.api
+        auth: root.auth
+        router: root.router
+        controller: root.controller
+    }
+
+    Connections {
+        target: partyHelper
+        function onChanged() { root.partyRevision += 1; }
     }
 }

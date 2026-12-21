@@ -643,7 +643,12 @@ Lyrics and Get Info; album entries cover Play All, Shuffle All, Play Next/Last, 
 submenu, Favorites and Get Info; artist entries cover Play/Shuffle All Songs, Favorites and Get Info.
 `MusicLyricsDialog` reads cached lyrics, renders synced or plain lines and offers admins a LRCLIB fetch;
 `MusicEngine::insertAfterCurrent()` and `addToQueue()` update the live queue without restarting playback.
-Movie cards open their action menu on right-click as well as the More button.
+Movie cards open their action menu on right-click as well as the More button, including the party entries
+from `DesktopPartyActions` (Start a jam/watch party, room submenu and Add to party when following a
+matching party). `MusicListHeader` drives the browse list columns with sortable headers and a right-click
+column visibility checklist rendered by `MusicListRow`. `DesktopWatchedMenu` opens on right-click for the
+series header, season tabs, episode rows and episode detail header, and `DesktopTabs` forwards per-tab
+right-clicks through `tabContextRequested`.
 
 `DesktopRouter` (`qml/desktop/shell/DesktopRouter.qml`) holds `route` (path plus query), `path`, parsed `query`,
 `history`/`historyIndex`, `canGoBack`/`canGoForward`, `mediaMode`, and `navigate()`, `replace()`, `back()`,
