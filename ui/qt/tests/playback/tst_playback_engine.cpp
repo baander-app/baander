@@ -606,6 +606,28 @@ private slots:
         QVERIFY(!fixture.engine.refreshRateSwitched());
     }
 
+    void playbackPlacesTheMpvWindowOnTheConfiguredDisplay()
+    {
+        EngineFixture fixture;
+        fixture.engine.setDisplayId(u"HDMI-A-1"_s);
+        fixture.server.setHandler([](const LocalHttpServer::Request &request) {
+            if (request.path == "/api/stream/delivery") {
+                const QJsonObject body = requestBody(request);
+                return jsonResponse(200, deliveryAnswer(
+                    body.value(u"requestId"_s).toString(),
+                    u"https://media.baander.app/api/stream/video?id=video-arrival&sig=sig&exp=4102444800"_s));
+            }
+            return jsonResponse(404, QJsonObject{});
+        });
+        fixture.engine.play(videoRequest());
+        QTRY_COMPARE(fixture.backend->loads.size(), 1);
+        QCOMPARE(fixture.backend->properties.value(u"fs-screen-name"_s), u"HDMI-A-1"_s);
+
+        fixture.engine.setDisplayId(u"DP-2"_s);
+        QCOMPARE(fixture.backend->properties.value(u"fs-screen-name"_s), u"DP-2"_s);
+        fixture.engine.stop();
+    }
+
     void renderContextModeUsesLibmpvOptionsAndDelegatesHooksWithoutRestarting()
     {
         EngineFixture fixture;

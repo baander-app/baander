@@ -220,6 +220,7 @@ private:
     void clearEncodedSignWait();
     void loadUrl(const QString &url, qint64 expiresAtMs, double sourcePosition, double mediaStart,
                  bool paused);
+    void applyDisplayScreen();
     void beginRenegotiation(DeliveryPurpose purpose, double position, bool paused);
     void scheduleExpiryCheck();
     void restoreRefreshRate();

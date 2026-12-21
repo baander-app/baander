@@ -205,7 +205,18 @@ void VideoPlaybackEngine::setDisplayId(const QString &displayId)
         || state_ == QStringLiteral("loading");
     restoreRefreshRate();
     displayId_ = displayId;
+    applyDisplayScreen();
     if (playing && refreshRateMatchingEnabled_ && frameRate > 0) beginRefreshRateSwitch(frameRate);
+}
+
+void VideoPlaybackEngine::applyDisplayScreen()
+{
+    if (!backend_ || displayId_.isEmpty()) return;
+    if (mpvOverrides_.contains(QStringLiteral("fs-screen-name"))
+        || mpvOverrides_.contains(QStringLiteral("fs-screen"))) {
+        return;
+    }
+    backend_->setPropertyString(QStringLiteral("fs-screen-name"), displayId_);
 }
 
 void VideoPlaybackEngine::setRenderMode(VideoRenderMode mode)
@@ -369,6 +380,7 @@ void VideoPlaybackEngine::play(const VideoPlaybackRequest &request)
         return;
     }
     applyVolumeToBackend();
+    applyDisplayScreen();
     state_ = QStringLiteral("negotiating");
     emit stateChanged();
     emit deliveryChanged();
@@ -422,6 +434,7 @@ void VideoPlaybackEngine::playPresentation(const QUrl &source, bool loop, int se
         return;
     }
     applyVolumeToBackend();
+    applyDisplayScreen();
     backend_->setPropertyString(QStringLiteral("loop-file"), loop ? QStringLiteral("inf") : QStringLiteral("no"));
     state_ = QStringLiteral("loading");
     paused_ = false;

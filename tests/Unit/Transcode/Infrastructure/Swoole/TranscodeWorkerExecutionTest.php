@@ -89,6 +89,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
 {
     private string $root;
     private TranscodeJob $job;
+    private Video $video;
     private TranscodeSession $session;
     private ?TranscodeExecutionClaim $current;
     private TranscodeSessionSubscriber $worker;
@@ -106,6 +107,9 @@ final class TranscodeWorkerExecutionTest extends TestCase
     /** Whether the encoder admission and completion named was hardware; null until reported. */
     private ?bool $admittedHardware = null;
     private ?bool $completedHardware = null;
+    /** The source height admission and completion named; null until reported. */
+    private ?int $admittedSourceHeight = null;
+    private ?int $completedSourceHeight = null;
     /** The encoder the worker resolves; replaced before a worker runs. */
     private SegmentEncoder $segmentEncoder;
     private int $releases = 0;
@@ -151,7 +155,8 @@ final class TranscodeWorkerExecutionTest extends TestCase
         $this->root = sys_get_temp_dir() . '/baander-worker-video-' . (random_bytes(8) |> bin2hex(...));
         mkdir($this->root, 0700);
         file_put_contents($this->root . '/source', 'source');
-        $video = Video::create($this->root . '/source', hash_file('xxh3', $this->root . '/source'));
+        $this->video = Video::create($this->root . '/source', hash_file('xxh3', $this->root . '/source'), height: 720, width: 1280);
+        $video = $this->video;
         $this->job = TranscodeJob::create($video->getId(), QualityTier::p720(), $this->root, Uuid::generate());
         $this->session = TranscodeSession::create(Uuid::generate(), $this->job->getId(), $video->getId(), AudioProfile::streamingStereo());
         $this->current = $this->claim(1, 1);
@@ -275,6 +280,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
         $admission->method('admit')->willReturnCallback(function (Uuid $jobId, string $tier, int $bitrate, int $height, bool $hardware): void {
             ++$this->allocations;
             $this->admittedHardware = $hardware;
+            $this->admittedSourceHeight = $height;
         });
         $admission->method('observe')->willReturnCallback(function (Uuid $jobId, EncoderWork $work): void {
             $this->observedWork[] = [$work->cpuSeconds, $work->outputSeconds];
@@ -283,6 +289,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
             --$this->allocations;
             $this->completedWork = [$work->cpuSeconds, $work->outputSeconds];
             $this->completedHardware = $hardware;
+            $this->completedSourceHeight = $height;
         });
         $storage = new TranscodeFileStorage(new SegmentFileResolver($this->root));
         $this->segmentEncoder = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), EncoderProfile::software('libx264'));
@@ -1125,6 +1132,25 @@ final class TranscodeWorkerExecutionTest extends TestCase
         return $command[0] === NativeMediaCommand::CONFINEMENT_LAUNCHER
             ? $command[array_search('--', $command, true) + 1]
             : $command[0];
+    }
+
+    public function testAdmissionAndCompletionNameTheSourceHeightRatherThanTheOutputTierHeight(): void
+    {
+        $this->video->updateMetadata(height: 1080, width: 1920);
+        $this->sourceProbeOutput = [
+            'format' => ['duration' => $this->sourceDuration, 'format_name' => 'matroska,webm', 'start_time' => 0.0],
+            'packets' => [],
+            'streams' => [
+                ['index' => 0, 'codec_type' => 'video', 'codec_name' => 'h264', 'width' => 1920, 'height' => 1080, 'r_frame_rate' => '0/0', 'has_b_frames' => 0],
+                ['index' => 1, 'codec_type' => 'audio', 'codec_name' => 'aac', 'channels' => 2, 'sample_rate' => '48000'],
+            ],
+        ];
+
+        $this->worker->run($this->current, static fn(): bool => false);
+
+        self::assertSame(['accepted', 'ready', 'complete'], $this->observed);
+        self::assertSame(1080, $this->admittedSourceHeight);
+        self::assertSame(1080, $this->completedSourceHeight);
     }
 
     public function testCompletionPublishesActualCodecAndGenerationAndReleasesAllocation(): void

@@ -119,7 +119,8 @@ apply. The saved series choice remains available for later episodes.
 | --- | --- |
 | SRT/WebVTT on a capable web player | Native text over the video; selecting it adds no video encode. |
 | ASS/SSA on a capable web player | Client libass renders the authored script and attached fonts; selecting it adds no video encode. |
-| PGS/VobSub, or text on a destination without a suitable renderer | Burn-in includes subtitles in every encoded video frame and requires a video transcode slot. |
+| PGS/VobSub on a destination that selects tracks in the file | The original file plays with its embedded subtitle track; a copy or encode burns the subtitle in. |
+| PGS/VobSub on a destination that does not select tracks in the file, or any subtitle on a destination without a suitable renderer | Burn-in includes subtitles in every encoded video frame and requires a video transcode slot. |
 
 A DVD or Blu-ray title lists the disc's own bitmap subtitles: DVD subpicture streams
 and Blu-ray PGS streams. A selected one is burned in, and the encoder reads it from

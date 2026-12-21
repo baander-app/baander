@@ -41,6 +41,9 @@ use App\Transcode\Application\Settings\TranscodeSettingDefinitions;
 
 final readonly class DeliveryDecisionService implements DeliveryDecisionPortInterface, OriginalPlayabilityInterface
 {
+    /** Bitmap subtitle codecs a browser cannot render over the video, but a file player can render from the source. */
+    private const array BITMAP_SUBTITLE_CODECS = ['hdmv_pgs_subtitle', 'dvd_subtitle', 'dvb_subtitle'];
+
     public function __construct(
         private PlaybackMediaAccessInterface $access,
         private MediaReadScopeProviderInterface $scopes,
@@ -74,6 +77,7 @@ final readonly class DeliveryDecisionService implements DeliveryDecisionPortInte
     {
         $scope = $this->videoScope($owner, $id, $party);
         $subtitle = null;
+        $embeddedBitmapSubtitle = false;
         if ($destination->selectedSubtitleKey !== null) {
             $subtitle = $this->subtitles?->resolve($id, $scope, $destination->selectedSubtitleKey);
             if ($subtitle === null || $subtitle->sourceKind === 'font') {
@@ -82,8 +86,16 @@ final readonly class DeliveryDecisionService implements DeliveryDecisionPortInte
             if ($destination->selectedSubtitleRevision !== null && $destination->selectedSubtitleRevision !== $subtitle->revision) {
                 return new DeliveryDecision(DeliveryKind::Incompatible, 'subtitle_selection_stale');
             }
-            if (!$destination->subtitleRendererSupported || in_array($subtitle->codec, ['hdmv_pgs_subtitle', 'dvd_subtitle', 'dvb_subtitle'], true)) {
+            if (!$destination->subtitleRendererSupported) {
                 $destination = $destination->withSubtitleBurnIn(true);
+            } elseif (in_array($subtitle->codec, self::BITMAP_SUBTITLE_CODECS, true)) {
+                // A player that selects tracks in the file renders the source's bitmap subtitle itself;
+                // only a delivery that still has to encode the video needs it burned into the picture.
+                if ($destination->selectsTracksInFile) {
+                    $embeddedBitmapSubtitle = true;
+                } else {
+                    $destination = $destination->withSubtitleBurnIn(true);
+                }
             }
         } elseif ($destination->subtitleBurnIn) {
             return new DeliveryDecision(DeliveryKind::Incompatible, 'subtitle_selection_required');
@@ -134,6 +146,14 @@ final readonly class DeliveryDecisionService implements DeliveryDecisionPortInte
             discTitle: $source->discTitle,
         );
         $choices = $this->qualityChoices->choices($source->width, $source->height);
+        if (
+            $embeddedBitmapSubtitle
+            && !$destination->subtitleBurnIn
+            && $this->compatibility->decide($media, $destination)->kind !== DeliveryKind::Original
+        ) {
+            // A copy or an encode over HLS cannot carry the file's bitmap subtitle track.
+            $destination = $destination->withSubtitleBurnIn(true);
+        }
 
         return $this->decideMedia($owner, $id, $destination, $requestId, $source, $media, $subtitle, $choices, $party)
             ->withSourceQuality($this->playsSourceQuality($media, $destination, $choices));

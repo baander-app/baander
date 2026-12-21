@@ -141,7 +141,8 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                 $hardware = ($selection?->selectedSubtitleKey === null ? $this->encoder() : $this->encoder()->forSubtitleBurnIn())
                     ->getEncoderProfile()
                     ->isHardware();
-                $this->admission?->admit($jobId, $tier->name, $tier->videoBitrate, 1080, $hardware);
+                $sourceHeight = $this->videos->findByUuid($job->getVideoId())?->getHeight() ?? $tier->height;
+                $this->admission?->admit($jobId, $tier->name, $tier->videoBitrate, $sourceHeight, $hardware);
                 $admitted = true;
             }
             $claimToAdmissionMs = self::elapsedMilliseconds($workerStartedAt, hrtime(true));

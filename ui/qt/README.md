@@ -37,7 +37,8 @@ another member's playback transfer prepare with the TV prompt, member switch or 
 screens beside the catalog, sign-in and playback screens.
 
 `playback` negotiates delivery for a video, loads the resulting signed URL in an in-process libmpv handle with
-`start=` for resume, waits for an encoded stream to finish preparing, keeps the source's full runtime on the
+`start=` for resume, places the native fullscreen video window on the display that holds the app window,
+waits for an encoded stream to finish preparing, keeps the source's full runtime on the
 progress bar while an encoded EVENT playlist grows, seeks an encoded stream through its transcode session and
 waits for the worker's new generation, heartbeats and pauses its transcode session while loaded, and cancels it
 on stop or failure, selects embedded tracks by FFmpeg stream index, reports viewing progress at the web player's cadence

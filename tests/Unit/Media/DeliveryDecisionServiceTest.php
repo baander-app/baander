@@ -68,6 +68,27 @@ final class DeliveryDecisionServiceTest extends TestCase
         self::assertSame('subtitle_selection_stale', $service->video(new Uuid(), new PublicId(), new DeliveryDestination(['mp4'], ['h264'], ['aac'], selectedSubtitleKey: 's2', selectedSubtitleRevision: 'previous-revision'))->reason);
     }
 
+    public function testABitmapSubtitleOnAFilePlayerKeepsDirectPlaybackButBurnsInWhenAnEncodeIsNeeded(): void
+    {
+        $videos = $this->video('movie.mkv', 'matroska,webm');
+        $metadata = $videos->getSourceMetadata(new PublicId(), LibraryReadScope::unrestricted());
+        $inventory = $this->createStub(VideoSubtitleInventoryPort::class);
+        $inventory->method('resolve')->willReturn(
+            new VideoSubtitleAsset($metadata, 's3', 'hdmv_pgs_subtitle', 'embedded', 'revision', 3),
+        );
+        $service = $this->service(videos: $videos, subtitles: $inventory, profile: new DeploymentProfile());
+        $destination = static fn(array $containers): DeliveryDestination => new DeliveryDestination(
+            $containers, ['h264'], ['aac'], transports: ['file', 'hls'],
+            selectedSubtitleKey: 's3', selectsTracksInFile: true,
+        );
+
+        $direct = $service->video(new Uuid(), new PublicId(), $destination(['matroska']));
+        $encoded = $service->video(new Uuid(), new PublicId(), $destination(['mp4']));
+
+        self::assertSame([DeliveryKind::Original, 'independent'], [$direct->kind, $direct->subtitleDelivery]);
+        self::assertSame([DeliveryKind::Encoded, 'burn-in'], [$encoded->kind, $encoded->subtitleDelivery]);
+    }
+
     public function testBurnedCacheRequiresTheSameTrackRevisionAndOffset(): void
     {
         $videos = $this->video('movie.mp4', 'mov,mp4,m4a,3gp,3g2,mj2');
