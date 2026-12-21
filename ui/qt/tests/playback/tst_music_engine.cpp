@@ -387,6 +387,38 @@ class MusicEngineTest : public QObject
     Q_OBJECT
 
 private slots:
+    void insertAfterCurrentAndAddToQueueEditTheQueueInPlace()
+    {
+        MusicFixture fixture;
+        QVERIFY(fixture.queue.startPlaylist(u"album"_s, u"Album"_s, fixture.twoTracks()));
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        QCOMPARE(fixture.queue.currentIndex(), 0);
+
+        const QVariantMap inserted{{u"publicId"_s, u"song-3"_s}, {u"title"_s, u"Three"_s}};
+        QVERIFY(fixture.engine.insertAfterCurrent({inserted}));
+        QCOMPARE(fixture.queue.queue().size(), 3);
+        QCOMPARE(fixture.queue.currentIndex(), 0);
+        QCOMPARE(fixture.queue.queue().at(1).toMap().value(u"publicId"_s).toString(), u"song-3"_s);
+        QCOMPARE(fixture.queue.queue().at(2).toMap().value(u"publicId"_s).toString(), u"song-2"_s);
+        QCOMPARE(fixture.queue.currentTrack().value(u"publicId"_s).toString(), u"song-1"_s);
+        QCOMPARE(fixture.engine.state(), u"playing"_s);
+
+        const QVariantMap duplicate{{u"publicId"_s, u"song-2"_s}, {u"title"_s, u"Two"_s}};
+        const QVariantMap appended{{u"publicId"_s, u"song-4"_s}, {u"title"_s, u"Four"_s}};
+        QVERIFY(fixture.engine.addToQueue({duplicate, appended}));
+        QCOMPARE(fixture.queue.queue().size(), 4);
+        QCOMPARE(fixture.queue.queue().at(3).toMap().value(u"publicId"_s).toString(), u"song-4"_s);
+        QCOMPARE(fixture.queue.currentIndex(), 0);
+        QVERIFY(fixture.engine.addToQueue({duplicate, appended}));
+        QCOMPARE(fixture.queue.queue().size(), 4);
+
+        MusicFixture empty;
+        QVERIFY(empty.engine.insertAfterCurrent({inserted}));
+        QCOMPARE(empty.queue.queue().size(), 1);
+        QCOMPARE(empty.queue.currentIndex(), 0);
+        QCOMPARE(empty.queue.currentTrack().value(u"publicId"_s).toString(), u"song-3"_s);
+    }
+
     void processedAndBitPerfectIndicatorFollowSettingsAndFormats()
     {
         MusicFixture fixture;

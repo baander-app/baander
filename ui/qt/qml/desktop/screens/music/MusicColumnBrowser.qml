@@ -448,6 +448,11 @@ FocusScope {
                     readonly property int songIndex: index
                     objectName: "columnBrowserSong-" + index
                     width: songsList.width
+                    songData: modelData || ({})
+                    api: root.api
+                    controller: root.controller
+                    router: root.router
+                    auth: root.auth
                     numberText: String(index + 1)
                     title: String(modelData.title || "Unknown")
                     subtitle: [modelData.artistName, modelData.albumName].filter(function(value) {

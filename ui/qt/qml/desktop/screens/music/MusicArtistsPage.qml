@@ -282,6 +282,12 @@ FocusScope {
                                 objectName: "musicArtistCard-" + index
                                 width: 168
                                 height: 216
+                                contextKind: "artist"
+                                contextItem: artist
+                                api: page.api
+                                controller: page.controller
+                                router: page.router
+                                auth: page.auth
                                 title: String(artist.name || "Unknown artist")
                                 subtitle: page.subtitleOf(artist)
                                 artworkSource: page.artworkOf(artist)

@@ -91,6 +91,10 @@ public:
     /** The box's playback volume, 0..1, mapped to mpv's 0..100 volume scale. */
     double volume() const { return playbackVolume_; }
     Q_INVOKABLE void setVolume(double volume);
+    /** Inserts tracks after the current queue entry without restarting playback. */
+    Q_INVOKABLE bool insertAfterCurrent(const QVariantList &tracks);
+    /** Appends tracks that are not already queued to the end of the queue. */
+    Q_INVOKABLE bool addToQueue(const QVariantList &tracks);
     bool applyQueueEdit(const QVariantList &tracks, int currentIndex);
     int currentIndex() const { return activeQueueIndex_; }
     QVariantMap currentTrack() const;

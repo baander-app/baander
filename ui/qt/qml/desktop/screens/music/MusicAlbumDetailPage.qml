@@ -391,6 +391,11 @@ FocusScope {
                             readonly property var song: modelData || ({})
                             objectName: "musicAlbumTrack-" + index
                             width: parent ? parent.width : 0
+                            songData: song
+                            api: page.api
+                            controller: page.controller
+                            router: page.router
+                            auth: page.auth
                             numberText: String(song.track !== undefined && song.track !== null ? song.track : index + 1)
                             title: String(song.title || "Unknown")
                             subtitle: [song.artistName, song.albumName || page.albumTitle].filter(function(v) {

@@ -610,6 +610,12 @@ FocusScope {
                                 readonly property var album: modelData || ({})
                                 width: 168
                                 height: 216
+                                contextKind: "album"
+                                contextItem: album
+                                api: page.api
+                                controller: page.controller
+                                router: page.router
+                                auth: page.auth
                                 title: String(album.title || "Untitled")
                                 subtitle: page.albumSubtitle(album)
                                 artworkSource: page.albumArtwork(album)
@@ -701,6 +707,11 @@ FocusScope {
                     delegate: MusicTrackRow {
                         readonly property int songIndex: index
                         width: ListView.view.width
+                        songData: modelData || ({})
+                        api: page.api
+                        controller: page.controller
+                        router: page.router
+                        auth: page.auth
                         numberText: String(index + 1)
                         title: String(modelData.title || "Unknown")
                         subtitle: [modelData.artistName, modelData.albumName].filter(function(v) {
@@ -778,6 +789,12 @@ FocusScope {
                                                 readonly property var album: modelData || ({})
                                                 width: 112
                                                 height: 150
+                                                contextKind: "album"
+                                                contextItem: album
+                                                api: page.api
+                                                controller: page.controller
+                                                router: page.router
+                                                auth: page.auth
                                                 title: String(album.title || "Untitled")
                                                 subtitle: page.albumSubtitle(album)
                                                 artworkSource: page.albumArtwork(album)
@@ -823,6 +840,18 @@ FocusScope {
                                 delegate: MusicTrackRow {
                                     readonly property var entry: modelData || ({})
                                     width: parent ? parent.width : 0
+                                    songData: ({
+                                        publicId: String(entry.songId || ""),
+                                        title: String(entry.songTitle || entry.songId || "Unknown"),
+                                        artistName: String(entry.artistName || ""),
+                                        albumName: String(entry.albumName || ""),
+                                        albumId: String(entry.albumId || ""),
+                                        available: entry.songAvailable !== false && !!entry.songId
+                                    })
+                                    api: page.api
+                                    controller: page.controller
+                                    router: page.router
+                                    auth: page.auth
                                     title: String(entry.songTitle || entry.songId || "Unknown")
                                     subtitle: [entry.artistName, entry.albumName].filter(function(v) {
                                         return v !== undefined && v !== null && String(v).length > 0;
@@ -898,8 +927,22 @@ FocusScope {
 
                                 delegate: MusicCoverCard {
                                     readonly property var rec: modelData || ({})
+                                    readonly property var contextTarget: ({
+                                        publicId: String(rec.target_id || ""),
+                                        title: String(rec.targetTitle || rec.name || ""),
+                                        name: String(rec.targetTitle || rec.name || ""),
+                                        artistName: String(rec.targetArtistName || ""),
+                                        coverImage: { url: String(rec.coverImageUrl || "") }
+                                    })
                                     width: 138
                                     height: 188
+                                    contextKind: rec.target_type === "artist" ? "artist"
+                                        : (rec.target_type === "album" ? "album" : "song")
+                                    contextItem: contextTarget
+                                    api: page.api
+                                    controller: page.controller
+                                    router: page.router
+                                    auth: page.auth
                                     title: String(rec.targetTitle || rec.target_id || rec.name || "Recommendation")
                                     subtitle: String(rec.targetArtistName || rec.target_type || "")
                                     artworkSource: String(rec.coverImageUrl || "")

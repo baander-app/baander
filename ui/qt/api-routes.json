@@ -1099,6 +1099,32 @@
     },
     {
       "method": "post",
+      "path": "/api/songs/{publicId}/lyrics/fetch",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.plainLyrics",
+          "data.syncedLyrics",
+          "data.source",
+          "data.isInstrumental"
+        ],
+        "403": [],
+        "404": [
+          "error.message"
+        ],
+        "409": [
+          "error.message"
+        ],
+        "422": [
+          "error.message"
+        ],
+        "503": [
+          "error.message"
+        ]
+      }
+    },
+    {
+      "method": "post",
       "path": "/api/auth/login",
       "request": [
         "email",

@@ -11,6 +11,7 @@ FocusScope {
     property string numberText: ""
     property string title: ""
     property string subtitle: ""
+    property string songId: ""
     property string artworkSource: ""
     property string durationText: ""
     property string badgeText: ""
@@ -25,6 +26,15 @@ FocusScope {
     property bool canMoveUp: true
     property bool canMoveDown: true
     property bool selected: false
+    property var songData: ({})
+    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
+    property var controller: typeof appController !== "undefined" ? appController : null
+    property var router: null
+    property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
+
+    readonly property var contextItem: root.songData && Object.keys(root.songData).length > 0
+        ? root.songData
+        : ({ publicId: root.songId, title: root.title, available: root.available })
 
     readonly property alias loveButton: loveButton
     readonly property alias detailsButton: detailsButton
@@ -33,6 +43,7 @@ FocusScope {
     readonly property alias moveUpButton: moveUpButton
     readonly property alias moveDownButton: moveDownButton
     readonly property alias activateArea: activateMouse
+    readonly property alias contextMenu: itemContextMenu
 
     signal activated()
     signal lovedToggled()
@@ -224,6 +235,27 @@ FocusScope {
                 onClicked: root.removeRequested()
             }
         }
+    }
+
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.RightButton
+        z: 200
+        onPressed: function(mouse) {
+            if (mouse.button !== Qt.RightButton) return;
+            root.contextMenu.openFor(mouse.x, mouse.y, "song", root.contextItem);
+            mouse.accepted = true;
+        }
+    }
+
+    DesktopItemContextMenu {
+        id: itemContextMenu
+        objectName: "musicTrackContextMenu"
+        contextItem: root.contextItem
+        api: root.api
+        controller: root.controller
+        router: root.router
+        auth: root.auth
     }
 
     Keys.onPressed: function(event) {

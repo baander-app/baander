@@ -287,8 +287,19 @@ FocusScope {
     MouseArea {
         anchors.fill: parent
         hoverEnabled: true
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
         cursorShape: Qt.PointingHandCursor
-        onClicked: {
+        onPressed: function(mouse) {
+            if (mouse.button !== Qt.RightButton) return;
+            if (actionMenu.opened) actionMenu.close();
+            else {
+                root.refreshFavoriteState();
+                actionMenu.showAt(mouse.x, mouse.y);
+            }
+            mouse.accepted = true;
+        }
+        onClicked: function(mouse) {
+            if (mouse.button !== Qt.LeftButton) return;
             root.forceActiveFocus();
             root.openDetail();
         }

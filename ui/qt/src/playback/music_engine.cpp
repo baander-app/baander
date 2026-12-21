@@ -1244,6 +1244,60 @@ void MusicEngine::trimPlaylistToCurrentTrack()
     nextFileLoadedSlot_ = 1;
 }
 
+bool MusicEngine::insertAfterCurrent(const QVariantList &tracks)
+{
+    if (queue_ == nullptr) return false;
+    QVariantList filtered;
+    for (const QVariant &value : tracks) {
+        const QVariantMap track = mapValue(value);
+        if (track.isEmpty()) continue;
+        if (track.contains(QStringLiteral("available")) && !track.value(QStringLiteral("available")).toBool()) {
+            continue;
+        }
+        if (track.value(QStringLiteral("publicId")).toString().isEmpty()) continue;
+        filtered.append(track);
+    }
+    if (filtered.isEmpty()) return false;
+    const QVariantList current = queue_->queue();
+    if (current.isEmpty()) return applyQueueEdit(filtered, 0);
+    int index = queue_->currentIndex();
+    if (index < 0 || index >= current.size()) index = current.size() - 1;
+    QVariantList next = current.mid(0, index + 1);
+    next.append(filtered);
+    next.append(current.mid(index + 1));
+    return applyQueueEdit(next, index);
+}
+
+bool MusicEngine::addToQueue(const QVariantList &tracks)
+{
+    if (queue_ == nullptr) return false;
+    const QVariantList current = queue_->queue();
+    QSet<QString> existing;
+    for (const QVariant &value : current) {
+        const QString id = mapValue(value).value(QStringLiteral("publicId")).toString();
+        if (!id.isEmpty()) existing.insert(id);
+    }
+    QVariantList filtered;
+    for (const QVariant &value : tracks) {
+        const QVariantMap track = mapValue(value);
+        if (track.isEmpty()) continue;
+        if (track.contains(QStringLiteral("available")) && !track.value(QStringLiteral("available")).toBool()) {
+            continue;
+        }
+        const QString id = track.value(QStringLiteral("publicId")).toString();
+        if (id.isEmpty() || existing.contains(id)) continue;
+        existing.insert(id);
+        filtered.append(track);
+    }
+    if (filtered.isEmpty()) return true;
+    if (current.isEmpty()) return applyQueueEdit(filtered, 0);
+    int index = queue_->currentIndex();
+    if (index < 0 || index >= current.size()) index = 0;
+    QVariantList next = current;
+    next.append(filtered);
+    return applyQueueEdit(next, index);
+}
+
 bool MusicEngine::applyQueueEdit(const QVariantList &tracks, int currentIndex)
 {
     if (queue_ == nullptr) return false;

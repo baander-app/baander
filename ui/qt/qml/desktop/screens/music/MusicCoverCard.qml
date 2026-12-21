@@ -13,10 +13,17 @@ FocusScope {
     property string badgeText: ""
     property string badgeVariant: "default"
     property bool dimmed: false
+    property string contextKind: ""
+    property var contextItem: ({})
+    property var api: typeof desktopApi !== "undefined" ? desktopApi : null
+    property var controller: typeof appController !== "undefined" ? appController : null
+    property var router: null
+    property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
 
     readonly property alias artwork: cover
     readonly property alias titleText: titleLabel
     readonly property alias subtitleText: subtitleLabel
+    readonly property alias contextMenu: itemContextMenu
     readonly property bool hovered: mouse.containsMouse
 
     signal activated()
@@ -116,6 +123,29 @@ FocusScope {
             root.activate();
         }
         onDoubleClicked: root.playRequested()
+    }
+
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.RightButton
+        z: 200
+        onPressed: function(mouse) {
+            if (mouse.button !== Qt.RightButton) return;
+            if (root.contextKind.length === 0) return;
+            root.contextMenu.openFor(mouse.x, mouse.y, root.contextKind, root.contextItem);
+            mouse.accepted = true;
+        }
+    }
+
+    DesktopItemContextMenu {
+        id: itemContextMenu
+        objectName: "musicCardContextMenu"
+        contextItem: root.contextItem
+        api: root.api
+        controller: root.controller
+        router: root.router
+        auth: root.auth
+        artworkUrl: root.artworkSource
     }
 
     Keys.onPressed: function(event) {

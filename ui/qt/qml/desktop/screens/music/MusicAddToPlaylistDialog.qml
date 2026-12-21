@@ -11,6 +11,7 @@ Popup {
     id: root
     objectName: "musicAddToPlaylistDialog"
     property var api: typeof desktopApi !== "undefined" ? desktopApi : null
+    property var host: null
     property string songId: ""
     property string songTitle: ""
     property var playlists: []
@@ -44,9 +45,13 @@ Popup {
 
     signal added(string playlistPublicId, string playlistName)
 
-    width: parent && parent.width > 0 ? Math.min(540, parent.width - 48) : 540
-    x: parent ? Math.round((parent.width - width) / 2) : 0
-    y: parent ? Math.max(24, Math.round((parent.height - height) / 2)) : 24
+    readonly property var hostItem: {
+        if (root.host && root.host.width > 0) return root.host;
+        return root.parent;
+    }
+    width: root.hostItem && root.hostItem.width > 0 ? Math.min(540, root.hostItem.width - 48) : 540
+    x: root.hostItem ? Math.round((root.hostItem.width - width) / 2) : 0
+    y: root.hostItem ? Math.max(24, Math.round((root.hostItem.height - height) / 2)) : 24
     padding: 20
     modal: true
     focus: true

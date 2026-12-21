@@ -293,6 +293,11 @@ FocusScope {
                             readonly property int songIndex: index
                             objectName: "musicFavoriteSong-" + index
                             width: songsList.width
+                            songData: modelData || ({})
+                            api: page.api
+                            controller: page.controller
+                            router: page.router
+                            auth: page.auth
                             numberText: String((page.pageNumber - 1) * page.limit + index + 1)
                             title: String(modelData.title || "Unknown")
                             subtitle: [modelData.artistName, modelData.albumName].filter(function(v) {
@@ -332,6 +337,12 @@ FocusScope {
                                     objectName: page.tab + "FavoriteCard-" + index
                                     width: 168
                                     height: 216
+                                    contextKind: page.tab === "albums" ? "album" : "artist"
+                                    contextItem: item
+                                    api: page.api
+                                    controller: page.controller
+                                    router: page.router
+                                    auth: page.auth
                                     title: page.tab === "albums"
                                         ? String(item.title || "Untitled")
                                         : String(item.name || "Unknown artist")

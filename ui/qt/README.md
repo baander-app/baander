@@ -636,6 +636,14 @@ and fullscreen controls to the shared `AppController` playback objects through `
 `DesktopToastOverlay` shows dismissible toasts (`DesktopShell.notify(text, kind)`), and
 `DesktopShortcutsOverlay` lists the keyboard shortcuts: `Ctrl+K`/`Ctrl+F` search, `Ctrl+B` toggle sidebar,
 `Ctrl+J` toggle context panel, `F1` help, `F11` full screen and `Ctrl+Shift+M` switch mode.
+`DesktopMenu` also opens `submenu` entries beside the main list. `DesktopItemContextMenu` is the shared
+right-click menu for music track rows and album/artist cover cards: song entries cover Play, Play Next,
+Play Last, Go to Album/Artist, the Add to Playlist submenu with Choose Playlist, Add to Queue, Favorites,
+Lyrics and Get Info; album entries cover Play All, Shuffle All, Play Next/Last, Go to Artist, the playlist
+submenu, Favorites and Get Info; artist entries cover Play/Shuffle All Songs, Favorites and Get Info.
+`MusicLyricsDialog` reads cached lyrics, renders synced or plain lines and offers admins a LRCLIB fetch;
+`MusicEngine::insertAfterCurrent()` and `addToQueue()` update the live queue without restarting playback.
+Movie cards open their action menu on right-click as well as the More button.
 
 `DesktopRouter` (`qml/desktop/shell/DesktopRouter.qml`) holds `route` (path plus query), `path`, parsed `query`,
 `history`/`historyIndex`, `canGoBack`/`canGoForward`, `mediaMode`, and `navigate()`, `replace()`, `back()`,

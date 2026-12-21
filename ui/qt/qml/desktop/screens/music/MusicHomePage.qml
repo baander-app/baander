@@ -70,7 +70,9 @@ FocusScope {
             subtitle: page.albumSubtitle(album),
             subtitle2: album && album.year ? String(album.year) : "",
             artwork: page.albumArtwork(album),
-            badge: ""
+            badge: "",
+            contextKind: album && album.publicId ? "album" : "",
+            contextItem: album || ({})
         };
     }
 
@@ -91,7 +93,16 @@ FocusScope {
             subtitle: artistName.length > 0 ? artistName : albumTitle,
             subtitle2: albumTitle.length > 0 && artistName.length > 0 ? albumTitle : "",
             artwork: cover && cover.url ? String(cover.url) : "",
-            badge: entry && entry.songAvailable === false ? "Unavailable" : ""
+            badge: entry && entry.songAvailable === false ? "Unavailable" : "",
+            contextKind: entry && entry.songPublicId ? "song" : "",
+            contextItem: ({
+                publicId: String(entry && entry.songPublicId ? entry.songPublicId : ""),
+                title: songTitle,
+                artistName: artistName,
+                albumName: albumTitle,
+                albumId: String(entry && entry.albumPublicId ? entry.albumPublicId : ""),
+                available: entry ? entry.songAvailable !== false : false
+            })
         };
     }
 
@@ -119,7 +130,16 @@ FocusScope {
             subtitle2: "",
             artwork: "",
             available: song.available === true,
-            badge: song.available === true ? "" : "Unavailable"
+            badge: song.available === true ? "" : "Unavailable",
+            contextKind: song.public_id ? "song" : "",
+            contextItem: ({
+                publicId: String(song.public_id || ""),
+                title: String(song.title || "Unknown"),
+                artistName: String(song.artistName || ""),
+                albumName: String(song.albumName || ""),
+                albumId: String(song.albumId || song.albumPublicId || ""),
+                available: song.available === true
+            })
         };
     }
 
@@ -417,6 +437,12 @@ FocusScope {
                                 objectName: "musicHomeCard-" + String(row.id || "") + "-" + index
                                 width: 164
                                 height: 218
+                                contextKind: String(modelData.contextKind || "")
+                                contextItem: modelData.contextItem || ({})
+                                api: page.api
+                                controller: page.controller
+                                router: page.router
+                                auth: page.auth
                                 title: String(modelData.title || "")
                                 subtitle: String(modelData.subtitle || "")
                                 subtitle2: String(modelData.subtitle2 || "")
