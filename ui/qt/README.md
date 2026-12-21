@@ -648,7 +648,10 @@ from `DesktopPartyActions` (Start a jam/watch party, room submenu and Add to par
 matching party). `MusicListHeader` drives the browse list columns with sortable headers and a right-click
 column visibility checklist rendered by `MusicListRow`. `DesktopWatchedMenu` opens on right-click for the
 series header, season tabs, episode rows and episode detail header, and `DesktopTabs` forwards per-tab
-right-clicks through `tabContextRequested`.
+right-clicks through `tabContextRequested`. `MusicColumnBrowser` follows the web ColumnBrowserView: three
+equal columns with an All row at the top of each, 32 px rows, album cover thumbnails and right-aligned
+secondary labels, a draggable splitter above the songs section, and the fixed Songs header with the web
+# / Title / Artist / Album / Time table columns.
 
 `DesktopRouter` (`qml/desktop/shell/DesktopRouter.qml`) holds `route` (path plus query), `path`, parsed `query`,
 `history`/`historyIndex`, `canGoBack`/`canGoForward`, `mediaMode`, and `navigate()`, `replace()`, `back()`,

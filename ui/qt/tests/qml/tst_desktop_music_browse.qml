@@ -174,8 +174,14 @@ TestCase {
         compare(browser.artists.length, 2);
         compare(browser.albums.length, 1);
         compare(browser.songs.length, 2);
-        compare(browser.genreColumn.listView.count, 2);
+        compare(browser.genreColumn.items.length, 2);
+        compare(browser.genreColumn.listView.count, 3);
         compare(browser.songsList.count, 2);
+        compare(browser.genreColumn.rows[0].isAll, true);
+        verify(Math.abs(browser.genreColumn.width - browser.width / 3) <= 1);
+        verify(browser.topHeight > 0 && browser.topHeight < browser.height);
+        compare(browser.songsHeader.height, 32);
+        compare(browser.songTableHeader.height, 30);
 
         browser.selectGenre("g1");
         let request = api.lastRequest("GET", "/api/artists/");
@@ -207,6 +213,20 @@ TestCase {
         wait(0);
         verify(browser.addDialog.opened);
         browser.addDialog.close();
+
+        browser.albumColumn.selectIndex(0);
+        wait(0);
+        compare(browser.selectedAlbumId, "");
+        verify(api.lastRequest("GET", "/api/songs/").query.albumId === undefined);
+        browser.artistColumn.selectIndex(0);
+        wait(0);
+        compare(browser.selectedArtistId, "");
+        verify(api.lastRequest("GET", "/api/albums/").query.artistId === undefined);
+        browser.genreColumn.selectIndex(0);
+        wait(0);
+        compare(browser.selectedGenreId, "");
+        compare(browser.selectedGenreSlug, "");
+        verify(api.lastRequest("GET", "/api/artists/").query.genre === undefined);
     }
 
     function test_songs_column_browser_surfaces_load_errors_and_retry() {

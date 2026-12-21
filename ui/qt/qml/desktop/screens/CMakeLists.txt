@@ -15,6 +15,7 @@ qt_add_qml_module(desktop_screens
         music/MusicListRow.qml
         music/MusicBrowserColumn.qml
         music/MusicColumnBrowser.qml
+        music/MusicColumnSongRow.qml
         music/MusicCoverCard.qml
         music/MusicEditPlaylistDialog.qml
         common/ExtrasPageHeader.qml

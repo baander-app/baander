@@ -3,7 +3,10 @@ import QtQuick.Controls.Basic
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** Column list used by the music column browser. */
+/**
+ * One cascading column of the music column browser, matching the web BrowserColumn:
+ * an "All" option, 32 px rows, optional cover thumbnail and a right-aligned secondary label.
+ */
 FocusScope {
     id: root
     property string title: ""
@@ -11,175 +14,212 @@ FocusScope {
     property string selectedId: ""
     property bool loading: false
     property string errorMessage: ""
-    property string emptyText: "Nothing here"
+    property bool isFocused: false
 
+    readonly property var rows: {
+        const list = [{ id: "", label: "All", isAll: true }];
+        const source = Array.isArray(root.items) ? root.items : [];
+        for (let i = 0; i < source.length; ++i) list.push(source[i]);
+        return list;
+    }
     readonly property alias listView: list
 
     signal itemSelected(string id)
     signal retryRequested()
+    signal focused()
 
     implicitWidth: 220
     implicitHeight: 220
 
     function selectIndex(index) {
-        if (index < 0 || index >= items.length) return;
-        const item = items[index];
-        if (!item) return;
-        root.itemSelected(String(item.id !== undefined ? item.id : item.label));
+        if (index < 0 || index >= root.rows.length) return;
+        const item = root.rows[index];
+        root.itemSelected(String(item && item.id !== undefined ? item.id : ""));
     }
 
     Rectangle {
         anchors.fill: parent
-        color: DesktopTheme.color.card
-        border.width: 1
-        border.color: DesktopTheme.color.border
-        radius: DesktopTheme.radius.md
-    }
-
-    Column {
-        anchors.fill: parent
-        anchors.margins: 8
-        spacing: 6
-
-        Row {
-            width: parent.width
-            spacing: 6
-
-            DesktopText {
-                width: Math.max(0, parent.width - countLabel.width - 6)
-                text: root.title
-                typeRole: DesktopTheme.text.label
-                color: DesktopTheme.color.mutedForeground
-                elide: Text.ElideRight
-            }
-
-            DesktopText {
-                id: countLabel
-                text: root.items ? String(root.items.length) : "0"
-                typeRole: DesktopTheme.text.caption
-                color: DesktopTheme.color.mutedForeground
-            }
-        }
+        color: "transparent"
 
         Rectangle {
-            width: parent.width
-            height: 1
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            width: 1
             color: DesktopTheme.color.border
         }
 
-        Item {
-            width: parent.width
-            height: parent.height - 32
+        Column {
+            anchors.fill: parent
+            spacing: 0
 
-            DesktopSpinner {
-                anchors.centerIn: parent
-                visible: root.loading
-                width: 20
-                height: 20
-            }
+            Rectangle {
+                width: parent.width
+                height: 32
+                color: Qt.rgba(DesktopTheme.color.muted.r, DesktopTheme.color.muted.g,
+                               DesktopTheme.color.muted.b, 0.3)
 
-            Column {
-                anchors.centerIn: parent
-                visible: !root.loading && root.errorMessage.length > 0
-                spacing: 6
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    height: 1
+                    color: DesktopTheme.color.border
+                }
 
                 DesktopText {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: Math.min(implicitWidth, 180)
-                    text: root.errorMessage
+                    anchors.left: parent.left
+                    anchors.leftMargin: 12
+                    anchors.right: countText.left
+                    anchors.rightMargin: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.title
+                    typeRole: DesktopTheme.text.label
+                    color: DesktopTheme.color.mutedForeground
+                    elide: Text.ElideRight
+                }
+
+                DesktopText {
+                    id: countText
+                    anchors.right: parent.right
+                    anchors.rightMargin: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: root.items && root.items.length > 0
+                    text: root.items ? String(root.items.length) : ""
                     typeRole: DesktopTheme.text.caption
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
-                    horizontalAlignment: Text.AlignHCenter
-                }
-
-                DesktopButton {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: "Retry"
-                    size: "sm"
-                    variant: "ghost"
-                    onClicked: root.retryRequested()
+                    color: DesktopTheme.color.mutedForeground
                 }
             }
 
-            DesktopText {
-                anchors.centerIn: parent
-                visible: !root.loading && root.errorMessage.length === 0 && (!root.items || root.items.length === 0)
-                text: root.emptyText
-                typeRole: DesktopTheme.text.caption
-                color: DesktopTheme.color.mutedForeground
-            }
+            Item {
+                width: parent.width
+                height: parent.height - 32
 
-            ListView {
-                id: list
-                anchors.fill: parent
-                visible: !root.loading && root.errorMessage.length === 0
-                clip: true
-                spacing: 2
-                model: root.items
-                boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                Column {
+                    x: 8
+                    y: 8
+                    width: parent.width - 16
+                    spacing: 6
+                    visible: root.loading && root.errorMessage.length === 0
 
-                delegate: FocusScope {
-                    id: entry
-                    readonly property string entryId: String(modelData.id !== undefined ? modelData.id : "")
-                    readonly property bool selected: entryId.length > 0 && entryId === root.selectedId
-                    width: list.width
-                    height: modelData.sublabel ? 42 : 30
-                    activeFocusOnTab: true
+                    Repeater {
+                        model: 8
+                        DesktopSkeleton {
+                            width: 60 + (index % 3) * 28
+                            height: 20
+                            animated: true
+                        }
+                    }
+                }
 
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: DesktopTheme.radius.sm
-                        color: entry.selected ? DesktopTheme.color.highlight
-                            : (entryMouse.containsMouse ? DesktopTheme.color.secondary : "transparent")
-                        border.width: entry.activeFocus ? DesktopTheme.focus.ringWidth : 0
-                        border.color: DesktopTheme.focus.ringColor
+                Column {
+                    anchors.centerIn: parent
+                    width: Math.min(parent.width - 24, 190)
+                    spacing: 6
+                    visible: !root.loading && root.errorMessage.length > 0
+
+                    DesktopText {
+                        width: parent.width
+                        text: root.errorMessage
+                        typeRole: DesktopTheme.text.caption
+                        color: DesktopTheme.color.destructive
+                        wrapMode: Text.WordWrap
+                        elide: Text.ElideNone
+                        horizontalAlignment: Text.AlignHCenter
                     }
 
-                    Column {
-                        anchors.left: parent.left
-                        anchors.leftMargin: 8
-                        anchors.right: parent.right
-                        anchors.rightMargin: 8
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 1
+                    DesktopButton {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: "Retry"
+                        size: "sm"
+                        variant: "ghost"
+                        onClicked: root.retryRequested()
+                    }
+                }
+
+                ListView {
+                    id: list
+                    anchors.fill: parent
+                    visible: !root.loading && root.errorMessage.length === 0
+                    clip: true
+                    spacing: 0
+                    model: root.rows
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+                    delegate: FocusScope {
+                        id: entry
+                        readonly property var entryData: modelData || ({})
+                        readonly property string entryId: String(entryData.id !== undefined ? entryData.id : "")
+                        readonly property bool isAll: entryData.isAll === true
+                        readonly property bool selected: isAll ? root.selectedId.length === 0
+                            : root.selectedId === entryId
+                        readonly property string artwork: entryData.artworkUrl !== undefined
+                            ? String(entryData.artworkUrl || "") : ""
+                        readonly property string secondary: entryData.sublabel !== undefined
+                            ? String(entryData.sublabel || "") : ""
+                        width: list.width
+                        height: 32
+
+                        Rectangle {
+                            anchors.fill: parent
+                            color: entry.selected ? DesktopTheme.color.highlight
+                                : (entryMouse.containsMouse
+                                    ? Qt.rgba(DesktopTheme.color.highlight.r, DesktopTheme.color.highlight.g,
+                                              DesktopTheme.color.highlight.b, 0.3)
+                                    : "transparent")
+                            border.width: root.isFocused && entry.selected ? 1 : 0
+                            border.color: DesktopTheme.color.ring
+                        }
+
+                        DesktopArtwork {
+                            id: coverThumb
+                            visible: entry.artwork.length > 0
+                            x: 12
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 20
+                            height: 20
+                            radius: 2
+                            source: entry.artwork
+                            iconName: "music"
+                            iconSize: 8
+                        }
 
                         DesktopText {
-                            width: parent.width
-                            text: String(modelData.label || "")
+                            anchors.left: coverThumb.visible ? coverThumb.right : parent.left
+                            anchors.leftMargin: coverThumb.visible ? 6 : 12
+                            anchors.right: secondaryText.left
+                            anchors.rightMargin: 8
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: String(entry.entryData.label || "")
                             typeRole: DesktopTheme.text.bodySm
-                            fontWeight: entry.selected ? 600 : 400
-                            color: DesktopTheme.color.foreground
+                            color: entry.selected ? DesktopTheme.color.highlightForeground
+                                : DesktopTheme.color.foreground
                             elide: Text.ElideRight
                         }
 
                         DesktopText {
-                            visible: modelData.sublabel !== undefined && String(modelData.sublabel).length > 0
-                            width: parent.width
-                            text: String(modelData.sublabel || "")
+                            id: secondaryText
+                            anchors.right: parent.right
+                            anchors.rightMargin: 12
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: entry.secondary.length > 0
+                            text: entry.secondary
                             typeRole: DesktopTheme.text.caption
                             color: DesktopTheme.color.mutedForeground
                             elide: Text.ElideRight
+                            width: Math.min(implicitWidth, Math.max(0, parent.width * 0.45))
                         }
-                    }
 
-                    MouseArea {
-                        id: entryMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            entry.forceActiveFocus();
-                            root.selectIndex(index);
-                        }
-                    }
-
-                    Keys.onPressed: function(event) {
-                        if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
-                            root.selectIndex(index);
-                            event.accepted = true;
+                        MouseArea {
+                            id: entryMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                root.focused();
+                                root.selectIndex(index);
+                            }
                         }
                     }
                 }
