@@ -1028,6 +1028,11 @@ final class TranscodeSessionOwnershipPersistenceTest extends TestCase
             {
                 return [];
             }
+
+            public function unregistered(array $clients): array
+            {
+                return [];
+            }
         };
 
         return new StaleTranscodeSessionExpiry(new TranscodeSessionService($sessions, $control), $control, new NativeClock(), $logger, $jobs, $noDestinations);

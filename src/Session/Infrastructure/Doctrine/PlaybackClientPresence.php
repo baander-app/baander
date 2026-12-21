@@ -23,11 +23,29 @@ final readonly class PlaybackClientPresence implements PlaybackClientPresenceInt
 
     public function __construct(private EntityManagerInterface $entityManager) {}
 
-    public function gone(array $clients, int $absentSeconds): array
+    public function unregistered(array $clients): array
     {
-        if ($absentSeconds < 0) {
-            throw new InvalidArgumentException('An absence cannot be negative.');
+        $named = $this->named($clients);
+        $unregistered = [];
+        foreach (array_chunk($named, self::LOOKUP_BATCH, preserve_keys: true) as $batch) {
+            $present = $this->present($batch);
+            foreach ($batch as $key => [$owner, $endpoint]) {
+                if (!isset($present[$owner][$endpoint])) {
+                    $unregistered[$key] = true;
+                }
+            }
         }
+
+        return $unregistered;
+    }
+
+    /**
+     * @param array<array-key, array{Uuid|string, string}> $clients owner and endpoint UUIDs
+     *
+     * @return array<array-key, array{string, string}> the pairs whose identities are UUIDs
+     */
+    private function named(array $clients): array
+    {
         $named = [];
         foreach ($clients as $key => [$ownerId, $endpointId]) {
             // A client that names its streams with anything but a UUID has no destination.
@@ -36,6 +54,42 @@ final readonly class PlaybackClientPresence implements PlaybackClientPresenceInt
             } catch (InvalidArgumentException) {
             }
         }
+
+        return $named;
+    }
+
+    /**
+     * The destinations the owner already has, one read for every client in the batch.
+     *
+     * @param array<array-key, array{string, string}> $clients owner and endpoint UUIDs
+     *
+     * @return array<string, array<string, true>> the present destinations, by owner and endpoint
+     */
+    private function present(array $clients): array
+    {
+        $rows = $this->entityManager->createQuery(
+            'SELECT d.userId AS owner, d.endpointId AS endpoint'
+            . ' FROM ' . PlaybackDestinationEntity::class . ' d'
+            . ' WHERE d.userId IN (:owners) AND d.endpointId IN (:endpoints)'
+            . ' GROUP BY d.userId, d.endpointId',
+        )->setParameters([
+            'owners' => array_column($clients, 0) |> array_unique(...) |> array_values(...),
+            'endpoints' => array_column($clients, 1) |> array_unique(...) |> array_values(...),
+        ])->getArrayResult();
+        $present = [];
+        foreach ($rows as $row) {
+            $present[self::uuid($row['owner'])][self::uuid($row['endpoint'])] = true;
+        }
+
+        return $present;
+    }
+
+    public function gone(array $clients, int $absentSeconds): array
+    {
+        if ($absentSeconds < 0) {
+            throw new InvalidArgumentException('An absence cannot be negative.');
+        }
+        $named = $this->named($clients);
         $gone = [];
         foreach (array_chunk($named, self::LOOKUP_BATCH, preserve_keys: true) as $batch) {
             $absent = $this->absent($batch, $absentSeconds);

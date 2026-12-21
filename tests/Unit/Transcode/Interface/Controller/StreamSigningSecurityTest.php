@@ -328,8 +328,9 @@ final class StreamSigningSecurityTest extends TestCase
             self::REQUEST_ID,
             [PublicId::fromString('0123456789abABCD_-xyz')],
         )->willReturn(['0123456789abABCD_-xyz' => $session = new PublicId()]);
-        // A paused player sends no playback reports; its signing is the session's sign of life.
-        $playback->expects(self::once())->method('touchSessions')->with([$session]);
+        // A paused player sends no playback reports; its refreshing signing is the session's sign of life.
+        $playback->expects(self::once())->method('touchSessions')
+            ->with([$session], PlaybackPortInterface::REFRESH_SIGN_OF_LIFE_SECONDS);
         $auth = $this->createStub(StreamAuthPortInterface::class);
         $auth->method('signUrl')->willReturn(['url' => '/signed', 'sig' => 's', 'exp' => 1]);
         $controller = new StreamSigningController($auth, $playback, $this->videos($video), $this->streaming());

@@ -6,9 +6,11 @@
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
+#include <QJsonObject>
 #include <QJsonValue>
 #include <QTemporaryDir>
 #include <QUuid>
+#include <QUrl>
 
 #include <algorithm>
 #include <cmath>
@@ -16,6 +18,11 @@
 namespace baander::playback {
 
 namespace {
+
+// A start waits on the worker for its first playable segments; poll while it prepares, and
+// heartbeat a loaded stream so an unregistered client's session does not expire while it plays.
+constexpr int kEncodedReadyPollIntervalMs = 500;
+constexpr int kEncodedReadyTimeoutMs = 90'000;
 
 QString newRequestId()
 {
@@ -107,6 +114,10 @@ VideoPlaybackEngine::VideoPlaybackEngine(QObject *parent)
     backendFactory_ = [] { return std::make_unique<MpvPlayer>(); };
     expiryTimer_.setSingleShot(true);
     connect(&expiryTimer_, &QTimer::timeout, this, &VideoPlaybackEngine::checkDeliveryExpiry);
+    encodedSignTimer_.setSingleShot(true);
+    connect(&encodedSignTimer_, &QTimer::timeout, this, &VideoPlaybackEngine::pollEncodedSign);
+    encodedHeartbeatTimer_.setSingleShot(false);
+    connect(&encodedHeartbeatTimer_, &QTimer::timeout, this, &VideoPlaybackEngine::sendEncodedHeartbeat);
     reporter_.setClock(clock_);
 }
 
@@ -114,6 +125,8 @@ VideoPlaybackEngine::~VideoPlaybackEngine()
 {
     stopping_ = true;
     clearExpiryTimer();
+    clearEncodedSignWait();
+    releaseEncodedSession();
     ++sidecarSerial_;
     if (subtitleLoader_) subtitleLoader_->cancel();
     destroyRenderContext();
@@ -256,6 +269,12 @@ void VideoPlaybackEngine::setProgressSender(ViewingProgressReporter::Sender send
     reporter_.setSender(std::move(sender));
 }
 
+void VideoPlaybackEngine::setEncodedHeartbeatIntervalMs(int milliseconds)
+{
+    encodedHeartbeatIntervalMs_ = std::max(1, milliseconds);
+    if (encodedHeartbeatTimer_.isActive()) encodedHeartbeatTimer_.start(encodedHeartbeatIntervalMs_);
+}
+
 void VideoPlaybackEngine::connectBackend()
 {
     if (!backend_ || backendConnected_) return;
@@ -278,6 +297,8 @@ void VideoPlaybackEngine::clearExpiryTimer()
 
 void VideoPlaybackEngine::resetForPlayback()
 {
+    clearEncodedSignWait();
+    releaseEncodedSession();
     ++generation_;
     ++negotiationSerial_;
     clearExpiryTimer();
@@ -507,6 +528,8 @@ void VideoPlaybackEngine::signAndLoad(const MediaDelivery &delivery, DeliveryPur
         fail(QStringLiteral("No authenticated API client is available."));
         return;
     }
+    clearEncodedSignWait();
+    releaseEncodedSession();
     const int generation = generation_;
     const int serial = negotiationSerial_;
     EncodedSignRequest request;
@@ -525,26 +548,188 @@ void VideoPlaybackEngine::signAndLoad(const MediaDelivery &delivery, DeliveryPur
     request.paused = paused;
     request.refresh = false;
     Q_UNUSED(purpose);
+    encodedSignRequest_ = request;
+    encodedWaitPosition_ = position;
+    encodedWaitPaused_ = paused;
+    encodedSignInFlight_ = true;
+    encodedReadyDeadlineMs_ = clock_().toUTC().toMSecsSinceEpoch() + kEncodedReadyTimeoutMs;
 
     EncodedStreamSigner signer(api_);
     signer.sign(request, [this, generation, serial, position, paused](const EncodedSignResult &result) {
-        if (generation != generation_ || serial != negotiationSerial_) return;
-        if (!result.ok) {
-            fail(result.error.isEmpty() ? QStringLiteral("The encoded stream could not be signed.") : result.error);
+        handleEncodedSignResult(result, generation, serial, position, paused);
+    });
+}
+
+void VideoPlaybackEngine::handleEncodedSignResult(const EncodedSignResult &result, int generation,
+                                                  int serial, double position, bool paused)
+{
+    if (generation != generation_ || serial != negotiationSerial_) return;
+    encodedSignInFlight_ = false;
+    const qint64 now = clock_().toUTC().toMSecsSinceEpoch();
+    if (!result.ok) {
+        const bool transient = result.status == 0 || result.status == 502 || result.status == 503
+                            || result.status == 504;
+        if (transient && encodedReadyDeadlineMs_ > 0 && now < encodedReadyDeadlineMs_) {
+            scheduleEncodedSignPoll();
             return;
         }
-        if (result.url.isEmpty()) {
-            fail(QStringLiteral("The server has not prepared the encoded stream yet."));
-            return;
-        }
-        encodedJobIds_ = result.jobIds;
+        const QString message = result.error.isEmpty()
+            ? QStringLiteral("The encoded stream could not be signed.") : result.error;
+        releaseEncodedSession();
+        fail(message);
+        return;
+    }
+    if (!result.sessionId.isEmpty()) encodedSessionId_ = result.sessionId;
+    if (!result.jobIds.isEmpty()) encodedJobIds_ = result.jobIds;
+    if (!result.renditionSet.isEmpty()) encodedRenditionSet_ = result.renditionSet;
+    if (result.ready && !result.url.isEmpty()) {
+        clearEncodedSignWait();
         const double mediaStart = result.hasStartTime ? std::max(0.0, result.startTime) : 0.0;
         if (result.duration > 0) {
             duration_ = result.duration;
             emit durationChanged();
         }
         loadUrl(result.url, result.expiresAtMs, position, mediaStart, paused);
+        startEncodedHeartbeat();
+        return;
+    }
+    if (result.statusName == QStringLiteral("cancelled")) {
+        releaseEncodedSession();
+        fail(QStringLiteral("Playback was cancelled."));
+        return;
+    }
+    if (encodedReadyDeadlineMs_ > 0 && now >= encodedReadyDeadlineMs_) {
+        releaseEncodedSession();
+        fail(QStringLiteral("The server could not start this video in time."));
+        return;
+    }
+    if (state_ != QStringLiteral("loading")) {
+        state_ = QStringLiteral("loading");
+        emit stateChanged();
+    }
+    scheduleEncodedSignPoll();
+}
+
+void VideoPlaybackEngine::scheduleEncodedSignPoll()
+{
+    if (!encodedSignRequest_ || encodedSignInFlight_) return;
+    const qint64 now = clock_().toUTC().toMSecsSinceEpoch();
+    if (encodedReadyDeadlineMs_ > 0 && now >= encodedReadyDeadlineMs_) {
+        releaseEncodedSession();
+        fail(QStringLiteral("The server could not start this video in time."));
+        return;
+    }
+    encodedSignTimer_.start(kEncodedReadyPollIntervalMs);
+}
+
+void VideoPlaybackEngine::pollEncodedSign()
+{
+    if (!encodedSignRequest_ || encodedSignInFlight_ || api_ == nullptr) return;
+    if (state_ == QStringLiteral("idle") || state_ == QStringLiteral("error")
+        || state_ == QStringLiteral("ended")) {
+        return;
+    }
+    if (encodedSessionId_.isEmpty() || encodedJobIds_.isEmpty()) {
+        releaseEncodedSession();
+        fail(QStringLiteral("The encoded stream could not be prepared."));
+        return;
+    }
+    const qint64 now = clock_().toUTC().toMSecsSinceEpoch();
+    if (encodedReadyDeadlineMs_ > 0 && now >= encodedReadyDeadlineMs_) {
+        releaseEncodedSession();
+        fail(QStringLiteral("The server could not start this video in time."));
+        return;
+    }
+    EncodedSignRequest request = *encodedSignRequest_;
+    request.refresh = true;
+    request.jobIds = encodedJobIds_;
+    request.attachedSet.clear();
+    request.position = encodedWaitPosition_;
+    request.paused = encodedWaitPaused_;
+    const int generation = generation_;
+    const int serial = negotiationSerial_;
+    encodedSignInFlight_ = true;
+    EncodedStreamSigner signer(api_);
+    signer.sign(request, [this, generation, serial](const EncodedSignResult &result) {
+        handleEncodedSignResult(result, generation, serial, encodedWaitPosition_, encodedWaitPaused_);
     });
+}
+
+void VideoPlaybackEngine::startEncodedHeartbeat()
+{
+    if (api_ == nullptr || encodedSessionId_.isEmpty() || encodedJobIds_.isEmpty()
+        || !encodedSignRequest_) {
+        return;
+    }
+    encodedHeartbeatTimer_.start(encodedHeartbeatIntervalMs_);
+}
+
+void VideoPlaybackEngine::sendEncodedHeartbeat()
+{
+    if (api_ == nullptr || !encodedSignRequest_ || encodedSessionId_.isEmpty()
+        || encodedJobIds_.isEmpty()) {
+        return;
+    }
+    if (state_ == QStringLiteral("idle") || state_ == QStringLiteral("error")
+        || state_ == QStringLiteral("ended")) {
+        encodedHeartbeatTimer_.stop();
+        return;
+    }
+    EncodedSignRequest request = *encodedSignRequest_;
+    request.refresh = true;
+    request.jobIds = encodedJobIds_;
+    request.attachedSet.clear();
+    const int generation = generation_;
+    const int serial = negotiationSerial_;
+    EncodedStreamSigner signer(api_);
+    signer.sign(request, [this, generation, serial](const EncodedSignResult &result) {
+        if (generation != generation_ || serial != negotiationSerial_) return;
+        if (!result.ok) {
+            if (result.ended()) {
+                releaseEncodedSession();
+                fail(result.error.isEmpty() ? QStringLiteral("The playback session has ended.")
+                                            : result.error);
+            }
+            return;
+        }
+        if (!result.sessionId.isEmpty()) encodedSessionId_ = result.sessionId;
+        if (!result.jobIds.isEmpty()) encodedJobIds_ = result.jobIds;
+        if (!result.renditionSet.isEmpty()) encodedRenditionSet_ = result.renditionSet;
+    });
+}
+
+void VideoPlaybackEngine::sendEncodedControl(const QString &action, double position)
+{
+    if (api_ == nullptr || encodedSessionId_.isEmpty()) return;
+    const QString path = QStringLiteral("/api/transcode/sessions/%1/position")
+                             .arg(QString::fromLatin1(QUrl::toPercentEncoding(encodedSessionId_)));
+    QJsonObject body;
+    body.insert(QStringLiteral("position"), std::max(0.0, position));
+    body.insert(QStringLiteral("action"), action);
+    api_->postJson(path, body, [](const core::ApiResponse &) {});
+}
+
+void VideoPlaybackEngine::releaseEncodedSession()
+{
+    encodedHeartbeatTimer_.stop();
+    const QString sessionId = encodedSessionId_;
+    encodedSessionId_.clear();
+    encodedJobIds_.clear();
+    encodedRenditionSet_.clear();
+    encodedSignRequest_.reset();
+    if (sessionId.isEmpty() || api_ == nullptr) return;
+    core::ApiRequest request;
+    request.method = "DELETE";
+    request.path = QStringLiteral("/api/transcode/sessions/%1")
+                       .arg(QString::fromLatin1(QUrl::toPercentEncoding(sessionId)));
+    api_->send(request, [](const core::ApiResponse &) {});
+}
+
+void VideoPlaybackEngine::clearEncodedSignWait()
+{
+    encodedSignTimer_.stop();
+    encodedSignInFlight_ = false;
+    encodedReadyDeadlineMs_ = 0;
 }
 
 void VideoPlaybackEngine::beginRenegotiation(DeliveryPurpose purpose, double position, bool paused)
@@ -661,6 +846,7 @@ void VideoPlaybackEngine::pause()
     emit pausedChanged();
     emit stateChanged();
     reporter_.pause(position_);
+    sendEncodedControl(QStringLiteral("pause"), position_);
 }
 
 void VideoPlaybackEngine::resume()
@@ -675,6 +861,7 @@ void VideoPlaybackEngine::resume()
     backend_->setPaused(false);
     emit pausedChanged();
     emit stateChanged();
+    sendEncodedControl(QStringLiteral("resume"), position_);
 }
 
 void VideoPlaybackEngine::togglePause()
@@ -704,6 +891,8 @@ void VideoPlaybackEngine::seekRelative(double deltaSeconds)
 void VideoPlaybackEngine::stop()
 {
     clearExpiryTimer();
+    clearEncodedSignWait();
+    releaseEncodedSession();
     ++generation_;
     ++negotiationSerial_;
     negotiationInFlight_ = false;
@@ -1160,6 +1349,7 @@ void VideoPlaybackEngine::onBackendEndFile(const QString &reason)
     position_ = endPosition;
     emit positionChanged();
     reporter_.ended(position_);
+    encodedHeartbeatTimer_.stop();
     restoreRefreshRate();
     state_ = QStringLiteral("ended");
     paused_ = false;
@@ -1197,6 +1387,10 @@ void VideoPlaybackEngine::onBackendProperty(const QString &name, const QVariant 
 void VideoPlaybackEngine::fail(const QString &message)
 {
     errorMessage_ = message;
+    clearEncodedSignWait();
+    releaseEncodedSession();
+    ++negotiationSerial_;
+    encodedJobIds_.clear();
     renegotiating_ = false;
     negotiationInFlight_ = false;
     ++sidecarSerial_;

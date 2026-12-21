@@ -14,6 +14,9 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 interface PlaybackPortInterface extends PlaybackAccessInterface
 {
+    /** Age after which a reflecting sign touches the session's sign of life; a loaded native client renews at this cadence. */
+    public const int REFRESH_SIGN_OF_LIFE_SECONDS = 30;
+
     /**
      * As the contract's check, and for a request that names a party, the party's playback grant
      * admits the video once the user's own libraries refuse it.
@@ -51,11 +54,13 @@ interface PlaybackPortInterface extends PlaybackAccessInterface
     /**
      * Records that the client still holds these sessions. A stream signing calls
      * it: a paused player sends no playback reports, and stale-session expiry
-     * must not end a session whose client still renews its stream URL.
+     * must not end a session whose client still renews its stream URL. A
+     * refreshing sign renews a session aged by `$minimumAgeSeconds`; the default
+     * leaves ordinary signs beside live playback reports alone for an hour.
      *
      * @param list<PublicId> $sessionIds
      */
-    public function touchSessions(array $sessionIds): void;
+    public function touchSessions(array $sessionIds, int $minimumAgeSeconds = 3600): void;
 
     /**
      * The tier a quality named directly at session creation encodes: a ladder tier, or for the source

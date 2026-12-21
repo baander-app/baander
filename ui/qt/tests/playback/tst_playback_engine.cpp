@@ -768,6 +768,264 @@ private slots:
         QCOMPARE(fixture.engine.position(), 120.0);
     }
 
+    void encodedStreamPollsUntilReadyAndReleasesSessionOnStop()
+    {
+        EngineFixture fixture;
+        int signs = 0;
+        QList<QJsonObject> signBodies;
+        QList<QByteArray> deletes;
+        fixture.server.setHandler([&](const LocalHttpServer::Request &request) {
+            if (request.path == "/api/stream/delivery") {
+                const QJsonObject body = requestBody(request);
+                return jsonResponse(200, QJsonObject{
+                    {u"kind"_s, u"encoded"_s},
+                    {u"url"_s, QJsonValue::Null},
+                    {u"requestId"_s, body.value(u"requestId"_s).toString()},
+                    {u"jobId"_s, u"job-wait"_s},
+                    {u"selection"_s, QJsonObject{
+                        {u"container"_s, u"mp4"_s}, {u"transport"_s, u"hls"_s},
+                        {u"videoStreamIndex"_s, 0}, {u"audioStreamIndex"_s, 2},
+                    }},
+                });
+            }
+            if (request.path == "/api/stream/sign") {
+                ++signs;
+                const QJsonObject body = requestBody(request);
+                signBodies.append(body);
+                if (signs == 1) {
+                    return jsonResponse(200, QJsonObject{
+                        {u"url"_s, QJsonValue::Null},
+                        {u"requestId"_s, body.value(u"requestId"_s).toString()},
+                        {u"jobId"_s, u"job-wait"_s},
+                        {u"jobIds"_s, QJsonArray{u"job-wait"_s}},
+                        {u"sessionId"_s, u"session-wait"_s},
+                        {u"generation"_s, 1},
+                        {u"revision"_s, 1},
+                        {u"position"_s, 0},
+                        {u"startTime"_s, QJsonValue::Null},
+                        {u"duration"_s, QJsonValue::Null},
+                        {u"ready"_s, false},
+                        {u"status"_s, u"running"_s},
+                        {u"renditionSet"_s, u""_s},
+                    });
+                }
+                return jsonResponse(200, QJsonObject{
+                    {u"url"_s, u"https://cdn.baander.app/api/transcode/video-arrival/master.m3u8?set=job-wait.1&exp=4102444800&sig=sig"_s},
+                    {u"requestId"_s, body.value(u"requestId"_s).toString()},
+                    {u"jobId"_s, u"job-wait"_s},
+                    {u"jobIds"_s, QJsonArray{u"job-wait"_s}},
+                    {u"sessionId"_s, u"session-wait"_s},
+                    {u"generation"_s, 1},
+                    {u"revision"_s, 1},
+                    {u"position"_s, 0},
+                    {u"startTime"_s, 0},
+                    {u"duration"_s, 3600},
+                    {u"ready"_s, true},
+                    {u"status"_s, u"running"_s},
+                    {u"renditionSet"_s, u"job-wait.1"_s},
+                });
+            }
+            if (request.method == "DELETE" && request.path == "/api/transcode/sessions/session-wait") {
+                deletes.append(request.path);
+                return jsonResponse(200, QJsonObject{{u"message"_s, u"Session cancelled."_s}});
+            }
+            return jsonResponse(404, QJsonObject{});
+        });
+
+        fixture.engine.play(videoRequest());
+        QTRY_VERIFY(signs >= 2);
+        QTRY_COMPARE(fixture.backend->loads.size(), 1);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        QVERIFY(fixture.backend->loads.first().url.contains(u"set=job-wait.1"_s));
+        QCOMPARE(signBodies.at(0).value(u"refresh"_s).toBool(), false);
+        QCOMPARE(signBodies.at(1).value(u"refresh"_s).toBool(), true);
+        QCOMPARE(signBodies.at(1).value(u"jobIds"_s).toArray().at(0).toString(), u"job-wait"_s);
+
+        fixture.engine.stop();
+        QTRY_COMPARE(deletes.size(), 1);
+    }
+
+    void stoppingWhileAnEncodedStreamPreparesReleasesItsSession()
+    {
+        EngineFixture fixture;
+        int signs = 0;
+        QList<QByteArray> deletes;
+        fixture.server.setHandler([&](const LocalHttpServer::Request &request) {
+            if (request.path == "/api/stream/delivery") {
+                const QJsonObject body = requestBody(request);
+                return jsonResponse(200, QJsonObject{
+                    {u"kind"_s, u"encoded"_s},
+                    {u"url"_s, QJsonValue::Null},
+                    {u"requestId"_s, body.value(u"requestId"_s).toString()},
+                    {u"jobId"_s, u"job-wait"_s},
+                    {u"selection"_s, QJsonObject{
+                        {u"container"_s, u"mp4"_s}, {u"transport"_s, u"hls"_s},
+                        {u"videoStreamIndex"_s, 0}, {u"audioStreamIndex"_s, 2},
+                    }},
+                });
+            }
+            if (request.path == "/api/stream/sign") {
+                ++signs;
+                const QJsonObject body = requestBody(request);
+                return jsonResponse(200, QJsonObject{
+                    {u"url"_s, QJsonValue::Null},
+                    {u"requestId"_s, body.value(u"requestId"_s).toString()},
+                    {u"jobId"_s, u"job-wait"_s},
+                    {u"jobIds"_s, QJsonArray{u"job-wait"_s}},
+                    {u"sessionId"_s, u"session-wait"_s},
+                    {u"generation"_s, 1},
+                    {u"revision"_s, 1},
+                    {u"position"_s, 0},
+                    {u"startTime"_s, QJsonValue::Null},
+                    {u"duration"_s, QJsonValue::Null},
+                    {u"ready"_s, false},
+                    {u"status"_s, u"running"_s},
+                    {u"renditionSet"_s, u""_s},
+                });
+            }
+            if (request.method == "DELETE" && request.path == "/api/transcode/sessions/session-wait") {
+                deletes.append(request.path);
+                return jsonResponse(200, QJsonObject{{u"message"_s, u"Session cancelled."_s}});
+            }
+            return jsonResponse(404, QJsonObject{});
+        });
+
+        fixture.engine.play(videoRequest());
+        QTRY_COMPARE(signs, 1);
+        QTRY_COMPARE(fixture.engine.state(), u"loading"_s);
+        fixture.engine.stop();
+        QTRY_COMPARE(deletes.size(), 1);
+        QCOMPARE(fixture.backend->loads.size(), 0);
+        QCOMPARE(fixture.engine.state(), u"idle"_s);
+    }
+
+    void encodedStreamPreparationTimeoutReleasesItsSession()
+    {
+        EngineFixture fixture;
+        QDateTime now = QDateTime::fromMSecsSinceEpoch(1000000);
+        fixture.engine.setClock([&] { return now; });
+        int signs = 0;
+        QList<QByteArray> deletes;
+        fixture.server.setHandler([&](const LocalHttpServer::Request &request) {
+            if (request.path == "/api/stream/delivery") {
+                const QJsonObject body = requestBody(request);
+                return jsonResponse(200, QJsonObject{
+                    {u"kind"_s, u"encoded"_s},
+                    {u"url"_s, QJsonValue::Null},
+                    {u"requestId"_s, body.value(u"requestId"_s).toString()},
+                    {u"jobId"_s, u"job-wait"_s},
+                    {u"selection"_s, QJsonObject{
+                        {u"container"_s, u"mp4"_s}, {u"transport"_s, u"hls"_s},
+                        {u"videoStreamIndex"_s, 0}, {u"audioStreamIndex"_s, 2},
+                    }},
+                });
+            }
+            if (request.path == "/api/stream/sign") {
+                ++signs;
+                const QJsonObject body = requestBody(request);
+                return jsonResponse(200, QJsonObject{
+                    {u"url"_s, QJsonValue::Null},
+                    {u"requestId"_s, body.value(u"requestId"_s).toString()},
+                    {u"jobId"_s, u"job-wait"_s},
+                    {u"jobIds"_s, QJsonArray{u"job-wait"_s}},
+                    {u"sessionId"_s, u"session-wait"_s},
+                    {u"generation"_s, 1},
+                    {u"revision"_s, 1},
+                    {u"position"_s, 0},
+                    {u"startTime"_s, QJsonValue::Null},
+                    {u"duration"_s, QJsonValue::Null},
+                    {u"ready"_s, false},
+                    {u"status"_s, u"running"_s},
+                    {u"renditionSet"_s, u""_s},
+                });
+            }
+            if (request.method == "DELETE" && request.path == "/api/transcode/sessions/session-wait") {
+                deletes.append(request.path);
+                return jsonResponse(200, QJsonObject{{u"message"_s, u"Session cancelled."_s}});
+            }
+            return jsonResponse(404, QJsonObject{});
+        });
+
+        fixture.engine.play(videoRequest());
+        QTRY_COMPARE(signs, 1);
+        QTRY_COMPARE(fixture.engine.state(), u"loading"_s);
+        now = now.addSecs(100);
+        QTRY_COMPARE(fixture.engine.state(), u"error"_s);
+        QTRY_COMPARE(deletes.size(), 1);
+        QVERIFY(fixture.engine.errorMessage().contains(u"in time"_s));
+    }
+
+    void loadedEncodedStreamHeartbeatsAndPausesItsSession()
+    {
+        EngineFixture fixture;
+        fixture.engine.setEncodedHeartbeatIntervalMs(20);
+        int signs = 0;
+        QList<QJsonObject> signBodies;
+        QList<QJsonObject> controls;
+        QList<QByteArray> deletes;
+        fixture.server.setHandler([&](const LocalHttpServer::Request &request) {
+            if (request.path == "/api/stream/delivery") {
+                const QJsonObject body = requestBody(request);
+                return jsonResponse(200, QJsonObject{
+                    {u"kind"_s, u"encoded"_s},
+                    {u"url"_s, QJsonValue::Null},
+                    {u"requestId"_s, body.value(u"requestId"_s).toString()},
+                    {u"jobId"_s, u"job-live"_s},
+                    {u"selection"_s, QJsonObject{
+                        {u"container"_s, u"mp4"_s}, {u"transport"_s, u"hls"_s},
+                        {u"videoStreamIndex"_s, 0}, {u"audioStreamIndex"_s, 2},
+                    }},
+                });
+            }
+            if (request.path == "/api/stream/sign") {
+                ++signs;
+                const QJsonObject body = requestBody(request);
+                signBodies.append(body);
+                return jsonResponse(200, QJsonObject{
+                    {u"url"_s, u"https://cdn.baander.app/api/transcode/video-arrival/master.m3u8?set=job-live.1&exp=4102444800&sig=sig"_s},
+                    {u"requestId"_s, body.value(u"requestId"_s).toString()},
+                    {u"jobId"_s, u"job-live"_s},
+                    {u"jobIds"_s, QJsonArray{u"job-live"_s}},
+                    {u"sessionId"_s, u"session-live"_s},
+                    {u"generation"_s, 1},
+                    {u"revision"_s, 1},
+                    {u"position"_s, 0},
+                    {u"startTime"_s, 0},
+                    {u"duration"_s, 3600},
+                    {u"ready"_s, true},
+                    {u"status"_s, u"running"_s},
+                    {u"renditionSet"_s, u"job-live.1"_s},
+                });
+            }
+            if (request.path == "/api/transcode/sessions/session-live/position") {
+                controls.append(requestBody(request));
+                return jsonResponse(200, QJsonObject{{u"status"_s, u"ok"_s}, {u"position"_s, 0}});
+            }
+            if (request.method == "DELETE" && request.path == "/api/transcode/sessions/session-live") {
+                deletes.append(request.path);
+                return jsonResponse(200, QJsonObject{{u"message"_s, u"Session cancelled."_s}});
+            }
+            return jsonResponse(404, QJsonObject{});
+        });
+
+        fixture.engine.play(videoRequest());
+        QTRY_COMPARE(fixture.backend->loads.size(), 1);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        QTRY_VERIFY(signs >= 2);
+        QCOMPARE(signBodies.at(1).value(u"refresh"_s).toBool(), true);
+        QCOMPARE(signBodies.at(1).value(u"jobIds"_s).toArray().at(0).toString(), u"job-live"_s);
+
+        fixture.engine.pause();
+        QTRY_VERIFY(controls.size() >= 1);
+        QCOMPARE(controls.last().value(u"action"_s).toString(), u"pause"_s);
+        fixture.engine.resume();
+        QTRY_VERIFY(controls.size() >= 2);
+        QCOMPARE(controls.last().value(u"action"_s).toString(), u"resume"_s);
+
+        fixture.engine.stop();
+        QTRY_COMPARE(deletes.size(), 1);
+    }
+
     void reportsProgressOnPauseSeekAndEndThroughTheEngine()
     {
         EngineFixture fixture;

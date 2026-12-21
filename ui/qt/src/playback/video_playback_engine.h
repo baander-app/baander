@@ -5,6 +5,7 @@
 #include "playback/media_delivery.h"
 #include "playback/display_mode_controller.h"
 #include "playback/output_capabilities.h"
+#include "playback/stream_signer.h"
 #include "playback/subtitle_assets.h"
 #include "playback/viewing_progress.h"
 
@@ -114,6 +115,8 @@ public:
     void setClock(std::function<QDateTime()> clock);
     void setProgressSender(ViewingProgressReporter::Sender sender);
     void setAutoRenegotiateOnEncodedEnd(bool enabled) { renegotiateOnEncodedEnd_ = enabled; }
+    /** Sets how often an active encoded stream renews its session sign of life; tests shorten it. */
+    void setEncodedHeartbeatIntervalMs(int milliseconds);
 
     ViewingProgressReporter *progressReporter() { return &reporter_; }
     const MediaDelivery &delivery() const { return delivery_; }
@@ -205,6 +208,15 @@ private:
     void handleDeliveryOutcome(DeliveryPurpose purpose, const MediaDeliveryOutcome &outcome);
     void signAndLoad(const MediaDelivery &delivery, DeliveryPurpose purpose,
                      double position, bool paused);
+    void handleEncodedSignResult(const EncodedSignResult &result, int generation, int serial,
+                                 double position, bool paused);
+    void pollEncodedSign();
+    void scheduleEncodedSignPoll();
+    void startEncodedHeartbeat();
+    void sendEncodedHeartbeat();
+    void sendEncodedControl(const QString &action, double position);
+    void releaseEncodedSession();
+    void clearEncodedSignWait();
     void loadUrl(const QString &url, qint64 expiresAtMs, double sourcePosition, double mediaStart,
                  bool paused);
     void beginRenegotiation(DeliveryPurpose purpose, double position, bool paused);
@@ -259,6 +271,9 @@ private:
     QString currentUrl_;
     qint64 urlExpiresAtMs_ = 0;
     QTimer expiryTimer_;
+    QTimer encodedSignTimer_;
+    QTimer encodedHeartbeatTimer_;
+    int encodedHeartbeatIntervalMs_ = 30000;
     std::function<QDateTime()> clock_;
     ViewingProgressReporter reporter_;
     std::unique_ptr<DisplayModeController> displayModeController_;
@@ -283,6 +298,13 @@ private:
     bool trackSelectionPending_ = false;
     bool stopping_ = false;
     QStringList encodedJobIds_;
+    QString encodedSessionId_;
+    QString encodedRenditionSet_;
+    std::optional<EncodedSignRequest> encodedSignRequest_;
+    qint64 encodedReadyDeadlineMs_ = 0;
+    double encodedWaitPosition_ = 0;
+    bool encodedWaitPaused_ = false;
+    bool encodedSignInFlight_ = false;
 
     bool presentationActive_ = false;
     int presentationSequence_ = 0;

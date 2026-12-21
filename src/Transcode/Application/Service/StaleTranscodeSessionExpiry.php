@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Transcode\Application\Service;
 
 use App\Session\Application\Port\PlaybackClientPresenceInterface;
+use App\Shared\Domain\Model\Uuid;
 use App\Transcode\Application\Port\TranscodeJobPortInterface;
 use App\Transcode\Application\Port\TranscodeSessionPortInterface;
 use App\Transcode\Domain\Model\TranscodeSession;
@@ -25,14 +26,16 @@ use Throwable;
  * A client has left when its session has been untouched for IDLE_SECONDS, or when
  * the playback destination its job's request identity names has had no available
  * registration for ABSENT_CLIENT_SECONDS. A web player's tab registers that
- * destination; a client that registers none, such as one holding a signed URL,
- * is judged by the idle rule alone.
+ * destination. A native client names no playback destination: it renews its
+ * signed stream while loaded, so an unfinished session with no destination is
+ * gone after UNREGISTERED_IDLE_SECONDS without a sign of life.
  *
  * The idle rule ends every session, so no session stays active for longer than
- * IDLE_SECONDS after its last sign of life. The absence rule spares a session whose
- * presentation has finished: it holds no worker, and its client may come back to it
- * without a new encode while its stream URL still plays. Ending a finished session
- * releases its completed job, whose output the cache sweep removes by its age.
+ * IDLE_SECONDS after its last sign of life. The absence rules spare a session
+ * whose presentation has finished: it holds no worker, and its client may come
+ * back to it without a new encode while its stream URL still plays. Ending a
+ * finished session releases its completed job, whose output the cache sweep
+ * removes by its age.
  *
  * The executions, request identities and destinations of the recently touched
  * sessions are read in a fixed number of statements; each session that may end is
@@ -57,6 +60,13 @@ final readonly class StaleTranscodeSessionExpiry
      */
     public const int ABSENT_CLIENT_SECONDS = 60;
 
+    /**
+     * A native client with no playback destination renews its signed stream
+     * every 30 seconds while its player is loaded. Five missed renewals outlast
+     * a suspended timer or a short network outage and end an abandoned session.
+     */
+    public const int UNREGISTERED_IDLE_SECONDS = 150;
+
     public function __construct(
         private TranscodeSessionPortInterface $sessionPort,
         private TranscodeSessionControl $control,
@@ -69,14 +79,21 @@ final readonly class StaleTranscodeSessionExpiry
     /** @return int The number of sessions that expired */
     public function expire(): int
     {
-        $cutoff = $this->clock->now()->modify(sprintf('-%d seconds', self::IDLE_SECONDS));
+        $now = $this->clock->now();
+        $cutoff = $now->modify(sprintf('-%d seconds', self::IDLE_SECONDS));
+        $unregisteredCutoff = $now->modify(sprintf('-%d seconds', self::UNREGISTERED_IDLE_SECONDS));
         $expired = 0;
-        foreach ($this->candidates($this->sessionPort->findActive(), $cutoff) as $candidate) {
+        foreach ($this->candidates($this->sessionPort->findActive(), $cutoff, $unregisteredCutoff) as $candidate) {
             try {
                 // A client that reported, signed or registered since the read keeps its session, and
-                // a finished presentation touched since the cutoff keeps its own whether its tab is there.
+                // a finished presentation touched since the cutoff keeps its own whether its tab is
+                // there. An unfinished session with no playback destination must also renew its
+                // signed stream within the unregistered client's idle bound.
                 $stays = fn (TranscodeSession $current, bool $finished): bool => $current->getUpdatedAt() > $cutoff
-                    && ($finished || $this->gone([$current]) === []);
+                    && ($finished
+                        || ($this->gone([$current]) === []
+                            && ($current->getUpdatedAt() > $unregisteredCutoff
+                                || $this->unregistered([$current]) === [])));
                 if ($this->control->end($candidate, $stays)) {
                     ++$expired;
                 }
@@ -94,31 +111,40 @@ final readonly class StaleTranscodeSessionExpiry
     }
 
     /**
-     * The sessions that may have to end, in listing order: those untouched since the cutoff, and
-     * those touched since whose execution has not finished and whose client has gone. When the reads
-     * fail, the idle rule alone picks them.
+     * The sessions that may have to end, in listing order: those untouched since the cutoff, those
+     * touched since whose execution has not finished and whose client has gone, and those with no
+     * playback destination untouched past the unregistered client's idle bound. When the reads fail,
+     * the idle rule alone picks them.
      *
      * @param list<TranscodeSession> $sessions
      *
      * @return list<TranscodeSession>
      */
-    private function candidates(array $sessions, DateTimeImmutable $cutoff): array
+    private function candidates(array $sessions, DateTimeImmutable $cutoff, DateTimeImmutable $unregisteredCutoff): array
     {
         $idle = static fn (TranscodeSession $session): bool => $session->getUpdatedAt() <= $cutoff;
         $recent = array_values(array_filter($sessions, static fn (TranscodeSession $session): bool => !$idle($session)));
         try {
             $finished = $this->control->finished($recent);
-            $gone = array_filter($recent, static fn (TranscodeSession $session): bool => !isset($finished[$session->getId()->toString()]))
-                |> array_values(...)
-                |> $this->gone(...);
+            $unfinished = array_filter($recent, static fn (TranscodeSession $session): bool => !isset($finished[$session->getId()->toString()]))
+                |> array_values(...);
+            $gone = $this->gone($unfinished);
+            $quietUnregistered = array_filter(
+                $unfinished,
+                static fn (TranscodeSession $session): bool => $session->getUpdatedAt() <= $unregisteredCutoff,
+            ) |> array_values(...);
+            $unregistered = $this->unregistered($quietUnregistered);
         } catch (Throwable $failure) {
             $this->logger->error('The clients of active transcode sessions could not be read; only idle sessions expire in this run.', [
                 'exception' => $failure,
             ]);
             $gone = [];
+            $unregistered = [];
         }
 
-        return array_values(array_filter($sessions, static fn (TranscodeSession $session): bool => $idle($session) || isset($gone[$session->getId()->toString()])));
+        return array_values(array_filter($sessions, static fn (TranscodeSession $session): bool => $idle($session)
+            || isset($gone[$session->getId()->toString()])
+            || isset($unregistered[$session->getId()->toString()])));
     }
 
     /**
@@ -129,6 +155,32 @@ final readonly class StaleTranscodeSessionExpiry
      * @return array<string, true>
      */
     private function gone(array $sessions): array
+    {
+        $clients = $this->clientPairs($sessions);
+
+        return $clients === [] ? [] : $this->clients->gone($clients, self::ABSENT_CLIENT_SECONDS);
+    }
+
+    /**
+     * The sessions whose client names no playback destination, by session ID.
+     *
+     * @param list<TranscodeSession> $sessions
+     *
+     * @return array<string, true>
+     */
+    private function unregistered(array $sessions): array
+    {
+        $clients = $this->clientPairs($sessions);
+
+        return $clients === [] ? [] : $this->clients->unregistered($clients);
+    }
+
+    /**
+     * @param list<TranscodeSession> $sessions
+     *
+     * @return array<string, array{Uuid, string}> owner and playback request identity by session ID
+     */
+    private function clientPairs(array $sessions): array
     {
         if ($sessions === []) {
             return [];
@@ -142,6 +194,6 @@ final readonly class StaleTranscodeSessionExpiry
             }
         }
 
-        return $clients === [] ? [] : $this->clients->gone($clients, self::ABSENT_CLIENT_SECONDS);
+        return $clients;
     }
 }

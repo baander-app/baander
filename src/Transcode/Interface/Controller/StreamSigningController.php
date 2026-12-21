@@ -321,7 +321,14 @@ final class StreamSigningController
         if ($sessions === []) {
             return new JsonResponse(['error' => 'Owned media execution is unavailable'], 503, ['Retry-After' => '2']);
         }
-        $this->playback->touchSessions(array_values($sessions));
+        if ($refresh) {
+            $this->playback->touchSessions(
+                array_values($sessions),
+                PlaybackPortInterface::REFRESH_SIGN_OF_LIFE_SECONDS,
+            );
+        } else {
+            $this->playback->touchSessions(array_values($sessions));
+        }
         // The attached set is the client's word; it counts only for jobs its own sessions hold.
         $attached = array_filter(
             $attached,

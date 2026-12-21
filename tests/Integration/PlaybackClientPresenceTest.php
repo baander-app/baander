@@ -97,6 +97,25 @@ final class PlaybackClientPresenceTest extends TestCase
         self::assertFalse($this->isGone($owner, 'native-client', 60), 'A client that names its streams otherwise has no destination.');
     }
 
+    public function testAnIdentityWithoutAPlaybackDestinationIsUnregistered(): void
+    {
+        [$owner, $device] = $this->browser();
+        [$stranger] = $this->browser();
+        $tab = Uuid::generate()->toString();
+        $this->register($owner, $device, $tab);
+
+        self::assertSame([
+            'unknown' => true,
+            'native' => true,
+            'stranger' => true,
+        ], $this->presence->unregistered([
+            'tab' => [$owner, $tab],
+            'unknown' => [$owner, Uuid::generate()->toString()],
+            'native' => [$owner, 'native-client'],
+            'stranger' => [$stranger, $tab],
+        ]));
+    }
+
     public function testOneReadJudgesEachClientByItsOwnOwnerAndEndpoint(): void
     {
         [$owner, $device] = $this->browser();

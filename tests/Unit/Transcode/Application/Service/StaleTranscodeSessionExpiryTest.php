@@ -53,6 +53,8 @@ final class StaleTranscodeSessionExpiryTest extends TestCase
     private array $failing = [];
     /** @var list<string> Client identities whose playback destination has gone */
     private array $goneClients = [];
+    /** @var list<string> Client identities that have no playback destination */
+    private array $unregisteredClients = [];
     /** @var list<array{string, string, int}> Each presence question: owner, client and absence */
     private array $presenceQuestions = [];
     /** After this many presence questions a gone client counts as present again. */
@@ -115,6 +117,19 @@ final class StaleTranscodeSessionExpiryTest extends TestCase
             }
 
             return $gone;
+        });
+        $clients->method('unregistered')->willReturnCallback(function (array $asked): array {
+            if ($this->presenceFails) {
+                throw new \RuntimeException('The playback destinations could not be read.');
+            }
+            $unregistered = [];
+            foreach ($asked as $key => [$owner, $client]) {
+                if (in_array($client, $this->unregisteredClients, true)) {
+                    $unregistered[$key] = true;
+                }
+            }
+
+            return $unregistered;
         });
         $this->expiry = new StaleTranscodeSessionExpiry($sessions, $control, new MockClock(new DateTimeImmutable(self::NOW)), $logger, $jobs, $clients);
     }
@@ -207,16 +222,34 @@ final class StaleTranscodeSessionExpiryTest extends TestCase
         self::assertSame(1, $this->job->getReferenceCount());
     }
 
-    public function testASessionWhoseTabIsStillRegisteredOrNamesNoDestinationIsJudgedByTheIdleRuleAlone(): void
+    public function testASessionWithoutAPlaybackDestinationKeepsItsExecutionWhileItsSignedStreamRenews(): void
     {
-        $session = $this->session(SessionState::Active, '-3 minutes');
+        // A loaded native client has no playback destination registration; its refreshing sign is its sign of life.
+        $session = $this->session(SessionState::Active, '-1 minute');
         $this->runtime = $this->runtimeFor($session, 'ready', live: true);
+        $this->unregisteredClients[] = $this->job->getRequestId();
 
         self::assertSame(0, $this->expiry->expire());
 
         self::assertSame([], $this->controls);
         self::assertSame(SessionState::Active, $session->getSessionState());
         self::assertCount(1, $this->presenceQuestions);
+    }
+
+    public function testASessionWithoutAPlaybackDestinationExpiresAfterItsSignedStreamStopsRenewing(): void
+    {
+        $session = $this->session(SessionState::Active, '-3 minutes');
+        $this->runtime = $this->runtimeFor($session, 'ready', live: true);
+        $this->unregisteredClients[] = $this->job->getRequestId();
+
+        self::assertSame(1, $this->expiry->expire());
+
+        self::assertSame(
+            [['session' => $session->getId()->toString(), 'status' => 'cancelled', 'seek' => false]],
+            $this->controls,
+        );
+        self::assertSame(SessionState::Cancelled, $session->getSessionState());
+        self::assertSame(0, $this->job->getReferenceCount());
     }
 
     public function testAFinishedPresentationOfATabThatHasGoneKeepsItsSession(): void

@@ -24,6 +24,7 @@ use App\Transcode\Application\Exception\RequestedQualityUnavailableException;
 use App\Transcode\Application\Exception\TranscodeSessionLimitException;
 use App\Transcode\Application\Port\EncodePresentationPort;
 use App\Transcode\Application\Port\MediaExecutionPolicyInterface;
+use App\Transcode\Application\Port\PlaybackPortInterface;
 use App\Transcode\Application\Port\TranscodeExecutionOwnershipPort;
 use App\Transcode\Application\Port\TranscodeSessionSharePort;
 use App\Transcode\Application\Service\TranscodeStartupWait;
@@ -369,6 +370,10 @@ final class AuthorizedPlaybackTest extends TestCase
             $clock->modify('2026-11-10 13:00:01');
             $playback->touchSessions([$paused]);
             self::assertSame('2026-11-10 13:00:01.000000+00:00', $signs('paused'));
+            // A refreshing signing renews an aged sign of life on the native client's heartbeat cadence.
+            $clock->modify('2026-11-10 13:00:32');
+            $playback->touchSessions([$paused], PlaybackPortInterface::REFRESH_SIGN_OF_LIFE_SECONDS);
+            self::assertSame('2026-11-10 13:00:32.000000+00:00', $signs('paused'));
 
             $playback->touchSessions([]);
         } finally {

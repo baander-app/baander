@@ -208,7 +208,7 @@ final readonly class AuthorizedPlayback implements PlaybackPortInterface
         };
     }
 
-    public function touchSessions(array $sessionIds): void
+    public function touchSessions(array $sessionIds, int $minimumAgeSeconds = self::SIGN_OF_LIFE_INTERVAL_SECONDS): void
     {
         $user = $this->security->getUser();
         if ($user === null || !method_exists($user, 'getId')) {
@@ -216,6 +216,9 @@ final readonly class AuthorizedPlayback implements PlaybackPortInterface
         }
         if ($sessionIds === []) {
             return;
+        }
+        if ($minimumAgeSeconds < 0) {
+            throw new \InvalidArgumentException('The sign-of-life age cannot be negative.');
         }
         $now = $this->clock->now();
         // Only a session whose sign of life has aged is written. A session a
@@ -226,7 +229,7 @@ final readonly class AuthorizedPlayback implements PlaybackPortInterface
             . ' WHERE public_id IN (:sessions) AND user_id = :user AND updated_at < :aged',
             [
                 'now' => $now,
-                'aged' => $now->modify(sprintf('-%d seconds', self::SIGN_OF_LIFE_INTERVAL_SECONDS)),
+                'aged' => $now->modify(sprintf('-%d seconds', $minimumAgeSeconds)),
                 'sessions' => array_map(static fn(PublicId $id): string => $id->toString(), $sessionIds),
                 'user' => $user->getId(),
             ],
