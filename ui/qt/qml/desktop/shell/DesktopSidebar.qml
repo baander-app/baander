@@ -84,6 +84,8 @@ Rectangle {
     property alias logo: logoItem
     property alias mediaSelector: mediaSelectorBox
     property alias footer: footerArea
+    readonly property alias footerFlow: footerFlow
+    readonly property alias navScroll: navScroll
 
     signal switchToTvRequested()
     signal notificationsRequested()
@@ -147,6 +149,10 @@ Rectangle {
         Qt.callLater(function() { root.searchInput.focusInput(); });
     }
 
+    function resetNavScroll() {
+        if (navScroll && navScroll.flickableItem) navScroll.flickableItem.contentY = 0;
+    }
+
     function applyConfigResponse(media, response) {
         root.loadingConfig = false
         const pending = {}
@@ -201,6 +207,7 @@ Rectangle {
         enabled: root.router !== null
         ignoreUnknownSignals: true
         function onMediaModeChanged() {
+            root.resetNavScroll()
             if (root.router) root.loadConfig(root.router.mediaMode, false)
         }
         function onRouteChanged() {
@@ -217,6 +224,7 @@ Rectangle {
         root.lastPath = root.router ? root.router.path : ""
         if (root.router && root.router.mediaMode) root.loadConfig(root.router.mediaMode, false)
     }
+    onAdminModeChanged: root.resetNavScroll()
 
     Item {
         id: topContent
@@ -542,10 +550,11 @@ Rectangle {
 
         Flow {
             id: footerFlow
+            objectName: "desktopFooterFlow"
             x: 8
             y: 8
             width: parent.width - 16
-            spacing: 2
+            spacing: 1
 
             Repeater {
                 id: footerRepeater
@@ -566,7 +575,7 @@ Rectangle {
                     iconName: entry.showIcon === true && entry.icon !== undefined ? String(entry.icon) : ""
                     text: String(entry.label)
                     alignment: Text.AlignLeft
-                    horizontalPaddingOverride: 6
+                    horizontalPaddingOverride: 3
                     onClicked: {
                         if (entry.action === "switchMode") root.switchToTvRequested();
                         else if (entry.action === "backToApp") root.navigate(root.router

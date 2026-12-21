@@ -130,8 +130,11 @@ FocusScope {
         if (!root.router) return;
         const match = root.resolve(root.router.path);
         if (match === null) {
-            if (typeof root.router.replace === "function") root.router.replace("/music");
-            else if (typeof root.router.navigate === "function") root.router.navigate("/music");
+            const mediaRoots = root.router && root.router.mediaRoots ? root.router.mediaRoots : {};
+            const firstSegment = String(root.router.path || "").split("/")[1] || "";
+            const fallback = mediaRoots[firstSegment] ? String(mediaRoots[firstSegment]) : "/music";
+            if (typeof root.router.replace === "function") root.router.replace(fallback);
+            else if (typeof root.router.navigate === "function") root.router.navigate(fallback);
             return;
         }
         root.currentMatch = match;

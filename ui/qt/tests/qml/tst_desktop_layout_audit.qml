@@ -204,6 +204,83 @@ TestCase {
         verify(header.actionsInline === true);
         verify(header.titleRow.x + header.titleRow.width <= header.actionRow.x + 0.5);
         verify(header.actionRow.x + header.actionRow.width <= header.width + 0.5);
+
+        header.width = 575;
+        wait(0);
+        verify(header.actionsInline === false);
+        verify(header.actionRow.width <= header.width + 0.5);
+        verify(header.actionRow.height < 120,
+               "actions must wrap by row instead of collapsing into one narrow column");
+        verify(header.height >= header.actionRow.y + header.actionRow.height);
+        auditVisibleText(header);
+    }
+
+    Component {
+        id: listHeaderComponent
+        MusicListHeader {
+            width: 560
+            columns: [
+                { id: "#", label: "#", width: 40 },
+                { id: "title", label: "Title", width: 300, sortField: "title" },
+                { id: "artist", label: "Artist", width: 150, sortField: "artist" },
+                { id: "album", label: "Album", width: 150, sortField: "album" },
+                { id: "year", label: "Year", width: 60, sortField: "year" },
+                { id: "duration", label: "Duration", width: 64 }
+            ]
+            visibleColumns: ["#", "title", "artist", "album", "year", "duration"]
+            columnOrder: ["#", "title", "artist", "album", "year", "duration"]
+            columnWidths: ({ "#": 40, title: 300, artist: 150, album: 150, year: 60, duration: 64 })
+        }
+    }
+
+    Component {
+        id: listRowComponent
+        MusicListRow {
+            width: 560
+            columns: [
+                { id: "#", label: "#", width: 40 },
+                { id: "title", label: "Title", width: 300, sortField: "title" },
+                { id: "artist", label: "Artist", width: 150, sortField: "artist" },
+                { id: "album", label: "Album", width: 150, sortField: "album" },
+                { id: "year", label: "Year", width: 60, sortField: "year" },
+                { id: "duration", label: "Duration", width: 64 }
+            ]
+            visibleColumns: ["#", "title", "artist", "album", "year", "duration"]
+            columnOrder: ["#", "title", "artist", "album", "year", "duration"]
+            columnWidths: ({ "#": 40, title: 300, artist: 150, album: 150, year: 60, duration: 64 })
+            song: ({
+                publicId: "song-1", title: "Song One", artistName: "Artist One", albumName: "Album One",
+                year: 2024, length: 200, available: true
+            })
+        }
+    }
+
+    function test_music_list_columns_fit_narrow_widths_consistently() {
+        const header = createTemporaryObject(listHeaderComponent, testCase.Window.window.contentItem);
+        const row = createTemporaryObject(listRowComponent, testCase.Window.window.contentItem);
+        verify(header !== null && row !== null);
+        wait(0);
+        const ids = ["#", "title", "artist", "album", "year", "duration"];
+        let headerTotal = 0;
+        let rowTotal = 0;
+        for (let i = 0; i < ids.length; ++i) {
+            const headerWidth = header.fittedWidths[ids[i]];
+            const rowWidth = row.fittedWidths[ids[i]];
+            verify(headerWidth >= 40, "header width below minimum for " + ids[i]);
+            verify(rowWidth >= 40, "row width below minimum for " + ids[i]);
+            verify(Math.abs(headerWidth - rowWidth) < 0.01, "header/row width mismatch for " + ids[i]);
+            headerTotal += headerWidth;
+            rowTotal += rowWidth;
+        }
+        verify(headerTotal <= header.width - 16 + 0.5, "header columns overflow width: " + headerTotal);
+        verify(rowTotal <= row.width - 16 + 0.5, "row columns overflow width: " + rowTotal);
+
+        row.width = 900;
+        header.width = 900;
+        wait(0);
+        rowTotal = 0;
+        for (let i = 0; i < ids.length; ++i) rowTotal += row.fittedWidths[ids[i]];
+        compare(rowTotal, 764);
     }
 
     Component {

@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -312,43 +313,58 @@ FocusScope {
             width: Math.max(0, parent.width - 56)
             spacing: 18
 
-            Row {
+            Column {
                 width: parent.width
-                spacing: 12
+                spacing: 10
 
-                DesktopText {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: "Search"
-                    typeRole: DesktopTheme.text.hero
-                    color: DesktopTheme.color.foreground
+                RowLayout {
+                    id: searchHeaderRow
+                    objectName: "searchHeaderRow"
+                    width: parent.width
+                    spacing: 12
+
+                    DesktopText {
+                        Layout.alignment: Qt.AlignVCenter
+                        text: "Search"
+                        typeRole: DesktopTheme.text.hero
+                        color: DesktopTheme.color.foreground
+                    }
+
+                    DesktopTextField {
+                        id: searchFieldItem
+                        objectName: "searchQueryField"
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 120
+                        Layout.maximumWidth: 420
+                        Layout.alignment: Qt.AlignVCenter
+                        placeholderText: root.fieldPlaceholder
+                        onAccepted: root.submitSearch()
+                    }
                 }
 
-                DesktopTextField {
-                    id: searchFieldItem
-                    objectName: "searchQueryField"
-                    width: 380
-                    placeholderText: root.fieldPlaceholder
-                    onAccepted: root.submitSearch()
-                }
+                Flow {
+                    id: searchHeaderActions
+                    objectName: "searchHeaderActions"
+                    width: parent.width
+                    spacing: 8
 
-                DesktopButton {
-                    objectName: "searchSubmitButton"
-                    anchors.bottom: parent.bottom
-                    text: "Search"
-                    iconName: "search"
-                    variant: "secondary"
-                    size: "sm"
-                    onClicked: root.submitSearch()
-                }
+                    DesktopButton {
+                        objectName: "searchSubmitButton"
+                        text: "Search"
+                        iconName: "search"
+                        variant: "secondary"
+                        size: "sm"
+                        onClicked: root.submitSearch()
+                    }
 
-                DesktopButton {
-                    id: scopeButtonItem
-                    objectName: "searchScopeToggle"
-                    anchors.bottom: parent.bottom
-                    text: root.toggleLabel
-                    variant: "ghost"
-                    size: "sm"
-                    onClicked: root.toggleScope()
+                    DesktopButton {
+                        id: scopeButtonItem
+                        objectName: "searchScopeToggle"
+                        text: root.toggleLabel
+                        variant: "ghost"
+                        size: "sm"
+                        onClicked: root.toggleScope()
+                    }
                 }
             }
 

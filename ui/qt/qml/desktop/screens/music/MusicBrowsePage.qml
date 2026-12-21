@@ -71,7 +71,7 @@ FocusScope {
         { id: "album", label: "Album", width: 150, sortField: "album" },
         { id: "year", label: "Year", width: 60, sortField: "year" },
         { id: "genre", label: "Genre", width: 120 },
-        { id: "duration", label: "Duration", width: 64 },
+        { id: "duration", label: "Time", width: 64 },
         { id: "bitrate", label: "Bitrate", width: 90 },
         { id: "format", label: "Format", width: 80 },
         { id: "createdAt", label: "Date Added", width: 120, sortField: "added" }
@@ -719,11 +719,18 @@ FocusScope {
                         }
                     }
 
-                    DesktopText {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: page.songs.length + " songs"
-                        typeRole: DesktopTheme.text.caption
-                        color: DesktopTheme.color.mutedForeground
+                    Item {
+                        width: sortCountText.implicitWidth
+                        height: sortCombo.implicitHeight
+
+                        DesktopText {
+                            id: sortCountText
+                            objectName: "musicBrowseListCount"
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: page.songs.length + " songs"
+                            typeRole: DesktopTheme.text.caption
+                            color: DesktopTheme.color.mutedForeground
+                        }
                     }
                 }
 

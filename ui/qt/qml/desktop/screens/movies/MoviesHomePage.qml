@@ -242,7 +242,7 @@ FocusScope {
                 readonly property real actionsNaturalWidth: moviesFavoritesLink.implicitWidth
                     + moviesRecentLink.implicitWidth + moviesBrowseLink.implicitWidth
                     + actionSpacing * 2
-                readonly property bool inlineActions: width >= actionsNaturalWidth + 160
+                readonly property bool inlineActions: width >= actionsNaturalWidth + 12 + moviesTitleText.implicitWidth + 12
                 height: inlineActions ? Math.max(titleRow.height, actionsFlow.height)
                     : titleRow.height + 10 + actionsFlow.height
 
@@ -254,6 +254,7 @@ FocusScope {
                     spacing: 10
 
                     DesktopText {
+                        id: moviesTitleText
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         Layout.alignment: Qt.AlignVCenter

@@ -42,11 +42,58 @@ Item {
         return out;
     }
 
-    function widthFor(column) {
+    function baseWidth(column) {
         const configured = root.columnWidths && root.columnWidths[column.id] !== undefined
             ? Number(root.columnWidths[column.id]) : 0;
         const width = configured > 0 ? configured : Number(column.width || 150);
         return Math.max(40, width);
+    }
+
+    readonly property var fittedWidths: {
+        const columns = root.orderedColumns();
+        const result = {};
+        const bases = [];
+        let total = 0;
+        for (let i = 0; i < columns.length; ++i) {
+            const width = root.baseWidth(columns[i]);
+            bases.push(width);
+            total += width;
+        }
+        const available = Math.max(0, root.width - 16);
+        if (total <= available) {
+            for (let i = 0; i < columns.length; ++i) result[String(columns[i].id)] = bases[i];
+            return result;
+        }
+        const mins = [];
+        const extras = [];
+        let minimumTotal = 0;
+        let flexTotal = 0;
+        for (let i = 0; i < columns.length; ++i) {
+            const minimum = String(columns[i].id) === "#" ? 40 : 68;
+            mins.push(minimum);
+            minimumTotal += minimum;
+            const extra = Math.max(0, bases[i] - minimum);
+            extras.push(extra);
+            flexTotal += extra;
+        }
+        if (available <= minimumTotal) {
+            for (let i = 0; i < columns.length; ++i) {
+                result[String(columns[i].id)] = available * mins[i] / Math.max(1, minimumTotal);
+            }
+            return result;
+        }
+        const pool = available - minimumTotal;
+        for (let i = 0; i < columns.length; ++i) {
+            const fitted = flexTotal > 0 ? mins[i] + extras[i] * pool / flexTotal : mins[i];
+            result[String(columns[i].id)] = fitted;
+        }
+        return result;
+    }
+
+    function widthFor(column) {
+        const key = column && column.id !== undefined ? String(column.id) : "";
+        if (root.fittedWidths[key] !== undefined) return root.fittedWidths[key];
+        return Math.max(40, root.baseWidth(column));
     }
 
     Rectangle {

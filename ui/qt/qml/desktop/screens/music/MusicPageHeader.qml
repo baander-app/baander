@@ -19,7 +19,19 @@ Item {
     readonly property alias actionRow: actionRow
     readonly property alias titleText: titleText
     readonly property alias actionRowWidth: actionRow.width
-    readonly property bool actionsInline: root.width >= 220 + actionRow.implicitWidth + 16
+    readonly property real actionsNaturalWidth: {
+        let total = 0
+        let count = 0
+        for (let i = 0; i < actionRow.children.length; ++i) {
+            const child = actionRow.children[i]
+            if (!child || child.visible === false) continue
+            const childWidth = child.width > 0 ? child.width : child.implicitWidth
+            total += childWidth + (count > 0 ? actionRow.spacing : 0)
+            count += 1
+        }
+        return total
+    }
+    readonly property bool actionsInline: root.width >= 220 + root.actionsNaturalWidth + 16
 
     implicitHeight: root.actionsInline
         ? Math.max(44, Math.max(titleColumn.implicitHeight, actionRow.implicitHeight))
@@ -76,7 +88,7 @@ Item {
         x: root.actionsInline ? Math.max(0, root.width - width) : 0
         y: root.actionsInline ? Math.max(0, (root.height - height) / 2)
             : titleRow.y + titleRow.height + 10
-        width: root.actionsInline ? implicitWidth : root.width
+        width: root.actionsInline ? root.actionsNaturalWidth : root.width
         spacing: 8
     }
 }

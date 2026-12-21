@@ -1041,7 +1041,7 @@ FocusScope {
 
                     DesktopText {
                         width: parent.width
-                        text: "This client can list downloads, read a video's choices and estimates, and start, cancel or retry a download through the public API. Transferring finished files to this device, confirming a fetch, device presets and offline playback are not available on master yet; they depend on the open offline downloads plan (U12, U13, U17, U19)."
+                        text: "This client can list downloads, read a video's choices and estimates, and start, cancel or retry a download through the public API. Transferring finished files to this device, confirming a fetch, device presets and offline playback are not available in this client yet."
                         typeRole: DesktopTheme.text.bodySm
                         color: DesktopTheme.color.mutedForeground
                         wrapMode: Text.WordWrap
@@ -1846,17 +1846,6 @@ FocusScope {
 
             Item { width: 1; height: 24 }
         }
-    }
-
-    Rectangle {
-        anchors.fill: parent
-        anchors.margins: 8
-        color: "transparent"
-        border.width: DesktopTheme.focus.ringWidth
-        border.color: DesktopTheme.focus.ringColor
-        radius: DesktopTheme.radius.md
-        visible: root.activeFocus
-        z: 1000
     }
 
     Component.onCompleted: root.loadAll()

@@ -324,6 +324,11 @@ TestCase {
         wait(0);
         compare(page.state, "ready");
         compare(page.songs.length, 2);
+        const songCountLabel = findChild(page, "musicBrowseListCount");
+        verify(songCountLabel !== null);
+        verify(songCountLabel.visible);
+        verify(Math.abs((songCountLabel.y + songCountLabel.height / 2) - songCountLabel.parent.height / 2) < 1.5,
+               "list count label must be vertically centered in the filter row");
         verify(page.listLoadMore.visible);
         page.listLoadMore.activate();
         wait(0);

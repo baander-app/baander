@@ -1092,17 +1092,6 @@ FocusScope {
         }
     }
 
-    Rectangle {
-        anchors.fill: parent
-        anchors.margins: 8
-        color: "transparent"
-        border.width: DesktopTheme.focus.ringWidth
-        border.color: DesktopTheme.focus.ringColor
-        radius: DesktopTheme.radius.md
-        visible: root.activeFocus
-        z: 1000
-    }
-
     Component.onCompleted: {
         root.loadCountries();
         root.loadSubscriptions();

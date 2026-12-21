@@ -142,6 +142,7 @@ TestCase {
     Component { id: recentComponent; MoviesRecentlyWatchedPage { anchors.fill: parent } }
     Component { id: cardComponent; DesktopMovieCard { width: 168; height: 336 } }
     Component { id: viewingCardComponent; DesktopViewingCard { width: 144 } }
+    Component { id: narrowHostComponent; Item { width: 616; height: 626 } }
     Component {
         id: addDialogComponent
         Item {
@@ -885,5 +886,37 @@ TestCase {
         wait(0);
         compare(requestsFor(api, "DELETE", "/api/movies/collections/col-1").length, 1);
         compare(detailRouter.navigated[detailRouter.navigated.length - 1], "/movies/collections");
+    }
+
+    function test_movies_browse_header_fits_title_and_actions_at_narrow_width() {
+        const host = createTemporaryObject(narrowHostComponent, testCase.Window.window.contentItem);
+        const api = makeApi(host);
+        api.responder = function(method, path, body, query) {
+            return respondOk({ data: [], meta: { current_page: 1, last_page: 1, total: 0 } });
+        };
+        const router = makeRouter(host, "/movies/browse", "movies");
+        const controller = createTemporaryObject(fakeControllerComponent, host);
+        const page = createTemporaryObject(browseComponent, host, {
+            api: api, controller: controller, router: router
+        });
+        verify(page !== null);
+        wait(20);
+        const title = findChild(page, "moviesBrowseTitle");
+        const sortCombo = findChild(page, "moviesSortCombo");
+        const viewToggle = findChild(page, "moviesViewToggle");
+        const backButton = findChild(page, "moviesBrowseBack");
+        verify(title !== null && sortCombo !== null && viewToggle !== null && backButton !== null);
+        verify(!title.truncated, "All Movies title must not elide when actions wrap");
+        verify(title.width + 0.5 >= title.implicitWidth);
+        const titleBottom = title.mapToItem(page, 0, title.height).y;
+        const controls = [backButton, sortCombo, viewToggle];
+        for (let i = 0; i < controls.length; ++i) {
+            const control = controls[i];
+            const point = control.mapToItem(page, 0, 0);
+            verify(point.x >= -0.5);
+            verify(point.x + control.width <= host.width + 0.5);
+            verify(point.y >= titleBottom + 8,
+                   control.objectName + " must wrap below the page title at narrow widths");
+        }
     }
 }

@@ -181,8 +181,7 @@ TestCase {
         compare(shell.sidebar.width, 224);
     }
 
-    function test_every_route_manifest_entry_loads_its_placeholder_screen() {
-        const f = createShell();
+    function test_every_route_manifest_entry_loads_its_placeholder_screen() {        const f = createShell();
         const shell = f.shell;
         const routes = shell.routeView.routes;
         compare(routes.length, 54);
@@ -211,19 +210,35 @@ TestCase {
         verify(routeNames.indexOf("downloads") >= 0);
 
         const deadPaths = [
-            "/music/recommended", "/podcasts/browse", "/podcasts/episodes", "/podcasts/subscriptions",
-            "/podcasts/discover", "/podcasts/trending", "/concerts/browse", "/concerts/venues",
-            "/concerts/artists", "/concerts/nearby", "/concerts/recommended", "/ebooks/browse",
-            "/ebooks/authors", "/ebooks/series", "/ebooks/shelves", "/ebooks/reading-lists",
-            "/ebooks/recommended"
+            { path: "/music/recommended", root: "/music", routeName: "music.home" },
+            { path: "/podcasts/browse", root: "/podcasts", routeName: "podcasts.home" },
+            { path: "/podcasts/episodes", root: "/podcasts", routeName: "podcasts.home" },
+            { path: "/podcasts/subscriptions", root: "/podcasts", routeName: "podcasts.home" },
+            { path: "/podcasts/discover", root: "/podcasts", routeName: "podcasts.home" },
+            { path: "/podcasts/trending", root: "/podcasts", routeName: "podcasts.home" },
+            { path: "/concerts/browse", root: "/concerts", routeName: "concerts.home" },
+            { path: "/concerts/venues", root: "/concerts", routeName: "concerts.home" },
+            { path: "/concerts/artists", root: "/concerts", routeName: "concerts.home" },
+            { path: "/concerts/nearby", root: "/concerts", routeName: "concerts.home" },
+            { path: "/concerts/recommended", root: "/concerts", routeName: "concerts.home" },
+            { path: "/ebooks/browse", root: "/ebooks", routeName: "ebooks.home" },
+            { path: "/ebooks/authors", root: "/ebooks", routeName: "ebooks.home" },
+            { path: "/ebooks/series", root: "/ebooks", routeName: "ebooks.home" },
+            { path: "/ebooks/shelves", root: "/ebooks", routeName: "ebooks.home" },
+            { path: "/ebooks/reading-lists", root: "/ebooks", routeName: "ebooks.home" },
+            { path: "/ebooks/recommended", root: "/ebooks", routeName: "ebooks.home" },
+            { path: "/tv/networks", root: "/tv", routeName: "tv.home" },
+            { path: "/tv/genres", root: "/tv", routeName: "tv.home" },
+            { path: "/tv/watchlists", root: "/tv", routeName: "tv.home" },
+            { path: "/tv/recommended", root: "/tv", routeName: "tv.home" }
         ];
         for (let p = 0; p < deadPaths.length; ++p) {
             shell.navigate("/music");
             wait(0);
-            shell.navigate(deadPaths[p]);
+            shell.navigate(deadPaths[p].path);
             wait(0);
-            compare(shell.router.path, "/music");
-            tryCompare(shell.routeView.currentScreen, "routeName", "music.home");
+            compare(shell.router.path, deadPaths[p].root);
+            tryCompare(shell.routeView.currentScreen, "routeName", deadPaths[p].routeName);
         }
 
         shell.navigate("/music/radio");
@@ -243,6 +258,37 @@ TestCase {
         }
         verify(musicItems.indexOf("/music/recommended") < 0);
         verify(musicItems.indexOf("/music/radio") >= 0);
+    }
+
+    function test_sidebar_scroll_resets_when_media_changes() {
+        const f = createShell();
+        const shell = f.shell;
+        const sections = [];
+        for (let i = 0; i < 12; ++i) {
+            sections.push({
+                id: "section-" + i,
+                label: "Section " + i,
+                type: "navigation",
+                items: [{
+                    id: "item-" + i,
+                    type: "page_link",
+                    label: "Item " + i,
+                    icon: "home",
+                    config: { route: "/music" }
+                }]
+            });
+        }
+        shell.sidebar.model.applySchema("music", { mediaType: "music", sections: sections });
+        wait(0);
+        const flick = shell.sidebar.navScroll.flickableItem;
+        verify(flick.contentHeight > flick.height);
+        flick.contentY = 120;
+        wait(0);
+        verify(flick.contentY > 0);
+        shell.router.switchMedia("movies");
+        wait(0);
+        compare(shell.router.mediaMode, "movies");
+        compare(flick.contentY, 0);
     }
 
     function test_pinned_footer_and_mode_switch() {
@@ -277,6 +323,8 @@ TestCase {
         compare(footer.count, 6);
         compare(footer.itemAt(4).entry.key, "admin");
         compare(footer.itemAt(5).entry.key, "tvMode");
+        verify(shell.sidebar.footerFlow.implicitHeight <= 2 * 24 + 1 + 0.5,
+               "footer links must fit two rows: " + shell.sidebar.footerFlow.implicitHeight);
         footer.itemAt(4).activate();
         wait(0);
         compare(shell.router.path, "/admin");

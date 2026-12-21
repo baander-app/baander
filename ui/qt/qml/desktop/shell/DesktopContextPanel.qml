@@ -187,14 +187,14 @@ Rectangle {
                         spacing: 6
 
                         DesktopBadge {
-                            visible: playback.sourceTitle.length > 0
+                            visible: playback.hasTrack && playback.sourceTitle.length > 0
                             width: Math.min(implicitWidth, parent.width)
                             text: playback.sourceTitle
                             variant: "default"
                         }
 
                         DesktopBadge {
-                            visible: playback.outputModeText.length > 0
+                            visible: playback.hasTrack && playback.outputModeText.length > 0
                             width: Math.min(implicitWidth, parent.width)
                             text: playback.outputModeText
                             variant: playback.outputMode === "bit-perfect" ? "success" : "default"

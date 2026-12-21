@@ -79,6 +79,7 @@ TestCase {
     Component { id: peopleComponent; PeoplePage { anchors.fill: parent } }
     Component { id: personComponent; PersonDetailPage { anchors.fill: parent } }
     Component { id: searchComponent; SearchPage { anchors.fill: parent } }
+    Component { id: searchHostComponent; Item { width: 616; height: 626 } }
 
     function makeApi(parent) {
         return createTemporaryObject(fakeApiComponent, parent);
@@ -369,5 +370,41 @@ TestCase {
         verify(page.moviesEmpty);
         compare(page.moviesStateView.emptyState.descriptionText.text, "No movie results for “night”.");
         verify(router.navigated[router.navigated.length - 1].indexOf("/search?q=night&scope=movies") === 0);
+    }
+
+    function test_search_header_controls_stay_inside_narrow_content_width() {
+        const host = createTemporaryObject(searchHostComponent, testCase.Window.window.contentItem);
+        const api = makeApi(host);
+        api.responder = function(method, path) {
+            return respondOk({ data: { movies: [], people: [], franchises: [], collections: [] } });
+        };
+        const router = makeRouter(host, "/search?q=night&scope=movies", "movies");
+        const controller = createTemporaryObject(fakeControllerComponent, host);
+        const page = createTemporaryObject(searchComponent, host, {
+            api: api, controller: controller, router: router
+        });
+        verify(page !== null);
+        wait(0);
+        const row = findChild(page, "searchHeaderRow");
+        const actions = findChild(page, "searchHeaderActions");
+        const field = findChild(page, "searchQueryField");
+        const submit = findChild(page, "searchSubmitButton");
+        const toggle = findChild(page, "searchScopeToggle");
+        verify(row !== null && actions !== null && field !== null && submit !== null && toggle !== null);
+        const controls = [field, submit, toggle];
+        for (let i = 0; i < controls.length; ++i) {
+            const item = controls[i];
+            const point = item.mapToItem(host, 0, 0);
+            verify(point.x >= -0.5, "search control left overflow: " + point.x);
+            verify(point.x + item.width <= host.width + 0.5,
+                   "search control right overflow: " + (point.x + item.width) + " > " + host.width);
+            verify(point.y + item.height <= host.height + 0.5);
+        }
+        verify(field.width >= 120, "search field must keep a usable minimum width");
+        const rowBottom = row.mapToItem(host, 0, row.height).y;
+        verify(submit.mapToItem(host, 0, 0).y >= rowBottom - 0.5,
+               "search actions wrap below the title row");
+        verify(actions.mapToItem(host, 0, 0).x >= -0.5);
+        verify(actions.width <= host.width + 0.5);
     }
 }

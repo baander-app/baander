@@ -292,11 +292,12 @@ FocusScope {
 
             Item {
                 id: browseHeader
+                objectName: "moviesBrowseHeader"
                 width: parent.width
                 readonly property real actionSpacing: 10
                 readonly property real actionsNaturalWidth: browseBackButton.implicitWidth
                     + sortComboItem.width + browseViewToggle.implicitWidth + actionSpacing * 2
-                readonly property bool inlineActions: width >= actionsNaturalWidth + 160
+                readonly property bool inlineActions: width >= actionsNaturalWidth + 12 + browseTitleText.implicitWidth + 12
                 height: inlineActions ? Math.max(titleRow.height, actionsFlow.height)
                     : titleRow.height + 10 + actionsFlow.height
 
@@ -308,6 +309,8 @@ FocusScope {
                     spacing: 10
 
                     DesktopText {
+                        id: browseTitleText
+                        objectName: "moviesBrowseTitle"
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         Layout.alignment: Qt.AlignVCenter
